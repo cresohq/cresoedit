@@ -1,0 +1,265 @@
+//! Sidebar panel for managing and switching saved project folders (`Cmd+Shift+P`).
+
+use std::path::{Path, PathBuf};
+
+use creso_projects::ProjectEntry;
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::{
+    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, prelude::FluentBuilder as _, px,
+};
+
+use crate::app_state;
+use crate::git_panel::SidebarTab;
+use crate::workspace::CresoWorkspace;
+
+fn compact_project_path(path: &Path) -> String {
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
+        && let Ok(rel) = path.strip_prefix(&home)
+    {
+        return format!("~/{}", rel.display());
+    }
+    path.display().to_string()
+}
+
+impl CresoWorkspace {
+    pub(crate) fn render_projects_panel(&self, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let muted_color = theme.muted_foreground;
+
+        let query = self.project_filter_input.read(cx).value().to_string();
+        let entries: Vec<ProjectEntry> = app_state::project_store(cx)
+            .filter_projects(&query)
+            .into_iter()
+            .cloned()
+            .collect();
+        let active_root = self.project_index.as_ref().map(|idx| idx.root_path.clone());
+
+        let mut list = div()
+            .id("sidebar-projects-scroll")
+            .flex()
+            .flex_col()
+            .size_full()
+            .overflow_y_scroll()
+            .gap_1();
+
+        if entries.is_empty() {
+            list = list.child(div().px_1().py_2().text_xs().text_color(muted_color).child(
+                if query.trim().is_empty() {
+                    "No saved projects yet. Add a folder or drag one into the window."
+                } else {
+                    "No matching projects."
+                },
+            ));
+        } else {
+            for (idx, entry) in entries.iter().enumerate() {
+                let is_active = active_root
+                    .as_deref()
+                    .is_some_and(|root| root == entry.root_path);
+                list = list.child(self.render_sidebar_project_row(idx, entry, is_active, cx));
+            }
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted_color)
+                            .child("PROJECTS (⌘⇧P)"),
+                    )
+                    .child(
+                        Button::new("sidebar-pm-add-folder")
+                            .icon(Icon::new(LucideIcon::FolderPlus))
+                            .tooltip("Open Project Folder (⌘⇧O)")
+                            .ghost()
+                            .xsmall()
+                            .on_click(cx.listener(|_this, _, window, cx| {
+                                Self::open_folder_dialog(window, cx);
+                            })),
+                    ),
+            )
+            .child(Input::new(&self.project_filter_input))
+            .child(div().flex_1().min_h(px(0.0)).w_full().child(list))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted_color)
+                    .child("⌘Click / ↗ New window · ★ Pin · × Remove"),
+            )
+    }
+
+    fn render_sidebar_project_actions(
+        index: usize,
+        root_path: &Path,
+        pinned: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let muted_text = theme.muted_foreground;
+        let primary_text = theme.foreground;
+        let star_color = theme.warning;
+        let danger_color = theme.danger;
+        let path_new_window = root_path.to_path_buf();
+        let path_pin = root_path.to_path_buf();
+        let path_remove = root_path.to_path_buf();
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .flex_shrink_0()
+            .gap_0p5()
+            .child(
+                div()
+                    .id(("sidebar-pm-new-window", index))
+                    .px_1()
+                    .py_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .hover(move |s| s.text_color(primary_text))
+                    .on_click(cx.listener(move |_this, _, _, cx| {
+                        cx.stop_propagation();
+                        app_state::open_project_in_new_window(path_new_window.clone(), cx);
+                    }))
+                    .child("↗"),
+            )
+            .child(
+                div()
+                    .id(("sidebar-pm-pin", index))
+                    .px_1()
+                    .py_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(if pinned { star_color } else { muted_text })
+                    .on_click(cx.listener(move |_this, _, _, cx| {
+                        cx.stop_propagation();
+                        Self::toggle_project_pin(&path_pin, cx);
+                    }))
+                    .child(if pinned { "★" } else { "☆" }),
+            )
+            .child(
+                div()
+                    .id(("sidebar-pm-remove", index))
+                    .px_1()
+                    .py_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .hover(move |s| s.text_color(danger_color))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.remove_saved_project(&path_remove, cx);
+                    }))
+                    .child("×"),
+            )
+    }
+
+    fn render_sidebar_project_row(
+        &self,
+        index: usize,
+        entry: &ProjectEntry,
+        is_active: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let hover_surface = theme.sidebar_accent;
+        let active_surface = theme.secondary;
+        let default_surface = theme.sidebar;
+        let primary_text = theme.foreground;
+        let muted_text = theme.muted_foreground;
+        let active_dot = theme.success;
+        let danger_color = theme.danger;
+        let _ = self;
+
+        let path_open: PathBuf = entry.root_path.clone();
+        let exists = entry.exists_on_disk();
+        let subtitle = if exists {
+            compact_project_path(&entry.root_path)
+        } else {
+            format!("(Missing) {}", compact_project_path(&entry.root_path))
+        };
+
+        div()
+            .id(("sidebar-pm-row", index))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_1()
+            .px_2()
+            .py_1p5()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(if is_active {
+                active_surface
+            } else {
+                default_surface
+            })
+            .hover(move |s| s.bg(hover_surface))
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                    if event.modifiers().platform {
+                        app_state::open_project_in_new_window(path_open.clone(), cx);
+                    } else {
+                        this.sidebar_tab = SidebarTab::Files;
+                        this.open_project_async(&path_open, window, cx);
+                    }
+                }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .gap_0p5()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1p5()
+                            .overflow_hidden()
+                            .when(is_active, |row| {
+                                row.child(div().text_xs().text_color(active_dot).child("●"))
+                            })
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(primary_text)
+                                    .overflow_hidden()
+                                    .child(entry.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(if exists { muted_text } else { danger_color })
+                            .overflow_hidden()
+                            .child(subtitle),
+                    ),
+            )
+            .child(Self::render_sidebar_project_actions(
+                index,
+                &entry.root_path,
+                entry.pinned,
+                cx,
+            ))
+    }
+}

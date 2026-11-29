@@ -1,0 +1,830 @@
+//! Prompt composer, context attachments, and queued prompts.
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use creso_agents::{
+    AgentRunState, AttachedImage, ChatMessageRole, ContextAttachment, LocalSessionId,
+    MAX_CLIPBOARD_IMAGE_BYTES,
+};
+use creso_core::{DocumentId, copy_line};
+use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Subscription, Window};
+
+use super::{AgentPanelState, AgentSessionUi};
+use crate::workspace::CresoWorkspace;
+
+/// A copied editor selection that can be pasted as a context attachment.
+#[derive(Debug, Clone)]
+pub(super) struct CapturedEditorCopy {
+    text: String,
+    attachment: ContextAttachment,
+}
+
+impl AgentPanelState {
+    pub(super) fn new_agent_prompt_input(
+        window: &mut Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> (Entity<TextareaState>, Subscription) {
+        let prompt_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 6)
+                .submit_on_enter(true)
+                .placeholder("Ask the agent…")
+        });
+        let prompt_sub = cx.subscribe_in(
+            &prompt_input,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(
+                    event,
+                    InputEvent::PressEnter {
+                        secondary: false,
+                        shift: false,
+                    }
+                ) && let Some(active_id) = this.agents.active_session
+                {
+                    this.send_agent_prompt(active_id, window, cx);
+                }
+            },
+        );
+        (prompt_input, prompt_sub)
+    }
+}
+
+impl CresoWorkspace {
+    /// Focuses the agent prompt composer immediately so the user can type without an extra click.
+    pub(crate) fn focus_agent_prompt_input(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.agents
+            .prompt_input
+            .update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    /// Attaches one or more workspace/Finder file paths (e.g. from drag-and-drop) to the active agent.
+    pub(crate) fn attach_dropped_paths_to_agent(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        if self.agents.active_session.is_none()
+            && let Some(provider) = self.agents.default_chat_provider()
+        {
+            self.spawn_agent_session(provider, window, cx);
+        }
+        let Some(active_id) = self.agents.active_session else {
+            return;
+        };
+        let mut added = 0_usize;
+        if let Some(session) = self.agents.session_mut(active_id) {
+            for path in paths {
+                if session.state.attachments.iter().any(|a| a.path == path) {
+                    continue;
+                }
+                let label = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map_or_else(|| path.display().to_string(), ToOwned::to_owned);
+                session.state.attachments.push(ContextAttachment {
+                    label,
+                    path,
+                    line_range: None,
+                    snippet: None,
+                    image: None,
+                });
+                added = added.saturating_add(1);
+            }
+        }
+        if added > 0 {
+            self.set_info(if added == 1 {
+                String::from("Attached file to agent prompt.")
+            } else {
+                format!("Attached {added} files to agent prompt.")
+            });
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    /// Attaches an editor tab dragged onto the agent panel as a context chip.
+    pub(crate) fn attach_dropped_tab_to_agent(
+        &mut self,
+        doc_id: DocumentId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(doc.display_name()), Path::to_path_buf);
+        self.attach_dropped_paths_to_agent(vec![path], window, cx);
+    }
+
+    /// Intercepts `Copy` (`⌘C` / Edit → Copy) during the capture phase on code editors.
+    ///
+    /// When text is selected, propagates normally to `gpui-kit`'s built-in selection copy and
+    /// records multi-line selections so pasting into the agent composer attaches a
+    /// `file:start-end` context chip like `⌘⇧L`.
+    ///
+    /// When nothing is selected, copies the entire active line onto the clipboard (matching
+    /// empty-selection `⌘X`) and stops propagation so `InputState::copy` does not overwrite
+    /// the clipboard with an empty string.
+    pub(crate) fn capture_editor_copy(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        let Some(slot) = self.editors.get(&doc_id) else {
+            cx.propagate();
+            return;
+        };
+        if !slot.state.read(cx).selected_range().is_empty() {
+            cx.propagate();
+            self.agents.last_editor_copy = self.extract_multiline_editor_copy(doc_id, cx);
+            return;
+        }
+
+        let copied = {
+            let editor = slot.state.read(cx);
+            let cursor = editor.selected_range().start;
+            copy_line(editor.value().as_ref(), cursor)
+        };
+        if let Some(line) = copied {
+            self.agents.last_editor_copy = None;
+            cx.write_to_clipboard(ClipboardItem::new_string(line));
+            cx.notify();
+        }
+    }
+
+    fn extract_multiline_editor_copy(
+        &self,
+        doc_id: DocumentId,
+        cx: &Context<'_, Self>,
+    ) -> Option<CapturedEditorCopy> {
+        let doc = self.tabs.document(doc_id)?;
+        let slot = self.editors.get(&doc_id)?;
+        let state = slot.state.read(cx);
+        let text = state.value();
+        let (line_range, excerpt) = selected_lines(text.as_ref(), state.selected_range())?;
+        let excerpt = excerpt.filter(|text| text.contains('\n'))?;
+        let (start_line, end_line) = line_range;
+        let display = doc.display_name();
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(&display), Path::to_path_buf);
+        Some(CapturedEditorCopy {
+            text: excerpt.to_owned(),
+            attachment: ContextAttachment {
+                label: format!("{display}:{start_line}-{end_line}"),
+                path,
+                line_range: Some((start_line, end_line)),
+                snippet: Some(excerpt.to_owned()),
+                image: None,
+            },
+        })
+    }
+
+    pub(super) fn paste_agent_clipboard(
+        &mut self,
+        local_id: LocalSessionId,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(image) = item.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        }) else {
+            return self.try_paste_editor_snippet_to_agent(item, window, cx);
+        };
+        let Some(session) = self.agents.session(local_id) else {
+            return false;
+        };
+        if session.state.supports_images == Some(false) {
+            self.set_error("This agent does not accept image attachments.");
+            cx.notify();
+            return true;
+        }
+        if image.bytes.len() > MAX_CLIPBOARD_IMAGE_BYTES {
+            self.set_error("Clipboard images must be 12 MiB or smaller.");
+            cx.notify();
+            return true;
+        }
+        let chat_id = session.state.chat_id.clone();
+        let paste_id = self.agents.image_paste_seq;
+        self.agents.image_paste_seq += 1;
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session.state.pending_image_pastes.insert(paste_id);
+        }
+        let image = image.bytes.clone();
+        cx.spawn(async move |workspace, cx| {
+            let decoded = cx
+                .background_executor()
+                .spawn(async move { AttachedImage::from_bytes(&image) })
+                .await;
+            let _ = workspace.update(cx, |this, cx| {
+                let Some(session) = this
+                    .agents
+                    .sessions
+                    .iter_mut()
+                    .find(|s| s.state.chat_id == chat_id)
+                else {
+                    return;
+                };
+                if !session.state.pending_image_pastes.remove(&paste_id) {
+                    return;
+                }
+                match decoded {
+                    Ok(image) => {
+                        let next = session
+                            .state
+                            .attachments
+                            .iter()
+                            .filter(|chip| chip.image.is_some())
+                            .count()
+                            + 1;
+                        session.state.attachments.push(ContextAttachment {
+                            label: format!("Screenshot {next}"),
+                            path: PathBuf::new(),
+                            line_range: None,
+                            snippet: None,
+                            image: Some(image),
+                        });
+                    }
+                    Err(err) => this.report_error(crate::user_error::ErrorDomain::Agent, &err),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+        true
+    }
+
+    /// Intercepts `⌘V` in the agent prompt composer: if the clipboard matches a multi-line code
+    /// selection copied from a CresoEdit editor, attaches it as a context chip instead of pasting
+    /// raw lines into the input box.
+    pub(crate) fn try_paste_editor_snippet_to_agent(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(pasted) = item.text() else {
+            return false;
+        };
+        let Some(captured) = self.agents.last_editor_copy.clone() else {
+            return false;
+        };
+        if normalize_newlines(&pasted) != normalize_newlines(&captured.text) {
+            return false;
+        }
+        if self.agents.active_session.is_none()
+            && let Some(provider) = self.agents.default_chat_provider()
+        {
+            self.spawn_agent_session(provider, window, cx);
+        }
+        if let Some(active_id) = self.agents.active_session
+            && let Some(session) = self.agents.session_mut(active_id)
+        {
+            session.state.attachments.push(captured.attachment.clone());
+            self.set_info(format!(
+                "Attached {} to agent prompt.",
+                captured.attachment.label
+            ));
+            self.focus_agent_prompt_input(window, cx);
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    /// Sends the current prompt input to `local_id`, or queues it if the agent is currently busy.
+    pub(crate) fn send_agent_prompt(
+        &mut self,
+        local_id: LocalSessionId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self
+            .agents
+            .session(local_id)
+            .is_some_and(|session| session.rewinding)
+        {
+            return;
+        }
+        if self.defer_send_until_local_transcript(local_id, cx) {
+            return;
+        }
+
+        let input_entity = self.agents.prompt_input.clone();
+        let prompt = input_entity.read(cx).value().trim().to_owned();
+        if self.agents.session(local_id).is_none_or(|session| {
+            !session.state.pending_image_pastes.is_empty()
+                || (prompt.is_empty() && session.state.attachments.is_empty())
+        }) {
+            return;
+        }
+
+        let local_id = self.ensure_agent_session_connected(local_id, cx);
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return;
+        };
+        if !session.state.hub_connected {
+            cx.notify();
+            return;
+        }
+
+        if session.state.run_state.is_busy() {
+            let attachments = std::mem::take(&mut session.state.attachments);
+            session.state.prompt_queue.enqueue(prompt, attachments);
+        } else {
+            let attachments = session.state.attachments.clone();
+            if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
+                cx.notify();
+                return;
+            }
+            if let Some(session) = self.agents.session_mut(local_id) {
+                session.state.attachments.clear();
+            }
+        }
+
+        self.stop_agent_dictation_for_send(cx);
+        input_entity.update(cx, |state, cx| state.set_value("", window, cx));
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn dispatch_agent_prompt(
+        &mut self,
+        local_id: LocalSessionId,
+        prompt: &str,
+        attachments: &[ContextAttachment],
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if let Some(session) = self.agents.session_mut(local_id)
+            && session.state.supports_images == Some(false)
+            && attachments
+                .iter()
+                .any(|attachment| attachment.image.is_some())
+        {
+            session.state.last_error = Some("This agent does not accept image attachments.".into());
+            return false;
+        }
+        let result = self
+            .agents
+            .hub
+            .send_prompt(local_id, prompt.to_owned(), attachments.to_vec());
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return false;
+        };
+        if let Err(err) = result {
+            session.state.run_state = AgentRunState::Error;
+            session.state.turn_started_at = None;
+            session.state.last_error = Some(err.to_string());
+            return false;
+        }
+
+        session.state.push_message(
+            ChatMessageRole::User,
+            prompt.to_owned(),
+            attachments.to_vec(),
+            false,
+        );
+        session.state.run_state = AgentRunState::Working;
+        session.state.turn_started_at = Some(Instant::now());
+        session.state.last_turn_duration = None;
+        session.state.text_needs_break = false;
+        session.state.last_error = None;
+        session.pin_timeline_to_bottom();
+
+        self.persist_live_session(local_id, cx);
+        self.ensure_working_timer_running(cx);
+        true
+    }
+
+    /// Cancels an active agent turn.
+    pub(crate) fn cancel_agent_turn(
+        &mut self,
+        local_id: LocalSessionId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Err(err) = self.agents.hub.cancel_turn(local_id) {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+        }
+        cx.notify();
+    }
+
+    /// Attaches the active editor file/selection, or a focused terminal selection, as a context
+    /// chip on the focused agent session (`⌘⇧L`).
+    pub(crate) fn attach_active_editor_context_to_agent(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.attach_terminal_selection_to_agent(window, cx) {
+            return;
+        }
+
+        let Some(doc) = self.active_focused_document() else {
+            self.set_info("Open a file first to attach context to an agent.");
+            cx.notify();
+            return;
+        };
+        let doc_id = doc.id();
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(doc.display_name()), Path::to_path_buf);
+        let display = doc.display_name();
+
+        let (line_range, snippet) = self
+            .editors
+            .get(&doc_id)
+            .and_then(|slot| {
+                let state = slot.state.read(cx);
+                selected_lines(state.value().as_ref(), state.selected_range())
+                    .map(|(range, excerpt)| (Some(range), excerpt.map(ToOwned::to_owned)))
+            })
+            .unwrap_or_default();
+
+        let label = match line_range {
+            Some((s, e)) => format!("{display}:{s}-{e}"),
+            None => display,
+        };
+        let chip = ContextAttachment {
+            label,
+            path,
+            line_range,
+            snippet,
+            image: None,
+        };
+        self.push_agent_context_chip(chip, window, cx);
+    }
+
+    /// When the terminal canvas is focused and has a non-empty selection, attaches that text as a
+    /// context chip (`⌘⇧L`). Returns `true` when a terminal selection was attached.
+    fn attach_terminal_selection_to_agent(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !(self.terminal_open && self.terminal.focus_handle.is_focused(window)) {
+            return false;
+        }
+        let Some(text) = self.terminal.selected_text() else {
+            return false;
+        };
+        let line_count = text.lines().count().max(1);
+        let label = if line_count == 1 {
+            String::from("Terminal selection")
+        } else {
+            format!("Terminal selection ({line_count} lines)")
+        };
+        let chip = ContextAttachment {
+            label,
+            path: PathBuf::from("terminal"),
+            line_range: None,
+            snippet: Some(text),
+            image: None,
+        };
+        self.push_agent_context_chip(chip, window, cx);
+        true
+    }
+
+    fn push_agent_context_chip(
+        &mut self,
+        chip: ContextAttachment,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.config.agent_dock_visible && !self.agents.fullscreen_open {
+            self.config.agent_dock_visible = true;
+            self.persist_config_async(cx);
+        }
+
+        if self.agents.active_session.is_none()
+            && let Some(provider) = self.agents.default_chat_provider()
+        {
+            self.spawn_agent_session(provider, window, cx);
+        }
+
+        if let Some(active_id) = self.agents.active_session
+            && let Some(session) = self.agents.session_mut(active_id)
+        {
+            session.state.attachments.push(chip);
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+}
+
+pub(super) struct QueuedPromptEdit {
+    pub(super) id: u64,
+    pub(super) input: Entity<TextareaState>,
+    resume_queue: bool,
+}
+
+impl AgentSessionUi {
+    fn discard_queue_edit(&mut self, id: u64) -> bool {
+        self.queue_edit
+            .take_if(|edit| edit.id == id)
+            .is_some_and(|edit| edit.resume_queue)
+    }
+}
+
+impl CresoWorkspace {
+    pub(super) fn edit_queued_prompt(
+        &mut self,
+        local_id: u64,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return;
+        };
+        if session.queue_edit.is_some() || session.state.send_now == Some(id) {
+            return;
+        }
+        let Some(item) = session.state.prompt_queue.iter().find(|item| item.id == id) else {
+            return;
+        };
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 5)
+                .default_value(item.text.clone())
+        });
+        input.update(cx, |state, cx| state.focus(window, cx));
+        session.queue_edit = Some(QueuedPromptEdit {
+            id,
+            input,
+            resume_queue: false,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn finish_queued_prompt_edit(
+        &mut self,
+        local_id: u64,
+        id: u64,
+        save: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return;
+        };
+        let Some(edit) = session.queue_edit.as_ref().filter(|edit| edit.id == id) else {
+            return;
+        };
+        if save
+            && !session
+                .state
+                .prompt_queue
+                .edit_text(id, &edit.input.read(cx).value())
+        {
+            self.set_error("Add a message or keep a file attachment before saving.");
+            cx.notify();
+            return;
+        }
+        if session.discard_queue_edit(id) {
+            self.dispatch_next_queued_prompt(local_id, cx);
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn remove_queued_prompt(
+        &mut self,
+        local_id: u64,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session.state.prompt_queue.remove(id);
+            if session.state.send_now == Some(id) {
+                session.state.send_now = None;
+            }
+            if session.discard_queue_edit(id) {
+                self.dispatch_next_queued_prompt(local_id, cx);
+            }
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn clear_queued_prompts(
+        &mut self,
+        local_id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session.state.prompt_queue.clear();
+            session.queue_edit = None;
+            session.state.send_now = None;
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn send_queued_prompt_now(
+        &mut self,
+        local_id: u64,
+        id: u64,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let local_id = self.ensure_agent_session_connected(local_id, cx);
+        if let Some(session) = self.agents.session(local_id)
+            && session.state.hub_connected
+            && !session.rewinding
+            && session.state.send_now.is_none()
+            && session.queue_edit.as_ref().is_none_or(|edit| edit.id != id)
+            && session.state.prompt_queue.iter().any(|item| item.id == id)
+        {
+            if matches!(
+                session.state.run_state,
+                AgentRunState::Working | AgentRunState::WaitingForApproval
+            ) && let Err(err) = self.agents.hub.cancel_turn(local_id)
+            {
+                self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+                cx.notify();
+                return;
+            }
+            if let Some(session) = self.agents.session_mut(local_id) {
+                session.state.send_now = Some(id);
+            }
+            self.dispatch_next_queued_prompt(local_id, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn continue_prompt_queue(
+        &mut self,
+        local_id: u64,
+        stop_reason: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return;
+        };
+        match queue_action(
+            session.state.run_state,
+            session.state.send_now.is_some(),
+            stop_reason,
+        ) {
+            QueueAction::ClearSendNow => session.state.send_now = None,
+            QueueAction::Dispatch => self.dispatch_next_queued_prompt(local_id, cx),
+            QueueAction::Pause => {}
+        }
+    }
+
+    pub(super) fn dispatch_next_queued_prompt(&mut self, local_id: u64, cx: &Context<'_, Self>) {
+        let Some(session) = self.agents.session_mut(local_id) else {
+            return;
+        };
+        if session.state.run_state.is_busy() || !session.state.hub_connected || session.rewinding {
+            return;
+        }
+        let selected = session.state.send_now.take();
+        let Some(item) = session
+            .state
+            .prompt_queue
+            .iter()
+            .find(|item| selected.is_none_or(|id| id == item.id))
+        else {
+            return;
+        };
+        if let Some(edit) = session
+            .queue_edit
+            .as_mut()
+            .filter(|edit| edit.id == item.id)
+        {
+            edit.resume_queue = true;
+            return;
+        }
+        let item = item.clone();
+        if self.dispatch_agent_prompt(local_id, &item.text, &item.attachments, cx)
+            && let Some(session) = self.agents.session_mut(local_id)
+        {
+            session.state.prompt_queue.remove(item.id);
+        }
+    }
+}
+
+type SelectedLines<'a> = ((usize, usize), Option<&'a str>);
+
+fn selected_lines(text: &str, selection: Range<usize>) -> Option<SelectedLines<'_>> {
+    if selection.start == selection.end {
+        return None;
+    }
+    let start = selection.start.min(selection.end).min(text.len());
+    let end = selection.start.max(selection.end).min(text.len());
+    let start_line = text.get(..start).map_or(1, line_number);
+    let end_line = text.get(..end).map_or(start_line, line_number);
+    Some(((start_line, end_line), text.get(start..end)))
+}
+
+fn line_number(prefix: &str) -> usize {
+    prefix.bytes().filter(|&byte| byte == b'\n').count() + 1
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum QueueAction {
+    ClearSendNow,
+    Dispatch,
+    Pause,
+}
+
+fn queue_action(state: AgentRunState, send_now: bool, stop_reason: Option<&str>) -> QueueAction {
+    let reason = stop_reason.map(str::to_ascii_lowercase);
+    if state == AgentRunState::Error || matches!(reason.as_deref(), Some("error" | "failed")) {
+        QueueAction::ClearSendNow
+    } else if send_now
+        || !matches!(
+            reason.as_deref(),
+            Some("cancelled" | "canceled" | "interrupted")
+        )
+    {
+        QueueAction::Dispatch
+    } else {
+        QueueAction::Pause
+    }
+}
+
+fn normalize_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_lines_and_excerpt_for_forward_and_backward_selections() {
+        let text = "one\nβeta\nend";
+        let start = "one\n".len();
+        let end = "one\nβeta\n".len();
+        assert_eq!(
+            selected_lines(text, start..end),
+            Some(((2, 3), Some("βeta\n")))
+        );
+        let backward = Range {
+            start: end,
+            end: start,
+        };
+        assert_eq!(
+            selected_lines(text, backward),
+            Some(((2, 3), Some("βeta\n")))
+        );
+        assert_eq!(selected_lines(text, start..start), None);
+        assert_eq!(
+            selected_lines(text, start + 1..text.len() + 3),
+            Some(((1, 3), None))
+        );
+    }
+
+    #[test]
+    fn only_explicit_send_now_resumes_queue_after_cancellation() {
+        for reason in ["cancelled", "CANCELED", "Interrupted"] {
+            assert_eq!(
+                queue_action(AgentRunState::Idle, false, Some(reason)),
+                QueueAction::Pause
+            );
+            assert_eq!(
+                queue_action(AgentRunState::Idle, true, Some(reason)),
+                QueueAction::Dispatch
+            );
+        }
+        assert_eq!(
+            queue_action(AgentRunState::Idle, false, Some("end_turn")),
+            QueueAction::Dispatch
+        );
+        assert_eq!(
+            queue_action(AgentRunState::Idle, false, None),
+            QueueAction::Dispatch
+        );
+    }
+
+    #[test]
+    fn never_dispatches_a_queued_prompt_after_failure() {
+        assert_eq!(
+            queue_action(AgentRunState::Error, true, None),
+            QueueAction::ClearSendNow
+        );
+        for reason in ["error", "FAILED"] {
+            assert_eq!(
+                queue_action(AgentRunState::Idle, true, Some(reason)),
+                QueueAction::ClearSendNow
+            );
+        }
+    }
+
+    #[test]
+    fn normalizes_clipboard_line_endings_for_snippet_matching() {
+        assert_eq!(normalize_newlines("first\r\nsecond"), "first\nsecond");
+    }
+}

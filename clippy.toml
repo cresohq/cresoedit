@@ -1,0 +1,9 @@
+doc-valid-idents = [
+    "CresoEdit",
+    "GPUI",
+    "macOS",
+    "TypeScript",
+    "JavaScript",
+    "GitHub",
+    "..",
+]

@@ -1,0 +1,436 @@
+//! Built-in theme identities and RGB colors shared by the picker, tabs and terminal.
+use serde::{Deserialize, Serialize};
+
+pub const DARK_DEFAULT: &str = "creso-one-dark";
+pub const LIGHT_DEFAULT: &str = "creso-daylight";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeAppearance {
+    Dark,
+    Light,
+}
+
+impl ThemeAppearance {
+    pub const fn default_id(self) -> &'static str {
+        match self {
+            Self::Dark => DARK_DEFAULT,
+            Self::Light => LIGHT_DEFAULT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalAnsiPalette(pub [u32; 16]);
+
+/// An opaque RGB color read from a `#RRGGBB` string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Rgb24(u32);
+
+impl Rgb24 {
+    /// Returns the packed RGB value.
+    pub const fn value(self) -> u32 {
+        self.0
+    }
+}
+
+impl TryFrom<String> for Rgb24 {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let hex = value
+            .strip_prefix('#')
+            .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or("expected #RRGGBB")?;
+        u32::from_str_radix(hex, 16)
+            .map(Self)
+            .map_err(|_| "invalid RGB color")
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BuiltinThemeMeta {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub appearance: ThemeAppearance,
+    pub preview_swatches: [u32; 4],
+    pub active_tab_accent: Option<u32>,
+    pub ansi: TerminalAnsiPalette,
+}
+
+pub const DEFAULT_DARK: BuiltinThemeMeta = BuiltinThemeMeta {
+    id: DARK_DEFAULT,
+    name: "Creso One Dark",
+    appearance: ThemeAppearance::Dark,
+    preview_swatches: [0x0028_2c34, 0x00ab_b2bf, 0x00c6_78dd, 0x0061_afef],
+    active_tab_accent: None,
+    ansi: TerminalAnsiPalette([
+        0x003f_4451,
+        0x00e0_5561,
+        0x008c_c265,
+        0x00d1_8f52,
+        0x004a_a5f0,
+        0x00c1_62de,
+        0x0042_b3c2,
+        0x00d7_dae0,
+        0x004f_5666,
+        0x00ff_616e,
+        0x00a5_e075,
+        0x00f0_a45d,
+        0x004d_c4ff,
+        0x00de_73ff,
+        0x004c_d1e0,
+        0x00e6_e6e6,
+    ]),
+};
+
+pub const DEFAULT_LIGHT: BuiltinThemeMeta = BuiltinThemeMeta {
+    id: LIGHT_DEFAULT,
+    name: "Creso Daylight",
+    appearance: ThemeAppearance::Light,
+    preview_swatches: [0x00ff_ffff, 0x0018_1c24, 0x00c8_1e4e, 0x000d_7490],
+    active_tab_accent: Some(0x004f_46e5),
+    ansi: TerminalAnsiPalette([
+        0x001f_2430,
+        0x00dc_2626,
+        0x0005_9669,
+        0x00b4_5309,
+        0x0025_63eb,
+        0x007c_3aed,
+        0x0008_91b2,
+        0x0063_6d80,
+        0x004b_5568,
+        0x00ef_4444,
+        0x0010_b981,
+        0x00d9_7706,
+        0x003b_82f6,
+        0x008b_5cf6,
+        0x0006_b6d4,
+        0x0094_a0b5,
+    ]),
+};
+
+pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
+    DEFAULT_DARK,
+    DEFAULT_LIGHT,
+    BuiltinThemeMeta {
+        id: "creso-obsidian",
+        name: "Creso Obsidian",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x0009_0b10, 0x00e6_edf7, 0x00c0_84fc, 0x005e_ead4],
+        active_tab_accent: Some(0x00a7_8bfa),
+        ansi: TerminalAnsiPalette([
+            0x001e_2433,
+            0x00f8_7171,
+            0x0034_d399,
+            0x00fb_bf24,
+            0x0060_a5fa,
+            0x00c0_84fc,
+            0x0022_d3ee,
+            0x00cf_d8e8,
+            0x0052_5e78,
+            0x00fc_a5a5,
+            0x006e_e7b7,
+            0x00fd_e68a,
+            0x0093_c5fd,
+            0x00d8_b4fe,
+            0x0067_e8f9,
+            0x00f8_fafc,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-neon-noir",
+        name: "Creso Neon Noir",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x000c_0a14, 0x00f0_e8ff, 0x00ff_6ac1, 0x005e_f2a8],
+        active_tab_accent: Some(0x00f4_72b6),
+        ansi: TerminalAnsiPalette([
+            0x0021_1933,
+            0x00ff_5c7c,
+            0x004a_de80,
+            0x00fd_e073,
+            0x007a_a2ff,
+            0x00ff_6ac1,
+            0x0038_e8ff,
+            0x00e3_d7fa,
+            0x005a_4975,
+            0x00ff_859d,
+            0x0086_efac,
+            0x00fe_f08a,
+            0x00a5_bfff,
+            0x00ff_99d6,
+            0x007e_f2ff,
+            0x00ff_ffff,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-espresso",
+        name: "Creso Espresso",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x0017_1311, 0x00ec_e2d6, 0x00e0_7a7a, 0x009e_c488],
+        active_tab_accent: Some(0x00e0_8a4b),
+        ansi: TerminalAnsiPalette([
+            0x002a_211d,
+            0x00e0_6c65,
+            0x008f_b878,
+            0x00e5_b567,
+            0x007a_a8c7,
+            0x00c9_92c9,
+            0x007e_c4b6,
+            0x00df_d2c3,
+            0x0069_5b50,
+            0x00ed_8b85,
+            0x00a8_cf93,
+            0x00f0_ca86,
+            0x0098_c1db,
+            0x00de_b0de,
+            0x009c_d9cd,
+            0x00f7_efe6,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-forest",
+        name: "Creso Forest",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x000e_1513, 0x00dc_e8e2, 0x00f0_8a7e, 0x006e_e7b7],
+        active_tab_accent: Some(0x0034_d399),
+        ansi: TerminalAnsiPalette([
+            0x001a_2824,
+            0x00f0_7178,
+            0x0034_d399,
+            0x00e5_c07b,
+            0x006c_b6eb,
+            0x00c7_92ea,
+            0x005e_ead4,
+            0x00cd_e0d7,
+            0x004c_665d,
+            0x00f5_9298,
+            0x006e_e7b7,
+            0x00f0_d39a,
+            0x0094_ccf2,
+            0x00da_b2f2,
+            0x0099_f6e4,
+            0x00ee_f7f2,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-arctic",
+        name: "Creso Arctic",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x001a_202c, 0x00e2_e8f0, 0x008c_b8ff, 0x007f_d4c9],
+        active_tab_accent: Some(0x005c_c8ff),
+        ansi: TerminalAnsiPalette([
+            0x0026_3040,
+            0x00ef_7b83,
+            0x007f_d4a8,
+            0x00eb_d086,
+            0x007a_a8f8,
+            0x00c7_a8e8,
+            0x007f_d4c9,
+            0x00d5_dee9,
+            0x0056_647a,
+            0x00f5_9ca2,
+            0x00a2_e3c2,
+            0x00f4_dfaa,
+            0x00a3_c4fa,
+            0x00db_c4f2,
+            0x00a3_e6dd,
+            0x00f8_fafc,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-sakura-night",
+        name: "Creso Sakura Night",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x0016_121b, 0x00ef_e7f3, 0x00f2_9cb8, 0x008f_d9b6],
+        active_tab_accent: Some(0x00f2_9cb8),
+        ansi: TerminalAnsiPalette([
+            0x0026_1f30,
+            0x00f0_7b8a,
+            0x008f_d9b6,
+            0x00f4_d1a0,
+            0x009e_c5f8,
+            0x00f2_9cb8,
+            0x009e_d8e8,
+            0x00e1_d5e8,
+            0x0065_5675,
+            0x00f7_9da9,
+            0x00b2_e8ce,
+            0x00f8_e0be,
+            0x00bd_d8fb,
+            0x00f7_bacc,
+            0x00bc_e7f2,
+            0x00fb_f7fd,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-graphite",
+        name: "Creso Graphite",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x0014_1414, 0x00e8_e8e8, 0x00f9_7316, 0x00a7_d3a6],
+        active_tab_accent: Some(0x00f9_7316),
+        ansi: TerminalAnsiPalette([
+            0x0026_2626,
+            0x00ef_6b6b,
+            0x007b_c98f,
+            0x00e8_b954,
+            0x007e_b6e6,
+            0x00c9_9ce6,
+            0x007e_c9c9,
+            0x00d4_d4d4,
+            0x0057_5757,
+            0x00f5_8e8e,
+            0x009c_d9ac,
+            0x00f2_cd7c,
+            0x00a1_ccf0,
+            0x00db_b9f0,
+            0x00a1_dcdc,
+            0x00fa_fafa,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-abyssal",
+        name: "Creso Abyssal",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x000a_1524, 0x00df_eaf7, 0x00ff_7e75, 0x004f_d1c5],
+        active_tab_accent: Some(0x00f5_b841),
+        ansi: TerminalAnsiPalette([
+            0x0015_273d,
+            0x00ff_7e75,
+            0x0034_d399,
+            0x00f5_b841,
+            0x0060_a5fa,
+            0x00c4_b5fd,
+            0x004f_d1c5,
+            0x00cd_ddf0,
+            0x0043_5f80,
+            0x00ff_a29b,
+            0x006e_e7b7,
+            0x00f9_d078,
+            0x0093_c5fd,
+            0x00dd_d6fe,
+            0x0081_e6d9,
+            0x00f2_f8ff,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-carbon-hc",
+        name: "Creso Carbon High Contrast",
+        appearance: ThemeAppearance::Dark,
+        preview_swatches: [0x0000_0000, 0x00f7_f9fc, 0x00ff_8585, 0x00d8_a6ff],
+        active_tab_accent: Some(0x004d_a6ff),
+        ansi: TerminalAnsiPalette([
+            0x003c_4657,
+            0x00ff_6b6b,
+            0x003e_e67b,
+            0x00ff_d147,
+            0x004d_a6ff,
+            0x00d8_a6ff,
+            0x005c_e1ff,
+            0x00e6_edf5,
+            0x0073_8096,
+            0x00ff_9494,
+            0x0075_f5a4,
+            0x00ff_e07d,
+            0x0085_c7ff,
+            0x00e8_c9ff,
+            0x0094_ecff,
+            0x00ff_ffff,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-paper",
+        name: "Creso Paper",
+        appearance: ThemeAppearance::Light,
+        preview_swatches: [0x00fa_f7f2, 0x0026_221e, 0x00b5_3c3c, 0x002f_7349],
+        active_tab_accent: Some(0x00c2_5938),
+        ansi: TerminalAnsiPalette([
+            0x002e_2924,
+            0x00c4_3e3e,
+            0x002f_7a4d,
+            0x00a8_6b14,
+            0x002d_6496,
+            0x007b_439c,
+            0x002c_6870,
+            0x0073_6a5e,
+            0x0059_5148,
+            0x00d9_5555,
+            0x003d_9460,
+            0x00c2_7f1d,
+            0x003d_7db5,
+            0x0094_59b8,
+            0x003a_828c,
+            0x009c_9284,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-matcha-light",
+        name: "Creso Matcha Light",
+        appearance: ThemeAppearance::Light,
+        preview_swatches: [0x00f4_f7f4, 0x001d_2922, 0x008c_3568, 0x001e_6e50],
+        active_tab_accent: Some(0x0023_7a57),
+        ansi: TerminalAnsiPalette([
+            0x0022_3027,
+            0x00c2_3b49,
+            0x0023_7a57,
+            0x009e_6712,
+            0x001d_5d7a,
+            0x008c_3568,
+            0x001f_6f78,
+            0x005d_7365,
+            0x0048_5c50,
+            0x00d9_5260,
+            0x002e_966c,
+            0x00ba_7c1c,
+            0x002a_7596,
+            0x00a8_4880,
+            0x002a_8b96,
+            0x0086_9c8e,
+        ]),
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::{BUILTIN_THEMES, Rgb24, ThemeAppearance};
+
+    #[test]
+    fn appearance_selects_a_builtin_of_the_same_mode() -> Result<(), serde_json::Error> {
+        for (wire, mode) in [
+            ("\"dark\"", ThemeAppearance::Dark),
+            ("\"light\"", ThemeAppearance::Light),
+        ] {
+            let appearance: ThemeAppearance = serde_json::from_str(wire)?;
+            assert_eq!(appearance, mode);
+            let mut defaults = BUILTIN_THEMES
+                .iter()
+                .filter(|meta| meta.id == mode.default_id());
+            assert_eq!(defaults.next().map(|meta| meta.appearance), Some(mode));
+            assert!(defaults.next().is_none());
+        }
+        assert!(serde_json::from_str::<ThemeAppearance>("\"sepia\"").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rgb_deserializes_only_full_prefixed_hex_colors() -> Result<(), serde_json::Error> {
+        let color: Rgb24 = serde_json::from_value("#01aBcD".into())?;
+        assert_eq!(color.value(), 0x0001_abcd);
+        for invalid in [
+            "01abcd",
+            "#abc",
+            "#01abcdff",
+            "#+1abcd",
+            "#xxabcd",
+            "#éabcd",
+            " #01abcd",
+        ] {
+            assert!(
+                serde_json::from_value::<Rgb24>(invalid.into()).is_err(),
+                "{invalid}"
+            );
+        }
+        Ok(())
+    }
+}

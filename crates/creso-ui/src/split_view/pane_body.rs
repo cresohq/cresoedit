@@ -1,0 +1,102 @@
+use crate::workspace::CresoWorkspace;
+use creso_core::{Document, DocumentId, PaneId};
+use gpui_kit::component::{ActiveTheme, input::Editor};
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
+};
+use std::collections::HashSet;
+
+impl CresoWorkspace {
+    pub(super) fn render_pane_body(
+        &self,
+        pane_id: PaneId,
+        active_doc_id: Option<DocumentId>,
+        rendered_docs: &mut HashSet<DocumentId>,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        active_doc_id.map_or_else(
+            || self.render_welcome_screen(cx).into_any_element(),
+            |doc_id| {
+                if !rendered_docs.insert(doc_id) {
+                    let title = self
+                        .tabs
+                        .document(doc_id)
+                        .map_or_else(|| String::from("File"), Document::display_name);
+                    return div()
+                        .flex()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!("“{title}” is already active in another pane."))
+                        .into_any_element();
+                }
+
+                if let Some(&source_id) = self.markdown_previews.get(&doc_id) {
+                    return self.render_markdown_preview(doc_id, source_id, cx);
+                }
+
+                if self.tabs.document(doc_id).is_some_and(Document::is_image) {
+                    return self.render_image_document(pane_id, doc_id, cx);
+                }
+
+                self.render_text_editor_body(pane_id, doc_id, cx)
+            },
+        )
+    }
+
+    pub(super) fn render_text_editor_body(
+        &self,
+        pane_id: PaneId,
+        doc_id: DocumentId,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        self.editors.get(&doc_id).map_or_else(
+            || self.render_welcome_screen(cx).into_any_element(),
+            |slot| {
+                let scaled_font = px(self.config.font_size * self.config.ui_scale);
+                let editor =
+                    self.with_markdown_preview_menu(Editor::new(&slot.state), pane_id, doc_id);
+                div()
+                    .flex()
+                    .flex_col()
+                    .capture_action(cx.listener(
+                        move |this, _: &gpui_kit::component::input::Copy, _, cx| {
+                            this.capture_editor_copy(doc_id, cx);
+                        },
+                    ))
+                    .capture_action(cx.listener(
+                        move |this, _: &gpui_kit::component::input::Cut, window, cx| {
+                            this.capture_editor_cut(doc_id, window, cx);
+                        },
+                    ))
+                    .on_action(cx.listener(
+                        move |this, _: &gpui_kit::component::input::Search, window, cx| {
+                            this.open_file_find(doc_id, window, cx);
+                        },
+                    ))
+                    .children(self.render_file_find(doc_id, cx))
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .size_full()
+                    .child(
+                        div()
+                            .relative()
+                            .size_full()
+                            .child(
+                                editor
+                                    .bordered(false)
+                                    // GPUI places floating menus beside the text in the input
+                                    // layout. The default gap shrinks the text when a menu opens.
+                                    .gap_0()
+                                    .text_size(scaled_font)
+                                    .size_full(),
+                            )
+                            .children(self.render_color_swatches(doc_id, cx)),
+                    )
+                    .into_any_element()
+            },
+        )
+    }
+}

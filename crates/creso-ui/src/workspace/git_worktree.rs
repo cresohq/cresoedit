@@ -1,0 +1,459 @@
+//! Protects open editors during Git operations that change the working tree.
+
+mod buffers;
+
+use std::collections::{BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+
+use creso_core::{CoreError, Document, DocumentId};
+use creso_git::{GitError, GitRepo};
+use gpui_kit::component::input::{EditorState, RopeExt as _};
+use gpui_kit::{
+    AnyWindowHandle, App, BorrowAppContext, Context, EntityId, WeakEntity, Window, point, px,
+};
+
+use super::{CresoWorkspace, GitOperationStatus};
+use crate::app_state::AppState;
+use buffers::{Reload, affected_path, protected_buffer, reconcile_reload, save_block};
+
+/// Reloads editor text from disk without jumping the viewport or caret to the top.
+///
+/// [`EditorState::set_value`] clears history and resets scroll/selection; this wrapper
+/// restores the previous scroll offset and remaps the caret by line/column.
+fn set_editor_value_preserving_view(
+    editor: &mut EditorState,
+    text: &str,
+    window: &mut Window,
+    cx: &mut Context<'_, EditorState>,
+) {
+    let scroll_y = editor.scroll_y_f64();
+    let scroll_x = editor.scroll_offset().x;
+    let selection = editor.selected_range();
+    let start = editor.text().offset_to_position(selection.start);
+    let end = editor.text().offset_to_position(selection.end);
+    let reversed = editor.is_selection_reversed();
+
+    editor.set_value(text, window, cx);
+
+    let start = editor.text().position_to_offset(&start);
+    let end = editor.text().position_to_offset(&end);
+    editor.set_selected_range_with_direction(start..end, reversed, cx);
+    // `set_scroll_y_f64` is authoritative for vertical offset; keep horizontal via scroll_offset.
+    editor.set_scroll_offset(point(scroll_x, px(0.0)), cx);
+    editor.set_scroll_y_f64(scroll_y, cx);
+}
+
+#[derive(Default)]
+pub(crate) struct GitWorktreeState {
+    pub(crate) root: Option<PathBuf>,
+    pub(crate) error: Option<String>,
+    pub(super) stale_docs: HashSet<DocumentId>,
+}
+
+pub(super) enum WorktreeReport {
+    Branch(EntityId, String),
+    Panel(String),
+}
+
+type OpenFiles = Vec<(DocumentId, PathBuf)>;
+type ReloadedFiles = Vec<(DocumentId, PathBuf, Result<Document, CoreError>)>;
+
+struct WorktreeWindow {
+    handle: AnyWindowHandle,
+    workspace: WeakEntity<CresoWorkspace>,
+}
+
+impl WorktreeWindow {
+    fn update(
+        &self,
+        cx: &mut App,
+        apply: impl FnOnce(&mut CresoWorkspace, &mut Window, &mut Context<'_, CresoWorkspace>),
+    ) {
+        let _ = self.handle.update(cx, |_, window, cx| {
+            let _ = self.workspace.update(cx, |ws, cx| apply(ws, window, cx));
+        });
+    }
+}
+
+fn load_worktree_files(files: OpenFiles) -> ReloadedFiles {
+    files
+        .into_iter()
+        .map(|(id, path)| {
+            let loaded = Document::from_file(id, path.clone());
+            (id, path, loaded)
+        })
+        .collect()
+}
+
+impl CresoWorkspace {
+    pub(super) fn worktree_save_block(
+        &self,
+        doc: &Document,
+        target: &Path,
+        cx: &App,
+    ) -> Option<&'static str> {
+        save_block(
+            doc.path(),
+            target,
+            cx.global::<AppState>().git_worktree_root.as_deref(),
+            self.git_worktree.stale_docs.contains(&doc.id()),
+        )
+    }
+
+    pub(super) fn git_repo_is_busy(&self, cx: &App) -> bool {
+        self.git_worktree.root.is_some()
+            || self.git_repo.as_ref().is_some_and(|repo| {
+                cx.global::<AppState>().git_worktree_root.as_deref() == Some(repo.root())
+            })
+    }
+
+    pub(crate) fn rewind_protected_paths(&self) -> BTreeSet<PathBuf> {
+        self.tabs
+            .documents()
+            .iter()
+            .filter(|doc| protected_buffer(doc, &self.saving_docs))
+            .filter_map(|doc| doc.path().map(Path::to_path_buf))
+            .collect()
+    }
+
+    pub(crate) fn run_branch_checkout(
+        &mut self,
+        success: String,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+        checkout: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
+    ) {
+        if let Some(id) = self.branch_modal_id() {
+            self.run_worktree_action(
+                "Switching branches…",
+                WorktreeReport::Branch(id, success),
+                None,
+                checkout,
+                window,
+                cx,
+            );
+        }
+    }
+
+    pub(super) fn run_git_file_operation(
+        &mut self,
+        success: String,
+        operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.run_worktree_action(
+            "Updating working tree…",
+            WorktreeReport::Panel(success),
+            None,
+            operation,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn run_git_discard_operation(
+        &mut self,
+        success: String,
+        paths: &[String],
+        operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.run_worktree_action(
+            "Discarding changes…",
+            WorktreeReport::Panel(success),
+            Some(paths),
+            operation,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn run_worktree_action(
+        &mut self,
+        progress: &'static str,
+        report: WorktreeReport,
+        paths: Option<&[String]>,
+        operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(repo) = self.git_repo.clone() else {
+            return;
+        };
+        if cx.global::<AppState>().git_worktree_root.is_some() {
+            self.report_worktree_error(
+                &report,
+                "Wait for the current Git operation to finish.".to_owned(),
+                cx,
+            );
+            return;
+        }
+
+        let root = repo.root().to_path_buf();
+        let (peers, files) = match self.snapshot_worktree_buffers(&root, paths, cx) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                self.report_worktree_error(&report, error, cx);
+                return;
+            }
+        };
+        self.git_worktree.error = None;
+        self.git_worktree.root = Some(root.clone());
+        cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = Some(root.clone()));
+        if matches!(report, WorktreeReport::Panel(_)) {
+            self.git_operation_status = Some(GitOperationStatus::Running(progress));
+        }
+        self.preview_request = self.preview_request.wrapping_add(1);
+        cx.notify();
+        let origin = WorktreeWindow {
+            handle: window.window_handle(),
+            workspace: cx.weak_entity(),
+        };
+        cx.spawn(async move |_, cx| {
+            let (result, mut reloaded) = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = operation(repo);
+                    let reloaded = files
+                        .into_iter()
+                        .map(load_worktree_files)
+                        .collect::<Vec<_>>();
+                    (result, reloaded)
+                })
+                .await;
+            cx.update(|cx| {
+                cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = None);
+                let origin_files = reloaded.pop().unwrap_or_default();
+                for (peer, files) in peers.into_iter().zip(reloaded) {
+                    peer.update(cx, |ws, window, cx| {
+                        ws.apply_worktree_reloads(files, window, cx);
+                        ws.refresh_after_worktree(&root, window, cx);
+                        cx.notify();
+                    });
+                }
+                origin.update(cx, |ws, window, cx| {
+                    ws.apply_worktree_reloads(origin_files, window, cx);
+                    ws.finish_worktree_action(&root, report, result, window, cx);
+                });
+            });
+        })
+        .detach();
+    }
+
+    fn finish_worktree_action(
+        &mut self,
+        root: &Path,
+        report: WorktreeReport,
+        result: Result<(), GitError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.git_worktree.root = None;
+        if self.refresh_after_worktree(root, window, cx) {
+            if matches!(report, WorktreeReport::Panel(_)) {
+                self.git_operation_status = None;
+            }
+            match result {
+                Ok(()) => self.report_worktree_success(report, window, cx),
+                Err(error) => self.report_worktree_error(&report, error.to_string(), cx),
+            }
+        }
+        cx.notify();
+    }
+
+    fn apply_worktree_reloads(
+        &mut self,
+        files: ReloadedFiles,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        for (id, path, loaded) in files {
+            self.reload_worktree_document(id, &path, loaded, window, cx);
+        }
+    }
+
+    fn snapshot_worktree_buffers(
+        &mut self,
+        root: &Path,
+        paths: Option<&[String]>,
+        cx: &mut Context<'_, Self>,
+    ) -> Result<(Vec<WorktreeWindow>, Vec<OpenFiles>), String> {
+        let origin_files = self.worktree_open_files(root, paths, cx)?;
+        let mut files = Vec::new();
+        let mut peers = Vec::new();
+        let windows = cx
+            .global::<AppState>()
+            .windows
+            .iter()
+            .filter(|tracked| tracked.window_id != self.window_id)
+            .map(|tracked| WorktreeWindow {
+                handle: tracked.handle,
+                workspace: tracked.workspace.clone(),
+            })
+            .collect::<Vec<_>>();
+        for peer in windows {
+            if let Ok(open) = peer.workspace.update(cx, |ws, cx| {
+                let open = ws.worktree_open_files(root, paths, cx)?;
+                if !open.is_empty() || ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root)
+                {
+                    ws.preview_request = ws.preview_request.wrapping_add(1);
+                }
+                Ok::<_, String>(open)
+            }) {
+                files.push(open?);
+                peers.push(peer);
+            }
+        }
+        files.push(origin_files);
+        Ok((peers, files))
+    }
+
+    fn refresh_after_worktree(
+        &mut self,
+        root: &Path,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if self
+            .git_repo
+            .as_ref()
+            .is_none_or(|repo| repo.root() != root)
+        {
+            return false;
+        }
+        self.active_diff = None;
+        self.refresh_git_async(window, cx);
+        self.refresh_active_project(window, cx);
+        true
+    }
+
+    fn worktree_open_files(
+        &mut self,
+        root: &Path,
+        paths: Option<&[String]>,
+        cx: &Context<'_, Self>,
+    ) -> Result<OpenFiles, String> {
+        if matches!(
+            self.git_operation_status,
+            Some(GitOperationStatus::Running(_))
+        ) && self
+            .git_repo
+            .as_ref()
+            .is_some_and(|repo| repo.root() == root)
+        {
+            return Err("Wait for the current Git operation to finish.".to_owned());
+        }
+        if !self.saving_docs.is_empty() {
+            return Err("Wait for pending saves to finish, then try again.".to_owned());
+        }
+        let files: Vec<_> = self
+            .tabs
+            .documents()
+            .iter()
+            .filter_map(|doc| {
+                let path = affected_path(doc, root, paths)?;
+                Some((doc.id(), path.to_path_buf()))
+            })
+            .collect();
+        for (id, _) in &files {
+            self.sync_editor_to_document(*id, cx);
+            if let Some(doc) = self
+                .tabs
+                .document(*id)
+                .filter(|doc| protected_buffer(doc, &self.saving_docs))
+            {
+                return Err(format!(
+                    "Save your changes to “{}” before continuing.",
+                    doc.display_name()
+                ));
+            }
+        }
+        Ok(files)
+    }
+
+    fn report_worktree_error(
+        &mut self,
+        report: &WorktreeReport,
+        error: String,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.set_error(error.clone());
+        match report {
+            WorktreeReport::Branch(id, _) if self.branch_modal_id() == Some(*id) => {
+                self.git_worktree.error = Some(error);
+            }
+            WorktreeReport::Panel(_)
+                if !matches!(
+                    self.git_operation_status,
+                    Some(GitOperationStatus::Running(_))
+                ) =>
+            {
+                self.git_operation_status = Some(GitOperationStatus::Finished(Err(error)));
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn report_worktree_success(
+        &mut self,
+        report: WorktreeReport,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let success = match report {
+            WorktreeReport::Branch(id, success) => {
+                if self.branch_modal_id() == Some(id) {
+                    self.dismiss_modal(window, cx);
+                }
+                success
+            }
+            WorktreeReport::Panel(success) => {
+                self.git_operation_status = Some(GitOperationStatus::Finished(Ok(success.clone())));
+                success
+            }
+        };
+        if self.git_worktree.stale_docs.is_empty() {
+            self.set_info(success);
+        } else {
+            self.set_error("Git updated the working tree. Use Save As to keep edits in tabs that could not be reloaded.");
+        }
+    }
+
+    pub(crate) fn reload_worktree_document(
+        &mut self,
+        id: DocumentId,
+        path: &Path,
+        loaded: Result<Document, CoreError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.sync_editor_to_document(id, cx);
+        let Some(doc) = self.tabs.document_mut(id) else {
+            return;
+        };
+
+        match reconcile_reload(doc, path, loaded) {
+            Reload::Ignore => {}
+            Reload::Updated { text_changed } => {
+                self.git_worktree.stale_docs.remove(&id);
+                if text_changed && let Some(slot) = self.editors.get_mut(&id) {
+                    let text = doc.text();
+                    slot.state.update(cx, |editor, cx| {
+                        set_editor_value_preserving_view(editor, &text, window, cx);
+                    });
+                    slot.revision = slot.revision.wrapping_add(1);
+                    self.refresh_color_previews(id, window, cx);
+                }
+            }
+            Reload::Close => {
+                self.force_close_tab(id, window, cx);
+            }
+            Reload::Preserve => {
+                self.git_worktree.stale_docs.insert(id);
+            }
+        }
+    }
+}

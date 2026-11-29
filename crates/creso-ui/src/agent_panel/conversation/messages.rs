@@ -1,0 +1,329 @@
+use super::attachments::render_attachment_chip;
+use super::markdown::{agent_markdown_view, linkify_markdown_urls};
+use crate::agent_panel::AgentSessionUi;
+use crate::workspace::CresoWorkspace;
+use creso_agents::{ChatMessage, ChatMessageRole, PlanDecision};
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::{
+    ActiveTheme, Disableable, Icon, Sizable,
+    button::{Button, ButtonVariants},
+    input::Textarea,
+};
+use gpui_kit::{
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+};
+
+impl CresoWorkspace {
+    pub(super) fn render_chat_message(
+        session: &AgentSessionUi,
+        msg: &ChatMessage,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let muted = theme.muted_foreground;
+        let local_id = session.state.local_id;
+        let msg_id = msg.id;
+        let is_user = msg.role == ChatMessageRole::User;
+
+        let mut card = if is_user {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .px_2p5()
+                .py_2()
+                .rounded_md()
+                .bg(theme.secondary.opacity(0.65))
+        } else {
+            div().flex().flex_col().gap_1p5().px_1().py_1()
+        };
+
+        card = card.child(Self::render_chat_message_header(session, msg, cx));
+
+        if !msg.context_chips.is_empty() {
+            let mut chips = div().flex().flex_row().flex_wrap().gap_1().items_start();
+            for chip in &msg.context_chips {
+                chips = chips.child(render_attachment_chip(
+                    chip,
+                    theme.background.opacity(0.7),
+                    muted,
+                    false,
+                ));
+            }
+            card = card.child(chips);
+        }
+
+        if !msg.thinking.is_empty() {
+            card = card.child(Self::render_thinking_block(session, msg, cx));
+        }
+
+        if !msg.tool_calls.is_empty() {
+            card = card.child(Self::render_tool_calls_group(session, msg, cx));
+        }
+
+        if let Some(plan) = &msg.plan
+            && plan.decision != PlanDecision::Pending
+        {
+            // Pending plans use the compact sticky bar above the composer.
+            card = card.child(Self::render_plan_card(
+                session.state.local_id,
+                plan,
+                false,
+                cx,
+            ));
+        }
+
+        if let Some(edit) = session
+            .rewind_edit
+            .as_ref()
+            .filter(|edit| edit.id == msg_id)
+        {
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(Textarea::new(&edit.input))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap_1()
+                            .child(
+                                Button::new(("cancel-sent-edit", msg_id))
+                                    .xsmall()
+                                    .ghost()
+                                    .label("Cancel")
+                                    .disabled(session.rewinding)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.cancel_sent_prompt_edit(local_id, window, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new(("submit-sent-edit", msg_id))
+                                    .xsmall()
+                                    .label("Rewind and Send")
+                                    .disabled(
+                                        session.rewinding || session.state.run_state.is_busy(),
+                                    )
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.rewind_agent_prompt(
+                                            local_id, msg_id, true, window, cx,
+                                        );
+                                    })),
+                            ),
+                    ),
+            );
+        } else if !msg.text.is_empty() {
+            let ws = cx.weak_entity();
+            let linkified = linkify_markdown_urls(&msg.text);
+            card = card.child(div().text_xs().text_color(fg).child(agent_markdown_view(
+                ("agent-msg-md", (local_id << 20) ^ msg_id),
+                linkified,
+                &ws,
+            )));
+        }
+
+        card
+    }
+
+    fn render_chat_message_header(
+        session: &AgentSessionUi,
+        msg: &ChatMessage,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let local_id = session.state.local_id;
+        let msg_id = msg.id;
+        let is_user = msg.role == ChatMessageRole::User;
+        let copied = session.copied_message_id == Some(msg_id);
+
+        let role_label = match msg.role {
+            ChatMessageRole::User => "You",
+            ChatMessageRole::Assistant => session.state.provider.display_name(),
+            ChatMessageRole::System => "System",
+        };
+
+        let mut header_right = div().flex().flex_row().items_center().gap_1();
+        if session.can_rewind(msg) {
+            let disabled = session.rewinding
+                || session.state.run_state.is_busy()
+                || session.rewind_edit.is_some();
+            header_right = header_right
+                .child(
+                    Button::new(("rewind-msg", (local_id << 20) ^ msg_id))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Undo2).xsmall())
+                        .tooltip("Rewind to before this message")
+                        .accessibility_label("Rewind to before this message")
+                        .disabled(disabled)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.rewind_agent_prompt(local_id, msg_id, false, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new(("edit-sent-msg", (local_id << 20) ^ msg_id))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Pencil).xsmall())
+                        .tooltip("Edit and resend")
+                        .accessibility_label("Edit and resend")
+                        .disabled(disabled)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.edit_sent_prompt(local_id, msg_id, window, cx);
+                        })),
+                );
+        }
+        if msg.is_streaming {
+            header_right = header_right.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.primary)
+                    .child("Streaming…"),
+            );
+        }
+        header_right = Self::append_message_text_actions(header_right, session, msg, copied, cx);
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(if is_user {
+                        theme.primary
+                    } else {
+                        theme.foreground
+                    })
+                    .child(role_label),
+            )
+            .child(header_right)
+    }
+
+    fn append_message_text_actions(
+        mut header_right: Div,
+        session: &AgentSessionUi,
+        msg: &ChatMessage,
+        copied: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        if msg.text.is_empty() {
+            return header_right;
+        }
+        let local_id = session.state.local_id;
+        let msg_id = msg.id;
+        // Only assistant replies are meant to be read aloud — not the user's own prompts.
+        if !msg.is_streaming && msg.role == ChatMessageRole::Assistant {
+            let speaking = cx
+                .global::<crate::tts_player::TtsPlayer>()
+                .is_active_for(local_id, msg_id);
+            header_right = header_right.child(
+                Button::new(("speak-msg-btn", (local_id << 20) ^ msg_id))
+                    .xsmall()
+                    .ghost()
+                    .icon(
+                        Icon::new(if speaking {
+                            LucideIcon::Square
+                        } else {
+                            LucideIcon::Volume2
+                        })
+                        .xsmall(),
+                    )
+                    .tooltip(if speaking {
+                        "Stop reading"
+                    } else {
+                        "Read message aloud"
+                    })
+                    .accessibility_label(if speaking {
+                        "Stop reading message aloud"
+                    } else {
+                        "Read message aloud"
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.speak_agent_message(local_id, msg_id, window, cx);
+                    })),
+            );
+        }
+        header_right.child(
+            Button::new(("copy-msg-btn", (local_id << 20) ^ msg_id))
+                .xsmall()
+                .ghost()
+                .icon(
+                    Icon::new(if copied {
+                        LucideIcon::Check
+                    } else {
+                        LucideIcon::Copy
+                    })
+                    .xsmall(),
+                )
+                .tooltip(if copied { "Copied" } else { "Copy message" })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.copy_agent_message(local_id, msg_id, cx);
+                })),
+        )
+    }
+
+    fn render_thinking_block(
+        session: &AgentSessionUi,
+        msg: &ChatMessage,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let local_id = session.state.local_id;
+        let msg_id = msg.id;
+        let expanded = session.expanded_thoughts.contains(&msg_id);
+
+        let mut box_div = div().flex().flex_col().gap_1().child(
+            div()
+                .id(("toggle-thoughts", (local_id << 20) ^ msg_id))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .py_0p5()
+                .text_xs()
+                .text_color(muted)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(s) = this.agents.session_mut(local_id)
+                        && !s.expanded_thoughts.remove(&msg_id)
+                    {
+                        s.expanded_thoughts.insert(msg_id);
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    Icon::new(if expanded {
+                        LucideIcon::ChevronDown
+                    } else {
+                        LucideIcon::ChevronRight
+                    })
+                    .xsmall(),
+                )
+                .child("Thinking"),
+        );
+
+        if expanded {
+            box_div = box_div.child(
+                div()
+                    .pl_3()
+                    .border_l_2()
+                    .border_color(theme.border)
+                    .text_xs()
+                    .text_color(muted)
+                    .child(agent_markdown_view(
+                        ("agent-thought-md", (local_id << 20) ^ msg_id),
+                        msg.thinking.clone(),
+                        &cx.weak_entity(),
+                    )),
+            );
+        }
+        box_div
+    }
+}

@@ -1,0 +1,376 @@
+#!/usr/bin/env bash
+# CresoEdit local bench: release startup + process-tree memory (+ idle CPU).
+# No typing-latency (keypress) — comparable to idle/startup IDE benches.
+set -euo pipefail
+
+if [ -d "${HOME}/.cargo/bin" ]; then
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+fi
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+BIN_NAME="cresoedit"
+PROCESS_NAME="cresoedit"
+RUNS=5
+SETTLE_SECS=30
+IDLE_SAMPLE_SECS=5
+SKIP_BUILD=0
+TIMEOUT_SECS=60
+OUT_DIR="${ROOT_DIR}/target/bench"
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [options]
+
+Measures CresoEdit release startup (exec → first window) and process-tree
+memory after a settle period. Typing latency is intentionally omitted.
+
+Options:
+  --runs N          Startup iterations (default: ${RUNS})
+  --settle N        Seconds to wait before memory sample (default: ${SETTLE_SECS})
+  --idle N          Seconds of idle CPU sampling after settle (default: ${IDLE_SAMPLE_SECS})
+  --timeout N       Max seconds waiting for first window (default: ${TIMEOUT_SECS})
+  --skip-build      Use existing target/release/${BIN_NAME}
+  --out DIR         Report directory (default: target/bench)
+  -h, --help        Show this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --runs)
+            RUNS="${2:?}"
+            shift 2
+            ;;
+        --settle)
+            SETTLE_SECS="${2:?}"
+            shift 2
+            ;;
+        --idle)
+            IDLE_SAMPLE_SECS="${2:?}"
+            shift 2
+            ;;
+        --timeout)
+            TIMEOUT_SECS="${2:?}"
+            shift 2
+            ;;
+        --skip-build)
+            SKIP_BUILD=1
+            shift
+            ;;
+        --out)
+            OUT_DIR="${2:?}"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ "$(uname -s)" != "Darwin" ]; then
+    echo "ERROR: scripts/bench.sh currently supports macOS only." >&2
+    exit 1
+fi
+
+BIN_PATH="${ROOT_DIR}/target/release/${BIN_NAME}"
+
+now_ms() {
+    python3 -c 'import time; print(int(time.time() * 1000))'
+}
+
+median_int() {
+    # stdin: one integer per line → median (average of two middle values if even)
+    python3 -c '
+import sys
+vals = sorted(int(x) for x in sys.stdin.read().split() if x.strip())
+if not vals:
+    raise SystemExit("no values")
+n = len(vals)
+if n % 2:
+    print(vals[n // 2])
+else:
+    print((vals[n // 2 - 1] + vals[n // 2]) // 2)
+'
+}
+
+kill_bench_procs() {
+    # Only kill binaries launched from this repo's release path.
+    pkill -f "${BIN_PATH}" 2>/dev/null || true
+    sleep 0.3
+}
+
+window_count() {
+    local pid="$1"
+    osascript -e "
+tell application \"System Events\"
+  try
+    set proc to first process whose unix id is ${pid}
+    return count of windows of proc
+  on error
+    return 0
+  end try
+end tell
+" 2>/dev/null | tr -d '[:space:]'
+}
+
+wait_for_window() {
+    local pid="$1"
+    local deadline_ms
+    deadline_ms=$(( $(now_ms) + TIMEOUT_SECS * 1000 ))
+    while [ "$(now_ms)" -lt "${deadline_ms}" ]; do
+        if ! kill -0 "${pid}" 2>/dev/null; then
+            echo "process exited before window appeared" >&2
+            return 1
+        fi
+        local count
+        count="$(window_count "${pid}")"
+        if [ -n "${count}" ] && [ "${count}" -ge 1 ] 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.02
+    done
+    echo "timed out after ${TIMEOUT_SECS}s waiting for first window (pid=${pid})" >&2
+    return 1
+}
+
+process_tree_pids() {
+    local root_pid="$1"
+    python3 - "${root_pid}" <<'PY'
+import subprocess, sys
+root = int(sys.argv[1])
+out = subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True)
+children = {}
+for line in out.splitlines():
+    parts = line.split()
+    if len(parts) != 2:
+        continue
+    pid, ppid = int(parts[0]), int(parts[1])
+    children.setdefault(ppid, []).append(pid)
+seen = []
+stack = [root]
+while stack:
+    pid = stack.pop()
+    if pid in seen:
+        continue
+    seen.append(pid)
+    stack.extend(children.get(pid, []))
+print(" ".join(str(p) for p in seen))
+PY
+}
+
+rss_kib_tree() {
+    local root_pid="$1"
+    local pids
+    pids="$(process_tree_pids "${root_pid}")"
+    if [ -z "${pids}" ]; then
+        echo 0
+        return
+    fi
+    # ps -o rss= is KiB on macOS
+    # shellcheck disable=SC2086
+    ps -o rss= -p ${pids} 2>/dev/null | awk '{s+=$1} END {printf "%d", s+0}'
+}
+
+sample_idle_cpu() {
+    local root_pid="$1"
+    local seconds="$2"
+    python3 - "${root_pid}" "${seconds}" <<'PY'
+import subprocess, sys, time
+
+root = int(sys.argv[1])
+seconds = float(sys.argv[2])
+
+def tree_pids(root_pid: int) -> list[int]:
+    out = subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True)
+    children: dict[int, list[int]] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        pid, ppid = int(parts[0]), int(parts[1])
+        children.setdefault(ppid, []).append(pid)
+    seen: list[int] = []
+    stack = [root_pid]
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.append(pid)
+        stack.extend(children.get(pid, []))
+    return seen
+
+def cpu_seconds(pids: list[int]) -> float:
+    if not pids:
+        return 0.0
+    out = subprocess.check_output(["ps", "-o", "pid=,time=", "-p", ",".join(map(str, pids))], text=True)
+    total = 0.0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        t = parts[1]
+        # [[dd-]hh:]mm:ss
+        days = 0
+        if "-" in t:
+            d, t = t.split("-", 1)
+            days = int(d)
+        bits = [int(x) for x in t.split(":")]
+        if len(bits) == 3:
+            h, m, s = bits
+        elif len(bits) == 2:
+            h, m, s = 0, bits[0], bits[1]
+        else:
+            continue
+        total += days * 86400 + h * 3600 + m * 60 + s
+    return total
+
+pids = tree_pids(root)
+if not pids:
+    print("0.0")
+    raise SystemExit(0)
+start = cpu_seconds(pids)
+time.sleep(seconds)
+pids = tree_pids(root)
+end = cpu_seconds(pids)
+# percent of one core averaged over the interval
+pct = max(0.0, (end - start) / seconds) * 100.0
+print(f"{pct:.1f}")
+PY
+}
+
+display_summary() {
+    python3 <<'PY'
+import re
+import subprocess
+
+text = subprocess.check_output(["system_profiler", "SPDisplaysDataType"], text=True)
+blocks = re.split(r"\n(?=        \S)", text)
+mains = []
+others = []
+for block in blocks:
+    name_m = re.search(r"^\s{8}([^\n:]+):\s*$", block, re.M)
+    res_m = re.search(r"UI Looks like:\s*(.+)", block)
+    main = "Main Display: Yes" in block
+    if not name_m or not res_m:
+        continue
+    line = f"{name_m.group(1).strip()}: {res_m.group(1).strip()}"
+    (mains if main else others).append(line)
+for line in mains + others:
+    print(line)
+PY
+}
+
+echo "==> CresoEdit bench"
+echo "    binary: ${BIN_PATH}"
+echo "    runs=${RUNS} settle=${SETTLE_SECS}s idle=${IDLE_SAMPLE_SECS}s"
+
+if [ "${SKIP_BUILD}" -eq 0 ]; then
+    echo "==> Building release (${BIN_NAME})..."
+    cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}"
+else
+    if [ ! -x "${BIN_PATH}" ]; then
+        echo "ERROR: missing ${BIN_PATH} (build first or drop --skip-build)" >&2
+        exit 1
+    fi
+    echo "==> Skipping build (using existing release binary)"
+fi
+
+mkdir -p "${OUT_DIR}"
+STAMP="$(date -u +"%Y%m%dT%H%M%SZ")"
+REPORT="${OUT_DIR}/report-${STAMP}.txt"
+CSV="${OUT_DIR}/startup-${STAMP}.csv"
+
+kill_bench_procs
+
+startup_ms_list=()
+echo "index,startup_ms" > "${CSV}"
+
+echo "==> Startup runs (exec → first window)..."
+for i in $(seq 1 "${RUNS}"); do
+    kill_bench_procs
+    sleep 0.5
+    start_ms="$(now_ms)"
+    "${BIN_PATH}" >/dev/null 2>&1 &
+    pid=$!
+    if ! wait_for_window "${pid}"; then
+        kill_bench_procs
+        exit 1
+    fi
+    end_ms="$(now_ms)"
+    elapsed=$((end_ms - start_ms))
+    startup_ms_list+=("${elapsed}")
+    echo "${i},${elapsed}" >> "${CSV}"
+    echo "    run ${i}/${RUNS}: ${elapsed} ms (pid=${pid})"
+    kill_bench_procs
+done
+
+median_startup="$(printf '%s\n' "${startup_ms_list[@]}" | median_int)"
+min_startup="$(printf '%s\n' "${startup_ms_list[@]}" | sort -n | head -1)"
+max_startup="$(printf '%s\n' "${startup_ms_list[@]}" | sort -n | tail -1)"
+
+echo "==> Memory / idle sample (settle ${SETTLE_SECS}s)..."
+kill_bench_procs
+sleep 0.5
+"${BIN_PATH}" >/dev/null 2>&1 &
+mem_pid=$!
+if ! wait_for_window "${mem_pid}"; then
+    kill_bench_procs
+    exit 1
+fi
+sleep "${SETTLE_SECS}"
+rss_kib="$(rss_kib_tree "${mem_pid}")"
+rss_mib="$(python3 -c "print(f'{${rss_kib} / 1024:.1f}')")"
+idle_cpu="$(sample_idle_cpu "${mem_pid}" "${IDLE_SAMPLE_SECS}")"
+tree_pids="$(process_tree_pids "${mem_pid}")"
+proc_count="$(echo "${tree_pids}" | wc -w | tr -d ' ')"
+kill_bench_procs
+
+displays="$(display_summary || true)"
+
+{
+    echo "CresoEdit bench report"
+    echo "timestamp_utc: ${STAMP}"
+    echo "host: $(scutil --get ComputerName 2>/dev/null || hostname)"
+    echo "os: $(sw_vers -productName) $(sw_vers -productVersion) ($(uname -m))"
+    echo "binary: ${BIN_PATH}"
+    echo "process_name: ${PROCESS_NAME}"
+    echo
+    echo "displays:"
+    if [ -n "${displays}" ]; then
+        echo "${displays}" | sed 's/^/  /'
+    else
+        echo "  (unavailable)"
+    fi
+    echo
+    echo "startup_ms (exec → first window, n=${RUNS}):"
+    echo "  median: ${median_startup}"
+    echo "  min:    ${min_startup}"
+    echo "  max:    ${max_startup}"
+    echo "  samples: ${startup_ms_list[*]}"
+    echo
+    echo "memory_after_settle:"
+    echo "  settle_secs: ${SETTLE_SECS}"
+    echo "  process_count: ${proc_count}"
+    echo "  rss_kib: ${rss_kib}"
+    echo "  rss_mib: ${rss_mib}"
+    echo
+    echo "idle_cpu_percent_one_core:"
+    echo "  sample_secs: ${IDLE_SAMPLE_SECS}"
+    echo "  avg: ${idle_cpu}"
+    echo
+    echo "notes:"
+    echo "  - Release build only; empty window (no project path CLI yet)."
+    echo "  - Memory is summed RSS of the process tree (KiB from ps)."
+    echo "  - Typing latency intentionally not measured."
+    echo "  - Compare Cursor/Zed separately with the same settle/display."
+} | tee "${REPORT}"
+
+echo
+echo "Wrote ${REPORT}"
+echo "Wrote ${CSV}"

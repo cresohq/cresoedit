@@ -1,0 +1,115 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/creso-core",
+    "crates/creso-projects",
+    "crates/creso-git",
+    "crates/creso-terminal",
+    "crates/creso-agents",
+    "crates/creso-extensions",
+    "crates/creso-extension-api",
+    "crates/creso-speech",
+    "crates/creso-ui",
+    "crates/creso-app",
+    "extensions/joplin",
+    "extensions/color-picker",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+# CresoEdit is an application: MSRV == pinned toolchain in rust-toolchain.toml.
+rust-version = "1.100.1"
+
+[workspace.dependencies]
+creso-core = { path = "crates/creso-core" }
+creso-projects = { path = "crates/creso-projects" }
+creso-git = { path = "crates/creso-git" }
+creso-terminal = { path = "crates/creso-terminal" }
+creso-agents = { path = "crates/creso-agents" }
+creso-extensions = { path = "crates/creso-extensions" }
+creso-extension-api = { path = "crates/creso-extension-api" }
+creso-speech = { path = "crates/creso-speech" }
+creso-ui = { path = "crates/creso-ui" }
+
+gpui-kit = { version = "0.11", features = ["speech", "tree-sitter"] }
+dirs = "6"
+globset = "0.4"
+ignore = "0.4"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+lsp-types = { version = "0.97", features = ["proposed"] }
+notify = "8"
+num-traits = "0.2"
+nucleo-matcher = "0.3"
+portable-pty = "0.9"
+ropey = "1.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rust-embed = { version = "8", features = ["debug-embed"] }
+async-channel = "2"
+similar = "2"
+toml = "0.8"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tree-sitter = { version = "0.26.13", features = ["wasm"] }
+ureq = "3.1"
+rodio = "0.20"
+vt100 = "0.15"
+tempfile = "3"
+wait-timeout = "0.2"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+# Dev/test dependencies
+proptest = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+
+# Anti-shortcut rules: no silent panics, debug leftovers, or hidden lint suppressions.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+exit = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+indexing_slicing = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# Practical pedantic/nursery adjustments so idiomatic GPUI/builder code stays readable.
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+significant_drop_tightening = "allow"
+# Conflicts with rustc's `unreachable_pub = "warn"`; we prefer explicit `pub(crate)` inside private modules.
+redundant_pub_crate = "allow"
+
+[profile.dev]
+# Keep debug builds snappy and compact while preserving line-level backtraces.
+opt-level = 0
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Strip heavy DWARF debug info from third-party crates (~80% smaller target/ dir & faster linking).
+opt-level = 2
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

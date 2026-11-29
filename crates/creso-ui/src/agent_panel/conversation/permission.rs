@@ -1,0 +1,103 @@
+use crate::workspace::CresoWorkspace;
+use creso_agents::{ApprovalMode, PermissionOptionKind, PermissionRequest};
+use gpui_kit::component::{
+    ActiveTheme, Sizable,
+    button::{Button, ButtonVariants},
+};
+use gpui_kit::{
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+};
+
+impl CresoWorkspace {
+    pub(super) fn render_permission_bar(
+        local_id: u64,
+        perm: &PermissionRequest,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let muted = theme.muted_foreground;
+
+        let mut buttons = div().flex().flex_row().flex_wrap().gap_1p5();
+        for (idx, opt) in perm.options.iter().enumerate() {
+            let req_id = perm.request_id.clone();
+            let opt_id = opt.option_id.clone();
+            let (bg, text_col) = match opt.kind {
+                PermissionOptionKind::AllowOnce | PermissionOptionKind::AllowAlways => {
+                    (theme.primary, theme.primary_foreground)
+                }
+                PermissionOptionKind::RejectOnce | PermissionOptionKind::RejectAlways => {
+                    (theme.danger, theme.primary_foreground)
+                }
+            };
+            buttons = buttons.child(
+                div()
+                    .id(("perm-btn", (local_id << 8) ^ (idx as u64)))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(bg)
+                    .text_xs()
+                    .text_color(text_col)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.respond_agent_permission(local_id, req_id.clone(), opt_id.clone(), cx);
+                    }))
+                    .child(opt.label.clone()),
+            );
+        }
+
+        buttons = buttons
+            .child(
+                Button::new(("perm-enable-smart-auto-btn", local_id))
+                    .xsmall()
+                    .ghost()
+                    .label("Auto")
+                    .tooltip("Auto-decide: allow safe workspace actions, ask for risky ones")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_agent_approval_mode(ApprovalMode::Auto, cx);
+                    })),
+            )
+            .child(
+                Button::new(("perm-enable-auto-btn", local_id))
+                    .xsmall()
+                    .ghost()
+                    .label("Full Auto")
+                    .tooltip("Approve all tool actions without prompting")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
+                    })),
+            );
+
+        let mut box_div = div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .p_2()
+            .rounded_md()
+            .bg(theme.warning.opacity(0.12))
+            .border_1()
+            .border_color(theme.warning.opacity(0.5))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child(perm.title.clone()),
+            );
+
+        if !perm.detail.is_empty() {
+            box_div = box_div.child(
+                div()
+                    .p_1p5()
+                    .rounded_sm()
+                    .bg(theme.background)
+                    .text_xs()
+                    .text_color(muted)
+                    .child(perm.detail.clone()),
+            );
+        }
+
+        box_div.child(buttons)
+    }
+}

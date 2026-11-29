@@ -1,0 +1,23 @@
+//! Pure Rust Git engine for CresoEdit: status, diffs, branches, commits, remotes, and gutter marks.
+//!
+//! Zero UI dependencies: all Git operations run off the UI thread and are integration-tested
+//! against real temporary Git repositories.
+
+pub mod client;
+pub mod error;
+pub mod hunks;
+pub mod parser;
+pub mod types;
+
+pub use client::GitRepo;
+pub use error::GitError;
+pub use hunks::{
+    DiffHunk, HunkApplyMode, build_single_hunk_patch, find_hunk_for_line, parse_unified_hunks,
+};
+pub use parser::{
+    build_untracked_unified_patch, compute_gutter_marks, parse_log_graph, parse_porcelain_v2_z,
+};
+pub use types::{
+    BranchInfo, CommitNode, FileChangeKind, GitIdentity, GutterChangeKind, GutterMark, PullMode,
+    RepoSummary, StashEntry, StatusEntry,
+};

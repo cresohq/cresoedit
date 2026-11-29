@@ -1,0 +1,385 @@
+//! Persistent Project Manager store (`projects.toml`).
+//!
+//! Inspired by the VS Code Project Manager workflow: users can drag folders into
+//! CresoEdit or add them via dialog, pin favorites, rename projects, and restore
+//! each project's open tabs and expanded directories when switching back.
+
+use std::cmp::Reverse;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use creso_core::atomic_write;
+use serde::{Deserialize, Serialize};
+use tracing::warn;
+
+use crate::ProjectError;
+
+/// Default filename used inside the platform application config directory.
+const PROJECTS_FILE_NAME: &str = "projects.toml";
+
+/// A single saved project managed by CresoEdit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectEntry {
+    /// Display name shown in the Project Manager and sidebar header.
+    pub name: String,
+    /// Canonical root directory of the project.
+    pub root_path: PathBuf,
+    /// Whether the project is pinned as a favorite at the top of the list.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Optional user-defined tags for filtering.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Unix timestamp (seconds) when the project was last opened.
+    #[serde(default)]
+    pub last_opened_unix: u64,
+    /// File paths that were open in tabs when the user last left this project.
+    #[serde(default)]
+    pub open_files: Vec<PathBuf>,
+    /// Directories that were expanded in the file tree sidebar.
+    #[serde(default)]
+    pub expanded_dirs: Vec<PathBuf>,
+}
+
+impl ProjectEntry {
+    /// Returns `true` if the project root directory still exists on disk.
+    pub fn exists_on_disk(&self) -> bool {
+        self.root_path.is_dir()
+    }
+}
+
+/// On-disk schema wrapper for `projects.toml`.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct StoredProjectsFile {
+    #[serde(default)]
+    active_project: Option<PathBuf>,
+    #[serde(default)]
+    projects: Vec<ProjectEntry>,
+}
+
+/// In-memory and persisted catalog of saved projects.
+#[derive(Debug, Clone)]
+pub struct ProjectStore {
+    store_path: PathBuf,
+    active_project: Option<PathBuf>,
+    projects: Vec<ProjectEntry>,
+}
+
+impl ProjectStore {
+    /// Resolves the default platform config path (`~/Library/Application Support/cresoedit/projects.toml` on macOS).
+    pub fn default_store_path() -> PathBuf {
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("cresoedit")
+            .join(PROJECTS_FILE_NAME)
+    }
+
+    /// Loads the project catalog from `store_path`, returning an empty store if the file does not exist yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError`] if reading or parsing an existing file fails.
+    pub fn load(store_path: PathBuf) -> Result<Self, ProjectError> {
+        if !store_path.exists() {
+            return Ok(Self {
+                store_path,
+                active_project: None,
+                projects: Vec::new(),
+            });
+        }
+
+        let raw = fs::read_to_string(&store_path)?;
+        let parsed: StoredProjectsFile = toml::from_str(&raw)?;
+        Ok(Self {
+            store_path,
+            active_project: parsed.active_project,
+            projects: parsed.projects,
+        })
+    }
+
+    /// Loads the default store, falling back to an empty store if parsing fails (logging a warning).
+    pub fn load_default_or_empty() -> Self {
+        let path = Self::default_store_path();
+        match Self::load(path.clone()) {
+            Ok(store) => store,
+            Err(err) => {
+                warn!(path = %path.display(), ?err, "Failed to load projects.toml, starting fresh");
+                Self {
+                    store_path: path,
+                    active_project: None,
+                    projects: Vec::new(),
+                }
+            }
+        }
+    }
+
+    /// Persists the current catalog atomically to disk.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError`] if creating parent directories, serializing, or atomic writing fails.
+    pub fn save(&self) -> Result<(), ProjectError> {
+        if let Some(parent) = self.store_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let payload = StoredProjectsFile {
+            active_project: self.active_project.clone(),
+            projects: self.projects.clone(),
+        };
+        let toml_text = toml::to_string_pretty(&payload)?;
+        atomic_write(&self.store_path, toml_text.as_bytes())?;
+        Ok(())
+    }
+
+    /// Returns the path of the backing `projects.toml` file.
+    pub fn store_path(&self) -> &Path {
+        &self.store_path
+    }
+
+    /// Returns the currently active project path, if any.
+    pub fn active_project_path(&self) -> Option<&Path> {
+        self.active_project.as_deref()
+    }
+
+    /// Looks up a saved project by root path.
+    pub fn get(&self, root_path: &Path) -> Option<&ProjectEntry> {
+        let normalized = canonicalize_or_owned(root_path);
+        self.projects
+            .iter()
+            .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
+    }
+
+    /// Returns all saved projects sorted by: pinned first, then most recently opened, then name.
+    pub fn sorted_projects(&self) -> Vec<&ProjectEntry> {
+        let mut refs: Vec<&ProjectEntry> = self.projects.iter().collect();
+        refs.sort_by(|left, right| {
+            right
+                .pinned
+                .cmp(&left.pinned)
+                .then_with(|| Reverse(left.last_opened_unix).cmp(&Reverse(right.last_opened_unix)))
+                .then_with(|| {
+                    left.name
+                        .to_ascii_lowercase()
+                        .cmp(&right.name.to_ascii_lowercase())
+                })
+        });
+        refs
+    }
+
+    /// Filters saved projects by a case-insensitive substring match against name, path, or tags.
+    pub fn filter_projects(&self, query: &str) -> Vec<&ProjectEntry> {
+        let trimmed = query.trim().to_ascii_lowercase();
+        let sorted = self.sorted_projects();
+        if trimmed.is_empty() {
+            return sorted;
+        }
+        sorted
+            .into_iter()
+            .filter(|entry| {
+                entry.name.to_ascii_lowercase().contains(&trimmed)
+                    || entry
+                        .root_path
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .contains(&trimmed)
+                    || entry
+                        .tags
+                        .iter()
+                        .any(|tag| tag.to_ascii_lowercase().contains(&trimmed))
+            })
+            .collect()
+    }
+
+    /// Registers a directory as a saved project (or updates its timestamp if already saved)
+    /// and sets it as the active project.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
+    pub fn add_or_open(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
+        if !dir.is_dir() {
+            return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
+        }
+
+        let canonical = canonicalize_or_owned(dir);
+        let now = current_unix_seconds();
+
+        if let Some(existing) = self
+            .projects
+            .iter_mut()
+            .find(|entry| canonicalize_or_owned(&entry.root_path) == canonical)
+        {
+            existing.last_opened_unix = now;
+            let cloned = existing.clone();
+            self.active_project = Some(canonical);
+            return Ok(cloned);
+        }
+
+        let default_name = canonical
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map_or_else(|| canonical.display().to_string(), ToOwned::to_owned);
+
+        let entry = ProjectEntry {
+            name: default_name,
+            root_path: canonical.clone(),
+            pinned: false,
+            tags: Vec::new(),
+            last_opened_unix: now,
+            open_files: Vec::new(),
+            expanded_dirs: Vec::new(),
+        };
+        self.projects.push(entry.clone());
+        self.active_project = Some(canonical);
+        Ok(entry)
+    }
+
+    /// Toggles the pinned/favorite status of the project at `root_path`.
+    pub fn toggle_pin(&mut self, root_path: &Path) -> bool {
+        let normalized = canonicalize_or_owned(root_path);
+        if let Some(entry) = self
+            .projects
+            .iter_mut()
+            .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
+        {
+            entry.pinned = !entry.pinned;
+            return true;
+        }
+        false
+    }
+
+    /// Renames a saved project, returning `true` if updated.
+    pub fn rename(&mut self, root_path: &Path, new_name: &str) -> bool {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let normalized = canonicalize_or_owned(root_path);
+        if let Some(entry) = self
+            .projects
+            .iter_mut()
+            .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
+        {
+            trimmed.clone_into(&mut entry.name);
+            return true;
+        }
+        false
+    }
+
+    /// Removes a project from the saved catalog (does NOT delete files on disk).
+    pub fn remove(&mut self, root_path: &Path) -> bool {
+        let normalized = canonicalize_or_owned(root_path);
+        let before = self.projects.len();
+        self.projects
+            .retain(|entry| canonicalize_or_owned(&entry.root_path) != normalized);
+        if self
+            .active_project
+            .as_deref()
+            .is_some_and(|active| canonicalize_or_owned(active) == normalized)
+        {
+            self.active_project = None;
+        }
+        self.projects.len() < before
+    }
+
+    /// Persists open tabs and expanded directories for a saved project.
+    pub fn update_session(
+        &mut self,
+        root_path: &Path,
+        open_files: Vec<PathBuf>,
+        expanded_dirs: Vec<PathBuf>,
+    ) {
+        let normalized = canonicalize_or_owned(root_path);
+        if let Some(entry) = self
+            .projects
+            .iter_mut()
+            .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
+        {
+            entry.open_files = open_files;
+            entry.expanded_dirs = expanded_dirs;
+        }
+    }
+}
+
+fn canonicalize_or_owned(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn current_unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::ProjectStore;
+
+    #[test]
+    fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let store_path = temp.path().join("config").join("projects.toml");
+        let proj_a = temp.path().join("alpha");
+        let proj_b = temp.path().join("beta");
+        fs::create_dir_all(&proj_a)?;
+        fs::create_dir_all(&proj_b)?;
+
+        let mut store = ProjectStore::load(store_path.clone())?;
+        store.add_or_open(&proj_a)?;
+        store.add_or_open(&proj_b)?;
+        assert!(store.toggle_pin(&proj_a));
+        assert!(store.rename(&proj_a, "Alpha Core"));
+        store.update_session(
+            &proj_a,
+            vec![proj_a.join("main.rs")],
+            vec![proj_a.join("src")],
+        );
+        store.save()?;
+
+        let reloaded = ProjectStore::load(store_path)?;
+        let sorted = reloaded.sorted_projects();
+        assert_eq!(sorted.len(), 2);
+        let first = sorted.first().ok_or("expected first project")?;
+        assert_eq!(first.name, "Alpha Core");
+        assert!(first.pinned);
+        assert_eq!(first.open_files.len(), 1);
+        assert_eq!(first.expanded_dirs.len(), 1);
+
+        let filtered = reloaded.filter_projects("alpha");
+        assert_eq!(filtered.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn adding_file_instead_of_directory_fails() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let file = temp.path().join("notes.txt");
+        fs::write(&file, "hello")?;
+
+        let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+        assert!(store.add_or_open(&file).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn removing_active_project_clears_active_pointer() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let proj = temp.path().join("demo");
+        fs::create_dir_all(&proj)?;
+
+        let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+        store.add_or_open(&proj)?;
+        assert!(store.active_project_path().is_some());
+
+        assert!(store.remove(&proj));
+        assert!(store.active_project_path().is_none());
+        assert_eq!(store.sorted_projects().len(), 0);
+        Ok(())
+    }
+}
