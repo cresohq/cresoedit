@@ -1,0 +1,120 @@
+name: macOS Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    permissions:
+      contents: write
+    steps:
+      - name: Check Sparkle release configuration
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          missing=0
+          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo '::error::Set SPARKLE_PUBLIC_KEY under repository Actions variables.'
+            missing=1
+          fi
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
+            echo '::error::Set SPARKLE_PRIVATE_KEY under repository Actions secrets.'
+            missing=1
+          fi
+          exit "$missing"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup toolchain install --no-self-update
+      - name: Install cargo-about
+        run: cargo install --locked --features cli cargo-about --version 0.9.3
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: macos-release
+          cache-targets: true
+          cache-all-crates: true
+      - name: Cache Sparkle tools
+        id: sparkle-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/sparkle/Release
+          key: sparkle-2.10.1-ab7d71291238df6e0492143b120c9b696a35f603-arm64-notices
+      - name: Build Sparkle
+        if: steps.sparkle-cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-sparkle.sh
+      # Ad-hoc codesign only — no Developer ID / notarization secrets.
+      - name: Verify cached Sparkle tools
+        if: steps.sparkle-cache.outputs.cache-hit == 'true'
+        run: |
+          test -x target/sparkle/Release/generate_appcast
+          test -x target/sparkle/Release/sparkle.app/Contents/MacOS/sparkle
+          test -s target/sparkle/Release/Sparkle-LICENSE.txt
+          codesign --force --sign - target/sparkle/Release/sparkle.app
+          codesign --verify --deep --strict target/sparkle/Release/sparkle.app
+      - name: Build and archive CresoEdit
+        env:
+          CRESO_RELEASE_TAG: ${{ github.ref_name }}
+          CRESO_SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          CRESO_ADDON_PUBLIC_KEY: ${{ vars.CRESO_ADDON_PUBLIC_KEY }}
+        run: |
+          export CRESO_SPARKLE_APP="$PWD/target/sparkle/Release/sparkle.app"
+          export CRESO_SPARKLE_FEED_URL="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/sparkle-feed/appcast.xml"
+          ./scripts/bundle-macos.sh
+          mkdir -p dist/release
+          ditto -c -k --sequesterRsrc --keepParent dist/CresoEdit.app "dist/release/CresoEdit-${CRESO_RELEASE_TAG}-macOS-arm64.zip"
+      # Sparkle EdDSA over the ZIP/feed — independent of Apple code signing.
+      - name: Sign appcast and update archive
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          : "${SPARKLE_PRIVATE_KEY:?Set the SPARKLE_PRIVATE_KEY repository secret}"
+          printf '%s\n' "$SPARKLE_PRIVATE_KEY" | target/sparkle/Release/generate_appcast \
+            --ed-key-file - --maximum-deltas 0 \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            -o dist/release/appcast.xml dist/release
+          grep -q 'sparkle:edSignature=' dist/release/appcast.xml
+      - name: Prepare GitHub release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-status"; then
+            if [[ "$(cat "$RUNNER_TEMP/draft-status")" != true ]]; then
+              echo 'This release is already published.'
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" dist/release/*.zip dist/release/appcast.xml --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/release/*.zip dist/release/appcast.xml \
+              --verify-tag --draft --title "CresoEdit $GITHUB_REF_NAME" --generate-notes
+          fi
+
+  publish-feed:
+    if: github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: sparkle-feed
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish signed feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: bash scripts/publish-sparkle-feed.sh "$RELEASE_TAG"

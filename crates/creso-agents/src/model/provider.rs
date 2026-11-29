@@ -1,0 +1,211 @@
+use std::fmt;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Supported CLI agent providers integrated into CresoEdit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderId {
+    /// Google Antigravity CLI (`agy acp`).
+    Antigravity,
+    /// `OpenAI` Codex CLI (`codex app-server`).
+    Codex,
+    /// Cursor Agent CLI (`agent acp`).
+    Cursor,
+    /// Claude Code through the Claude Agent SDK ACP adapter.
+    Claude,
+}
+
+/// Ordered list of all built-in CLI providers shown in setup and switchers.
+pub const ALL_PROVIDERS: [ProviderId; 4] = [
+    ProviderId::Antigravity,
+    ProviderId::Codex,
+    ProviderId::Cursor,
+    ProviderId::Claude,
+];
+
+impl ProviderId {
+    /// Stable lowercase identifier suitable for config keys and filenames.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Antigravity => "antigravity",
+            Self::Codex => "codex",
+            Self::Cursor => "cursor",
+            Self::Claude => "claude",
+        }
+    }
+
+    /// Human-readable provider display name.
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Antigravity => "Antigravity",
+            Self::Codex => "Codex",
+            Self::Cursor => "Cursor",
+            Self::Claude => "Claude Code",
+        }
+    }
+
+    /// Compact 2-3 character badge shown in dense agent tabs.
+    pub const fn short_badge(self) -> &'static str {
+        match self {
+            Self::Antigravity => "AGY",
+            Self::Codex => "CDX",
+            Self::Cursor => "CUR",
+            Self::Claude => "CLD",
+        }
+    }
+
+    /// Candidate binary executable names searched on `PATH` and standard install folders.
+    pub const fn binary_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Antigravity => &["agy"],
+            Self::Codex => &["codex"],
+            Self::Cursor => &["agent", "cursor-agent"],
+            Self::Claude => &["claude-agent-acp"],
+        }
+    }
+
+    /// Optional environment variable allowing power users to pin a binary path.
+    pub const fn env_override_var(self) -> &'static str {
+        match self {
+            Self::Antigravity => "AGY_BIN",
+            Self::Codex => "CODEX_BIN",
+            Self::Cursor => "CURSOR_AGENT_BIN",
+            Self::Claude => "CLAUDE_AGENT_ACP_BIN",
+        }
+    }
+
+    /// Official shell installer command executed by the in-app CLI installer.
+    pub const fn install_shell_command(self) -> &'static str {
+        match self {
+            Self::Antigravity => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            Self::Codex => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+            Self::Cursor => "curl -fsS https://cursor.com/install | bash",
+            Self::Claude => {
+                r#"npm install -g --prefix "$HOME/.npm-global" @agentclientprotocol/claude-agent-acp"#
+            }
+        }
+    }
+
+    /// Human-readable description of the underlying protocol used to drive this CLI.
+    pub const fn protocol_label(self) -> &'static str {
+        match self {
+            Self::Antigravity | Self::Cursor | Self::Claude => "ACP (JSON-RPC 2.0)",
+            Self::Codex => "App Server (JSON-RPC 2.0)",
+        }
+    }
+
+    /// Whether the CLI supports isolated config directories for instant multi-account switching.
+    pub const fn supports_isolated_profiles(self) -> bool {
+        self.profile_env_var().is_some()
+    }
+
+    /// Environment variable used to isolate account state per profile, if supported.
+    pub const fn profile_env_var(self) -> Option<&'static str> {
+        match self {
+            Self::Antigravity => None,
+            Self::Codex => Some("CODEX_HOME"),
+            Self::Cursor => Some("CURSOR_CONFIG_DIR"),
+            Self::Claude => Some("CLAUDE_CONFIG_DIR"),
+        }
+    }
+
+    /// Whether the CLI exposes live account quota/rate-limit windows natively over its protocol.
+    pub const fn supports_native_quota(self) -> bool {
+        matches!(self, Self::Codex)
+    }
+
+    /// Web dashboard URL where the user can inspect full billing and usage details.
+    pub const fn usage_dashboard_url(self) -> &'static str {
+        match self {
+            Self::Antigravity => "https://antigravity.google",
+            Self::Codex => "https://chatgpt.com/codex/settings/usage",
+            Self::Cursor => "https://cursor.com/dashboard?tab=usage",
+            Self::Claude => "https://claude.ai/settings/usage",
+        }
+    }
+
+    /// Parses a config / UI provider id (`claude`, `codex`, …).
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "antigravity" | "agy" => Some(Self::Antigravity),
+            "codex" => Some(Self::Codex),
+            "cursor" => Some(Self::Cursor),
+            "claude" | "claude-code" => Some(Self::Claude),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for ProviderId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.display_name())
+    }
+}
+
+/// Detected installation mechanism for a provider CLI binary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallMethod {
+    /// Installed via the official standalone script (e.g. `~/.local/bin`).
+    Standalone,
+    /// Installed via Homebrew (`/opt/homebrew` or `/usr/local/Cellar`).
+    Homebrew,
+    /// Installed globally via npm / pnpm / bun.
+    Npm,
+    /// User-configured or custom path.
+    Custom,
+}
+
+impl InstallMethod {
+    /// Human-readable label shown in Settings.
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Standalone => "Official Installer",
+            Self::Homebrew => "Homebrew",
+            Self::Npm => "npm",
+            Self::Custom => "Custom Path",
+        }
+    }
+}
+
+/// Snapshot of a provider CLI installation detected on this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliStatus {
+    /// Provider this status describes.
+    pub provider: ProviderId,
+    /// Resolved executable path, or `None` if not installed.
+    pub binary_path: Option<PathBuf>,
+    /// Reported CLI version string (`--version`), if probed successfully.
+    pub version: Option<String>,
+    /// Newest version reported by the provider's update channel, if known.
+    pub latest_version: Option<String>,
+    /// `Some(true)` when an update is available; `None` when the check was skipped or failed.
+    pub update_available: Option<bool>,
+    /// Detected package manager / installer origin.
+    pub install_method: Option<InstallMethod>,
+    /// Whether the binary is executable and responded cleanly to probing.
+    pub healthy: bool,
+    /// Optional diagnostic note or error hint.
+    pub detail: Option<String>,
+}
+
+impl CliStatus {
+    /// Returns `true` if a runnable binary was found on disk.
+    pub const fn is_installed(&self) -> bool {
+        self.binary_path.is_some()
+    }
+
+    /// Whether this installation can be updated from the app.
+    pub fn can_update_in_app(&self) -> bool {
+        self.is_installed()
+            && (self.provider != ProviderId::Claude
+                || self.install_method == Some(InstallMethod::Npm))
+    }
+
+    /// Returns `true` when a newer CLI version is known to be available.
+    pub const fn needs_update(&self) -> bool {
+        matches!(self.update_available, Some(true))
+    }
+}

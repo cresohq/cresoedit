@@ -1,0 +1,151 @@
+//! Window lifecycle: restore, close hooks, runtime teardown, and status notices.
+
+use std::path::PathBuf;
+
+use creso_core::{LogLevel, WindowSession};
+use gpui_kit::{Context, Subscription, Window};
+
+use super::{CresoWorkspace, StatusLevel, StatusNotice};
+use crate::app_state;
+
+impl CresoWorkspace {
+    pub(super) fn register_window_lifecycle_hooks(
+        window: &mut Window,
+        cx: &Context<'_, Self>,
+    ) -> Vec<Subscription> {
+        let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
+            this.sync_window_session(window, cx);
+        });
+        let activation_sub = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.sync_window_session(window, cx);
+            }
+        });
+        let weak_self = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            if let Some(entity) = weak_self.upgrade() {
+                entity.update(cx, |ws, cx| {
+                    ws.prepare_for_window_close(window, cx);
+                });
+            }
+            true
+        });
+        vec![bounds_sub, activation_sub]
+    }
+
+    pub(super) fn schedule_initial_restore(
+        initial_session: Option<&WindowSession>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> (Option<PathBuf>, Vec<PathBuf>, Option<PathBuf>) {
+        let restored_project = initial_session.and_then(|session| session.project_path.clone());
+        let restored_files: Vec<PathBuf> =
+            initial_session.map_or_default(|session| session.open_files.clone());
+        let restored_active = initial_session.and_then(|session| session.active_file.clone());
+
+        if let Some(project_root) = restored_project.clone() {
+            let files = restored_files.clone();
+            let active = restored_active.clone();
+            cx.spawn_in(window, async move |this, cx| {
+                let (project_ok, files, active) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let project_ok = project_root.is_dir();
+                        let files: Vec<PathBuf> =
+                            files.into_iter().filter(|path| path.is_file()).collect();
+                        let active = active.filter(|path| path.is_file());
+                        (project_ok.then_some(project_root), files, active)
+                    })
+                    .await;
+                let Some(project_root) = project_ok else {
+                    return;
+                };
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.open_project_with_restore_async(&project_root, files, active, window, cx);
+                });
+            })
+            .detach();
+        } else if !restored_files.is_empty() {
+            let files = restored_files.clone();
+            let active = restored_active.clone();
+            cx.spawn_in(window, async move |this, cx| {
+                let (files, active) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let files: Vec<PathBuf> =
+                            files.into_iter().filter(|path| path.is_file()).collect();
+                        let active = active.filter(|path| path.is_file());
+                        (files, active)
+                    })
+                    .await;
+                if files.is_empty() {
+                    return;
+                }
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.open_paths_with_active_async(files, active, true, window, cx);
+                });
+            })
+            .detach();
+        }
+
+        (restored_project, restored_files, restored_active)
+    }
+
+    pub(super) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.shutdown_runtime_resources();
+        self.save_active_project_session(cx);
+        let snapshot = self.snapshot_window_session(window, cx);
+        app_state::record_window_closing(self.window_id, snapshot, cx);
+    }
+
+    /// Stops agents, the project watcher, and PTY sessions so no child processes outlive the window.
+    pub(crate) fn shutdown_runtime_resources(&mut self) {
+        self.shutdown_all_agents();
+        self.watcher = None;
+        drop(self.watcher_task.take());
+        self.terminal.tabs.clear();
+        drop(self.terminal.poll_task.take());
+        self.terminal.active_tab_id = None;
+        self.terminal_open = false;
+        self.terminal.clear_selection();
+        self.terminal.error = None;
+    }
+
+    pub(crate) fn set_info(&mut self, message: impl Into<String>) {
+        self.status = Some(StatusNotice {
+            level: StatusLevel::Info,
+            message: message.into(),
+        });
+    }
+
+    pub(crate) fn set_error(&mut self, message: impl Into<String>) {
+        self.status = Some(StatusNotice {
+            level: StatusLevel::Error,
+            message: message.into(),
+        });
+    }
+
+    /// Logs and surfaces a domain error through the status bar (never silent).
+    pub(crate) fn report_error(
+        &mut self,
+        domain: crate::user_error::ErrorDomain,
+        detail: impl std::fmt::Display,
+    ) {
+        let message = crate::user_error::user_message(domain, detail);
+        tracing::error!(%message, ?domain, "user-visible error");
+        self.set_error(message);
+    }
+
+    pub(crate) fn set_log_level(&mut self, level: LogLevel, cx: &mut Context<'_, Self>) {
+        if self.config.log_level == level {
+            return;
+        }
+        self.config.log_level = level;
+        self.persist_config_async(cx);
+        self.set_info(format!(
+            "Log level set to {}. Restart CresoEdit to apply.",
+            level.display_name()
+        ));
+        cx.notify();
+    }
+}

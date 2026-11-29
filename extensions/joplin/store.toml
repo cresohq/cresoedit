@@ -1,0 +1,7 @@
+id = "creso.joplin"
+name = "Joplin"
+description = "Open, search and edit notes from Joplin Desktop via the Web Clipper service."
+version = "1.0.0"
+api_version = 1
+kind = "document-provider"
+platform = "macos-aarch64"

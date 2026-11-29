@@ -1,0 +1,208 @@
+use super::ActiveDiffView;
+use crate::workspace::CresoWorkspace;
+use gpui_kit::component::{
+    ActiveTheme,
+    diff::{Diff, DiffMode},
+};
+use gpui_kit::{
+    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, Window, div, px,
+};
+
+impl CresoWorkspace {
+    fn diff_header_button(
+        id: &'static str,
+        label: &'static str,
+        on_click: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let button_surface = theme.secondary;
+        let button_hover = theme.secondary_hover;
+        let button_text = theme.secondary_foreground;
+
+        div()
+            .id(id)
+            .px_2()
+            .py_0p5()
+            .rounded_sm()
+            .bg(button_surface)
+            .text_xs()
+            .text_color(button_text)
+            .cursor_pointer()
+            .hover(move |s| s.bg(button_hover))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_click(this, window, cx);
+            }))
+            .child(label)
+    }
+
+    fn render_diff_header_actions(
+        diff: &ActiveDiffView,
+        mode_label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let rel_for_open = diff.rel_path.clone();
+        let rel_for_stage = diff.rel_path.clone();
+        let is_staged = diff.staged;
+        let is_conflict = diff.is_conflict;
+        let is_commit = diff.commit_rev.is_some();
+        let can_hunk = !is_conflict && !is_commit && !diff.untracked && !diff.hunks.is_empty();
+
+        let mut actions =
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(Self::diff_header_button(
+                    "diff-toggle-mode",
+                    mode_label,
+                    |this, _, cx| this.toggle_diff_mode(cx),
+                    cx,
+                ));
+
+        if can_hunk {
+            let hunk_label = if is_staged {
+                "Unstage Hunk"
+            } else {
+                "Stage Hunk"
+            };
+            actions = actions.child(Self::diff_header_button(
+                "diff-hunk-apply",
+                hunk_label,
+                move |this, window, cx| {
+                    this.git_apply_selected_hunk_async(is_staged, false, window, cx);
+                },
+                cx,
+            ));
+            if !is_staged {
+                actions = actions.child(Self::diff_header_button(
+                    "diff-hunk-discard",
+                    "Discard Hunk",
+                    |this, window, cx| {
+                        this.git_apply_selected_hunk_async(false, true, window, cx);
+                    },
+                    cx,
+                ));
+            }
+        }
+
+        if !is_conflict && !is_commit {
+            actions = actions.child(Self::diff_header_button(
+                "diff-stage-toggle",
+                if is_staged { "Unstage" } else { "Stage" },
+                move |this, window, cx| {
+                    if is_staged {
+                        this.git_unstage_file_async(rel_for_stage.clone(), window, cx);
+                    } else {
+                        this.git_stage_file_async(rel_for_stage.clone(), window, cx);
+                    }
+                },
+                cx,
+            ));
+        }
+
+        if let Some(rev) = diff.commit_rev.clone() {
+            actions = actions.child(Self::diff_header_button(
+                "diff-commit-branch-from",
+                "Branch from…",
+                move |this, window, cx| {
+                    this.open_create_branch(Some(rev.clone()), window, cx);
+                },
+                cx,
+            ));
+        }
+
+        actions
+            .child(Self::diff_header_button(
+                "diff-open-in-editor",
+                "Open in Editor",
+                move |this, window, cx| {
+                    this.open_git_file_in_editor(&rel_for_open, window, cx);
+                },
+                cx,
+            ))
+            .child(Self::diff_header_button(
+                "diff-close-btn",
+                "×",
+                Self::close_diff_view,
+                cx,
+            ))
+    }
+
+    pub(crate) fn render_diff_pane(diff: &ActiveDiffView, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let header_surface = theme.sidebar;
+        let border_color = theme.border;
+        let heading_text = theme.foreground;
+        let muted_text = theme.muted_foreground;
+
+        let mode = diff.state.read(cx).mode();
+        let mode_label = match mode {
+            DiffMode::Split => "View: Split",
+            _ => "View: Unified",
+        };
+        let scope_label = if diff.commit_rev.is_some() {
+            "Commit"
+        } else if diff.is_conflict {
+            "Conflict"
+        } else if diff.staged {
+            "Staged"
+        } else if diff.untracked {
+            "Untracked"
+        } else {
+            "Unstaged"
+        };
+        let title_prefix = if diff.commit_rev.is_some() {
+            "Commit"
+        } else if diff.is_conflict {
+            "Conflict"
+        } else {
+            "Diff"
+        };
+
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .h(px(36.0))
+            .px_3()
+            .bg(header_surface)
+            .border_b_1()
+            .border_color(border_color)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(heading_text)
+                            .child(format!("{title_prefix}: {}", diff.rel_path)),
+                    )
+                    .child(div().text_xs().text_color(muted_text).child(scope_label)),
+            )
+            .child(Self::render_diff_header_actions(diff, mode_label, cx));
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .size_full()
+            .child(header)
+            .child(
+                div().flex_1().min_h(px(0.0)).size_full().child(
+                    Diff::new(&diff.state)
+                        .line_number(true)
+                        .syntax_highlight(true)
+                        .header_visible(false)
+                        .size_full(),
+                ),
+            )
+    }
+}

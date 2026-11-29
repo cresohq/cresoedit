@@ -1,0 +1,158 @@
+//! Core domain types and pure Rust editor logic for CresoEdit.
+//!
+//! This crate is intentionally free of any UI or rendering dependencies so all
+//! editor logic remains fast, modular, and exhaustively unit-testable.
+
+pub mod completion;
+pub mod config;
+pub mod document;
+pub mod file_kind;
+pub mod font;
+pub mod formatter;
+pub mod icon_pack;
+pub mod image_size;
+pub mod language;
+pub mod language_addons;
+pub mod layout;
+pub mod paths;
+pub mod theme;
+pub use font::resolve_mono_font;
+pub mod line_ops;
+pub mod session;
+pub mod tabs;
+
+pub use completion::{
+    CompletionDismissAction, CompletionDismissState, MAX_BUFFER_COMPLETIONS, MIN_AUTO_PREFIX_CHARS,
+    MIN_INVOKED_PREFIX_CHARS, identifier_prefix, is_word_char, iter_words, suggest_buffer_words,
+};
+pub use config::{
+    AppConfig, DEFAULT_AGENT_DOCK_WIDTH, DEFAULT_AUTOSAVE_DELAY_MS, DEFAULT_FONT_SIZE,
+    DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, FindMode, GitProfile,
+    ImageToolbarPosition, LogLevel, MAX_AGENT_DOCK_WIDTH, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH,
+    MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH,
+    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine,
+    StatusBarItems, UI_SCALE_STEP,
+};
+pub use document::{Document, DocumentId, LineEnding, atomic_write};
+pub use file_kind::FileKind;
+pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
+pub use language::{ALL_LANGUAGES, LanguageId};
+pub use layout::{
+    DEFAULT_SPLIT_RATIO, DropZone, EditorPane, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, PaneId, SplitAxis,
+    SplitNode, SplitTree, detect_drop_zone,
+};
+pub use line_ops::{
+    CutLineResult, MoveDirection, MoveLinesResult, TextEdit, compute_minimal_edit, copy_line,
+    cut_line, duplicate_lines, move_lines,
+};
+pub use paths::{
+    app_support_dir, crash_last_path, crash_pending_path, ensure_logs_dir, logs_dir,
+    take_pending_crash_notice, write_crash_report,
+};
+pub use session::{
+    AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
+    SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
+};
+pub use tabs::{OpenOutcome, TabManager};
+
+use thiserror::Error;
+
+/// Canonical application name displayed across window chrome and metadata.
+pub const APP_NAME: &str = "CresoEdit";
+
+/// Crate-level version string derived from Cargo metadata.
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Immutable metadata describing the running CresoEdit instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppMetadata {
+    name: &'static str,
+    version: &'static str,
+}
+
+impl AppMetadata {
+    /// Returns the default compile-time metadata for CresoEdit.
+    pub const fn current() -> Self {
+        Self {
+            name: APP_NAME,
+            version: APP_VERSION,
+        }
+    }
+
+    /// Returns the human-readable application name.
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Returns the semantic application version.
+    pub const fn version(&self) -> &'static str {
+        self.version
+    }
+
+    /// Formats a window title for an optional active context (e.g., project or file).
+    pub fn window_title(&self, context: Option<&str>) -> String {
+        match context {
+            Some(ctx) if !ctx.trim().is_empty() => format!("{ctx} — {}", self.name),
+            _ => self.name.to_owned(),
+        }
+    }
+}
+
+impl Default for AppMetadata {
+    fn default() -> Self {
+        Self::current()
+    }
+}
+
+/// Top-level domain error type for `creso-core`.
+#[derive(Debug, Error)]
+pub enum CoreError {
+    /// Attempted to save an untitled document that does not have a target path yet.
+    #[error("document has no file path yet")]
+    UnsavedPath,
+    /// An underlying I/O operation failed.
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    /// Failed to serialize configuration TOML.
+    #[error("config serialization error: {0}")]
+    ConfigSerialize(#[from] toml::ser::Error),
+    /// Failed to parse configuration TOML.
+    #[error("config parse error: {0}")]
+    ConfigDeserialize(#[from] toml::de::Error),
+    /// Persistent file uses an unsupported `schema_version`.
+    #[error("unsupported schema_version {found} (expected {expected})")]
+    UnsupportedSchema {
+        /// Version found in the file.
+        found: u32,
+        /// Version this build understands.
+        expected: u32,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, AppMetadata};
+
+    #[test]
+    fn current_metadata_matches_app_name() {
+        let meta = AppMetadata::current();
+        assert_eq!(meta.name(), APP_NAME);
+        assert_ne!(meta.version(), "");
+    }
+
+    #[test]
+    fn window_title_without_context_uses_app_name() {
+        let meta = AppMetadata::current();
+        assert_eq!(meta.window_title(None), APP_NAME);
+        assert_eq!(meta.window_title(Some("   ")), APP_NAME);
+    }
+
+    #[test]
+    fn window_title_with_context_formats_cleanly() {
+        let meta = AppMetadata::current();
+        assert_eq!(
+            meta.window_title(Some("cresoedit")),
+            format!("cresoedit — {APP_NAME}")
+        );
+    }
+}

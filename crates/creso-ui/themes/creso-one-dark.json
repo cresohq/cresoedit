@@ -1,0 +1,153 @@
+{
+  "name": "Creso One Dark",
+  "themes": [
+    {
+      "name": "Creso One Dark",
+      "mode": "dark",
+      "colors": {
+        "background": "#282c34",
+        "foreground": "#abb2bf",
+        "border": "#3e4452",
+        "sidebar.background": "#21252b",
+        "sidebar.foreground": "#abb2bf",
+        "sidebar.border": "#3e4452",
+        "sidebar.accent.background": "#2c313a",
+        "sidebar.accent.foreground": "#d7dae0",
+        "muted.foreground": "#abb2bf",
+        "muted.background": "#30333d",
+        "popover.background": "#21252b",
+        "popover.foreground": "#abb2bf",
+        "ring": "#3e4452",
+        "link.foreground": "#61afef",
+        "primary.background": "#404754",
+        "primary.hover.background": "#4dc4ff",
+        "primary.foreground": "#abb2bf",
+        "secondary.background": "#30333d",
+        "secondary.foreground": "#c0bdbd",
+        "secondary.hover.background": "#3e4452",
+        "selection.background": "#67769660",
+        "tab_bar.background": "#21252b",
+        "tab.background": "#21252b",
+        "tab.foreground": "#abb2bf",
+        "tab.active.background": "#282c34",
+        "tab.active.foreground": "#dcdcdc",
+        "title_bar.background": "#282c34",
+        "status_bar.background": "#21252b",
+        "caret": "#528bff",
+        "input.border": "#3e4452",
+        "danger.background": "#e05561",
+        "info.background": "#d18f52",
+        "success.background": "#8cc265",
+        "warning.background": "#d19a66",
+        "accent.foreground": "#abb2bf",
+        "accent.background": "#2c313a"
+      },
+      "highlight": {
+        "editor.background": "#282c34",
+        "editor.foreground": "#abb2bf",
+        "editor.active_line.background": "#2c313c",
+        "editor.line_number": "#495162",
+        "editor.active_line_number": "#abb2bf",
+        "created": "#8cc265",
+        "deleted": "#e05561",
+        "modified": "#d18f52",
+        "syntax": {
+          "comment": {
+            "color": "#7f848e"
+          },
+          "keyword": {
+            "color": "#c678dd"
+          },
+          "operator": {
+            "color": "#c678dd"
+          },
+          "function": {
+            "color": "#61afef"
+          },
+          "string": {
+            "color": "#98c379"
+          },
+          "string.regex": {
+            "color": "#98c379"
+          },
+          "string.escape": {
+            "color": "#42b3c2"
+          },
+          "tag": {
+            "color": "#e06c75"
+          },
+          "attribute": {
+            "color": "#4aa5f0"
+          },
+          "property": {
+            "color": "#4aa5f0"
+          },
+          "boolean": {
+            "color": "#d19a66"
+          },
+          "number": {
+            "color": "#d19a66"
+          },
+          "constant": {
+            "color": "#d19a66"
+          },
+          "variable.special": {
+            "color": "#d19a66"
+          },
+          "type": {
+            "color": "#e5c07b"
+          },
+          "constructor": {
+            "color": "#e5c07b"
+          },
+          "variable": {
+            "color": "#e06c75"
+          },
+          "title": {
+            "color": "#e06c75",
+            "font_weight": 700
+          },
+          "text.literal": {
+            "color": "#8cc265"
+          },
+          "text.code.span": {
+            "color": "#8cc265"
+          },
+          "link_uri": {
+            "color": "#4aa5f0"
+          },
+          "link_text": {
+            "color": "#4aa5f0"
+          },
+          "emphasis": {
+            "font_style": "italic"
+          },
+          "emphasis.strong": {
+            "font_weight": 700
+          },
+          "comment_doc": {
+            "color": "#7f848e"
+          }
+        }
+      },
+      "terminal_ansi": [
+        "#3f4451",
+        "#e05561",
+        "#8cc265",
+        "#d18f52",
+        "#4aa5f0",
+        "#c162de",
+        "#42b3c2",
+        "#d7dae0",
+        "#4f5666",
+        "#ff616e",
+        "#a5e075",
+        "#f0a45d",
+        "#4dc4ff",
+        "#de73ff",
+        "#4cd1e0",
+        "#e6e6e6"
+      ]
+    }
+  ]
+}

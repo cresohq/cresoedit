@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Build a CresoEdit ZIP and its catalog entry using Python 3.11+."""
+
+import argparse
+import hashlib
+import json
+import platform
+import re
+import tomllib
+import zipfile
+from pathlib import Path
+
+
+def package(manifest_path, module_path, native_path, output):
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = tomllib.loads(manifest_bytes.decode("utf-8"))
+    addon_id = manifest["id"]
+    version = manifest["version"]
+    if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", addon_id):
+        raise ValueError("Expected a publisher-qualified add-on ID")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?", version):
+        raise ValueError("Expected a semantic version without build metadata")
+
+    kind = manifest["kind"]
+    if kind == "editor" and not (module_path and not native_path):
+        raise ValueError("Editor packages require a Wasm module")
+    if kind in {"color-picker", "document-provider"}:
+        if not native_path or module_path:
+            raise ValueError("Native extensions require a standalone executable")
+        system = platform.system().lower()
+        machine = platform.machine().lower()
+        system = {"darwin": "macos"}.get(system, system)
+        machine = {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine)
+        target = f"{system}-{machine}"
+        manifest_text = manifest_bytes.decode("utf-8")
+        manifest_text = re.sub(r'(?m)^platform\s*=.*$', f'platform = "{target}"', manifest_text)
+        manifest_bytes = manifest_text.encode("utf-8")
+        manifest = tomllib.loads(manifest_text)
+        if manifest.get("platform") != target:
+            raise ValueError("Native manifest must specify a platform field")
+    elif kind != "editor":
+        raise ValueError(f"Unknown add-on kind: {kind}")
+
+    output.mkdir(parents=True, exist_ok=True)
+    archive = output / f"{addon_id}-{version}.zip"
+    entry = output / f"{addon_id}-{version}.json"
+    files = {"extension.toml": manifest_bytes}
+    if module_path:
+        files["plugin.wasm"] = module_path.read_bytes()
+    if native_path:
+        files["plugin"] = native_path.read_bytes()
+    with zipfile.ZipFile(archive, "w") as package_file:
+        for name, data in files.items():
+            # A fixed timestamp makes a repeated build of the same files identical.
+            info = zipfile.ZipInfo(name)
+            if name == "plugin":
+                info.create_system = 3
+                info.external_attr = 0o100755 << 16
+            package_file.writestr(info, data, zipfile.ZIP_DEFLATED)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    entry.write_text(
+        json.dumps({"manifest": manifest, "sha256": digest}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return archive
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("output", type=Path)
+    payload = parser.add_mutually_exclusive_group(required=True)
+    payload.add_argument("--wasm", type=Path)
+    payload.add_argument("--native", type=Path)
+    args = parser.parse_args()
+    print(package(args.manifest, args.wasm, args.native, args.output))
+
+
+if __name__ == "__main__":
+    main()

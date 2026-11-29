@@ -1,0 +1,112 @@
+//! Version 1 protocol. Each process receives one request and writes one response.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// Version required in an extension manifest.
+pub const VERSION: u32 = 1;
+
+/// Request from CresoEdit to the extension.
+#[derive(Deserialize, Serialize)]
+pub struct Request {
+    /// Operation to perform.
+    pub action: Action,
+    /// Optional credential for providers that need sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+}
+
+impl fmt::Debug for Request {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Request").finish_non_exhaustive()
+    }
+}
+
+/// Operations supported by a sidebar extension.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Action {
+    /// List children of `parent` (or roots when `parent` is `None`), optionally filtered.
+    List {
+        /// Parent entry id, or `None` for the top level.
+        parent: Option<String>,
+        /// Free-text filter supplied by the host UI.
+        query: String,
+        /// Zero-based page index for paginated listings.
+        page: u32,
+    },
+    /// Open a document by provider-specific id.
+    Open {
+        /// Entry id from a previous [`Action::List`] response.
+        id: String,
+    },
+    /// Persist edited document text.
+    Save {
+        /// Entry id being saved.
+        id: String,
+        /// Revision the host last received (optimistic concurrency).
+        revision: String,
+        /// Full document text.
+        text: String,
+    },
+}
+
+/// Response to a single request.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Response {
+    /// Listing page.
+    List {
+        /// Entries for this page.
+        items: Vec<Item>,
+        /// Whether another page may exist.
+        #[serde(default)]
+        has_more: bool,
+    },
+    /// Full document payload for the editor.
+    Document {
+        /// Display title.
+        title: String,
+        /// Language id for syntax highlighting (e.g. `markdown`).
+        language: String,
+        /// Full document text.
+        text: String,
+        /// Opaque revision token for later [`Action::Save`] calls.
+        revision: String,
+    },
+    /// Successful save acknowledgement.
+    Saved {
+        /// Updated revision after the write.
+        revision: String,
+    },
+    /// Provider-reported failure.
+    Error {
+        /// Human-readable message for the host toast/status.
+        message: String,
+        /// When `true`, the host should prompt for credentials.
+        #[serde(default)]
+        needs_credentials: bool,
+    },
+}
+
+/// An entry in the sidebar, addressed by a provider-specific ID.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Item {
+    /// Stable provider-specific identifier.
+    pub id: String,
+    /// User-visible label.
+    pub label: String,
+    /// How the host should open this entry.
+    pub kind: ItemKind,
+}
+
+/// How CresoEdit opens a sidebar entry.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    /// Expandable container; list its children.
+    Folder,
+    /// Openable document.
+    Document,
+}

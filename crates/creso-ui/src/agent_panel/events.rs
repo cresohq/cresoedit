@@ -1,0 +1,415 @@
+//! Deterministic session transitions driven by hub events.
+//!
+//! The workspace applies the returned effects after updating the session data.
+
+#[cfg(test)]
+mod tests;
+mod ui;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use creso_agents::{
+    AgentEvent, AgentPlan, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
+    PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ToolCallInfo,
+};
+
+use super::state::{AgentSessionState, PlanHandoff};
+
+enum Effect {
+    None,
+    Connected,
+    TitleChanged,
+    WaitForApproval,
+    Approve {
+        request_id: String,
+        option_id: String,
+    },
+    AccountUpdated,
+    TurnCompleted {
+        stop_reason: Option<String>,
+        outcome: TurnOutcome,
+    },
+    Error(String),
+    Exited,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TurnOutcome {
+    Finished,
+    WaitingForPlan,
+    CloseEphemeral,
+}
+
+const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionId> {
+    match *event {
+        AgentEvent::Connected { local_id, .. }
+        | AgentEvent::TitleUpdated { local_id, .. }
+        | AgentEvent::TextDelta { local_id, .. }
+        | AgentEvent::ThinkingDelta { local_id, .. }
+        | AgentEvent::ToolCallUpdated { local_id, .. }
+        | AgentEvent::PermissionRequested { local_id, .. }
+        | AgentEvent::PlanRequested { local_id, .. }
+        | AgentEvent::TodosUpdated { local_id, .. }
+        | AgentEvent::AcpPlanUpdated { local_id, .. }
+        | AgentEvent::ConfigOptionsUpdated { local_id, .. }
+        | AgentEvent::UsageUpdated { local_id, .. }
+        | AgentEvent::AccountUpdated { local_id, .. }
+        | AgentEvent::CodexCheckpointRecorded { local_id, .. }
+        | AgentEvent::TurnCompleted { local_id, .. }
+        | AgentEvent::Error { local_id, .. }
+        | AgentEvent::Exited { local_id, .. } => Some(local_id),
+        AgentEvent::SessionsListed { .. } => None,
+    }
+}
+
+fn reduce_agent_event(
+    session: Option<&mut AgentSessionState>,
+    event: AgentEvent,
+    approval_mode: ApprovalMode,
+    fallback_cwd: Option<&Path>,
+    now: Instant,
+) -> Effect {
+    match event {
+        AgentEvent::PermissionRequested { request, .. } => {
+            reduce_permission(session, request, approval_mode, fallback_cwd)
+        }
+        AgentEvent::PlanRequested { plan, .. } => {
+            if let Some(session) = session {
+                apply_plan_request(session, plan);
+            }
+            Effect::WaitForApproval
+        }
+        AgentEvent::TurnCompleted { stop_reason, .. } => Effect::TurnCompleted {
+            stop_reason,
+            outcome: session.map_or(TurnOutcome::Finished, |session| finish_turn(session, now)),
+        },
+        AgentEvent::Error { message, .. } => {
+            if let Some(session) = session {
+                session.run_state = AgentRunState::Error;
+                session.turn_started_at = None;
+                session.last_error = Some(message.clone());
+            }
+            Effect::Error(message)
+        }
+        other => session.map_or(Effect::None, |session| {
+            reduce_session_update(session, other)
+        }),
+    }
+}
+
+fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
+    match event {
+        AgentEvent::Connected {
+            remote_session_id,
+            models,
+            config_options,
+            account_label,
+            supports_images,
+            ..
+        } => {
+            session.supports_images = Some(supports_images);
+            session.remote_session_id = Some(remote_session_id);
+            session.models = models;
+            session.config_options = config_options;
+            session.sync_selected_model_from_options();
+            if account_label.is_some() {
+                session.account_label = account_label;
+            }
+            session.turn_started_at = None;
+            session.run_state = AgentRunState::Idle;
+            Effect::Connected
+        }
+        AgentEvent::TitleUpdated {
+            remote_session_id,
+            title,
+            ..
+        } => {
+            if session.remote_session_id.as_deref() == Some(remote_session_id.as_str())
+                && session.title != title
+            {
+                session.title = title;
+                return Effect::TitleChanged;
+            }
+            Effect::None
+        }
+        AgentEvent::TextDelta { delta, .. } => {
+            apply_text_delta(session, &delta);
+            Effect::None
+        }
+        AgentEvent::ThinkingDelta { delta, .. } => {
+            mark_text_break(session);
+            session.run_state = AgentRunState::Working;
+            if let Some(message) = session.ensure_streaming_assistant() {
+                message.thinking.push_str(&delta);
+            }
+            Effect::None
+        }
+        AgentEvent::ToolCallUpdated { tool_call, .. } => {
+            apply_tool_call(session, tool_call);
+            Effect::None
+        }
+        AgentEvent::TodosUpdated { todos, merge, .. } => {
+            apply_todos(session, todos, merge);
+            Effect::None
+        }
+        AgentEvent::AcpPlanUpdated { todos, .. } => {
+            apply_acp_plan(session, todos);
+            Effect::None
+        }
+        AgentEvent::ConfigOptionsUpdated { options, .. } => {
+            session.config_options = options;
+            session.sync_selected_model_from_options();
+            Effect::None
+        }
+        AgentEvent::UsageUpdated { usage, .. } => {
+            session.usage = usage;
+            Effect::None
+        }
+        AgentEvent::AccountUpdated {
+            account_label,
+            usage,
+            ..
+        } => {
+            session.account_label = account_label;
+            session.usage = usage;
+            Effect::AccountUpdated
+        }
+        AgentEvent::CodexCheckpointRecorded { checkpoint, .. } => {
+            if let Some(prompt) = session
+                .messages
+                .iter_mut()
+                .rfind(|m| m.role == ChatMessageRole::User)
+            {
+                Arc::make_mut(prompt).checkpoint = Some(checkpoint);
+            }
+            Effect::None
+        }
+        AgentEvent::Exited { .. } => {
+            mark_exited(session);
+            Effect::Exited
+        }
+        AgentEvent::SessionsListed { .. }
+        | AgentEvent::PermissionRequested { .. }
+        | AgentEvent::PlanRequested { .. }
+        | AgentEvent::TurnCompleted { .. }
+        | AgentEvent::Error { .. } => Effect::None,
+    }
+}
+
+fn reduce_permission(
+    session: Option<&mut AgentSessionState>,
+    request: PermissionRequest,
+    mode: ApprovalMode,
+    fallback_cwd: Option<&Path>,
+) -> Effect {
+    let cwd = session
+        .as_deref()
+        .map(|session| session.cwd.as_path())
+        .or(fallback_cwd);
+    let auto_allow = match mode {
+        ApprovalMode::Ask => false,
+        ApprovalMode::Auto => cwd.is_some_and(|path| request.is_safe_for_auto(path)),
+        ApprovalMode::AutoApprove => true,
+    };
+    if auto_allow && let Some(option_id) = pick_auto_approve_option(&request) {
+        return Effect::Approve {
+            request_id: request.request_id,
+            option_id,
+        };
+    }
+    if let Some(session) = session {
+        session.pending_permission = Some(request);
+        session.run_state = AgentRunState::WaitingForApproval;
+    }
+    Effect::WaitForApproval
+}
+
+fn apply_text_delta(session: &mut AgentSessionState, delta: &str) {
+    session.run_state = AgentRunState::Working;
+    let needs_break = session.text_needs_break;
+    if let Some(message) = session.ensure_streaming_assistant() {
+        if needs_break
+            && !message.text.is_empty()
+            && !message.text.ends_with('\n')
+            && !delta.starts_with('\n')
+            && !delta.starts_with(['.', ',', ';', ':', '!', '?', ')'])
+        {
+            message.text.push_str("\n\n");
+        }
+        message.text.push_str(delta);
+    }
+    session.text_needs_break = false;
+}
+
+fn mark_text_break(session: &mut AgentSessionState) {
+    if session
+        .messages
+        .last()
+        .is_some_and(|m| m.is_streaming && !m.text.is_empty())
+    {
+        session.text_needs_break = true;
+    }
+}
+
+fn apply_plan_request(session: &mut AgentSessionState, plan: AgentPlan) {
+    if let Some(message) = session.ensure_streaming_assistant() {
+        message.plan = Some(plan.clone());
+    }
+    session.pending_plan = Some(plan);
+    session.plan_handoff = PlanHandoff::None;
+    session.run_state = AgentRunState::WaitingForApproval;
+}
+
+fn apply_acp_plan(session: &mut AgentSessionState, todos: Vec<PlanTodo>) {
+    let message = if todos.is_empty() {
+        session.last_message_mut()
+    } else {
+        session.ensure_streaming_assistant()
+    };
+    if let Some(message) = message
+        && message
+            .plan
+            .as_ref()
+            .is_none_or(|plan| plan.decision == PlanDecision::Informational)
+    {
+        message.plan = (!todos.is_empty()).then_some(AgentPlan {
+            request_id: String::new(),
+            tool_call_id: String::new(),
+            name: Some(String::from("Tasks")),
+            overview: None,
+            plan_markdown: String::new(),
+            todos,
+            phases: Vec::new(),
+            is_project: false,
+            decision: PlanDecision::Informational,
+        });
+    }
+}
+
+fn apply_todos(session: &mut AgentSessionState, todos: Vec<PlanTodo>, merge: bool) {
+    let Some(plan) = session
+        .messages
+        .iter_mut()
+        .rev()
+        .find(|m| m.plan.is_some())
+        .and_then(|m| Arc::make_mut(m).plan.as_mut())
+    else {
+        return;
+    };
+    if merge {
+        for incoming in todos {
+            if let Some(existing) = plan.todos.iter_mut().find(|todo| todo.id == incoming.id) {
+                *existing = incoming;
+            } else {
+                plan.todos.push(incoming);
+            }
+        }
+    } else {
+        plan.todos = todos;
+    }
+    if let Some(pending) = session.pending_plan.as_mut() {
+        pending.todos.clone_from(&plan.todos);
+    }
+}
+
+fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
+    mark_text_break(session);
+    let Some(message) = session.ensure_streaming_assistant() else {
+        return;
+    };
+    if let Some(existing) = message
+        .tool_calls
+        .iter_mut()
+        .find(|tool| tool.call_id == incoming.call_id)
+    {
+        // Partial updates can omit the original tool name, title, and output.
+        existing.status = incoming.status;
+        if !incoming.name.is_empty() {
+            existing.name = incoming.name;
+        }
+        if !incoming.summary.is_empty() {
+            existing.summary = incoming.summary;
+        }
+        if incoming.output.is_some() {
+            existing.output = incoming.output;
+        }
+        for path in incoming.touched_files {
+            if !existing.touched_files.contains(&path) {
+                existing.touched_files.push(path);
+            }
+        }
+    } else {
+        message.tool_calls.push(incoming);
+    }
+}
+
+fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
+    if let Some(last) = session.messages.last_mut().filter(|last| last.is_streaming) {
+        Arc::make_mut(last).is_streaming = false;
+    }
+    session.pending_permission = None;
+    session.text_needs_break = false;
+
+    let outcome = if session.pending_plan.is_some() {
+        if !session.ephemeral {
+            session.plan_handoff = PlanHandoff::TurnEndedWhilePending;
+            session.run_state = AgentRunState::WaitingForApproval;
+            return TurnOutcome::WaitingForPlan;
+        }
+        // Background commit turns cannot wait on plan approval.
+        session.pending_plan = None;
+        session.plan_handoff = PlanHandoff::None;
+        TurnOutcome::CloseEphemeral
+    } else {
+        TurnOutcome::Finished
+    };
+    if let Some(started) = session.turn_started_at.take() {
+        session.last_turn_duration = Some(now.saturating_duration_since(started));
+    }
+    if session.run_state != AgentRunState::Error {
+        session.run_state = AgentRunState::Idle;
+    }
+    outcome
+}
+
+fn mark_exited(session: &mut AgentSessionState) {
+    session.hub_connected = false;
+    session.send_now = None;
+    if let Some(last) = session.messages.last_mut().filter(|last| {
+        last.is_streaming
+            || last
+                .plan
+                .as_ref()
+                .is_some_and(|p| p.decision == PlanDecision::Pending)
+    }) {
+        let last = Arc::make_mut(last);
+        last.is_streaming = false;
+        if let Some(plan) = last.plan.as_mut()
+            && plan.decision == PlanDecision::Pending
+        {
+            plan.decision = PlanDecision::Cancelled;
+        }
+    }
+    session.pending_permission = None;
+    session.pending_plan = None;
+    session.plan_handoff = PlanHandoff::None;
+    session.turn_started_at = None;
+    if session.run_state.is_busy() {
+        session.run_state = AgentRunState::Error;
+    }
+}
+
+pub(super) fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {
+    req.options
+        .iter()
+        .find(|o| o.kind == PermissionOptionKind::AllowAlways)
+        .or_else(|| {
+            req.options
+                .iter()
+                .find(|o| o.kind == PermissionOptionKind::AllowOnce)
+        })
+        .or_else(|| req.options.first())
+        .map(|o| o.option_id.clone())
+}

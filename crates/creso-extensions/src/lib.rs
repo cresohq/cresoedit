@@ -1,0 +1,9 @@
+//! Add-on packages, the sandboxed editor API and the local native provider protocol.
+
+pub mod addons;
+pub mod color_api;
+pub mod editor_api;
+mod host;
+pub use creso_extension_api::protocol;
+
+pub use host::{Catalog, Extension, ExtensionError, ExtensionIcon, ExtensionStore};

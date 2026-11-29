@@ -1,0 +1,279 @@
+//! Quick-open, project manager, git panel, modal selection, dialogs, and external drop.
+
+use std::path::PathBuf;
+
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::{
+    AppContext, Context, ExternalPaths, PathPromptOptions, ScrollHandle, SharedString, Window,
+};
+use tracing::warn;
+
+use super::{CresoWorkspace, ExplorerPromptKind};
+use crate::app_state;
+use crate::git_panel::SidebarTab;
+use crate::modals::{ActiveModal, QuickOpenItem};
+
+impl CresoWorkspace {
+    pub(crate) fn open_quick_open(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Switch tabs, find files, or type > for commands…")
+        });
+        input.update(cx, |state, cx| state.focus(window, cx));
+
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, state, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    if let Some(ActiveModal::QuickOpen {
+                        selected_index,
+                        scroll,
+                        ..
+                    }) = &mut this.active_modal
+                    {
+                        *selected_index = 0;
+                        scroll.scroll_to_item(0);
+                    }
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => {
+                    let query = state.read(cx).value().to_string();
+                    let selected_idx = match &this.active_modal {
+                        Some(ActiveModal::QuickOpen { selected_index, .. }) => *selected_index,
+                        _ => 0,
+                    };
+                    let mut items = this.quick_open_items(&query);
+                    if items.is_empty() {
+                        return;
+                    }
+                    let clamped = selected_idx.min(items.len().saturating_sub(1));
+                    match items.swap_remove(clamped) {
+                        QuickOpenItem::OpenTab(tab) => {
+                            this.dismiss_modal(window, cx);
+                            this.activate_open_tab(tab.doc_id, window, cx);
+                        }
+                        QuickOpenItem::ProjectFile(matched) => {
+                            this.dismiss_modal(window, cx);
+                            this.active_diff = None;
+                            this.preview_file(matched.full_path, true, None, window, cx);
+                        }
+                        QuickOpenItem::Command(command) => command.run(this, window, cx),
+                        QuickOpenItem::AddonCommand {
+                            addon_id, command, ..
+                        } => {
+                            this.run_addon_command(&addon_id, command, window, cx);
+                        }
+                    }
+                }
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        );
+
+        self.cancel_theme_preview(window, cx);
+        self.active_modal = Some(ActiveModal::QuickOpen {
+            input,
+            selected_index: 0,
+            scroll: ScrollHandle::new(),
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn open_project_manager(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.sidebar_visible = true;
+        self.sidebar_tab = SidebarTab::Projects;
+        self.project_filter_input
+            .update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn open_git_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.sidebar_visible = true;
+        self.sidebar_tab = SidebarTab::Git;
+        self.sidebar_focus_handle.focus(window, cx);
+        self.refresh_git_with_remote_async(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn move_modal_selection(
+        &mut self,
+        delta: isize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let count = match &self.active_modal {
+            Some(ActiveModal::QuickOpen { input, .. }) => {
+                let query = input.read(cx).value().to_string();
+                self.quick_open_items(&query).len()
+            }
+            Some(ActiveModal::BranchSwitcher { input, .. }) => {
+                self.filtered_branches(&input.read(cx).value()).count()
+            }
+            Some(ActiveModal::ThemePicker { .. }) => {
+                self.move_theme_selection(delta, window, cx);
+                return;
+            }
+            Some(
+                ActiveModal::ColorPicker { .. }
+                | ActiveModal::CreateBranch(_)
+                | ActiveModal::Settings(_)
+                | ActiveModal::GitProfilePicker { .. },
+            )
+            | None => 0,
+        };
+
+        if count == 0 {
+            return;
+        }
+        let last = count.saturating_sub(1);
+        let apply = |idx: &mut usize| {
+            if delta < 0 {
+                *idx = idx.saturating_sub(delta.unsigned_abs());
+            } else {
+                *idx = (*idx + delta.unsigned_abs()).min(last);
+            }
+        };
+
+        match &mut self.active_modal {
+            Some(ActiveModal::QuickOpen {
+                selected_index,
+                scroll,
+                ..
+            }) => {
+                apply(selected_index);
+                scroll.scroll_to_item(*selected_index);
+                cx.notify();
+            }
+            Some(ActiveModal::BranchSwitcher {
+                selected_index,
+                scroll,
+                ..
+            }) => {
+                *selected_index = (*selected_index).min(last);
+                apply(selected_index);
+                scroll.scroll_to_item(*selected_index);
+                cx.notify();
+            }
+            Some(
+                ActiveModal::ThemePicker { .. }
+                | ActiveModal::CreateBranch(_)
+                | ActiveModal::ColorPicker { .. }
+                | ActiveModal::Settings(_)
+                | ActiveModal::GitProfilePicker { .. },
+            )
+            | None => {}
+        }
+    }
+
+    pub(crate) fn dismiss_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.git_worktree.root.is_some() && self.branch_modal_id().is_some() {
+            return;
+        }
+        self.cancel_theme_preview(window, cx);
+        let was_inline_rename = self
+            .explorer_prompt
+            .as_ref()
+            .is_some_and(|p| p.kind == ExplorerPromptKind::Rename);
+        self.active_modal = None;
+        self.explorer_prompt = None;
+        self.pending_delete.clear();
+        self.pending_discard = None;
+        if was_inline_rename {
+            self.sidebar_focus_handle.focus(window, cx);
+        } else {
+            self.focus_active_editor(window, cx);
+        }
+        cx.notify();
+    }
+
+    // --- Drag & Drop (ExternalPaths) ---
+
+    pub(super) fn handle_external_drop(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut files_to_open = Vec::new();
+        let mut first_dir: Option<PathBuf> = None;
+
+        for path in paths.paths() {
+            if path.is_dir() {
+                if first_dir.is_none() {
+                    first_dir = Some(path.clone());
+                } else {
+                    let _ = app_state::add_or_open_project(path, cx);
+                }
+            } else if path.is_file() {
+                files_to_open.push(path.clone());
+            }
+        }
+
+        if let Some(dir) = first_dir {
+            self.open_project_async(&dir, window, cx);
+        }
+        if !files_to_open.is_empty() {
+            self.open_paths_async(files_to_open, window, cx);
+        }
+    }
+    pub(crate) fn open_folder_dialog(window: &Window, cx: &Context<'_, Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(SharedString::from("Open project folder in CresoEdit")),
+        });
+
+        cx.spawn_in(window, async move |this, cx| {
+            let selected = match receiver.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(err)) => {
+                    warn!(?err, "Native folder dialog failed");
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.set_error(format!("Folder dialog failed: {err}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+
+            if let Some(folder) = selected {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.open_project_async(&folder, window, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn open_file_dialog(window: &Window, cx: &Context<'_, Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(SharedString::from("Open files in CresoEdit")),
+        });
+
+        cx.spawn_in(window, async move |this, cx| {
+            let selected_paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(err)) => {
+                    warn!(?err, "Native open file dialog returned an error");
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.set_error(format!("File dialog failed: {err}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.open_paths_async(selected_paths, window, cx);
+            });
+        })
+        .detach();
+    }
+}
