@@ -1,0 +1,7 @@
+id = "creso.joplin"
+name = "Joplin"
+api_version = 1
+executable = "creso-joplin"
+icon = "notebook"
+search_placeholder = "Search Joplin notes…"
+credential_help = "In Joplin Desktop, enable the Web Clipper service and copy its authorization token from the Web Clipper settings."

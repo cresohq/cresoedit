@@ -1,0 +1,177 @@
+use crate::agent_panel::provider_icon;
+use crate::workspace::CresoWorkspace;
+use creso_agents::ALL_PROVIDERS;
+use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch, tooltip::Tooltip};
+use gpui_kit::{
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rems,
+};
+
+impl CresoWorkspace {
+    pub(crate) fn render_agent_input_font_setting_row(&self, cx: &Context<'_, Self>) -> Div {
+        let font_size = self.config.agent_input_font_size;
+        let steps = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                "settings-agent-input-font-dec",
+                "−",
+                cx,
+                |this, _, cx| this.adjust_agent_input_font_size(-1.0, cx),
+            ))
+            .child(
+                div()
+                    .w(rems(3.25))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .child(format!("{font_size:.0} px")),
+            )
+            .child(Self::render_step_button(
+                "settings-agent-input-font-inc",
+                "+",
+                cx,
+                |this, _, cx| this.adjust_agent_input_font_size(1.0, cx),
+            ));
+        self.render_setting_row(
+            "Agent input font size",
+            "Text in the chat composer",
+            steps,
+            cx,
+        )
+    }
+
+    pub(crate) fn render_codex_network_setting_row(&self, cx: &Context<'_, Self>) -> Div {
+        let enabled = self.agents.profiles.codex_network_access;
+        let switch = Switch::new("settings-codex-network")
+            .small()
+            .checked(enabled)
+            .accessibility_label(String::from("Allow Codex network access"))
+            .tooltip(
+                "Lets Codex resolve hosts and push/pull over the network inside its workspace sandbox.",
+            )
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.set_codex_network_access(*enabled, cx);
+            }));
+        self.render_setting_row(
+            "Codex network access",
+            "Allow git push, crates.io, and other network tools in the Codex sandbox (on by default)",
+            switch,
+            cx,
+        )
+    }
+
+    pub(crate) fn render_commit_message_agent_setting_row(&self, cx: &Context<'_, Self>) -> Div {
+        let current = self.config.commit_message_agent.as_str();
+        let auto_active = current.is_empty();
+        let resolved = self.resolve_commit_message_provider();
+
+        let theme = cx.theme();
+        let active_surface = theme.primary;
+        let active_text = theme.primary_foreground;
+        let idle_surface = theme.secondary;
+        let idle_text = theme.secondary_foreground;
+        let hover_surface = theme.secondary_hover;
+        // Match Auto text pills and icon pills to one shared size.
+        let pill_min_h = rems(1.875);
+        let pill_min_w = rems(2.5);
+
+        let mut pills = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap_1()
+            .items_center()
+            .child(
+                div()
+                    .id("settings-commit-agent-auto")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .px_2p5()
+                    .min_h(pill_min_h)
+                    .min_w(pill_min_w)
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .text_xs()
+                    .bg(if auto_active {
+                        active_surface
+                    } else {
+                        idle_surface
+                    })
+                    .text_color(if auto_active { active_text } else { idle_text })
+                    .hover(move |s| {
+                        s.bg(if auto_active {
+                            active_surface
+                        } else {
+                            hover_surface
+                        })
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.config.commit_message_agent.clear();
+                        this.persist_config_async(cx);
+                        cx.notify();
+                    }))
+                    .child("Auto"),
+            );
+
+        for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
+            if !self.agents.profiles.is_provider_enabled(provider) {
+                continue;
+            }
+            let installed = self
+                .agents
+                .cli_statuses
+                .get(&provider)
+                .is_some_and(creso_agents::CliStatus::is_installed);
+            if !installed {
+                continue;
+            }
+            let id = provider.as_str();
+            let active = current == id;
+            let tooltip = provider.display_name();
+            pills = pills.child(
+                div()
+                    .id(("settings-commit-agent", index))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .px_2p5()
+                    .min_h(pill_min_h)
+                    .min_w(pill_min_w)
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .bg(if active { active_surface } else { idle_surface })
+                    .hover(move |s| {
+                        s.bg(if active {
+                            active_surface
+                        } else {
+                            hover_surface
+                        })
+                    })
+                    .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.config.commit_message_agent = String::from(id);
+                        this.persist_config_async(cx);
+                        cx.notify();
+                    }))
+                    .child(provider_icon(provider)),
+            );
+        }
+
+        let hint = match (auto_active, resolved) {
+            (true, Some(provider)) => format!("Uses {} automatically", provider.display_name()),
+            (true, None) => String::from("Install an agent CLI to enable AI commit messages"),
+            (false, _) => String::from("Runs in the background — no chat tab opened"),
+        };
+
+        self.render_setting_row("Commit message agent", &hint, pills, cx)
+    }
+
+    fn adjust_agent_input_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {
+        self.config
+            .set_agent_input_font_size(self.config.agent_input_font_size + delta);
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+}

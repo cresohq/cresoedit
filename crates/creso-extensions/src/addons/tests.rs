@@ -1,0 +1,217 @@
+use std::io::{Cursor, Write as _};
+
+use tempfile::tempdir;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+use super::package::Package;
+use super::{AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER};
+
+const PROVIDER: &[u8] = b"#!/bin/sh\nprintf '%s' '{\"type\":\"matches\",\"colors\":[]}'\n";
+
+#[test]
+fn bundled_addon_can_be_disabled_removed_and_reinstalled() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let bundled = dir.path().join("color-picker.zip");
+    std::fs::write(&bundled, archive(&manifest(), Some(("plugin", PROVIDER)))?)?;
+    let store = AddonStore {
+        directory: dir.path().join("addons"),
+        bundled_color: Some(bundled),
+    };
+    assert!(
+        store
+            .inventory()?
+            .installed
+            .iter()
+            .any(|addon| { matches!(addon.runtime, Some(AddonRuntime::ColorPicker(_))) })
+    );
+    store.set_enabled(COLOR_PICKER, false)?;
+    assert!(
+        !store
+            .inventory()?
+            .installed
+            .iter()
+            .any(|addon| addon.enabled)
+    );
+    store.remove(COLOR_PICKER)?;
+    assert!(store.inventory()?.installed.is_empty());
+    store.restore_color_picker()?;
+    assert!(
+        store
+            .inventory()?
+            .installed
+            .iter()
+            .any(|addon| addon.enabled)
+    );
+    Ok(())
+}
+
+#[test]
+fn failed_update_does_not_replace_installed_package() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    let update = archive(&manifest(), Some(("plugin", PROVIDER)))?;
+    assert!(matches!(
+        store.install_archive(&update, None, false),
+        Err(AddonError::NativeTrustRequired)
+    ));
+    store.install_archive(&update, None, true)?;
+    let path = store.marker(COLOR_PICKER, "zip");
+    assert_eq!(std::fs::read(&path)?, update);
+
+    let incompatible = archive(
+        &manifest().replace("api_version = 2", "api_version = 9"),
+        Some(("plugin", PROVIDER)),
+    )?;
+    assert!(matches!(
+        store.install_archive(&incompatible, None, true),
+        Err(AddonError::Incompatible(9))
+    ));
+    let bad_program = archive(&manifest(), Some(("plugin", b"#!/bin/sh\nexit 1\n")))?;
+    assert!(store.install_archive(&bad_program, None, true).is_err());
+    let manifest_only = archive(&manifest(), None)?;
+    assert!(matches!(
+        store.install_archive(&manifest_only, None, true),
+        Err(AddonError::Invalid("missing executable payload"))
+    ));
+    let unexpected = archive(&manifest(), Some(("../out", PROVIDER)))?;
+    assert!(matches!(
+        store.install_archive(&unexpected, None, true),
+        Err(AddonError::Invalid("unexpected archive entry"))
+    ));
+    assert_eq!(std::fs::read(path)?, update);
+    Ok(())
+}
+
+#[test]
+fn package_validates_manifest_and_payload_kind() -> Result<(), AddonError> {
+    let manifest = manifest();
+    let parsed = Package::read(&archive(&manifest, Some(("plugin", PROVIDER)))?)?;
+    assert_eq!(parsed.manifest.id, COLOR_PICKER);
+    assert_eq!(parsed.manifest.kind, AddonKind::ColorPicker);
+    parsed.check_compatibility()?;
+
+    let bad_manifest = manifest.replace(COLOR_PICKER, "creso.ColorPicker");
+    assert!(matches!(
+        Package::read(&archive(&bad_manifest, Some(("plugin", PROVIDER)))?),
+        Err(AddonError::Invalid("invalid add-on metadata"))
+    ));
+    assert!(matches!(
+        Package::read(&archive(&manifest, Some(("plugin.wasm", b"wasm")))?),
+        Err(AddonError::Invalid(
+            "payload does not match the add-on kind"
+        ))
+    ));
+    Ok(())
+}
+
+#[test]
+fn catalog_manifest_mismatch_leaves_no_installed_package() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().join("addons"),
+        bundled_color: None,
+    };
+    let manifest = manifest();
+    let bytes = archive(&manifest, Some(("plugin", PROVIDER)))?;
+    let mut expected = super::package::parse_manifest(&manifest)?;
+    expected.name.push_str(" from catalog");
+
+    assert!(matches!(
+        store.install_archive(&bytes, Some(&expected), true),
+        Err(AddonError::Verification)
+    ));
+    assert!(!store.directory.try_exists()?);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires CRESO_COLOR_PICKER_ZIP from scripts/package-color-picker.sh"]
+fn real_color_picker_package_scans_and_preserves_notation() -> Result<(), Box<dyn std::error::Error>>
+{
+    let zip = std::env::var_os("CRESO_COLOR_PICKER_ZIP").ok_or("missing ZIP path")?;
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    store.install_trusted_local(std::path::Path::new(&zip))?;
+    let inventory = store.inventory()?;
+    let Some(AddonRuntime::ColorPicker(provider)) = inventory
+        .installed
+        .first()
+        .and_then(|addon| addon.runtime.as_ref())
+    else {
+        return Err("standalone provider is missing".into());
+    };
+    let original = "é #0f0 rgba(1, 2, 3, 0.5)";
+    let colors = provider.scan_document(original)?;
+    assert_eq!(colors.len(), 2);
+    let first = colors.first().ok_or("missing color")?;
+    assert_eq!(first.rgba, [0, 255, 0, 255]);
+    assert_eq!(original.get(first.range.clone()), Some("#0f0"));
+    assert_eq!(
+        provider.format("#0f0", [255, 0, 0, 255])?.as_deref(),
+        Some("#f00")
+    );
+    assert_eq!(
+        provider
+            .format("rgba(1, 2, 3, 0.5)", [255, 0, 0, 128])?
+            .as_deref(),
+        Some("rgba(255, 0, 0, 0.502)")
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "downloads the signed Joplin release"]
+fn install_published_joplin() -> Result<(), Box<dyn std::error::Error>> {
+    let catalog = super::StoreCatalog::fetch()?;
+    let release = catalog
+        .releases()
+        .iter()
+        .find(|release| release.manifest.id == super::JOPLIN && release.manifest.compatible())
+        .ok_or("missing Joplin release")?;
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    store.install(&catalog, release)?;
+    let inventory = store.inventory()?;
+    let provider = inventory
+        .installed
+        .iter()
+        .find_map(|addon| {
+            if let Some(AddonRuntime::DocumentProvider(extension)) = &addon.runtime {
+                Some(extension)
+            } else {
+                None
+            }
+        })
+        .ok_or("missing Joplin provider")?;
+    assert_eq!(provider.id, super::JOPLIN);
+    Ok(())
+}
+
+fn manifest() -> String {
+    BUNDLED_COLOR_PICKER.replace(
+        "macos-aarch64",
+        &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+    )
+}
+
+fn archive(manifest: &str, extra: Option<(&str, &[u8])>) -> Result<Vec<u8>, AddonError> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("extension.toml", options)?;
+    zip.write_all(manifest.as_bytes())?;
+    if let Some((name, executable)) = extra {
+        zip.start_file(name, options)?;
+        zip.write_all(executable)?;
+    }
+    Ok(zip.finish()?.into_inner())
+}

@@ -1,0 +1,17 @@
+CresoEdit third-party notices
+Cargo workspace dependencies for macOS
+
+The additional files in this directory cover bundled assets and components
+with their own notices.
+
+{{#each licenses}}
+===============================================================================
+{{name}} ({{id}})
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

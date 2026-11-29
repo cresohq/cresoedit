@@ -1,0 +1,19 @@
+{
+  "method": "item/completed",
+  "params": {
+    "threadId": "thr_123",
+    "turnId": "turn_456",
+    "item": {
+      "type": "fileChange",
+      "id": "item_789",
+      "status": "failed",
+      "changes": [
+        {
+          "path": "/home/user/project/README.md",
+          "kind": { "type": "update", "movePath": null },
+          "diff": "@@ -1 +1 @@\n-# Project\n+# Example project\n"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,89 @@
+use super::{ProviderId, normalize_version_token, probe_detected_cli, version_is_newer};
+
+#[test]
+fn normalizes_and_compares_cli_versions() {
+    assert_eq!(
+        normalize_version_token("codex-cli 0.172.0"),
+        Some("0.172.0")
+    );
+    assert_eq!(normalize_version_token("rust-v0.172.0"), Some("0.172.0"));
+    assert_eq!(normalize_version_token("1.5.19"), Some("1.5.19"));
+    assert_eq!(
+        normalize_version_token("2026.11.22-e9042b2"),
+        Some("2026.11.22-e9042b2")
+    );
+
+    assert!(!version_is_newer("0.172.0", "0.172.0"));
+    assert!(version_is_newer("0.173.0", "0.172.0"));
+    assert!(!version_is_newer("0.171.0", "0.172.0"));
+    assert!(version_is_newer("1.5.20", "1.5.19"));
+    assert!(version_is_newer("2026.11.23-aaaaaaa", "2026.11.22-e9042b2"));
+}
+
+#[test]
+fn unresolved_binary_is_reported_as_not_installed() {
+    let status = probe_detected_cli(ProviderId::Codex, None, false);
+    assert_eq!(status.provider, ProviderId::Codex);
+    assert!(!status.healthy);
+    assert_eq!(status.detail.as_deref(), Some("Not installed"));
+    assert!(status.binary_path.is_none());
+    assert!(status.version.is_none());
+    assert!(status.install_method.is_none());
+    assert!(status.update_available.is_none());
+}
+
+#[test]
+fn binary_disappearing_after_discovery_is_reported_as_launch_failure() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("missing");
+    let status = probe_detected_cli(ProviderId::Codex, Some(binary.clone()), true);
+    assert_eq!(status.binary_path, Some(binary));
+    assert!(!status.healthy);
+    assert!(status.version.is_none());
+    assert!(
+        status
+            .detail
+            .is_some_and(|detail| detail.starts_with("failed to launch "))
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn probe_distinguishes_outdated_current_and_unavailable_versions() -> std::io::Result<()> {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::{InstallMethod, detect_cli};
+
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("cursor");
+    fs::write(&binary, "")?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    for (current, latest, expected) in [
+        ("1.9.0", "1.10.0", Some(true)),
+        ("1.10.0", "1.10.0", Some(false)),
+        ("1.11.0", "1.10.0", Some(false)),
+        ("1.10.0", "", None),
+    ] {
+        fs::write(
+            &binary,
+            format!(
+                r#"#!/bin/sh
+case "$*" in
+  --version) printf '%s\n' '{current}' ;;
+  'about --format json') printf '%s\n' '{{"cliVersion":"{current}","latestVersion":"{latest}"}}' ;;
+  *) exit 1 ;;
+esac
+"#
+            ),
+        )?;
+        let status = detect_cli(ProviderId::Cursor, Some(&binary));
+        assert!(status.healthy);
+        assert_eq!(status.install_method, Some(InstallMethod::Custom));
+        assert_eq!(status.version.as_deref(), Some(current));
+        assert_eq!(status.latest_version.as_deref(), expected.map(|_| latest));
+        assert_eq!(status.update_available, expected);
+    }
+    Ok(())
+}

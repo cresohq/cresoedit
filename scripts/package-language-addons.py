@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Build language extensions using pinned Cargo grammar sources."""
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import shutil
+from pathlib import Path
+import subprocess
+import tempfile
+import tarfile
+import tomllib
+from urllib.request import urlopen
+import zipfile
+
+
+# Grammar key, source subdirectory, and optional GPUI query directory.
+PACKAGES = {
+    "bash": ("bash-0.23.3", [("bash", ".", None)]),
+    "c": ("c-0.24.1", [("c", ".", None)]),
+    "cmake": ("cmake-0.7.1", [("cmake", ".", None)]),
+    "cpp": ("cpp-0.23.4", [("cpp", ".", None)]),
+    "csharp": ("c-sharp-0.23.1", [("csharp", ".", None)]),
+    "css": ("css-0.23.2", [("css", ".", None)]),
+    "dockerfile": ("dockerfile-0.2.0", [("dockerfile", ".", None)]),
+    "go": ("go-0.23.4", [("go", ".", None)]),
+    "hcl": ("hcl-1.1.0", [("hcl", ".", None)]),
+    "html": ("html-0.23.2", [("html", ".", "html")]),
+    "java": ("java-0.23.5", [("java", ".", None)]),
+    "javascript": ("javascript-0.23.1", [("javascript", ".", "javascript")]),
+    "json": ("json-0.24.8", [("json", ".", "json")]),
+    "kotlin": ("kotlin-sg-0.4.0", [("kotlin", ".", None)]),
+    "lua": ("lua-0.4.1", [("lua", ".", None)]),
+    "make": ("make-1.1.1", [("make", ".", None)]),
+    "markdown": ("md-0.5.4", [
+        ("markdown", "tree-sitter-markdown", "markdown"),
+        ("markdown_inline", "tree-sitter-markdown-inline", "markdown_inline"),
+    ]),
+    "php": ("php-0.24.2", [("php", "php", "php")]),
+    "python": ("python-0.23.6", [("python", ".", None)]),
+    "ruby": ("ruby-0.23.1", [("ruby", ".", None)]),
+    "rust": ("rust-0.24.2", [("rust", ".", "rust")]),
+    "sql": ("sequel-0.3.13", [("sql", ".", None)]),
+    "swift": ("swift-0.7.0", [("swift", ".", None)]),
+    "toml": ("toml-ng-0.7.0", [("toml", ".", None)]),
+    "typescript": ("typescript-0.23.2", [
+        ("typescript", "typescript", "typescript"), ("tsx", "tsx", None),
+    ]),
+    "yaml": ("yaml-0.7.2", [("yaml", ".", None)]),
+    "zig": ("zig-1.1.2", [("zig", ".", None)]),
+}
+
+LOCAL_QUERIES = Path(__file__).resolve().parents[1] / "addons" / "queries"
+
+
+def source_license(source, repository, revision, filename="LICENSE"):
+    license_file = source / filename
+    if license_file.exists():
+        return license_file.read_bytes()
+    repo = repository.removesuffix(".git").removeprefix("https://github.com/")
+    with urlopen(f"https://raw.githubusercontent.com/{repo}/{revision}/{filename}", timeout=30) as response:
+        return response.read()
+
+
+def package_files(ident, crate, grammars, registry, gpui, tmp, version):
+    source = registry / f"tree-sitter-{crate}"
+    repository = tomllib.loads((source / "Cargo.toml").read_text())["package"]["repository"]
+    revision = json.loads((source / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
+    manifest = {"schema": 1, "id": ident, "version": version}
+    files = {
+        "LICENSE": source_license(source, repository, revision, "LICENSE.md" if ident == "lua" else "LICENSE"),
+        "NOTICE": f"Tree-sitter grammar and queries: {repository} at {revision}\n".encode(),
+    }
+    if ident == "go":
+        manifest["extensions"] = ["go"]
+    if any(query_dir for _, _, query_dir in grammars):
+        files["LICENSE-gpui-component"] = source_license(
+            gpui, "https://github.com/longbridge/gpui-kit", "v0.11.0", "LICENSE-APACHE"
+        )
+        files["NOTICE"] += b"Editor queries also from https://github.com/longbridge/gpui-kit at v0.11.0\n"
+    if ident == "cpp":
+        c_source = registry / "tree-sitter-c-0.24.1"
+        files["LICENSE-tree-sitter-c"] = (c_source / "LICENSE").read_bytes()
+        files["NOTICE"] += b"Shared C queries from https://github.com/tree-sitter/tree-sitter-c at v0.24.1\n"
+    if ident == "kotlin":
+        nvim_revision = "f8ab59861eed4a1c168505e3433462ed800f2bae"
+        files["LICENSE-nvim-treesitter"] = source_license(
+            source, "https://github.com/nvim-treesitter/nvim-treesitter", nvim_revision, "LICENSE"
+        )
+        files["NOTICE"] += f"Kotlin highlighting based on https://github.com/nvim-treesitter/nvim-treesitter at {nvim_revision}\n".encode()
+    if ident == "hcl":
+        files["NOTICE"] += b"HCL highlighting query from CresoEdit\n"
+    for key, subdirectory, query_dir in grammars:
+        grammar_source = source / subdirectory
+        wasm = tmp / f"{key}.wasm"
+        subprocess.run(
+            ["tree-sitter", "build", "--wasm", "--output", str(wasm), str(grammar_source)],
+            check=True,
+        )
+        files["grammar.wasm" if ident == "go" else wasm.name] = wasm.read_bytes()
+        original_queries = source / "queries"
+        if ident == "markdown":
+            original_queries = grammar_source / "queries"
+        for kind in ("highlights", "injections", "locals"):
+            filename = f"{kind}.scm"
+            query = original_queries / filename
+            gpui_queries = gpui / "src/component/highlighter/languages"
+            if not gpui_queries.is_dir():
+                gpui_queries = gpui / "src/highlighter/languages"
+            override = gpui_queries / (query_dir or "") / filename
+            if query_dir and override.is_file():
+                query = override
+            local_query = LOCAL_QUERIES / key / filename
+            if local_query.is_file():
+                query = local_query
+            if key == "typescript" and kind == "injections":
+                query = gpui_queries / "javascript" / filename
+            if key in {"markdown_inline", "tsx"} and kind == "injections":
+                continue
+            if query.is_file() or kind == "highlights":
+                content = query.read_bytes()
+                if key == "cpp" and kind == "highlights":
+                    content = (c_source / "queries" / filename).read_bytes() + b"\n" + content
+                files[filename if ident == "go" else f"{key}.{filename}"] = content
+    files["manifest.json"] = json.dumps(manifest).encode()
+    return files
+
+
+def fetch_crate(spec, directory):
+    if (directory / spec).is_dir():
+        return
+    name, _ = spec.rsplit("-", 1)
+    with urlopen(f"https://static.crates.io/crates/{name}/{spec}.crate", timeout=30) as response:
+        archive = io.BytesIO(response.read())
+    with tarfile.open(fileobj=archive, mode="r:gz") as members:
+        members.extractall(directory, filter="data")
+
+
+def fetch_sources(ident, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    crate, grammars = PACKAGES[ident]
+    fetch_crate(f"tree-sitter-{crate}", directory)
+    if ident == "cpp":
+        fetch_crate("tree-sitter-c-0.24.1", directory)
+    if any(query_dir for _, _, query_dir in grammars):
+        fetch_crate("gpui-component-0.11.0", directory)
+
+
+def extension_entry(ident, version, archive, output):
+    extension_id = f"creso.language-{ident}"
+    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
+        raise ValueError(f"Invalid version for {ident}: {version}")
+    with zipfile.ZipFile(archive) as package:
+        manifest = json.loads(package.read("manifest.json"))
+    if manifest["schema"] != 1 or manifest["id"] != ident or manifest["version"] != version:
+        raise ValueError(f"Archive does not match {ident} {version}")
+    manifest = {
+        "id": extension_id,
+        "name": ident.capitalize(),
+        "description": f"Syntax highlighting for {ident}",
+        "kind": "language",
+        "version": version,
+        "api_version": 1,
+    }
+    asset = output / f"{extension_id}-{version}.zip"
+    if archive != asset:
+        shutil.copyfile(archive, asset)
+    asset.with_suffix(".json").write_text(json.dumps({
+        "manifest": manifest,
+        "sha256": hashlib.sha256(asset.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("registry", type=Path, help="Cargo registry source directory with the pinned crates")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--language", choices=PACKAGES)
+    parser.add_argument("--version", default="1.0.0")
+    parser.add_argument("--fetch-sources", action="store_true")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    if args.fetch_sources:
+        if not args.language:
+            parser.error("--fetch-sources requires --language")
+        fetch_sources(args.language, args.registry)
+    gpui = args.registry / "gpui-component-0.11.0"
+    catalog = {"schema": 1, "packages": []}
+    with tempfile.TemporaryDirectory() as directory:
+        for ident, (crate, grammars) in PACKAGES.items():
+            if args.language and ident != args.language:
+                continue
+            archive = Path(directory) / f"{ident}.zip" if args.language else args.output / f"{ident}.zip"
+            files = package_files(ident, crate, grammars, args.registry, gpui, Path(directory), args.version)
+            with zipfile.ZipFile(archive, "w") as package:
+                for name, content in files.items():
+                    package.writestr(zipfile.ZipInfo(name), content, compress_type=zipfile.ZIP_DEFLATED)
+            if args.language:
+                extension_entry(ident, args.version, archive, args.output)
+                return
+            catalog["packages"].append({
+                "id": ident, "version": args.version, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            })
+    (args.output / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

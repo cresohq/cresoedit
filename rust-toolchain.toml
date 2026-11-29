@@ -1,0 +1,6 @@
+# Pinned toolchain for reproducible local and CI builds.
+# Bump deliberately (together with `rust-version` in Cargo.toml) and run ./scripts/check.sh.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

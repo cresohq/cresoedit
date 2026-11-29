@@ -1,0 +1,71 @@
+//! Native GPU-rendered UI layer for CresoEdit built on GPUI (`gpui-kit`).
+
+mod actions;
+mod agent_panel;
+mod app_state;
+mod assets;
+mod color_preview;
+mod command_palette;
+mod completion;
+mod file_find;
+mod file_icon_view;
+mod git_panel;
+mod icon_pack_registry;
+mod language_addons;
+mod menu;
+mod modals;
+mod projects_panel;
+mod search_panel;
+mod settings_modal;
+mod sidebar;
+mod speech_models;
+mod split_view;
+mod terminal_panel;
+mod theme;
+mod theme_picker;
+mod tts_models;
+mod tts_player;
+#[cfg(target_os = "macos")]
+mod updater;
+mod user_error;
+mod whisper_recognizer;
+mod window_chrome;
+mod workspace;
+
+use creso_core::AppMetadata;
+use thiserror::Error;
+use tracing::info;
+
+/// Errors that can occur while initializing or running the UI layer.
+#[derive(Debug, Error)]
+pub enum UiError {
+    /// Opening an application window failed.
+    #[error("failed to open editor window: {0}")]
+    WindowOpen(String),
+}
+
+/// Starts the GPUI application event loop and restores saved CresoEdit windows.
+///
+/// # Errors
+///
+/// Returns [`UiError`] if the application fails during initial setup.
+pub fn run() -> Result<(), UiError> {
+    let metadata = AppMetadata::current();
+    info!(
+        app = metadata.name(),
+        version = metadata.version(),
+        "Launching CresoEdit UI"
+    );
+
+    let app = gpui_kit::application().with_assets(assets::CresoAssets);
+    app.on_reopen(|cx| {
+        app_state::handle_reopen(cx);
+    });
+    app.run(move |cx| {
+        gpui_kit::init(cx);
+        gpui_kit::component::set_locale("en");
+        app_state::bootstrap(metadata, cx);
+    });
+
+    Ok(())
+}

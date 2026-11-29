@@ -1,0 +1,17 @@
+//! Pure Rust native PTY + VT100 terminal engine for CresoEdit.
+//!
+//! Zero UI dependencies: PTY output is decoded off the caller thread into lightweight,
+//! span-coalesced [`TerminalSnapshot`] values ready for GPU rendering.
+
+pub mod emulator;
+pub mod error;
+pub mod session;
+pub mod snapshot;
+
+pub use emulator::TerminalEmulator;
+pub use error::TerminalError;
+pub use session::TerminalSession;
+pub use snapshot::{
+    TerminalCellPos, TerminalColor, TerminalRow, TerminalSelectionRange, TerminalSnapshot,
+    TerminalSpan, TerminalTextStyle,
+};

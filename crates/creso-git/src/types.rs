@@ -1,0 +1,208 @@
+//! Core Git data structures for status, branches, and editor gutter markers.
+
+use std::ops::Range;
+use std::path::PathBuf;
+
+/// High-level Git change classification for a single file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FileChangeKind {
+    /// Newly added to the index.
+    Added,
+    /// Modified relative to HEAD or index.
+    Modified,
+    /// Deleted from index or worktree.
+    Deleted,
+    /// Renamed from another path.
+    Renamed,
+    /// Copied from another path.
+    Copied,
+    /// Untracked file not yet added to Git.
+    Untracked,
+    /// Unmerged merge-conflict entry.
+    Conflicted,
+}
+
+impl FileChangeKind {
+    /// Single-letter Git status badge (`A`, `M`, `D`, `R`, `C`, `U`, `!`).
+    pub const fn badge(self) -> &'static str {
+        match self {
+            Self::Added => "A",
+            Self::Modified => "M",
+            Self::Deleted => "D",
+            Self::Renamed => "R",
+            Self::Copied => "C",
+            Self::Untracked => "U",
+            Self::Conflicted => "!",
+        }
+    }
+}
+
+/// A file entry appearing in staged, unstaged, untracked, or conflicted Git lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusEntry {
+    /// Repository-relative forward-slash path.
+    pub path: String,
+    /// Original path when renamed or copied.
+    pub original_path: Option<String>,
+    /// Classification of the change.
+    pub kind: FileChangeKind,
+}
+
+/// Metadata describing a local or remote Git branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Short branch name (e.g., `main` or `origin/main`).
+    pub name: String,
+    /// `true` if this branch is currently checked out.
+    pub is_current: bool,
+    /// `true` if this is a remote-tracking branch.
+    pub is_remote: bool,
+    /// Optional upstream tracking branch name.
+    pub upstream: Option<String>,
+    /// `true` if the configured upstream ref no longer exists locally.
+    pub upstream_gone: bool,
+    /// Commits ahead of the locally fetched upstream tip.
+    pub ahead: u32,
+    /// Commits behind the locally fetched upstream tip.
+    pub behind: u32,
+    /// Subject line of the tip commit.
+    pub last_commit_subject: String,
+}
+
+impl BranchInfo {
+    /// Fully qualified branch ref, suitable as a Git revision argument.
+    pub fn reference(&self) -> String {
+        let namespace = if self.is_remote { "remotes" } else { "heads" };
+        format!("refs/{namespace}/{}", self.name)
+    }
+}
+
+/// Complete repository status snapshot for a project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoSummary {
+    /// Canonical root directory of the Git repository.
+    pub repo_root: PathBuf,
+    /// Current branch name, or short commit OID when detached.
+    pub branch: String,
+    /// `true` when HEAD is detached.
+    pub detached: bool,
+    /// Optional upstream branch (e.g., `origin/main`).
+    pub upstream: Option<String>,
+    /// Commits ahead of upstream.
+    pub ahead: u32,
+    /// Commits behind upstream.
+    pub behind: u32,
+    /// Files with staged changes in the index.
+    pub staged: Vec<StatusEntry>,
+    /// Tracked files with unstaged working-tree changes.
+    pub unstaged: Vec<StatusEntry>,
+    /// New untracked files.
+    pub untracked: Vec<StatusEntry>,
+    /// Files with unresolved merge conflicts.
+    pub conflicted: Vec<StatusEntry>,
+    /// `true` while a merge is in progress (`MERGE_HEAD` present).
+    pub in_merge: bool,
+    /// `true` while a rebase is in progress.
+    pub in_rebase: bool,
+}
+
+/// One entry from `git stash list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StashEntry {
+    /// Stash reference index (`0` for `stash@{0}`).
+    pub index: u32,
+    /// Object ID used to identify this entry even if reflog indices change.
+    pub oid: String,
+    /// Human-readable stash subject.
+    pub message: String,
+}
+
+/// How [`crate::GitRepo::pull_with`] should integrate remote commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PullMode {
+    /// Pull and merge divergent histories.
+    #[default]
+    Merge,
+    /// Fast-forward only.
+    FfOnly,
+    /// Rebase local commits onto the upstream tip.
+    Rebase,
+}
+
+impl RepoSummary {
+    /// Total number of changed entries across all categories.
+    pub const fn total_changes(&self) -> usize {
+        self.staged.len() + self.unstaged.len() + self.untracked.len() + self.conflicted.len()
+    }
+}
+
+/// Line-level change type displayed in the editor gutter strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GutterChangeKind {
+    /// Newly added line(s).
+    Added,
+    /// Modified line(s) replacing previous lines.
+    Modified,
+    /// Deletion boundary where one or more lines were removed.
+    Deleted,
+}
+
+/// A gutter decoration mark positioned by UTF-8 byte offsets in the current document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GutterMark {
+    /// Visual category of the gutter mark.
+    pub kind: GutterChangeKind,
+    /// Half-open UTF-8 byte range in the current document text.
+    ///
+    /// Empty ranges (`offset..offset`) denote a deletion boundary between lines.
+    pub byte_range: Range<usize>,
+}
+
+/// Resolved author identity used for commits (`user.name` / `user.email`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GitIdentity {
+    /// `user.name` value (empty when unset).
+    pub name: String,
+    /// `user.email` value (empty when unset).
+    pub email: String,
+}
+
+impl GitIdentity {
+    /// `true` when both name and email are non-empty after trimming.
+    pub fn is_complete(&self) -> bool {
+        !self.name.trim().is_empty() && !self.email.trim().is_empty()
+    }
+
+    /// Short display label for status bars (`Name <email>` or whichever part is set).
+    pub fn display_label(&self) -> String {
+        let name = self.name.trim();
+        let email = self.email.trim();
+        match (name.is_empty(), email.is_empty()) {
+            (true, true) => String::from("No Git identity"),
+            (false, true) => name.to_owned(),
+            (true, false) => email.to_owned(),
+            (false, false) => format!("{name} <{email}>"),
+        }
+    }
+}
+
+/// One commit row for the History / Graph panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitNode {
+    /// Full commit object id.
+    pub hash: String,
+    /// Abbreviated hash suitable for UI rows.
+    pub short_hash: String,
+    /// Parent commit hashes (empty for root commits).
+    pub parents: Vec<String>,
+    /// Decoration attached to this commit (`HEAD`, branch names, tags).
+    pub refs: Vec<String>,
+    /// First line of the commit message.
+    pub subject: String,
+    /// Author display name.
+    pub author: String,
+    /// Author timestamp as Unix seconds.
+    pub timestamp: i64,
+    /// ASCII graph column fragment from `git log --graph` (may be empty).
+    pub graph: String,
+}

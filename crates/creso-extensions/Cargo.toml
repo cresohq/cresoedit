@@ -1,0 +1,29 @@
+[package]
+name = "creso-extensions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+creso-extension-api.workspace = true
+dirs.workspace = true
+ring = "0.17"
+semver = { version = "1", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+ureq.workspace = true
+wait-timeout.workspace = true
+wasmtime = { version = "36.0.23", default-features = false, features = ["cranelift", "runtime", "std"] }
+zip.workspace = true
+
+[dev-dependencies]
+wasm-encoder = "0.236"
