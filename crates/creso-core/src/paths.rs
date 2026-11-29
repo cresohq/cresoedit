@@ -1,0 +1,168 @@
+//! Platform paths for CresoEdit support data (config sibling, logs, crash reports).
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use tracing::warn;
+
+/// Directory name under the platform config/data root.
+const APP_DIR_NAME: &str = "cresoedit";
+/// Subdirectory for rotating application logs and crash reports.
+const LOGS_DIR_NAME: &str = "logs";
+/// Active crash report written by the panic hook (consumed on next launch).
+const CRASH_PENDING_NAME: &str = "crash-pending.log";
+/// Preserved copy of the last consumed crash report (for bug reports).
+const CRASH_LAST_NAME: &str = "last-crash.log";
+
+/// Resolves the CresoEdit application support directory
+/// (`~/Library/Application Support/cresoedit` on macOS).
+#[must_use]
+pub fn app_support_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(APP_DIR_NAME)
+}
+
+/// Resolves the directory used for rotating logs and crash reports.
+#[must_use]
+pub fn logs_dir() -> PathBuf {
+    app_support_dir().join(LOGS_DIR_NAME)
+}
+
+/// Path of the pending crash report written by the panic hook.
+#[must_use]
+pub fn crash_pending_path() -> PathBuf {
+    logs_dir().join(CRASH_PENDING_NAME)
+}
+
+/// Path of the last consumed crash report kept for bug reports.
+#[must_use]
+pub fn crash_last_path() -> PathBuf {
+    logs_dir().join(CRASH_LAST_NAME)
+}
+
+/// Ensures [`logs_dir`] exists.
+///
+/// # Errors
+///
+/// Returns I/O errors from directory creation.
+pub fn ensure_logs_dir() -> std::io::Result<PathBuf> {
+    let dir = logs_dir();
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Writes a panic payload to the pending crash log (best-effort).
+pub fn write_crash_report(payload: &str) {
+    write_crash_report_in(&logs_dir(), payload);
+}
+
+/// If a pending crash report exists, moves it to [`crash_last_path`] and returns a short
+/// user-facing notice. Returns `None` when no pending report is present.
+pub fn take_pending_crash_notice() -> Option<String> {
+    take_pending_crash_notice_in(&logs_dir())
+}
+
+/// Writes `payload` into `{logs_dir}/crash-pending.log`.
+pub fn write_crash_report_in(logs_dir: &Path, payload: &str) {
+    if let Err(err) = fs::create_dir_all(logs_dir) {
+        let _ = writeln!(io::stderr(), "cresoedit: failed to create logs dir: {err}");
+        return;
+    }
+    let path = logs_dir.join(CRASH_PENDING_NAME);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let body = format!("=== CresoEdit crash @ unix={stamp} ===\n{payload}\n");
+    if let Err(err) = write_all_best_effort(&path, body.as_bytes()) {
+        let _ = writeln!(
+            io::stderr(),
+            "cresoedit: failed to write crash report: {err}"
+        );
+    }
+}
+
+/// Consumes a pending crash report under `logs_dir`, archiving it as `last-crash.log`.
+pub fn take_pending_crash_notice_in(logs_dir: &Path) -> Option<String> {
+    let pending = logs_dir.join(CRASH_PENDING_NAME);
+    if !pending.is_file() {
+        return None;
+    }
+    let last = logs_dir.join(CRASH_LAST_NAME);
+    if let Err(err) = fs::create_dir_all(logs_dir) {
+        warn!(?err, "Could not create logs directory for crash archive");
+    }
+    if last.exists()
+        && let Err(err) = fs::remove_file(&last)
+    {
+        warn!(?err, path = %last.display(), "Could not replace last-crash.log");
+    }
+    match fs::rename(&pending, &last) {
+        Ok(()) => Some(format!(
+            "CresoEdit recovered from a previous crash. Details: {}",
+            last.display()
+        )),
+        Err(err) => {
+            warn!(?err, "Could not archive pending crash report");
+            let _ = fs::remove_file(&pending);
+            Some(String::from(
+                "CresoEdit recovered from a previous crash. Check the logs folder for details.",
+            ))
+        }
+    }
+}
+
+fn write_all_best_effort(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(path)?;
+    file.write_all(bytes)?;
+    file.flush()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::{
+        CRASH_LAST_NAME, CRASH_PENDING_NAME, take_pending_crash_notice_in, write_crash_report_in,
+    };
+
+    fn unique_temp_logs() -> std::path::PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        std::env::temp_dir().join(format!("creso-core-paths-{nonce}"))
+    }
+
+    #[test]
+    fn write_and_take_crash_report_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        let base = unique_temp_logs();
+        fs::create_dir_all(&base)?;
+
+        write_crash_report_in(&base, "unit-test panic");
+        let pending = base.join(CRASH_PENDING_NAME);
+        assert!(pending.is_file());
+        let pending_body = fs::read_to_string(&pending)?;
+        assert!(pending_body.contains("unit-test panic"));
+
+        let notice = take_pending_crash_notice_in(&base)
+            .ok_or("expected crash notice after writing pending report")?;
+        assert!(notice.contains("recovered from a previous crash"));
+        assert!(!pending.exists());
+        let last = base.join(CRASH_LAST_NAME);
+        assert!(last.is_file());
+        assert!(fs::read_to_string(&last)?.contains("unit-test panic"));
+
+        assert!(take_pending_crash_notice_in(&base).is_none());
+
+        fs::remove_dir_all(base)?;
+        Ok(())
+    }
+}

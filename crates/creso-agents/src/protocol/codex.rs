@@ -1,0 +1,11 @@
+//! `OpenAI` Codex App-Server adapter (`codex app-server`) over JSON-RPC 2.0 stdio.
+//!
+//! Speaks natively to the official Codex app-server protocol (`initialize`, `model/list`,
+//! `thread/*`, `turn/*`, `account/read`, `account/rateLimits/read`, and bidirectional approvals).
+
+mod mapping;
+mod session;
+mod transport;
+
+pub(crate) use session::probe_codex_account_once;
+pub(crate) use session::{list_codex_threads_once, run_codex_session};

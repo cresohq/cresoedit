@@ -1,0 +1,182 @@
+use creso_agents::{AgentPlan, ToolCallInfo};
+
+/// Label for the agent-chat account chip: prefer a set profile name over the email hint.
+pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> String {
+    let label = profile_label.trim();
+    if label.is_empty() {
+        account_hint
+            .map(str::trim)
+            .filter(|hint| !hint.is_empty())
+            .unwrap_or("Account")
+            .to_owned()
+    } else {
+        label.to_owned()
+    }
+}
+
+pub(super) fn format_queue_preview(text: &str, attachment_count: usize) -> String {
+    let single_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = single_line.chars();
+    let preview: String = chars.by_ref().take(90).collect();
+    let truncated = if chars.next().is_some() {
+        format!("{preview}…")
+    } else {
+        preview
+    };
+    if attachment_count == 0 {
+        truncated
+    } else if truncated.is_empty() {
+        format!("{attachment_count} attachment(s)")
+    } else {
+        format!("{truncated} (+{attachment_count} ctx)")
+    }
+}
+
+pub(super) fn truncate_plan_overview(text: &str) -> String {
+    const MAX_CHARS: usize = 120;
+    let mut chars = text.chars();
+    let preview: String = chars.by_ref().take(MAX_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{preview}…")
+    } else {
+        preview
+    }
+}
+
+pub(super) fn plan_step_count(plan: &AgentPlan) -> usize {
+    if plan.phases.is_empty() {
+        plan.todos.len()
+    } else {
+        plan.phases.iter().map(|phase| phase.todos.len()).sum()
+    }
+}
+
+pub(super) fn describe_tool_call(tc: &ToolCallInfo) -> String {
+    let name = tc.name.trim();
+    let summary = tc.summary.trim();
+    match (name.is_empty(), summary.is_empty()) {
+        (false, false) if !summary.eq_ignore_ascii_case(name) => {
+            if summary.starts_with(name) {
+                summary.to_owned()
+            } else {
+                format!("{name}: {summary}")
+            }
+        }
+        (_, false) => summary.to_owned(),
+        (false, true) => name.to_owned(),
+        (true, true) => tc
+            .touched_files
+            .first()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .map_or_else(|| String::from("Step"), |f| format!("File: {f}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{
+        chat_profile_chip_label, describe_tool_call, format_queue_preview, plan_step_count,
+        truncate_plan_overview,
+    };
+    use creso_agents::{
+        AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, ToolCallInfo, ToolCallStatus,
+    };
+
+    #[test]
+    fn prefers_profile_name_over_email_in_chat_chip() {
+        assert_eq!(
+            chat_profile_chip_label("Work", Some("dev@example.com")),
+            "Work"
+        );
+        assert_eq!(
+            chat_profile_chip_label("  Personal  ", Some("a@b.c")),
+            "Personal"
+        );
+        assert_eq!(
+            chat_profile_chip_label("", Some("dev@example.com")),
+            "dev@example.com"
+        );
+        assert_eq!(chat_profile_chip_label("   ", None), "Account");
+    }
+
+    #[test]
+    fn formats_queued_text_and_context_for_narrow_previews() {
+        assert_eq!(
+            format_queue_preview("  fix\n  the bug ", 2),
+            "fix the bug (+2 ctx)"
+        );
+        assert_eq!(format_queue_preview(" \n ", 1), "1 attachment(s)");
+        assert_eq!(format_queue_preview("", 0), "");
+        let limit = "文".repeat(90);
+        assert_eq!(format_queue_preview(&limit, 0), limit);
+        assert_eq!(
+            format_queue_preview(&format!("{limit}x"), 0),
+            format!("{limit}…")
+        );
+    }
+
+    #[test]
+    fn truncates_plan_overviews_at_character_boundaries() {
+        let limit = "é".repeat(120);
+        assert_eq!(truncate_plan_overview(&limit), limit);
+        assert_eq!(
+            truncate_plan_overview(&format!("{limit}x")),
+            format!("{limit}…")
+        );
+    }
+
+    #[test]
+    fn counts_plan_steps_once_when_todos_are_grouped() {
+        let todo = PlanTodo {
+            id: String::from("review"),
+            content: String::from("Review the changes"),
+            status: PlanTodoStatus::Pending,
+        };
+        let mut plan = AgentPlan {
+            request_id: String::new(),
+            tool_call_id: String::new(),
+            name: None,
+            overview: None,
+            plan_markdown: String::new(),
+            todos: vec![todo.clone()],
+            phases: Vec::new(),
+            is_project: false,
+            decision: PlanDecision::Informational,
+        };
+        assert_eq!(plan_step_count(&plan), 1);
+        plan.phases = vec![
+            PlanPhase {
+                name: String::from("First"),
+                todos: vec![todo.clone()],
+            },
+            PlanPhase {
+                name: String::from("Second"),
+                todos: vec![todo],
+            },
+        ];
+        assert_eq!(plan_step_count(&plan), 2);
+    }
+
+    #[test]
+    fn avoids_repeated_tool_names_and_falls_back_to_the_changed_file() {
+        let mut tool = ToolCallInfo {
+            call_id: String::new(),
+            name: String::from(" Read "),
+            summary: String::from(" Read Cargo.toml "),
+            output: None,
+            status: ToolCallStatus::Completed,
+            touched_files: vec![PathBuf::from("crates/creso-ui/Cargo.toml")],
+        };
+        assert_eq!(describe_tool_call(&tool), "Read Cargo.toml");
+        tool.summary = String::from("Cargo.toml");
+        assert_eq!(describe_tool_call(&tool), "Read: Cargo.toml");
+        tool.name.clear();
+        tool.summary.clear();
+        assert_eq!(describe_tool_call(&tool), "File: Cargo.toml");
+        tool.touched_files.clear();
+        assert_eq!(describe_tool_call(&tool), "Step");
+    }
+}

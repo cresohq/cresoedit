@@ -1,0 +1,112 @@
+name: Extension Release
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Extension to publish
+        required: true
+        type: string
+      version:
+        description: Version for a single language build
+        required: false
+        type: string
+        default: '1.0.0'
+      source_ref:
+        description: Reviewed CresoEdit source branch, tag or commit
+        required: true
+        type: string
+      public_key:
+        required: true
+        type: string
+    secrets:
+      signing_key:
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extension-catalog
+  cancel-in-progress: false
+
+# Keep owner/repos in sync with `GITHUB_OWNER` in
+# crates/creso-extensions/src/addons/catalog.rs.
+env:
+  CRESO_GITHUB_OWNER: cresohq
+  CRESO_SOURCE_REPO: cresohq/cresoedit
+  CRESO_ADDONS_REPO: cresohq/cresoedit-addons
+
+jobs:
+  publish:
+    if: github.repository == 'cresohq/cresoedit-addons'
+    runs-on: macos-15
+    steps:
+      - name: Resolve CresoEdit source commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          ref="$(printf '%s' "$SOURCE_REF" | jq -sRr @uri)"
+          commit="$(gh api "repos/$CRESO_SOURCE_REPO/commits/$ref" --jq .sha)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ steps.source.outputs.commit }}
+          persist-credentials: false
+      - name: Build or migrate extension packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          case "$PACKAGE" in
+            color-picker)
+              rustup toolchain install --no-self-update
+              ./scripts/package-color-picker.sh dist/extensions
+              ;;
+            joplin)
+              rustup toolchain install --no-self-update
+              bash scripts/package-joplin-extension.sh dist/extensions
+              ;;
+            *)
+              tools="$RUNNER_TEMP/extension-tools"
+              mkdir -p "$tools"
+              gh release download v0.26.13 --repo tree-sitter/tree-sitter \
+                --pattern tree-sitter-macos-arm64.gz --dir "$tools"
+              gzip -dc "$tools/tree-sitter-macos-arm64.gz" > "$tools/tree-sitter"
+              chmod +x "$tools/tree-sitter"
+              gh release download wasi-sdk-32 --repo WebAssembly/wasi-sdk \
+                --pattern wasi-sdk-32.0-arm64-macos.tar.gz --dir "$tools"
+              tar -xzf "$tools/wasi-sdk-32.0-arm64-macos.tar.gz" -C "$tools"
+              export PATH="$tools:$PATH"
+              export TREE_SITTER_WASI_SDK_PATH="$tools/wasi-sdk-32.0-arm64-macos"
+              python3 scripts/package-language-addons.py "$RUNNER_TEMP/grammar-sources" dist/extensions \
+                --fetch-sources --language="$PACKAGE" --version="$VERSION"
+              ;;
+          esac
+      - name: Publish extension releases and signed catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRESO_ADDON_PRIVATE_KEY: ${{ secrets.signing_key }}
+          CRESO_ADDON_PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          set -euo pipefail
+          : "${CRESO_ADDON_PRIVATE_KEY:?Configure the extension signing secret}"
+          : "${CRESO_ADDON_PUBLIC_KEY:?Configure the extension verification key}"
+          openssl_bin="$(brew --prefix openssl@3)/bin"
+          if [[ ! -x "$openssl_bin/openssl" ]]; then
+            brew install openssl@3
+          fi
+          export PATH="$openssl_bin:$PATH"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          umask 077
+          printf '%s\n' "$CRESO_ADDON_PRIVATE_KEY" > "$scratch/key.pem"
+          python3 scripts/publish-extensions.py dist/extensions \
+            --key "$scratch/key.pem" --public-key "$CRESO_ADDON_PUBLIC_KEY"

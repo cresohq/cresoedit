@@ -1,0 +1,194 @@
+<p align="center">
+  <img src="docs/media/cresoedit.webp" width="96" height="96" alt="CresoEdit app icon">
+</p>
+
+<h1 align="center">CresoEdit</h1>
+
+<p align="center"><strong>Native Mac editing. Your choice of coding agent.</strong></p>
+
+<p align="center">
+  A GPU-rendered code editor built in Rust. Edit in splits, work with Git,
+  run your terminal, and talk to Codex, Antigravity, Cursor, or Claude Code
+  in the same workspace.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Apple Silicon</a></strong>
+  · <a href="#agents">Agents</a>
+  · <a href="#themes">Themes</a>
+  · <a href="#extensions">Extensions</a>
+  · <a href="#performance">Performance</a>
+  · <a href="#build-from-source">Build from source</a>
+</p>
+
+<p align="center">macOS 13+ · Apple Silicon · MIT</p>
+
+![CresoEdit editing its own Rust source, with the project explorer on the left and a Codex chat docked on the right.](docs/media/workspace.webp)
+
+## A workspace for the whole change
+
+- **Find the file.** Jump straight to a tab or project file with Quick Open, or search the contents of the entire project.
+- **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
+- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, then review diffs and stage changes from the Git sidebar.
+- **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
+
+![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
+
+| Sidebar on the right | Icon pack settings |
+| --- | --- |
+| ![The project explorer on the right and the agent dock on the left.](docs/media/sidebar-right.webp) | ![Icon settings showing the selected pack and folder icon style.](docs/media/icon-pack-settings.webp) |
+
+## Agents
+
+**Two ways to work with an agent.** Open the sidebar dock with `⌘L` to keep chat next to your code, or press `⌘I` to give the agent the entire workspace. Attach the current file or a selection to either view.
+
+**Switch from work to personal inside the chat.** Codex, Cursor, and Claude Code support isolated profiles, so you can sign into each account once and choose it from the chat's account menu. Antigravity switches accounts through its browser sign-in.
+
+![The full-window AI workspace with four provider tabs and the Codex menu open to switch between two account profiles.](docs/media/agents.webp)
+
+**Dictate a prompt. Listen to the reply.** Use the composer microphone for dictation, with a downloadable Whisper model for offline transcription. In **Settings → Speech**, download a Piper voice, then click the speaker icon on a completed assistant reply to hear it read aloud.
+
+![Speech settings with the local Whisper engine, downloadable models, and Piper read-aloud voices.](docs/media/speech-settings.webp)
+
+**Keep your agent CLIs up to date.** CresoEdit checks for CLI updates on startup and every four hours while open. Use **Settings → Agents** to install a missing CLI, update a supported installation, or apply available updates with **Update All**. Sign in with your provider and start a chat from any open project.
+
+| Provider | CLI |
+| --- | --- |
+| OpenAI Codex | `codex` |
+| Google Antigravity | `agy` |
+| Cursor Agent | `agent` or `cursor-agent` |
+| Claude Code | `claude-agent-acp` via `@agentclientprotocol/claude-agent-acp` |
+
+Installing the Claude adapter from CresoEdit requires Node.js and `npm`. Available models, permissions, and account features depend on the provider.
+
+## Themes
+
+**13 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, or high contrast. The editor and terminal both follow the selected theme.
+
+### Light themes
+
+| Daylight | Paper | Matcha Light |
+| --- | --- | --- |
+| ![Creso Daylight](docs/media/theme-daylight.webp) | ![Creso Paper](docs/media/theme-paper.webp) | ![Creso Matcha Light](docs/media/theme-mint.webp) |
+
+### Dark themes
+
+| | |
+| --- | --- |
+| ![Creso One Dark](docs/media/theme-one-dark.webp)<br>**One Dark** | ![Creso Obsidian](docs/media/theme-obsidian.webp)<br>**Obsidian** |
+| ![Creso Espresso](docs/media/theme-warm.webp)<br>**Espresso** | ![Creso Forest](docs/media/theme-forest.webp)<br>**Forest** |
+| ![Creso Arctic](docs/media/theme-arctic.webp)<br>**Arctic** | ![Creso Abyssal](docs/media/theme-abyssal.webp)<br>**Abyssal** |
+| ![Creso Neon Noir](docs/media/theme-purple.webp)<br>**Neon Noir** | ![Creso Sakura Night](docs/media/theme-sakura-night.webp)<br>**Sakura Night** |
+| ![Creso Graphite](docs/media/theme-graphite.webp)<br>**Graphite** | ![Creso Carbon High Contrast](docs/media/theme-carbon-high-contrast.webp)<br>**Carbon High Contrast** |
+
+**Create your own theme.** Start with the [Obsidian theme JSON](crates/creso-ui/themes/creso-obsidian.json), rename the theme, and customize the editor, interface, and terminal colors. Go to **Settings → Appearance → Open themes folder** and save your `.json` file there. CresoEdit watches that folder and picks up edits automatically. Use the theme picker to select your theme.
+
+## Extensions
+
+Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
+
+![The Extensions sidebar filtered to type:language, showing installed language packs next to the editor.](docs/media/language-extensions.webp)
+
+- **Tree-sitter language packs** add syntax highlighting to open files as soon as you install them.
+- **Color Picker** ships with CresoEdit and edits color literals directly in your code. **Joplin** connects to the Web Clipper service in Joplin Desktop.
+- **Build your own** editor commands in WebAssembly or document providers as native extensions. Install your package from a ZIP to try it locally.
+
+The online catalog is signed. Native extensions run with your user permissions. [Extension guide and packaging examples](extensions/README.md)
+
+## Performance
+
+CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing.
+
+**About 380 MB of memory in one observed session.** This is a maintainer's local reading. Memory varies with the project, open files, and active agent processes.
+
+| Operation | Local measurement |
+| --- | ---: |
+| Index the CresoEdit workspace, about 2,000 files with gitignore | **≈81 ms** |
+| Search the workspace for `fn scan_project_tree` | **≈104 ms** |
+| Read and count lines in a 50 MiB text file | **≈73 ms** |
+
+The timings are local debug-build measurements from November 29, 2026. Timings vary with the project, machine, and filesystem cache. [Performance notes and budgets](REFACTOR.md#phase-4--robustheit--betrieb)
+
+```bash
+cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-threads=1
+```
+
+For a side-by-side editor comparison, use the same Mac, project, open files, and agent state. Record median time to the first window and process-tree memory (RSS) after 30 seconds. [CresoEdit's startup and memory benchmark](scripts/bench.sh)
+
+## Install
+
+1. Download the `CresoEdit-…-macOS-arm64.zip` asset from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
+2. Unzip it and move `CresoEdit.app` to **Applications**.
+3. Open the app in Finder. The build is ad-hoc signed. If Gatekeeper blocks the first launch, open **System Settings → Privacy & Security → Open Anyway**. [Apple's instructions](https://support.apple.com/en-us/102445)
+
+The release build requires **Apple Silicon and macOS 13 Ventura or later**. Install `git` to use the Git panel. An internet connection is required to fetch extensions, speech models, voices, and app updates. Settings, sessions, chats, and profiles created by 0.x preview builds use older formats and require a fresh setup for 1.0.
+
+Check for updates through **CresoEdit → Check for Updates…** or turn on automatic checks in **Settings → Updates**. Release builds use Sparkle to verify signed updates. See the [changelog](CHANGELOG.md).
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘P` / `⌘T` | Quick Open |
+| `⌘⇧F` | Search project contents |
+| `⌘⇧B` | Open the Git branch switcher |
+| `⌘\` | Toggle split view |
+| `⌘L` | Toggle the agent dock |
+| `⌘I` | Toggle the full-window agent workspace |
+| `⌘Y` | Toggle the terminal |
+| `⌘⇧K` | Preview and select a theme |
+| `⌘,` | Open settings |
+
+## Build from source
+
+Install Xcode Command Line Tools, CMake, and `rustup`. The workspace pins Rust **1.100.1**.
+
+```bash
+git clone https://github.com/cresohq/cresoedit.git
+cd cresoedit
+cargo run --locked -p creso-app
+```
+
+<details>
+<summary>Development checks and macOS packaging</summary>
+
+```bash
+cargo install --locked cargo-deny --version 0.22.2
+./scripts/check.sh
+```
+
+For a local app bundle, install Python 3 and run:
+
+```bash
+cargo install --locked --features cli cargo-about --version 0.9.3
+./scripts/bundle-macos.sh
+```
+
+The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset licenses are in `Contents/Resources/Third-Party-Notices/`. Workspace and contribution notes are in [AGENTS.md](AGENTS.md).
+
+</details>
+
+<details>
+<summary>GitHub release and Sparkle setup</summary>
+
+Sparkle needs public access to the GitHub releases and the `sparkle-feed` branch. The workflow reads `SPARKLE_PUBLIC_KEY` from Actions variables and `SPARKLE_PRIVATE_KEY` from Actions secrets. The setup uses Xcode and an authenticated `gh`. Keep the signing key in Keychain so future releases can use the key older builds already trust.
+
+```bash
+./scripts/build-sparkle.sh
+target/sparkle/Release/generate_keys --account cresohq
+target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPARKLE_PUBLIC_KEY -R cresohq/cresoedit
+(
+  key_dir="$(mktemp -d)"
+  trap 'rm -rf "$key_dir"' EXIT
+  target/sparkle/Release/generate_keys --account cresohq -x "$key_dir/private-key" &&
+    gh secret set SPARKLE_PRIVATE_KEY -R cresohq/cresoedit < "$key_dir/private-key"
+)
+```
+
+Update the workspace version, lockfile, and changelog. Pushing the matching version tag triggers a release draft with the ZIP and signed appcast. Publishing the draft updates the stable feed.
+
+</details>
+
+## License
+
+[MIT](LICENSE) · [Third-party notices](licenses/README.md)

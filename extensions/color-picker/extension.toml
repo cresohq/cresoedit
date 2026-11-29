@@ -1,0 +1,11 @@
+id = "creso.color-picker"
+name = "Color Picker"
+description = "Preview and edit color literals in the editor."
+version = "1.1.0"
+api_version = 2
+kind = "color-picker"
+platform = "macos-aarch64"
+
+[[commands]]
+id = "edit-color-at-cursor"
+label = "Edit Color Under Cursor"

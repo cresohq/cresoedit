@@ -1,0 +1,26 @@
+//! Pure Rust project management, file tree indexing, Quick Open fuzzy search, full-text search,
+//! and live watching.
+//!
+//! Zero UI dependencies: all logic here runs off the GPUI UI thread and is unit-tested directly.
+
+pub mod content_search;
+pub mod error;
+pub mod search;
+pub mod store;
+pub mod tree;
+pub mod watcher;
+
+pub use content_search::{
+    SearchFileFilters, SearchPathFilterError, TextSearchHit, TextSearchResult, search_project_text,
+    search_project_text_filtered, search_project_text_with_filters,
+};
+pub use error::ProjectError;
+pub use search::{QuickOpenMatch, fuzzy_search_files};
+pub use store::{ProjectEntry, ProjectStore};
+pub use tree::{
+    CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex,
+    TreeNode, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
+    flatten_visible_rows, move_entry_exact, move_entry_into_dir, relative_display_path,
+    rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
+};
+pub use watcher::ProjectWatcher;

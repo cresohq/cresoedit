@@ -1,0 +1,66 @@
+# AGENTS.md — CresoEdit
+
+Canonical agent context and quality rules for every code change.
+
+The pre-1.0 plan in [REFACTOR.md](REFACTOR.md) is done; `cresohq/cresoedit` starts at `v1.0.0` with a clean history. No big-bang rewrites — keep splitting large files intentionally (§3).
+
+## Remotes
+- App: [`cresohq/cresoedit`](https://github.com/cresohq/cresoedit)
+- Extensions & catalog: [`cresohq/cresoedit-addons`](https://github.com/cresohq/cresoedit-addons)
+
+Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/catalog.rs` (`cresohq`). Scripts and workflows must mirror the same value.
+
+## Workspace overview
+- `creso-core`: Pure Rust editor and domain logic (no UI dependencies).
+- `creso-projects`: Project manager, file-tree indexer, quick-open search, and file watcher.
+- `creso-git`: Git engine (status, diffs, branches, stage/commit/push/pull, gutter markers).
+- `creso-terminal`: PTY session and VT100 emulation.
+- `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
+- `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API.
+- `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
+- `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
+- `creso-app`: Thin binary entrypoint (`cresoedit`).
+
+## 1. Architecture
+- **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
+- **Strict crate boundaries**:
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`) must **never** depend on `gpui` or `gpui-kit`.
+  - UI code lives only in `creso-ui`.
+  - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
+- **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
+
+## 2. Forbidden shortcuts ("no cheating")
+- **No `unsafe`** (`unsafe_code = "forbid"` in the workspace).
+- **No `.unwrap()`, `.expect()`, `panic!()`, `todo!()`, `unimplemented!()`, or `dbg!()`** in production code. Propagate errors with `Result<T, E>` (`thiserror` in library crates; `anyhow` only in `creso-app`).
+- **No `#[allow(...)]`** to silence warnings. If a lint exception is truly unavoidable, use `#[expect(lint_name, reason = "clear justification")]`.
+- **No unchecked slice indexing (`slice[i]`)** — use `.get(i)` or iterators.
+- **No `println!`/`eprintln!`** — use `tracing::{info, warn, error, debug, trace}`.
+- **Do not weaken workspace lints** just to make code compile.
+
+## 3. Code structure
+- Small, focused modules and functions with clear responsibility (no god files).
+- Write or extract new `creso-ui` logic so it is **testable without GPUI** (pure functions, small state types, parsers, mappers). Keep views thin.
+- When touching large files (> ~800 LOC), prefer incremental splits into modules over growing them further.
+
+## 4. Testing (required)
+- **Library crates:** Every change to non-trivial logic ships new or extended unit tests. Without tests, the task is not done.
+- **Data-structure-heavy code** (rope buffer, cursor, undo/redo, layout, diff/hunk logic, index/search) also uses property tests (`proptest`) where it pays off.
+- **`creso-ui`:** No requirement for view/GPUI widget tests. Once behavior goes beyond rendering (sorting, filtering, state machines, path logic, formatting), move it into a testable module — with tests.
+- **No coverage percentage mandate.** The bar is: new/changed logic is covered by targeted tests, not a global quota.
+- In `#[cfg(test)]` modules, `#[expect(clippy::unwrap_used, reason = "...")]` is allowed as an exception; prefer `?`-style tests (`fn test() -> Result<(), Box<dyn Error>>`).
+
+## 5. Definition of done
+A task is complete only when:
+1. `./scripts/check.sh` passes with **0 Rust warnings**:
+   - `cargo fmt --all -- --check`
+   - `cargo clippy --locked --workspace --all-targets -- -D warnings`
+   - `cargo test --locked --workspace`
+   - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
+   - Anti-shortcut audit and file-size guard passed
+   - `cargo deny --locked check` passed
+2. The testing requirements in §4 are met for the changed logic.
+
+The size guard warns at 1,000 lines. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
+
+## Git
+The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.

@@ -1,0 +1,35 @@
+//! Pure-Rust multi-agent CLI engine for CresoEdit.
+//!
+//! Integrates Antigravity, Claude Code, Codex, and Cursor behind a unified async event model.
+
+pub mod chat_store;
+pub mod cli_manager;
+pub mod error;
+pub mod events;
+pub mod hub;
+mod image_attachment;
+pub mod model;
+pub mod profiles;
+mod protocol;
+mod rewind;
+
+pub use chat_store::{SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, StoredChat, WorkspaceChatStore};
+
+pub use cli_manager::{
+    detect_all_clis, detect_cli, enriched_path_env, infer_install_method, probe_account_hint,
+    probe_cursor_models, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
+    update_shell_command,
+};
+pub use error::AgentError;
+pub use events::{AgentEvent, CliTaskEvent, LocalSessionId};
+pub use hub::{AgentHub, SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
+pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
+pub use model::{
+    ALL_PROVIDERS, AccountProfile, AgentPlan, AgentRunState, ApprovalMode, ChatMessage,
+    ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
+    ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
+    PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, SessionSummary, ToolCallInfo,
+    ToolCallStatus, UsageSnapshot, UsageWindow,
+};
+pub use profiles::{AgentProfilesConfig, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION};
+pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};

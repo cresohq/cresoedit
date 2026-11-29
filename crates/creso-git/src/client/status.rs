@@ -1,0 +1,49 @@
+use super::GitRepo;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::parser::parse_porcelain_v2_z;
+use crate::{GitError, RepoSummary};
+
+impl GitRepo {
+    /// Queries the full repository status snapshot (branch, ahead/behind, staged/unstaged/untracked).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git status` fails.
+    pub fn status(&self) -> Result<RepoSummary, GitError> {
+        let stdout = self.run_git(&["status", "--porcelain=v2", "--branch", "-z"])?;
+        let mut summary = parse_porcelain_v2_z(self.root.clone(), &stdout);
+        summary.in_merge = self.rev_exists("MERGE_HEAD");
+        summary.in_rebase =
+            self.git_path_exists("rebase-merge") || self.git_path_exists("rebase-apply");
+        Ok(summary)
+    }
+
+    /// Returns `true` when `git rev-parse -q --verify <rev>` succeeds.
+    fn rev_exists(&self, rev: &str) -> bool {
+        Command::new("git")
+            .arg("-C")
+            .arg(&self.root)
+            .args(["rev-parse", "-q", "--verify", rev])
+            .output()
+            .is_ok_and(|out| out.status.success())
+    }
+
+    /// Returns `true` when a path under `.git` (via `rev-parse --git-path`) exists.
+    fn git_path_exists(&self, name: &str) -> bool {
+        let Ok(stdout) = self.run_git(&["rev-parse", "--git-path", name]) else {
+            return false;
+        };
+        let rel = String::from_utf8_lossy(&stdout).trim().to_owned();
+        if rel.is_empty() {
+            return false;
+        }
+        let path = if Path::new(&rel).is_absolute() {
+            PathBuf::from(rel)
+        } else {
+            self.root.join(rel)
+        };
+        path.exists()
+    }
+}

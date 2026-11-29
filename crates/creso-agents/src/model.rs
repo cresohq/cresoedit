@@ -1,0 +1,19 @@
+//! Canonical domain types shared by the agent backends.
+
+mod message;
+mod plan;
+mod provider;
+mod session;
+mod settings;
+mod tool_call;
+mod usage;
+
+pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};
+pub use plan::{AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus};
+pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};
+pub use session::{AgentRunState, SessionSummary};
+pub use settings::{AccountProfile, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo};
+pub use tool_call::{
+    PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo, ToolCallStatus,
+};
+pub use usage::{UsageSnapshot, UsageWindow};

@@ -1,0 +1,28 @@
+/target
+/dist
+.DS_Store
+**/*.rs.bk
+*.swp
+*.swo
+.idea/
+.vscode/
+features.md
+
+# Local secrets / env (never commit)
+.env
+.env.*
+!.env.example
+
+# Key material (Sparkle private key, addon signing PEM, etc.)
+*.pem
+**/private-key
+**/private-key.txt
+.sparkle/
+
+# Packaging leftovers outside /dist
+*.dmg
+*.pkg
+appcast.xml
+
+# Accidental cargo-deny advisory clone path (literal $CARGO_HOME)
+$CARGO_HOME/

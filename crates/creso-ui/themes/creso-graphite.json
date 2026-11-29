@@ -1,0 +1,157 @@
+{
+  "name": "Creso Graphite",
+  "themes": [
+    {
+      "name": "Creso Graphite",
+      "mode": "dark",
+      "colors": {
+        "background": "#141414",
+        "foreground": "#e8e8e8",
+        "border": "#2b2b2b",
+        "sidebar.background": "#0e0e0e",
+        "sidebar.foreground": "#d4d4d4",
+        "sidebar.border": "#242424",
+        "sidebar.accent.background": "#2e2e2e",
+        "sidebar.accent.foreground": "#fafafa",
+        "muted.foreground": "#858585",
+        "muted.background": "#1f1f1f",
+        "popover.background": "#191919",
+        "popover.foreground": "#e8e8e8",
+        "ring": "#f97316",
+        "link.foreground": "#fb923c",
+        "primary.background": "#f97316",
+        "primary.hover.background": "#fb923c",
+        "primary.foreground": "#170b02",
+        "secondary.background": "#222222",
+        "secondary.foreground": "#d9d9d9",
+        "secondary.hover.background": "#2e2e2e",
+        "selection.background": "#f9731636",
+        "tab_bar.background": "#0e0e0e",
+        "tab.background": "#0e0e0e",
+        "tab.foreground": "#858585",
+        "tab.active.background": "#141414",
+        "tab.active.foreground": "#fafafa",
+        "title_bar.background": "#0e0e0e",
+        "status_bar.background": "#0e0e0e",
+        "caret": "#f97316",
+        "input.border": "#363636",
+        "danger.background": "#ef6b6b",
+        "info.background": "#7eb6e6",
+        "success.background": "#7bc98f",
+        "warning.background": "#e8b954",
+        "accent.foreground": "#e8e8e8",
+        "accent.background": "#ffffff14"
+      },
+      "highlight": {
+        "editor.background": "#141414",
+        "editor.foreground": "#e8e8e8",
+        "editor.active_line.background": "#1f1f1fb3",
+        "editor.line_number": "#575757",
+        "editor.active_line_number": "#f97316",
+        "created": "#7bc98f",
+        "deleted": "#ef6b6b",
+        "modified": "#e8b954",
+        "syntax": {
+          "comment": {
+            "color": "#6e6e6e",
+            "font_style": "italic"
+          },
+          "keyword": {
+            "color": "#fb923c"
+          },
+          "operator": {
+            "color": "#a8a8a8"
+          },
+          "function": {
+            "color": "#f5f5f5",
+            "font_weight": 600
+          },
+          "string": {
+            "color": "#a7d3a6"
+          },
+          "string.regex": {
+            "color": "#e8b954"
+          },
+          "string.escape": {
+            "color": "#fb923c"
+          },
+          "tag": {
+            "color": "#fb923c"
+          },
+          "attribute": {
+            "color": "#bdbdbd"
+          },
+          "property": {
+            "color": "#c9c9c9"
+          },
+          "boolean": {
+            "color": "#f5a97f"
+          },
+          "number": {
+            "color": "#f5a97f"
+          },
+          "constant": {
+            "color": "#e8b954"
+          },
+          "variable.special": {
+            "color": "#fb923c"
+          },
+          "type": {
+            "color": "#9dc2e0"
+          },
+          "constructor": {
+            "color": "#9dc2e0"
+          },
+          "variable": {
+            "color": "#dedede"
+          },
+          "title": {
+            "color": "#f97316",
+            "font_weight": 700
+          },
+          "text.literal": {
+            "color": "#a7d3a6"
+          },
+          "text.code.span": {
+            "color": "#9dc2e0"
+          },
+          "link_uri": {
+            "color": "#9dc2e0"
+          },
+          "link_text": {
+            "color": "#fb923c"
+          },
+          "emphasis": {
+            "font_style": "italic"
+          },
+          "emphasis.strong": {
+            "font_weight": 700
+          },
+          "comment_doc": {
+            "color": "#858585",
+            "font_style": "italic"
+          }
+        }
+      },
+      "terminal_ansi": [
+        "#262626",
+        "#ef6b6b",
+        "#7bc98f",
+        "#e8b954",
+        "#7eb6e6",
+        "#c99ce6",
+        "#7ec9c9",
+        "#d4d4d4",
+        "#575757",
+        "#f58e8e",
+        "#9cd9ac",
+        "#f2cd7c",
+        "#a1ccf0",
+        "#dbb9f0",
+        "#a1dcdc",
+        "#fafafa"
+      ],
+      "active_tab_accent": "#f97316"
+    }
+  ]
+}

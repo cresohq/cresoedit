@@ -1,0 +1,510 @@
+//! Resizable multi-session bottom PTY terminal panel (`Cmd+Y`).
+
+mod grid;
+mod keymap;
+mod view;
+
+use grid::{TerminalGridMetrics, clamp_f32_to_scroll_lines};
+use keymap::encode_terminal_key;
+use std::sync::Arc;
+use std::time::Duration;
+
+use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSession, TerminalSnapshot};
+use gpui_kit::{
+    Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Task, Window,
+};
+use tracing::warn;
+
+use crate::actions::{TerminalSendBackTab, TerminalSendTab};
+use crate::workspace::CresoWorkspace;
+
+/// Lightweight UI polling interval checking each terminal's lock-free atomic revision counter.
+const TERMINAL_POLL_INTERVAL: Duration = Duration::from_millis(25);
+
+/// Minimum pointer travel before a click becomes a drag selection (logical pixels).
+const SELECTION_DRAG_THRESHOLD: f32 = 2.0;
+
+/// A single live PTY terminal tab inside the bottom terminal panel.
+pub(crate) struct TerminalTab {
+    pub(crate) id: u64,
+    pub(crate) label: String,
+    pub(crate) session: Arc<TerminalSession>,
+    pub(crate) last_revision: u64,
+    pub(crate) last_grid: (u16, u16),
+}
+
+/// Runtime state for the integrated multi-session bottom terminal panel.
+pub(crate) struct TerminalPanelState {
+    pub(crate) tabs: Vec<TerminalTab>,
+    pub(crate) active_tab_id: Option<u64>,
+    pub(crate) next_tab_id: u64,
+    pub(crate) focus_handle: FocusHandle,
+    pub(crate) poll_task: Option<Task<()>>,
+    pub(crate) error: Option<String>,
+    /// Active text selection inside the terminal canvas, if any.
+    pub(crate) selection: Option<TerminalSelectionRange>,
+    /// `true` while the left mouse button is held and a selection drag is in progress.
+    pub(crate) selecting: bool,
+    /// Window-space origin of the most recent mouse-down (for drag threshold).
+    pub(crate) selection_pointer_origin: Option<Point<Pixels>>,
+    /// Latest painted bounds of the interactive terminal canvas (content box).
+    pub(crate) canvas_bounds: Option<Bounds<Pixels>>,
+}
+
+impl TerminalPanelState {
+    pub(crate) const fn new(focus_handle: FocusHandle) -> Self {
+        Self {
+            tabs: Vec::new(),
+            active_tab_id: None,
+            next_tab_id: 1,
+            focus_handle,
+            poll_task: None,
+            error: None,
+            selection: None,
+            selecting: false,
+            selection_pointer_origin: None,
+            canvas_bounds: None,
+        }
+    }
+
+    pub(crate) fn active_tab(&self) -> Option<&TerminalTab> {
+        let active_id = self.active_tab_id?;
+        self.tabs.iter().find(|t| t.id == active_id)
+    }
+
+    pub(crate) fn active_session(&self) -> Option<&Arc<TerminalSession>> {
+        self.active_tab().map(|t| &t.session)
+    }
+
+    /// Returns the currently selected terminal text, if the selection is non-empty.
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        let selection = self.selection?;
+        if selection.is_empty() {
+            return None;
+        }
+        let text = self.active_session()?.snapshot().selected_text(selection);
+        if text.is_empty() { None } else { Some(text) }
+    }
+
+    pub(crate) const fn clear_selection(&mut self) {
+        self.selection = None;
+        self.selecting = false;
+        self.selection_pointer_origin = None;
+    }
+}
+
+impl CresoWorkspace {
+    /// Toggles visibility of the bottom terminal panel (`Cmd+Y`).
+    ///
+    /// Hiding via `Cmd+Y` keeps running sessions alive; closing a terminal tab via its `×` button
+    /// kills and removes that session.
+    pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.terminal_open {
+            self.terminal_open = false;
+            self.terminal.clear_selection();
+            drop(self.terminal.poll_task.take());
+            self.focus_active_editor(window, cx);
+            cx.notify();
+            return;
+        }
+
+        self.terminal_open = true;
+        if self.terminal.tabs.is_empty() {
+            self.spawn_new_terminal_tab(window, cx);
+        } else {
+            self.start_terminal_poller(window, cx);
+            self.terminal.focus_handle.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Spawns a new concurrent PTY terminal tab rooted at the active project directory.
+    pub(crate) fn spawn_new_terminal_tab(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self
+            .project_index
+            .as_ref()
+            .map(|idx| idx.root_path.clone())
+            .or_else(|| std::env::current_dir().ok());
+        let (rows, cols) = self.estimate_terminal_grid(window);
+        self.terminal.error = None;
+
+        match TerminalSession::spawn(cwd.as_deref(), rows, cols) {
+            Ok(session) => {
+                let id = self.terminal.next_tab_id;
+                self.terminal.next_tab_id += 1;
+                let session = Arc::new(session);
+                let rev = session.revision();
+                self.terminal.tabs.push(TerminalTab {
+                    id,
+                    label: String::from("Terminal"),
+                    session,
+                    last_revision: rev,
+                    last_grid: (rows, cols),
+                });
+                self.terminal.active_tab_id = Some(id);
+                self.terminal.clear_selection();
+                self.terminal_open = true;
+                self.start_terminal_poller(window, cx);
+                self.terminal.focus_handle.focus(window, cx);
+            }
+            Err(err) => {
+                warn!(?err, "Failed to spawn PTY terminal session");
+                let message = crate::user_error::user_message(
+                    crate::user_error::ErrorDomain::Terminal,
+                    format!("could not start ({err})"),
+                );
+                self.terminal.error = Some(message.clone());
+                self.set_error(message);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Switches to an existing terminal tab and focuses the terminal canvas.
+    pub(crate) fn select_terminal_tab(
+        &mut self,
+        tab_id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.terminal.tabs.iter().any(|t| t.id == tab_id) {
+            self.terminal.active_tab_id = Some(tab_id);
+            self.terminal.clear_selection();
+            self.terminal.focus_handle.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Kills and removes a terminal tab (dropping its [`TerminalSession`] immediately terminates
+    /// the underlying shell process). Closes the panel when the last session is killed.
+    pub(crate) fn kill_terminal_tab(
+        &mut self,
+        tab_id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(pos) = self.terminal.tabs.iter().position(|t| t.id == tab_id) else {
+            return;
+        };
+        let removed = self.terminal.tabs.remove(pos);
+        // Drop explicitly so the PTY child process is terminated immediately.
+        drop(removed);
+
+        if self.terminal.tabs.is_empty() {
+            self.terminal.active_tab_id = None;
+            self.terminal.clear_selection();
+            self.terminal_open = false;
+            drop(self.terminal.poll_task.take());
+            self.focus_active_editor(window, cx);
+        } else if self.terminal.active_tab_id == Some(tab_id) {
+            let next_idx = pos.min(self.terminal.tabs.len().saturating_sub(1));
+            self.terminal.active_tab_id = self.terminal.tabs.get(next_idx).map(|t| t.id);
+            self.terminal.clear_selection();
+            self.terminal.focus_handle.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_terminal_poller(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        if self.terminal.poll_task.is_some() {
+            return;
+        }
+        let task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(TERMINAL_POLL_INTERVAL).await;
+                let keep_going = this.update(cx, |ws, cx| {
+                    if !ws.terminal_open || ws.terminal.tabs.is_empty() {
+                        ws.terminal.poll_task = None;
+                        return false;
+                    }
+                    let mut changed = false;
+                    for tab in &mut ws.terminal.tabs {
+                        let rev = tab.session.revision();
+                        if rev != tab.last_revision {
+                            tab.last_revision = rev;
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        // Fresh PTY output invalidates an active selection highlight.
+                        if !ws.terminal.selecting {
+                            ws.terminal.selection = None;
+                        }
+                        cx.notify();
+                    }
+                    true
+                });
+                match keep_going {
+                    Ok(true) => {}
+                    Ok(false) | Err(_) => break,
+                }
+            }
+        });
+        self.terminal.poll_task = Some(task);
+    }
+
+    fn estimate_terminal_grid(&self, window: &Window) -> (u16, u16) {
+        let viewport = window.viewport_size();
+        let sidebar_w = if self.config.sidebar_visible {
+            self.config.sidebar_width * self.config.ui_scale
+        } else {
+            0.0
+        };
+        let avail_w = (f32::from(viewport.width) - sidebar_w - 24.0).max(200.0);
+        let avail_h = self
+            .config
+            .terminal_height
+            .mul_add(self.config.ui_scale, -44.0)
+            .max(60.0);
+
+        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
+        metrics.grid_size(avail_w, avail_h)
+    }
+
+    pub(crate) fn sync_terminal_grid_size(&mut self, window: &Window) {
+        if !self.terminal_open {
+            return;
+        }
+        let next_grid = self.estimate_terminal_grid(window);
+        for tab in &mut self.terminal.tabs {
+            if next_grid != tab.last_grid {
+                tab.last_grid = next_grid;
+                if let Err(err) = tab.session.resize(next_grid.0, next_grid.1) {
+                    warn!(?err, "Terminal PTY resize failed");
+                }
+            }
+        }
+    }
+
+    fn write_bytes_to_active_terminal(&mut self, bytes: &[u8]) {
+        let Some(session) = self.terminal.active_session().cloned() else {
+            return;
+        };
+        session.scroll_to_bottom();
+        if let Err(err) = session.write_bytes(bytes) {
+            warn!(?err, "Terminal PTY write failed");
+        }
+        self.terminal.clear_selection();
+    }
+
+    fn on_terminal_send_tab(
+        &mut self,
+        _: &TerminalSendTab,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        window.prevent_default();
+        cx.stop_propagation();
+        self.write_bytes_to_active_terminal(b"\t");
+    }
+
+    fn on_terminal_send_back_tab(
+        &mut self,
+        _: &TerminalSendBackTab,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        window.prevent_default();
+        cx.stop_propagation();
+        self.write_bytes_to_active_terminal(b"\x1b[Z");
+    }
+
+    fn copy_terminal_selection(&self, cx: &Context<'_, Self>) -> bool {
+        let Some(text) = self.terminal.selected_text() else {
+            return false;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        true
+    }
+
+    fn handle_terminal_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let ks = &event.keystroke;
+        if ks.modifiers.platform {
+            if ks.key == "c" && !ks.modifiers.alt && !ks.modifiers.control {
+                if self.copy_terminal_selection(cx) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            if ks.key == "v" {
+                if let Some(item) = cx.read_from_clipboard()
+                    && let Some(text) = item.text()
+                    && let Some(session) = self.terminal.active_session().cloned()
+                {
+                    session.scroll_to_bottom();
+                    if let Err(err) = session.write_str(&text) {
+                        warn!(?err, "Terminal paste failed");
+                    }
+                    self.terminal.clear_selection();
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            if ks.key == "k" {
+                if let Some(session) = self.terminal.active_session().cloned() {
+                    session.clear();
+                    self.terminal.clear_selection();
+                    cx.notify();
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            return;
+        }
+
+        if let Some(bytes) = encode_terminal_key(
+            &ks.key,
+            ks.key_char.as_deref(),
+            ks.modifiers.control,
+            ks.modifiers.alt,
+            ks.modifiers.shift,
+        ) {
+            if let Some(tab) = self.terminal.active_tab()
+                && !tab.session.is_alive()
+                && bytes == b"\r"
+            {
+                let dead_id = tab.id;
+                self.kill_terminal_tab(dead_id, window, cx);
+                self.spawn_new_terminal_tab(window, cx);
+                window.prevent_default();
+                cx.stop_propagation();
+                return;
+            }
+            self.write_bytes_to_active_terminal(&bytes);
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    }
+
+    fn handle_terminal_scroll(
+        &mut self,
+        event: &ScrollEvent,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(session) = self.terminal.active_session().cloned() else {
+            return;
+        };
+        let delta_lines = match event.delta {
+            ScrollDelta::Lines(pt) => clamp_f32_to_scroll_lines(pt.y),
+            ScrollDelta::Pixels(pt) => clamp_f32_to_scroll_lines(f32::from(pt.y) / 18.0),
+        };
+        if delta_lines != 0 {
+            session.scroll_by(delta_lines);
+            if !self.terminal.selecting {
+                self.terminal.selection = None;
+            }
+            cx.notify();
+        }
+    }
+
+    fn terminal_cell_at_pointer(
+        &self,
+        position: Point<Pixels>,
+        snapshot: &TerminalSnapshot,
+    ) -> Option<TerminalCellPos> {
+        let bounds = self.terminal.canvas_bounds?;
+        let local = position - bounds.origin;
+        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
+        Some(metrics.cell_at(
+            f32::from(local.x),
+            f32::from(local.y),
+            snapshot.num_rows,
+            snapshot.num_cols,
+        ))
+    }
+
+    fn handle_terminal_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        self.terminal.focus_handle.focus(window, cx);
+        let Some(snapshot) = self.terminal.active_session().map(|s| s.snapshot()) else {
+            return;
+        };
+        let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot) else {
+            return;
+        };
+        self.terminal.selection = Some(TerminalSelectionRange::new(cell, cell));
+        self.terminal.selecting = true;
+        self.terminal.selection_pointer_origin = Some(event.position);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    fn handle_terminal_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.terminal.selecting || !event.dragging() {
+            return;
+        }
+        let Some(snapshot) = self.terminal.active_session().map(|s| s.snapshot()) else {
+            return;
+        };
+        let Some(origin) = self.terminal.selection_pointer_origin else {
+            return;
+        };
+        let dx = f32::from(event.position.x - origin.x).abs();
+        let dy = f32::from(event.position.y - origin.y).abs();
+        if dx <= SELECTION_DRAG_THRESHOLD && dy <= SELECTION_DRAG_THRESHOLD {
+            return;
+        }
+        let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot) else {
+            return;
+        };
+        if let Some(selection) = &mut self.terminal.selection
+            && selection.head != cell
+        {
+            selection.head = cell;
+            cx.notify();
+        }
+    }
+
+    fn handle_terminal_mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.button != MouseButton::Left || !self.terminal.selecting {
+            return;
+        }
+        if let Some(snapshot) = self.terminal.active_session().map(|s| s.snapshot())
+            && let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot)
+            && let Some(selection) = &mut self.terminal.selection
+        {
+            selection.head = cell;
+        }
+        self.terminal.selecting = false;
+        self.terminal.selection_pointer_origin = None;
+        if self
+            .terminal
+            .selection
+            .is_some_and(TerminalSelectionRange::is_empty)
+        {
+            self.terminal.selection = None;
+        }
+        cx.notify();
+    }
+}
