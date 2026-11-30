@@ -21,7 +21,7 @@ Für die Entwicklung kannst du Joplin auch lokal installieren.
 3. Klicke in CresoEdit unter **Extensions** auf **Reload extensions**. Das Joplin-Symbol erscheint neben Suche und Git.
 4. Aktiviere in Joplin Desktop den Web-Clipper-Dienst. Kopiere den Autorisierungstoken aus den Web-Clipper-Einstellungen in das Joplin-Panel in CresoEdit und klicke auf **Connect**.
 
-Wähle ein Notizbuch oder gib einen Suchbegriff ein und drücke Enter. Ein Klick auf eine Notiz öffnet ihren Text als Editor-Tab. Mit `⌘S` speicherst du den Text in Joplin. Joplin Desktop muss dabei laufen und übernimmt die Synchronisierung. Wenn sich der Notiztext in Joplin seit dem Öffnen geändert hat, meldet CresoEdit einen Konflikt und behält deine lokalen Änderungen im Tab.
+Wähle ein Notizbuch oder gib einen Suchbegriff ein und drücke Enter. Ein Klick auf eine Notiz öffnet ihren Text als Editor-Tab. Speichern folgt der IDE-Einstellung **Instant autosave** (sonst `⌘S`). Joplin Desktop muss dabei laufen und übernimmt die Synchronisierung. Wenn sich der Notiztext in Joplin seit dem Öffnen geändert hat, meldet CresoEdit einen Konflikt und behält deine lokalen Änderungen im Tab.
 
 ## Lokale Dokumentanbieter entwickeln
 

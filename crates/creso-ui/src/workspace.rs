@@ -1,5 +1,6 @@
 //! Primary GPUI workspace: projects, tree, search, Git, splits, terminal, Quick Open, config.
 mod actions;
+mod autosave;
 mod config;
 mod documents;
 mod editor;
@@ -46,9 +47,9 @@ use crate::actions::{
     CloseTab, DismissModal, DuplicateLineDown, DuplicateLineUp, FocusProjectSearch,
     ImageToolbarBottom, ImageToolbarTop, MoveLineDown, MoveLineUp, NewTab, NextTab,
     OpenBranchSwitcher, OpenSettings, PrevTab, QuickOpen, SHORTCUT_SPECS, SaveFile, SaveFileAs,
-    ToggleAutosave, ToggleGitPanel, TogglePreviewTabs, ToggleProjectManager, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTabCloseButton, ToggleTabIcons,
-    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, format_shortcut_display,
+    ToggleGitPanel, TogglePreviewTabs, ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTabCloseButton, ToggleTabIcons, ToggleTerminal,
+    ToggleTheme, ZoomIn, ZoomOut, ZoomReset, format_shortcut_display,
 };
 use crate::agent_panel::AgentPanelState;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
@@ -484,14 +485,6 @@ impl CresoWorkspace {
     fn sync_window_session(&self, window: &Window, cx: &mut Context<'_, Self>) {
         let snapshot = self.snapshot_window_session(window, cx);
         app_state::update_window_snapshot(self.window_id, snapshot, cx);
-    }
-
-    /// Returns whether the unsaved indicator dot should be shown for `doc`.
-    ///
-    /// Suppressed for disk-backed files while instant autosave is enabled so the dot does not
-    /// flicker on every keystroke while the background save is in flight.
-    pub(crate) fn show_dirty_indicator(&self, doc: &Document) -> bool {
-        doc.is_dirty() && !(self.config.autosave && doc.path().is_some())
     }
 
     fn update_window_title(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -956,32 +949,6 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    fn schedule_autosave(
-        &mut self,
-        doc_id: DocumentId,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.config.autosave {
-            return;
-        }
-        let has_path = self
-            .tabs
-            .document(doc_id)
-            .is_some_and(|doc| doc.path().is_some() && doc.is_dirty());
-        if !has_path {
-            return;
-        }
-
-        // Instant autosave: persist immediately on every edit, coalescing concurrent writes
-        // through `saving_docs` / `resave_needed` so no keystrokes are ever dropped or raced.
-        if self.saving_docs.contains(&doc_id) {
-            self.resave_needed.insert(doc_id);
-        } else {
-            self.save_document(doc_id, false, window, cx);
-        }
-    }
-
     // --- Editor line movement (`Option+Up` / `Option+Down`) ---
 
     /// Applies a line-level text rewrite via a minimal incremental UTF-16 range edit instead of
@@ -1192,20 +1159,6 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn toggle_autosave(&mut self, cx: &mut Context<'_, Self>) {
-        self.config.autosave = !self.config.autosave;
-        if self.config.autosave {
-            self.config.autosave_delay_ms = 0;
-        }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.autosave {
-            "Autosave: Immediate"
-        } else {
-            "Autosave: Off"
-        });
-        cx.notify();
-    }
-
     pub(crate) fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {
         let size = self.config.adjust_font_size(delta);
         self.persist_config_async(cx);
@@ -1321,15 +1274,6 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.toggle_soft_wrap(window, cx);
-    }
-
-    fn on_toggle_autosave(
-        &mut self,
-        _: &ToggleAutosave,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.toggle_autosave(cx);
     }
 
     fn on_toggle_split_editor(
