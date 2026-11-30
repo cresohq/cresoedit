@@ -43,7 +43,10 @@ impl TerminalGridMetrics {
 
     pub(super) fn grid_size(self, width: f32, height: f32) -> (u16, u16) {
         let cols = clamp_f32_to_u16(width / self.char_w, 20, 240);
-        let rows = clamp_f32_to_u16(height / self.line_h, 4, 80);
+        // Keep one line of slack so the bottom row is not clipped by panel chrome /
+        // padding / sub-pixel rounding when the canvas is packed with output.
+        let usable_h = (height - self.line_h).max(0.0);
+        let rows = clamp_f32_to_u16(usable_h / self.line_h, 4, 80);
         (rows, cols)
     }
 
@@ -68,11 +71,12 @@ mod tests {
     fn bounds_grid_dimensions_and_respects_interface_scale() {
         let metrics = TerminalGridMetrics::from_ui_scale(1.0);
         assert_eq!(metrics.grid_size(0.0, 0.0), (4, 20));
-        assert_eq!(metrics.grid_size(800.0, 400.0), (22, 103));
+        // 400px height / 17.75 line_h, minus one reserved line → 21 rows.
+        assert_eq!(metrics.grid_size(800.0, 400.0), (21, 103));
         assert_eq!(metrics.grid_size(10_000.0, 10_000.0), (80, 240));
         assert_eq!(
             TerminalGridMetrics::from_ui_scale(2.0).grid_size(800.0, 400.0),
-            (11, 51)
+            (10, 51)
         );
     }
 
