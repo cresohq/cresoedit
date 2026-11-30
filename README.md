@@ -187,6 +187,30 @@ target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPAR
 
 Update the workspace version, lockfile, and changelog. Pushing the matching version tag triggers a release draft with the ZIP and signed appcast. Publishing the draft updates the stable feed.
 
+### Build a release locally
+
+On Apple Silicon, commit the version bump, lockfile, and versioned changelog entry, then run:
+
+```bash
+./scripts/check.sh
+./scripts/prepare-macos-release.sh
+```
+
+The script uses the shared Cargo target directory and reuses the Sparkle tools when available. It reads the repository’s public verification keys through `gh` and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key before running the script.
+
+The output directory printed by the script contains the ZIP, signed appcast, release notes, and the commit SHA. To create a GitHub draft, push that commit without a separate tag push, then use the version and output directory from your build:
+
+```bash
+tag=v1.2.0
+release_dir=dist/release/v1.2.0.ABC123
+gh release create "$tag" \
+  "$release_dir/CresoEdit-$tag-macOS-arm64.zip" "$release_dir/appcast.xml" \
+  --repo cresohq/cresoedit --target "$(cat "$release_dir/commit.txt")" \
+  --draft --title "CresoEdit $tag" --notes-file "$release_dir/notes.md"
+```
+
+Publish the draft on GitHub when ready. If a tag-triggered build is already running for that version, let it finish or cancel it before uploading local files to the draft.
+
 </details>
 
 ## License
