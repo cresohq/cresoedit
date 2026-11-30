@@ -118,10 +118,16 @@ impl EditorPane {
     ///
     /// The preview is rendered in the tab strip (typically italic) but is replaced by the next
     /// browsed file until [`Self::pin_preview`] keeps it permanently.
+    ///
+    /// Activating a document that is already a permanent tab dismisses any inactive preview and
+    /// returns it, so switching back to an open file does not leave a stale italic tab behind.
     pub fn show_preview(&mut self, doc_id: DocumentId) -> Option<DocumentId> {
         self.active_doc = Some(doc_id);
-        if self.contains(doc_id) {
+        if self.preview == Some(doc_id) {
             return None;
+        }
+        if self.tabs.contains(&doc_id) {
+            return self.preview.take();
         }
         self.preview.replace(doc_id)
     }
@@ -794,6 +800,32 @@ mod tests {
         assert_eq!(pane.preview, None);
         assert!(!pane.close_doc(first));
         assert_eq!(pane.active_doc, Some(second));
+    }
+
+    #[test]
+    fn switching_back_to_a_permanent_tab_dismisses_the_preview() {
+        let mut pane = super::EditorPane::new(super::PaneId::new(1));
+        let permanent = DocumentId::new(1);
+        let browsed = DocumentId::new(2);
+
+        pane.open_doc(permanent);
+        assert_eq!(pane.show_preview(browsed), None);
+        assert_eq!(
+            pane.visible_tabs().collect::<Vec<_>>(),
+            vec![permanent, browsed]
+        );
+
+        // Re-activating the already-open permanent tab must drop the ephemeral browse.
+        assert_eq!(pane.show_preview(permanent), Some(browsed));
+        assert_eq!(pane.preview, None);
+        assert_eq!(pane.active_doc, Some(permanent));
+        assert_eq!(pane.visible_tabs().collect::<Vec<_>>(), vec![permanent]);
+
+        // select_doc + take_inactive_preview is the tab-click path.
+        assert_eq!(pane.show_preview(browsed), None);
+        assert!(pane.select_doc(permanent));
+        assert_eq!(pane.take_inactive_preview(), Some(browsed));
+        assert_eq!(pane.preview, None);
     }
 
     #[test]

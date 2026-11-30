@@ -170,6 +170,16 @@ impl TabManager {
         self.documents.iter().find(|doc| doc.id() == id)
     }
 
+    /// Returns the id of an already-open document whose path matches `path`, if any.
+    pub fn document_id_for_path(&self, path: &Path) -> Option<DocumentId> {
+        let normalized = normalize_path(path);
+        self.documents.iter().find_map(|doc| {
+            doc.path()
+                .filter(|open| normalize_path(open) == normalized)
+                .map(|_| doc.id())
+        })
+    }
+
     /// Looks up a mutable document by its [`DocumentId`].
     pub fn document_mut(&mut self, id: DocumentId) -> Option<&mut Document> {
         self.documents.iter_mut().find(|doc| doc.id() == id)
@@ -326,10 +336,15 @@ mod tests {
         assert_eq!(tabs.documents().len(), 2);
         assert_eq!(tabs.active_index(), Some(1));
 
-        let outcome = tabs.open_file(path_a)?;
+        let outcome = tabs.open_file(path_a.clone())?;
         assert_eq!(outcome, OpenOutcome::FocusedExisting(id_a));
         assert_eq!(tabs.documents().len(), 2);
         assert_eq!(tabs.active_index(), Some(0));
+        assert_eq!(tabs.document_id_for_path(&path_a), Some(id_a));
+        assert_eq!(
+            tabs.document_id_for_path(&dir.path().join("missing.rs")),
+            None
+        );
         Ok(())
     }
 
