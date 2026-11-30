@@ -23,9 +23,11 @@ pub use skip::{
 };
 pub use store::{ProjectEntry, ProjectStore};
 pub use tree::{
-    CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex,
-    TreeNode, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
-    flatten_visible_rows, move_entry_exact, move_entry_into_dir, relative_display_path,
-    rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
+    CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,
+    ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex, TreeNode,
+    copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
+    flatten_visible_rows, move_entry_exact, move_entry_into_dir, read_explorer_directory,
+    relative_display_path, rename_entry, restore_snapshot, scan_project_files, scan_project_tree,
+    snapshot_entry,
 };
-pub use watcher::ProjectWatcher;
+pub use watcher::{ExplorerChanges, ProjectWatcher};

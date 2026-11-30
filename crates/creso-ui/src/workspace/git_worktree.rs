@@ -330,7 +330,6 @@ impl CresoWorkspace {
             return false;
         }
         self.active_diff = None;
-        self.refresh_git_async(window, cx);
         self.refresh_active_project(window, cx);
         true
     }

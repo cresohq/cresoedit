@@ -177,7 +177,7 @@ impl CresoWorkspace {
     }
 
     fn project_search_request(&self, cx: &Context<'_, Self>) -> Option<ProjectSearchRequest> {
-        let root = self.project_index.as_ref()?.root_path.clone();
+        let root = self.project_tree.as_ref()?.root_path.clone();
         let query = self
             .project_search_inputs
             .query

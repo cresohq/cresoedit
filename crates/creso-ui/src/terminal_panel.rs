@@ -126,7 +126,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self
-            .project_index
+            .project_tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| std::env::current_dir().ok());
