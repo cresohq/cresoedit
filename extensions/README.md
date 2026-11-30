@@ -1,31 +1,31 @@
-# CresoEdit-Erweiterungen
+# CresoEdit extensions
 
-## Extensions installieren
+## Install extensions
 
-Öffne **Extensions** in der Seitenleiste. Dort kannst du Erweiterungen suchen, installieren, aktualisieren, deaktivieren und entfernen. Mit **Install ZIP…** kannst du ein selbst gebautes Paket ausprobieren. Installierte Pakete stehen auch offline zur Verfügung.
+Open **Extensions** in the sidebar to search, install, update, disable, or remove add-ons. Use **Install ZIP…** to try a package you built yourself. Installed packages remain available offline.
 
-Der Color Picker ist ein eigenständige Extension und wird mit der macOS-App als ZIP geliefert. Das ZIP enthält `extension.toml` und das ausführbare Rust-Programm `plugin`. Das Programm erkennt Farbliterale und formatiert Ersatzwerte. CresoEdit zeigt die Farbfelder und den nativen Dialog an und wendet die Änderung auf die passende Dokumentrevision an. Der Befehl erscheint unter **Quick Open → `>Color Picker`**. Spracherweiterungen findest du in derselben Liste, etwa mit `type:language python` oder `.py`. `type:extension` zeigt die übrigen Erweiterungen. **Settings → Languages** öffnet die gefilterte Extensions-Ansicht.
+The Color Picker is a standalone extension and ships with the macOS app as a ZIP. The ZIP contains `extension.toml` and the Rust executable `plugin`. The program detects color literals and formats replacement values. CresoEdit shows the color swatches and the native dialog, then applies the change to the matching document revision. The command appears under **Quick Open → `>Color Picker`**. Language extensions appear in the same list — for example `type:language python` or `.py`. `type:extension` shows the remaining extensions. **Settings → Languages** opens the filtered Extensions view.
 
-Baue das eigenständige Paket mit `./scripts/package-color-picker.sh` und wähle das erzeugte ZIP aus `target/addons` unter **Extensions → Install Trusted Native ZIP…**. Der Color Picker läuft mit deinen Benutzerrechten. Pakete aus dem Online-Katalog werden vor der Installation gegen den signierten Katalog geprüft.
+Build the standalone package with `./scripts/package-color-picker.sh`, then choose the ZIP from `target/addons` under **Extensions → Install Trusted Native ZIP…**. The Color Picker runs with your user permissions. Packages from the online catalog are verified against the signed catalog before install.
 
-Die [versionierte Farb-API](../crates/creso-extension-api/src/color.rs) übergibt Aufträge per JSON auf der Standardeingabe. `scan` liefert RGBA-Werte und UTF-8-Bytebereiche. `format` erhält das ursprüngliche Literal und den neuen RGBA-Wert. Das Add-on liefert den formatierten Text zurück.
+The [versioned color API](../crates/creso-extension-api/src/color.rs) exchanges jobs as JSON on standard input. `scan` returns RGBA values and UTF-8 byte ranges. `format` receives the original literal and the new RGBA value. The add-on returns the formatted text.
 
-## Joplin installieren
+## Install Joplin
 
-Installiere **Joplin** unter **Extensions**. Das signierte Paket verwendet denselben lokalen Account und Web-Clipper-Token wie die manuell installierte Version. Öffne danach das Joplin-Symbol in der Seitenleiste.
+Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.
 
-Für die Entwicklung kannst du Joplin auch lokal installieren.
+For development you can also install Joplin locally.
 
-1. Öffne in CresoEdit **Extensions → Open extensions folder**. Auf macOS liegt der Ordner unter `~/Library/Application Support/cresoedit/extensions`.
-2. Führe im CresoEdit-Repository `bash scripts/package-joplin-extension.sh` aus. Kopiere den erzeugten Ordner `target/extensions/creso.joplin` in den geöffneten Erweiterungsordner.
-3. Klicke in CresoEdit unter **Extensions** auf **Reload extensions**. Das Joplin-Symbol erscheint neben Suche und Git.
-4. Aktiviere in Joplin Desktop den Web-Clipper-Dienst. Kopiere den Autorisierungstoken aus den Web-Clipper-Einstellungen in das Joplin-Panel in CresoEdit und klicke auf **Connect**.
+1. In CresoEdit open **Extensions → Open extensions folder**. On macOS the folder is `~/Library/Application Support/cresoedit/extensions`.
+2. From the CresoEdit repository run `bash scripts/package-joplin-extension.sh`. Copy the generated folder `target/extensions/creso.joplin` into the opened extensions folder.
+3. In CresoEdit under **Extensions**, click **Reload extensions**. The Joplin icon appears next to Search and Git.
+4. In Joplin Desktop, enable the Web Clipper service. Copy the authorization token from the Web Clipper settings into the Joplin panel in CresoEdit and click **Connect**.
 
-Wähle ein Notizbuch oder gib einen Suchbegriff ein und drücke Enter. Ein Klick auf eine Notiz öffnet ihren Text als Editor-Tab. Speichern folgt der IDE-Einstellung **Instant autosave** (sonst `⌘S`). Joplin Desktop muss dabei laufen und übernimmt die Synchronisierung. Wenn sich der Notiztext in Joplin seit dem Öffnen geändert hat, meldet CresoEdit einen Konflikt und behält deine lokalen Änderungen im Tab.
+Pick a notebook or enter a search query and press Enter. Clicking a note opens its text as an editor tab. Saving follows the IDE setting **Instant autosave** (otherwise `⌘S`). Joplin Desktop must be running and handles sync. If the note text changed in Joplin since you opened it, CresoEdit reports a conflict and keeps your local edits in the tab.
 
-## Lokale Dokumentanbieter entwickeln
+## Develop local document providers
 
-Ein Paket ist ein Verzeichnis, dessen Name mit der `id` in `extension.toml` übereinstimmt. Die Datei nennt ein ausführbares Programm innerhalb desselben Pakets. Lege nur Pakete aus Quellen ab, denen du vertraust. Ihre Programme laufen mit deinen Benutzerrechten, sobald du das Panel verwendest.
+A package is a directory whose name matches the `id` in `extension.toml`. That file names an executable inside the same package. Only install packages from sources you trust. Their programs run with your user permissions once you use the panel.
 
 ```toml
 id = "example.notes"
@@ -36,9 +36,9 @@ icon = "notebook"
 search_placeholder = "Search notes…"
 ```
 
-`icon` akzeptiert `puzzle` (Standard) oder `notebook`. `search_placeholder` blendet ein Suchfeld ein. Optional blendet `credential_help` ein Verbindungsformular mit dem angegebenen Hilfetext ein. CresoEdit speichert ein erfolgreich geprüftes Token im Benutzerkonfigurationsordner in einer separaten Datei mit privaten Dateirechten unter macOS und übergibt es über die Standardeingabe.
+`icon` accepts `puzzle` (default) or `notebook`. `search_placeholder` shows a search field. Optionally, `credential_help` shows a connection form with that help text. After a successful check, CresoEdit stores the token in the user config directory in a separate file with private permissions on macOS and passes it on standard input.
 
-Das Programm liest pro Start eine JSON-Anfrage von `stdin`, schreibt eine JSON-Antwort nach `stdout` und beendet sich. Zum Beispiel lädt diese Anfrage die erste Seite des Panels:
+On each launch the program reads one JSON request from `stdin`, writes one JSON response to `stdout`, and exits. For example, this request loads the first page of the panel:
 
 ```json
 {"action":{"type":"list","parent":null,"query":"","page":1}}
@@ -48,17 +48,17 @@ Das Programm liest pro Start eine JSON-Anfrage von `stdin`, schreibt eine JSON-A
 {"type":"list","items":[{"id":"welcome","label":"Welcome","kind":"document"}],"has_more":false}
 ```
 
-- `list` liefert Ordner (`folder`) und Dokumente (`document`). `parent` enthält beim Navigieren die Ordner-ID. Die Seitennummer beginnt bei 1.
-- `open` erhält eine `id` und liefert `document` mit `title`, `language` (Dateiendung wie `md`), `text` und `revision`.
-- `save` erhält `id`, `text` und die zuletzt gelesene `revision`. Die Antwort `saved` enthält die neue `revision`.
-- `error` enthält eine `message`. Mit `needs_credentials: true` öffnet CresoEdit das Verbindungsformular.
+- `list` returns folders (`folder`) and documents (`document`). When navigating, `parent` holds the folder id. Page numbers start at 1.
+- `open` takes an `id` and returns `document` with `title`, `language` (file extension such as `md`), `text`, and `revision`.
+- `save` takes `id`, `text`, and the last-read `revision`. The `saved` response includes the new `revision`.
+- `error` includes a `message`. With `needs_credentials: true`, CresoEdit opens the connection form.
 
-Das Joplin-Paket ist eine lauffähige Rust-Referenz für das [Protokoll](../crates/creso-extension-api/src/protocol.rs).
+The Joplin package is a working Rust reference for the [protocol](../crates/creso-extension-api/src/protocol.rs).
 
 
-## Wasm-Extensions entwickeln
+## Develop Wasm extensions
 
-Erstelle ein ZIP mit `extension.toml` und `plugin.wasm` im Stammverzeichnis. Die Paketversion folgt SemVer. `api_version` beschreibt die dazugehörige Schnittstelle.
+Create a ZIP with `extension.toml` and `plugin.wasm` at the root. The package version follows SemVer. `api_version` describes the matching interface.
 
 ```toml
 id = "example.greeting"
@@ -74,38 +74,38 @@ id = "insert"
 label = "Insert Greeting"
 ```
 
-`editor_access` ist standardmäßig `none`. Mit `read-selection` erhält das Add-on die Auswahl und die Sprache des aktiven Dokuments. Mit `edit-selection` kann es zusätzlich eine Änderung an dieser Auswahl vorschlagen. Der Host verwirft die Änderung, wenn inzwischen eine neue Dokumentrevision vorliegt. Ein leerer Auswahlbereich ist ein Einfügepunkt.
+`editor_access` defaults to `none`. With `read-selection`, the add-on receives the selection and language of the active document. With `edit-selection` it can also propose a change to that selection. The host discards the change if a newer document revision exists. An empty selection is an insertion point.
 
-### Editor-API 1
+### Editor API 1
 
-Exportiere einen linearen 32-Bit-Speicher namens `memory` und zwei Funktionen:
+Export a linear 32-bit memory named `memory` and two functions:
 
-- `creso_input(length: i32) -> i32` reserviert Platz für die UTF-8-Anfrage und liefert deren Byte-Offset. CresoEdit schreibt die Anfrage in diesen Bereich.
-- `creso_run(pointer: i32, length: i32) -> i64` verarbeitet die Anfrage. Der Rückgabewert setzt sich aus dem Antwort-Offset in den oberen 32 Bits und der Antwortlänge in den unteren 32 Bits zusammen.
+- `creso_input(length: i32) -> i32` reserves space for the UTF-8 request and returns its byte offset. CresoEdit writes the request into that range.
+- `creso_run(pointer: i32, length: i32) -> i64` handles the request. The return value packs the response offset in the upper 32 bits and the response length in the lower 32 bits.
 
-Die Anfrage ist ein JSON-Objekt wie `{"command":"insert","language":"text","selection":"world"}`. `language` und `selection` sind ohne Berechtigung `null`. Mögliche Antworten sind `{"type":"none"}`, `{"type":"message","text":"Done"}` und `{"type":"replace_selection","text":"Hello"}`. Jede Befehlsausführung startet in einer frischen Wasm-Instanz. Der Host begrenzt die Ausführung auf 5 Millionen Wasm-Fuel-Einheiten und 16 MiB linearen Speicher. Das Modul darf keine Importe deklarieren.
+The request is a JSON object such as `{"command":"insert","language":"text","selection":"world"}`. Without permission, `language` and `selection` are `null`. Possible responses are `{"type":"none"}`, `{"type":"message","text":"Done"}`, and `{"type":"replace_selection","text":"Hello"}`. Each command runs in a fresh Wasm instance. The host caps execution at 5 million Wasm fuel units and 16 MiB of linear memory. The module must not declare imports.
 
-Das [Rust-Beispiel](../crates/creso-extensions/examples/write-editor-addon.rs) erzeugt ein installierbares Paket. Führe den Befehl im Repository aus, installiere das ZIP unter **Extensions** und starte **Greeting: Insert Greeting** über Quick Open.
+The [Rust example](../crates/creso-extensions/examples/write-editor-addon.rs) builds an installable package. Run the command in the repository, install the ZIP under **Extensions**, and start **Greeting: Insert Greeting** from Quick Open.
 
 ```sh
 cargo run --locked -p creso-extensions --example write-editor-addon -- target/example.greeting.zip
 ```
 
-Ein eigenes Modul paketierst du mit Python 3.11 oder neuer, zum Beispiel mit `python3 scripts/package-addon.py extension.toml dist/addon --wasm plugin.wasm`.
+Package your own module with Python 3.11 or newer, for example `python3 scripts/package-addon.py extension.toml dist/addon --wasm plugin.wasm`.
 
-## Online-Katalog veröffentlichen
+## Publish to the online catalog
 
-Das öffentliche Repository [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) hostet die ZIPs und den signierten Katalog. Jede geänderte Extension erhält eine eigene Paketversion und ein eigenes GitHub Release, zum Beispiel `addon-creso.language-python-v1.0.1`. Der Katalog `catalog-v2.json` liegt auf dem Branch `addon-catalog`.
+The public [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) repository hosts the ZIPs and the signed catalog. Each changed extension gets its own package version and GitHub Release, for example `addon-creso.language-python-v1.0.1`. The catalog `catalog-v2.json` lives on the `addon-catalog` branch.
 
-### Catalog-Schema (`catalog-v2.json`)
+### Catalog schema (`catalog-v2.json`)
 
-Die Datei ist eine Ed25519-signierte Hülle:
+The file is an Ed25519-signed envelope:
 
 ```json
 { "payload": "<json-string>", "signature": "<64-byte-hex>" }
 ```
 
-`payload` (nach JSON-Parse) hat Schema-Version **1**:
+`payload` (after JSON parse) uses schema version **1**:
 
 ```json
 {
@@ -113,16 +113,16 @@ Die Datei ist eine Ed25519-signierte Hülle:
   "releases": [
     {
       "manifest": { "id": "creso.language-python", "version": "1.0.1", "api_version": 1, "...": "…" },
-      "sha256": "<32-byte-hex der ZIP>"
+      "sha256": "<32-byte-hex of the ZIP>"
     }
   ]
 }
 ```
 
-CresoEdit prüft die Signatur mit dem eingebetteten öffentlichen Schlüssel und jedes ZIP anhand seiner Prüfsumme. Ältere Katalog-URLs (`catalog.json`) werden nicht mehr gelesen.
+CresoEdit verifies the signature with the embedded public key and each ZIP against its checksum. Older catalog URLs (`catalog.json`) are no longer read.
 
-Starte im Download-Repository unter **Actions → Publish Extension** einen Build. Gib die gewünschte Extension (`color-picker`, `joplin` oder z. B. `python`), die Sprachpaketversion und den geprüften CresoEdit-Quellstand an. Der Workflow baut und veröffentlicht das Paket.
+In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `joplin`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
-Das Download-Repository hält den PEM-Schlüssel im Actions-Secret `CRESO_ADDON_PRIVATE_KEY` und seinen 32-Byte-Public-Key als Hex in `CRESO_ADDON_PUBLIC_KEY`. Bei einer Schlüsselrotation muss der neue öffentliche Schlüssel auch in CresoEdit ausgeliefert werden.
+The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PRIVATE_KEY` and its 32-byte public key as hex in `CRESO_ADDON_PUBLIC_KEY`. After a key rotation, ship the new public key in CresoEdit as well.
 
-Vorschläge für Community-Pakete können als Pull Request mit Quellcode, Manifest und Buildanleitung eingereicht werden. Bei Aufnahme in den kuratierten Katalog wird der Build dem Release-Workflow hinzugefügt. Künftige API-Versionen können weitere Beiträge wie Editor-Dekorationen, Panels, Dokumentanbieter und projektbezogene Ereignisse anbieten. Jede neue Schnittstelle legt fest, welche Daten der Host übergibt und welche Aktionen das Add-on anfordern darf.
+Community package proposals can be submitted as a pull request with source, manifest, and build instructions. When accepted into the curated catalog, the build is added to the release workflow. Future API versions may add editor decorations, panels, document providers, and project events. Each new interface defines which data the host passes and which actions the add-on may request.
