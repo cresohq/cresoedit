@@ -1,6 +1,6 @@
 //! Shared vs per-window config apply helpers for the workspace.
 
-use creso_core::{AppConfig, GitFileDisplay};
+use creso_core::{AppConfig, FileDisplay};
 use gpui_kit::{Context, Window, px};
 
 use super::CresoWorkspace;
@@ -31,15 +31,19 @@ impl CresoWorkspace {
         Self::apply_ui_scale_live(self.config.ui_scale, window);
     }
 
-    pub(crate) fn set_git_file_display(
-        &mut self,
-        display: GitFileDisplay,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.config.git_file_display = display;
+    pub(crate) fn set_file_display(&mut self, display: FileDisplay, cx: &mut Context<'_, Self>) {
+        self.config.file_display = display;
         self.persist_config_async(cx);
-        self.set_info(format!("Git changes labels: {}", display.display_name()));
+        self.set_info(format!("File list labels: {}", display.display_name()));
         cx.notify();
+    }
+
+    pub(crate) fn toggle_file_display(&mut self, cx: &mut Context<'_, Self>) {
+        let next = match self.config.file_display {
+            FileDisplay::Path => FileDisplay::Name,
+            FileDisplay::Name => FileDisplay::Path,
+        };
+        self.set_file_display(next, cx);
     }
 
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {

@@ -20,8 +20,8 @@ use crate::oneshot::pick_fast_oneshot_model;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::{
-    AccountProfile, AgentError, AgentEvent, ApprovalMode, ConfigOption, ConfigOptionChoice,
-    LocalSessionId, ModelInfo, ProviderId, SessionSummary, UsageSnapshot,
+    AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
+    ModelInfo, ProviderId, SessionSummary, UsageSnapshot,
 };
 
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -31,7 +31,6 @@ struct CodexSessionState {
     models: Vec<ModelInfo>,
     selected_model: String,
     selected_effort: String,
-    approval_mode: ApprovalMode,
     network_access: bool,
     oneshot_text: bool,
     cwd: PathBuf,
@@ -43,20 +42,17 @@ struct CodexSessionState {
     stderr_tail: Vec<String>,
 }
 
-const fn codex_approval_policy(mode: ApprovalMode) -> &'static str {
-    match mode {
-        ApprovalMode::AutoApprove => "never",
-        ApprovalMode::Ask | ApprovalMode::Auto => "on-request",
-    }
+const fn codex_approval_policy(oneshot_text: bool) -> &'static str {
+    if oneshot_text { "never" } else { "on-request" }
 }
 
-fn codex_thread_start_params(cwd: &Path, approval_policy: &str, oneshot_text: bool) -> Value {
+fn codex_thread_start_params(cwd: &Path, oneshot_text: bool) -> Value {
     if oneshot_text {
         return codex_oneshot_thread_start_params(cwd);
     }
     json!({
         "cwd": cwd.display().to_string(),
-        "approvalPolicy": approval_policy,
+        "approvalPolicy": codex_approval_policy(false),
         "sandbox": "workspace-write",
     })
 }
@@ -66,7 +62,7 @@ fn codex_oneshot_thread_start_params(cwd: &Path) -> Value {
     json!({
         "cwd": cwd.display().to_string(),
         "ephemeral": true,
-        "approvalPolicy": "never",
+        "approvalPolicy": codex_approval_policy(true),
         "sandbox": "read-only",
         "environments": [],
         "dynamicTools": [],
@@ -301,7 +297,6 @@ fn initialize_codex_session(
         models,
         selected_model,
         selected_effort,
-        approval_mode: spec.approval_mode,
         network_access: spec.codex_network_access,
         oneshot_text: spec.oneshot_text,
         cwd: spec.cwd.clone(),
@@ -318,8 +313,7 @@ fn open_or_resume_codex_thread(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
 ) -> (Result<Value, AgentError>, Option<String>) {
-    let approval_policy = codex_approval_policy(spec.approval_mode);
-    let start_params = codex_thread_start_params(&spec.cwd, approval_policy, spec.oneshot_text);
+    let start_params = codex_thread_start_params(&spec.cwd, spec.oneshot_text);
     let resume_id = spec
         .resume_remote_id
         .as_deref()
@@ -469,9 +463,6 @@ fn handle_codex_command(
             }
         }
         SessionCommand::RespondPlan { .. } => {}
-        SessionCommand::SetApprovalMode(mode) => {
-            state.approval_mode = mode;
-        }
         SessionCommand::SetCodexNetworkAccess(enabled) => {
             state.network_access = enabled;
         }
@@ -515,7 +506,7 @@ fn send_codex_turn_start(
     let mut params = json!({
         "threadId": state.thread_id,
         "input": input,
-        "approvalPolicy": codex_approval_policy(state.approval_mode),
+        "approvalPolicy": codex_approval_policy(state.oneshot_text),
         "sandboxPolicy": codex_sandbox_policy(
             &state.cwd,
             state.network_access,
@@ -645,11 +636,18 @@ fn handle_codex_server_request(
     pending_approvals: &mut HashMap<String, Value>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    if method.contains("Approval") || method.contains("approval") {
+    if matches!(
+        method,
+        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+    ) {
         let req_key = raw_id.to_string();
-        pending_approvals.insert(req_key.clone(), raw_id);
+        let request = map_permission_request(req_key.clone(), method, params);
+        if request.options.is_empty() {
+            let _ = rpc.respond_error(&raw_id, -32602, "No supported approval decision");
+            return;
+        }
 
-        let request = map_permission_request(req_key, method, params);
+        pending_approvals.insert(req_key, raw_id);
         let _ = event_tx.send_blocking(AgentEvent::PermissionRequested { local_id, request });
     } else {
         let _ = rpc.respond_error(
@@ -746,7 +744,7 @@ mod tests {
             Some("/tmp/project")
         );
 
-        let thread = codex_thread_start_params(&cwd, "on-request", false);
+        let thread = codex_thread_start_params(&cwd, false);
         assert_eq!(
             thread.get("sandbox").and_then(Value::as_str),
             Some("workspace-write")
@@ -756,7 +754,7 @@ mod tests {
             Some("on-request")
         );
 
-        let oneshot = codex_thread_start_params(&cwd, "on-request", true);
+        let oneshot = codex_thread_start_params(&cwd, true);
         assert_eq!(
             oneshot.get("sandbox").and_then(Value::as_str),
             Some("read-only")
@@ -783,7 +781,7 @@ mod tests {
             resume_remote_id: None,
             initial_model: None,
             initial_config: BTreeMap::new(),
-            approval_mode: ApprovalMode::Ask,
+            approval_mode: crate::ApprovalMode::Ask,
             codex_network_access: true,
             oneshot_text: false,
         };

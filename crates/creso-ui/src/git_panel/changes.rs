@@ -590,12 +590,9 @@ impl CresoWorkspace {
                 cx,
             ))
             .child(
-                div().text_xs().child(
-                    self.config
-                        .git_file_display
-                        .format_path(&entry.path)
-                        .to_owned(),
-                ),
+                div()
+                    .text_xs()
+                    .child(self.config.file_display.format_path(&entry.path).to_owned()),
             )
     }
 

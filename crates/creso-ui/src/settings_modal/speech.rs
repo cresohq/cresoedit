@@ -1,3 +1,4 @@
+use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::tts_models::TtsModels;
 use crate::workspace::CresoWorkspace;
@@ -11,15 +12,71 @@ use gpui_kit::component::{
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 impl CresoWorkspace {
-    pub(super) fn render_settings_speech(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_settings_speech(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
+        let mut dictation = SettingsSection::new("Dictation", query, &["microphone", "transcribe"]);
+        dictation.row(
+            "Dictation engine",
+            &["system dictation", "local whisper"],
+            |label| self.render_dictation_engine_row(label, cx),
+        );
+        dictation.row(
+            "Dictation language",
+            &["system language", "german", "english", "locale"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Used by System dictation. Local Whisper detects the language automatically.",
+                    self.render_dictation_language_menu(false, cx),
+                    cx,
+                )
+            },
+        );
+
+        let mut models = SettingsSection::new(
+            "Whisper models",
+            dictation.query(),
+            &["offline models", "local whisper"],
+        );
+        for spec in SPEECH_MODELS {
+            models.row(spec.label, &[spec.id, "download model"], |_| {
+                Self::render_speech_model_row(spec, &self.config.speech_model, cx)
+            });
+        }
+        if let Some(models) = models.finish(muted) {
+            dictation.child(models);
+        }
+
+        let mut read_aloud =
+            SettingsSection::new("Read aloud", query, &["piper", "tts", "voice", "speak"]);
+        if read_aloud.query().is_empty() {
+            read_aloud.child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Download a voice to read finished chat messages aloud."),
+            );
+        }
+        for spec in TTS_MODELS {
+            read_aloud.row(spec.label, &[spec.id, "download voice"], |_| {
+                Self::render_tts_model_row(spec, &self.config.tts_model, cx)
+            });
+        }
+
+        settings_page([dictation.finish(muted), read_aloud.finish(muted)])
+    }
+
+    fn render_dictation_engine_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let engine = self.config.speech_engine;
-        let active_model = self.config.speech_model.clone();
         let workspace = cx.weak_entity();
 
-        let engine_row = self.render_setting_row(
-            "Engine",
-            "System uses live OS dictation. Local Whisper records with a waveform, then transcribes on stop — better for mixed German/English tech terms.",
+        self.render_setting_row(
+            label,
+            "System transcribes while you speak. Local Whisper works offline and transcribes when you stop.",
             Button::new("settings-speech-engine")
                 .small()
                 .label(format!("{} ▾", engine.display_name()))
@@ -47,35 +104,7 @@ impl CresoWorkspace {
                 })
                 .into_any_element(),
             cx,
-        );
-
-        let active_tts = self.config.tts_model.clone();
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(div().text_xs().text_color(muted).child("DICTATION"))
-            .child(engine_row)
-            .child(div().text_xs().text_color(muted).child("WHISPER MODELS"));
-
-        for spec in SPEECH_MODELS {
-            section = section.child(Self::render_speech_model_row(spec, &active_model, cx));
-        }
-
-        section = section
-            .child(div().text_xs().text_color(muted).child("READ ALOUD (PIPER TTS)"))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(
-                        "Neural voices for the speaker button on finished chat messages. Download one voice, then click the volume icon on a message.",
-                    ),
-            );
-        for spec in TTS_MODELS {
-            section = section.child(Self::render_tts_model_row(spec, &active_tts, cx));
-        }
-        section
+        )
     }
 
     fn render_tts_model_row(

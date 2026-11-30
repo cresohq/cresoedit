@@ -1,11 +1,34 @@
+use super::section::{SettingsSection, settings_query_matches};
 use crate::workspace::CresoWorkspace;
+use creso_core::language_addons::ADDONS;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::{Sizable, button::Button};
 use gpui_kit::{Context, Div, IntoElement};
 
 impl CresoWorkspace {
-    pub(super) fn render_settings_languages(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_settings_languages(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let language_matches = ADDONS
+            .iter()
+            .any(|spec| settings_query_matches(query, &[spec.name, spec.id, spec.file_types]));
+        let query = if language_matches { "" } else { query };
+        let mut section = SettingsSection::new(
+            "Languages",
+            query,
+            &["syntax highlighting", "language add-ons"],
+        );
+        section.row("Manage language extensions", &[], |label| {
+            self.render_language_extensions_row(label, cx)
+        });
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    fn render_language_extensions_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         self.render_setting_row(
-            "Language extensions",
+            label,
             "Install and update syntax highlighting in Extensions",
             Button::new("settings-open-language-extensions")
                 .small()

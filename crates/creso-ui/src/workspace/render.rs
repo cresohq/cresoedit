@@ -17,10 +17,10 @@ use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ModalSelectNext, ModalSelectPrev, SidebarExtendNext,
     SidebarExtendPrev, SidebarNewFile, SidebarNewFolder, SidebarSelectNext, SidebarSelectPrev,
     TogglePreviewTabs, ToggleStatusBarAutosave, ToggleStatusBarCursor, ToggleStatusBarEncoding,
-    ToggleStatusBarFilePath, ToggleStatusBarGit, ToggleStatusBarLanguage,
-    ToggleStatusBarLineEnding, ToggleStatusBarNotice, ToggleStatusBarSettings,
-    ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom, ToggleTabCloseButton,
-    ToggleTabIcons,
+    ToggleStatusBarFileDisplay, ToggleStatusBarFilePath, ToggleStatusBarGit,
+    ToggleStatusBarGitIdentity, ToggleStatusBarLanguage, ToggleStatusBarLineEnding,
+    ToggleStatusBarNotice, ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme,
+    ToggleStatusBarZoom, ToggleTabCloseButton, ToggleTabIcons,
 };
 use crate::agent_panel::AgentDockResizeDrag;
 use crate::app_state;
@@ -105,6 +105,8 @@ impl CresoWorkspace {
                                 .text_color(cancel_text)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.pending_close = None;
+                                    this.tab_bar.pending_close_queue.clear();
+                                    this.tab_bar.pending_close_pane = None;
                                     cx.notify();
                                 }))
                                 .child("Cancel"),
@@ -200,6 +202,11 @@ impl CresoWorkspace {
         NativeMenu::new()
             .menu_with_check("Git Branch", items.git_branch, Box::new(ToggleStatusBarGit))
             .menu_with_check(
+                "Git Profile",
+                items.git_identity,
+                Box::new(ToggleStatusBarGitIdentity),
+            )
+            .menu_with_check(
                 "File Path",
                 items.file_path,
                 Box::new(ToggleStatusBarFilePath),
@@ -244,6 +251,11 @@ impl CresoWorkspace {
                 "Soft Wrap",
                 items.soft_wrap,
                 Box::new(ToggleStatusBarSoftWrap),
+            )
+            .menu_with_check(
+                "File Labels",
+                items.file_display,
+                Box::new(ToggleStatusBarFileDisplay),
             )
             .menu_with_check("Color Theme", items.theme, Box::new(ToggleStatusBarTheme))
             .separator()
@@ -304,6 +316,22 @@ impl CresoWorkspace {
                         this.toggle_soft_wrap(window, cx);
                     }))
                     .child(wrap_label),
+            );
+        }
+
+        if items.file_display {
+            let labels = format!("Labels: {}", self.config.file_display.display_name());
+            row = row.child(
+                div()
+                    .id("status-file-display-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_file_display(cx);
+                    }))
+                    .child(labels),
             );
         }
 
@@ -792,44 +820,54 @@ impl CresoWorkspace {
     }
 
     pub(super) fn attach_sidebar_and_modal_actions(root: Div, cx: &Context<'_, Self>) -> Div {
-        root.on_action(cx.listener(|this, _: &SidebarNewFile, window, cx| {
-            this.begin_explorer_prompt(ExplorerPromptKind::NewFile, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &SidebarNewFolder, window, cx| {
-            this.begin_explorer_prompt(ExplorerPromptKind::NewDirectory, window, cx);
-        }))
-        .on_action(cx.listener(Self::on_sidebar_rename))
-        .on_action(cx.listener(Self::on_sidebar_delete))
-        .on_action(cx.listener(Self::on_sidebar_reveal_in_finder))
-        .on_action(cx.listener(Self::on_sidebar_copy))
-        .on_action(cx.listener(Self::on_sidebar_paste))
-        .on_action(cx.listener(Self::on_sidebar_duplicate))
-        .on_action(cx.listener(Self::on_git_stage_selected))
-        .on_action(cx.listener(Self::on_git_unstage_selected))
-        .on_action(cx.listener(Self::on_git_discard_selected))
-        .on_action(cx.listener(Self::on_git_ours_selected))
-        .on_action(cx.listener(Self::on_git_theirs_selected))
-        .on_action(cx.listener(Self::on_git_open_selected))
-        .on_action(cx.listener(|this, _: &SidebarSelectPrev, _, cx| {
-            this.move_sidebar_selection(-1, false, cx);
-        }))
-        .on_action(cx.listener(|this, _: &SidebarSelectNext, _, cx| {
-            this.move_sidebar_selection(1, false, cx);
-        }))
-        .on_action(cx.listener(|this, _: &SidebarExtendPrev, _, cx| {
-            this.move_sidebar_selection(-1, true, cx);
-        }))
-        .on_action(cx.listener(|this, _: &SidebarExtendNext, _, cx| {
-            this.move_sidebar_selection(1, true, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ModalSelectPrev, window, cx| {
-            this.move_modal_selection(-1, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ModalSelectNext, window, cx| {
-            this.move_modal_selection(1, window, cx);
-        }))
-        .on_action(cx.listener(|this, _: &ToggleStatusBarGit, _, cx| {
+        let root = root
+            .on_action(cx.listener(|this, _: &SidebarNewFile, window, cx| {
+                this.begin_explorer_prompt(ExplorerPromptKind::NewFile, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SidebarNewFolder, window, cx| {
+                this.begin_explorer_prompt(ExplorerPromptKind::NewDirectory, window, cx);
+            }))
+            .on_action(cx.listener(Self::on_sidebar_rename))
+            .on_action(cx.listener(Self::on_sidebar_delete))
+            .on_action(cx.listener(Self::on_sidebar_reveal_in_finder))
+            .on_action(cx.listener(Self::on_sidebar_copy))
+            .on_action(cx.listener(Self::on_sidebar_paste))
+            .on_action(cx.listener(Self::on_sidebar_duplicate))
+            .on_action(cx.listener(Self::on_git_stage_selected))
+            .on_action(cx.listener(Self::on_git_unstage_selected))
+            .on_action(cx.listener(Self::on_git_discard_selected))
+            .on_action(cx.listener(Self::on_git_ours_selected))
+            .on_action(cx.listener(Self::on_git_theirs_selected))
+            .on_action(cx.listener(Self::on_git_open_selected))
+            .on_action(cx.listener(|this, _: &SidebarSelectPrev, _, cx| {
+                this.move_sidebar_selection(-1, false, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SidebarSelectNext, _, cx| {
+                this.move_sidebar_selection(1, false, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SidebarExtendPrev, _, cx| {
+                this.move_sidebar_selection(-1, true, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SidebarExtendNext, _, cx| {
+                this.move_sidebar_selection(1, true, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ModalSelectPrev, window, cx| {
+                this.move_modal_selection(-1, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ModalSelectNext, window, cx| {
+                this.move_modal_selection(1, window, cx);
+            }));
+        Self::attach_status_bar_actions(root, cx)
+    }
+
+    fn attach_status_bar_actions(root: Div, cx: &Context<'_, Self>) -> Div {
+        root.on_action(cx.listener(|this, _: &ToggleStatusBarGit, _, cx| {
             this.config.status_bar.git_branch = !this.config.status_bar.git_branch;
+            this.persist_config_async(cx);
+            cx.notify();
+        }))
+        .on_action(cx.listener(|this, _: &ToggleStatusBarGitIdentity, _, cx| {
+            this.config.status_bar.git_identity = !this.config.status_bar.git_identity;
             this.persist_config_async(cx);
             cx.notify();
         }))
@@ -875,6 +913,11 @@ impl CresoWorkspace {
         }))
         .on_action(cx.listener(|this, _: &ToggleStatusBarSoftWrap, _, cx| {
             this.config.status_bar.soft_wrap = !this.config.status_bar.soft_wrap;
+            this.persist_config_async(cx);
+            cx.notify();
+        }))
+        .on_action(cx.listener(|this, _: &ToggleStatusBarFileDisplay, _, cx| {
+            this.config.status_bar.file_display = !this.config.status_bar.file_display;
             this.persist_config_async(cx);
             cx.notify();
         }))
