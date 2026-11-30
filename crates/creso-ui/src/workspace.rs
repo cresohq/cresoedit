@@ -13,7 +13,6 @@ mod git_ops;
 mod git_profiles;
 mod git_selection;
 mod git_worktree;
-mod image_viewer;
 mod lifecycle;
 pub(crate) mod markdown_preview;
 mod modals;
@@ -21,11 +20,7 @@ mod project;
 mod render;
 mod search;
 mod selection_occurrences;
-pub(crate) mod sidebar;
-mod tab_selection;
-
-pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
-pub(crate) use tab_selection::TabBarUiState;
+mod sidebar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -70,7 +65,6 @@ use crate::split_view::DragHoverTarget;
 use crate::terminal_panel::TerminalPanelState;
 use crate::theme::{ThemeCatalog, pack_directory};
 const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
-
 /// Severity of transient feedback shown in the status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StatusLevel {
@@ -83,6 +77,62 @@ enum StatusLevel {
 struct StatusNotice {
     level: StatusLevel,
     message: String,
+}
+/// Whether an image/SVG tab shows the visual preview or editable source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ImageViewMode {
+    #[default]
+    Preview,
+    Code,
+}
+/// Per-document zoom / mode state for the image preview pane.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ImageViewerState {
+    pub(crate) mode: ImageViewMode,
+    /// Multiplier relative to the pane fit size (`1.0` = fill pane with contain).
+    pub(crate) zoom: f32,
+}
+
+impl Default for ImageViewerState {
+    fn default() -> Self {
+        Self {
+            mode: ImageViewMode::Preview,
+            zoom: 1.0,
+        }
+    }
+}
+
+impl ImageViewerState {
+    const MIN_ZOOM: f32 = 0.25;
+    const MAX_ZOOM: f32 = 8.0;
+    pub(crate) const ZOOM_STEP: f32 = 0.25;
+
+    const fn clamp_zoom(zoom: f32) -> f32 {
+        if !zoom.is_finite() {
+            return 1.0;
+        }
+        zoom.clamp(Self::MIN_ZOOM, Self::MAX_ZOOM)
+    }
+
+    pub(crate) fn zoom_in(&mut self) {
+        self.zoom = Self::clamp_zoom(self.zoom + Self::ZOOM_STEP);
+    }
+
+    pub(crate) fn zoom_out(&mut self) {
+        self.zoom = Self::clamp_zoom(self.zoom - Self::ZOOM_STEP);
+    }
+
+    /// Applies a signed zoom change (`positive` = zoom in) from scroll / pinch input.
+    pub(crate) fn adjust_zoom(&mut self, delta: f32) {
+        if !delta.is_finite() || delta == 0.0 {
+            return;
+        }
+        self.zoom = Self::clamp_zoom(self.zoom + delta);
+    }
+
+    pub(crate) const fn reset_zoom(&mut self) {
+        self.zoom = 1.0;
+    }
 }
 
 /// Kind of inline filesystem prompt shown inside the Explorer sidebar.
@@ -138,7 +188,6 @@ pub(crate) struct CresoWorkspace {
     pub(crate) agents: AgentPanelState,
     status: Option<StatusNotice>,
     pending_close: Option<DocumentId>,
-    pub(crate) tab_bar: TabBarUiState,
     pending_project_path: Option<PathBuf>,
     project_open_task: Option<Task<()>>,
     pending_restore_files: Vec<PathBuf>,
@@ -305,7 +354,6 @@ impl CresoWorkspace {
                 message,
             }),
             pending_close: None,
-            tab_bar: TabBarUiState::default(),
             pending_project_path,
             project_open_task: None,
             pending_restore_files,
@@ -598,7 +646,7 @@ impl CresoWorkspace {
         focus_handle.focus(window, cx);
 
         self.active_modal = Some(ActiveModal::Settings(SettingsModalState {
-            category: SettingsCategory::default(),
+            category: SettingsCategory::Appearance,
             focus_handle,
             search_input,
             wrap_extensions_input,
@@ -1172,7 +1220,7 @@ impl CresoWorkspace {
         }
         let focused = self.layout.focused_pane();
         if let Some(doc_id) = self.layout.active_document() {
-            self.request_close_selected_or_tab(focused, doc_id, window, cx);
+            self.request_close_tab_in_pane(focused, doc_id, window, cx);
         }
     }
 
@@ -1182,7 +1230,6 @@ impl CresoWorkspace {
             pane.next_tab();
             if let Some(active) = pane.active_doc {
                 self.tabs.select_by_id(active);
-                self.set_single_tab_selection(focused, active);
             }
         }
         self.drop_inactive_preview_in_pane(focused);
@@ -1200,7 +1247,6 @@ impl CresoWorkspace {
             pane.prev_tab();
             if let Some(active) = pane.active_doc {
                 self.tabs.select_by_id(active);
-                self.set_single_tab_selection(focused, active);
             }
         }
         self.drop_inactive_preview_in_pane(focused);

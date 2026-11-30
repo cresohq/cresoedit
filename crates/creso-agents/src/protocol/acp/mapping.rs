@@ -189,7 +189,6 @@ pub(super) fn map_permission_request(request_id: String, params: &Value) -> Perm
         tool_name,
         command: None,
         file_path: None,
-        crosses_sandbox_boundary: false,
         options,
     }
 }

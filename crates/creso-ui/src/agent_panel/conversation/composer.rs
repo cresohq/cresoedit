@@ -189,7 +189,7 @@ impl CresoWorkspace {
         } else if local_engine {
             controls = controls.child(self.render_dictation_model_menu(cx));
         } else {
-            controls = controls.child(self.render_dictation_language_menu(true, cx));
+            controls = controls.child(self.render_dictation_language_menu(cx));
         }
         controls
     }
@@ -232,11 +232,7 @@ impl CresoWorkspace {
             })
     }
 
-    pub(crate) fn render_dictation_language_menu(
-        &self,
-        compact: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    fn render_dictation_language_menu(&self, cx: &Context<'_, Self>) -> impl IntoElement {
         const LANGUAGES: [(Option<&str>, &str, &str); 3] = [
             (None, "System", "System language"),
             (Some("de-DE"), "DE", "German"),
@@ -247,16 +243,10 @@ impl CresoWorkspace {
         let language = LANGUAGES
             .iter()
             .find(|(locale, _, _)| *locale == current)
-            .map_or(
-                "System language",
-                |(_, short, full)| if compact { *short } else { *full },
-            );
-        let button = if compact {
-            Button::new("agent-dictation-language").xsmall().ghost()
-        } else {
-            Button::new("settings-dictation-language").small()
-        };
-        button
+            .map_or("System", |(_, short, _)| *short);
+        Button::new("agent-dictation-language")
+            .xsmall()
+            .ghost()
             .label(language)
             .tooltip("Choose dictation language")
             .dropdown_menu(move |mut menu, _, _| {

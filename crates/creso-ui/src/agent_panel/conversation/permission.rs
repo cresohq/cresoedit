@@ -63,7 +63,7 @@ impl CresoWorkspace {
                     .xsmall()
                     .ghost()
                     .label("Full Auto")
-                    .tooltip(ApprovalMode::AutoApprove.description())
+                    .tooltip("Approve all tool actions without prompting")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
                     })),

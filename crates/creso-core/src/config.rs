@@ -105,18 +105,18 @@ impl ImageToolbarPosition {
     }
 }
 
-/// How file entries are labelled in the Git changes list and Project Search.
+/// How file entries are labelled in the Git changes list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum FileDisplay {
-    /// Full path relative to the project / repository root (e.g. `src/app.rs`).
+pub enum GitFileDisplay {
+    /// Full path relative to the repository root (e.g. `src/app.rs`).
     #[default]
     Path,
     /// Basename only (e.g. `app.rs`).
     Name,
 }
 
-impl FileDisplay {
+impl GitFileDisplay {
     /// Human-readable label for status toasts and settings.
     #[must_use]
     pub const fn display_name(self) -> &'static str {
@@ -126,7 +126,7 @@ impl FileDisplay {
         }
     }
 
-    /// Formats a project-relative path according to this display mode.
+    /// Formats a repository-relative path according to this display mode.
     #[must_use]
     pub fn format_path(self, rel_path: &str) -> &str {
         match self {
@@ -277,8 +277,6 @@ pub struct StatusBarItems {
     pub autosave: bool,
     /// Soft wrap toggle (`Wrap: On` / `Off`).
     pub soft_wrap: bool,
-    /// File list Path/Name label toggle (`Labels: Path` / `Name`).
-    pub file_display: bool,
     /// Active color theme picker trigger.
     pub theme: bool,
     /// Settings modal icon button.
@@ -299,7 +297,6 @@ impl Default for StatusBarItems {
             language: false,
             autosave: false,
             soft_wrap: false,
-            file_display: false,
             theme: false,
             settings: true,
         }
@@ -387,9 +384,8 @@ pub struct AppConfig {
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
     pub git_profile_bindings: BTreeMap<String, String>,
-    /// Whether file lists (Git changes, Project Search) show full relative paths or names only.
-    #[serde(alias = "git_file_display")]
-    pub file_display: FileDisplay,
+    /// Whether the Git changes list shows full relative paths or file names only.
+    pub git_file_display: GitFileDisplay,
     /// Whether CresoEdit probes for app updates shortly after launch (macOS release builds).
     pub auto_check_updates: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
@@ -479,7 +475,7 @@ impl Default for AppConfig {
             speech_locale: None,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
-            file_display: FileDisplay::Path,
+            git_file_display: GitFileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
             log_level: LogLevel::default(),
@@ -831,42 +827,30 @@ mod tests {
         assert!(!cfg.show_tab_bar_new_button);
         assert!(cfg.preview_tabs);
         assert_eq!(cfg.image_toolbar_position, ImageToolbarPosition::Top);
-        assert_eq!(cfg.file_display, super::FileDisplay::Path);
+        assert_eq!(cfg.git_file_display, super::GitFileDisplay::Path);
         assert_eq!(cfg.status_bar, StatusBarItems::default());
         assert!(cfg.status_bar.git_branch);
-        assert!(cfg.status_bar.git_identity);
         assert!(cfg.status_bar.file_path);
         assert!(cfg.status_bar.status_message);
         assert!(cfg.status_bar.settings);
         assert!(!cfg.status_bar.cursor_position);
-        assert!(!cfg.status_bar.file_display);
         assert!(!cfg.status_bar.theme);
     }
 
     #[test]
-    fn file_display_formats_path_or_basename() {
-        use super::FileDisplay;
+    fn git_file_display_formats_path_or_basename() {
+        use super::GitFileDisplay;
 
         assert_eq!(
-            FileDisplay::Path.format_path("src/app/main.rs"),
+            GitFileDisplay::Path.format_path("src/app/main.rs"),
             "src/app/main.rs"
         );
-        assert_eq!(FileDisplay::Name.format_path("src/app/main.rs"), "main.rs");
-        assert_eq!(FileDisplay::Name.format_path("README.md"), "README.md");
-        assert_eq!(FileDisplay::Name.format_path(""), "");
-    }
-
-    #[test]
-    fn file_display_loads_legacy_git_file_display_alias() -> Result<(), Box<dyn Error>> {
-        let dir = tempdir()?;
-        let path = dir.path().join("config.toml");
-        fs::write(
-            &path,
-            format!("schema_version = {SCHEMA_VERSION}\ngit_file_display = \"name\"\n"),
-        )?;
-        let loaded = AppConfig::load(&path)?;
-        assert_eq!(loaded.file_display, super::FileDisplay::Name);
-        Ok(())
+        assert_eq!(
+            GitFileDisplay::Name.format_path("src/app/main.rs"),
+            "main.rs"
+        );
+        assert_eq!(GitFileDisplay::Name.format_path("README.md"), "README.md");
+        assert_eq!(GitFileDisplay::Name.format_path(""), "");
     }
 
     #[test]

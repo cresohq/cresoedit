@@ -157,8 +157,6 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ToggleStatusBarGit,
         #[derive(Eq)]
-        ToggleStatusBarGitIdentity,
-        #[derive(Eq)]
         ToggleStatusBarFilePath,
         #[derive(Eq)]
         ToggleStatusBarNotice,
@@ -176,8 +174,6 @@ gpui_kit::actions!(
         ToggleStatusBarAutosave,
         #[derive(Eq)]
         ToggleStatusBarSoftWrap,
-        #[derive(Eq)]
-        ToggleStatusBarFileDisplay,
         #[derive(Eq)]
         ToggleStatusBarTheme,
         #[derive(Eq)]

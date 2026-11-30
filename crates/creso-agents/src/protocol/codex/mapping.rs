@@ -86,32 +86,6 @@ pub(super) fn map_permission_request(
         .filter(|c| !c.is_empty())
         .map_or_else(|| reason.to_owned(), ToOwned::to_owned);
 
-    let available = params.get("availableDecisions").and_then(Value::as_array);
-    let options = [
-        ("accept", "Allow once", PermissionOptionKind::AllowOnce),
-        (
-            "acceptForSession",
-            "Allow for session",
-            PermissionOptionKind::AllowAlways,
-        ),
-        ("decline", "Deny", PermissionOptionKind::RejectOnce),
-        ("cancel", "Cancel", PermissionOptionKind::RejectOnce),
-    ]
-    .into_iter()
-    .filter(|(id, ..)| {
-        available.map_or(*id != "cancel", |decisions| {
-            decisions
-                .iter()
-                .any(|decision| decision.as_str() == Some(id))
-        })
-    })
-    .map(|(id, label, kind)| PermissionOption {
-        option_id: id.to_owned(),
-        label: label.to_owned(),
-        kind,
-    })
-    .collect();
-
     PermissionRequest {
         request_id,
         title,
@@ -122,8 +96,23 @@ pub(super) fn map_permission_request(
             .get("path")
             .and_then(Value::as_str)
             .map(PathBuf::from),
-        crosses_sandbox_boundary: true,
-        options,
+        options: vec![
+            PermissionOption {
+                option_id: String::from("accept"),
+                label: String::from("Allow once"),
+                kind: PermissionOptionKind::AllowOnce,
+            },
+            PermissionOption {
+                option_id: String::from("acceptForSession"),
+                label: String::from("Allow for session"),
+                kind: PermissionOptionKind::AllowAlways,
+            },
+            PermissionOption {
+                option_id: String::from("decline"),
+                label: String::from("Deny"),
+                kind: PermissionOptionKind::RejectOnce,
+            },
+        ],
     }
 }
 
@@ -471,7 +460,6 @@ mod tests {
             &params,
         );
         assert_eq!(request.request_id, "5");
-        assert!(request.crosses_sandbox_boundary);
         assert_eq!(request.command.as_deref(), Some("git status --short"));
         assert_eq!(request.detail, "git status --short");
         assert_eq!(
@@ -485,26 +473,6 @@ mod tests {
                 ("acceptForSession", PermissionOptionKind::AllowAlways),
                 ("decline", PermissionOptionKind::RejectOnce),
             ]
-        );
-    }
-    #[test]
-    fn offers_only_decisions_supported_by_the_command_approval_request() {
-        let request = map_permission_request(
-            String::from("git-approval"),
-            "item/commandExecution/requestApproval",
-            &serde_json::json!({
-                "command": "git add src/lib.rs",
-                "availableDecisions": ["accept", "cancel"]
-            }),
-        );
-
-        assert_eq!(
-            request
-                .options
-                .iter()
-                .map(|option| option.option_id.as_str())
-                .collect::<Vec<_>>(),
-            ["accept", "cancel"]
         );
     }
 }

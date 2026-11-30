@@ -208,9 +208,12 @@ fn reduce_permission(
         .as_deref()
         .map(|session| session.cwd.as_path())
         .or(fallback_cwd);
-    if request.can_auto_approve(mode, cwd)
-        && let Some(option_id) = pick_auto_approve_option(&request)
-    {
+    let auto_allow = match mode {
+        ApprovalMode::Ask => false,
+        ApprovalMode::Auto => cwd.is_some_and(|path| request.is_safe_for_auto(path)),
+        ApprovalMode::AutoApprove => true,
+    };
+    if auto_allow && let Some(option_id) = pick_auto_approve_option(&request) {
         return Effect::Approve {
             request_id: request.request_id,
             option_id,
@@ -399,16 +402,6 @@ fn mark_exited(session: &mut AgentSessionState) {
 }
 
 pub(super) fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {
-    if req.crosses_sandbox_boundary
-        && let Some(once) = req
-            .options
-            .iter()
-            .find(|option| option.kind == PermissionOptionKind::AllowOnce)
-    {
-        // Keep a later switch to Auto effective for the next protected command.
-        return Some(once.option_id.clone());
-    }
-
     req.options
         .iter()
         .find(|o| o.kind == PermissionOptionKind::AllowAlways)

@@ -48,6 +48,8 @@ pub enum SessionCommand {
         /// Optional rejection reason forwarded to the agent.
         reason: Option<String>,
     },
+    /// Updates the session's approval policy (`Ask` / `Auto` / `AutoApprove`).
+    SetApprovalMode(ApprovalMode),
     /// Updates whether Codex `workspace-write` turns allow outbound network.
     SetCodexNetworkAccess(bool),
     /// Cancels the currently streaming turn.
@@ -235,6 +237,15 @@ impl AgentHub {
                 reason,
             },
         )
+    }
+
+    /// Broadcasts an updated approval policy to all live agent sessions.
+    pub fn set_approval_mode_all(&self, mode: ApprovalMode) {
+        for live in self.sessions.values() {
+            let _ = live
+                .cmd_tx
+                .send_blocking(SessionCommand::SetApprovalMode(mode));
+        }
     }
 
     /// Broadcasts Codex network-access preference to all live agent sessions.
