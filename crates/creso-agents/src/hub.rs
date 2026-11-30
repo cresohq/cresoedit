@@ -96,6 +96,8 @@ pub struct SessionLaunchSpec {
     pub approval_mode: ApprovalMode,
     /// Whether Codex sandbox turns should allow outbound network access.
     pub codex_network_access: bool,
+    /// Lightweight text-only turn (commit message): fast model, low effort, read-only Codex.
+    pub oneshot_text: bool,
 }
 
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.
@@ -658,6 +660,7 @@ for raw in sys.stdin:
             initial_config: BTreeMap::new(),
             approval_mode: ApprovalMode::Ask,
             codex_network_access: true,
+            oneshot_text: false,
         })
     }
 
@@ -866,6 +869,7 @@ for raw in sys.stdin:
             initial_config: BTreeMap::new(),
             approval_mode: ApprovalMode::Ask,
             codex_network_access: true,
+            oneshot_text: false,
         })?;
         let deadline = Instant::now() + Duration::from_secs(8);
         let mut plan_seen = false;

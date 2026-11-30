@@ -251,48 +251,77 @@ impl CresoWorkspace {
                     .child("Working tree clean"),
             );
         } else {
-            if !summary.conflicted.is_empty() {
+            let conflicted = non_submodule_entries(&summary.conflicted);
+            let staged = non_submodule_entries(&summary.staged);
+            let unstaged = non_submodule_entries(&summary.unstaged);
+            let untracked = non_submodule_entries(&summary.untracked);
+            let submodules = submodule_entries(summary);
+
+            if !conflicted.is_empty() {
                 inner = inner.child(self.render_change_group(
                     "CONFLICTS",
                     ChangeBucket::Conflicted,
-                    &summary.conflicted,
+                    &conflicted,
                     cx,
                 ));
             }
-            if !summary.staged.is_empty() {
+            if !staged.is_empty() {
                 inner = inner.child(self.render_change_group(
                     "STAGED CHANGES",
                     ChangeBucket::Staged,
-                    &summary.staged,
+                    &staged,
                     cx,
                 ));
             }
-            if !summary.unstaged.is_empty() {
+            if !unstaged.is_empty() {
                 inner = inner.child(self.render_change_group(
                     "CHANGES",
                     ChangeBucket::Unstaged,
-                    &summary.unstaged,
+                    &unstaged,
                     cx,
                 ));
             }
-            if !summary.untracked.is_empty() {
+            if !untracked.is_empty() {
                 inner = inner.child(self.render_change_group(
                     "UNTRACKED",
                     ChangeBucket::Untracked,
-                    &summary.untracked,
+                    &untracked,
                     cx,
                 ));
+            }
+            if !submodules.is_empty() {
+                inner = inner.child(self.render_submodule_group(&submodules, cx));
             }
         }
 
         div().flex_1().min_h(px(0.0)).w_full().child(inner)
     }
 
+    fn render_submodule_group(
+        &self,
+        entries: &[(ChangeBucket, &StatusEntry)],
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let muted_color = cx.theme().muted_foreground;
+        let mut group = div().flex().flex_col().gap_0p5().child(
+            div()
+                .px_2()
+                .text_xs()
+                .text_color(muted_color)
+                .child(format!("SUBMODULES ({})", entries.len())),
+        );
+
+        for (idx, (bucket, entry)) in entries.iter().enumerate() {
+            group = group.child(self.render_git_entry_row(*bucket, idx, entry, cx));
+        }
+        group
+    }
+
     fn render_change_group(
         &self,
         title: &str,
         bucket: ChangeBucket,
-        entries: &[StatusEntry],
+        entries: &[&StatusEntry],
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -362,7 +391,38 @@ impl CresoWorkspace {
 
         group
     }
+}
 
+fn non_submodule_entries(entries: &[StatusEntry]) -> Vec<&StatusEntry> {
+    entries.iter().filter(|entry| !entry.is_submodule).collect()
+}
+
+fn submodule_entries(summary: &RepoSummary) -> Vec<(ChangeBucket, &StatusEntry)> {
+    let mut entries = Vec::new();
+    for entry in &summary.conflicted {
+        if entry.is_submodule {
+            entries.push((ChangeBucket::Conflicted, entry));
+        }
+    }
+    for entry in &summary.staged {
+        if entry.is_submodule {
+            entries.push((ChangeBucket::Staged, entry));
+        }
+    }
+    for entry in &summary.unstaged {
+        if entry.is_submodule {
+            entries.push((ChangeBucket::Unstaged, entry));
+        }
+    }
+    for entry in &summary.untracked {
+        if entry.is_submodule {
+            entries.push((ChangeBucket::Untracked, entry));
+        }
+    }
+    entries
+}
+
+impl CresoWorkspace {
     fn render_git_entry_controls(
         ids: ChangeRowIds,
         index: usize,
@@ -529,7 +589,14 @@ impl CresoWorkspace {
                 16.,
                 cx,
             ))
-            .child(div().text_xs().child(entry.path.clone()))
+            .child(
+                div().text_xs().child(
+                    self.config
+                        .git_file_display
+                        .format_path(&entry.path)
+                        .to_owned(),
+                ),
+            )
     }
 
     fn render_conflict_entry_controls(index: usize, rel_path: &str, cx: &Context<'_, Self>) -> Div {

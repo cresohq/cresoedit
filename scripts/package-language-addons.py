@@ -48,6 +48,7 @@ PACKAGES = {
     "typescript": ("typescript-0.23.2", [
         ("typescript", "typescript", "typescript"), ("tsx", "tsx", None),
     ]),
+    "xml": ("xml-0.7.0", [("xml", "xml", None)]),
     "yaml": ("yaml-0.7.2", [("yaml", ".", None)]),
     "zig": ("zig-1.1.2", [("zig", ".", None)]),
 }
@@ -103,6 +104,8 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
         original_queries = source / "queries"
         if ident == "markdown":
             original_queries = grammar_source / "queries"
+        elif ident == "xml":
+            original_queries = source / "queries" / key
         for kind in ("highlights", "injections", "locals"):
             filename = f"{kind}.scm"
             query = original_queries / filename

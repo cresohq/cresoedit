@@ -2,6 +2,8 @@
 
 mod buffers;
 
+pub(crate) use buffers::accept_open_doc_reload;
+
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -48,6 +50,8 @@ pub(crate) struct GitWorktreeState {
     pub(crate) root: Option<PathBuf>,
     pub(crate) error: Option<String>,
     pub(super) stale_docs: HashSet<DocumentId>,
+    /// Bumped when a Git worktree mutation starts so in-flight disk reloads are discarded.
+    pub(super) reload_epoch: u64,
 }
 
 pub(super) enum WorktreeReport {
@@ -201,6 +205,7 @@ impl CresoWorkspace {
         };
         self.git_worktree.error = None;
         self.git_worktree.root = Some(root.clone());
+        self.git_worktree.reload_epoch = self.git_worktree.reload_epoch.wrapping_add(1);
         cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = Some(root.clone()));
         if matches!(report, WorktreeReport::Panel(_)) {
             self.git_operation_status = Some(GitOperationStatus::Running(progress));
@@ -298,6 +303,7 @@ impl CresoWorkspace {
                 let open = ws.worktree_open_files(root, paths, cx)?;
                 if !open.is_empty() || ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root)
                 {
+                    ws.git_worktree.reload_epoch = ws.git_worktree.reload_epoch.wrapping_add(1);
                     ws.preview_request = ws.preview_request.wrapping_add(1);
                 }
                 Ok::<_, String>(open)
@@ -439,12 +445,21 @@ impl CresoWorkspace {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
                 self.git_worktree.stale_docs.remove(&id);
-                if text_changed && let Some(slot) = self.editors.get_mut(&id) {
+                if text_changed {
                     let text = doc.text();
-                    slot.state.update(cx, |editor, cx| {
-                        set_editor_value_preserving_view(editor, &text, window, cx);
-                    });
-                    slot.revision = slot.revision.wrapping_add(1);
+                    if let Some(slot) = self.editors.get_mut(&id) {
+                        // Drop HEAD snapshot before set_value so a Change handler cannot paint
+                        // gutters against the previous branch.
+                        slot.head_text = None;
+                        slot.revision = slot.revision.wrapping_add(1);
+                        slot.state.update(cx, |editor, cx| {
+                            set_editor_value_preserving_view(editor, &text, window, cx);
+                        });
+                    }
+                    if let Some(slot) = self.editors.get(&id) {
+                        slot.git_gutter.clear(cx);
+                    }
+                    self.refresh_editor_url_links(id, cx);
                     self.refresh_color_previews(id, window, cx);
                 }
             }

@@ -1,5 +1,4 @@
-//! Primary GPUI workspace view: projects, file tree, full-text search, Git, multi-pane split
-//! editors, integrated PTY terminal, Spotlight Quick Open, and live configuration.
+//! Primary GPUI workspace: projects, tree, search, Git, splits, terminal, Quick Open, config.
 mod actions;
 mod config;
 mod documents;
@@ -21,24 +20,24 @@ mod sidebar;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_core::language_addons::AddonSpec;
 use creso_core::{
     AppConfig, AppMetadata, Document, DocumentId, ImageToolbarPosition, LanguageId, MoveDirection,
     SplitTree, TabManager, UI_SCALE_STEP, WindowSession, compute_minimal_edit, cut_line,
-    duplicate_lines, move_lines,
+    duplicate_lines, language_addons::AddonSpec, move_lines,
 };
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
 use creso_projects::{FsSnapshot, ProjectIndex, ProjectWatcher, TextSearchResult};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
 use gpui_kit::component::input::{
-    EditorState, GutterDecorationCollection, InputEvent, InputState, Redo, Undo,
+    EditorState, GutterDecorationCollection, InputEvent, InputState, Redo,
+    TextDecorationCollection, Undo,
 };
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::{ActiveTheme, Theme};
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, EntityInputHandler as _, FocusHandle,
     Focusable, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle,
-    Styled, Subscription, Task, Window, WindowId, px,
+    Styled, Subscription, Task, Window, WindowId,
 };
 use tracing::warn;
 
@@ -63,10 +62,7 @@ use crate::settings_modal::{SettingsCategory, SettingsModalState};
 use crate::split_view::DragHoverTarget;
 use crate::terminal_panel::TerminalPanelState;
 use crate::theme::{ThemeCatalog, pack_directory};
-/// Maximum matches displayed in the project-wide search sidebar.
-const MAX_PROJECT_SEARCH_HITS: usize = 200;
-/// Base root `rem` size in logical pixels at 100% UI scale.
-const BASE_REM_SIZE_PX: f32 = 16.0;
+const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
 /// Severity of transient feedback shown in the status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StatusLevel {
@@ -86,6 +82,7 @@ pub(crate) struct EditorSlot {
     pub(crate) find: Option<crate::file_find::FileFind>,
     formatting: bool,
     git_gutter: GutterDecorationCollection,
+    url_links: TextDecorationCollection,
     head_text: Option<String>,
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
@@ -255,23 +252,9 @@ impl Focusable for CresoWorkspace {
     }
 }
 
-pub(crate) struct ProjectSearchInputs {
-    pub(crate) query: Entity<InputState>,
-    pub(crate) include: Entity<InputState>,
-    pub(crate) exclude: Entity<InputState>,
-    _subscriptions: [Subscription; 3],
-}
+pub(crate) use search::ProjectSearchInputs;
 
 impl CresoWorkspace {
-    /// Applies `scale` to both the global GPUI theme `font_size` (used by `Root` on every frame)
-    /// and the window `rem_size`, scaling all `rem`-based text across sidebar, tabs, modals,
-    /// statusbar, terminal, and editor uniformly.
-    fn apply_ui_scale_live(scale: f32, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let rem = px(BASE_REM_SIZE_PX * scale);
-        Theme::global_mut(cx).font_size = rem;
-        window.set_rem_size(rem);
-    }
-
     fn create_project_filter_input(
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -1001,7 +984,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let scale = self.config.adjust_ui_scale(delta);
-        Self::apply_ui_scale_live(scale, window, cx);
+        Self::apply_ui_scale_live(scale, window);
         self.sync_terminal_grid_size(window);
         self.persist_config_async(cx);
         self.set_info(format!("Interface zoom: {:.0}%", scale * 100.0));
@@ -1010,7 +993,7 @@ impl CresoWorkspace {
 
     pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let scale = self.config.reset_ui_scale();
-        Self::apply_ui_scale_live(scale, window, cx);
+        Self::apply_ui_scale_live(scale, window);
         self.sync_terminal_grid_size(window);
         self.persist_config_async(cx);
         self.set_info("Interface zoom reset to 100%");
@@ -1619,6 +1602,8 @@ impl CresoWorkspace {
 
 impl Render for CresoWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        // Root syncs rem_size from the shared Theme each frame; restore this window's zoom.
+        self.apply_window_ui_scale(window);
         self.sync_terminal_grid_size(window);
         self.flush_pending_ai_commit_message(window, cx);
         if !cx.has_active_drag() && self.drag_hover.is_some() {

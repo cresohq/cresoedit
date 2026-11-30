@@ -38,6 +38,11 @@ impl CresoWorkspace {
             }
             None => String::from("Searching…"),
             Some(Err(error)) => error.clone(),
+            Some(Ok(result)) if self.project_search_inputs.in_progress => match result.hits.len() {
+                0 => String::from("Searching…"),
+                1 => String::from("Searching… (1 match so far)"),
+                count => format!("Searching… ({count} matches so far)"),
+            },
             Some(Ok(result)) => match result.hits.len() {
                 count if result.truncated => format!("{count}+ matches (limit reached)"),
                 0 => String::from("No matches"),

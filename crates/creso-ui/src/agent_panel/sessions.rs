@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use creso_agents::{
     AgentRunState, ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
-    WorkspaceChatStore,
+    WorkspaceChatStore, oneshot_low_effort_config,
 };
 use gpui_kit::{Context, Window};
 use tracing::{info, warn};
@@ -162,6 +162,7 @@ impl CresoWorkspace {
             initial_config,
             approval_mode: self.agents.profiles.approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
+            oneshot_text: false,
         };
         match self.agents.hub.spawn_session(spec) {
             Ok(live_id) => {
@@ -391,12 +392,9 @@ impl CresoWorkspace {
         };
 
         let profile = self.agents.profiles.active_profile(provider).cloned();
-        let initial_model = self
-            .agents
-            .profiles
-            .preferred_model(provider)
-            .map(ToOwned::to_owned);
-        let initial_config = self.agents.profiles.preferred_config_for(provider);
+        // Oneshot commit turns skip the preferred coding model/effort — protocol
+        // init picks a fast model and forces low effort via `oneshot_text`.
+        let initial_config = oneshot_low_effort_config(std::collections::BTreeMap::new());
         let cwd = self.active_agent_cwd();
         let spec = SessionLaunchSpec {
             provider,
@@ -404,11 +402,12 @@ impl CresoWorkspace {
             profile: profile.clone(),
             cwd: cwd.clone(),
             resume_remote_id: None,
-            initial_model: initial_model.clone(),
+            initial_model: None,
             initial_config,
             // Commit-message turns should not block on approval prompts.
             approval_mode: ApprovalMode::AutoApprove,
-            codex_network_access: self.agents.profiles.codex_network_access,
+            codex_network_access: false,
+            oneshot_text: true,
         };
 
         match self.agents.hub.spawn_session(spec) {
@@ -420,7 +419,7 @@ impl CresoWorkspace {
                     cwd,
                     provider,
                     profile.as_ref(),
-                    initial_model,
+                    None,
                     String::from("Commit message"),
                 );
                 ui.state.ephemeral = true;
@@ -481,6 +480,7 @@ impl CresoWorkspace {
             initial_config,
             approval_mode: self.agents.profiles.approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
+            oneshot_text: false,
         };
 
         match self.agents.hub.spawn_session(spec) {
@@ -622,6 +622,7 @@ impl CresoWorkspace {
             initial_config: self.agents.profiles.preferred_config_for(provider),
             approval_mode: self.agents.profiles.approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
+            oneshot_text: false,
         };
 
         match self.agents.hub.spawn_session(spec) {

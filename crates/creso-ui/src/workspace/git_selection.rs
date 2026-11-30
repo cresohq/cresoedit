@@ -14,32 +14,36 @@ use crate::actions::{
 use crate::git_panel::{ChangeBucket, GitChangeKey, PendingDiscard};
 
 /// Flatten a repo summary into the Changes-list display order.
+///
+/// Regular files keep their bucket sections first; submodule entries are
+/// appended last so the Changes tab always shows them at the bottom.
 pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
     let mut keys = Vec::new();
-    for entry in &summary.conflicted {
-        keys.push(GitChangeKey {
-            path: entry.path.clone(),
-            bucket: ChangeBucket::Conflicted,
-        });
-    }
-    for entry in &summary.staged {
-        keys.push(GitChangeKey {
-            path: entry.path.clone(),
-            bucket: ChangeBucket::Staged,
-        });
-    }
-    for entry in &summary.unstaged {
-        keys.push(GitChangeKey {
-            path: entry.path.clone(),
-            bucket: ChangeBucket::Unstaged,
-        });
-    }
-    for entry in &summary.untracked {
-        keys.push(GitChangeKey {
-            path: entry.path.clone(),
-            bucket: ChangeBucket::Untracked,
-        });
-    }
+    let mut push_bucket = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+        for entry in entries.iter().filter(|entry| !entry.is_submodule) {
+            keys.push(GitChangeKey {
+                path: entry.path.clone(),
+                bucket,
+            });
+        }
+    };
+    push_bucket(&summary.conflicted, ChangeBucket::Conflicted);
+    push_bucket(&summary.staged, ChangeBucket::Staged);
+    push_bucket(&summary.unstaged, ChangeBucket::Unstaged);
+    push_bucket(&summary.untracked, ChangeBucket::Untracked);
+
+    let mut push_submodules = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+        for entry in entries.iter().filter(|entry| entry.is_submodule) {
+            keys.push(GitChangeKey {
+                path: entry.path.clone(),
+                bucket,
+            });
+        }
+    };
+    push_submodules(&summary.conflicted, ChangeBucket::Conflicted);
+    push_submodules(&summary.staged, ChangeBucket::Staged);
+    push_submodules(&summary.unstaged, ChangeBucket::Unstaged);
+    push_submodules(&summary.untracked, ChangeBucket::Untracked);
     keys
 }
 
@@ -362,6 +366,16 @@ mod tests {
             path: path.to_owned(),
             original_path: None,
             kind,
+            is_submodule: false,
+        }
+    }
+
+    fn submodule(path: &str, kind: FileChangeKind) -> StatusEntry {
+        StatusEntry {
+            path: path.to_owned(),
+            original_path: None,
+            kind,
+            is_submodule: true,
         }
     }
 
@@ -397,6 +411,29 @@ mod tests {
                 key("s.rs", ChangeBucket::Staged),
                 key("u.rs", ChangeBucket::Unstaged),
                 key("n.rs", ChangeBucket::Untracked),
+            ]
+        );
+    }
+
+    #[test]
+    fn ordered_keys_append_submodules_after_regular_files() {
+        let mut summary = empty_summary();
+        summary.staged = vec![
+            submodule("vendor/lib", FileChangeKind::Modified),
+            entry("app.rs", FileChangeKind::Modified),
+        ];
+        summary.unstaged = vec![
+            entry("main.rs", FileChangeKind::Modified),
+            submodule("deps/tool", FileChangeKind::Modified),
+        ];
+        let keys = ordered_git_keys(&summary);
+        assert_eq!(
+            keys,
+            vec![
+                key("app.rs", ChangeBucket::Staged),
+                key("main.rs", ChangeBucket::Unstaged),
+                key("vendor/lib", ChangeBucket::Staged),
+                key("deps/tool", ChangeBucket::Unstaged),
             ]
         );
     }

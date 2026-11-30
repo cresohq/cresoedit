@@ -97,11 +97,12 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
                 .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
             parse_renamed_entry(rest, orig_path, &mut staged, &mut unstaged);
         } else if let Some(rest) = record.strip_prefix("u ") {
-            if let Some(path) = nth_field_remainder(rest, 9) {
+            if let Some((path, is_submodule)) = conflict_path_and_submodule(rest) {
                 conflicted.push(StatusEntry {
                     path: path.to_owned(),
                     original_path: None,
                     kind: FileChangeKind::Conflicted,
+                    is_submodule,
                 });
             }
         } else if let Some(path) = record.strip_prefix("? ") {
@@ -109,6 +110,7 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
                 path: path.to_owned(),
                 original_path: None,
                 kind: FileChangeKind::Untracked,
+                is_submodule: false,
             });
         }
     }
@@ -134,7 +136,7 @@ fn parse_ordinary_entry(
     staged: &mut Vec<StatusEntry>,
     unstaged: &mut Vec<StatusEntry>,
 ) {
-    let Some((xy, path)) = parse_xy_and_path(rest, 7) else {
+    let Some((xy, is_submodule, path)) = parse_xy_sub_and_path(rest, 7) else {
         return;
     };
     let mut chars = xy.chars();
@@ -146,6 +148,7 @@ fn parse_ordinary_entry(
             path: path.to_owned(),
             original_path: None,
             kind,
+            is_submodule,
         });
     }
     if let Some(kind) = map_status_char(worktree_char) {
@@ -153,6 +156,7 @@ fn parse_ordinary_entry(
             path: path.to_owned(),
             original_path: None,
             kind,
+            is_submodule,
         });
     }
 }
@@ -163,7 +167,7 @@ fn parse_renamed_entry(
     staged: &mut Vec<StatusEntry>,
     unstaged: &mut Vec<StatusEntry>,
 ) {
-    let Some((xy, path)) = parse_xy_and_path(rest, 8) else {
+    let Some((xy, is_submodule, path)) = parse_xy_sub_and_path(rest, 8) else {
         return;
     };
     let mut chars = xy.chars();
@@ -175,6 +179,7 @@ fn parse_renamed_entry(
             path: path.to_owned(),
             original_path: orig_path.clone(),
             kind,
+            is_submodule,
         });
     }
     if let Some(kind) = map_status_char(worktree_char) {
@@ -182,14 +187,23 @@ fn parse_renamed_entry(
             path: path.to_owned(),
             original_path: orig_path,
             kind,
+            is_submodule,
         });
     }
 }
 
-fn parse_xy_and_path(rest: &str, fields_before_path: usize) -> Option<(&str, &str)> {
-    let xy = rest.split(' ').next()?;
+fn parse_xy_sub_and_path(rest: &str, fields_before_path: usize) -> Option<(&str, bool, &str)> {
+    let mut fields = rest.split(' ');
+    let xy = fields.next()?;
+    let sub = fields.next()?;
     let path = nth_field_remainder(rest, fields_before_path)?;
-    Some((xy, path))
+    Some((xy, sub.starts_with('S'), path))
+}
+
+fn conflict_path_and_submodule(rest: &str) -> Option<(&str, bool)> {
+    let sub = rest.split(' ').nth(1)?;
+    let path = nth_field_remainder(rest, 9)?;
+    Some((path, sub.starts_with('S')))
 }
 
 fn nth_field_remainder(input: &str, skip_fields: usize) -> Option<&str> {
@@ -407,6 +421,52 @@ mod tests {
         assert_eq!(
             summary.untracked.first().map(|e| e.kind),
             Some(FileChangeKind::Untracked)
+        );
+        assert!(summary.staged.iter().all(|entry| !entry.is_submodule));
+    }
+
+    #[test]
+    fn detects_submodule_entries_from_porcelain_sub_field() {
+        let raw = concat!(
+            "# branch.oid abcdef1234567\0",
+            "# branch.head main\0",
+            "1 M. N... 100644 100644 100644 aaa bbb src/app.rs\0",
+            "1 .M SC.. 160000 160000 160000 aaa bbb vendor/lib\0",
+            "1 MM S.M. 160000 160000 160000 aaa bbb deps/tool\0",
+        );
+
+        let summary = parse_porcelain_v2_z(PathBuf::from("/repo"), raw.as_bytes());
+        assert_eq!(
+            summary
+                .staged
+                .iter()
+                .find(|entry| entry.path == "src/app.rs")
+                .map(|entry| entry.is_submodule),
+            Some(false)
+        );
+        assert_eq!(
+            summary
+                .unstaged
+                .iter()
+                .find(|entry| entry.path == "vendor/lib")
+                .map(|entry| entry.is_submodule),
+            Some(true)
+        );
+        assert_eq!(
+            summary
+                .staged
+                .iter()
+                .find(|entry| entry.path == "deps/tool")
+                .map(|entry| entry.is_submodule),
+            Some(true)
+        );
+        assert_eq!(
+            summary
+                .unstaged
+                .iter()
+                .find(|entry| entry.path == "deps/tool")
+                .map(|entry| entry.is_submodule),
+            Some(true)
         );
     }
 

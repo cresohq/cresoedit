@@ -66,7 +66,7 @@ impl CresoWorkspace {
         let scale_pct = (self.config.ui_scale * 100.0).round();
         self.render_setting_row(
             "Interface zoom",
-            "Zoom the entire editor, including the sidebar (⌘+ / ⌘- / ⌘0)",
+            "Zoom this window only, including the sidebar (⌘+ / ⌘- / ⌘0)",
             div()
                 .flex()
                 .flex_row()

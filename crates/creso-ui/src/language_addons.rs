@@ -352,6 +352,7 @@ const fn aliases(key: &str) -> &'static [&'static str] {
         b"dockerfile" => &["docker", "containerfile"],
         b"hcl" => &["terraform", "tf", "tfvars"],
         b"html" => &["htm", "svg"],
+        b"xml" => &["xlf", "xliff"],
         b"javascript" => &["js", "jsx", "mjs", "cjs"],
         b"json" => &["jsonc"],
         b"kotlin" => &["kt", "kts"],

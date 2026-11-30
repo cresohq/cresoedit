@@ -1,16 +1,45 @@
 //! Shared vs per-window config apply helpers for the workspace.
 
-use creso_core::AppConfig;
+use creso_core::{AppConfig, GitFileDisplay};
 use gpui_kit::{Context, Window, px};
 
-use super::{BASE_REM_SIZE_PX, CresoWorkspace};
+use super::CresoWorkspace;
 use crate::app_state;
 use crate::modals::ActiveModal;
 use crate::theme::ThemeCatalog;
 
+/// Root rem size at 100% UI scale (`Theme.font_size` stays here; zoom uses `window.rem_size`).
+const BASE_REM_SIZE_PX: f32 = 16.0;
+
 impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
+    }
+
+    /// Applies `scale` to this window's `rem_size` only.
+    ///
+    /// Must not touch the global GPUI `Theme::font_size`: `Root` copies that onto every
+    /// window each frame, so a global write would zoom sibling workspaces too. Per-window
+    /// zoom is re-applied in [`Self::apply_window_ui_scale`] during render so it wins over
+    /// `Root`'s theme sync.
+    pub(crate) fn apply_ui_scale_live(scale: f32, window: &mut Window) {
+        window.set_rem_size(px(BASE_REM_SIZE_PX * scale));
+    }
+
+    /// Re-applies this workspace's UI zoom after `Root` resets `rem_size` from the global theme.
+    pub(crate) fn apply_window_ui_scale(&self, window: &mut Window) {
+        Self::apply_ui_scale_live(self.config.ui_scale, window);
+    }
+
+    pub(crate) fn set_git_file_display(
+        &mut self,
+        display: GitFileDisplay,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.git_file_display = display;
+        self.persist_config_async(cx);
+        self.set_info(format!("Git changes labels: {}", display.display_name()));
+        cx.notify();
     }
 
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
@@ -23,11 +52,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        // Keep this window's panel layout local while adopting shared preferences
-        // (theme, fonts, keybindings, …) from a sibling's config persist.
+        // Keep this window's panel layout and UI zoom local while adopting shared
+        // preferences (theme, fonts, keybindings, …) from a sibling's config persist.
         next.preserve_window_layout(&self.config);
         self.config = next;
-        window.set_rem_size(px(BASE_REM_SIZE_PX * self.config.ui_scale));
+        self.apply_window_ui_scale(window);
         self.sync_all_editor_soft_wrap(window, cx);
         self.sync_terminal_grid_size(window);
         for id in self.editors.keys().copied() {

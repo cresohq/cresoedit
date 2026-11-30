@@ -46,6 +46,8 @@ pub struct StatusEntry {
     pub original_path: Option<String>,
     /// Classification of the change.
     pub kind: FileChangeKind,
+    /// `true` when porcelain reported this path as a Git submodule (`S…` sub field).
+    pub is_submodule: bool,
 }
 
 /// Metadata describing a local or remote Git branch.

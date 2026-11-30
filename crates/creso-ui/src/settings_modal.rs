@@ -5,6 +5,7 @@ mod appearance;
 mod controls;
 mod editor;
 mod font;
+mod git;
 mod icons;
 mod keybindings;
 mod languages;
@@ -36,6 +37,7 @@ pub(crate) enum SettingsCategory {
     Sidebar,
     Editor,
     Languages,
+    Git,
     Agents,
     Speech,
     #[cfg(target_os = "macos")]
@@ -60,6 +62,7 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str)] = &[
     (SettingsCategory::Sidebar, "Sidebar"),
     (SettingsCategory::Editor, "Editor"),
     (SettingsCategory::Languages, "Languages"),
+    (SettingsCategory::Git, "Git"),
     (SettingsCategory::Agents, "Agents"),
     (SettingsCategory::Speech, "Speech"),
     #[cfg(target_os = "macos")]
@@ -93,6 +96,23 @@ fn speech_category_matches(query: &str) -> bool {
             "read aloud",
             "piper",
             "speak",
+        ],
+    )
+}
+
+fn git_category_matches(query: &str) -> bool {
+    settings_query_matches(
+        query,
+        &[
+            "git",
+            "scm",
+            "changes",
+            "path",
+            "file name",
+            "filename",
+            "basename",
+            "display",
+            "git file display",
         ],
     )
 }
@@ -166,6 +186,9 @@ impl CresoWorkspace {
                 SettingsCategory::Languages => {
                     self.render_settings_languages(cx).into_any_element()
                 }
+                SettingsCategory::Git => self
+                    .render_settings_git_section(&query, cx)
+                    .into_any_element(),
                 SettingsCategory::Agents => self.render_settings_agents(cx).into_any_element(),
                 SettingsCategory::Speech => self.render_settings_speech(cx).into_any_element(),
                 #[cfg(target_os = "macos")]
@@ -337,6 +360,7 @@ impl CresoWorkspace {
             SettingsCategory::Sidebar => "settings-nav-sidebar",
             SettingsCategory::Editor => "settings-nav-editor",
             SettingsCategory::Languages => "settings-nav-languages",
+            SettingsCategory::Git => "settings-nav-git",
             SettingsCategory::Agents => "settings-nav-agents",
             SettingsCategory::Speech => "settings-nav-speech",
             #[cfg(target_os = "macos")]
@@ -449,6 +473,7 @@ impl CresoWorkspace {
                 ],
             ),
             SettingsCategory::Languages => ADDONS.iter().any(|spec| language_matches(spec, query)),
+            SettingsCategory::Git => git_category_matches(query),
             SettingsCategory::Agents => settings_query_matches(
                 query,
                 &[
@@ -505,6 +530,7 @@ impl CresoWorkspace {
                     self.render_settings_editor_section(settings, query, cx)
                 }
                 SettingsCategory::Languages => self.render_settings_languages(cx),
+                SettingsCategory::Git => self.render_settings_git_section(query, cx),
                 SettingsCategory::Agents => self.render_settings_agents(cx),
                 SettingsCategory::Speech => self.render_settings_speech(cx),
                 #[cfg(target_os = "macos")]

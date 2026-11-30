@@ -35,6 +35,12 @@ pub enum LanguageId {
     Markdown,
     /// HTML (`.html`, `.htm`).
     Html,
+    /// XML (`.xml`).
+    Xml,
+    /// XLIFF localization interchange (`.xlf`, `.xliff`).
+    ///
+    /// Uses the XML grammar package for highlighting.
+    Xliff,
     /// CSS / SCSS (`.css`, `.scss`).
     Css,
     /// C source and headers.
@@ -85,6 +91,8 @@ pub const ALL_LANGUAGES: &[LanguageId] = &[
     LanguageId::Yaml,
     LanguageId::Markdown,
     LanguageId::Html,
+    LanguageId::Xml,
+    LanguageId::Xliff,
     LanguageId::Css,
     LanguageId::C,
     LanguageId::Cpp,
@@ -142,6 +150,8 @@ impl LanguageId {
             "md" | "markdown" | "mdx" => Self::Markdown,
             // SVG is XML markup; HTML is the closest available grammar.
             "html" | "htm" | "svg" => Self::Html,
+            "xml" => Self::Xml,
+            "xlf" | "xliff" => Self::Xliff,
             "css" | "scss" => Self::Css,
             "c" | "h" => Self::C,
             "cc" | "cp" | "cpp" | "cxx" | "c++" | "hh" | "hpp" | "hxx" | "h++" | "ipp" | "tpp"
@@ -199,6 +209,8 @@ impl LanguageId {
             Self::Yaml => "YAML",
             Self::Markdown => "Markdown",
             Self::Html => "HTML",
+            Self::Xml => "XML",
+            Self::Xliff => "XLIFF",
             Self::Css => "CSS",
             Self::C => "C",
             Self::Cpp => "C++",
@@ -234,6 +246,7 @@ impl LanguageId {
             Self::Yaml => "yaml",
             Self::Markdown => "markdown",
             Self::Html => "html",
+            Self::Xml | Self::Xliff => "xml",
             Self::Css => "css",
             Self::C => "c",
             Self::Cpp => "cpp",
@@ -341,6 +354,10 @@ mod tests {
             ("index.html", LanguageId::Html),
             ("styles/app.css", LanguageId::Css),
             ("icons/logo.svg", LanguageId::Html),
+            ("pom.xml", LanguageId::Xml),
+            ("i18n/messages.xlf", LanguageId::Xliff),
+            ("locale/Messages.XLF", LanguageId::Xliff),
+            ("catalog.xliff", LanguageId::Xliff),
             ("NOTES.TXT", LanguageId::PlainText),
             ("Makefile", LanguageId::Make),
             ("GNUmakefile", LanguageId::Make),

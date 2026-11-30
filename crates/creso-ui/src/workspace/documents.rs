@@ -422,6 +422,10 @@ impl CresoWorkspace {
         let git_gutter = state.update(cx, |editor, cx| {
             editor.create_gutter_decorations_collection(Vec::new(), cx)
         });
+        let url_links = state.update(cx, |editor, cx| {
+            let decorations = crate::editor_urls::url_text_decorations(editor.value().as_ref(), cx);
+            editor.create_decorations_collection(decorations, cx)
+        });
 
         let subscription = cx.subscribe_in(
             &state,
@@ -439,6 +443,7 @@ impl CresoWorkspace {
                     if let Some(slot) = this.editors.get_mut(&doc_id) {
                         slot.revision = slot.revision.wrapping_add(1);
                     }
+                    this.refresh_editor_url_links(doc_id, cx);
                     this.refresh_color_previews(doc_id, window, cx);
                     this.schedule_autosave(doc_id, window, cx);
                     this.update_window_title(window, cx);
@@ -465,6 +470,7 @@ impl CresoWorkspace {
                 find: None,
                 formatting: false,
                 git_gutter,
+                url_links,
                 head_text: None,
                 color_previews: Vec::new(),
                 color_preview_task: None,
@@ -499,8 +505,7 @@ impl CresoWorkspace {
                     Some(doc_id),
                 )
             });
-        let url_provider = crate::editor_urls::syntax_supports_editor_urls(syntax_key)
-            .then(crate::editor_urls::BufferUrlDefinitionProvider::shared);
+        let url_provider = crate::editor_urls::BufferUrlProvider::shared();
         cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
                 .language(syntax_key)
@@ -510,11 +515,53 @@ impl CresoWorkspace {
                 .smart_indent(true)
                 .default_value(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
-            if let Some(url_provider) = url_provider {
-                editor.lsp_mut().definition_provider = Some(url_provider);
-            }
+            editor.lsp_mut().definition_provider = Some(url_provider.clone());
+            editor.lsp_mut().hover_provider = Some(url_provider);
             editor
         })
+    }
+
+    /// Refreshes underline decorations for every detected URL in the buffer.
+    pub(crate) fn refresh_editor_url_links(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        let text = slot.state.read(cx).value().to_string();
+        let decorations = crate::editor_urls::url_text_decorations(&text, cx);
+        slot.url_links.set(decorations, cx);
+    }
+
+    /// Opens a buffer URL under the caret when the user Cmd/Ctrl-clicks.
+    pub(crate) fn try_open_editor_url_on_modifier_click(
+        &self,
+        doc_id: DocumentId,
+        event: &gpui_kit::MouseDownEvent,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.button != gpui_kit::MouseButton::Left
+            || event.click_count != 1
+            || !event.modifiers.secondary(cx)
+            || event.modifiers.alt
+            || !self.editors.contains_key(&doc_id)
+        {
+            return;
+        }
+        // After the editor places the caret for this click.
+        let workspace = cx.weak_entity();
+        window.defer(cx, move |_, cx| {
+            _ = workspace.update(cx, |this, cx| {
+                let Some(slot) = this.editors.get(&doc_id) else {
+                    return;
+                };
+                let Some(url) = crate::editor_urls::url_under_editor_cursor(slot.state.read(cx))
+                else {
+                    return;
+                };
+                tracing::debug!(%url, "opening editor URL");
+                cx.open_url(&url);
+            });
+        });
     }
 
     /// Closes the completion menu again if it reopens at a caret the user just dismissed.
