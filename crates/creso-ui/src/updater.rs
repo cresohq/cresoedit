@@ -1,5 +1,6 @@
 //! Sparkle-backed macOS updates with in-app UI (no OS-native update prompts).
 
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -350,27 +351,7 @@ fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
     if !sparkle.is_file() {
         return Err(UpdateError::Unbundled);
     }
-    let mut command = Command::new(sparkle);
-    command.args([
-        "--user-agent-name",
-        "CresoEdit",
-        "--allow-major-upgrades",
-        "--check-immediately",
-        // Skip Sparkle's first-run permission prompt so automatic probes can proceed.
-        "--grant-automatic-checks",
-    ]);
-    match mode {
-        SparkleMode::Probe => {
-            command.arg("--probe");
-        }
-        SparkleMode::InstallAndRelaunch => {
-            // No --defer-install: Sparkle terminates the app, installs, and relaunches.
-            // --interactive only allows an authorization prompt when replacing a protected
-            // install location — not Sparkle's update UI.
-            command.arg("--interactive");
-        }
-    }
-    let output = command.arg(bundle).output()?;
+    let output = sparkle_command(&sparkle, bundle, mode).output()?;
     match (mode, output.status.code()) {
         (SparkleMode::Probe, Some(4)) => Ok(false),
         (SparkleMode::Probe | SparkleMode::InstallAndRelaunch, Some(0)) => Ok(true),
@@ -378,5 +359,70 @@ fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
             status: output.status,
             detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         }),
+    }
+}
+
+fn sparkle_command(sparkle: &Path, bundle: &Path, mode: SparkleMode) -> Command {
+    let mut command = Command::new(sparkle);
+    command.args([
+        "--user-agent-name",
+        "CresoEdit",
+        "--allow-major-upgrades",
+        // Skip Sparkle's first-run permission prompt so automatic probes can proceed.
+        "--grant-automatic-checks",
+    ]);
+    match mode {
+        SparkleMode::Probe => {
+            // Probing already checks immediately and Sparkle rejects combining the flags.
+            command.arg("--probe");
+        }
+        SparkleMode::InstallAndRelaunch => {
+            // No --defer-install: Sparkle terminates the app, installs, and relaunches.
+            // --interactive only allows an authorization prompt when replacing a protected
+            // install location — not Sparkle's update UI.
+            command.args(["--check-immediately", "--interactive"]);
+        }
+    }
+    command.arg(bundle);
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparkle_probe_passes_only_probe_compatible_options() {
+        let command = sparkle_command(
+            Path::new("sparkle"),
+            Path::new("CresoEdit.app"),
+            SparkleMode::Probe,
+        );
+        assert!(command.get_args().eq([
+            "--user-agent-name",
+            "CresoEdit",
+            "--allow-major-upgrades",
+            "--grant-automatic-checks",
+            "--probe",
+            "CresoEdit.app",
+        ]));
+    }
+
+    #[test]
+    fn sparkle_install_checks_immediately_and_allows_authorization() {
+        let command = sparkle_command(
+            Path::new("sparkle"),
+            Path::new("CresoEdit.app"),
+            SparkleMode::InstallAndRelaunch,
+        );
+        assert!(command.get_args().eq([
+            "--user-agent-name",
+            "CresoEdit",
+            "--allow-major-upgrades",
+            "--grant-automatic-checks",
+            "--check-immediately",
+            "--interactive",
+            "CresoEdit.app",
+        ]));
     }
 }
