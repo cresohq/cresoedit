@@ -11,6 +11,7 @@ use tracing::{error, warn};
 
 use super::CresoWorkspace;
 use crate::app_state;
+use crate::git_panel::SidebarTab;
 
 const WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(800);
 
@@ -24,6 +25,14 @@ fn choose_restored_files(entry_files: Vec<PathBuf>, override_files: Vec<PathBuf>
 
 fn existing_file_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.into_iter().filter(|p| p.is_file()).collect()
+}
+
+/// Whether opening a project should reveal the file explorer.
+///
+/// Only when the window had no active project — switching projects keeps the
+/// user's current sidebar visibility.
+const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> bool {
+    !had_active_project
 }
 
 impl CresoWorkspace {
@@ -40,7 +49,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let reveal_explorer = should_reveal_explorer_on_project_open(self.project_index.is_some());
         self.open_project_with_restore_async(dir, Vec::new(), None, window, cx);
+        if reveal_explorer {
+            self.config.sidebar_visible = true;
+            self.sidebar_tab = SidebarTab::Files;
+        }
     }
 
     pub(super) fn open_project_with_restore_async(
@@ -235,7 +249,19 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{choose_restored_files, existing_file_paths};
+    use super::{
+        choose_restored_files, existing_file_paths, should_reveal_explorer_on_project_open,
+    };
+
+    #[test]
+    fn reveal_explorer_when_opening_first_project() {
+        assert!(should_reveal_explorer_on_project_open(false));
+    }
+
+    #[test]
+    fn keep_sidebar_state_when_switching_projects() {
+        assert!(!should_reveal_explorer_on_project_open(true));
+    }
 
     #[test]
     fn restore_files_prefer_override_when_present() {

@@ -255,6 +255,8 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // Model lists come from the live CLI; connect lazily when the picker is opened.
+        let local_id = self.ensure_agent_session_connected(local_id, cx);
         self.agents
             .option_picker_input
             .update(cx, |input, cx| input.set_value("", window, cx));

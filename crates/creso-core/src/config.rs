@@ -693,6 +693,21 @@ impl AppConfig {
         };
         self.sidebar_position
     }
+
+    /// Restores per-window panel layout fields from `local` onto `self`.
+    ///
+    /// Shared preferences (theme, fonts, keybindings, …) still come from the incoming
+    /// config, but visibility, dock side, and panel sizes stay local so toggling or
+    /// resizing the sidebar / agent dock / terminal in one window does not force the
+    /// same layout onto sibling windows.
+    pub const fn preserve_window_layout(&mut self, local: &Self) {
+        self.sidebar_position = local.sidebar_position;
+        self.sidebar_width = local.sidebar_width;
+        self.sidebar_visible = local.sidebar_visible;
+        self.agent_dock_visible = local.agent_dock_visible;
+        self.agent_dock_width = local.agent_dock_width;
+        self.terminal_height = local.terminal_height;
+    }
 }
 
 /// Copies an unreadable settings file beside itself so the next save can replace it safely.
@@ -917,6 +932,45 @@ mod tests {
         assert!((cfg.adjust_ui_scale(5.0) - MAX_UI_SCALE).abs() < f32::EPSILON);
         assert!((cfg.adjust_ui_scale(-5.0) - MIN_UI_SCALE).abs() < f32::EPSILON);
         assert!((cfg.reset_ui_scale() - DEFAULT_UI_SCALE).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
+        let local = AppConfig {
+            sidebar_visible: false,
+            agent_dock_visible: false,
+            sidebar_position: SidebarPosition::Right,
+            sidebar_width: 280.0,
+            agent_dock_width: 360.0,
+            terminal_height: 220.0,
+            theme_id: "local-theme".into(),
+            soft_wrap: false,
+            ..AppConfig::default()
+        };
+        let mut incoming = AppConfig {
+            sidebar_visible: true,
+            agent_dock_visible: true,
+            sidebar_position: SidebarPosition::Left,
+            sidebar_width: 400.0,
+            agent_dock_width: 500.0,
+            terminal_height: 340.0,
+            theme_id: "shared-theme".into(),
+            soft_wrap: true,
+            autosave: false,
+            ..AppConfig::default()
+        };
+
+        incoming.preserve_window_layout(&local);
+
+        assert!(!incoming.sidebar_visible);
+        assert!(!incoming.agent_dock_visible);
+        assert_eq!(incoming.sidebar_position, SidebarPosition::Right);
+        assert!((incoming.sidebar_width - 280.0).abs() < f32::EPSILON);
+        assert!((incoming.agent_dock_width - 360.0).abs() < f32::EPSILON);
+        assert!((incoming.terminal_height - 220.0).abs() < f32::EPSILON);
+        assert_eq!(incoming.theme_id, "shared-theme");
+        assert!(incoming.soft_wrap);
+        assert!(!incoming.autosave);
     }
 
     #[test]
