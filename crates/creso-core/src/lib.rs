@@ -20,6 +20,7 @@ pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod session;
 pub mod tabs;
+pub mod urls;
 
 pub use completion::{
     CompletionDismissAction, CompletionDismissState, MAX_BUFFER_COMPLETIONS, MIN_AUTO_PREFIX_CHARS,
@@ -54,6 +55,7 @@ pub use session::{
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
 pub use tabs::{OpenOutcome, TabManager};
+pub use urls::{DetectedUrl, language_supports_editor_urls, url_at_offset, url_at_offset_in_line};
 
 use thiserror::Error;
 

@@ -499,6 +499,8 @@ impl CresoWorkspace {
                     Some(doc_id),
                 )
             });
+        let url_provider = crate::editor_urls::syntax_supports_editor_urls(syntax_key)
+            .then(crate::editor_urls::BufferUrlDefinitionProvider::shared);
         cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
                 .language(syntax_key)
@@ -508,6 +510,9 @@ impl CresoWorkspace {
                 .smart_indent(true)
                 .default_value(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
+            if let Some(url_provider) = url_provider {
+                editor.lsp_mut().definition_provider = Some(url_provider);
+            }
             editor
         })
     }
