@@ -150,35 +150,17 @@ impl CresoWorkspace {
         }
     }
 
-    pub(super) fn shortcut_matches_exist(&self, query: &str) -> bool {
-        if query.is_empty() {
-            return true;
-        }
-        if "shortcuts".contains(query) || "keymap".contains(query) || "binding".contains(query) {
-            return true;
-        }
-        SHORTCUT_SPECS.iter().any(|spec| {
-            let current = effective_shortcut(spec, &self.config.keybindings);
-            let display = format_shortcut_display(&current).to_ascii_lowercase();
-            settings_query_matches(
-                query,
-                &[
-                    spec.label,
-                    spec.category,
-                    current.as_str(),
-                    display.as_str(),
-                    "shortcut",
-                ],
-            )
-        })
-    }
-
     pub(super) fn render_settings_shortcuts_tab(
         &self,
         settings: &SettingsModalState,
         query: &str,
         cx: &Context<'_, Self>,
-    ) -> Div {
+    ) -> Option<Div> {
+        let query = if settings_query_matches(query, &["keymap", "binding"]) {
+            ""
+        } else {
+            query
+        };
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let has_overrides = !self.config.keybindings.is_empty();
@@ -205,6 +187,11 @@ impl CresoWorkspace {
 
         let mut any_match = false;
         for &category in SHORTCUT_CATEGORIES {
+            let label = if category == "Sidebar Explorer" {
+                "Explorer"
+            } else {
+                category
+            };
             let matching: Vec<(usize, &ShortcutSpec)> = SHORTCUT_SPECS
                 .iter()
                 .enumerate()
@@ -220,6 +207,7 @@ impl CresoWorkspace {
                         &[
                             spec.label,
                             spec.category,
+                            label,
                             current.as_str(),
                             display.as_str(),
                             "shortcut",
@@ -234,12 +222,11 @@ impl CresoWorkspace {
             }
             any_match = true;
 
-            let mut section = div().flex().flex_col().gap_1p5().child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(category.to_ascii_uppercase()),
-            );
+            let mut section = div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .child(div().text_xs().text_color(muted).child(label));
 
             for (spec_idx, spec) in matching {
                 section = section.child(self.render_shortcut_row(
@@ -254,14 +241,7 @@ impl CresoWorkspace {
         }
 
         if !any_match {
-            list = list.child(
-                div()
-                    .px_2()
-                    .py_3()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("No shortcuts match your search."),
-            );
+            return None;
         }
 
         let hint = if settings.recording_action.is_some() {
@@ -274,8 +254,10 @@ impl CresoWorkspace {
         if has_overrides {
             root = root.child(top_bar);
         }
-        root.child(div().text_xs().text_color(muted).child(hint))
-            .child(list)
+        Some(
+            root.child(div().text_xs().text_color(muted).child(hint))
+                .child(list),
+        )
     }
 
     fn render_shortcut_row(

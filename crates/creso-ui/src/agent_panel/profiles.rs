@@ -23,7 +23,6 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.agents.profiles.approval_mode = mode;
-        self.agents.hub.set_approval_mode_all(mode);
         self.persist_agent_profiles_async(cx);
         self.set_info(format!("Agent approval mode: {}", mode.display_name()));
 
@@ -41,7 +40,7 @@ impl CresoWorkspace {
                 })
                 .collect();
             for (local_id, cwd, req) in pending {
-                let allowed = mode == ApprovalMode::AutoApprove || req.is_safe_for_auto(&cwd);
+                let allowed = req.can_auto_approve(mode, Some(&cwd));
                 if allowed && let Some(opt_id) = pick_auto_approve_option(&req) {
                     self.respond_agent_permission(local_id, req.request_id, opt_id, cx);
                 }
