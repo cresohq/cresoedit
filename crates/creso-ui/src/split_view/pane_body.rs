@@ -1,6 +1,9 @@
 use crate::workspace::CresoWorkspace;
 use creso_core::{Document, DocumentId, PaneId};
-use gpui_kit::component::{ActiveTheme, input::Editor};
+use gpui_kit::component::{
+    ActiveTheme,
+    input::{Editor, Escape},
+};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Styled, div, px,
@@ -62,6 +65,9 @@ impl CresoWorkspace {
                 div()
                     .flex()
                     .flex_col()
+                    .capture_action(cx.listener(move |this, _: &Escape, _, _| {
+                        this.reset_occurrence_cycle(doc_id);
+                    }))
                     .capture_action(cx.listener(
                         move |this, _: &gpui_kit::component::input::Copy, _, cx| {
                             this.capture_editor_copy(doc_id, cx);

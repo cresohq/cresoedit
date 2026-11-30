@@ -2,6 +2,8 @@
 mod actions;
 mod config;
 mod documents;
+mod editor;
+pub(crate) use editor::EditorSlot;
 mod extensions;
 mod formatting;
 mod git_diff;
@@ -15,6 +17,7 @@ mod modals;
 mod project;
 mod render;
 mod search;
+mod selection_occurrences;
 mod sidebar;
 
 use std::collections::{HashMap, HashSet};
@@ -29,10 +32,7 @@ use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, Stash
 use creso_projects::{FsSnapshot, ProjectIndex, ProjectWatcher, TextSearchResult};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::input::{
-    EditorState, GutterDecorationCollection, InputEvent, InputState, Redo,
-    TextDecorationCollection, Undo,
-};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, EntityInputHandler as _, FocusHandle,
@@ -75,22 +75,6 @@ enum StatusLevel {
 struct StatusNotice {
     level: StatusLevel,
     message: String,
-}
-/// GPUI editor entity, cached Git HEAD snapshot, and live gutter collection for one [`Document`].
-pub(crate) struct EditorSlot {
-    pub(crate) state: Entity<EditorState>,
-    pub(crate) find: Option<crate::file_find::FileFind>,
-    formatting: bool,
-    git_gutter: GutterDecorationCollection,
-    url_links: TextDecorationCollection,
-    head_text: Option<String>,
-    pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
-    pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
-    pub(crate) revision: u64,
-    completion_dismiss: crate::completion::CompletionDismissGuard,
-    _subscription: Subscription,
-    _color_observe: Subscription,
-    _completion_dismiss_observe: Subscription,
 }
 /// Whether an image/SVG tab shows the visual preview or editable source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
