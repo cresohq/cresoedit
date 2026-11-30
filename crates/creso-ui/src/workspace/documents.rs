@@ -34,6 +34,9 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
+        // Opening a file from the sidebar / quick-open / search should leave the
+        // AI Agents fullscreen workspace so the editor is visible again.
+        self.agents.fullscreen_open = false;
         self.active_diff = None;
         self.preview_request = self.preview_request.wrapping_add(1);
         let request = self.preview_request;
@@ -226,6 +229,7 @@ impl CresoWorkspace {
         if self.tabs.document(doc_id).is_none() {
             return;
         }
+        self.agents.fullscreen_open = false;
         self.active_diff = None;
         self.pending_close = None;
         if let Some(existing_pane) = self

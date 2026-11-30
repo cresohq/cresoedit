@@ -1,16 +1,20 @@
 //! Project-wide search inputs and async search execution.
 
+mod history;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use creso_projects::{
-    SearchFileFilters, TextSearchHit, TextSearchResult, search_project_text_with_progress,
+    ProjectSearchSession, SearchFileFilters, TextSearchHit, TextSearchResult,
+    search_project_text_with_progress,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
+use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 
+use self::history::{ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry};
 use super::{CresoWorkspace, MAX_PROJECT_SEARCH_HITS};
 use crate::git_panel::SidebarTab;
 
@@ -40,6 +44,11 @@ pub(crate) struct ProjectSearchInputs {
     pub(crate) include: Entity<InputState>,
     pub(crate) exclude: Entity<InputState>,
     pub(crate) in_progress: bool,
+    /// Per-workspace ↑/↓ history (newest last), restored from [`ProjectSearchSession`].
+    query_history: Vec<String>,
+    include_history: Vec<String>,
+    exclude_history: Vec<String>,
+    history_nav: ProjectSearchHistoryNav,
     _subscriptions: [Subscription; 3],
 }
 
@@ -66,18 +75,30 @@ impl CresoWorkspace {
             ["Find in Project…", "e.g. ./src, .rs", "e.g. tests, .snap"].map(|placeholder| {
                 cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
             });
-        let subscriptions = [&query, &include, &exclude].map(|input| {
+        let subscriptions = [
+            (&query, SearchHistoryField::Query),
+            (&include, SearchHistoryField::Include),
+            (&exclude, SearchHistoryField::Exclude),
+        ]
+        .map(|(input, field)| {
             cx.subscribe_in(
                 input,
                 window,
-                |this, _, event: &InputEvent, window, cx| match event {
+                move |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::PressEnter { .. } => {
                         this.run_project_search_async(window, cx);
                     }
                     InputEvent::Change => {
+                        this.project_search_inputs
+                            .history_nav
+                            .cursor_mut(field)
+                            .abandon_browse();
                         this.schedule_project_search(window, cx);
                     }
-                    _ => {}
+                    InputEvent::Blur => {
+                        this.remember_search_field_history(field, cx);
+                    }
+                    InputEvent::Focus => {}
                 },
             )
         });
@@ -86,7 +107,132 @@ impl CresoWorkspace {
             include,
             exclude,
             in_progress: false,
+            query_history: Vec::new(),
+            include_history: Vec::new(),
+            exclude_history: Vec::new(),
+            history_nav: ProjectSearchHistoryNav::default(),
             _subscriptions: subscriptions,
+        }
+    }
+
+    /// Restores Project Search fields and history from the per-workspace session.
+    pub(crate) fn restore_project_search_session(
+        &mut self,
+        session: ProjectSearchSession,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let inputs = &mut self.project_search_inputs;
+        inputs.query_history = session.query_history;
+        inputs.include_history = session.include_history;
+        inputs.exclude_history = session.exclude_history;
+        inputs.history_nav = ProjectSearchHistoryNav::default();
+        inputs.query.update(cx, |input, cx| {
+            input.set_value(session.query, window, cx);
+        });
+        inputs.include.update(cx, |input, cx| {
+            input.set_value(session.include, window, cx);
+        });
+        inputs.exclude.update(cx, |input, cx| {
+            input.set_value(session.exclude, window, cx);
+        });
+    }
+
+    /// Snapshot of the current Project Search fields + history for `projects.toml`.
+    pub(crate) fn current_project_search_session(&self, cx: &App) -> ProjectSearchSession {
+        let inputs = &self.project_search_inputs;
+        ProjectSearchSession {
+            query: inputs.query.read(cx).value().to_string(),
+            include: inputs.include.read(cx).value().to_string(),
+            exclude: inputs.exclude.read(cx).value().to_string(),
+            query_history: inputs.query_history.clone(),
+            include_history: inputs.include_history.clone(),
+            exclude_history: inputs.exclude_history.clone(),
+        }
+    }
+
+    /// Saves one Project Search field into history when focus leaves that field.
+    pub(crate) fn remember_search_field_history(
+        &mut self,
+        field: SearchHistoryField,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let value = match field {
+            SearchHistoryField::Query => self.project_search_inputs.query.read(cx).value(),
+            SearchHistoryField::Include => self.project_search_inputs.include.read(cx).value(),
+            SearchHistoryField::Exclude => self.project_search_inputs.exclude.read(cx).value(),
+        }
+        .to_string();
+
+        let entries = match field {
+            SearchHistoryField::Query => &mut self.project_search_inputs.query_history,
+            SearchHistoryField::Include => &mut self.project_search_inputs.include_history,
+            SearchHistoryField::Exclude => &mut self.project_search_inputs.exclude_history,
+        };
+        let _ = remember_search_entry(entries, &value);
+        self.project_search_inputs
+            .history_nav
+            .cursor_mut(field)
+            .abandon_browse();
+        if self.project_index.is_some() {
+            self.save_active_project_session(cx);
+        }
+    }
+
+    /// Applies Arrow Up / Down history for the focused Project Search field.
+    pub(crate) fn navigate_project_search_history(
+        &mut self,
+        older: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(field) = self.focused_search_history_field(window, cx) else {
+            return;
+        };
+        let input = match field {
+            SearchHistoryField::Query => self.project_search_inputs.query.clone(),
+            SearchHistoryField::Include => self.project_search_inputs.include.clone(),
+            SearchHistoryField::Exclude => self.project_search_inputs.exclude.clone(),
+        };
+        let current = input.read(cx).value().to_string();
+        let entries = match field {
+            SearchHistoryField::Query => self.project_search_inputs.query_history.clone(),
+            SearchHistoryField::Include => self.project_search_inputs.include_history.clone(),
+            SearchHistoryField::Exclude => self.project_search_inputs.exclude_history.clone(),
+        };
+        let next = {
+            let cursor = self.project_search_inputs.history_nav.cursor_mut(field);
+            if older {
+                cursor.older(&entries, &current)
+            } else {
+                cursor.newer(&entries)
+            }
+        };
+        let Some(value) = next else {
+            return;
+        };
+        input.update(cx, |state, cx| {
+            state.set_value(value, window, cx);
+            state.select_all(window, cx);
+        });
+        self.schedule_project_search(window, cx);
+        cx.notify();
+    }
+
+    fn focused_search_history_field(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> Option<SearchHistoryField> {
+        let inputs = &self.project_search_inputs;
+        if inputs.query.read(cx).focus_handle(cx).is_focused(window) {
+            Some(SearchHistoryField::Query)
+        } else if inputs.include.read(cx).focus_handle(cx).is_focused(window) {
+            Some(SearchHistoryField::Include)
+        } else if inputs.exclude.read(cx).focus_handle(cx).is_focused(window) {
+            Some(SearchHistoryField::Exclude)
+        } else {
+            None
         }
     }
 

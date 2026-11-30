@@ -36,9 +36,25 @@ const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> boo
 }
 
 impl CresoWorkspace {
+    pub(crate) fn active_project_session_parts(
+        &self,
+        cx: &gpui_kit::App,
+    ) -> Option<(
+        PathBuf,
+        Vec<PathBuf>,
+        Vec<PathBuf>,
+        creso_projects::ProjectSearchSession,
+    )> {
+        let root = self.project_index.as_ref()?.root_path.clone();
+        let open_files = self.open_file_paths();
+        let expanded: Vec<PathBuf> = self.expanded_dirs.iter().cloned().collect();
+        let search = self.current_project_search_session(cx);
+        Some((root, open_files, expanded, search))
+    }
+
     pub(super) fn save_active_project_session(&self, cx: &mut Context<'_, Self>) {
-        if let Some((root, open_files, expanded)) = self.active_project_session_parts() {
-            app_state::update_project_session(&root, open_files, expanded, cx);
+        if let Some((root, open_files, expanded, search)) = self.active_project_session_parts(cx) {
+            app_state::update_project_session(&root, open_files, expanded, search, cx);
         }
     }
 
@@ -80,6 +96,7 @@ impl CresoWorkspace {
         self.pending_project_path = Some(root_path.clone());
         let restored_expanded: HashSet<PathBuf> = entry.expanded_dirs.into_iter().collect();
         let restored_files = choose_restored_files(entry.open_files, override_files);
+        let restored_search = entry.search;
         let project_name = entry.name;
 
         self.set_info(format!("Opening “{project_name}”…"));
@@ -114,6 +131,7 @@ impl CresoWorkspace {
                     ws.pending_delete.clear();
                     ws.active_diff = None;
                     ws.pending_discard = None;
+                    ws.restore_project_search_session(restored_search, window, cx);
                     ws.run_project_search_async(window, cx);
                     ws.start_project_watcher(&root_path, window, cx);
                     ws.discover_and_refresh_git(&root_path, window, cx);

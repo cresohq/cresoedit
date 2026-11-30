@@ -18,6 +18,41 @@ use crate::ProjectError;
 /// Default filename used inside the platform application config directory.
 const PROJECTS_FILE_NAME: &str = "projects.toml";
 
+/// Cap on remembered Project Search values per field.
+const MAX_SEARCH_HISTORY: usize = 50;
+/// Max UTF-8 bytes kept for one Project Search history or field value.
+const MAX_SEARCH_HISTORY_ENTRY_BYTES: usize = 512;
+
+/// Per-project Project Search sidebar state (last fields + ↑/↓ history).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectSearchSession {
+    /// Last "Find in Project" query.
+    pub query: String,
+    /// Last "Files to include" pattern.
+    pub include: String,
+    /// Last "Files to exclude" pattern.
+    pub exclude: String,
+    /// Recent queries (newest last).
+    pub query_history: Vec<String>,
+    /// Recent include patterns (newest last).
+    pub include_history: Vec<String>,
+    /// Recent exclude patterns (newest last).
+    pub exclude_history: Vec<String>,
+}
+
+impl ProjectSearchSession {
+    /// Clips field values and history lists to safe sizes.
+    pub fn clamp(&mut self) {
+        self.query = clip_search_entry(&self.query);
+        self.include = clip_search_entry(&self.include);
+        self.exclude = clip_search_entry(&self.exclude);
+        clamp_history_list(&mut self.query_history);
+        clamp_history_list(&mut self.include_history);
+        clamp_history_list(&mut self.exclude_history);
+    }
+}
+
 /// A single saved project managed by CresoEdit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectEntry {
@@ -40,6 +75,9 @@ pub struct ProjectEntry {
     /// Directories that were expanded in the file tree sidebar.
     #[serde(default)]
     pub expanded_dirs: Vec<PathBuf>,
+    /// Last Project Search fields and ↑/↓ history for this workspace.
+    #[serde(default)]
+    pub search: ProjectSearchSession,
 }
 
 impl ProjectEntry {
@@ -229,6 +267,7 @@ impl ProjectStore {
             last_opened_unix: now,
             open_files: Vec::new(),
             expanded_dirs: Vec::new(),
+            search: ProjectSearchSession::default(),
         };
         self.projects.push(entry.clone());
         self.active_project = Some(canonical);
@@ -283,13 +322,15 @@ impl ProjectStore {
         self.projects.len() < before
     }
 
-    /// Persists open tabs and expanded directories for a saved project.
+    /// Persists open tabs, expanded directories, and Project Search state for a saved project.
     pub fn update_session(
         &mut self,
         root_path: &Path,
         open_files: Vec<PathBuf>,
         expanded_dirs: Vec<PathBuf>,
+        mut search: ProjectSearchSession,
     ) {
+        search.clamp();
         let normalized = canonicalize_or_owned(root_path);
         if let Some(entry) = self
             .projects
@@ -298,7 +339,31 @@ impl ProjectStore {
         {
             entry.open_files = open_files;
             entry.expanded_dirs = expanded_dirs;
+            entry.search = search;
         }
+    }
+}
+
+fn clip_search_entry(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.len() <= MAX_SEARCH_HISTORY_ENTRY_BYTES {
+        return trimmed.to_owned();
+    }
+    let mut end = MAX_SEARCH_HISTORY_ENTRY_BYTES;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed.get(..end).unwrap_or("").to_owned()
+}
+
+fn clamp_history_list(entries: &mut Vec<String>) {
+    for entry in entries.iter_mut() {
+        *entry = clip_search_entry(entry);
+    }
+    entries.retain(|entry| !entry.is_empty());
+    if entries.len() > MAX_SEARCH_HISTORY {
+        let drop_count = entries.len() - MAX_SEARCH_HISTORY;
+        entries.drain(..drop_count);
     }
 }
 
@@ -339,6 +404,14 @@ mod tests {
             &proj_a,
             vec![proj_a.join("main.rs")],
             vec![proj_a.join("src")],
+            super::ProjectSearchSession {
+                query: String::from("TODO"),
+                include: String::from("*.rs"),
+                exclude: String::from("target"),
+                query_history: vec![String::from("FIXME"), String::from("TODO")],
+                include_history: vec![String::from("*.rs")],
+                exclude_history: Vec::new(),
+            },
         );
         store.save()?;
 
@@ -350,6 +423,8 @@ mod tests {
         assert!(first.pinned);
         assert_eq!(first.open_files.len(), 1);
         assert_eq!(first.expanded_dirs.len(), 1);
+        assert_eq!(first.search.query, "TODO");
+        assert_eq!(first.search.query_history, vec!["FIXME", "TODO"]);
 
         let filtered = reloaded.filter_projects("alpha");
         assert_eq!(filtered.len(), 1);

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui_kit::component::input::{
-    Redo, Search, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
+    Paste, Redo, Search, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
     SelectToStartOfLine, ShowCompletions, Undo,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, NoAction};
@@ -197,6 +197,8 @@ gpui_kit::actions!(
 pub(crate) const SIDEBAR_TREE_CONTEXT: &str = "SidebarTree";
 /// Key context string attached to floating modals (Spotlight Quick Open, Project Manager, Branches).
 pub(crate) const MODAL_LIST_CONTEXT: &str = "ModalList";
+/// Key context string attached to the Project Search sidebar panel.
+pub(crate) const PROJECT_SEARCH_CONTEXT: &str = "ProjectSearch";
 /// Key context string attached to the active code editor (`gpui-kit` Input in editor mode).
 pub(crate) const EDITOR_CONTEXT: &str = "Input";
 /// Key context string attached to the interactive PTY terminal canvas.
@@ -803,6 +805,9 @@ fn fixed_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-cmd-right", SelectToEndOfLine, Some(EDITOR_CONTEXT)),
         KeyBinding::new("cmd-z", Undo, Some(EDITOR_CONTEXT)),
         KeyBinding::new("cmd-shift-z", Redo, Some(EDITOR_CONTEXT)),
+        // Plain-text paste (agent composer skips snippet/image attachments when Shift is held)
+        KeyBinding::new("cmd-shift-v", Paste, Some(EDITOR_CONTEXT)),
+        KeyBinding::new("ctrl-shift-v", Paste, Some(EDITOR_CONTEXT)),
         // Sidebar navigation & history bindings
         KeyBinding::new("delete", SidebarDeleteSelected, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("cmd-z", Undo, Some(SIDEBAR_TREE_CONTEXT)),

@@ -21,7 +21,7 @@ pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{
     is_always_skipped_dir_name, is_always_skipped_entry_name, path_has_always_skipped_component,
 };
-pub use store::{ProjectEntry, ProjectStore};
+pub use store::{ProjectEntry, ProjectSearchSession, ProjectStore};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex,
     TreeNode, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,

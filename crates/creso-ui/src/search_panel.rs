@@ -2,27 +2,34 @@
 
 use creso_projects::TextSearchHit;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputState, MoveDown, MoveUp};
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable};
 use gpui_kit::{
-    Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
 
+use crate::actions::PROJECT_SEARCH_CONTEXT;
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
-    pub(crate) fn render_search_panel(&self, cx: &Context<'_, Self>) -> Div {
+    pub(crate) fn render_search_panel(&self, cx: &Context<'_, Self>) -> AnyElement {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 
         if self.project_index.is_none() {
-            return div().flex().flex_col().flex_1().gap_2().child(
-                div()
-                    .text_xs()
-                    .text_color(muted_color)
-                    .child("Open a project with ⌘⇧O or drag in a folder to search its files."),
-            );
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted_color)
+                        .child("Open a project with ⌘⇧O or drag in a folder to search its files."),
+                )
+                .into_any_element();
         }
 
         let summary_text = match &self.search_results {
@@ -52,6 +59,18 @@ impl CresoWorkspace {
         };
 
         div()
+            .id("project-search-panel")
+            .key_context(PROJECT_SEARCH_CONTEXT)
+            // Capture Input's MoveUp/MoveDown before the single-line no-op handler so ↑/↓
+            // walk search history like VS Code / Cursor.
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                this.navigate_project_search_history(true, window, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                this.navigate_project_search_history(false, window, cx);
+                cx.stop_propagation();
+            }))
             .flex()
             .flex_col()
             .flex_1()
@@ -84,6 +103,7 @@ impl CresoWorkspace {
             ))
             .child(div().text_xs().text_color(muted_color).child(summary_text))
             .child(self.render_search_hits_scroll(cx))
+            .into_any_element()
     }
 
     fn render_search_options(&self, cx: &Context<'_, Self>) -> Div {
@@ -186,6 +206,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(hover_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_file_at_location(target_path.clone(), line_number, column, window, cx);
+                cx.notify();
             }))
             .child(
                 div()
