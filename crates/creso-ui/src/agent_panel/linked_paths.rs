@@ -1,0 +1,137 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{Context, Window};
+
+use crate::workspace::CresoWorkspace;
+
+#[derive(Debug, PartialEq, Eq)]
+enum LinkedPath {
+    Editor(PathBuf),
+    FileManager(PathBuf),
+}
+
+impl CresoWorkspace {
+    pub(crate) fn open_agent_linked_path(
+        &self,
+        path: PathBuf,
+        position: Option<(usize, usize)>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let cwd = self.active_agent_cwd();
+        let root = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let (path, target, root) = cx
+                .background_executor()
+                .spawn(async move {
+                    let target = resolve_linked_path(&path, &cwd, root.as_deref());
+                    (path, target, root)
+                })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.project_tree.as_ref().map(|tree| &tree.root_path) != root.as_ref() {
+                    return;
+                }
+                match target {
+                    Some(LinkedPath::Editor(path)) => match position {
+                        Some((line, column)) => {
+                            ws.open_file_at_location(path, line, column, window, cx);
+                        }
+                        None => ws.preview_file(path, true, None, window, cx),
+                    },
+                    Some(LinkedPath::FileManager(path)) => cx.reveal_path(&path),
+                    None => {
+                        ws.set_error(format!("Could not find linked path: {}", path.display()));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+fn resolve_linked_path(path: &Path, cwd: &Path, root: Option<&Path>) -> Option<LinkedPath> {
+    let candidate = (!path.is_absolute()).then(|| cwd.join(path));
+    let (path, metadata) = candidate
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(std::iter::once(path))
+        .find_map(|candidate| {
+            let metadata = fs::metadata(candidate).ok()?;
+            (metadata.is_file() || metadata.is_dir()).then_some((candidate, metadata))
+        })?;
+    let absolute = std::path::absolute(path).ok()?;
+    if metadata.is_file()
+        && let Some(root) = root.and_then(|path| path.canonicalize().ok())
+        && let Ok(canonical) = path.canonicalize()
+        && canonical.starts_with(root)
+    {
+        return Some(LinkedPath::Editor(absolute));
+    }
+    Some(LinkedPath::FileManager(absolute))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::Path};
+
+    use super::{LinkedPath, resolve_linked_path};
+
+    #[test]
+    fn opens_workspace_files_and_reveals_app_bundles_and_external_files() -> std::io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("workspace");
+        let bundle = root.join("dist/CresoEdit.app");
+        let source = root.join("main.rs");
+        let external = temp.path().join("workspace-copy/main.rs");
+        fs::create_dir_all(&bundle)?;
+        fs::create_dir_all(temp.path().join("workspace-copy"))?;
+        fs::write(&source, "")?;
+        fs::write(&external, "")?;
+
+        assert_eq!(
+            resolve_linked_path(Path::new("main.rs"), &root, Some(&root)),
+            Some(LinkedPath::Editor(source.clone()))
+        );
+        assert_eq!(
+            resolve_linked_path(&bundle, &root, Some(&root)),
+            Some(LinkedPath::FileManager(bundle.clone()))
+        );
+        assert_eq!(
+            resolve_linked_path(&external, &root, Some(&root)),
+            Some(LinkedPath::FileManager(external))
+        );
+        assert_eq!(
+            resolve_linked_path(&source, &root, None),
+            Some(LinkedPath::FileManager(source.clone()))
+        );
+        assert_eq!(
+            resolve_linked_path(&root.join("missing"), &root, Some(&root)),
+            None
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reveals_a_link_to_a_file_outside_the_workspace() -> std::io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("workspace");
+        let external = temp.path().join("external.txt");
+        let link = root.join("link.txt");
+        fs::create_dir(&root)?;
+        fs::write(&external, "")?;
+        std::os::unix::fs::symlink(&external, &link)?;
+
+        assert_eq!(
+            resolve_linked_path(&link, &root, Some(&root)),
+            Some(LinkedPath::FileManager(link.clone()))
+        );
+        Ok(())
+    }
+}
