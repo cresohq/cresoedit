@@ -29,8 +29,9 @@ Search, and redesigned Settings with search across categories.
 - The Explorer loads folders as you expand them and puts **New File** and
   **New Folder** in its toolbar.
 - Create and rename items directly in the file tree. Press **Return** to rename
-  a selected file with its base name highlighted. Drag items onto a file to move
-  them into that file’s folder.
+  a selected file with its base name highlighted. The inline field scrolls with
+  the tree and keeps your place in the list. Drag items onto a file to move them
+  into that file’s folder.
 - Project Search shows matches as it finds them and remembers each project's
   last query, include and exclude filters, and recent search history. Use the
   up and down arrow keys in the search fields to revisit earlier entries.
@@ -57,6 +58,8 @@ Search, and redesigned Settings with search across categories.
   permission requests without prompting.
 - **⌘⇧V** pastes plain text into the agent composer. Idle agent processes can
   shut down and restart when needed.
+- File links in agent chats open project files in the editor and reveal folders,
+  app bundles, and files outside the project in Finder.
 
 ## 1.0.0
 
