@@ -2,22 +2,57 @@
 
 mod grid;
 mod keymap;
+mod urls;
 mod view;
 
-use grid::{TerminalGridMetrics, clamp_f32_to_scroll_lines};
+use grid::{TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_panel_chrome_height};
 use keymap::encode_terminal_key;
 use std::sync::Arc;
 use std::time::Duration;
 
 use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSession, TerminalSnapshot};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Task, Window,
+    App, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, SharedString, Task,
+    TextRun, Window, black, font, px,
 };
 use tracing::warn;
 
 use crate::actions::{TerminalSendBackTab, TerminalSendTab};
 use crate::workspace::CresoWorkspace;
+
+/// Sample used to average a monospace advance from the live text system.
+const CHAR_WIDTH_SAMPLE: &str = "0000000000";
+
+/// Measures the advance width of one monospace cell for `font_family` at `font_px`.
+fn measure_terminal_char_width(window: &Window, font_family: &str, font_px: f32) -> Option<f32> {
+    if !font_px.is_finite() || font_px <= 0.0 || font_family.is_empty() {
+        return None;
+    }
+    let sample = SharedString::from(CHAR_WIDTH_SAMPLE);
+    let run = TextRun {
+        len: sample.len(),
+        font: font(SharedString::from(font_family.to_owned())),
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(sample, px(font_px), &[run], None);
+    let total = f32::from(line.width());
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    let char_w = total / 10.0;
+    if char_w.is_finite() && char_w > 0.0 {
+        Some(char_w)
+    } else {
+        None
+    }
+}
 
 /// Lightweight UI polling interval checking each terminal's lock-free atomic revision counter.
 const TERMINAL_POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -50,6 +85,8 @@ pub(crate) struct TerminalPanelState {
     pub(crate) selection_pointer_origin: Option<Point<Pixels>>,
     /// Latest painted bounds of the interactive terminal canvas (content box).
     pub(crate) canvas_bounds: Option<Bounds<Pixels>>,
+    /// Measured monospace cell width from the active UI font, when available.
+    pub(crate) measured_char_w: Option<f32>,
 }
 
 impl TerminalPanelState {
@@ -65,6 +102,7 @@ impl TerminalPanelState {
             selecting: false,
             selection_pointer_origin: None,
             canvas_bounds: None,
+            measured_char_w: None,
         }
     }
 
@@ -130,6 +168,7 @@ impl CresoWorkspace {
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| std::env::current_dir().ok());
+        self.refresh_terminal_char_width(window, cx);
         let (rows, cols) = self.estimate_terminal_grid(window);
         self.terminal.error = None;
 
@@ -248,6 +287,21 @@ impl CresoWorkspace {
         self.terminal.poll_task = Some(task);
     }
 
+    fn terminal_grid_metrics(&self) -> TerminalGridMetrics {
+        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
+        self.terminal
+            .measured_char_w
+            .map_or(metrics, |char_w| metrics.with_char_w(char_w))
+    }
+
+    fn refresh_terminal_char_width(&mut self, window: &Window, cx: &App) {
+        let family = cx.theme().mono_font_family.to_string();
+        let font_px = TerminalGridMetrics::from_ui_scale(self.config.ui_scale).font_px;
+        if let Some(char_w) = measure_terminal_char_width(window, &family, font_px) {
+            self.terminal.measured_char_w = Some(char_w);
+        }
+    }
+
     fn estimate_terminal_grid(&self, window: &Window) -> (u16, u16) {
         let viewport = window.viewport_size();
         let sidebar_w = if self.config.sidebar_visible {
@@ -256,20 +310,24 @@ impl CresoWorkspace {
             0.0
         };
         let avail_w = (f32::from(viewport.width) - sidebar_w - 24.0).max(200.0);
+        let scale = self.config.ui_scale;
+        // Match `render_terminal_panel` chrome (handle + tab strip + padding). Do not
+        // reuse stale `canvas_bounds` here — during a drag they lag one frame and would
+        // keep too many PTY rows, clipping the bottom line in the shorter panel.
         let avail_h = self
             .config
             .terminal_height
-            .mul_add(self.config.ui_scale, -44.0)
-            .max(60.0);
+            .mul_add(scale, -terminal_panel_chrome_height(scale))
+            .max(0.0);
 
-        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
-        metrics.grid_size(avail_w, avail_h)
+        self.terminal_grid_metrics().grid_size(avail_w, avail_h)
     }
 
-    pub(crate) fn sync_terminal_grid_size(&mut self, window: &Window) {
+    pub(crate) fn sync_terminal_grid_size(&mut self, window: &Window, cx: &App) {
         if !self.terminal_open {
             return;
         }
+        self.refresh_terminal_char_width(window, cx);
         let next_grid = self.estimate_terminal_grid(window);
         for tab in &mut self.terminal.tabs {
             if next_grid != tab.last_grid {
@@ -418,7 +476,7 @@ impl CresoWorkspace {
     ) -> Option<TerminalCellPos> {
         let bounds = self.terminal.canvas_bounds?;
         let local = position - bounds.origin;
-        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
+        let metrics = self.terminal_grid_metrics();
         Some(metrics.cell_at(
             f32::from(local.x),
             f32::from(local.y),
@@ -443,6 +501,19 @@ impl CresoWorkspace {
         let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot) else {
             return;
         };
+        // Cmd/Ctrl-click opens immediately (same as the editor).
+        if event.modifiers.secondary(cx)
+            && !event.modifiers.alt
+            && event.click_count == 1
+            && let Some(url) = urls::url_at_cell(&snapshot, cell)
+        {
+            tracing::debug!(%url, "opening terminal URL");
+            cx.open_url(&url);
+            self.terminal.clear_selection();
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         self.terminal.selection = Some(TerminalSelectionRange::new(cell, cell));
         self.terminal.selecting = true;
         self.terminal.selection_pointer_origin = Some(event.position);
@@ -490,20 +561,30 @@ impl CresoWorkspace {
         if event.button != MouseButton::Left || !self.terminal.selecting {
             return;
         }
-        if let Some(snapshot) = self.terminal.active_session().map(|s| s.snapshot())
-            && let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot)
+        let snapshot = self.terminal.active_session().map(|s| s.snapshot());
+        let click_cell = snapshot
+            .as_ref()
+            .and_then(|snap| self.terminal_cell_at_pointer(event.position, snap));
+        if let Some(cell) = click_cell
             && let Some(selection) = &mut self.terminal.selection
         {
             selection.head = cell;
         }
         self.terminal.selecting = false;
         self.terminal.selection_pointer_origin = None;
-        if self
+        let is_plain_click = self
             .terminal
             .selection
-            .is_some_and(TerminalSelectionRange::is_empty)
-        {
+            .is_some_and(TerminalSelectionRange::is_empty);
+        if is_plain_click {
             self.terminal.selection = None;
+            // A click without drag on a URL opens it (no modifier required).
+            if let (Some(snap), Some(cell)) = (snapshot.as_ref(), click_cell)
+                && let Some(url) = urls::url_at_cell(snap, cell)
+            {
+                tracing::debug!(%url, "opening terminal URL");
+                cx.open_url(&url);
+            }
         }
         cx.notify();
     }

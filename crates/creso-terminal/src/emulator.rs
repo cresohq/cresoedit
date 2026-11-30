@@ -1,6 +1,7 @@
 //! Pure-Rust VT100 terminal emulator state machine backed by `vt100::Parser`.
 
 use std::fmt;
+use std::num::NonZeroU16;
 
 use crate::snapshot::{
     TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan, TerminalTextStyle,
@@ -10,6 +11,23 @@ use crate::snapshot::{
 pub(crate) const MIN_ROWS: u16 = 2;
 /// Minimum viewport columns supported by the emulator and PTY.
 pub(crate) const MIN_COLS: u16 = 10;
+
+/// Converts a clamped dimension into [`NonZeroU16`] for the `vt100` 0.18 API.
+fn nonzero_dim(value: u16, min: u16) -> NonZeroU16 {
+    NonZeroU16::new(value.max(min)).unwrap_or(NonZeroU16::MIN)
+}
+
+/// Captures OSC window-title updates (moved off `Screen` in `vt100` 0.18).
+#[derive(Debug, Default)]
+struct TerminalCallbacks {
+    title: String,
+}
+
+impl vt100::Callbacks for TerminalCallbacks {
+    fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
+        self.title = String::from_utf8_lossy(title).into_owned();
+    }
+}
 
 /// Style tuple extracted from a `vt100::Cell` for span coalescing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +62,7 @@ impl CellStyle {
 /// Pure, PTY-free VT100 terminal emulator suitable for deterministic unit testing
 /// and driving from a background PTY reader thread.
 pub struct TerminalEmulator {
-    parser: vt100::Parser,
+    parser: vt100::Parser<TerminalCallbacks>,
     scrollback_len: usize,
 }
 
@@ -52,8 +70,8 @@ impl fmt::Debug for TerminalEmulator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (rows, cols) = self.parser.screen().size();
         f.debug_struct("TerminalEmulator")
-            .field("rows", &rows)
-            .field("cols", &cols)
+            .field("rows", &rows.get())
+            .field("cols", &cols.get())
             .field("scrollback_len", &self.scrollback_len)
             .field("scrollback_offset", &self.parser.screen().scrollback())
             .finish()
@@ -65,10 +83,15 @@ impl TerminalEmulator {
     ///
     /// Dimensions smaller than `2x10` are clamped to `2x10`.
     pub fn new(rows: u16, cols: u16, scrollback_len: usize) -> Self {
-        let rows = rows.max(MIN_ROWS);
-        let cols = cols.max(MIN_COLS);
+        let rows = nonzero_dim(rows, MIN_ROWS);
+        let cols = nonzero_dim(cols, MIN_COLS);
         Self {
-            parser: vt100::Parser::new(rows, cols, scrollback_len),
+            parser: vt100::Parser::new_with_callbacks(
+                rows,
+                cols,
+                scrollback_len,
+                TerminalCallbacks::default(),
+            ),
             scrollback_len,
         }
     }
@@ -79,15 +102,18 @@ impl TerminalEmulator {
     }
 
     /// Resizes the terminal grid, clamping to at least `2x10`.
+    ///
+    /// When shrinking with the cursor on the bottom row, lines above the cursor are pushed
+    /// into scrollback (vt100 0.18+) instead of being discarded.
     pub fn resize(&mut self, rows: u16, cols: u16) {
-        let rows = rows.max(MIN_ROWS);
-        let cols = cols.max(MIN_COLS);
+        let rows = nonzero_dim(rows, MIN_ROWS);
+        let cols = nonzero_dim(cols, MIN_COLS);
         self.parser.set_size(rows, cols);
     }
 
     /// Sets the scrollback offset in lines above the live bottom (`0` = live output).
     pub fn set_scrollback(&mut self, offset: usize) {
-        self.parser.set_scrollback(offset);
+        self.parser.screen_mut().set_scrollback(offset);
     }
 
     /// Returns the current scrollback offset in lines (`0` = live output).
@@ -98,13 +124,20 @@ impl TerminalEmulator {
     /// Resets the emulator screen, cursor, and scrollback cleanly while preserving grid size.
     pub fn clear_screen(&mut self) {
         let (rows, cols) = self.parser.screen().size();
-        self.parser = vt100::Parser::new(rows, cols, self.scrollback_len);
+        self.parser = vt100::Parser::new_with_callbacks(
+            rows,
+            cols,
+            self.scrollback_len,
+            TerminalCallbacks::default(),
+        );
     }
 
     /// Builds an immutable [`TerminalSnapshot`] of the current viewport with coalesced styled spans.
     pub fn snapshot(&self, is_alive: bool, revision: u64) -> TerminalSnapshot {
         let screen = self.parser.screen();
-        let (num_rows, num_cols) = screen.size();
+        let (num_rows_nz, num_cols_nz) = screen.size();
+        let num_rows = num_rows_nz.get();
+        let num_cols = num_cols_nz.get();
         let (cursor_row, cursor_col) = screen.cursor_position();
         let scrollback_offset = screen.scrollback();
         let cursor_visible = !screen.hide_cursor() && scrollback_offset == 0;
@@ -121,7 +154,7 @@ impl TerminalEmulator {
             cursor_row,
             cursor_col,
             cursor_visible,
-            title: screen.title().to_owned(),
+            title: self.parser.callbacks().title.clone(),
             scrollback_offset,
             is_alive,
             revision,
@@ -160,12 +193,11 @@ fn build_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> TerminalRow
         }
 
         let style = CellStyle::from_cell(cell);
-        let contents = if cell.has_contents() {
-            Some(cell.contents())
+        let text_piece = if cell.has_contents() {
+            cell.contents()
         } else {
-            None
+            " "
         };
-        let text_piece = contents.as_deref().unwrap_or(" ");
 
         if current_style == Some(style)
             && let Some(last_span) = spans.last_mut()
@@ -176,7 +208,7 @@ fn build_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> TerminalRow
 
         current_style = Some(style);
         spans.push(TerminalSpan {
-            text: contents.unwrap_or_else(|| " ".to_owned()),
+            text: text_piece.to_owned(),
             fg: style.fg,
             bg: style.bg,
             text_style: style.text_style,
@@ -342,6 +374,32 @@ mod tests {
         let clamped = emu.snapshot(true, 3);
         assert_eq!(clamped.num_rows, MIN_ROWS);
         assert_eq!(clamped.num_cols, MIN_COLS);
+    }
+
+    #[test]
+    fn shrinking_height_pushes_lines_above_prompt_into_scrollback() {
+        // Fill a tall viewport ending with a prompt on the bottom row (cursor at bottom).
+        let mut emu = TerminalEmulator::new(6, 20, 100);
+        emu.process(b"line-1\r\nline-2\r\nline-3\r\nline-4\r\nline-5\r\nprompt>");
+        let before = emu.snapshot(true, 1);
+        assert_eq!(before.cursor_row, 5);
+        assert_eq!(row_text(&before, 5), "prompt>");
+
+        // Dragging the panel shorter must keep the prompt and move upper lines to scrollback,
+        // not delete them (vt100 0.15 truncated the grid from the bottom).
+        emu.resize(3, 20);
+        let live = emu.snapshot(true, 2);
+        assert_eq!(live.num_rows, 3);
+        assert_eq!(row_text(&live, 2), "prompt>");
+        assert_eq!(row_text(&live, 0), "line-4");
+        assert_eq!(row_text(&live, 1), "line-5");
+
+        emu.set_scrollback(3);
+        let history = emu.snapshot(true, 3);
+        assert_eq!(history.scrollback_offset, 3);
+        assert_eq!(row_text(&history, 0), "line-1");
+        assert_eq!(row_text(&history, 1), "line-2");
+        assert_eq!(row_text(&history, 2), "line-3");
     }
 
     #[test]

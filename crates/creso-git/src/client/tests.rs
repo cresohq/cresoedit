@@ -171,6 +171,49 @@ fn commits_stay_local_and_merge_checks_the_destination() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn delete_remote_branch_removes_remote_and_tracking_ref() -> Result<(), Box<dyn Error>> {
+    let local = tempdir()?;
+    let remote = tempdir()?;
+    let root = local.path();
+    run_setup_git(remote.path(), &["init", "--bare", "-b", "main"])?;
+    run_setup_git(root, &["init", "-b", "main"])?;
+    let repo = GitRepo::discover(root)?;
+    repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
+    let remote_path = remote.path().to_str().ok_or("remote path is not UTF-8")?;
+    run_setup_git(root, &["remote", "add", "origin", remote_path])?;
+    run_setup_git(root, &["commit", "--allow-empty", "-m", "Base"])?;
+    repo.publish(None)?;
+
+    repo.create_and_switch_branch("feature/server")?;
+    repo.publish(None)?;
+    repo.switch_branch("main")?;
+    assert!(
+        repo.branches()?
+            .iter()
+            .any(|branch| branch.name == "origin/feature/server")
+    );
+
+    repo.delete_remote_branch("origin/feature/server")?;
+
+    assert!(
+        !repo
+            .branches()?
+            .iter()
+            .any(|branch| branch.name == "origin/feature/server")
+    );
+    let remote_heads = Command::new("git")
+        .args(["ls-remote", "--heads", remote_path])
+        .output()?;
+    assert!(remote_heads.status.success());
+    let refs = String::from_utf8(remote_heads.stdout)?;
+    assert!(!refs.contains("refs/heads/feature/server"));
+    assert!(refs.contains("refs/heads/main"));
+    assert!(repo.delete_remote_branch("origin").is_err());
+    assert!(repo.delete_remote_branch("upstream/gone").is_err());
+    Ok(())
+}
+
+#[test]
 fn confirms_stash_identity_before_drop() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();

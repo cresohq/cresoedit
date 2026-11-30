@@ -531,7 +531,8 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
         let reference = branch.reference();
-        let delete_name = (!branch.is_remote).then(|| branch.name.clone());
+        let delete_local = (!branch.is_remote).then(|| branch.name.clone());
+        let delete_remote = branch.is_remote.then(|| branch.name.clone());
 
         Button::new(("branch-actions", index))
             .xsmall()
@@ -562,7 +563,7 @@ impl CresoWorkspace {
                             },
                         ),
                     );
-                if let Some(name) = &delete_name {
+                if let Some(name) = &delete_local {
                     let delete_workspace = workspace.clone();
                     let name = name.clone();
                     menu = menu.item(PopupMenuItem::new("Delete local branch").on_click(
@@ -570,6 +571,18 @@ impl CresoWorkspace {
                             let _ = delete_workspace.update(cx, |ws, cx| {
                                 ws.dismiss_modal(window, cx);
                                 ws.git_delete_branch_async(name.clone(), window, cx);
+                            });
+                        },
+                    ));
+                }
+                if let Some(name) = &delete_remote {
+                    let delete_workspace = workspace.clone();
+                    let name = name.clone();
+                    menu = menu.item(PopupMenuItem::new("Delete remote branch").on_click(
+                        move |_, window, cx| {
+                            let _ = delete_workspace.update(cx, |ws, cx| {
+                                ws.dismiss_modal(window, cx);
+                                ws.git_delete_remote_branch_async(name.clone(), window, cx);
                             });
                         },
                     ));

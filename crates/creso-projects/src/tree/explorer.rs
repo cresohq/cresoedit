@@ -8,6 +8,7 @@ use ignore::WalkBuilder;
 
 use super::{CompactSegment, FlatTreeRow};
 use crate::ProjectError;
+use crate::skip::is_atomic_save_temp_name;
 
 /// A cached directory listing. An error is distinct from a successfully listed empty directory.
 pub type ExplorerListing = Result<Vec<ExplorerEntry>, ProjectError>;
@@ -48,6 +49,9 @@ pub fn read_explorer_directory(dir: &Path, respect_gitignore: bool) -> ExplorerL
             if !entry.file_type().is_some_and(|kind| kind.is_dir()) {
                 return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
             }
+            continue;
+        }
+        if is_atomic_save_temp_name(entry.file_name()) {
             continue;
         }
         entries.push(ExplorerEntry {
@@ -250,6 +254,21 @@ mod tests {
             rows.iter().filter(|row| row.path.starts_with(&big)).count(),
             DEFAULT_MAX_INDEX_ENTRIES + 2
         );
+        Ok(())
+    }
+
+    #[test]
+    fn listing_hides_atomic_save_temp_siblings() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path().canonicalize()?;
+        fs::write(root.join("main.rs"), "fn main() {}\n")?;
+        fs::write(root.join(".main.rs.creso-tmp-999-123456"), "tmp\n")?;
+
+        let names: Vec<_> = read_explorer_directory(&root, false)?
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(names, ["main.rs"]);
         Ok(())
     }
 

@@ -1,5 +1,6 @@
 //! Sidebar rendering: mode switcher (Files / Search / Git), project explorer with
-//! Shift/Cmd multi-select, `Enter` rename prompt, draggable files.
+//! Shift/Cmd multi-select (ops only; accent follows the active editor file),
+//! `Enter` rename prompt, draggable files.
 
 use std::path::{Path, PathBuf};
 
@@ -21,19 +22,20 @@ use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::sidebar::{inline_prompt_placement, sidebar_drop_destination};
 use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
 
-/// Primary visual highlight state of a single file-tree row in the sidebar.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TreeRowHighlight {
-    Selected,
-    ActiveDoc,
-    Normal,
-}
-
 /// Visual state of a single file-tree row in the sidebar.
 #[derive(Clone, Copy)]
 struct TreeRowState {
-    highlight: TreeRowHighlight,
+    /// True only for the file currently open in the focused editor.
+    active_file: bool,
     focused: bool,
+}
+
+/// Whether an explorer row should show the active-file highlight.
+///
+/// Multi-select stays available for operations, but the background accent follows
+/// only the document the user is editing — never a second “selected elsewhere” row.
+pub(crate) fn explorer_row_is_active_file(row_path: &Path, active_path: Option<&Path>) -> bool {
+    active_path.is_some_and(|path| path == row_path)
 }
 
 /// Horizontal step per tree nesting level in `rem`.
@@ -65,10 +67,10 @@ fn indent_guide_rems(level: usize) -> gpui_kit::Rems {
 
 impl CresoWorkspace {
     pub(crate) fn toggle_explorer_gitignore(&mut self, cx: &mut Context<'_, Self>) {
-        self.search_prefs.explorer_respect_gitignore =
-            !self.search_prefs.explorer_respect_gitignore;
+        self.config.explorer_respect_gitignore = !self.config.explorer_respect_gitignore;
+        self.persist_config_async(cx);
         self.refresh_explorer_ignore_rules(cx);
-        self.set_info(if self.search_prefs.explorer_respect_gitignore {
+        self.set_info(if self.config.explorer_respect_gitignore {
             "Explorer .gitignore: On"
         } else {
             "Explorer .gitignore: Off (showing ignored files)"
@@ -260,7 +262,7 @@ impl CresoWorkspace {
     }
 
     fn render_explorer_toolbar(&self, cx: &Context<'_, Self>) -> Div {
-        let showing_ignored = !self.search_prefs.explorer_respect_gitignore;
+        let showing_ignored = !self.config.explorer_respect_gitignore;
         div()
             .flex()
             .flex_row()
@@ -597,26 +599,15 @@ impl CresoWorkspace {
         let matches_path = |path: &Path| {
             row.path == path || row.segments.iter().any(|segment| segment.path == path)
         };
-        let highlight = if self.selected_tree_paths.contains(&row.path)
-            || row
-                .segments
-                .iter()
-                .any(|segment| self.selected_tree_paths.contains(&segment.path))
-        {
-            TreeRowHighlight::Selected
-        } else if active_path.is_some_and(|path| row.path == path) {
-            TreeRowHighlight::ActiveDoc
-        } else {
-            TreeRowHighlight::Normal
-        };
+        let resolved_active = active_path.and_then(|path| self.resolve_sidebar_path(path));
         TreeRowState {
-            highlight,
+            active_file: explorer_row_is_active_file(&row.path, resolved_active.as_deref()),
             focused: self.focused_tree_path.as_deref().is_some_and(matches_path),
         }
     }
 
-    fn collect_row_drag_paths(&self, path: &Path, is_selected: bool) -> Vec<PathBuf> {
-        if is_selected && self.selected_tree_paths.len() > 1 {
+    fn collect_row_drag_paths(&self, path: &Path) -> Vec<PathBuf> {
+        if self.selected_tree_paths.contains(path) && self.selected_tree_paths.len() > 1 {
             let mut multi: Vec<PathBuf> = self.selected_tree_paths.iter().cloned().collect();
             multi.sort();
             if !multi.is_empty() {
@@ -795,7 +786,6 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let sidebar_surface = theme.sidebar;
         let selected_surface = theme.sidebar_accent;
-        let active_subtle = theme.secondary;
         let selected_text = theme.sidebar_accent_foreground;
         let default_text = theme.foreground;
         let focus_ring = theme.primary;
@@ -803,8 +793,7 @@ impl CresoWorkspace {
 
         let path = row.path.clone();
         let is_dir = row.is_dir;
-        let is_selected = state.highlight == TreeRowHighlight::Selected;
-        let drag_paths = self.collect_row_drag_paths(&path, is_selected);
+        let drag_paths = self.collect_row_drag_paths(&path);
         let drag_label = if drag_paths.len() > 1 {
             format!("{} items", drag_paths.len())
         } else {
@@ -833,12 +822,12 @@ impl CresoWorkspace {
                 sidebar_surface
             })
             .cursor_pointer()
-            .bg(match state.highlight {
-                TreeRowHighlight::Selected => selected_surface,
-                TreeRowHighlight::ActiveDoc => active_subtle,
-                TreeRowHighlight::Normal => sidebar_surface,
+            .bg(if state.active_file {
+                selected_surface
+            } else {
+                sidebar_surface
             })
-            .text_color(if is_selected {
+            .text_color(if state.active_file {
                 selected_text
             } else {
                 default_text
@@ -887,5 +876,29 @@ impl CresoWorkspace {
         }
 
         item.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::explorer_row_is_active_file;
+
+    #[test]
+    fn active_file_highlight_matches_only_open_path() {
+        let open = Path::new("/proj/src/main.rs");
+        assert!(explorer_row_is_active_file(
+            Path::new("/proj/src/main.rs"),
+            Some(open)
+        ));
+        assert!(!explorer_row_is_active_file(
+            Path::new("/proj/src/lib.rs"),
+            Some(open)
+        ));
+        assert!(!explorer_row_is_active_file(
+            Path::new("/proj/src/main.rs"),
+            None
+        ));
     }
 }

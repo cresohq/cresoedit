@@ -648,6 +648,22 @@ impl CresoWorkspace {
             cx,
         );
     }
+    pub(crate) fn git_delete_remote_branch_async(
+        &self,
+        remote_branch: String,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let msg = format!("Deleted remote branch “{remote_branch}”");
+        self.run_git_mutation(
+            msg,
+            true,
+            true,
+            move |repo| repo.delete_remote_branch(&remote_branch),
+            window,
+            cx,
+        );
+    }
     pub(crate) fn git_merge_branch_async(
         &mut self,
         branch: String,

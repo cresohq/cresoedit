@@ -117,6 +117,43 @@ impl GitRepo {
         Ok(())
     }
 
+    /// Deletes a branch on its remote (`git push --delete`) and drops the local
+    /// remote-tracking ref.
+    ///
+    /// `remote_branch` is the remote-tracking name as listed by [`Self::branches`]
+    /// (for example `origin/feature/server`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] when the name is invalid, no matching remote is
+    /// configured, or the push fails.
+    pub fn delete_remote_branch(&self, remote_branch: &str) -> Result<(), GitError> {
+        let trimmed = remote_branch.trim();
+        if trimmed.is_empty() || trimmed.contains(' ') {
+            return Err(GitError::InvalidBranchName(remote_branch.to_owned()));
+        }
+        let remotes = self.list_remotes()?;
+        let Some((remote, branch)) = split_remote_tracking_name(trimmed, &remotes) else {
+            return Err(GitError::InvalidBranchName(remote_branch.to_owned()));
+        };
+        if branch == "HEAD" {
+            return Err(GitError::InvalidBranchName(remote_branch.to_owned()));
+        }
+        self.run_git(&["push", "--delete", "--", remote, branch])?;
+        Ok(())
+    }
+
+    /// Configured remote names (`git remote`), one per line.
+    fn list_remotes(&self) -> Result<Vec<String>, GitError> {
+        let stdout = self.run_git(&["remote"])?;
+        Ok(String::from_utf8_lossy(&stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect())
+    }
+
     /// Renames a local branch (`git branch -m`).
     ///
     /// # Errors
@@ -133,5 +170,63 @@ impl GitRepo {
         }
         self.run_git(&["branch", "-m", from, to])?;
         Ok(())
+    }
+}
+
+/// Splits a remote-tracking name (`origin/feat`) into `(remote, branch)`.
+///
+/// When multiple remotes match as a prefix, the longest remote name wins so
+/// remotes like `company/origin` still parse correctly.
+pub(crate) fn split_remote_tracking_name<'a>(
+    name: &'a str,
+    remotes: &'a [String],
+) -> Option<(&'a str, &'a str)> {
+    remotes
+        .iter()
+        .filter_map(|remote| {
+            name.strip_prefix(remote.as_str())
+                .and_then(|rest| rest.strip_prefix('/'))
+                .filter(|branch| !branch.is_empty())
+                .map(|branch| (remote.as_str(), branch))
+        })
+        .max_by_key(|(remote, _)| remote.len())
+}
+
+#[cfg(test)]
+mod split_remote_tests {
+    use super::split_remote_tracking_name;
+
+    fn remotes(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn splits_simple_and_nested_branch_names() {
+        let remotes = remotes(&["origin"]);
+        assert_eq!(
+            split_remote_tracking_name("origin/main", &remotes),
+            Some(("origin", "main"))
+        );
+        assert_eq!(
+            split_remote_tracking_name("origin/feature/server", &remotes),
+            Some(("origin", "feature/server"))
+        );
+    }
+
+    #[test]
+    fn prefers_longest_matching_remote() {
+        let remotes = remotes(&["origin", "company/origin"]);
+        assert_eq!(
+            split_remote_tracking_name("company/origin/feat", &remotes),
+            Some(("company/origin", "feat"))
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_or_incomplete_names() {
+        let remotes = remotes(&["origin"]);
+        assert_eq!(split_remote_tracking_name("upstream/main", &remotes), None);
+        assert_eq!(split_remote_tracking_name("origin", &remotes), None);
+        assert_eq!(split_remote_tracking_name("origin/", &remotes), None);
     }
 }

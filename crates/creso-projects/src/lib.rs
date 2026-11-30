@@ -19,7 +19,8 @@ pub use content_search::{
 pub use error::ProjectError;
 pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{
-    is_always_skipped_dir_name, is_always_skipped_entry_name, path_has_always_skipped_component,
+    is_always_skipped_dir_name, is_always_skipped_entry_name, is_atomic_save_temp_name,
+    path_has_always_skipped_component,
 };
 pub use store::{ProjectEntry, ProjectSearchSession, ProjectStore};
 pub use tree::{

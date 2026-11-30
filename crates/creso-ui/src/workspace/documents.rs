@@ -426,8 +426,8 @@ impl CresoWorkspace {
             self.editors.remove(&preview_id);
             self.image_viewers.remove(&preview_id);
         }
-        // Dropping a browse tab should also clear its sidebar highlight so the
-        // permanent file is not left sharing Selected + ActiveDoc styling.
+        // Dropping a browse tab should also clear its sidebar selection so ops
+        // target the permanent file still open in the editor.
         self.sync_sidebar_selection_to_active_document();
     }
 

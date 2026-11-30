@@ -886,7 +886,7 @@ impl CresoWorkspace {
     ) {
         let scale = self.config.adjust_ui_scale(delta);
         Self::apply_ui_scale_live(scale, window);
-        self.sync_terminal_grid_size(window);
+        self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
         self.set_info(format!("Interface zoom: {:.0}%", scale * 100.0));
         cx.notify();
@@ -895,7 +895,7 @@ impl CresoWorkspace {
     pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let scale = self.config.reset_ui_scale();
         Self::apply_ui_scale_live(scale, window);
-        self.sync_terminal_grid_size(window);
+        self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
         self.set_info("Interface zoom reset to 100%");
         cx.notify();
@@ -1458,7 +1458,7 @@ impl Render for CresoWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         // Root syncs rem_size from the shared Theme each frame; restore this window's zoom.
         self.apply_window_ui_scale(window);
-        self.sync_terminal_grid_size(window);
+        self.sync_terminal_grid_size(window, cx);
         self.flush_pending_ai_commit_message(window, cx);
         if !cx.has_active_drag() && self.drag_hover.is_some() {
             self.drag_hover = None;

@@ -292,7 +292,14 @@ fn apply_file(root: &Path, file: &RewindFile, protected: &BTreeSet<PathBuf>) -> 
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("Missing parent folder"))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("file");
+    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling.
+    let mut temp = tempfile::Builder::new()
+        .prefix(&format!(".{file_name}.creso-tmp-"))
+        .tempfile_in(parent)?;
     temp.write_all(restored.as_bytes())?;
     if let Some(current) = &file.current {
         temp.as_file()

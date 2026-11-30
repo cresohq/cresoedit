@@ -334,6 +334,9 @@ pub struct AppConfig {
     pub soft_wrap_extensions: Vec<String>,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
+    /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
+    /// When `false`, ignored files stay visible in the tree.
+    pub explorer_respect_gitignore: bool,
     /// User-customized keyboard shortcut overrides (`action_id -> GPUI keystroke`, e.g.
     /// `"quick_open" = "cmd-p"`). An empty value unbinds the action; omitted entries use defaults.
     pub keybindings: BTreeMap<String, String>,
@@ -454,6 +457,7 @@ impl Default for AppConfig {
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
             confirm_delete: true,
+            explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),
             find_mode: FindMode::default(),
             autosave: true,
@@ -819,6 +823,7 @@ mod tests {
         assert!(!cfg.soft_wrap);
         assert_eq!(cfg.soft_wrap_extensions, vec!["md", "txt"]);
         assert!(cfg.confirm_delete);
+        assert!(cfg.explorer_respect_gitignore);
         assert!(cfg.keybindings.is_empty());
         assert_eq!(cfg.sidebar_position, SidebarPosition::Right);
         assert!((cfg.agent_input_font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
@@ -866,6 +871,22 @@ mod tests {
         )?;
         let loaded = AppConfig::load(&path)?;
         assert_eq!(loaded.file_display, super::FileDisplay::Name);
+        Ok(())
+    }
+
+    #[test]
+    fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let path = dir.path().join("config.toml");
+
+        let mut cfg = AppConfig::default();
+        assert!(cfg.explorer_respect_gitignore);
+        cfg.explorer_respect_gitignore = false;
+        cfg.save_to(&path)?;
+        assert!(!AppConfig::load(&path)?.explorer_respect_gitignore);
+
+        fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+        assert!(AppConfig::load(&path)?.explorer_respect_gitignore);
         Ok(())
     }
 

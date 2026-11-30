@@ -21,12 +21,11 @@ use crate::git_panel::SidebarTab;
 /// Debounce delay so typing does not restart a full-project scan on every keystroke.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
 
-/// Toggle state for project text search and the explorer ignore policy.
+/// Toggle state for project text search (session-local; not persisted).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProjectSearchPrefs {
     pub case_sensitive: bool,
     pub respect_gitignore: bool,
-    pub explorer_respect_gitignore: bool,
 }
 
 impl Default for ProjectSearchPrefs {
@@ -34,7 +33,6 @@ impl Default for ProjectSearchPrefs {
         Self {
             case_sensitive: false,
             respect_gitignore: true,
-            explorer_respect_gitignore: true,
         }
     }
 }
