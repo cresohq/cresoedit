@@ -3,12 +3,30 @@ use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
 use crate::workspace::CresoWorkspace;
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::InteractiveElementExt as _;
+use gpui_kit::component::scroll::ScrollableMask;
 use gpui_kit::{
-    AnyElement, AppContext, Context, Div, DragMoveEvent, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled, div, px,
-    relative, rems,
+    AnyElement, AppContext, ClickEvent, Context, Div, DragMoveEvent, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollHandle, Stateful,
+    StatefulInteractiveElement, Styled, div, px, relative, rems,
 };
 use std::collections::HashSet;
+
+/// Background / border emphasis for a tab in the strip.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabHighlight {
+    Active,
+    Selected,
+    Normal,
+}
+
+/// Visual state for a single editor tab in the strip.
+#[derive(Clone, Copy)]
+struct TabAppearance {
+    highlight: TabHighlight,
+    pane_focused: bool,
+    preview: bool,
+}
 
 impl CresoWorkspace {
     pub(super) fn render_editor_pane(
@@ -132,35 +150,15 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let bar_surface = theme.tab_bar;
-        let border_color = theme.border;
-        let focus_accent = theme.primary;
         let pane_id = pane.id;
-
-        let mut tab_strip = div()
-            .flex()
-            .flex_row()
-            .items_stretch()
-            .h_full()
-            .flex_1()
-            .overflow_hidden();
-
-        for doc_id in pane.visible_tabs() {
-            if let Some(doc) = self.tabs.document(doc_id) {
-                let is_active = self.active_diff.is_none() && pane.active_doc == Some(doc_id);
-                let is_preview = pane.preview == Some(doc_id);
-                tab_strip = tab_strip.child(
-                    self.render_draggable_tab(pane_id, doc, is_active, is_focused, is_preview, cx),
-                );
-            }
-        }
-
-        if self.config.show_tab_bar_new_button {
-            tab_strip = tab_strip.child(Self::render_new_tab_button(pane_id, cx));
-        }
-
-        // Empty stretch area lets the user drag the window when no dedicated topbar is rendered.
-        tab_strip = tab_strip.child(window_drag_flex_fill(("pane-tab-bar-drag", pane_id.raw())));
+        let scroll_handle = self
+            .tab_bar
+            .scrolls
+            .borrow_mut()
+            .entry(pane_id)
+            .or_default()
+            .clone();
+        let tab_strip = self.render_scrollable_tab_strip(pane, is_focused, &scroll_handle, cx);
 
         let mut bar = div()
             .id(("pane-tab-bar", pane_id.raw()))
@@ -170,51 +168,110 @@ impl CresoWorkspace {
             .justify_between()
             .h(rems(1.85))
             .w_full()
-            .bg(bar_surface)
+            .bg(theme.tab_bar)
             .border_b_1()
             .border_color(if multi_pane && is_focused {
-                focus_accent
+                theme.primary
             } else {
-                border_color
+                theme.border
             });
-
-        bar = bar
-            .on_drop::<DraggedSidebarFiles>(cx.listener(
-                move |this, drag: &DraggedSidebarFiles, window, cx| {
-                    this.drag_hover = None;
-                    Self::handle_sidebar_files_drop(
-                        pane_id,
-                        DropZone::Center,
-                        drag.paths.clone(),
-                        window,
-                        cx,
-                    );
-                },
-            ))
-            .on_drop::<DraggedEditorTab>(cx.listener(
-                move |this, drag: &DraggedEditorTab, window, cx| {
-                    this.drag_hover = None;
-                    this.handle_tab_drop(
-                        pane_id,
-                        DropZone::Center,
-                        drag.source_pane,
-                        drag.doc_id,
-                        window,
-                        cx,
-                    );
-                },
-            ));
-
-        // Explicit spacer (not padding) so clicks next to the traffic lights hit a drag region.
+        bar = Self::attach_tab_bar_drops(bar, pane_id, cx);
         if reserve_top_left_traffic_lights {
             bar = bar.child(traffic_light_drag_spacer());
         }
+        bar.child(tab_strip)
+            .child(self.render_pane_header_actions(pane_id, multi_pane, cx))
+    }
 
-        bar = bar.child(tab_strip);
+    fn render_scrollable_tab_strip(
+        &self,
+        pane: &EditorPane,
+        pane_focused: bool,
+        scroll_handle: &ScrollHandle,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let pane_id = pane.id;
+        let mut tabs_row = div()
+            .id(("pane-tab-strip", pane_id.raw()))
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .h_full()
+            .flex_1()
+            .overflow_x_scroll()
+            .lock_scroll_axis()
+            .track_scroll(scroll_handle);
 
-        bar = bar.child(self.render_pane_header_actions(pane_id, multi_pane, cx));
+        for doc_id in pane.visible_tabs() {
+            if let Some(doc) = self.tabs.document(doc_id) {
+                let highlight = if self.active_diff.is_none() && pane.active_doc == Some(doc_id) {
+                    TabHighlight::Active
+                } else if self.tab_bar.selected_pane == Some(pane_id)
+                    && self.tab_bar.selected.contains(&doc_id)
+                {
+                    TabHighlight::Selected
+                } else {
+                    TabHighlight::Normal
+                };
+                let appearance = TabAppearance {
+                    highlight,
+                    pane_focused,
+                    preview: pane.preview == Some(doc_id),
+                };
+                tabs_row = tabs_row.child(self.render_draggable_tab(pane_id, doc, appearance, cx));
+            }
+        }
+        if self.config.show_tab_bar_new_button {
+            tabs_row = tabs_row.child(Self::render_new_tab_button(pane_id, cx));
+        }
+        // Empty stretch area lets the user drag the window when no dedicated topbar is rendered.
+        tabs_row = tabs_row.child(window_drag_flex_fill(("pane-tab-bar-drag", pane_id.raw())));
 
-        bar
+        div()
+            .id(("pane-tab-scroll", pane_id.raw()))
+            .relative()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .overflow_x_hidden()
+            .child(tabs_row)
+            .child(
+                ScrollableMask::vertical_wheel(scroll_handle).id(("pane-tab-wheel", pane_id.raw())),
+            )
+    }
+
+    fn attach_tab_bar_drops(
+        bar: Stateful<Div>,
+        pane_id: PaneId,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        bar.on_drop::<DraggedSidebarFiles>(cx.listener(
+            move |this, drag: &DraggedSidebarFiles, window, cx| {
+                this.drag_hover = None;
+                Self::handle_sidebar_files_drop(
+                    pane_id,
+                    DropZone::Center,
+                    drag.paths.clone(),
+                    window,
+                    cx,
+                );
+            },
+        ))
+        .on_drop::<DraggedEditorTab>(cx.listener(
+            move |this, drag: &DraggedEditorTab, window, cx| {
+                this.drag_hover = None;
+                this.handle_tab_drop(
+                    pane_id,
+                    DropZone::Center,
+                    drag.source_pane,
+                    drag.doc_id,
+                    window,
+                    cx,
+                );
+            },
+        ))
     }
 
     fn render_pane_header_actions(
@@ -305,9 +362,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         doc: &Document,
-        is_active: bool,
-        pane_focused: bool,
-        is_preview: bool,
+        appearance: TabAppearance,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -320,53 +375,50 @@ impl CresoWorkspace {
         let active_text = theme.foreground;
         let inactive_text = theme.muted_foreground;
         let hover_surface = theme.secondary_hover;
-        let dirty_color = theme.warning;
-
         let doc_id = doc.id();
-        let show_dirty = self.show_dirty_indicator(doc);
         let title = doc.display_name();
+        let tab_key = (pane_id.raw() << 32) ^ doc_id.raw();
         let drag_payload = DraggedEditorTab {
             source_pane: pane_id,
             doc_id,
             label: title.clone(),
         };
-        let tab_key = (pane_id.raw() << 32) ^ doc_id.raw();
-
-        let mut content = div().flex().flex_row().items_center().gap_1p5();
-        if self.config.show_tab_icons {
-            content = content.child(self.document_icon(doc, 14., cx));
-        }
-        let mut title_el = div().text_xs().line_height(rems(1.0));
-        if is_preview {
-            // Italic marks the tab as ephemeral — the next browsed file replaces it.
-            title_el = title_el.italic();
-        }
-        content = content.child(title_el.child(title));
-        if show_dirty {
-            content = content.child(div().text_xs().text_color(dirty_color).child("●"));
-        }
+        let content = self.render_tab_label(doc, &title, appearance.preview, cx);
+        let bg = match appearance.highlight {
+            TabHighlight::Active => active_surface,
+            TabHighlight::Selected => theme.selection,
+            TabHighlight::Normal => bar_surface,
+        };
+        let border = match appearance.highlight {
+            TabHighlight::Active => accent,
+            TabHighlight::Selected => accent.opacity(0.55),
+            TabHighlight::Normal => bar_surface,
+        };
+        let emphasized = match appearance.highlight {
+            TabHighlight::Active => appearance.pane_focused,
+            TabHighlight::Selected => true,
+            TabHighlight::Normal => false,
+        };
+        let is_active = appearance.highlight == TabHighlight::Active;
 
         let mut tab = div()
             .id(("editor-tab", tab_key))
             .flex()
             .flex_row()
+            .flex_shrink_0()
             .items_center()
             .gap_1()
             .h_full()
             .px_2p5()
             .cursor_pointer()
-            .bg(if is_active {
-                active_surface
-            } else {
-                bar_surface
-            })
-            .text_color(if is_active && pane_focused {
+            .bg(bg)
+            .text_color(if emphasized {
                 active_text
             } else {
                 inactive_text
             })
             .border_t_2()
-            .border_color(if is_active { accent } else { bar_surface })
+            .border_color(border)
             .hover(move |s| {
                 s.bg(if is_active {
                     active_surface
@@ -381,7 +433,7 @@ impl CresoWorkspace {
                 MouseButton::Middle,
                 cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.request_close_tab_in_pane(pane_id, doc_id, window, cx);
+                    this.request_close_selected_or_tab(pane_id, doc_id, window, cx);
                 }),
             )
             .on_mouse_down(
@@ -391,30 +443,71 @@ impl CresoWorkspace {
                     this.open_tab_context_menu(event.position, window, cx);
                 }),
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                this.select_tab_in_pane(pane_id, doc_id, window, cx);
+                this.handle_tab_click(pane_id, doc_id, event, window, cx);
             }))
             .child(content);
 
         if self.config.show_tab_close_button {
-            tab = tab.child(
-                div()
-                    .id(("tab-close", tab_key))
-                    .px_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .text_color(inactive_text)
-                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.request_close_tab_in_pane(pane_id, doc_id, window, cx);
-                    }))
-                    .child("×"),
-            );
+            tab = tab.child(Self::render_tab_close_button(
+                tab_key,
+                pane_id,
+                doc_id,
+                inactive_text,
+                active_text,
+                hover_surface,
+                cx,
+            ));
         }
-
         tab
+    }
+
+    fn render_tab_label(
+        &self,
+        doc: &Document,
+        title: &str,
+        is_preview: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let dirty_color = cx.theme().warning;
+        let mut content = div().flex().flex_row().items_center().gap_1p5();
+        if self.config.show_tab_icons {
+            content = content.child(self.document_icon(doc, 14., cx));
+        }
+        let mut title_el = div().text_xs().line_height(rems(1.0)).whitespace_nowrap();
+        if is_preview {
+            // Italic marks the tab as ephemeral — the next browsed file replaces it.
+            title_el = title_el.italic();
+        }
+        content = content.child(title_el.child(title.to_string()));
+        if self.show_dirty_indicator(doc) {
+            content = content.child(div().text_xs().text_color(dirty_color).child("●"));
+        }
+        content
+    }
+
+    fn render_tab_close_button(
+        tab_key: u64,
+        pane_id: PaneId,
+        doc_id: DocumentId,
+        inactive_text: gpui_kit::Hsla,
+        active_text: gpui_kit::Hsla,
+        hover_surface: gpui_kit::Hsla,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        div()
+            .id(("tab-close", tab_key))
+            .px_1()
+            .rounded_sm()
+            .text_xs()
+            .text_color(inactive_text)
+            .hover(move |s| s.bg(hover_surface).text_color(active_text))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.request_close_selected_or_tab(pane_id, doc_id, window, cx);
+            }))
+            .child("×")
     }
 
     fn render_drop_zone_overlay(zone: DropZone, cx: &Context<'_, Self>) -> Div {

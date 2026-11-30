@@ -2,19 +2,20 @@
 
 mod agents;
 mod appearance;
+mod application;
 mod controls;
 mod editor;
+mod files;
 mod font;
-mod git;
 mod icons;
 mod keybindings;
 mod languages;
+pub(crate) mod section;
 mod sidebar;
 mod speech;
 #[cfg(target_os = "macos")]
 mod updates;
 
-use creso_core::language_addons::{ADDONS, AddonSpec};
 use gpui_kit::component::{
     ActiveTheme,
     input::{Input, InputState},
@@ -24,6 +25,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
     relative, rems,
 };
+use section::settings_query_matches;
 
 use crate::workspace::CresoWorkspace;
 
@@ -31,18 +33,13 @@ use crate::workspace::CresoWorkspace;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum SettingsCategory {
     #[default]
-    Appearance,
-    Font,
-    Icons,
-    Sidebar,
     Editor,
-    Languages,
-    Git,
+    Appearance,
+    Files,
+    Shortcuts,
     Agents,
     Speech,
-    #[cfg(target_os = "macos")]
-    Updates,
-    Shortcuts,
+    Application,
 }
 
 /// Interactive state backing the Settings modal.
@@ -55,99 +52,33 @@ pub(crate) struct SettingsModalState {
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
-const SETTINGS_CATEGORIES: &[(SettingsCategory, &str)] = &[
-    (SettingsCategory::Appearance, "Appearance"),
-    (SettingsCategory::Font, "Font"),
-    (SettingsCategory::Icons, "Icons"),
-    (SettingsCategory::Sidebar, "Sidebar"),
-    (SettingsCategory::Editor, "Editor"),
-    (SettingsCategory::Languages, "Languages"),
-    (SettingsCategory::Git, "Git"),
-    (SettingsCategory::Agents, "Agents"),
-    (SettingsCategory::Speech, "Speech"),
-    #[cfg(target_os = "macos")]
-    (SettingsCategory::Updates, "Updates"),
-    (SettingsCategory::Shortcuts, "Shortcuts"),
+const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
+    (SettingsCategory::Editor, "Editor", "settings-nav-editor"),
+    (
+        SettingsCategory::Appearance,
+        "Appearance",
+        "settings-nav-appearance",
+    ),
+    (
+        SettingsCategory::Files,
+        "Files & Folders",
+        "settings-nav-files",
+    ),
+    (
+        SettingsCategory::Shortcuts,
+        "Keyboard Shortcuts",
+        "settings-nav-shortcuts",
+    ),
+    (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
+    (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
+    (
+        SettingsCategory::Application,
+        "Application",
+        "settings-nav-application",
+    ),
 ];
 
-fn settings_query_matches(query: &str, haystacks: &[&str]) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    haystacks
-        .iter()
-        .any(|hay| hay.to_ascii_lowercase().contains(query))
-}
-
-fn speech_category_matches(query: &str) -> bool {
-    settings_query_matches(
-        query,
-        &[
-            "speech",
-            "dictation",
-            "voice",
-            "whisper",
-            "microphone",
-            "local",
-            "system",
-            "model",
-            "transcribe",
-            "tts",
-            "read aloud",
-            "piper",
-            "speak",
-        ],
-    )
-}
-
-fn git_category_matches(query: &str) -> bool {
-    settings_query_matches(
-        query,
-        &[
-            "git",
-            "scm",
-            "changes",
-            "path",
-            "file name",
-            "filename",
-            "basename",
-            "display",
-            "git file display",
-        ],
-    )
-}
-
-fn language_matches(spec: &AddonSpec, query: &str) -> bool {
-    settings_query_matches(
-        query,
-        &[
-            spec.name,
-            spec.id,
-            spec.file_types,
-            "languages",
-            "language add-ons",
-            "syntax highlighting",
-        ],
-    )
-}
-
-#[cfg(target_os = "macos")]
-fn updates_category_matches(query: &str) -> bool {
-    settings_query_matches(
-        query,
-        &[
-            "updates",
-            "update",
-            "version",
-            "sparkle",
-            "auto check",
-            "automatic",
-            "install",
-            "relaunch",
-            "release",
-        ],
-    )
-}
+type SettingsPage = (SettingsCategory, &'static str, &'static str, Div);
 
 impl CresoWorkspace {
     /// Renders the centered Settings modal with category sidebar and search.
@@ -157,49 +88,32 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let query = settings
-            .search_input
-            .read(cx)
-            .value()
-            .trim()
-            .to_ascii_lowercase();
+        let query = settings.search_input.read(cx).value().trim().to_lowercase();
         let searching = !query.is_empty();
 
-        let content = if searching {
-            self.render_settings_search_results(settings, &query, cx)
-                .into_any_element()
-        } else {
-            match settings.category {
-                SettingsCategory::Appearance => self
-                    .render_settings_appearance_section(&query, cx)
-                    .into_any_element(),
-                SettingsCategory::Font => self.render_settings_fonts(&query, cx).into_any_element(),
-                SettingsCategory::Icons => {
-                    self.render_settings_icons(&query, cx).into_any_element()
-                }
-                SettingsCategory::Sidebar => self
-                    .render_settings_sidebar_section(&query, cx)
-                    .into_any_element(),
-                SettingsCategory::Editor => self
-                    .render_settings_editor_section(settings, &query, cx)
-                    .into_any_element(),
-                SettingsCategory::Languages => {
-                    self.render_settings_languages(cx).into_any_element()
-                }
-                SettingsCategory::Git => self
-                    .render_settings_git_section(&query, cx)
-                    .into_any_element(),
-                SettingsCategory::Agents => self.render_settings_agents(cx).into_any_element(),
-                SettingsCategory::Speech => self.render_settings_speech(cx).into_any_element(),
-                #[cfg(target_os = "macos")]
-                SettingsCategory::Updates => self
-                    .render_settings_updates_section(&query, cx)
-                    .into_any_element(),
-                SettingsCategory::Shortcuts => self
-                    .render_settings_shortcuts_tab(settings, &query, cx)
-                    .into_any_element(),
-            }
-        };
+        let pages: Vec<SettingsPage> = SETTINGS_CATEGORIES
+            .iter()
+            .filter(|(category, _, _)| searching || *category == settings.category)
+            .filter_map(|&(category, label, id)| {
+                let query = if settings_query_matches(&query, &[label]) {
+                    ""
+                } else {
+                    query.as_str()
+                };
+                self.render_settings_page(category, settings, query, cx)
+                    .map(|page| (category, label, id, page))
+            })
+            .collect();
+        let nav = Self::render_settings_category_nav(settings, searching, &pages, cx);
+        let content = Self::render_settings_content(pages, searching, cx);
+        let scroll_id = (
+            "settings-modal-scroll",
+            if searching {
+                SETTINGS_CATEGORIES.len()
+            } else {
+                settings.category as usize
+            },
+        );
 
         div()
             .id("settings-modal-card")
@@ -227,10 +141,10 @@ impl CresoWorkspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .gap_3()
-                    .child(self.render_settings_category_nav(settings, &query, cx))
+                    .child(nav)
                     .child(
                         div()
-                            .id("settings-modal-scroll")
+                            .id(scroll_id)
                             .flex()
                             .flex_col()
                             .flex_1()
@@ -263,17 +177,10 @@ impl CresoWorkspace {
             .border_color(theme.border)
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
                     .flex_shrink_0()
-                    .child(div().text_sm().text_color(body_text).child("Settings"))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted_text)
-                            .child("Saved to config.toml"),
-                    ),
+                    .text_sm()
+                    .text_color(body_text)
+                    .child("Settings"),
             )
             .child(
                 div()
@@ -301,49 +208,41 @@ impl CresoWorkspace {
     }
 
     fn render_settings_category_nav(
-        &self,
         settings: &SettingsModalState,
-        query: &str,
+        searching: bool,
+        pages: &[SettingsPage],
         cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let searching = !query.is_empty();
-        let mut nav = div()
+    ) -> impl IntoElement + use<> {
+        let categories = SETTINGS_CATEGORIES.iter().filter(|(category, _, _)| {
+            !searching || pages.iter().any(|(matched, ..)| matched == category)
+        });
+        div()
             .id("settings-category-nav")
             .flex()
             .flex_col()
-            .w(rems(9.5))
+            .w(rems(10.5))
             .flex_shrink_0()
             .gap_0p5()
             .pr_2()
             .border_r_1()
-            .border_color(theme.border);
-
-        for &(category, label) in SETTINGS_CATEGORIES {
-            let has_matches = if searching {
-                self.category_has_matches(category, query)
-            } else {
-                true
-            };
-            if searching && !has_matches {
-                continue;
-            }
-            let active = !searching && settings.category == category;
-            nav = nav.child(Self::render_category_nav_item(
-                category,
-                label,
-                active,
-                searching && has_matches,
-                cx,
-            ));
-        }
-
-        nav
+            .border_color(cx.theme().border)
+            .overflow_y_scroll()
+            .children(categories.map(|&(category, label, id)| {
+                Self::render_category_nav_item(
+                    category,
+                    label,
+                    id,
+                    !searching && settings.category == category,
+                    searching,
+                    cx,
+                )
+            }))
     }
 
     fn render_category_nav_item(
         category: SettingsCategory,
         label: &'static str,
+        id: &'static str,
         active: bool,
         match_hint: bool,
         cx: &Context<'_, Self>,
@@ -353,21 +252,6 @@ impl CresoWorkspace {
         let active_text = theme.primary_foreground;
         let idle_text = theme.popover_foreground;
         let hover_surface = theme.secondary_hover;
-        let id = match category {
-            SettingsCategory::Appearance => "settings-nav-appearance",
-            SettingsCategory::Font => "settings-nav-font",
-            SettingsCategory::Icons => "settings-nav-icons",
-            SettingsCategory::Sidebar => "settings-nav-sidebar",
-            SettingsCategory::Editor => "settings-nav-editor",
-            SettingsCategory::Languages => "settings-nav-languages",
-            SettingsCategory::Git => "settings-nav-git",
-            SettingsCategory::Agents => "settings-nav-agents",
-            SettingsCategory::Speech => "settings-nav-speech",
-            #[cfg(target_os = "macos")]
-            SettingsCategory::Updates => "settings-nav-updates",
-            SettingsCategory::Shortcuts => "settings-nav-shortcuts",
-        };
-
         div()
             .id(id)
             .px_2p5()
@@ -411,151 +295,33 @@ impl CresoWorkspace {
             )
     }
 
-    fn category_has_matches(&self, category: SettingsCategory, query: &str) -> bool {
+    fn render_settings_page(
+        &self,
+        category: SettingsCategory,
+        settings: &SettingsModalState,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
         match category {
-            SettingsCategory::Appearance => {
-                settings_query_matches(query, &["appearance", "color", "theme", "scheme"])
-                    || settings_query_matches(
-                        query,
-                        &[
-                            "color scheme",
-                            "preview and select",
-                            "themes",
-                            "interface zoom",
-                            "zoom",
-                            "scale",
-                        ],
-                    )
-            }
-            SettingsCategory::Font => settings_query_matches(
-                query,
-                &["font", "editor font", "monospace", "font size", "typeface"],
-            ),
-            SettingsCategory::Icons => settings_query_matches(
-                query,
-                &["icon", "icons", "icon pack", "folder icons", "file icons"],
-            ),
-            SettingsCategory::Sidebar => settings_query_matches(
-                query,
-                &[
-                    "sidebar",
-                    "position",
-                    "show sidebar",
-                    "confirm",
-                    "deletion",
-                    "delete",
-                    "explorer",
-                ],
-            ),
-            SettingsCategory::Editor => settings_query_matches(
-                query,
-                &[
-                    "editor",
-                    "tab size",
-                    "indent",
-                    "soft wrap",
-                    "wrap",
-                    "extensions",
-                    "autosave",
-                    "tab icons",
-                    "close button",
-                    "new tab",
-                    "image",
-                    "toolbar",
-                    "preview",
-                    "svg",
-                    "log",
-                    "logging",
-                    "log level",
-                    "debug",
-                    "trace",
-                    "diagnostics",
-                ],
-            ),
-            SettingsCategory::Languages => ADDONS.iter().any(|spec| language_matches(spec, query)),
-            SettingsCategory::Git => git_category_matches(query),
-            SettingsCategory::Agents => settings_query_matches(
-                query,
-                &[
-                    "agents",
-                    "ai",
-                    "llm",
-                    "antigravity",
-                    "agy",
-                    "codex",
-                    "cursor",
-                    "cli",
-                    "account",
-                    "usage",
-                    "model",
-                    "agent input font size",
-                    "composer",
-                    "network",
-                    "github",
-                    "sandbox",
-                    "git push",
-                    "commit",
-                    "commit message",
-                    "git commit",
-                ],
-            ),
-            SettingsCategory::Speech => speech_category_matches(query),
-            #[cfg(target_os = "macos")]
-            SettingsCategory::Updates => updates_category_matches(query),
-            SettingsCategory::Shortcuts => self.shortcut_matches_exist(query),
+            SettingsCategory::Editor => self.render_settings_editor_section(settings, query, cx),
+            SettingsCategory::Appearance => self.render_settings_appearance_page(query, cx),
+            SettingsCategory::Files => self.render_settings_files(query, cx),
+            SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
+            SettingsCategory::Agents => self.render_settings_agents(query, cx),
+            SettingsCategory::Speech => self.render_settings_speech(query, cx),
+            SettingsCategory::Application => self.render_settings_application(query, cx),
         }
     }
 
-    fn render_settings_search_results(
-        &self,
-        settings: &SettingsModalState,
-        query: &str,
+    fn render_settings_content(
+        pages: Vec<SettingsPage>,
+        searching: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let muted = cx.theme().muted_foreground;
         let mut body = div().flex().flex_col().gap_4();
-        let mut any = false;
-
-        for &(category, label) in SETTINGS_CATEGORIES {
-            if !self.category_has_matches(category, query) {
-                continue;
-            }
-            any = true;
-            let section = match category {
-                SettingsCategory::Appearance => self.render_settings_appearance_section(query, cx),
-                SettingsCategory::Font => self.render_settings_fonts(query, cx),
-                SettingsCategory::Icons => self.render_settings_icons(query, cx),
-                SettingsCategory::Sidebar => self.render_settings_sidebar_section(query, cx),
-                SettingsCategory::Editor => {
-                    self.render_settings_editor_section(settings, query, cx)
-                }
-                SettingsCategory::Languages => self.render_settings_languages(cx),
-                SettingsCategory::Git => self.render_settings_git_section(query, cx),
-                SettingsCategory::Agents => self.render_settings_agents(cx),
-                SettingsCategory::Speech => self.render_settings_speech(cx),
-                #[cfg(target_os = "macos")]
-                SettingsCategory::Updates => self.render_settings_updates_section(query, cx),
-                SettingsCategory::Shortcuts => {
-                    self.render_settings_shortcuts_tab(settings, query, cx)
-                }
-            };
-            body = body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(label.to_ascii_uppercase()),
-                    )
-                    .child(section),
-            );
-        }
-
-        if !any {
-            body = body.child(
+        if pages.is_empty() {
+            return body.child(
                 div()
                     .px_2()
                     .py_4()
@@ -565,6 +331,23 @@ impl CresoWorkspace {
             );
         }
 
+        for (_, label, _, page) in pages {
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .when(searching, |group| {
+                        group.child(
+                            div()
+                                .text_sm()
+                                .text_color(cx.theme().foreground)
+                                .child(label),
+                        )
+                    })
+                    .child(page),
+            );
+        }
         body
     }
 

@@ -190,6 +190,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.set_single_tab_selection(pane_id, doc_id);
+        self.activate_tab_in_pane(pane_id, doc_id, window, cx);
+    }
+
+    /// Activates a tab without changing the multi-select set (used by shift+click).
+    pub(crate) fn activate_tab_in_pane(
+        &mut self,
+        pane_id: PaneId,
+        doc_id: DocumentId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.layout.set_focused_pane(pane_id);
         if let Some(pane) = self.layout.pane_mut(pane_id) {
             pane.select_doc(doc_id);
@@ -799,12 +811,16 @@ impl CresoWorkspace {
 
         if other_pane_holds_doc {
             self.layout.close_doc_in_pane(pane_id, doc_id);
+            self.forget_closed_tab_selection(doc_id);
             if let Some(active) = self.layout.active_document() {
                 self.tabs.select_by_id(active);
             }
             self.focus_active_editor(window, cx);
             self.update_window_title(window, cx);
             cx.notify();
+            if self.pending_close.is_none() {
+                self.drain_pending_close_queue(window, cx);
+            }
             return;
         }
 
@@ -854,6 +870,7 @@ impl CresoWorkspace {
         self.git_worktree.stale_docs.remove(&doc_id);
         self.saving_docs.remove(&doc_id);
         self.resave_needed.remove(&doc_id);
+        self.forget_closed_tab_selection(doc_id);
         if self.pending_close == Some(doc_id) {
             self.pending_close = None;
         }
@@ -864,5 +881,8 @@ impl CresoWorkspace {
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
+        if self.pending_close.is_none() {
+            self.drain_pending_close_queue(window, cx);
+        }
     }
 }

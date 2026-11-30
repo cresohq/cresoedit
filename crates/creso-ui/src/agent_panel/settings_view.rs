@@ -11,11 +11,53 @@ use gpui_kit::{
 
 use crate::agent_panel::CliTaskProgress;
 use crate::agent_panel::provider_icon;
+use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
+
+const CODEX_NETWORK_LABEL: &str = "Codex network access";
+const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
 
 impl CresoWorkspace {
     /// Renders the `Settings → Agents` management section.
-    pub(crate) fn render_settings_agents(&self, cx: &Context<'_, Self>) -> Div {
+    pub(crate) fn render_settings_agents(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let mut providers = SettingsSection::new(
+            "Providers",
+            query,
+            &[
+                "agent CLI",
+                "accounts",
+                "install CLI",
+                "update CLI",
+                "AI CLI Agents",
+            ],
+        );
+        let provider_query = providers.query();
+        if provider_query.is_empty() {
+            providers.child(self.render_agent_cli_management(cx));
+        }
+        for provider in ALL_PROVIDERS {
+            if settings_query_matches(
+                provider_query,
+                &[provider.display_name(), provider.as_str()],
+            ) || (provider == ProviderId::Codex
+                && (settings_query_matches(provider_query, &[CODEX_NETWORK_LABEL])
+                    || settings_query_matches(provider_query, CODEX_NETWORK_KEYWORDS)))
+            {
+                providers.child(self.render_provider_settings_card(provider, cx));
+            }
+        }
+
+        settings_page([
+            providers.finish(cx.theme().muted_foreground),
+            self.render_agent_preferences(query, cx),
+        ])
+    }
+
+    fn render_agent_cli_management(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
@@ -40,7 +82,7 @@ impl CresoWorkspace {
             String::from("Install, update, and manage accounts for your coding agents.")
         };
 
-        let header = div()
+        div()
             .flex()
             .flex_row()
             .items_center()
@@ -55,7 +97,7 @@ impl CresoWorkspace {
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("AI CLI Agents"),
+                            .child("Agent setup"),
                     )
                     .child(div().text_xs().text_color(muted).child(subtitle)),
             )
@@ -101,20 +143,7 @@ impl CresoWorkspace {
                             }))
                             .child(update_all_label),
                     ),
-            );
-
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(self.render_agent_input_font_setting_row(cx))
-            .child(self.render_codex_network_setting_row(cx))
-            .child(self.render_commit_message_agent_setting_row(cx))
-            .child(header);
-        for provider in ALL_PROVIDERS {
-            section = section.child(self.render_provider_settings_card(provider, cx));
-        }
-        section
+            )
     }
 
     fn render_provider_settings_card(&self, provider: ProviderId, cx: &Context<'_, Self>) -> Div {
@@ -206,6 +235,10 @@ impl CresoWorkspace {
                     .text_color(muted)
                     .child(format!("Binary: {}", bin.display())),
             );
+        }
+
+        if provider == ProviderId::Codex {
+            card = card.child(self.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
         }
 
         card = card.child(self.render_provider_accounts_block(provider, installed, cx));
