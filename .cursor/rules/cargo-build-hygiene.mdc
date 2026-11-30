@@ -1,0 +1,14 @@
+---
+description: Prevent unbounded Cargo/build disk growth (shared CARGO_TARGET_DIR, no abandoned target trees)
+alwaysApply: true
+---
+
+# Cargo / build disk hygiene
+
+Full `target/` trees are multi‑GB. Duplicate trees (extra `CARGO_TARGET_DIR`, agent worktrees each building) caused ~90 GB growth — prevent it; do not rely on later cleanup.
+
+- Keep `dist/CresoEdit.app` (`./scripts/bundle-macos.sh`) and the latest debug build under the shared workspace `target/`.
+- Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`). Reuse it for successive builds/tests; do not create a new one per run.
+- If a git worktree is unavoidable, set `CARGO_TARGET_DIR` to the **main checkout’s** `target/` so artefacts are not duplicated.
+- Temporary build dirs only when isolation is required. Delete every directory **you** created after the run (including on failure), but only after confirming no other `cargo`/`rustc` is using it.
+- Remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees.
