@@ -8,7 +8,10 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
     DefinitionProvider, EditorState, HoverProvider, Rope, RopeExt as _, TextDecoration,
 };
-use gpui_kit::{App, HighlightStyle, Result, Task, UnderlineStyle, Window, px};
+use gpui_kit::{
+    App, Bounds, CursorStyle, HighlightStyle, HitboxBehavior, Pixels, Result, Task, UnderlineStyle,
+    Window, px,
+};
 use lsp_types::{
     Hover, HoverContents, LocationLink, MarkupContent, MarkupKind, Position, Range as LspRange,
 };
@@ -98,7 +101,7 @@ fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Ho
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
-            value: format!("{}\n\n**{shortcut}** to open in browser", detected.open_url),
+            value: format!("**{shortcut}** Open"),
         }),
         range: Some(lsp_range_for_bytes(text, &detected.range)),
     }
@@ -125,6 +128,39 @@ pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> 
         .into_iter()
         .map(|url| TextDecoration::new(url.range, style))
         .collect()
+}
+
+/// While Cmd/Ctrl is held, turns the pointer into a hand over each URL range.
+pub(crate) fn paint_url_link_cursors(
+    editor: &EditorState,
+    url_ranges: &[Range<usize>],
+    overlay_bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &App,
+) {
+    let secondary_held = if open_link_shortcut_label(cx) == "⌘Click" {
+        window.modifiers().platform
+    } else {
+        window.modifiers().control
+    };
+    if !secondary_held || window.modifiers().alt || url_ranges.is_empty() {
+        return;
+    }
+    let viewport = overlay_bounds.intersect(&editor.input_bounds());
+    if viewport.size.width <= px(0.0) || viewport.size.height <= px(0.0) {
+        return;
+    }
+    for range in url_ranges {
+        let Some(bounds) = editor.range_to_bounds(range) else {
+            continue;
+        };
+        let hit = bounds.intersect(&viewport);
+        if hit.size.width <= px(0.0) || hit.size.height <= px(0.0) {
+            continue;
+        }
+        let hitbox = window.insert_hitbox(hit, HitboxBehavior::Normal);
+        window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+    }
 }
 
 #[cfg(test)]
@@ -154,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn hover_mentions_shortcut_and_url() -> Result<(), Box<dyn Error>> {
+    fn hover_is_shortcut_plus_open() -> Result<(), Box<dyn Error>> {
         let rope = Rope::from("see https://example.com/x");
         let offset = rope
             .to_string()
@@ -165,9 +201,7 @@ mod tests {
         let HoverContents::Markup(markup) = hover.contents else {
             return Err("expected markup hover".into());
         };
-        assert!(markup.value.contains("https://example.com/x"));
-        assert!(markup.value.contains("⌘Click"));
-        assert!(markup.value.contains("open in browser"));
+        assert_eq!(markup.value, "**⌘Click** Open");
         Ok(())
     }
 

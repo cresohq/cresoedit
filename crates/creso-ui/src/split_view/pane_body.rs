@@ -91,6 +91,8 @@ impl CresoWorkspace {
                         div()
                             .relative()
                             .size_full()
+                            // Re-paint URL hand-cursor hitboxes when Cmd/Ctrl is pressed or released.
+                            .on_modifiers_changed(cx.listener(|_, _, _, cx| cx.notify()))
                             .capture_any_mouse_down(cx.listener(
                                 move |this, event: &MouseDownEvent, _, _| {
                                     if event.button == MouseButton::Left && !event.modifiers.alt {
@@ -117,7 +119,8 @@ impl CresoWorkspace {
                                     .text_size(scaled_font)
                                     .size_full(),
                             )
-                            .children(self.render_color_swatches(doc_id, cx)),
+                            .children(self.render_color_swatches(doc_id, cx))
+                            .children(self.render_url_link_cursors(doc_id, cx)),
                     )
                     .into_any_element()
             },

@@ -7,7 +7,7 @@ use creso_core::DocumentId;
 use gpui_kit::component::input::{
     EditorState, GutterDecorationCollection, InputEvent, TextDecorationCollection,
 };
-use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
+use gpui_kit::{AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
 
 use super::CresoWorkspace;
 use super::selection_occurrences::SelectionOccurrences;
@@ -206,6 +206,36 @@ impl CresoWorkspace {
         let text = slot.state.read(cx).value().to_string();
         let decorations = crate::editor_urls::url_text_decorations(&text, cx);
         slot.url_links.set(decorations, cx);
+    }
+
+    /// Hitboxes that switch to a pointing-hand cursor over URLs while Cmd/Ctrl is held.
+    pub(crate) fn render_url_link_cursors(
+        &self,
+        doc_id: DocumentId,
+        cx: &Context<'_, Self>,
+    ) -> Option<gpui_kit::AnyElement> {
+        let slot = self.editors.get(&doc_id)?;
+        if slot.url_links.get_ranges(cx).is_empty() {
+            return None;
+        }
+        let workspace = cx.weak_entity();
+        Some(
+            canvas(
+                move |bounds, window, cx| {
+                    let Some(entity) = workspace.upgrade() else {
+                        return;
+                    };
+                    let Some(slot) = entity.read(cx).editors.get(&doc_id) else {
+                        return;
+                    };
+                    let ranges = slot.url_links.get_ranges(cx);
+                    let editor = slot.state.read(cx);
+                    crate::editor_urls::paint_url_link_cursors(editor, &ranges, bounds, window, cx);
+                },
+                |_, (), _, _| {},
+            )
+            .into_any_element(),
+        )
     }
 
     /// Opens a buffer URL under the caret when the user Cmd/Ctrl-clicks.

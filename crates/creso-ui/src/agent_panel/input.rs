@@ -193,6 +193,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        // ⌘⇧V / Ctrl+⇧V: paste clipboard text only (skip snippet/image attachments).
+        if prefers_plain_text_paste(window.modifiers().shift) {
+            return false;
+        }
         let Some(image) = item.entries().iter().find_map(|entry| match entry {
             ClipboardEntry::Image(image) => Some(image),
             _ => None,
@@ -263,9 +267,12 @@ impl CresoWorkspace {
         true
     }
 
-    /// Intercepts `⌘V` in the agent prompt composer: if the clipboard matches a multi-line code
-    /// selection copied from a CresoEdit editor, attaches it as a context chip instead of pasting
-    /// raw lines into the input box.
+    /// Intercepts `⌘V` / `Ctrl+V` in the agent prompt composer: if the clipboard matches a
+    /// multi-line code selection copied from a CresoEdit editor, attaches it as a context chip
+    /// instead of pasting raw lines into the input box.
+    ///
+    /// `⌘⇧V` / `Ctrl+⇧V` bypasses this path (see [`Self::paste_agent_clipboard`]) so the
+    /// textarea inserts the plain clipboard text.
     pub(crate) fn try_paste_editor_snippet_to_agent(
         &mut self,
         item: &ClipboardItem,
@@ -759,6 +766,11 @@ fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 
+/// `⌘V` attaches editor snippets/images; holding Shift (`⌘⇧V`) inserts plain text only.
+const fn prefers_plain_text_paste(shift_held: bool) -> bool {
+    shift_held
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,5 +838,11 @@ mod tests {
     #[test]
     fn normalizes_clipboard_line_endings_for_snippet_matching() {
         assert_eq!(normalize_newlines("first\r\nsecond"), "first\nsecond");
+    }
+
+    #[test]
+    fn shift_paste_prefers_plain_text_over_context_attachment() {
+        assert!(!prefers_plain_text_paste(false));
+        assert!(prefers_plain_text_paste(true));
     }
 }
