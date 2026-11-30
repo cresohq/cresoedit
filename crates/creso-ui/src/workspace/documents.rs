@@ -810,6 +810,21 @@ impl CresoWorkspace {
 
         let is_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
         if is_dirty {
+            // Instant autosave: save-then-close for disk/extension docs instead of prompting.
+            // Disk persist cannot upgrade an in-flight write with close_after; keep the dialog there.
+            let autosave_close = self.config.autosave
+                && self.tabs.document(doc_id).is_some_and(|doc| {
+                    super::autosave::document_is_autosaveable(
+                        doc.path().is_some(),
+                        self.extensions.has_document(doc_id),
+                    )
+                });
+            let disk_save_in_flight =
+                self.saving_docs.contains(&doc_id) && !self.extensions.has_document(doc_id);
+            if autosave_close && !disk_save_in_flight {
+                self.save_document(doc_id, true, window, cx);
+                return;
+            }
             self.layout.set_focused_pane(pane_id);
             if let Some(pane) = self.layout.pane_mut(pane_id) {
                 pane.select_doc(doc_id);

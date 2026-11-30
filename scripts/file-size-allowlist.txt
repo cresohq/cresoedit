@@ -5,4 +5,4 @@
 # - Entries may only shrink. Lower <max_lines> after every cut, never raise it.
 # - Once a file is <= the hard limit, delete its entry.
 # - New files must never be added here — split them instead.
-crates/creso-ui/src/workspace.rs 1601
+crates/creso-ui/src/workspace.rs 1545
