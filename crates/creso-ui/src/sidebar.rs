@@ -450,11 +450,9 @@ impl CresoWorkspace {
         let row_count = self.explorer.rows().len();
         let root_error = tree.listing_error(&tree.root_path);
         if row_count == 0 {
-            inner = inner.child(
-                div().px_2().py_1().text_xs().text_color(muted_color).child(
-                    root_error.map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
-                ),
-            );
+            inner = inner.child(div().px_2().py_1().text_xs().text_color(muted_color).child(
+                root_error.map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
+            ));
         } else {
             inner = inner.child(
                 uniform_list(
