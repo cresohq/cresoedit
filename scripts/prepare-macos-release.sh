@@ -2,9 +2,10 @@
 set -euo pipefail
 
 if [[ "${1:-}" == "--help" ]]; then
-    echo "Usage: $0"
-    echo "Builds and signs a macOS release under dist/release/."
-    echo "Uses the commit tagged for the app version, or the current clean checkout if untagged."
+    echo "Usage: $0 [--local-only | --draft-only RELEASE_DIR]"
+    echo "Builds and signs a macOS release, then creates a GitHub draft from the pushed tag."
+    echo "  --local-only              Build and sign without creating a draft."
+    echo "  --draft-only RELEASE_DIR  Create a draft from previously built release files."
     echo "Uses the Sparkle key in the macOS Keychain (account: cresohq)."
     exit 0
 fi
@@ -14,15 +15,76 @@ fail() {
     exit 1
 }
 
-[[ $# -eq 0 ]] || fail "Run $0 --help for usage."
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail "An Apple Silicon Mac is required."
+mode="${1:-}"
+case "$mode" in
+    ""|--local-only) [[ $# -le 1 ]] || fail "Run $0 --help for usage." ;;
+    --draft-only) [[ $# -eq 2 ]] || fail "Provide the release directory after --draft-only." ;;
+    *) fail "Run $0 --help for usage." ;;
+esac
 
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$root_dir"
 release_repo="cresohq/cresoedit"
 keychain_account="cresohq"
 sparkle_dir="$root_dir/target/sparkle/Release"
 
+verify_remote_tag() {
+    local tag="$1" source_commit="$2" refs remote_commit
+    refs="$(git ls-remote --exit-code "https://github.com/$release_repo.git" "refs/tags/$tag" "refs/tags/$tag^{}")" ||
+        fail "Could not read tag $tag on $release_repo. Push the release tag before creating a draft."
+    remote_commit="$(awk 'NR == 1 { ref = $1 } /\^\{\}$/ { peeled = $1 } END { print (peeled ? peeled : ref) }' <<< "$refs")"
+    [[ "$remote_commit" == "$source_commit" ]] || fail "GitHub tag $tag points to a different commit than the release files."
+}
+
+check_appcast() {
+    local dir="$1" tag="$2" archive_name="CresoEdit-$2-macOS-arm64.zip"
+    grep -Fq "url=\"https://github.com/$release_repo/releases/download/$tag/$archive_name\"" "$dir/appcast.xml" &&
+        grep -Fq 'sparkle:edSignature=' "$dir/appcast.xml" &&
+        grep -Fq '<!-- sparkle-signatures:' "$dir/appcast.xml" ||
+        fail "Expected a signed appcast pointing to the release archive."
+}
+
+create_draft() {
+    local dir="$1" tag="$2" source_commit="$3" existing url
+    verify_remote_tag "$tag" "$source_commit"
+    existing="$(gh release view "$tag" --repo "$release_repo" --json isDraft,url \
+        --jq 'if .isDraft then "draft " + .url else "published " + .url end' 2>/dev/null)" || existing=""
+    case "$existing" in
+        draft\ *)
+            printf 'Existing GitHub draft, review its attachments: %s\n' "${existing#draft }"
+            return 0
+            ;;
+        published\ *) fail "Release $tag is already published at ${existing#published }." ;;
+    esac
+
+    if ! url="$(gh release create "$tag" "$dir/CresoEdit-$tag-macOS-arm64.zip" "$dir/appcast.xml" \
+        --repo "$release_repo" --verify-tag --draft --title "CresoEdit $tag" --notes-file "$dir/notes.md")"; then
+        url="$(gh release view "$tag" --repo "$release_repo" --json isDraft,url \
+            --jq 'select(.isDraft) | .url' 2>/dev/null)" || url=""
+        if [[ -n "$url" ]]; then
+            echo "Inspect the existing draft and its attachments at $url" >&2
+        fi
+        fail "Draft creation did not complete. Release files are available at $dir."
+    fi
+    printf 'GitHub release draft: %s\n' "$url"
+}
+
+if [[ "$mode" == --draft-only ]]; then
+    command -v gh >/dev/null || fail "GitHub CLI (gh) is required."
+    artifact_dir="$(cd "$2" && pwd)" || fail "Could not open release directory $2."
+    archives=("$artifact_dir"/CresoEdit-v*-macOS-arm64.zip)
+    [[ ${#archives[@]} -eq 1 && -s "${archives[0]}" && -s "$artifact_dir/notes.md" &&
+        -s "$artifact_dir/commit.txt" ]] || fail "Expected one release ZIP, notes.md, and commit.txt in $artifact_dir."
+    archive_name="${archives[0]##*/}"
+    tag="${archive_name#CresoEdit-}"
+    tag="${tag%-macOS-arm64.zip}"
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a versioned release archive name."
+    check_appcast "$artifact_dir" "$tag"
+    create_draft "$artifact_dir" "$tag" "$(< "$artifact_dir/commit.txt")"
+    exit 0
+fi
+
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail "An Apple Silicon Mac is required."
+cd "$root_dir"
 export PATH="${HOME}/.cargo/bin:${PATH}"
 for tool in cargo cargo-about ditto gh python3; do
     command -v "$tool" >/dev/null || fail "Missing $tool. See the macOS release setup in README.md."
@@ -47,6 +109,9 @@ tag="v$version"
 source_commit="$checkout_commit"
 if tag_commit="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; then
     source_commit="$tag_commit"
+fi
+if [[ "$mode" != --local-only ]]; then
+    verify_remote_tag "$tag" "$source_commit"
 fi
 
 changelog="$(git show "$source_commit:CHANGELOG.md")"
@@ -113,10 +178,7 @@ ditto -c -k --sequesterRsrc --keepParent "$source_dir/dist/CresoEdit.app" "$rele
 "$sparkle_dir/generate_appcast" --account "$keychain_account" --maximum-deltas 0 \
     --download-url-prefix "$download_prefix" -o "$release_dir/appcast.xml" "$release_dir"
 
-grep -Fq "url=\"${download_prefix}${archive_name}\"" "$release_dir/appcast.xml" &&
-    grep -Fq 'sparkle:edSignature=' "$release_dir/appcast.xml" &&
-    grep -Fq '<!-- sparkle-signatures:' "$release_dir/appcast.xml" ||
-    fail "Expected a signed appcast pointing to the release archive."
+check_appcast "$release_dir" "$tag"
 
 if [[ "$source_dir" == "$root_dir" ]]; then
     git_status="$(git status --porcelain)"
@@ -127,4 +189,8 @@ fi
 printf '%s\n' "$notes" > "$release_dir/notes.md"
 printf '%s\n' "$source_commit" > "$release_dir/commit.txt"
 printf '\nLocal release files for %s are ready in %s\n' "$tag" "$release_dir"
+artifact_dir="$release_dir"
 release_dir=""
+if [[ "$mode" != --local-only ]]; then
+    create_draft "$artifact_dir" "$tag" "$source_commit"
+fi
