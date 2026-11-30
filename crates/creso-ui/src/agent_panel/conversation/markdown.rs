@@ -18,7 +18,7 @@ struct AgentFileLink {
     pub column: usize,
 }
 
-/// Opens an external URL in the system browser or opens a local/workspace file directly in CresoEdit.
+/// Opens a web URL or follows a linked local path from agent Markdown.
 pub(crate) fn open_agent_markdown_link(
     ws: &WeakEntity<CresoWorkspace>,
     raw_url: &str,
@@ -39,7 +39,12 @@ pub(crate) fn open_agent_markdown_link(
     }
     if let Some(target) = parse_agent_file_link(url) {
         let _ = ws.update(cx, |this, cx| {
-            this.open_agent_file_at(&target.path, target.line, target.column, window, cx);
+            this.open_agent_linked_path(
+                target.path,
+                Some((target.line, target.column)),
+                window,
+                cx,
+            );
         });
         return;
     }
