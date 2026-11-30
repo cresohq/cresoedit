@@ -6,6 +6,7 @@ use ignore::WalkBuilder;
 
 use super::TreeNode;
 use crate::ProjectError;
+use crate::skip::is_always_skipped_entry_name;
 
 /// Default upper bound on indexed files to keep huge monorepos snappy.
 pub const DEFAULT_MAX_INDEX_ENTRIES: usize = 25_000;
@@ -35,7 +36,7 @@ pub struct ProjectIndex {
 }
 
 /// Scans `root` and optionally respects `.gitignore` (while keeping dotfiles visible except
-/// `.git/`).
+/// always-skipped noise such as `.git/` and heavy build roots like `target/`).
 ///
 /// # Errors
 ///
@@ -57,29 +58,31 @@ pub fn scan_project_tree(
 
     let walker = WalkBuilder::new(&canonical_root)
         .hidden(false)
+        .require_git(false)
         .git_ignore(respect_gitignore)
         .git_global(respect_gitignore)
         .git_exclude(respect_gitignore)
-        .filter_entry(|entry| {
-            let file_name = entry.file_name();
-            let is_git_dir = file_name == ".git";
-            let is_ds_store = file_name == ".DS_Store";
-            let is_creso_temp = file_name.to_string_lossy().contains(".creso-tmp-");
-            !is_git_dir && !is_ds_store && !is_creso_temp
-        })
+        .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
         .build();
 
     for entry in walker.flatten() {
+        if truncated {
+            break;
+        }
+
+        let is_dir = entry
+            .file_type()
+            .is_some_and(|file_type| file_type.is_dir());
         let entry_path = entry.into_path();
         if entry_path == canonical_root {
             continue;
         }
 
-        let is_dir = entry_path.is_dir();
         if !is_dir && indexed_files >= max_entries {
             truncated = true;
-            continue;
+            break;
         }
+
         if let Some(parent) = entry_path.parent() {
             children_map
                 .entry(parent.to_path_buf())
@@ -162,6 +165,7 @@ mod tests {
     use std::collections::HashSet;
     use std::error::Error;
     use std::fs;
+    use std::time::Instant;
 
     use tempfile::tempdir;
 
@@ -266,6 +270,69 @@ mod tests {
     }
 
     #[test]
+    fn scan_still_skips_heavy_dirs_when_gitignore_disabled() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root.join(".git"))?;
+        fs::write(root.join(".gitignore"), "target/\nsecret/\n")?;
+        fs::create_dir_all(root.join("target/debug"))?;
+        fs::write(root.join("target/debug/blob.o"), "")?;
+        fs::create_dir_all(root.join("node_modules/pkg"))?;
+        fs::write(root.join("node_modules/pkg/index.js"), "")?;
+        fs::create_dir_all(root.join("secret"))?;
+        fs::write(root.join("secret/token.env"), "TOKEN=1\n")?;
+        fs::write(root.join("src.rs"), "")?;
+
+        let index = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, false)?;
+        let rel_paths: Vec<&str> = index
+            .files
+            .iter()
+            .map(|f| f.relative_path.as_str())
+            .collect();
+
+        assert!(rel_paths.contains(&"src.rs"));
+        assert!(rel_paths.contains(&"secret/token.env"));
+        assert!(!rel_paths.iter().any(|path| path.starts_with("target/")));
+        assert!(
+            !rel_paths
+                .iter()
+                .any(|path| path.starts_with("node_modules/"))
+        );
+        assert!(
+            !index
+                .root
+                .children
+                .iter()
+                .any(|node| node.name == "target" || node.name == "node_modules")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn scan_caps_files_and_stops_walking() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root.join("many"))?;
+        for index in 0..400 {
+            fs::write(root.join("many").join(format!("f{index:03}.rs")), "")?;
+        }
+
+        let started = Instant::now();
+        let index = scan_project_tree(root, 50, false)?;
+        let elapsed = started.elapsed();
+
+        assert!(index.truncated);
+        assert_eq!(index.files.len(), 50);
+        // Cap must abort the walk; a full 400-file scan of this tiny tree is well under 50ms,
+        // so a generous budget still guards against regressions that keep walking forever.
+        assert!(
+            elapsed.as_millis() < 2_000,
+            "capped scan took too long: {elapsed:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn scan_caps_files_but_keeps_directory_structure() -> Result<(), Box<dyn Error>> {
         let temp = tempdir()?;
         let root = temp.path();
@@ -283,19 +350,13 @@ mod tests {
             file.relative_path.as_str(),
             "a/deep/first.rs" | "z/second.rs"
         ));
-        let root_children: Vec<&str> = index
-            .root
-            .children
-            .iter()
-            .map(|node| node.name.as_str())
-            .collect();
-        assert_eq!(root_children, ["a", "z"]);
+        // Early walk stop may leave later sibling dirs undiscovered once the file cap hits.
         assert!(
             index
                 .root
                 .children
                 .iter()
-                .any(|node| node.name == "z" && node.is_dir)
+                .any(|node| { matches!(node.name.as_str(), "a" | "z") && node.is_dir })
         );
         assert!(!scan_project_tree(root, 2, false)?.truncated);
         Ok(())

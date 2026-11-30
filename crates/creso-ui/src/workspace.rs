@@ -224,8 +224,7 @@ pub(crate) struct CresoWorkspace {
     project_search_task: Option<Task<()>>,
     pub(crate) project_filter_input: Entity<InputState>,
     _project_filter_sub: Subscription,
-    pub(crate) search_case_sensitive: bool,
-    pub(crate) search_respect_gitignore: bool,
+    pub(crate) search_prefs: search::ProjectSearchPrefs,
     pub(crate) search_results: Option<Result<TextSearchResult, String>>,
     pub(crate) git_repo: Option<GitRepo>,
     pub(crate) git_summary: Option<RepoSummary>,
@@ -253,18 +252,6 @@ pub(crate) struct CresoWorkspace {
 impl Focusable for CresoWorkspace {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
-    }
-}
-
-/// Computes the byte length of the filename stem (before the last `.` extension) so inline rename
-/// pre-selects the stem cleanly like macOS Finder.
-fn rename_stem_byte_len(name: &str, is_dir: bool) -> usize {
-    if is_dir {
-        return name.len();
-    }
-    match name.rfind('.') {
-        Some(idx) if idx > 0 => idx,
-        _ => name.len(),
     }
 }
 
@@ -412,8 +399,7 @@ impl CresoWorkspace {
             project_search_task: None,
             project_filter_input,
             _project_filter_sub: project_filter_sub,
-            search_case_sensitive: false,
-            search_respect_gitignore: true,
+            search_prefs: search::ProjectSearchPrefs::default(),
             search_results: None,
             git_repo: None,
             git_summary: None,

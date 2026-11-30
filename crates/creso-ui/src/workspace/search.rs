@@ -7,6 +7,24 @@ use gpui_kit::{AppContext, Context, Window};
 use super::{CresoWorkspace, MAX_PROJECT_SEARCH_HITS, ProjectSearchInputs};
 use crate::git_panel::SidebarTab;
 
+/// Toggle state for project text search and the explorer ignore policy.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ProjectSearchPrefs {
+    pub case_sensitive: bool,
+    pub respect_gitignore: bool,
+    pub explorer_respect_gitignore: bool,
+}
+
+impl Default for ProjectSearchPrefs {
+    fn default() -> Self {
+        Self {
+            case_sensitive: false,
+            respect_gitignore: true,
+            explorer_respect_gitignore: true,
+        }
+    }
+}
+
 impl CresoWorkspace {
     pub(super) fn create_search_inputs(
         window: &mut Window,
@@ -45,12 +63,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.search_case_sensitive = !self.search_case_sensitive;
+        self.search_prefs.case_sensitive = !self.search_prefs.case_sensitive;
         self.run_project_search_async(window, cx);
     }
 
     pub(crate) fn toggle_search_gitignore(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.search_respect_gitignore = !self.search_respect_gitignore;
+        self.search_prefs.respect_gitignore = !self.search_prefs.respect_gitignore;
         self.run_project_search_async(window, cx);
     }
 
@@ -72,8 +90,8 @@ impl CresoWorkspace {
             return;
         }
 
-        let case_sensitive = self.search_case_sensitive;
-        let respect_gitignore = self.search_respect_gitignore;
+        let case_sensitive = self.search_prefs.case_sensitive;
+        let respect_gitignore = self.search_prefs.respect_gitignore;
         let include = self
             .project_search_inputs
             .include

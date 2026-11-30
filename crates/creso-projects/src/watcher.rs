@@ -8,6 +8,7 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::debug;
 
 use crate::ProjectError;
+use crate::skip::path_has_always_skipped_component;
 
 /// Watches a project directory tree and flips an atomic dirty flag when relevant files change.
 ///
@@ -79,14 +80,7 @@ fn is_relevant_tree_event(event: &Event) -> bool {
 }
 
 fn is_ignored_watch_path(path: &Path) -> bool {
-    path.components().any(|component| {
-        let text = component.as_os_str();
-        text == ".git"
-            || text == "target"
-            || text == "node_modules"
-            || text == ".DS_Store"
-            || text.to_string_lossy().contains(".creso-tmp-")
-    })
+    path_has_always_skipped_component(path)
 }
 
 #[cfg(test)]
