@@ -169,7 +169,7 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(muted_color)
-                    .child(if self.project_index.is_some() {
+                    .child(if self.project_tree.is_some() {
                         "No Git repository in this project folder."
                     } else {
                         "Open a project with ⌘⇧O or drag in a folder to use Git."

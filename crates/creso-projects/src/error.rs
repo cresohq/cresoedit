@@ -26,6 +26,9 @@ pub enum ProjectError {
     /// A filesystem I/O error occurred.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    /// Failed to enumerate a directory for the file explorer.
+    #[error("directory listing error: {0}")]
+    ExplorerListing(#[from] ignore::Error),
     /// Failed to serialize `projects.toml`.
     #[error("failed to serialize project store: {0}")]
     Serialize(#[from] toml::ser::Error),

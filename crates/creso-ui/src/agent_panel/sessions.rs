@@ -684,7 +684,7 @@ impl CresoWorkspace {
     }
 
     pub(super) fn active_agent_cwd(&self) -> PathBuf {
-        self.project_index
+        self.project_tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| {
