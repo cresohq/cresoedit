@@ -1,0 +1,286 @@
+//! Detect clickable `http(s)` / `www.` URLs in plain text and Markdown buffers.
+
+use std::ops::Range;
+
+/// A URL found in a buffer, ready to open in the system browser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetectedUrl {
+    /// Byte range of the clickable span in the full buffer text.
+    pub range: Range<usize>,
+    /// Normalized absolute URL (`www.` becomes `https://www.`).
+    pub open_url: String,
+}
+
+/// Languages that show Cmd/Ctrl-clickable URLs in the editor.
+#[must_use]
+pub const fn language_supports_editor_urls(language: crate::LanguageId) -> bool {
+    matches!(
+        language,
+        crate::LanguageId::Markdown | crate::LanguageId::PlainText
+    )
+}
+
+/// Finds a URL whose clickable span contains `offset` (byte index into `text`).
+#[must_use]
+pub fn url_at_offset(text: &str, offset: usize) -> Option<DetectedUrl> {
+    if offset > text.len() {
+        return None;
+    }
+    let line_start = text
+        .get(..offset)
+        .map_or(0, |before| before.rfind('\n').map_or(0, |i| i + 1));
+    let line_end = text
+        .get(offset..)
+        .and_then(|after| after.find('\n'))
+        .map_or(text.len(), |i| offset + i);
+    let line = text.get(line_start..line_end)?;
+    url_at_offset_in_line(line, line_start, offset)
+}
+
+/// Like [`url_at_offset`], but scans a single line whose first byte is `line_start` in the buffer.
+#[must_use]
+pub fn url_at_offset_in_line(line: &str, line_start: usize, offset: usize) -> Option<DetectedUrl> {
+    if offset < line_start || offset > line_start + line.len() {
+        return None;
+    }
+    find_urls_in_line(line, line_start)
+        .into_iter()
+        .find(|url| url.range.contains(&offset) || offset == url.range.start)
+}
+
+fn find_urls_in_line(line: &str, line_start: usize) -> Vec<DetectedUrl> {
+    let mut found = Vec::new();
+    let mut reserved: Vec<Range<usize>> = Vec::new();
+
+    let mut i = 0;
+    let bytes = line.as_bytes();
+    while i < bytes.len() {
+        if bytes.get(i) == Some(&b'[')
+            && let Some(link) = parse_markdown_link(line, i)
+        {
+            let abs = (line_start + link.span.start)..(line_start + link.span.end);
+            reserved.push(abs.clone());
+            if let Some(open_url) = normalize_open_url(&link.href) {
+                found.push(DetectedUrl {
+                    range: abs,
+                    open_url,
+                });
+            }
+            i = link.span.end;
+            continue;
+        }
+        if bytes.get(i) == Some(&b'<')
+            && let Some(rest) = line.get(i + 1..)
+            && let Some(kind) = bare_url_prefix(rest)
+        {
+            let end = scan_url_end(rest);
+            if end > kind.min_len()
+                && rest.as_bytes().get(end) == Some(&b'>')
+                && let Some(href) = rest.get(..end)
+                && let Some(open_url) = normalize_open_url(href)
+            {
+                let abs = (line_start + i)..(line_start + i + 1 + end + 1);
+                reserved.push(abs.clone());
+                found.push(DetectedUrl {
+                    range: abs,
+                    open_url,
+                });
+                i += 1 + end + 1;
+                continue;
+            }
+        }
+        if let Some(rest) = line.get(i..)
+            && let Some(kind) = bare_url_prefix(rest)
+        {
+            let end = scan_url_end(rest);
+            if end > kind.min_len()
+                && let Some(href) = rest.get(..end)
+                && let Some(open_url) = normalize_open_url(href)
+            {
+                let abs = (line_start + i)..(line_start + i + end);
+                if !reserved.iter().any(|r| ranges_overlap(r, &abs)) {
+                    found.push(DetectedUrl {
+                        range: abs,
+                        open_url,
+                    });
+                }
+                i += end;
+                continue;
+            }
+        }
+        i += line
+            .get(i..)
+            .and_then(|s| s.chars().next())
+            .map_or(1, char::len_utf8);
+    }
+    found
+}
+
+struct MarkdownLink {
+    span: Range<usize>,
+    href: String,
+}
+
+fn parse_markdown_link(line: &str, start: usize) -> Option<MarkdownLink> {
+    let after_bracket = line.get(start + 1..)?;
+    let label_end = after_bracket.find(']')?;
+    let after_label = after_bracket.get(label_end + 1..)?;
+    if !after_label.starts_with('(') {
+        return None;
+    }
+    let href_region = after_label.get(1..)?;
+    let href_end = find_markdown_href_end(href_region)?;
+    let raw_href = href_region.get(..href_end)?.trim();
+    let href = raw_href
+        .strip_prefix('<')
+        .and_then(|s| s.strip_suffix('>'))
+        .unwrap_or(raw_href)
+        .trim();
+    if href.is_empty() || bare_url_prefix(href).is_none() {
+        return None;
+    }
+    let span_end = start + 1 + label_end + 1 + 1 + href_end + 1;
+    Some(MarkdownLink {
+        span: start..span_end,
+        href: href.to_owned(),
+    })
+}
+
+fn find_markdown_href_end(href_region: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (idx, ch) in href_region.char_indices() {
+        match ch {
+            '(' => depth = depth.saturating_add(1),
+            ')' if depth == 0 => return Some(idx),
+            ')' => depth = depth.saturating_sub(1),
+            '\n' => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+const fn ranges_overlap(a: &Range<usize>, b: &Range<usize>) -> bool {
+    a.start < b.end && b.start < a.end
+}
+
+fn normalize_open_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match bare_url_prefix(trimmed)? {
+        BareUrlKind::Http => Some(trimmed.to_owned()),
+        BareUrlKind::Www => Some(format!("https://{trimmed}")),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum BareUrlKind {
+    Http,
+    Www,
+}
+
+impl BareUrlKind {
+    const fn min_len(self) -> usize {
+        match self {
+            Self::Http => 8,
+            Self::Www => 5,
+        }
+    }
+}
+
+fn bare_url_prefix(rest: &str) -> Option<BareUrlKind> {
+    if rest.starts_with("https://") || rest.starts_with("http://") {
+        Some(BareUrlKind::Http)
+    } else if rest.starts_with("www.") {
+        Some(BareUrlKind::Www)
+    } else {
+        None
+    }
+}
+
+fn scan_url_end(rest: &str) -> usize {
+    let mut end = rest
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`'))
+        .unwrap_or(rest.len());
+    while end > 0 {
+        let Some(slice) = rest.get(..end) else {
+            break;
+        };
+        let Some(last) = slice.chars().next_back() else {
+            break;
+        };
+        let strip = matches!(last, '.' | ',' | ';' | ':' | '!' | '?')
+            || (last == ')' && slice.matches('(').count() < slice.matches(')').count())
+            || (last == ']' && slice.matches('[').count() < slice.matches(']').count());
+        if strip {
+            end -= last.len_utf8();
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use super::{DetectedUrl, language_supports_editor_urls, url_at_offset};
+    use crate::LanguageId;
+
+    fn require_url(text: &str, needle: &str) -> Result<DetectedUrl, Box<dyn Error>> {
+        let at = text
+            .find(needle)
+            .ok_or_else(|| format!("missing fixture offset for {needle}"))?;
+        url_at_offset(text, at).ok_or_else(|| format!("expected url at {needle}").into())
+    }
+
+    #[test]
+    fn detects_bare_http_and_www_urls() -> Result<(), Box<dyn Error>> {
+        let text = "See https://example.com/path. and www.cresohq.com/app!";
+        let http = require_url(text, "example")?;
+        assert_eq!(
+            http,
+            DetectedUrl {
+                range: 4..28,
+                open_url: "https://example.com/path".into(),
+            }
+        );
+        let www = require_url(text, "cresohq")?;
+        assert_eq!(www.open_url, "https://www.cresohq.com/app");
+        assert_eq!(&text[www.range], "www.cresohq.com/app");
+        Ok(())
+    }
+
+    #[test]
+    fn detects_markdown_links_and_autolinks() -> Result<(), Box<dyn Error>> {
+        let text = "Read [docs](https://example.com/a) or <http://localhost:3000>.";
+        let labeled = require_url(text, "docs")?;
+        assert_eq!(labeled.open_url, "https://example.com/a");
+        assert_eq!(&text[labeled.range], "[docs](https://example.com/a)");
+
+        let auto = require_url(text, "localhost")?;
+        assert_eq!(auto.open_url, "http://localhost:3000");
+        assert_eq!(&text[auto.range], "<http://localhost:3000>");
+        Ok(())
+    }
+
+    #[test]
+    fn ignores_non_urls_and_supports_only_md_txt() {
+        assert!(url_at_offset("no links here", 3).is_none());
+        assert!(url_at_offset("email not.a.url", 2).is_none());
+        assert!(language_supports_editor_urls(LanguageId::Markdown));
+        assert!(language_supports_editor_urls(LanguageId::PlainText));
+        assert!(!language_supports_editor_urls(LanguageId::Rust));
+    }
+
+    #[test]
+    fn finds_url_on_later_lines() -> Result<(), Box<dyn Error>> {
+        let text = "intro\nvisit https://a.test/x\n";
+        let hit = require_url(text, "a.test")?;
+        assert_eq!(hit.open_url, "https://a.test/x");
+        Ok(())
+    }
+}
