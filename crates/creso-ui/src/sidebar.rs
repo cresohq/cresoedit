@@ -4,14 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, SidebarPosition};
-use creso_projects::{FlatTreeRow, flatten_visible_rows};
+use creso_projects::FlatTreeRow;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit::{
-    AppContext, ClickEvent, Context, Div, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled, div, px, rems,
+    AnyElement, AppContext, ClickEvent, Context, Div, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled, div, px, rems, uniform_list,
 };
 
 use crate::actions::SIDEBAR_TREE_CONTEXT;
@@ -38,6 +38,8 @@ struct TreeRowState {
 
 /// Horizontal step per tree nesting level in `rem`.
 const DEPTH_STEP_REMS: f32 = 0.875;
+/// Uniform row height, including the inline rename input.
+const TREE_ROW_HEIGHT_REMS: f32 = 1.625;
 /// Base left inset for depth-0 rows in `rem`.
 const BASE_INDENT_REMS: f32 = 0.375;
 
@@ -62,14 +64,10 @@ fn indent_guide_rems(level: usize) -> gpui_kit::Rems {
 }
 
 impl CresoWorkspace {
-    pub(crate) fn toggle_explorer_gitignore(
-        &mut self,
-        window: &gpui_kit::Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn toggle_explorer_gitignore(&mut self, cx: &mut Context<'_, Self>) {
         self.search_prefs.explorer_respect_gitignore =
             !self.search_prefs.explorer_respect_gitignore;
-        self.refresh_active_project(window, cx);
+        self.refresh_explorer_ignore_rules(cx);
         self.set_info(if self.search_prefs.explorer_respect_gitignore {
             "Explorer .gitignore: On"
         } else {
@@ -117,7 +115,7 @@ impl CresoWorkspace {
 
         match self.sidebar_tab {
             SidebarTab::Files => {
-                if self.project_index.is_none() {
+                if self.project_tree.is_none() {
                     container = container.child(self.render_no_project_actions(cx));
                 }
                 if let Some(prompt_bar) = self.render_explorer_create_prompt(cx) {
@@ -310,9 +308,9 @@ impl CresoWorkspace {
                     .ghost()
                     .xsmall()
                     .selected(showing_ignored)
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        this.toggle_explorer_gitignore(window, cx);
+                        this.toggle_explorer_gitignore(cx);
                     })),
             )
     }
@@ -424,39 +422,24 @@ impl CresoWorkspace {
     }
 
     fn render_file_tree_section(&self, cx: &Context<'_, Self>) -> Div {
-        let Some(index) = &self.project_index else {
-            return div().flex_1();
-        };
-
-        let rows = flatten_visible_rows(&index.root, &self.expanded_dirs);
-        let active_path = self.active_focused_document().and_then(Document::path);
-        self.build_scrollable_tree(&rows, active_path, index.truncated, cx)
-    }
-
-    fn build_scrollable_tree(
-        &self,
-        rows: &[FlatTreeRow],
-        active_path: Option<&Path>,
-        truncated: bool,
-        cx: &Context<'_, Self>,
-    ) -> Div {
         let muted_color = cx.theme().muted_foreground;
 
-        let root_path = self.project_index.as_ref().map(|idx| idx.root_path.clone());
+        let Some(tree) = &self.project_tree else {
+            return div().flex_1();
+        };
+        let root_drop = tree.root_path.clone();
         let mut inner = div()
             .id("file-tree-scroll-inner")
             .track_focus(&self.sidebar_focus_handle)
-            .track_scroll(&self.sidebar_scroll)
             .key_context(SIDEBAR_TREE_CONTEXT)
             .on_action(cx.listener(Self::on_sidebar_undo))
             .on_action(cx.listener(Self::on_sidebar_redo))
             .flex()
             .flex_col()
             .size_full()
-            .overflow_y_scroll();
-
-        if let Some(root_drop) = root_path {
-            inner = inner.on_drop::<DraggedSidebarFiles>(cx.listener(
+            .min_h(px(0.0))
+            .overflow_hidden()
+            .on_drop::<DraggedSidebarFiles>(cx.listener(
                 move |this, drag: &DraggedSidebarFiles, window, cx| {
                     this.move_sidebar_entries_into_dir(
                         drag.paths.clone(),
@@ -466,9 +449,10 @@ impl CresoWorkspace {
                     );
                 },
             ));
-        }
 
-        if rows.is_empty() {
+        let row_count = self.explorer.rows().len();
+        let root_error = tree.listing_error(&tree.root_path);
+        if row_count == 0 {
             inner = inner.child(
                 div()
                     .flex()
@@ -478,60 +462,66 @@ impl CresoWorkspace {
                     .px_2()
                     .py_1()
                     .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted_color)
-                            .child("Folder is empty"),
+                        div().text_xs().text_color(muted_color).child(
+                            root_error
+                                .map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
+                        ),
                     )
                     .child(self.render_inline_create_icons(cx)),
             );
         } else {
-            for (idx, row) in rows.iter().enumerate() {
-                let is_renaming = self.explorer_prompt.as_ref().is_some_and(|prompt| {
-                    prompt.kind == ExplorerPromptKind::Rename
-                        && (prompt.target_path == row.path
-                            || row
-                                .segments
-                                .iter()
-                                .any(|seg| seg.path == prompt.target_path))
-                });
-                let highlight = if is_renaming {
-                    TreeRowHighlight::Renaming
-                } else if self.selected_tree_paths.contains(&row.path)
-                    || row
-                        .segments
-                        .iter()
-                        .any(|seg| self.selected_tree_paths.contains(&seg.path))
-                {
-                    TreeRowHighlight::Selected
-                } else if active_path.is_some_and(|p| p == row.path) {
-                    TreeRowHighlight::ActiveDoc
-                } else {
-                    TreeRowHighlight::Normal
-                };
-                let state = TreeRowState {
-                    highlight,
-                    focused: self.focused_tree_path.as_deref().is_some_and(|p| {
-                        p == row.path || row.segments.iter().any(|seg| seg.path == p)
-                    }),
-                };
-
-                inner = inner.child(self.render_tree_row(idx, row, state, cx));
-            }
-        }
-
-        if truncated {
             inner = inner.child(
-                div()
-                    .px_2()
-                    .py_1()
-                    .text_xs()
-                    .text_color(muted_color)
-                    .child("Showing the first 25,000 files"),
+                uniform_list(
+                    "file-tree-rows",
+                    row_count,
+                    cx.processor(|ws, range: std::ops::Range<usize>, _, cx| {
+                        let active_path = ws.active_focused_document().and_then(Document::path);
+                        range
+                            .filter_map(|idx| {
+                                let row = ws.explorer.rows().get(idx)?;
+                                Some(ws.render_tree_row(
+                                    idx,
+                                    row,
+                                    ws.tree_row_state(row, active_path),
+                                    cx,
+                                ))
+                            })
+                            .collect()
+                    }),
+                )
+                .size_full()
+                .min_h(px(0.0))
+                .track_scroll(&self.sidebar_scroll),
             );
         }
 
         div().flex_1().min_h(px(0.0)).w_full().child(inner)
+    }
+
+    fn tree_row_state(&self, row: &FlatTreeRow, active_path: Option<&Path>) -> TreeRowState {
+        let matches_path = |path: &Path| {
+            row.path == path || row.segments.iter().any(|segment| segment.path == path)
+        };
+        let highlight = if self.explorer_prompt.as_ref().is_some_and(|prompt| {
+            prompt.kind == ExplorerPromptKind::Rename && matches_path(&prompt.target_path)
+        }) {
+            TreeRowHighlight::Renaming
+        } else if self.selected_tree_paths.contains(&row.path)
+            || row
+                .segments
+                .iter()
+                .any(|segment| self.selected_tree_paths.contains(&segment.path))
+        {
+            TreeRowHighlight::Selected
+        } else if active_path.is_some_and(|path| row.path == path) {
+            TreeRowHighlight::ActiveDoc
+        } else {
+            TreeRowHighlight::Normal
+        };
+        TreeRowState {
+            highlight,
+            focused: self.focused_tree_path.as_deref().is_some_and(matches_path),
+        }
     }
 
     fn collect_row_drag_paths(&self, path: &Path, is_selected: bool) -> Vec<PathBuf> {
@@ -556,6 +546,7 @@ impl CresoWorkspace {
         let guide_color = theme.border.opacity(0.65);
         let mut row_div = div()
             .id(("tree-row-rename", index))
+            .h(rems(TREE_ROW_HEIGHT_REMS))
             .relative()
             .flex()
             .flex_row()
@@ -563,7 +554,6 @@ impl CresoWorkspace {
             .gap_1p5()
             .pl(depth_indent_rems(row.depth))
             .pr_1()
-            .py_0p5()
             .rounded_sm()
             .bg(theme.sidebar_accent)
             .border_1()
@@ -591,7 +581,7 @@ impl CresoWorkspace {
                     .mt(rems(0.0625))
                     .child(self.tree_icon(row, cx)),
             )
-            .child(div().flex_1().child(Input::new(&prompt.input)))
+            .child(div().flex_1().child(Input::new(&prompt.input).small()))
             .into_any_element()
     }
 
@@ -735,13 +725,32 @@ impl CresoWorkspace {
         el
     }
 
+    fn render_explorer_listing_status(
+        &self,
+        row: &FlatTreeRow,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let tree = self.project_tree.as_ref().filter(|_| row.is_expanded)?;
+        let status = tree.listing_error(&row.path).map_or_else(
+            || (!tree.has_listing(&row.path)).then(|| "Loading…".to_owned()),
+            |error| Some(error.to_string()),
+        )?;
+        Some(
+            div()
+                .text_xs()
+                .truncate()
+                .text_color(cx.theme().muted_foreground)
+                .child(status),
+        )
+    }
+
     fn render_tree_row(
         &self,
         index: usize,
         row: &FlatTreeRow,
         state: TreeRowState,
         cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         let theme = cx.theme();
         let sidebar_surface = theme.sidebar;
         let selected_surface = theme.sidebar_accent;
@@ -771,6 +780,7 @@ impl CresoWorkspace {
         let path_for_click = path.clone();
         let mut item = div()
             .id(("tree-row", index))
+            .h(rems(TREE_ROW_HEIGHT_REMS))
             .relative()
             .flex()
             .flex_row()
@@ -810,7 +820,8 @@ impl CresoWorkspace {
             }));
 
         item = Self::attach_indent_guides(item, row.depth, theme.border.opacity(0.65))
-            .child(self.render_tree_row_content(index, row, cx));
+            .child(self.render_tree_row_content(index, row, cx))
+            .children(self.render_explorer_listing_status(row, cx));
         if index == 0 {
             item = item.child(self.render_inline_create_icons(cx));
         }

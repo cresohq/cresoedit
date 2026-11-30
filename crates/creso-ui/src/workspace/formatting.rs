@@ -41,7 +41,7 @@ impl CresoWorkspace {
         let snapshot = editor.text().clone();
         let editor = slot.state.clone();
         let project_root = self
-            .project_index
+            .project_tree
             .as_ref()
             .map(|index| index.root_path.clone());
         slot.formatting = true;

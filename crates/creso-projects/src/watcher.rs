@@ -1,14 +1,104 @@
 //! Live filesystem watcher for active projects using `notify` (`FSEvents` on macOS).
 
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
+use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::debug;
 
 use crate::ProjectError;
 use crate::skip::path_has_always_skipped_component;
+
+const MAX_PENDING_PATHS: usize = 4_096;
+
+/// Coalesced filesystem changes that can affect directory listings.
+#[derive(Debug, Default)]
+pub struct ExplorerChanges {
+    paths: HashSet<PathBuf>,
+    rescan: bool,
+}
+
+impl ExplorerChanges {
+    /// Whether an event may have changed this directory's listing or replaced the directory.
+    pub fn affects_directory(&self, directory: &Path, respect_gitignore: bool) -> bool {
+        self.rescan
+            || self.paths.iter().any(|path| {
+                let parent = path.parent();
+                parent == Some(directory)
+                    || directory.starts_with(path)
+                    || (respect_gitignore
+                        && affects_ignore_rules(path)
+                        && parent.is_some_and(|parent| directory.starts_with(parent)))
+            })
+    }
+
+    /// Whether there is a change that can affect the bounded Quick Open index.
+    pub fn affects_quick_open(&self) -> bool {
+        self.rescan
+            || self
+                .paths
+                .iter()
+                .any(|path| !is_ignored_watch_path(path) || path.ends_with(".git/info/exclude"))
+    }
+
+    /// Whether the watcher received any changes to directory listings.
+    pub fn is_empty(&self) -> bool {
+        !self.rescan && self.paths.is_empty()
+    }
+
+    fn record(&mut self, event: &Event) {
+        if self.rescan {
+            return;
+        }
+        if event.need_rescan() || (event.paths.is_empty() && is_listing_event(event.kind)) {
+            self.require_rescan();
+            return;
+        }
+        if !matches!(
+            event.kind,
+            EventKind::Any | EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
+        ) {
+            return;
+        }
+        for path in &event.paths {
+            if path.ends_with(".git/info/exclude") {
+                // Repository-wide ignore rules can affect every descendant.
+                self.require_rescan();
+                return;
+            }
+            if is_listing_event(event.kind) || affects_ignore_rules(path) {
+                self.paths.insert(path.clone());
+                if self.paths.len() > MAX_PENDING_PATHS {
+                    self.require_rescan();
+                    return;
+                }
+            }
+        }
+    }
+
+    fn require_rescan(&mut self) {
+        self.paths.clear();
+        self.rescan = true;
+    }
+}
+
+fn affects_ignore_rules(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name == ".gitignore" || name == ".ignore" || name == ".git")
+}
+
+const fn is_listing_event(kind: EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Any
+            | EventKind::Create(_)
+            | EventKind::Remove(_)
+            | EventKind::Modify(ModifyKind::Any | ModifyKind::Name(_) | ModifyKind::Other)
+    )
+}
 
 /// Watches a project directory tree and flips an atomic dirty flag when relevant files change.
 ///
@@ -17,6 +107,7 @@ use crate::skip::path_has_always_skipped_component;
 pub struct ProjectWatcher {
     _watcher: RecommendedWatcher,
     dirty: Arc<AtomicBool>,
+    explorer_changes: Arc<Mutex<ExplorerChanges>>,
 }
 
 impl std::fmt::Debug for ProjectWatcher {
@@ -38,13 +129,22 @@ impl ProjectWatcher {
         let dirty = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&dirty);
 
+        let explorer_changes = Arc::new(Mutex::new(ExplorerChanges::default()));
+        let pending = Arc::clone(&explorer_changes);
         let mut watcher =
             notify::recommended_watcher(move |event: Result<Event, notify::Error>| {
-                if let Ok(event) = event
-                    && is_relevant_tree_event(&event)
-                {
-                    debug!(kind = ?event.kind, "Project filesystem change detected");
-                    flag.store(true, Ordering::Release);
+                let mut changes = pending
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                match event {
+                    Ok(event) => {
+                        changes.record(&event);
+                        if is_relevant_tree_event(&event) {
+                            debug!(kind = ?event.kind, "Project filesystem change detected");
+                            flag.store(true, Ordering::Release);
+                        }
+                    }
+                    Err(_) => changes.require_rescan(),
                 }
             })?;
 
@@ -53,7 +153,17 @@ impl ProjectWatcher {
         Ok(Self {
             _watcher: watcher,
             dirty,
+            explorer_changes,
         })
+    }
+
+    /// Takes the accumulated changes to the Explorer's directory listings.
+    pub fn take_explorer_changes(&self) -> ExplorerChanges {
+        let mut pending = self
+            .explorer_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::mem::take(&mut *pending)
     }
 
     /// Returns a shareable handle that flips to `true` whenever a relevant change occurs.
@@ -87,10 +197,10 @@ fn is_ignored_watch_path(path: &Path) -> bool {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use notify::event::{CreateKind, EventAttributes, ModifyKind};
+    use notify::event::{CreateKind, DataChange, EventAttributes, Flag, ModifyKind, RenameMode};
     use notify::{Event, EventKind};
 
-    use super::{is_ignored_watch_path, is_relevant_tree_event};
+    use super::{ExplorerChanges, is_ignored_watch_path, is_relevant_tree_event};
 
     #[test]
     fn filters_noisy_build_and_git_paths() {
@@ -123,5 +233,55 @@ mod tests {
             attrs: EventAttributes::default(),
         };
         assert!(!is_relevant_tree_event(&event));
+    }
+
+    #[test]
+    fn invalidates_both_rename_parents_and_any_cached_descendants() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+                .add_path(PathBuf::from("/repo/old/folder"))
+                .add_path(PathBuf::from("/repo/new/folder")),
+        );
+        assert!(changes.affects_directory(Path::new("/repo/old"), true));
+        assert!(changes.affects_directory(Path::new("/repo/new"), true));
+        assert!(changes.affects_directory(Path::new("/repo/old/folder/sub"), true));
+        assert!(!changes.affects_directory(Path::new("/repo"), true));
+        assert!(!changes.affects_directory(Path::new("/repo/other"), true));
+        assert!(changes.affects_quick_open());
+    }
+
+    #[test]
+    fn tracks_build_root_changes_for_the_explorer() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::File))
+                .add_path(PathBuf::from("/repo/target/debug/new")),
+        );
+        assert!(changes.affects_directory(Path::new("/repo/target/debug"), false));
+        assert!(!changes.affects_directory(Path::new("/repo/target"), false));
+        assert!(!changes.affects_quick_open());
+    }
+
+    #[test]
+    fn regular_writes_keep_listings_but_ignore_rule_writes_invalidate_descendants() {
+        let mut changes = ExplorerChanges::default();
+        let write = EventKind::Modify(ModifyKind::Data(DataChange::Content));
+        changes.record(&Event::new(write).add_path(PathBuf::from("/repo/src/main.rs")));
+        assert!(changes.is_empty());
+
+        changes.record(&Event::new(write).add_path(PathBuf::from("/repo/src/.gitignore")));
+        assert!(changes.affects_directory(Path::new("/repo/src/nested"), true));
+        assert!(!changes.affects_directory(Path::new("/repo/src/nested"), false));
+        assert!(!changes.affects_directory(Path::new("/repo/lib"), true));
+        assert!(changes.affects_quick_open());
+    }
+
+    #[test]
+    fn dropped_events_request_a_full_refresh() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+        assert!(changes.affects_directory(Path::new("/repo/any"), true));
+        assert!(changes.affects_quick_open());
     }
 }

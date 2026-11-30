@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId, SidebarPosition};
 use creso_projects::{
     FsSnapshot, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
-    flatten_visible_rows, move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot,
-    snapshot_entry,
+    move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot, snapshot_entry,
 };
 use gpui_kit::component::input::{InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -165,7 +164,7 @@ impl CresoWorkspace {
 
                 if opened_any {
                     ws.active_diff = None;
-                    ws.reveal_active_document_in_sidebar();
+                    ws.reveal_active_document_in_sidebar(cx);
                     ws.save_active_project_session(cx);
                     ws.focus_active_editor(window, cx);
                     ws.update_window_title(window, cx);
@@ -254,7 +253,7 @@ impl CresoWorkspace {
 
     /// Expands all parent folders of the currently active document in the sidebar file tree and
     /// scrolls the tree so the file is visible.
-    pub(super) fn reveal_active_document_in_sidebar(&mut self) {
+    pub(super) fn reveal_active_document_in_sidebar(&mut self, cx: &Context<'_, Self>) {
         let Some(path) = self
             .active_focused_document()
             .and_then(Document::path)
@@ -262,23 +261,31 @@ impl CresoWorkspace {
         else {
             return;
         };
-        self.reveal_path_in_sidebar(&path);
+        self.reveal_path_in_sidebar(&path, cx);
     }
 
-    fn reveal_path_in_sidebar(&mut self, path: &Path) {
-        let Some(index) = &self.project_index else {
+    fn resolve_sidebar_path(&self, path: &Path) -> Option<PathBuf> {
+        let index = self.project_tree.as_ref()?;
+        let root = &index.root_path;
+        if path.starts_with(root) {
+            return Some(path.to_path_buf());
+        }
+        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        canonical.starts_with(root).then_some(canonical)
+    }
+
+    fn reveal_path_in_sidebar(&mut self, path: &Path, cx: &Context<'_, Self>) {
+        let Some(resolved) = self.resolve_sidebar_path(path) else {
+            return;
+        };
+        if let Some(index) = self.explorer.scroll_to_path(&resolved) {
+            self.scroll_explorer_to_row(index);
+            return;
+        }
+        let Some(index) = &self.project_tree else {
             return;
         };
         let root = &index.root_path;
-        let resolved = if path.starts_with(root) {
-            path.to_path_buf()
-        } else {
-            let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-            if !canonical.starts_with(root) {
-                return;
-            }
-            canonical
-        };
 
         let mut cursor = resolved.parent();
         while let Some(dir) = cursor {
@@ -289,10 +296,7 @@ impl CresoWorkspace {
             cursor = dir.parent();
         }
 
-        let rows = flatten_visible_rows(&index.root, &self.expanded_dirs);
-        if let Some(row_idx) = rows.iter().position(|r| r.path == resolved) {
-            self.sidebar_scroll.scroll_to_item(row_idx);
-        }
+        self.reveal_explorer_path(resolved, cx);
     }
 
     fn push_sidebar_undo(&mut self, op: SidebarUndoOp) {
@@ -315,7 +319,7 @@ impl CresoWorkspace {
         if sources.is_empty() {
             return;
         }
-        let Some(root) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
 
@@ -384,7 +388,7 @@ impl CresoWorkspace {
     }
 
     fn apply_sidebar_history(&mut self, is_undo: bool, window: &Window, cx: &Context<'_, Self>) {
-        let Some(root) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
         let op = if is_undo {
@@ -434,12 +438,11 @@ impl CresoWorkspace {
     }
 
     fn select_sidebar_range_to(&mut self, target: &Path) {
-        let Some(index) = &self.project_index else {
-            return;
-        };
-        let ordered: Vec<PathBuf> = flatten_visible_rows(&index.root, &self.expanded_dirs)
-            .into_iter()
-            .map(|row| row.path)
+        let ordered: Vec<_> = self
+            .explorer
+            .rows()
+            .iter()
+            .map(|row| row.path.clone())
             .collect();
         let (selected, anchor, focused) = select_sidebar_path_range(
             &ordered,
@@ -458,17 +461,14 @@ impl CresoWorkspace {
         extend: bool,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(index) = &self.project_index else {
-            return;
-        };
-        let rows = flatten_visible_rows(&index.root, &self.expanded_dirs);
+        let rows = self.explorer.rows();
         if rows.is_empty() {
             return;
         }
         let current_idx = self
             .focused_tree_path
             .as_deref()
-            .and_then(|p| rows.iter().position(|r| r.path == p))
+            .and_then(|path| self.explorer.scroll_to_path(path))
             .unwrap_or(0);
 
         let next_idx = if delta < 0 {
@@ -492,15 +492,26 @@ impl CresoWorkspace {
             self.selection_anchor = Some(next_path.clone());
             self.focused_tree_path = Some(next_path);
         }
+        self.scroll_explorer_to_row(next_idx);
         cx.notify();
     }
 
     pub(crate) fn toggle_directory(&mut self, dir: &Path, cx: &mut Context<'_, Self>) {
-        if self.expanded_dirs.contains(dir) {
-            self.expanded_dirs.remove(dir);
-        } else {
-            self.expanded_dirs.insert(dir.to_path_buf());
+        let Some(row) = self.explorer.rows().iter().find(|row| row.path == dir) else {
+            return;
+        };
+        let opening = !row.is_expanded;
+        for segment in &row.segments {
+            if opening {
+                self.expanded_dirs.insert(segment.path.clone());
+            } else {
+                self.expanded_dirs.remove(&segment.path);
+            }
         }
+        if opening {
+            self.retry_explorer_directory(dir);
+        }
+        self.update_explorer(cx);
         self.save_active_project_session(cx);
         cx.notify();
     }
@@ -526,7 +537,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(root_path) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root_path) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
 
@@ -707,7 +718,7 @@ impl CresoWorkspace {
             return;
         }
         let targets = std::mem::take(&mut self.pending_delete);
-        let Some(root) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
 
@@ -770,7 +781,7 @@ impl CresoWorkspace {
     pub(crate) fn focus_file_explorer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Files;
-        if self.project_index.is_some() {
+        if self.project_tree.is_some() {
             self.sidebar_focus_handle.focus(window, cx);
         }
         cx.notify();
@@ -882,7 +893,7 @@ impl CresoWorkspace {
         if self.file_clipboard.is_empty() {
             return;
         }
-        let Some(root) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
         let target_dir = self.focused_tree_path.as_ref().map_or_else(
@@ -943,7 +954,7 @@ impl CresoWorkspace {
         if sources.is_empty() {
             return;
         }
-        let Some(root) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
 

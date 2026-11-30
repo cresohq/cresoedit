@@ -17,7 +17,7 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 
-        if self.project_index.is_none() {
+        if self.project_tree.is_none() {
             return div()
                 .flex()
                 .flex_col()

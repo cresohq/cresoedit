@@ -152,7 +152,7 @@ impl CresoWorkspace {
         let trimmed = query.trim();
         let active_id = self.active_focused_doc_id();
         let project_root = self
-            .project_index
+            .project_tree
             .as_ref()
             .map(|idx| idx.root_path.as_path());
 
@@ -202,8 +202,8 @@ impl CresoWorkspace {
             }
         }
 
-        if let Some(idx) = &self.project_index {
-            return fuzzy_search_files(&idx.files, query, QUICK_OPEN_LIMIT)
+        if self.project_tree.is_some() {
+            return fuzzy_search_files(&self.quick_open_files, query, QUICK_OPEN_LIMIT)
                 .into_iter()
                 .map(QuickOpenItem::ProjectFile)
                 .collect();
@@ -327,7 +327,7 @@ impl CresoWorkspace {
         if items.is_empty() {
             let empty_msg = if command_mode {
                 "No matching commands."
-            } else if self.project_index.is_none() {
+            } else if self.project_tree.is_none() {
                 "Drag a folder into the window or press ⌘⇧O to open a project."
             } else {
                 "No matching files in the repository."

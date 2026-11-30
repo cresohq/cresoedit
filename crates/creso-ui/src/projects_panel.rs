@@ -36,7 +36,7 @@ impl CresoWorkspace {
             .into_iter()
             .cloned()
             .collect();
-        let active_root = self.project_index.as_ref().map(|idx| idx.root_path.clone());
+        let active_root = self.project_tree.as_ref().map(|idx| idx.root_path.clone());
 
         let mut list = div()
             .id("sidebar-projects-scroll")

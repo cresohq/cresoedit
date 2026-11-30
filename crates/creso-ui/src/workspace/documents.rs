@@ -108,7 +108,7 @@ impl CresoWorkspace {
             if let Some(doc_id) = self.layout.active_document() {
                 self.tabs.select_by_id(doc_id);
             }
-            self.reveal_active_document_in_sidebar();
+            self.reveal_active_document_in_sidebar(cx);
             self.focus_active_editor(window, cx);
             self.update_window_title(window, cx);
             cx.notify();
@@ -130,7 +130,7 @@ impl CresoWorkspace {
         self.tabs.select_by_id(doc_id);
         self.pending_close = None;
         self.active_diff = None;
-        self.reveal_active_document_in_sidebar();
+        self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -247,7 +247,7 @@ impl CresoWorkspace {
             self.layout.open_in_focused(doc_id);
         }
         self.tabs.select_by_id(doc_id);
-        self.reveal_active_document_in_sidebar();
+        self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -305,7 +305,7 @@ impl CresoWorkspace {
                 id
             }
         };
-        self.reveal_active_document_in_sidebar();
+        self.reveal_active_document_in_sidebar(cx);
         id
     }
 
@@ -553,7 +553,7 @@ impl CresoWorkspace {
             .path()
             .and_then(|p| p.parent())
             .map(PathBuf::from)
-            .or_else(|| self.project_index.as_ref().map(|idx| idx.root_path.clone()))
+            .or_else(|| self.project_tree.as_ref().map(|idx| idx.root_path.clone()))
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
 
