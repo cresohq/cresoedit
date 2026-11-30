@@ -621,7 +621,12 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
         Vec::with_capacity(tracked_handles.len());
-    let mut refreshed_projects: Vec<(PathBuf, Vec<PathBuf>, Vec<PathBuf>)> = Vec::new();
+    let mut refreshed_projects: Vec<(
+        PathBuf,
+        Vec<PathBuf>,
+        Vec<PathBuf>,
+        creso_projects::ProjectSearchSession,
+    )> = Vec::new();
 
     for (window_id, handle, weak_ws) in tracked_handles {
         let updated = handle.update(cx, |_, window, cx| {
@@ -634,7 +639,7 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
                 let ws = entity.read(cx);
                 let mut session = ws.snapshot_window_session(window, cx);
                 session.geometry = Some(geometry.clone());
-                let project_session = ws.active_project_session_parts();
+                let project_session = ws.active_project_session_parts(cx);
                 (session, project_session)
             });
             (geometry, ws_state)
@@ -659,10 +664,10 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
                     tracked.last_snapshot = snapshot;
                 }
             }
-            for (root, open_files, expanded_dirs) in refreshed_projects {
+            for (root, open_files, expanded_dirs, search) in refreshed_projects {
                 state
                     .project_store
-                    .update_session(&root, open_files, expanded_dirs);
+                    .update_session(&root, open_files, expanded_dirs, search);
             }
 
             let session = if state.windows.is_empty() {
@@ -871,11 +876,12 @@ pub(crate) fn add_or_open_project(dir: &Path, cx: &mut App) -> Result<ProjectEnt
     result
 }
 
-/// Updates saved tabs and expanded directories for `root_path` in the shared [`ProjectStore`].
+/// Updates saved tabs, expanded directories, and Project Search state for `root_path`.
 pub(crate) fn update_project_session(
     root_path: &Path,
     open_files: Vec<PathBuf>,
     expanded_dirs: Vec<PathBuf>,
+    search: creso_projects::ProjectSearchSession,
     cx: &mut App,
 ) {
     if !cx.has_global::<AppState>() {
@@ -884,7 +890,7 @@ pub(crate) fn update_project_session(
     cx.update_global::<AppState, _>(|state, _| {
         state
             .project_store
-            .update_session(root_path, open_files, expanded_dirs);
+            .update_session(root_path, open_files, expanded_dirs, search);
         if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
             warn!(?err, "Project writer stopped");
         }

@@ -468,15 +468,6 @@ impl CresoWorkspace {
         paths
     }
 
-    pub(crate) fn active_project_session_parts(
-        &self,
-    ) -> Option<(PathBuf, Vec<PathBuf>, Vec<PathBuf>)> {
-        let root = self.project_index.as_ref()?.root_path.clone();
-        let open_files = self.open_file_paths();
-        let expanded: Vec<PathBuf> = self.expanded_dirs.iter().cloned().collect();
-        Some((root, open_files, expanded))
-    }
-
     pub(crate) fn snapshot_window_session(&self, window: &Window, cx: &App) -> WindowSession {
         let project_path = self
             .project_index
