@@ -1,6 +1,7 @@
 //! Primary GPUI workspace view: projects, file tree, full-text search, Git, multi-pane split
 //! editors, integrated PTY terminal, Spotlight Quick Open, and live configuration.
 mod actions;
+mod config;
 mod documents;
 mod extensions;
 mod formatting;
@@ -593,10 +594,6 @@ impl CresoWorkspace {
         self.sync_window_session(window, cx);
     }
 
-    pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
-        app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
-    }
-
     fn load_icon_packs(window: &Window, cx: &Context<'_, Self>) {
         cx.spawn_in(window, async |this, cx| {
             let loaded = cx
@@ -691,60 +688,6 @@ impl CresoWorkspace {
             slot.state
                 .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
         }
-    }
-
-    fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
-        app_state::reapply_keybindings(&self.config.keybindings, cx);
-    }
-
-    pub(crate) fn sync_shared_config(
-        &mut self,
-        next: AppConfig,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.config = next;
-        window.set_rem_size(px(BASE_REM_SIZE_PX * self.config.ui_scale));
-        self.sync_all_editor_soft_wrap(window, cx);
-        self.sync_terminal_grid_size(window);
-        for id in self.editors.keys().copied() {
-            self.recompute_editor_gutter_in_memory(id, cx);
-        }
-        cx.notify();
-    }
-
-    fn apply_config_live(
-        &mut self,
-        next: AppConfig,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.config = next;
-        self.sync_all_editor_soft_wrap(window, cx);
-        self.reapply_keybindings(cx);
-        self.sync_terminal_grid_size(window);
-        self.refresh_appearance(window, cx);
-        self.persist_config_async(cx);
-    }
-
-    pub(crate) fn active_theme_id(&self) -> &str {
-        if let Some(ActiveModal::ThemePicker {
-            selected: Some(id), ..
-        }) = &self.active_modal
-        {
-            return id;
-        }
-        &self.config.theme_id
-    }
-
-    pub(crate) fn refresh_appearance(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(scheme_config) = app_state::themes(cx).scheme_config(self.active_theme_id()) {
-            ThemeCatalog::apply_scheme_and_font(&scheme_config, &self.config, window, cx);
-        }
-        for id in self.editors.keys().copied() {
-            self.recompute_editor_gutter_in_memory(id, cx);
-        }
-        cx.notify();
     }
 
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {

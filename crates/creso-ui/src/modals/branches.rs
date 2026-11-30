@@ -425,6 +425,12 @@ impl CresoWorkspace {
         let selected_surface = theme.sidebar_accent;
         let checkout = branch.clone();
         let source = branch.reference();
+        let tracking = branch_tracking_label(branch);
+        let tracking_color = if branch.behind > 0 {
+            theme.primary
+        } else {
+            theme.muted_foreground
+        };
 
         div()
             .flex()
@@ -442,6 +448,7 @@ impl CresoWorkspace {
                     .min_w(px(0.0))
                     .flex_col()
                     .justify_center()
+                    .gap_0p5()
                     .h(px(48.0))
                     .cursor_pointer()
                     .rounded_sm()
@@ -454,10 +461,12 @@ impl CresoWorkspace {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .min_w(px(0.0))
                             .child(
                                 div()
                                     .text_sm()
                                     .min_w(px(0.0))
+                                    .flex_1()
                                     .truncate()
                                     .child(branch.name.clone()),
                             )
@@ -469,17 +478,28 @@ impl CresoWorkspace {
                                         .text_color(theme.success)
                                         .child("Current"),
                                 )
-                            }),
+                            })
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .max_w(px(180.0))
+                                    .min_w(px(0.0))
+                                    .text_xs()
+                                    .text_color(tracking_color)
+                                    .truncate()
+                                    .child(tracking),
+                            ),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
+                            .min_w(px(0.0))
+                            .w_full()
                             .truncate()
                             .child(branch.last_commit_subject.clone()),
                     ),
             )
-            .child(Self::render_branch_tracking(branch, cx))
             .when(switching, |row| {
                 row.child(
                     Button::new(("branch-create-from", index))
@@ -500,40 +520,6 @@ impl CresoWorkspace {
                         }),
                 )
             })
-    }
-
-    fn render_branch_tracking(branch: &BranchInfo, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let mut column = div()
-            .flex()
-            .flex_col()
-            .w(px(126.0))
-            .min_w(px(0.0))
-            .text_xs()
-            .text_color(theme.muted_foreground);
-        if let Some(upstream) = &branch.upstream {
-            let status = match (branch.upstream_gone, branch.ahead, branch.behind) {
-                (true, _, _) => "Upstream gone".to_owned(),
-                (false, 0, 0) => "Up to date".to_owned(),
-                (false, 0, behind) => format!("↓{behind}"),
-                (false, ahead, 0) => format!("↑{ahead}"),
-                (false, ahead, behind) => format!("↑{ahead}  ↓{behind}"),
-            };
-            column = column
-                .child(div().truncate().child(upstream.clone()))
-                .child(
-                    div()
-                        .when(branch.behind > 0, |text| text.text_color(theme.primary))
-                        .child(status),
-                );
-        } else {
-            column = column.child(if branch.is_remote {
-                "Remote"
-            } else {
-                "No upstream"
-            });
-        }
-        column
     }
 
     fn branch_actions(
@@ -591,6 +577,26 @@ impl CresoWorkspace {
     }
 }
 
+/// Compact tracking / remote label shown beside the branch name.
+fn branch_tracking_label(branch: &BranchInfo) -> String {
+    branch.upstream.as_ref().map_or_else(
+        || {
+            if branch.is_remote {
+                String::from("Remote")
+            } else {
+                String::from("No upstream")
+            }
+        },
+        |upstream| match (branch.upstream_gone, branch.ahead, branch.behind) {
+            (true, _, _) => format!("{upstream} · gone"),
+            (false, 0, 0) => format!("{upstream} · synced"),
+            (false, 0, behind) => format!("{upstream} · ↓{behind}"),
+            (false, ahead, 0) => format!("{upstream} · ↑{ahead}"),
+            (false, ahead, behind) => format!("{upstream} · ↑{ahead} ↓{behind}"),
+        },
+    )
+}
+
 fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Stateful<Div> {
     let theme = cx.theme();
     div()
@@ -598,7 +604,7 @@ fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::
         .flex()
         .flex_col()
         .w_full()
-        .max_w(px(580.0))
+        .max_w(px(680.0))
         .mx_4()
         .gap_3()
         .p_3()
@@ -608,4 +614,62 @@ fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::
         .border_1()
         .border_color(theme.border)
         .on_click(|_, _, cx| cx.stop_propagation())
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_git::BranchInfo;
+
+    use super::branch_tracking_label;
+
+    fn branch(
+        upstream: Option<&str>,
+        upstream_gone: bool,
+        ahead: u32,
+        behind: u32,
+        is_remote: bool,
+    ) -> BranchInfo {
+        BranchInfo {
+            name: String::from("feature"),
+            is_current: false,
+            is_remote,
+            upstream: upstream.map(str::to_owned),
+            upstream_gone,
+            ahead,
+            behind,
+            last_commit_subject: String::from("subject"),
+        }
+    }
+
+    #[test]
+    fn tracking_label_for_synced_upstream() {
+        assert_eq!(
+            branch_tracking_label(&branch(Some("origin/main"), false, 0, 0, false)),
+            "origin/main · synced"
+        );
+    }
+
+    #[test]
+    fn tracking_label_for_ahead_behind_and_gone() {
+        assert_eq!(
+            branch_tracking_label(&branch(Some("origin/main"), false, 2, 3, false)),
+            "origin/main · ↑2 ↓3"
+        );
+        assert_eq!(
+            branch_tracking_label(&branch(Some("origin/main"), true, 1, 0, false)),
+            "origin/main · gone"
+        );
+    }
+
+    #[test]
+    fn tracking_label_without_upstream() {
+        assert_eq!(
+            branch_tracking_label(&branch(None, false, 0, 0, false)),
+            "No upstream"
+        );
+        assert_eq!(
+            branch_tracking_label(&branch(None, false, 0, 0, true)),
+            "Remote"
+        );
+    }
 }

@@ -57,9 +57,47 @@ impl CresoWorkspace {
         if let Some(session) = self.agents.session_mut(local_id) {
             session.pin_timeline_to_bottom();
         }
-        self.ensure_agent_session_connected(local_id, cx);
+        // Viewing a tab must not keep or spawn a CLI; send / rewind / option picker connect lazily.
+        self.park_idle_agent_subprocesses(None);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
+    }
+
+    /// Stops idle agent CLI subprocesses while keeping chat tabs and message history in memory.
+    ///
+    /// Each Cursor/Codex agent (plus MCP children) can cost hundreds of MiB. Leaving every open
+    /// tab connected therefore balloons process-tree RAM even when the user is only editing.
+    pub(crate) fn park_idle_agent_subprocesses(&mut self, except: Option<LocalSessionId>) {
+        let parkable: Vec<LocalSessionId> = self
+            .agents
+            .sessions
+            .iter()
+            .filter(|session| {
+                except != Some(session.state.local_id)
+                    && !session.rewinding
+                    && session.state.can_park_subprocess()
+            })
+            .map(|session| session.state.local_id)
+            .collect();
+        for local_id in parkable {
+            self.park_agent_subprocess(local_id);
+        }
+    }
+
+    /// Terminates one session's hub subprocess and marks its UI tab dormant for later reconnect.
+    pub(crate) fn park_agent_subprocess(&mut self, local_id: LocalSessionId) {
+        let can_park = self
+            .agents
+            .session(local_id)
+            .is_some_and(|session| !session.rewinding && session.state.can_park_subprocess());
+        if !can_park {
+            return;
+        }
+        self.agents.hub.close_session(local_id);
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session.state.mark_parked();
+        }
+        info!(local_id, "Parked idle agent subprocess");
     }
 
     /// Connects a dormant persisted session to its CLI subprocess if not connected yet.
@@ -69,6 +107,9 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &Context<'_, Self>,
     ) -> LocalSessionId {
+        // Keep at most one warm CLI (plus any still-busy parallel turns).
+        self.park_idle_agent_subprocesses(Some(local_id));
+
         let Some(idx) = self
             .agents
             .sessions
@@ -241,10 +282,9 @@ impl CresoWorkspace {
                 .map(|s| s.state.local_id);
             self.agents.active_session = newest_visible;
         }
-        if (self.config.agent_dock_visible || self.agents.fullscreen_open)
-            && let Some(active_id) = self.agents.active_session
-        {
-            let _ = self.ensure_agent_session_connected(active_id, cx);
+        if self.config.agent_dock_visible || self.agents.fullscreen_open {
+            // Restore chat tabs without keeping CLIs warm until the user actually prompts.
+            self.park_idle_agent_subprocesses(None);
             self.focus_agent_prompt_if_visible(window, cx);
         }
     }

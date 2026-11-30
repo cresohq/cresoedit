@@ -316,6 +316,22 @@ impl AgentSessionState {
             && self.pending_image_pastes.is_empty()
     }
 
+    /// Idle connected sessions can drop their CLI subprocess without losing chat history.
+    ///
+    /// Busy turns keep the process so parallel agents and approvals stay alive.
+    pub(super) const fn can_park_subprocess(&self) -> bool {
+        self.hub_connected && !self.run_state.is_busy()
+    }
+
+    /// Marks the UI session as dormant after its hub subprocess has been closed.
+    pub(super) fn mark_parked(&mut self) {
+        self.hub_connected = false;
+        self.turn_started_at = None;
+        if self.run_state != AgentRunState::Error {
+            self.run_state = AgentRunState::Idle;
+        }
+    }
+
     pub(super) fn push_message(
         &mut self,
         role: ChatMessageRole,
@@ -544,5 +560,32 @@ mod tests {
         assert_eq!(format_elapsed(Duration::from_secs(59)), "59s");
         assert_eq!(format_elapsed(Duration::from_secs(60)), "1:00");
         assert_eq!(format_elapsed(Duration::from_secs(126)), "2:06");
+    }
+
+    #[test]
+    fn parks_only_idle_connected_sessions_and_preserves_history() {
+        let mut session = AgentSessionState::new(
+            7,
+            "chat".into(),
+            PathBuf::from("workspace"),
+            ProviderId::Cursor,
+            None,
+            None,
+            "Warm".into(),
+        );
+        session.hub_connected = true;
+        session.run_state = AgentRunState::Idle;
+        session.push_message(ChatMessageRole::User, "keep me".into(), Vec::new(), false);
+        assert!(session.can_park_subprocess());
+
+        session.run_state = AgentRunState::Working;
+        assert!(!session.can_park_subprocess());
+
+        session.run_state = AgentRunState::Idle;
+        session.mark_parked();
+        assert!(!session.hub_connected);
+        assert_eq!(session.run_state, AgentRunState::Idle);
+        assert_eq!(session.message_text(1), Some("keep me"));
+        assert!(!session.can_park_subprocess());
     }
 }

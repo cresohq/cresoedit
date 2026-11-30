@@ -381,12 +381,14 @@ impl CresoWorkspace {
         }
         self.sync_workspace_chat_store(window, cx);
         if self.config.agent_dock_visible {
-            if let Some(active_id) = self.agents.active_session {
-                self.agents.show_archive_drawer = false;
-                let _ = self.ensure_agent_session_connected(active_id, cx);
+            self.agents.show_archive_drawer = false;
+            self.park_idle_agent_subprocesses(None);
+            if self.agents.active_session.is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
         } else if !self.agents.fullscreen_open {
+            // Hide dock without fullscreen → drop idle CLIs so editing does not keep ~200MiB/agent.
+            self.park_idle_agent_subprocesses(None);
             self.focus_active_editor(window, cx);
         }
         self.persist_config_async(cx);
@@ -402,16 +404,18 @@ impl CresoWorkspace {
         self.agents.fullscreen_open = !self.agents.fullscreen_open;
         if self.agents.fullscreen_open {
             self.sync_workspace_chat_store(window, cx);
-            if let Some(active_id) = self.agents.active_session {
-                let _ = self.ensure_agent_session_connected(active_id, cx);
+            self.park_idle_agent_subprocesses(None);
+            if self.agents.active_session.is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
         } else if self.config.agent_dock_visible
             && !self.agents.show_archive_drawer
             && self.agents.active_session.is_some()
         {
+            self.park_idle_agent_subprocesses(None);
             self.focus_agent_prompt_input(window, cx);
         } else {
+            self.park_idle_agent_subprocesses(None);
             self.focus_active_editor(window, cx);
         }
         cx.notify();
