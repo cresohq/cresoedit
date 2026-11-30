@@ -680,7 +680,7 @@ impl CresoWorkspace {
             _subscription: subscription,
         });
 
-        self.scroll_explorer_to_row(placement.index);
+        self.scroll_explorer_to_prompt(placement.index);
         cx.notify();
 
         // Let the opening key event finish before focusing the inline input.

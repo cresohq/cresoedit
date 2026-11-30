@@ -70,6 +70,13 @@ impl CresoWorkspace {
             .scroll_to_item(index, ScrollStrategy::Nearest);
     }
 
+    pub(super) fn scroll_explorer_to_prompt(&mut self, index: usize) {
+        self.explorer.reveal = None;
+        let mut scroll = self.sidebar_scroll.0.borrow_mut();
+        scroll.deferred_scroll_to_item = None;
+        scroll.base_handle.scroll_to_item(index);
+    }
+
     pub(super) fn reveal_explorer_path(&mut self, path: PathBuf, cx: &Context<'_, Self>) {
         self.explorer.reveal = Some(path);
         self.update_explorer(cx);
