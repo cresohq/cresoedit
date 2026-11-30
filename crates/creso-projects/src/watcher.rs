@@ -10,7 +10,7 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::debug;
 
 use crate::ProjectError;
-use crate::skip::path_has_always_skipped_component;
+use crate::skip::{is_atomic_save_temp_name, path_has_always_skipped_component};
 
 const MAX_PENDING_PATHS: usize = 4_096;
 
@@ -68,6 +68,10 @@ impl ExplorerChanges {
                 // Repository-wide ignore rules can affect every descendant.
                 self.require_rescan();
                 return;
+            }
+            // Atomic-save siblings must not trigger a listing refresh (would flash in Explorer).
+            if path.file_name().is_some_and(is_atomic_save_temp_name) {
+                continue;
             }
             if is_listing_event(event.kind) || affects_ignore_rules(path) {
                 self.paths.insert(path.clone());
@@ -213,6 +217,17 @@ mod tests {
             "/repo/src/.main.rs.creso-tmp-1234-999"
         )));
         assert!(!is_ignored_watch_path(Path::new("/repo/src/main.rs")));
+    }
+
+    #[test]
+    fn atomic_save_temps_do_not_dirty_explorer_listings() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::File))
+                .add_path(PathBuf::from("/repo/src/.main.rs.creso-tmp-1234-999")),
+        );
+        assert!(changes.is_empty());
+        assert!(!changes.affects_directory(Path::new("/repo/src"), false));
     }
 
     #[test]

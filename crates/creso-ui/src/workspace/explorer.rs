@@ -38,7 +38,7 @@ impl CresoWorkspace {
         let Some(tree) = &mut self.project_tree else {
             return;
         };
-        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
+        let respect_gitignore = self.config.explorer_respect_gitignore;
         let affected = |path: &Path| {
             changes.is_none_or(|changes| changes.affects_directory(path, respect_gitignore))
         };
@@ -128,7 +128,7 @@ impl CresoWorkspace {
             self.explorer.dirty.remove(dir);
         }
         self.explorer.loading = requested.iter().cloned().collect();
-        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
+        let respect_gitignore = self.config.explorer_respect_gitignore;
         self.explorer.task = Some(cx.spawn(async move |this, cx| {
             let listings = cx
                 .background_executor()

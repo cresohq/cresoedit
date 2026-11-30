@@ -58,13 +58,18 @@ impl CresoWorkspace {
     ) {
         // Keep this window's panel layout and UI zoom local while adopting shared
         // preferences (theme, fonts, keybindings, …) from a sibling's config persist.
+        let explorer_ignore_changed =
+            next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.apply_window_ui_scale(window);
         self.sync_all_editor_soft_wrap(window, cx);
-        self.sync_terminal_grid_size(window);
+        self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
             self.recompute_editor_gutter_in_memory(id, cx);
+        }
+        if explorer_ignore_changed {
+            self.refresh_explorer_ignore_rules(cx);
         }
         cx.notify();
     }
@@ -75,11 +80,16 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let explorer_ignore_changed =
+            next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
         self.config = next;
         self.sync_all_editor_soft_wrap(window, cx);
         self.reapply_keybindings(cx);
-        self.sync_terminal_grid_size(window);
+        self.sync_terminal_grid_size(window, cx);
         self.refresh_appearance(window, cx);
+        if explorer_ignore_changed {
+            self.refresh_explorer_ignore_rules(cx);
+        }
         self.persist_config_async(cx);
     }
 

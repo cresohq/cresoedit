@@ -1,4 +1,4 @@
-use super::TerminalGridMetrics;
+use super::urls::{TerminalUrlHit, urls_in_row};
 use crate::actions::TERMINAL_CONTEXT;
 use crate::split_view::{EmptyDragView, TerminalResizeDrag};
 use crate::workspace::CresoWorkspace;
@@ -17,7 +17,9 @@ struct TerminalRowStyle<'a> {
     cursor_surface: Hsla,
     cursor_text: Hsla,
     selection_surface: Hsla,
+    link_text: Hsla,
     line_h: Pixels,
+    char_w: Pixels,
     palette: &'a TerminalAnsiPalette,
 }
 
@@ -249,15 +251,18 @@ impl CresoWorkspace {
         let cursor_surface = theme.primary;
         let cursor_text = theme.primary_foreground;
         let selection_surface = theme.primary.opacity(0.35);
+        let link_text = theme.link;
         let danger_text = theme.danger;
-        let metrics = TerminalGridMetrics::from_ui_scale(self.config.ui_scale);
+        let metrics = self.terminal_grid_metrics();
         let style = TerminalRowStyle {
             default_text,
             default_surface: panel_bg,
             cursor_surface,
             cursor_text,
             selection_surface,
+            link_text,
             line_h: px(metrics.line_h),
+            char_w: px(metrics.char_w),
             palette,
         };
         let selection = self.terminal.selection.filter(|sel| !sel.is_empty());
@@ -328,10 +333,12 @@ impl CresoWorkspace {
                 };
                 let selected_cols =
                     selection.and_then(|sel| sel.columns_for_row(row_u16, snap.num_cols));
+                let url_hits = urls_in_row(&row.plain_text());
                 grid = grid.child(Self::render_terminal_row(
                     &row.spans,
                     cursor_col,
                     selected_cols,
+                    &url_hits,
                     &style,
                 ));
             }
@@ -344,6 +351,7 @@ impl CresoWorkspace {
         spans: &[TerminalSpan],
         cursor_col: Option<usize>,
         selected_cols: Option<(u16, u16)>,
+        url_hits: &[TerminalUrlHit],
         style: &TerminalRowStyle<'_>,
     ) -> Div {
         let TerminalRowStyle {
@@ -352,7 +360,9 @@ impl CresoWorkspace {
             cursor_surface,
             cursor_text,
             selection_surface,
+            link_text,
             line_h,
+            char_w,
             palette,
         } = *style;
         let mut row_div = div()
@@ -379,22 +389,26 @@ impl CresoWorkspace {
 
             for ch in span.text.chars() {
                 let is_cursor = cursor_col == Some(col_offset);
-                let is_selected = match (sel_start, sel_end) {
-                    (Some(start), Some(end)) => col_offset >= start && col_offset <= end,
-                    _ => false,
-                };
+                let is_selected = cell_is_selected(col_offset, sel_start, sel_end);
+                let is_url = u16::try_from(col_offset)
+                    .is_ok_and(|col| url_hits.iter().any(|hit| hit.contains_col(col)));
+                let base_fg = if is_url { link_text } else { fg };
                 let (glyph_color, fill_color) = if is_cursor {
                     (cursor_text, cursor_surface)
                 } else if is_selected {
-                    (fg, selection_surface)
+                    (base_fg, selection_surface)
                 } else {
-                    (fg, bg)
+                    (base_fg, bg)
                 };
-                let mut cell = div().text_color(glyph_color).bg(fill_color);
-                if span.text_style.bold {
-                    cell = cell.font_weight(gpui_kit::FontWeight::BOLD);
-                }
-                row_div = row_div.child(cell.child(ch.to_string()));
+                row_div = row_div.child(terminal_cell(
+                    char_w,
+                    glyph_color,
+                    fill_color,
+                    ch,
+                    span.text_style.bold,
+                    is_url || span.text_style.underline,
+                    is_url,
+                ));
                 if is_cursor {
                     cursor_drawn = true;
                 }
@@ -402,38 +416,125 @@ impl CresoWorkspace {
             }
         }
 
-        if let Some(c_col) = cursor_col
-            && !cursor_drawn
-        {
-            let pad = c_col.saturating_sub(col_offset);
-            for i in 0..pad {
-                let col = col_offset + i;
-                let is_selected = match (sel_start, sel_end) {
-                    (Some(start), Some(end)) => col >= start && col <= end,
-                    _ => false,
-                };
-                let bg = if is_selected {
-                    selection_surface
-                } else {
-                    default_surface
-                };
-                row_div = row_div.child(div().bg(bg).child(" "));
-            }
-            row_div = row_div.child(div().bg(cursor_surface).text_color(cursor_text).child(" "));
-            col_offset = c_col + 1;
-        }
-
-        // Extend selection highlight across trailing empty cells on the row.
-        if let (Some(start), Some(end)) = (sel_start, sel_end)
-            && end >= col_offset
-        {
-            let from = col_offset.max(start);
-            if from <= end {
-                let spaces = end - from + 1;
-                row_div = row_div.child(div().bg(selection_surface).child(" ".repeat(spaces)));
-            }
-        }
-
-        row_div
+        row_div = append_cursor_beyond_content(
+            row_div,
+            cursor_col,
+            cursor_drawn,
+            &mut col_offset,
+            sel_start,
+            sel_end,
+            style,
+        );
+        append_trailing_selection(row_div, col_offset, sel_start, sel_end, style)
     }
+}
+
+const fn cell_is_selected(col: usize, sel_start: Option<usize>, sel_end: Option<usize>) -> bool {
+    match (sel_start, sel_end) {
+        (Some(start), Some(end)) => col >= start && col <= end,
+        _ => false,
+    }
+}
+
+fn terminal_cell(
+    char_w: Pixels,
+    fg: Hsla,
+    bg: Hsla,
+    ch: char,
+    bold: bool,
+    underline: bool,
+    clickable: bool,
+) -> Div {
+    let mut cell = div()
+        .w(char_w)
+        .flex_shrink_0()
+        .overflow_hidden()
+        .text_color(fg)
+        .bg(bg);
+    if bold {
+        cell = cell.font_weight(gpui_kit::FontWeight::BOLD);
+    }
+    if underline {
+        cell = cell.underline();
+    }
+    if clickable {
+        cell = cell.cursor_pointer();
+    }
+    cell.child(ch.to_string())
+}
+
+fn empty_terminal_cell(char_w: Pixels, bg: Hsla, fg: Option<Hsla>) -> Div {
+    let mut cell = div()
+        .w(char_w)
+        .flex_shrink_0()
+        .overflow_hidden()
+        .bg(bg)
+        .child(" ");
+    if let Some(fg) = fg {
+        cell = cell.text_color(fg);
+    }
+    cell
+}
+
+fn append_cursor_beyond_content(
+    mut row_div: Div,
+    cursor_col: Option<usize>,
+    cursor_drawn: bool,
+    col_offset: &mut usize,
+    sel_start: Option<usize>,
+    sel_end: Option<usize>,
+    style: &TerminalRowStyle<'_>,
+) -> Div {
+    let Some(c_col) = cursor_col else {
+        return row_div;
+    };
+    if cursor_drawn {
+        return row_div;
+    }
+    let pad = c_col.saturating_sub(*col_offset);
+    for i in 0..pad {
+        let col = *col_offset + i;
+        let bg = if cell_is_selected(col, sel_start, sel_end) {
+            style.selection_surface
+        } else {
+            style.default_surface
+        };
+        row_div = row_div.child(empty_terminal_cell(style.char_w, bg, None));
+    }
+    row_div = row_div.child(empty_terminal_cell(
+        style.char_w,
+        style.cursor_surface,
+        Some(style.cursor_text),
+    ));
+    *col_offset = c_col + 1;
+    row_div
+}
+
+fn append_trailing_selection(
+    row_div: Div,
+    col_offset: usize,
+    sel_start: Option<usize>,
+    sel_end: Option<usize>,
+    style: &TerminalRowStyle<'_>,
+) -> Div {
+    let (Some(start), Some(end)) = (sel_start, sel_end) else {
+        return row_div;
+    };
+    if end < col_offset {
+        return row_div;
+    }
+    let from = col_offset.max(start);
+    if from > end {
+        return row_div;
+    }
+    // Selection columns are u16-based, so the span always fits in u16.
+    let spaces = u16::try_from(end - from + 1).unwrap_or(u16::MAX);
+    let width = px(f32::from(style.char_w) * f32::from(spaces));
+    row_div.child(
+        div()
+            .w(width)
+            .flex_shrink_0()
+            .overflow_hidden()
+            .bg(style.selection_surface),
+    )
 }

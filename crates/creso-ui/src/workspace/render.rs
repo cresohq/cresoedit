@@ -641,7 +641,7 @@ impl CresoWorkspace {
                     let scale = this.config.ui_scale.max(0.5);
                     let raw_height = f32::from(event.bounds.bottom() - event.event.position.y);
                     this.config.set_terminal_height(raw_height / scale);
-                    this.sync_terminal_grid_size(window);
+                    this.sync_terminal_grid_size(window, cx);
                     cx.notify();
                 },
             ))
@@ -710,7 +710,7 @@ impl CresoWorkspace {
                         }
                     };
                     this.config.set_sidebar_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window);
+                    this.sync_terminal_grid_size(window, cx);
                     cx.notify();
                 },
             ))
@@ -729,7 +729,7 @@ impl CresoWorkspace {
                         }
                     };
                     this.config.set_agent_dock_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window);
+                    this.sync_terminal_grid_size(window, cx);
                     cx.notify();
                 },
             ))

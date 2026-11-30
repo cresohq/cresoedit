@@ -5,6 +5,32 @@ new version heading.
 
 ## Unreleased
 
+## 1.1.3
+
+### Git
+
+- Branch switcher ··· menu can delete a remote branch (`git push --delete`).
+
+### Terminal
+
+- Shrinking the bottom terminal keeps history: lines above the prompt move into
+  scrollback instead of being deleted, and row count follows the real panel
+  chrome so the last visible line is not clipped.
+- Text selection in the terminal tracks the mouse again: cells use the measured
+  monospace width for painting and hit-testing, so the highlight no longer runs
+  ahead of the cursor.
+- Click an underlined `http(s)` or `www.` link in the terminal to open it in
+  your browser (**⌘-click** / Ctrl-click also works).
+
+### Explorer
+
+- The Explorer accent highlight follows only the file open in the active
+  editor. Multi-select still works for drag and delete, but no longer paints
+  extra selected rows beside the current file.
+- The Explorer `.gitignore` toggle is remembered across restarts.
+- Saving a file no longer briefly flashes the internal `.creso-tmp-` write
+  copy in the Explorer.
+
 ## 1.1.1
 
 - Fixed a Sparkle error that prevented manual and automatic update checks on macOS.

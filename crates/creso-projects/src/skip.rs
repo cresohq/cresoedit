@@ -6,12 +6,20 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+/// Returns `true` if this name is an internal atomic-save sibling (see `creso_core::atomic_write`).
+///
+/// These appear for a few milliseconds next to the real file and must never surface in the
+/// Explorer, Quick Open index, or search — even when "show ignored" is on.
+pub fn is_atomic_save_temp_name(name: &OsStr) -> bool {
+    name.to_string_lossy().contains(".creso-tmp-")
+}
+
 /// Returns `true` if a walk entry with this file name must never be indexed or searched.
 pub fn is_always_skipped_entry_name(name: &OsStr) -> bool {
     if name == ".git" || name == ".DS_Store" {
         return true;
     }
-    if name.to_string_lossy().contains(".creso-tmp-") {
+    if is_atomic_save_temp_name(name) {
         return true;
     }
     is_always_skipped_dir_name(name)
@@ -50,7 +58,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        is_always_skipped_dir_name, is_always_skipped_entry_name, path_has_always_skipped_component,
+        is_always_skipped_dir_name, is_always_skipped_entry_name, is_atomic_save_temp_name,
+        path_has_always_skipped_component,
     };
 
     #[test]
@@ -60,9 +69,13 @@ mod tests {
         assert!(is_always_skipped_dir_name(OsStr::new(".venv")));
         assert!(is_always_skipped_entry_name(OsStr::new(".git")));
         assert!(is_always_skipped_entry_name(OsStr::new(".DS_Store")));
+        assert!(is_atomic_save_temp_name(OsStr::new(
+            ".main.rs.creso-tmp-1-2"
+        )));
         assert!(is_always_skipped_entry_name(OsStr::new(
             ".main.rs.creso-tmp-1-2"
         )));
+        assert!(!is_atomic_save_temp_name(OsStr::new("main.rs")));
         assert!(!is_always_skipped_entry_name(OsStr::new("src")));
         assert!(!is_always_skipped_dir_name(OsStr::new("src")));
     }

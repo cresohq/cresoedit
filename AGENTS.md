@@ -51,7 +51,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 
 ## 5. Definition of done
 A task is complete only when:
-1. `./scripts/check.sh` passes with **0 Rust warnings**:
+1. `./scripts/check.sh` passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
    - `cargo fmt --all -- --check`
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
    - `cargo test --locked --workspace`
@@ -59,8 +59,22 @@ A task is complete only when:
    - Anti-shortcut audit and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
+3. **Changelog:** User-visible behavior changes (features, fixes, UX) get a short
+   English bullet under **`Unreleased`** in [CHANGELOG.md](CHANGELOG.md) in the
+   same session as the code change. Skip pure refactors, internal cleanups, and
+   agent-only docs unless they affect users. Match the existing tone (what the
+   user notices, not implementation detail). Do not invent a version heading —
+   release notes move out of `Unreleased` when a version is cut.
 
 The size guard warns at 1,000 lines. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
+
+### 5.1 Own failures only (multi-agent)
+Several agents often work in the same checkout at once. **Do not fix Clippy, fmt, test, doc, deny, or other check failures you did not introduce** — another agent is usually already on them, and colliding edits cause thrash and broken diffs.
+
+- **Fix:** diagnostics clearly caused by *this* session's edits (new/changed code, renames, imports you touched).
+- **Do not touch:** pre-existing or unrelated failures in files/areas outside the assigned task — even if `check.sh` / Clippy is red because of them.
+- **Exception:** only when the user **explicitly** asks you to fix that failure (or to clean the whole workspace / make `check.sh` green end-to-end).
+- If the workspace is red only for unrelated reasons: report the unrelated failures briefly, leave those files alone, and treat your own change as done once *your* edits are clean.
 
 ## 6. Build / Cargo disk hygiene
 A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `CARGO_TARGET_DIR`, agent worktrees each running `cargo`) are what blew past ~90 GB — prevent that; do not rely on later cleanup.

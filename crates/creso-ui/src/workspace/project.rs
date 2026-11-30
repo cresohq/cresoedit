@@ -136,7 +136,7 @@ impl CresoWorkspace {
         cx.notify();
 
         let scan_root = root_path.clone();
-        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
+        let respect_gitignore = self.config.explorer_respect_gitignore;
         self.project_open_task = Some(cx.spawn_in(window, async move |this, cx| {
             let (listing, existing_tabs, watcher) = cx
                 .background_executor()
@@ -170,7 +170,7 @@ impl CresoWorkspace {
                         ws.pending_discard = None;
                         ws.set_info(format!("Opened “{project_name}”"));
                         ws.update_explorer(cx);
-                        if respect_gitignore != ws.search_prefs.explorer_respect_gitignore {
+                        if respect_gitignore != ws.config.explorer_respect_gitignore {
                             ws.refresh_explorer(None, cx);
                         }
                         ws.queue_quick_open_index(cx);
@@ -233,7 +233,7 @@ impl CresoWorkspace {
         if self.quick_open_index_dirty {
             return;
         }
-        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
+        let respect_gitignore = self.config.explorer_respect_gitignore;
         self.quick_open_index_task = Some(cx.spawn(async move |this, cx| {
             let files = cx
                 .background_executor()
