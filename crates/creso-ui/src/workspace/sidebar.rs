@@ -7,9 +7,8 @@ use std::rc::Rc;
 
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId, SidebarPosition};
 use creso_projects::{
-    FlatTreeRow, FsSnapshot, copy_entry_into_dir, create_directory, create_file, delete_entry,
-    duplicate_entry, move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot,
-    snapshot_entry,
+    FsSnapshot, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
+    move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot, snapshot_entry,
 };
 use gpui_kit::component::input::{InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -26,68 +25,9 @@ use crate::actions::{
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 
-/// Where an inline explorer create/rename prompt appears in the visible tree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct InlinePromptPlacement {
-    /// Row index: replace this row (rename) or insert a prompt row before it (create).
-    pub(crate) index: usize,
-    /// Indent depth for an inserted create row.
-    pub(crate) depth: usize,
-    /// `true` = rename replaces `rows[index]`; `false` = create inserts before `rows[index]`.
-    pub(crate) replaces_row: bool,
-}
+mod prompt_placement;
 
-/// Computes the visible-tree placement for an explorer prompt.
-pub(crate) fn inline_prompt_placement(
-    rows: &[FlatTreeRow],
-    root: &Path,
-    kind: ExplorerPromptKind,
-    target: &Path,
-) -> InlinePromptPlacement {
-    match kind {
-        ExplorerPromptKind::Rename => {
-            let index = rows
-                .iter()
-                .position(|row| {
-                    row.path == target || row.segments.iter().any(|segment| segment.path == target)
-                })
-                .unwrap_or(0);
-            let depth = rows.get(index).map_or(0, |row| row.depth);
-            InlinePromptPlacement {
-                index,
-                depth,
-                replaces_row: true,
-            }
-        }
-        ExplorerPromptKind::NewFile | ExplorerPromptKind::NewDirectory => {
-            if target == root {
-                return InlinePromptPlacement {
-                    index: 0,
-                    depth: 0,
-                    replaces_row: false,
-                };
-            }
-            rows.iter()
-                .position(|row| {
-                    row.path == target || row.segments.iter().any(|segment| segment.path == target)
-                })
-                .map_or(
-                    InlinePromptPlacement {
-                        index: rows.len(),
-                        depth: 0,
-                        replaces_row: false,
-                    },
-                    |parent_idx| InlinePromptPlacement {
-                        index: parent_idx.saturating_add(1),
-                        depth: rows
-                            .get(parent_idx)
-                            .map_or(0, |row| row.depth.saturating_add(1)),
-                        replaces_row: false,
-                    },
-                )
-        }
-    }
-}
+pub(crate) use prompt_placement::inline_prompt_placement;
 
 /// Computes the byte length of the filename stem (before the last `.` extension) so inline rename
 /// pre-selects the stem cleanly like macOS Finder.
@@ -684,6 +624,12 @@ impl CresoWorkspace {
             self.update_explorer(cx);
         }
 
+        let Some(placement) =
+            inline_prompt_placement(self.explorer.rows(), &root_path, kind, &target_path)
+        else {
+            return;
+        };
+
         let initial_value = if kind == ExplorerPromptKind::Rename {
             target_path
                 .file_name()
@@ -729,17 +675,15 @@ impl CresoWorkspace {
         self.pending_delete.clear();
         self.explorer_prompt = Some(ExplorerPrompt {
             kind,
-            target_path: target_path.clone(),
+            target_path,
             input: input.clone(),
             _subscription: subscription,
         });
 
-        let placement =
-            inline_prompt_placement(self.explorer.rows(), &root_path, kind, &target_path);
-        self.scroll_explorer_to_row(placement.index);
+        self.scroll_explorer_to_prompt(placement.index);
         cx.notify();
 
-        // Focus after the inline prompt row is mounted so keystrokes reach the input.
+        // Let the opening key event finish before focusing the inline input.
         let select_stem = kind == ExplorerPromptKind::Rename && stem_len > 0;
         cx.defer_in(window, move |_, window, cx| {
             commit_armed.set(true);
@@ -796,12 +740,15 @@ impl CresoWorkspace {
                         ws.sidebar_focus_handle.focus(window, cx);
                     } else if kind == ExplorerPromptKind::NewFile {
                         ws.push_sidebar_undo(SidebarUndoOp::Created(vec![new_path.clone()]));
-                        ws.open_paths_async(vec![new_path], window, cx);
+                        ws.open_paths_async(vec![new_path.clone()], window, cx);
                     } else if kind == ExplorerPromptKind::NewDirectory {
                         ws.push_sidebar_undo(SidebarUndoOp::Created(vec![new_path.clone()]));
-                        ws.expanded_dirs.insert(new_path);
+                        ws.expanded_dirs.insert(new_path.clone());
                     }
                     ws.refresh_active_project(window, cx);
+                    if kind == ExplorerPromptKind::Rename && ws.explorer_prompt.is_none() {
+                        ws.reveal_path_in_sidebar(&new_path, cx);
+                    }
                     ws.update_window_title(window, cx);
                     ws.set_info("File operation complete");
                     cx.notify();
@@ -1262,82 +1209,7 @@ mod tests {
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
-    use creso_core::LanguageId;
-    use creso_projects::FlatTreeRow;
-
-    use super::{
-        inline_prompt_placement, rename_stem_byte_len, select_sidebar_path_range,
-        sidebar_drop_destination,
-    };
-    use crate::workspace::ExplorerPromptKind;
-
-    fn row(path: &str, depth: usize, is_dir: bool) -> FlatTreeRow {
-        FlatTreeRow {
-            path: PathBuf::from(path),
-            name: Path::new(path)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(path)
-                .to_owned(),
-            segments: Vec::new(),
-            depth,
-            is_dir,
-            is_expanded: is_dir,
-            language: LanguageId::PlainText,
-        }
-    }
-
-    #[test]
-    fn create_prompt_inserts_under_parent_and_at_root() {
-        let rows = vec![
-            row("/proj/src", 0, true),
-            row("/proj/src/main.rs", 1, false),
-            row("/proj/README.md", 0, false),
-        ];
-        let root = Path::new("/proj");
-        assert_eq!(
-            inline_prompt_placement(&rows, root, ExplorerPromptKind::NewFile, Path::new("/proj")),
-            super::InlinePromptPlacement {
-                index: 0,
-                depth: 0,
-                replaces_row: false,
-            }
-        );
-        assert_eq!(
-            inline_prompt_placement(
-                &rows,
-                root,
-                ExplorerPromptKind::NewDirectory,
-                Path::new("/proj/src")
-            ),
-            super::InlinePromptPlacement {
-                index: 1,
-                depth: 1,
-                replaces_row: false,
-            }
-        );
-    }
-
-    #[test]
-    fn rename_prompt_replaces_matching_row() {
-        let rows = vec![
-            row("/proj/src", 0, true),
-            row("/proj/src/main.rs", 1, false),
-        ];
-        assert_eq!(
-            inline_prompt_placement(
-                &rows,
-                Path::new("/proj"),
-                ExplorerPromptKind::Rename,
-                Path::new("/proj/src/main.rs")
-            ),
-            super::InlinePromptPlacement {
-                index: 1,
-                depth: 1,
-                replaces_row: true,
-            }
-        );
-    }
+    use super::{rename_stem_byte_len, select_sidebar_path_range, sidebar_drop_destination};
 
     #[test]
     fn rename_selects_stem_and_keeps_extension() {

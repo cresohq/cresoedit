@@ -159,7 +159,7 @@ impl CresoWorkspace {
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_bg))
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_agent_file_path(&path_clone, window, cx);
+                                this.open_agent_linked_path(path_clone.clone(), None, window, cx);
                             }))
                             .child(label),
                     );

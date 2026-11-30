@@ -7,6 +7,7 @@ mod conversation;
 mod dock;
 mod events;
 mod input;
+mod linked_paths;
 mod option_picker;
 mod profiles;
 mod rewind;
