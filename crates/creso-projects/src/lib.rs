@@ -14,6 +14,7 @@ pub mod watcher;
 pub use content_search::{
     SearchFileFilters, SearchPathFilterError, TextSearchHit, TextSearchResult, search_project_text,
     search_project_text_filtered, search_project_text_with_filters,
+    search_project_text_with_progress,
 };
 pub use error::ProjectError;
 pub use search::{QuickOpenMatch, fuzzy_search_files};

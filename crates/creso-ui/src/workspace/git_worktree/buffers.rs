@@ -35,6 +35,19 @@ pub(super) fn save_block(
     }
 }
 
+/// Whether a filesystem-watcher disk reload should apply to open editors.
+///
+/// Reloads started before a Git worktree operation (branch switch, discard, …) or while one is
+/// still running must be ignored — otherwise mid-checkout snapshots can close tabs or paint the
+/// previous branch's contents after the intentional worktree reload has already finished.
+pub(crate) const fn accept_open_doc_reload(
+    started_epoch: u64,
+    current_epoch: u64,
+    git_busy: bool,
+) -> bool {
+    !git_busy && started_epoch == current_epoch
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Reload {
     Ignore,
@@ -74,7 +87,10 @@ mod tests {
 
     use creso_core::{CoreError, Document, DocumentId, LanguageId, LineEnding};
 
-    use super::{Reload, affected_path, protected_buffer, reconcile_reload, save_block};
+    use super::{
+        Reload, accept_open_doc_reload, affected_path, protected_buffer, reconcile_reload,
+        save_block,
+    };
 
     fn document(path: &str, content: &str) -> Document {
         let mut doc =
@@ -148,6 +164,14 @@ mod tests {
         );
         assert_eq!(doc.text(), "typed during Git");
         assert!(doc.is_dirty());
+    }
+
+    #[test]
+    fn watcher_reloads_are_ignored_across_git_worktree_epochs() {
+        assert!(accept_open_doc_reload(3, 3, false));
+        assert!(!accept_open_doc_reload(3, 4, false));
+        assert!(!accept_open_doc_reload(3, 3, true));
+        assert!(!accept_open_doc_reload(2, 3, true));
     }
 
     #[test]

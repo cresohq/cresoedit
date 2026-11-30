@@ -405,6 +405,69 @@ line11\nline12\nline13\nline14\nline15\nline16\nline17\nline18\nline19\nCHANGED-
 }
 
 #[test]
+fn commit_message_diff_prefers_staged_and_truncates() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    run_setup_git(root, &["init", "-b", "main"])?;
+    run_setup_git(root, &["config", "user.name", "Creso Test"])?;
+    run_setup_git(root, &["config", "user.email", "test@cresoedit.dev"])?;
+
+    let repo = GitRepo::discover(root)?;
+    let file = root.join("app.rs");
+    fs::write(&file, "fn main() {}\n")?;
+    repo.stage_file("app.rs")?;
+    repo.commit("initial")?;
+
+    fs::write(&file, "fn main() { /* unstaged */ }\n")?;
+    let bulky = format!("pub fn staged() {{\n{}\n}}\n", "    // line\n".repeat(80));
+    fs::write(root.join("staged.rs"), &bulky)?;
+    repo.stage_file("staged.rs")?;
+
+    let summary = repo.commit_message_diff(8_000)?;
+    assert!(summary.contains("Staged:"), "{summary}");
+    assert!(summary.contains("staged.rs"), "{summary}");
+    assert!(
+        !summary.contains("Unstaged:"),
+        "staged changes should win over unstaged: {summary}"
+    );
+
+    let truncated = repo.commit_message_diff(300)?;
+    assert!(truncated.contains("…(truncated)…"), "{truncated}");
+    assert!(truncated.len() < summary.len(), "{truncated}");
+    Ok(())
+}
+
+#[test]
+fn commit_message_diff_falls_back_to_unstaged_and_untracked() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    run_setup_git(root, &["init", "-b", "main"])?;
+    run_setup_git(root, &["config", "user.name", "Creso Test"])?;
+    run_setup_git(root, &["config", "user.email", "test@cresoedit.dev"])?;
+
+    let repo = GitRepo::discover(root)?;
+    let file = root.join("app.rs");
+    fs::write(&file, "fn main() {}\n")?;
+    repo.stage_file("app.rs")?;
+    repo.commit("initial")?;
+
+    fs::write(&file, "fn main() { println!(\"hi\"); }\n")?;
+    fs::write(root.join("new.rs"), "pub fn fresh() {}\n")?;
+
+    let summary = repo.commit_message_diff(8_000)?;
+    assert!(summary.contains("Unstaged:"), "{summary}");
+    assert!(summary.contains("app.rs"), "{summary}");
+    assert!(summary.contains("Untracked:"), "{summary}");
+    assert!(summary.contains("new.rs"), "{summary}");
+
+    assert!(repo.commit_message_diff(8_000)?.contains("Unstaged:"));
+    repo.discard_file("app.rs", false)?;
+    fs::remove_file(root.join("new.rs"))?;
+    assert_eq!(repo.commit_message_diff(8_000)?.trim(), "");
+    Ok(())
+}
+
+#[test]
 fn checkout_ours_and_theirs_resolves_conflict() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();

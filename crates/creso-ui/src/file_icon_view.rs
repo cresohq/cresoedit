@@ -29,10 +29,10 @@ impl CresoWorkspace {
             .and_then(Path::file_name)
             .and_then(|s| s.to_str())
             .unwrap_or_default();
-        let key = if language == LanguageId::Jsx {
-            "jsx"
-        } else {
-            language.syntax_key()
+        let key = match language {
+            LanguageId::Jsx => "jsx",
+            LanguageId::Xliff => "xliff",
+            _ => language.syntax_key(),
         };
         self.icon_packs
             .resolve(&self.config.icon_pack, IconName::File, |p| {

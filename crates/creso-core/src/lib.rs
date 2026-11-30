@@ -28,11 +28,11 @@ pub use completion::{
 };
 pub use config::{
     AppConfig, DEFAULT_AGENT_DOCK_WIDTH, DEFAULT_AUTOSAVE_DELAY_MS, DEFAULT_FONT_SIZE,
-    DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, FindMode, GitProfile,
-    ImageToolbarPosition, LogLevel, MAX_AGENT_DOCK_WIDTH, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH,
-    MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH,
-    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine,
-    StatusBarItems, UI_SCALE_STEP,
+    DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, FindMode, GitFileDisplay,
+    GitProfile, ImageToolbarPosition, LogLevel, MAX_AGENT_DOCK_WIDTH, MAX_FONT_SIZE,
+    MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH, MIN_FONT_SIZE,
+    MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition,
+    SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 pub use document::{Document, DocumentId, LineEnding, atomic_write};
 pub use file_kind::FileKind;
@@ -55,7 +55,7 @@ pub use session::{
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
 pub use tabs::{OpenOutcome, TabManager};
-pub use urls::{DetectedUrl, language_supports_editor_urls, url_at_offset, url_at_offset_in_line};
+pub use urls::{DetectedUrl, find_urls, url_at_offset, url_at_offset_in_line};
 
 use thiserror::Error;
 

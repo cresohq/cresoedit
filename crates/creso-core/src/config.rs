@@ -46,13 +46,13 @@ pub const MAX_AGENT_DOCK_WIDTH: f32 = 720.0;
 /// Default AI Agent Dock width in logical pixels.
 pub const DEFAULT_AGENT_DOCK_WIDTH: f32 = 380.0;
 
-/// Minimum allowed global UI zoom scale factor.
+/// Minimum allowed per-window UI zoom scale factor.
 pub const MIN_UI_SCALE: f32 = 0.7;
-/// Maximum allowed global UI zoom scale factor.
+/// Maximum allowed per-window UI zoom scale factor.
 pub const MAX_UI_SCALE: f32 = 2.0;
-/// Default global UI zoom scale factor.
+/// Default per-window UI zoom scale factor.
 pub const DEFAULT_UI_SCALE: f32 = 1.0;
-/// Increment/decrement step for global UI zoom adjustments.
+/// Increment/decrement step for per-window UI zoom adjustments.
 pub const UI_SCALE_STEP: f32 = 0.1;
 
 /// Minimum allowed integrated terminal height in logical pixels.
@@ -101,6 +101,40 @@ impl ImageToolbarPosition {
         match self {
             Self::Top => "Top",
             Self::Bottom => "Bottom",
+        }
+    }
+}
+
+/// How file entries are labelled in the Git changes list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GitFileDisplay {
+    /// Full path relative to the repository root (e.g. `src/app.rs`).
+    #[default]
+    Path,
+    /// Basename only (e.g. `app.rs`).
+    Name,
+}
+
+impl GitFileDisplay {
+    /// Human-readable label for status toasts and settings.
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Path => "Path",
+            Self::Name => "Name",
+        }
+    }
+
+    /// Formats a repository-relative path according to this display mode.
+    #[must_use]
+    pub fn format_path(self, rel_path: &str) -> &str {
+        match self {
+            Self::Path => rel_path,
+            Self::Name => Path::new(rel_path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(rel_path),
         }
     }
 }
@@ -320,7 +354,7 @@ pub struct AppConfig {
     pub agent_input_font_size: f32,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
-    /// Global UI zoom scale factor.
+    /// Per-window UI zoom scale factor (kept local via [`Self::preserve_window_layout`]).
     pub ui_scale: f32,
     /// Integrated terminal panel height in logical pixels.
     pub terminal_height: f32,
@@ -350,6 +384,8 @@ pub struct AppConfig {
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
     pub git_profile_bindings: BTreeMap<String, String>,
+    /// Whether the Git changes list shows full relative paths or file names only.
+    pub git_file_display: GitFileDisplay,
     /// Whether CresoEdit probes for app updates shortly after launch (macOS release builds).
     pub auto_check_updates: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
@@ -439,6 +475,7 @@ impl Default for AppConfig {
             speech_locale: None,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
+            git_file_display: GitFileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
             log_level: LogLevel::default(),
@@ -694,12 +731,12 @@ impl AppConfig {
         self.sidebar_position
     }
 
-    /// Restores per-window panel layout fields from `local` onto `self`.
+    /// Restores per-window layout fields from `local` onto `self`.
     ///
     /// Shared preferences (theme, fonts, keybindings, …) still come from the incoming
-    /// config, but visibility, dock side, and panel sizes stay local so toggling or
-    /// resizing the sidebar / agent dock / terminal in one window does not force the
-    /// same layout onto sibling windows.
+    /// config, but visibility, dock side, panel sizes, and UI zoom stay local so
+    /// changing layout or zoom in one window does not force the same state onto
+    /// sibling windows.
     pub const fn preserve_window_layout(&mut self, local: &Self) {
         self.sidebar_position = local.sidebar_position;
         self.sidebar_width = local.sidebar_width;
@@ -707,6 +744,7 @@ impl AppConfig {
         self.agent_dock_visible = local.agent_dock_visible;
         self.agent_dock_width = local.agent_dock_width;
         self.terminal_height = local.terminal_height;
+        self.ui_scale = local.ui_scale;
     }
 }
 
@@ -789,6 +827,7 @@ mod tests {
         assert!(!cfg.show_tab_bar_new_button);
         assert!(cfg.preview_tabs);
         assert_eq!(cfg.image_toolbar_position, ImageToolbarPosition::Top);
+        assert_eq!(cfg.git_file_display, super::GitFileDisplay::Path);
         assert_eq!(cfg.status_bar, StatusBarItems::default());
         assert!(cfg.status_bar.git_branch);
         assert!(cfg.status_bar.file_path);
@@ -796,6 +835,22 @@ mod tests {
         assert!(cfg.status_bar.settings);
         assert!(!cfg.status_bar.cursor_position);
         assert!(!cfg.status_bar.theme);
+    }
+
+    #[test]
+    fn git_file_display_formats_path_or_basename() {
+        use super::GitFileDisplay;
+
+        assert_eq!(
+            GitFileDisplay::Path.format_path("src/app/main.rs"),
+            "src/app/main.rs"
+        );
+        assert_eq!(
+            GitFileDisplay::Name.format_path("src/app/main.rs"),
+            "main.rs"
+        );
+        assert_eq!(GitFileDisplay::Name.format_path("README.md"), "README.md");
+        assert_eq!(GitFileDisplay::Name.format_path(""), "");
     }
 
     #[test]
@@ -943,6 +998,7 @@ mod tests {
             sidebar_width: 280.0,
             agent_dock_width: 360.0,
             terminal_height: 220.0,
+            ui_scale: 1.3,
             theme_id: "local-theme".into(),
             soft_wrap: false,
             ..AppConfig::default()
@@ -954,6 +1010,7 @@ mod tests {
             sidebar_width: 400.0,
             agent_dock_width: 500.0,
             terminal_height: 340.0,
+            ui_scale: 0.8,
             theme_id: "shared-theme".into(),
             soft_wrap: true,
             autosave: false,
@@ -968,6 +1025,7 @@ mod tests {
         assert!((incoming.sidebar_width - 280.0).abs() < f32::EPSILON);
         assert!((incoming.agent_dock_width - 360.0).abs() < f32::EPSILON);
         assert!((incoming.terminal_height - 220.0).abs() < f32::EPSILON);
+        assert!((incoming.ui_scale - 1.3).abs() < f32::EPSILON);
         assert_eq!(incoming.theme_id, "shared-theme");
         assert!(incoming.soft_wrap);
         assert!(!incoming.autosave);

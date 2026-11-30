@@ -166,4 +166,18 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn resolves_xliff_extensions() -> Result<(), serde_json::Error> {
+        let pack: IconPackManifest = serde_json::from_str(BUILTIN)?;
+        for name in ["messages.xlf", "Messages.XLF", "catalog.xliff"] {
+            assert_eq!(
+                pack.resolve_file(name, "", false),
+                "file_type_xliff.svg",
+                "{name}"
+            );
+        }
+        assert_eq!(pack.resolve_file("", "xliff", false), "file_type_xliff.svg");
+        Ok(())
+    }
 }

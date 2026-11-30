@@ -14,6 +14,7 @@ creso-core.workspace = true
 dirs.workspace = true
 globset.workspace = true
 ignore.workspace = true
+memchr.workspace = true
 notify.workspace = true
 nucleo-matcher.workspace = true
 serde.workspace = true

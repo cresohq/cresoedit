@@ -1,4 +1,4 @@
-//! Detect clickable `http(s)` / `www.` URLs in plain text and Markdown buffers.
+//! Detect clickable `http(s)` / `www.` URLs in editor buffers.
 
 use std::ops::Range;
 
@@ -11,13 +11,16 @@ pub struct DetectedUrl {
     pub open_url: String,
 }
 
-/// Languages that show Cmd/Ctrl-clickable URLs in the editor.
+/// Finds every clickable URL in `text` (bare, Markdown, and `<>` autolinks).
 #[must_use]
-pub const fn language_supports_editor_urls(language: crate::LanguageId) -> bool {
-    matches!(
-        language,
-        crate::LanguageId::Markdown | crate::LanguageId::PlainText
-    )
+pub fn find_urls(text: &str) -> Vec<DetectedUrl> {
+    let mut found = Vec::new();
+    let mut line_start = 0usize;
+    for line in text.split('\n') {
+        found.extend(find_urls_in_line(line, line_start));
+        line_start = line_start.saturating_add(line.len()).saturating_add(1);
+    }
+    found
 }
 
 /// Finds a URL whose clickable span contains `offset` (byte index into `text`).
@@ -43,9 +46,9 @@ pub fn url_at_offset_in_line(line: &str, line_start: usize, offset: usize) -> Op
     if offset < line_start || offset > line_start + line.len() {
         return None;
     }
-    find_urls_in_line(line, line_start)
-        .into_iter()
-        .find(|url| url.range.contains(&offset) || offset == url.range.start)
+    find_urls_in_line(line, line_start).into_iter().find(|url| {
+        url.range.contains(&offset) || offset == url.range.start || offset == url.range.end
+    })
 }
 
 fn find_urls_in_line(line: &str, line_start: usize) -> Vec<DetectedUrl> {
@@ -227,8 +230,7 @@ fn scan_url_end(rest: &str) -> usize {
 mod tests {
     use std::error::Error;
 
-    use super::{DetectedUrl, language_supports_editor_urls, url_at_offset};
-    use crate::LanguageId;
+    use super::{DetectedUrl, find_urls, url_at_offset};
 
     fn require_url(text: &str, needle: &str) -> Result<DetectedUrl, Box<dyn Error>> {
         let at = text
@@ -268,12 +270,19 @@ mod tests {
     }
 
     #[test]
-    fn ignores_non_urls_and_supports_only_md_txt() {
+    fn ignores_non_urls_and_finds_all_urls() {
         assert!(url_at_offset("no links here", 3).is_none());
         assert!(url_at_offset("email not.a.url", 2).is_none());
-        assert!(language_supports_editor_urls(LanguageId::Markdown));
-        assert!(language_supports_editor_urls(LanguageId::PlainText));
-        assert!(!language_supports_editor_urls(LanguageId::Rust));
+        let all = find_urls("a https://one.test\nwww.two.test/x");
+        assert_eq!(all.len(), 2);
+        assert_eq!(
+            all.first().map(|url| url.open_url.as_str()),
+            Some("https://one.test")
+        );
+        assert_eq!(
+            all.get(1).map(|url| url.open_url.as_str()),
+            Some("https://www.two.test/x")
+        );
     }
 
     #[test]

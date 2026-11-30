@@ -179,6 +179,9 @@ impl CresoWorkspace {
     }
 
     fn reload_open_documents_from_disk(&self, window: &Window, cx: &Context<'_, Self>) {
+        if self.git_repo_is_busy(cx) {
+            return;
+        }
         let open_files: Vec<(DocumentId, PathBuf)> = self
             .tabs
             .documents()
@@ -189,6 +192,7 @@ impl CresoWorkspace {
             return;
         }
 
+        let epoch = self.git_worktree.reload_epoch;
         cx.spawn_in(window, async move |this, cx| {
             let reloaded = cx
                 .background_executor()
@@ -204,6 +208,13 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
+                if !super::git_worktree::accept_open_doc_reload(
+                    epoch,
+                    ws.git_worktree.reload_epoch,
+                    ws.git_repo_is_busy(cx),
+                ) {
+                    return;
+                }
                 for (id, path, loaded) in reloaded {
                     ws.reload_worktree_document(id, &path, loaded, window, cx);
                 }
@@ -238,6 +249,12 @@ impl CresoWorkspace {
                 cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
                 if dirty_flag.swap(false, std::sync::atomic::Ordering::AcqRel) {
                     let still_alive = this.update_in(cx, |ws, window, cx| {
+                        if ws.git_repo_is_busy(cx) {
+                            // Keep the dirty bit so we rescan after the Git operation finishes
+                            // instead of painting mid-checkout tree/buffer snapshots.
+                            dirty_flag.store(true, std::sync::atomic::Ordering::Release);
+                            return;
+                        }
                         ws.reload_open_documents_from_disk(window, cx);
                         ws.refresh_active_project(window, cx);
                     });

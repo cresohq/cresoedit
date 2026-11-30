@@ -119,13 +119,16 @@ impl ThemeCatalog {
         cx: &mut App,
     ) {
         let family = resolve_mono_font(&config.editor_font_family, installed_fonts(cx));
-        let rem = px(16. * config.ui_scale);
+        // Keep Theme.font_size at the unscaled base rem. Per-window UI zoom lives only in
+        // `window.rem_size` / `AppConfig::ui_scale` so sibling workspaces can diverge.
+        let base_rem = px(16.);
+        let window_rem = px(16. * config.ui_scale);
         Theme::update(cx, |theme| {
             theme.apply_config(scheme_config);
             theme.mono_font_family = family.into();
-            theme.font_size = rem;
+            theme.font_size = base_rem;
         });
-        window.set_rem_size(rem);
+        window.set_rem_size(window_rem);
     }
 
     pub(crate) fn replace_custom(&mut self, sets: Vec<(String, CustomThemeSet)>) {

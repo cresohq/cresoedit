@@ -770,9 +770,9 @@ pub(crate) fn project_store(cx: &App) -> &ProjectStore {
 /// Updates the shared [`AppConfig`], persists `config.toml`, and synchronizes shared
 /// preferences into all other open windows.
 ///
-/// Sibling windows keep their own panel layout (sidebar / agent dock visibility and
-/// sizes) via [`AppConfig::preserve_window_layout`] inside
-/// [`CresoWorkspace::sync_shared_config`].
+/// Sibling windows keep their own panel layout and UI zoom (sidebar / agent dock /
+/// terminal sizes, visibility, and `ui_scale`) via [`AppConfig::preserve_window_layout`]
+/// inside [`CresoWorkspace::sync_shared_config`].
 pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConfig, cx: &mut App) {
     if !cx.has_global::<AppState>() {
         return;

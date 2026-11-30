@@ -1,4 +1,5 @@
 use super::GitRepo;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Component, Path};
 use std::process::Command;
@@ -8,6 +9,43 @@ use crate::hunks::{
     DiffHunk, HunkApplyMode, build_single_hunk_patch, ensure_hunk_body, parse_unified_hunks,
 };
 use crate::parser::build_untracked_unified_patch;
+
+fn utf8_lossy_owned(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn utf8_lossy_trim(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
+}
+
+fn truncate_commit_diff(combined: &mut String, max_chars: usize) {
+    if combined.len() <= max_chars {
+        return;
+    }
+    combined.truncate(max_chars);
+    combined.push_str("\n…(truncated)…\n");
+}
+
+fn append_commit_diff_section(
+    combined: &mut String,
+    label: &str,
+    stat: &str,
+    diff: &str,
+    max_chars: usize,
+) {
+    let _ = writeln!(combined, "{label}:");
+    if !stat.is_empty() {
+        combined.push_str(stat);
+        combined.push('\n');
+    }
+    if !diff.trim().is_empty() {
+        combined.push_str(diff);
+        if !diff.ends_with('\n') {
+            combined.push('\n');
+        }
+    }
+    truncate_commit_diff(combined, max_chars);
+}
 
 impl GitRepo {
     /// Returns a unified diff patch for `rel_path` (staged, unstaged, or untracked).
@@ -33,6 +71,69 @@ impl GitRepo {
             self.run_git(&["diff", "--no-color", "--", rel_path])?
         };
         Ok(String::from_utf8_lossy(&stdout).into_owned())
+    }
+
+    /// Builds a truncated diff summary for AI commit-message generation.
+    ///
+    /// Prefers staged changes; falls back to unstaged + a short untracked listing.
+    /// Uses a handful of Git invocations instead of per-file diffs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if a Git command fails.
+    pub fn commit_message_diff(&self, max_chars: usize) -> Result<String, GitError> {
+        let max_chars = max_chars.max(256);
+        let mut combined = String::new();
+
+        let staged_stat =
+            utf8_lossy_trim(&self.run_git(&["diff", "--cached", "--stat", "--no-color"])?);
+        let staged_diff = utf8_lossy_owned(&self.run_git(&["diff", "--cached", "--no-color"])?);
+        if !staged_diff.trim().is_empty() || !staged_stat.is_empty() {
+            append_commit_diff_section(
+                &mut combined,
+                "Staged",
+                &staged_stat,
+                &staged_diff,
+                max_chars,
+            );
+            return Ok(combined);
+        }
+
+        let unstaged_stat = utf8_lossy_trim(&self.run_git(&["diff", "--stat", "--no-color"])?);
+        let unstaged_diff = utf8_lossy_owned(&self.run_git(&["diff", "--no-color"])?);
+        if !unstaged_diff.trim().is_empty() || !unstaged_stat.is_empty() {
+            append_commit_diff_section(
+                &mut combined,
+                "Unstaged",
+                &unstaged_stat,
+                &unstaged_diff,
+                max_chars,
+            );
+        }
+
+        let untracked =
+            utf8_lossy_owned(&self.run_git(&["ls-files", "--others", "--exclude-standard"])?);
+        let untracked_paths: Vec<&str> = untracked
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .take(30)
+            .collect();
+        if !untracked_paths.is_empty() && combined.len() < max_chars {
+            if !combined.is_empty() {
+                combined.push('\n');
+            }
+            combined.push_str("Untracked:\n");
+            for path in untracked_paths {
+                if combined.len() >= max_chars {
+                    break;
+                }
+                let _ = writeln!(combined, "  {path}");
+            }
+        }
+
+        truncate_commit_diff(&mut combined, max_chars);
+        Ok(combined)
     }
 
     /// Reads the `HEAD` revision content of `rel_path` for computing editor gutter markers.

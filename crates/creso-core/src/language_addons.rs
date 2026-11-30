@@ -108,6 +108,7 @@ pub const ADDONS: &[AddonSpec] = &[
         ".ts, .tsx, .mts, .cts",
         &["typescript", "tsx"],
     ),
+    AddonSpec::new("xml", "XML / XLIFF", ".xml, .xlf, .xliff", &["xml"]),
     AddonSpec::new("yaml", "YAML", ".yaml, .yml", &["yaml"]),
     AddonSpec::new("zig", "Zig", ".zig, .zon", &["zig"]),
 ];

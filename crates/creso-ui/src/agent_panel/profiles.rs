@@ -166,6 +166,7 @@ impl CresoWorkspace {
             initial_config: prep.initial_config,
             approval_mode: self.agents.profiles.approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
+            oneshot_text: false,
         };
 
         match self.agents.hub.spawn_session(spec) {

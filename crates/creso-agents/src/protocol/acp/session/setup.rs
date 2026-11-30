@@ -14,6 +14,7 @@ use super::super::transport::{initialize, spawn};
 use super::AcpSession;
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
+use crate::oneshot::pick_fast_oneshot_model;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
@@ -80,12 +81,16 @@ pub(super) fn initialize_acp_session(
         .then(|| drain_acp_load_replay(incoming_rx, &remote_session_id))
         .flatten();
     let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
-    if let Some(initial_model) = spec
-        .initial_model
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-    {
+    let oneshot_model = spec
+        .oneshot_text
+        .then(|| pick_fast_oneshot_model(spec.provider, &models))
+        .flatten();
+    if let Some(initial_model) = oneshot_model.as_deref().or_else(|| {
+        spec.initial_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+    }) {
         apply_acp_initial_model(&remote_session_id, rpc, &mut config_options, initial_model);
     }
     apply_acp_initial_config(

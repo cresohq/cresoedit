@@ -1,7 +1,5 @@
 //! Git identity profiles and AI commit-message generation.
 
-use std::fmt::Write as _;
-
 use creso_core::GitProfile;
 use creso_git::GitIdentity;
 use gpui_kit::component::input::InputState;
@@ -10,6 +8,9 @@ use gpui_kit::{AppContext, Context, Window};
 use super::CresoWorkspace;
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
+
+/// Soft cap for the diff embedded in the commit-message agent prompt.
+const AI_COMMIT_DIFF_MAX_CHARS: usize = 8_000;
 
 impl CresoWorkspace {
     pub(crate) fn apply_git_profile(
@@ -168,45 +169,7 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let diff_result = cx
                 .background_executor()
-                .spawn(async move {
-                    let summary = repo.status()?;
-                    let mut paths: Vec<(String, bool, bool)> = summary
-                        .staged
-                        .iter()
-                        .map(|e| (e.path.clone(), true, false))
-                        .collect();
-                    if paths.is_empty() {
-                        paths.extend(
-                            summary
-                                .unstaged
-                                .iter()
-                                .map(|e| (e.path.clone(), false, false)),
-                        );
-                        paths.extend(
-                            summary
-                                .untracked
-                                .iter()
-                                .map(|e| (e.path.clone(), false, true)),
-                        );
-                    }
-                    let mut combined = String::new();
-                    for (path, staged, untracked) in paths.into_iter().take(20) {
-                        match repo.diff_file(&path, staged, untracked) {
-                            Ok(diff) => {
-                                if !diff.is_empty() {
-                                    let _ = writeln!(combined, "{diff}");
-                                }
-                            }
-                            Err(_) => continue,
-                        }
-                        if combined.len() > 12_000 {
-                            combined.truncate(12_000);
-                            combined.push_str("\n…(truncated)…\n");
-                            break;
-                        }
-                    }
-                    Ok::<String, creso_git::GitError>(combined)
-                })
+                .spawn(async move { repo.commit_message_diff(AI_COMMIT_DIFF_MAX_CHARS) })
                 .await;
 
             let _ = this.update(cx, |ws, cx| match diff_result {
@@ -218,8 +181,9 @@ impl CresoWorkspace {
                 Ok(diff) => {
                     let prompt = format!(
                         "Write a concise git commit message for the following diff. \
-                         Reply with ONLY the commit message text (optional body), no quotes, \
-                         no markdown fences, no explanation.\n\n{diff}"
+                         The diff below is complete — do not use tools, read other files, \
+                         or explore the repository. Reply with ONLY the commit message text \
+                         (optional body), no quotes, no markdown fences, no explanation.\n\n{diff}"
                     );
                     if let Some(local_id) = ws.spawn_ephemeral_agent_session(provider, prompt, cx) {
                         ws.ai_commit_gen = AiCommitGenState::Running(local_id);
