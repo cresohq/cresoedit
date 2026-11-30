@@ -190,11 +190,7 @@ impl CresoWorkspace {
         let target_path = hit.full_path.clone();
         let line_number = hit.line_number;
         let column = hit.column;
-        let file_path = self
-            .config
-            .file_display
-            .format_path(&hit.relative_path)
-            .to_owned();
+        let file_path = hit.relative_path.clone();
         let preview = hit.line_preview.clone();
 
         div()

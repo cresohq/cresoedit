@@ -71,30 +71,11 @@ pub struct PermissionRequest {
     pub command: Option<String>,
     /// Optional file path being modified.
     pub file_path: Option<PathBuf>,
-    /// The provider requested approval to cross its sandbox boundary.
-    #[serde(default)]
-    pub crosses_sandbox_boundary: bool,
     /// Clickable decision buttons supplied by the protocol adapter.
     pub options: Vec<PermissionOption>,
 }
 
 impl PermissionRequest {
-    /// Applies the current automatic approval policy to this request.
-    pub fn can_auto_approve(
-        &self,
-        mode: super::ApprovalMode,
-        workspace_root: Option<&Path>,
-    ) -> bool {
-        match mode {
-            super::ApprovalMode::Ask => false,
-            super::ApprovalMode::Auto => {
-                !self.crosses_sandbox_boundary
-                    && workspace_root.is_some_and(|root| self.is_safe_for_auto(root))
-            }
-            super::ApprovalMode::AutoApprove => true,
-        }
-    }
-
     /// Evaluates whether this request is safe to approve automatically in [`ApprovalMode::Auto`](super::ApprovalMode::Auto).
     ///
     /// Allows read-only inspection, workspace-scoped file edits (excluding sensitive secret files),
@@ -312,7 +293,6 @@ mod tests {
             tool_name: Some(String::from("command")),
             command: Some(String::from("cargo test --workspace && git status")),
             file_path: None,
-            crosses_sandbox_boundary: false,
             options: Vec::new(),
         };
         assert!(safe_cmd.is_safe_for_auto(root));
@@ -330,7 +310,6 @@ mod tests {
             tool_name: Some(String::from("edit_file")),
             command: None,
             file_path: Some(PathBuf::from("/tmp/project/src/main.rs")),
-            crosses_sandbox_boundary: false,
             options: Vec::new(),
         };
         assert!(safe_edit.is_safe_for_auto(root));

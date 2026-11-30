@@ -1,4 +1,3 @@
-use super::section::SettingsSection;
 use crate::agent_panel::provider_icon;
 use crate::workspace::CresoWorkspace;
 use creso_agents::ALL_PROVIDERS;
@@ -8,30 +7,7 @@ use gpui_kit::{
 };
 
 impl CresoWorkspace {
-    pub(crate) fn render_agent_preferences(
-        &self,
-        query: &str,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let mut section = SettingsSection::new("Preferences", query, &[]);
-        section.row(
-            "Chat input font size",
-            &["agent input font size", "composer"],
-            |label| self.render_agent_input_font_setting_row(label, cx),
-        );
-        section.row(
-            "Commit message agent",
-            &["git commit", "generate commit message"],
-            |label| self.render_commit_message_agent_setting_row(label, cx),
-        );
-        section.finish(cx.theme().muted_foreground)
-    }
-
-    fn render_agent_input_font_setting_row(
-        &self,
-        label: &'static str,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    pub(crate) fn render_agent_input_font_setting_row(&self, cx: &Context<'_, Self>) -> Div {
         let font_size = self.config.agent_input_font_size;
         let steps = div()
             .flex()
@@ -57,14 +33,15 @@ impl CresoWorkspace {
                 cx,
                 |this, _, cx| this.adjust_agent_input_font_size(1.0, cx),
             ));
-        self.render_setting_row(label, "Text in the chat composer", steps, cx)
+        self.render_setting_row(
+            "Agent input font size",
+            "Text in the chat composer",
+            steps,
+            cx,
+        )
     }
 
-    pub(crate) fn render_codex_network_setting_row(
-        &self,
-        label: &'static str,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    pub(crate) fn render_codex_network_setting_row(&self, cx: &Context<'_, Self>) -> Div {
         let enabled = self.agents.profiles.codex_network_access;
         let switch = Switch::new("settings-codex-network")
             .small()
@@ -77,18 +54,14 @@ impl CresoWorkspace {
                 this.set_codex_network_access(*enabled, cx);
             }));
         self.render_setting_row(
-            label,
+            "Codex network access",
             "Allow git push, crates.io, and other network tools in the Codex sandbox (on by default)",
             switch,
             cx,
         )
     }
 
-    fn render_commit_message_agent_setting_row(
-        &self,
-        label: &'static str,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    pub(crate) fn render_commit_message_agent_setting_row(&self, cx: &Context<'_, Self>) -> Div {
         let current = self.config.commit_message_agent.as_str();
         let auto_active = current.is_empty();
         let resolved = self.resolve_commit_message_provider();
@@ -192,7 +165,7 @@ impl CresoWorkspace {
             (false, _) => String::from("Runs in the background — no chat tab opened"),
         };
 
-        self.render_setting_row(label, &hint, pills, cx)
+        self.render_setting_row("Commit message agent", &hint, pills, cx)
     }
 
     fn adjust_agent_input_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {

@@ -1,4 +1,4 @@
-use super::section::SettingsSection;
+use super::settings_query_matches;
 use crate::theme::installed_fonts;
 use crate::workspace::CresoWorkspace;
 use creso_core::font::available_mono_fonts;
@@ -6,22 +6,8 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
 
 impl CresoWorkspace {
-    pub(super) fn add_font_settings(
-        &self,
-        section: &mut SettingsSection<'_>,
-        cx: &Context<'_, Self>,
-    ) {
-        section.row(
-            "Editor font",
-            &["monospace", "typeface", "font family"],
-            |label| self.render_font_family_row(label, cx),
-        );
-        section.row("Editor font size", &[], |label| {
-            self.render_font_setting_row(label, cx)
-        });
-    }
-
-    fn render_font_family_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_settings_fonts(&self, query: &str, cx: &Context<'_, Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
         let current = cx.theme().mono_font_family.to_string();
         let mut names = available_mono_fonts(installed_fonts(cx));
         if !names.contains(&current.as_str()) {
@@ -43,13 +29,35 @@ impl CresoWorkspace {
             },
         );
 
-        self.render_setting_row(label, "Installed monospace fonts", dropdown, cx)
+        let show_family = settings_query_matches(
+            query,
+            &["font", "editor font", "monospace", "typeface", "family"],
+        );
+        let show_size =
+            settings_query_matches(query, &["font", "editor font size", "font size", "size"]);
+
+        let mut section = div().flex().flex_col().gap_2();
+        if query.is_empty() {
+            section = section.child(div().text_xs().text_color(muted).child("FONT"));
+        }
+        if show_family {
+            section = section.child(self.render_setting_row(
+                "Editor font",
+                "Installed monospace fonts",
+                dropdown,
+                cx,
+            ));
+        }
+        if show_size {
+            section = section.child(self.render_font_setting_row(cx));
+        }
+        section
     }
 
-    fn render_font_setting_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_font_setting_row(&self, cx: &Context<'_, Self>) -> Div {
         let font_px = self.config.font_size;
         self.render_setting_row(
-            label,
+            "Editor font size",
             "Size of the monospace font in the editor",
             div()
                 .flex()

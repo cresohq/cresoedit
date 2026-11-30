@@ -1,4 +1,4 @@
-use super::section::SettingsSection;
+use super::settings_query_matches;
 use crate::workspace::CresoWorkspace;
 use creso_core::{DEFAULT_SIDEBAR_WIDTH, SidebarPosition};
 use gpui_kit::component::ActiveTheme;
@@ -9,24 +9,58 @@ impl CresoWorkspace {
         &self,
         query: &str,
         cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let mut section = SettingsSection::new("Sidebar layout", query, &["sidebar", "explorer"]);
-        section.row("Show sidebar", &["visibility"], |label| {
-            self.render_sidebar_visibility_row(label, cx)
-        });
-        section.row("Sidebar position", &["left", "right"], |label| {
-            self.render_sidebar_position_row(label, cx)
-        });
-        section.row("Sidebar width", &["reset width"], |label| {
-            self.render_sidebar_width_row(label, cx)
-        });
-        section.finish(cx.theme().muted_foreground)
+    ) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let show_position =
+            settings_query_matches(query, &["sidebar", "position", "left", "right", "side"]);
+        let show_visible = settings_query_matches(
+            query,
+            &["sidebar", "show sidebar", "visible", "width", "explorer"],
+        );
+        let show_confirm = settings_query_matches(
+            query,
+            &[
+                "sidebar",
+                "confirm",
+                "deletion",
+                "delete",
+                "file deletion",
+                "explorer",
+            ],
+        );
+
+        let mut section = div().flex().flex_col().gap_2();
+        if query.is_empty() {
+            section = section.child(div().text_xs().text_color(muted).child("SIDEBAR"));
+        }
+        if show_position {
+            section = section.child(self.render_sidebar_position_row(cx));
+        }
+        if show_visible {
+            section = section.child(self.render_sidebar_visibility_row(cx));
+        }
+        if show_confirm {
+            let confirm_delete = self.config.confirm_delete;
+            section = section.child(self.render_setting_row(
+                "Confirm file deletion",
+                "Ask before deleting files in the Explorer (⌘Z can undo)",
+                Self::render_pill_choice(
+                    "settings-confirm-delete",
+                    if confirm_delete { "On" } else { "Off" },
+                    confirm_delete,
+                    cx,
+                    |this, _, cx| this.toggle_confirm_delete(cx),
+                ),
+                cx,
+            ));
+        }
+        section
     }
 
-    fn render_sidebar_position_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_sidebar_position_row(&self, cx: &Context<'_, Self>) -> Div {
         let pos = self.config.sidebar_position;
         self.render_setting_row(
-            label,
+            "Sidebar position",
             "Choose which side of the editor shows the sidebar",
             div()
                 .flex()
@@ -50,28 +84,13 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_sidebar_visibility_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let visible = self.config.sidebar_visible;
-        self.render_setting_row(
-            label,
-            "Press ⌘B to show or hide the sidebar",
-            Self::render_pill_choice(
-                "settings-sidebar-visible",
-                if visible { "On" } else { "Off" },
-                visible,
-                cx,
-                |this, _, cx| this.toggle_sidebar(cx),
-            ),
-            cx,
-        )
-    }
-
-    fn render_sidebar_width_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_sidebar_visibility_row(&self, cx: &Context<'_, Self>) -> Div {
         let muted = cx.theme().muted_foreground;
+        let visible = self.config.sidebar_visible;
         let width = self.config.sidebar_width;
         self.render_setting_row(
-            label,
-            "Drag the sidebar edge to resize it",
+            "Show sidebar",
+            "Press ⌘B to show or hide the sidebar",
             div()
                 .flex()
                 .flex_row()
@@ -92,6 +111,13 @@ impl CresoWorkspace {
                         this.persist_config_async(cx);
                         cx.notify();
                     },
+                ))
+                .child(Self::render_pill_choice(
+                    "settings-sidebar-visible",
+                    if visible { "On" } else { "Off" },
+                    visible,
+                    cx,
+                    |this, _, cx| this.toggle_sidebar(cx),
                 )),
             cx,
         )

@@ -349,7 +349,6 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
         tool_name: None,
         command: None,
         file_path: Some(PathBuf::from("src/lib.rs")),
-        crosses_sandbox_boundary: false,
         options: vec![
             option("reject", PermissionOptionKind::RejectOnce),
             option("once", PermissionOptionKind::AllowOnce),
@@ -386,33 +385,6 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
     ));
     assert_eq!(session.pending_permission, Some(protected_request));
     assert_eq!(session.run_state, AgentRunState::WaitingForApproval);
-    let boundary_request = PermissionRequest {
-        crosses_sandbox_boundary: true,
-        command: Some(String::from("git commit -m Update")),
-        ..request.clone()
-    };
-    assert!(matches!(
-        reduce_agent_event(
-            Some(&mut session),
-            request_event(boundary_request.clone()),
-            ApprovalMode::Auto,
-            None,
-            Instant::now(),
-        ),
-        Effect::WaitForApproval
-    ));
-    assert_eq!(session.pending_permission.as_ref(), Some(&boundary_request));
-
-    assert!(matches!(
-        reduce_agent_event(
-            Some(&mut session),
-            request_event(boundary_request),
-            ApprovalMode::AutoApprove,
-            None,
-            Instant::now(),
-        ),
-        Effect::Approve { request_id, option_id } if request_id == "request" && option_id == "once"
-    ));
     assert!(matches!(
         apply(&mut session, request_event(request)),
         Effect::WaitForApproval
