@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::{Document, DocumentId};
-use creso_projects::{DEFAULT_MAX_INDEX_ENTRIES, ProjectWatcher, scan_project_tree};
-use gpui_kit::{Context, Window};
+use creso_projects::{
+    DEFAULT_MAX_INDEX_ENTRIES, ExplorerTree, ProjectError, ProjectWatcher, read_explorer_directory,
+    scan_project_files,
+};
+use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
 
-use super::CresoWorkspace;
+use super::{CresoWorkspace, explorer::ExplorerState};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 
@@ -36,16 +39,46 @@ const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> boo
 }
 
 impl CresoWorkspace {
+    pub(crate) fn active_project_name(&self, cx: &App) -> Option<String> {
+        let root = self.project_tree.as_ref()?.root_path.as_path();
+        if let Some(saved) = app_state::project_store(cx).get(root) {
+            return Some(saved.name.clone());
+        }
+        root.file_name()
+            .and_then(|n| n.to_str())
+            .map(ToOwned::to_owned)
+    }
+
+    pub(super) fn open_file_paths(&self) -> Vec<PathBuf> {
+        let mut paths = Vec::new();
+        for pane_id in self.layout.all_pane_ids() {
+            if let Some(pane) = self.layout.pane(pane_id) {
+                for doc_id in &pane.tabs {
+                    if let Some(path) = self
+                        .tabs
+                        .document(*doc_id)
+                        .and_then(Document::path)
+                        .map(Path::to_path_buf)
+                        && !paths.contains(&path)
+                    {
+                        paths.push(path);
+                    }
+                }
+            }
+        }
+        paths
+    }
+
     pub(crate) fn active_project_session_parts(
         &self,
-        cx: &gpui_kit::App,
+        cx: &App,
     ) -> Option<(
         PathBuf,
         Vec<PathBuf>,
         Vec<PathBuf>,
         creso_projects::ProjectSearchSession,
     )> {
-        let root = self.project_index.as_ref()?.root_path.clone();
+        let root = self.project_tree.as_ref()?.root_path.clone();
         let open_files = self.open_file_paths();
         let expanded: Vec<PathBuf> = self.expanded_dirs.iter().cloned().collect();
         let search = self.current_project_search_session(cx);
@@ -65,7 +98,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let reveal_explorer = should_reveal_explorer_on_project_open(self.project_index.is_some());
+        let reveal_explorer = should_reveal_explorer_on_project_open(self.project_tree.is_some());
         self.open_project_with_restore_async(dir, Vec::new(), None, window, cx);
         if reveal_explorer {
             self.config.sidebar_visible = true;
@@ -104,96 +137,119 @@ impl CresoWorkspace {
 
         let scan_root = root_path.clone();
         let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
-        cx.spawn_in(window, async move |this, cx| {
-            let (scan_result, existing_tabs) = cx
+        self.project_open_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let (listing, existing_tabs, watcher) = cx
                 .background_executor()
                 .spawn(async move {
-                    let scan =
-                        scan_project_tree(&scan_root, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore);
+                    let watcher = ProjectWatcher::start(&scan_root);
+                    let listing = read_explorer_directory(&scan_root, respect_gitignore);
                     let tabs = existing_file_paths(restored_files);
-                    (scan, tabs)
-                })
-                .await;
-
-            let _ = this.update_in(cx, |ws, window, cx| match scan_result {
-                Ok(index) => {
-                    let file_count = index.files.len();
-                    let truncated = index.truncated;
-                    ws.pending_project_path = None;
-                    ws.project_index = Some(index);
-                    ws.expanded_dirs = restored_expanded;
-                    ws.selected_tree_paths.clear();
-                    ws.selection_anchor = None;
-                    ws.focused_tree_path = None;
-                    ws.sidebar_undo_stack.clear();
-                    ws.sidebar_redo_stack.clear();
-                    ws.explorer_prompt = None;
-                    ws.pending_delete.clear();
-                    ws.active_diff = None;
-                    ws.pending_discard = None;
-                    ws.restore_project_search_session(restored_search, window, cx);
-                    ws.run_project_search_async(window, cx);
-                    ws.start_project_watcher(&root_path, window, cx);
-                    ws.discover_and_refresh_git(&root_path, window, cx);
-                    ws.sync_workspace_chat_store(window, cx);
-                    ws.set_info(if truncated {
-                        format!("{project_name} ({file_count} files, truncated)")
-                    } else {
-                        format!("{project_name} ({file_count} files)")
-                    });
-
-                    if existing_tabs.is_empty() {
-                        ws.pending_restore_files.clear();
-                        ws.pending_restore_active = None;
-                        ws.reveal_active_document_in_sidebar();
-                    } else {
-                        ws.open_paths_with_active_async(
-                            existing_tabs,
-                            override_active,
-                            true,
-                            window,
-                            cx,
-                        );
-                    }
-                    ws.update_window_title(window, cx);
-                    cx.notify();
-                }
-                Err(err) => {
-                    ws.pending_project_path = None;
-                    ws.pending_restore_files.clear();
-                    ws.pending_restore_active = None;
-                    error!(path = %root_path.display(), ?err, "Failed to scan project tree");
-                    ws.set_error(format!("Project scan failed: {err}"));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    pub(crate) fn refresh_active_project(&self, window: &Window, cx: &Context<'_, Self>) {
-        let Some(root_path) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
-            return;
-        };
-        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
-
-        cx.spawn_in(window, async move |this, cx| {
-            let scan_result = cx
-                .background_executor()
-                .spawn(async move {
-                    scan_project_tree(&root_path, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore)
+                    (listing, tabs, watcher)
                 })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if let Ok(index) = scan_result {
-                    ws.project_index = Some(index);
-                    ws.refresh_git_async(window, cx);
-                    cx.notify();
+                ws.project_open_task.take();
+                match listing {
+                    Ok(entries) => {
+                        ws.pending_project_path = None;
+                        ws.project_tree = Some(ExplorerTree::new(root_path.clone(), entries));
+                        ws.explorer = ExplorerState::default();
+                        ws.sidebar_scroll = UniformListScrollHandle::new();
+                        ws.expanded_dirs = restored_expanded;
+                        ws.quick_open_files.clear();
+                        ws.quick_open_index_task.take();
+                        ws.selected_tree_paths.clear();
+                        ws.selection_anchor = None;
+                        ws.focused_tree_path = None;
+                        ws.sidebar_undo_stack.clear();
+                        ws.sidebar_redo_stack.clear();
+                        ws.explorer_prompt = None;
+                        ws.pending_delete.clear();
+                        ws.active_diff = None;
+                        ws.pending_discard = None;
+                        ws.set_info(format!("Opened “{project_name}”"));
+                        ws.update_explorer(cx);
+                        if respect_gitignore != ws.search_prefs.explorer_respect_gitignore {
+                            ws.refresh_explorer(None, cx);
+                        }
+                        ws.queue_quick_open_index(cx);
+                        ws.restore_project_search_session(restored_search, window, cx);
+                        ws.run_project_search_async(window, cx);
+                        ws.install_project_watcher(watcher, &root_path, window, cx);
+                        ws.discover_and_refresh_git(&root_path, window, cx);
+                        ws.sync_workspace_chat_store(window, cx);
+
+                        if existing_tabs.is_empty() {
+                            ws.pending_restore_files.clear();
+                            ws.pending_restore_active = None;
+                            ws.reveal_active_document_in_sidebar(cx);
+                        } else {
+                            ws.open_paths_with_active_async(
+                                existing_tabs,
+                                override_active,
+                                true,
+                                window,
+                                cx,
+                            );
+                        }
+                        ws.update_window_title(window, cx);
+                        cx.notify();
+                    }
+                    Err(err) => {
+                        ws.pending_project_path = None;
+                        ws.pending_restore_files.clear();
+                        ws.pending_restore_active = None;
+                        error!(path = %root_path.display(), ?err, "Failed to list project folder");
+                        ws.set_error(format!("Could not list project folder: {err}"));
+                        cx.notify();
+                    }
                 }
             });
-        })
-        .detach();
+        }));
+    }
+
+    pub(crate) fn refresh_active_project(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        self.refresh_explorer(None, cx);
+        self.queue_quick_open_index(cx);
+        self.refresh_git_async(window, cx);
+    }
+
+    pub(crate) fn refresh_explorer_ignore_rules(&mut self, cx: &Context<'_, Self>) {
+        self.refresh_explorer(None, cx);
+        self.quick_open_index_task.take();
+        self.queue_quick_open_index(cx);
+    }
+
+    fn queue_quick_open_index(&mut self, cx: &Context<'_, Self>) {
+        let Some(root) = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone())
+        else {
+            return;
+        };
+        self.quick_open_index_dirty = self.quick_open_index_task.is_some();
+        if self.quick_open_index_dirty {
+            return;
+        }
+        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
+        self.quick_open_index_task = Some(cx.spawn(async move |this, cx| {
+            let files = cx
+                .background_executor()
+                .spawn(async move {
+                    scan_project_files(&root, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore)
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                ws.quick_open_index_task.take();
+                ws.quick_open_files = files;
+                if ws.quick_open_index_dirty {
+                    ws.queue_quick_open_index(cx);
+                }
+                cx.notify();
+            });
+        }));
     }
 
     fn reload_open_documents_from_disk(&self, window: &Window, cx: &Context<'_, Self>) {
@@ -243,11 +299,17 @@ impl CresoWorkspace {
         .detach();
     }
 
-    fn start_project_watcher(&mut self, root_path: &Path, window: &Window, cx: &Context<'_, Self>) {
+    fn install_project_watcher(
+        &mut self,
+        watcher: Result<ProjectWatcher, ProjectError>,
+        root_path: &Path,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         self.watcher = None;
         drop(self.watcher_task.take());
 
-        let watcher = match ProjectWatcher::start(root_path) {
+        let watcher = match watcher {
             Ok(watcher) => watcher,
             Err(err) => {
                 warn!(path = %root_path.display(), ?err, "Failed to start filesystem watcher");
@@ -259,26 +321,33 @@ impl CresoWorkspace {
             }
         };
 
-        let dirty_flag = watcher.dirty_flag();
         self.watcher = Some(watcher);
-
         let task = cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
-                if dirty_flag.swap(false, std::sync::atomic::Ordering::AcqRel) {
-                    let still_alive = this.update_in(cx, |ws, window, cx| {
-                        if ws.git_repo_is_busy(cx) {
-                            // Keep the dirty bit so we rescan after the Git operation finishes
-                            // instead of painting mid-checkout tree/buffer snapshots.
-                            dirty_flag.store(true, std::sync::atomic::Ordering::Release);
-                            return;
-                        }
-                        ws.reload_open_documents_from_disk(window, cx);
-                        ws.refresh_active_project(window, cx);
-                    });
-                    if still_alive.is_err() {
-                        break;
+                let still_alive = this.update_in(cx, |ws, window, cx| {
+                    if ws.git_repo_is_busy(cx) {
+                        return;
                     }
+                    let Some(watcher) = &ws.watcher else {
+                        return;
+                    };
+                    let dirty = watcher.take_dirty();
+                    let changes = watcher.take_explorer_changes();
+                    if dirty {
+                        ws.reload_open_documents_from_disk(window, cx);
+                        ws.refresh_git_async(window, cx);
+                    }
+                    if changes.affects_quick_open() {
+                        ws.queue_quick_open_index(cx);
+                    }
+                    if !changes.is_empty() {
+                        ws.refresh_explorer(Some(&changes), cx);
+                        cx.notify();
+                    }
+                });
+                if still_alive.is_err() {
+                    break;
                 }
             }
         });

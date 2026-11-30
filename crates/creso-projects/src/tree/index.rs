@@ -52,65 +52,19 @@ pub fn scan_project_tree(
 
     let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let mut children_map: HashMap<PathBuf, Vec<(PathBuf, bool)>> = HashMap::new();
-    let mut files = Vec::new();
-    let mut indexed_files = 0usize;
-    let mut truncated = false;
-
-    let walker = WalkBuilder::new(&canonical_root)
-        .hidden(false)
-        .require_git(false)
-        .git_ignore(respect_gitignore)
-        .git_global(respect_gitignore)
-        .git_exclude(respect_gitignore)
-        .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
-        .build();
-
-    for entry in walker.flatten() {
-        if truncated {
-            break;
-        }
-
-        let is_dir = entry
-            .file_type()
-            .is_some_and(|file_type| file_type.is_dir());
-        let entry_path = entry.into_path();
-        if entry_path == canonical_root {
-            continue;
-        }
-
-        if !is_dir && indexed_files >= max_entries {
-            truncated = true;
-            break;
-        }
-
-        if let Some(parent) = entry_path.parent() {
-            children_map
-                .entry(parent.to_path_buf())
-                .or_default()
-                .push((entry_path.clone(), is_dir));
-        }
-
-        if !is_dir {
-            indexed_files += 1;
-            let relative = entry_path
-                .strip_prefix(&canonical_root)
-                .unwrap_or(&entry_path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            files.push(ProjectFile {
-                language: LanguageId::from_path(&entry_path),
-                full_path: entry_path,
-                relative_path: relative,
-            });
-        }
-    }
-
-    files.sort_by(|left, right| {
-        left.relative_path
-            .to_ascii_lowercase()
-            .cmp(&right.relative_path.to_ascii_lowercase())
-    });
-
+    let (files, truncated) = collect_project_files(
+        &canonical_root,
+        max_entries,
+        respect_gitignore,
+        |path, is_dir| {
+            if let Some(parent) = path.parent() {
+                children_map
+                    .entry(parent.to_path_buf())
+                    .or_default()
+                    .push((path.to_path_buf(), is_dir));
+            }
+        },
+    );
     let root_node = build_tree_node(&canonical_root, true, &children_map);
 
     Ok(ProjectIndex {
@@ -119,6 +73,61 @@ pub fn scan_project_tree(
         files,
         truncated,
     })
+}
+
+/// Collects the bounded flat file list for Quick Open without building a directory tree.
+pub fn scan_project_files(
+    root: &Path,
+    max_entries: usize,
+    respect_gitignore: bool,
+) -> Vec<ProjectFile> {
+    collect_project_files(root, max_entries, respect_gitignore, |_, _| {}).0
+}
+
+fn collect_project_files(
+    root: &Path,
+    max_entries: usize,
+    respect_gitignore: bool,
+    mut visit: impl FnMut(&Path, bool),
+) -> (Vec<ProjectFile>, bool) {
+    let mut files = Vec::new();
+    let mut truncated = false;
+    let walker = WalkBuilder::new(root)
+        .hidden(false)
+        .require_git(false)
+        .git_ignore(respect_gitignore)
+        .git_global(respect_gitignore)
+        .git_exclude(respect_gitignore)
+        .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
+        .build();
+
+    for entry in walker.flatten().filter(|entry| entry.depth() != 0) {
+        let is_dir = entry
+            .file_type()
+            .is_some_and(|file_type| file_type.is_dir());
+        if !is_dir && files.len() >= max_entries {
+            truncated = true;
+            break;
+        }
+
+        let entry_path = entry.into_path();
+        visit(&entry_path, is_dir);
+        if !is_dir {
+            let relative_path = entry_path
+                .strip_prefix(root)
+                .unwrap_or(&entry_path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            files.push(ProjectFile {
+                language: LanguageId::from_path(&entry_path),
+                full_path: entry_path,
+                relative_path,
+            });
+        }
+    }
+
+    files.sort_by_cached_key(|file| file.relative_path.to_ascii_lowercase());
+    (files, truncated)
 }
 
 fn build_tree_node(

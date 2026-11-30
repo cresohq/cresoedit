@@ -1,5 +1,6 @@
 //! Fast `.gitignore`-aware project file tree indexing, flattening, and safe filesystem operations.
 
+mod explorer;
 mod index;
 
 use std::collections::HashSet;
@@ -8,7 +9,12 @@ use std::path::{Component, Path, PathBuf};
 
 use creso_core::LanguageId;
 
-pub use index::{DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_tree};
+pub use explorer::{
+    ExplorerEntry, ExplorerListing, ExplorerRows, ExplorerTree, read_explorer_directory,
+};
+pub use index::{
+    DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_files, scan_project_tree,
+};
 
 use crate::ProjectError;
 

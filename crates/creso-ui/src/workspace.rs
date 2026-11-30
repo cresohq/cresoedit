@@ -4,6 +4,7 @@ mod config;
 mod documents;
 mod editor;
 pub(crate) use editor::EditorSlot;
+mod explorer;
 mod extensions;
 mod formatting;
 mod git_diff;
@@ -29,15 +30,15 @@ use creso_core::{
     duplicate_lines, language_addons::AddonSpec, move_lines,
 };
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
-use creso_projects::{FsSnapshot, ProjectIndex, ProjectWatcher, TextSearchResult};
+use creso_projects::{ExplorerTree, FsSnapshot, ProjectFile, ProjectWatcher, TextSearchResult};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
 use gpui_kit::component::input::{EditorState, InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, EntityInputHandler as _, FocusHandle,
-    Focusable, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, ScrollHandle,
-    Styled, Subscription, Task, Window, WindowId,
+    Focusable, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, Styled,
+    Subscription, Task, UniformListScrollHandle, Window, WindowId,
 };
 use tracing::warn;
 
@@ -171,7 +172,7 @@ pub(crate) struct CresoWorkspace {
     _window_subscriptions: Vec<Subscription>,
     focus_handle: FocusHandle,
     pub(crate) sidebar_focus_handle: FocusHandle,
-    pub(crate) sidebar_scroll: ScrollHandle,
+    pub(crate) sidebar_scroll: UniformListScrollHandle,
     pub(crate) tabs: TabManager,
     pub(crate) editors: HashMap<DocumentId, EditorSlot>,
     pub(crate) image_viewers: HashMap<DocumentId, ImageViewerState>,
@@ -187,9 +188,14 @@ pub(crate) struct CresoWorkspace {
     status: Option<StatusNotice>,
     pending_close: Option<DocumentId>,
     pending_project_path: Option<PathBuf>,
+    project_open_task: Option<Task<()>>,
     pending_restore_files: Vec<PathBuf>,
     pending_restore_active: Option<PathBuf>,
-    pub(crate) project_index: Option<ProjectIndex>,
+    pub(crate) project_tree: Option<ExplorerTree>,
+    pub(crate) explorer: explorer::ExplorerState,
+    pub(crate) quick_open_files: Vec<ProjectFile>,
+    quick_open_index_task: Option<Task<()>>,
+    quick_open_index_dirty: bool,
     pub(crate) expanded_dirs: HashSet<PathBuf>,
     pub(crate) selected_tree_paths: HashSet<PathBuf>,
     pub(crate) selection_anchor: Option<PathBuf>,
@@ -329,7 +335,7 @@ impl CresoWorkspace {
             config,
             focus_handle,
             sidebar_focus_handle: cx.focus_handle(),
-            sidebar_scroll: ScrollHandle::new(),
+            sidebar_scroll: UniformListScrollHandle::new(),
             tabs: TabManager::new(),
             editors: HashMap::new(),
             image_viewers: HashMap::new(),
@@ -348,9 +354,14 @@ impl CresoWorkspace {
             }),
             pending_close: None,
             pending_project_path,
+            project_open_task: None,
             pending_restore_files,
             pending_restore_active,
-            project_index: None,
+            project_tree: None,
+            explorer: explorer::ExplorerState::default(),
+            quick_open_files: Vec::new(),
+            quick_open_index_task: None,
+            quick_open_index_dirty: false,
             expanded_dirs: HashSet::new(),
             selected_tree_paths: HashSet::new(),
             selection_anchor: None,
@@ -438,39 +449,9 @@ impl CresoWorkspace {
             .or_else(|| self.tabs.active_document().map(Document::id))
     }
 
-    pub(crate) fn active_project_name(&self, cx: &App) -> Option<String> {
-        let root = self.project_index.as_ref()?.root_path.as_path();
-        if let Some(saved) = app_state::project_store(cx).get(root) {
-            return Some(saved.name.clone());
-        }
-        root.file_name()
-            .and_then(|n| n.to_str())
-            .map(ToOwned::to_owned)
-    }
-
-    fn open_file_paths(&self) -> Vec<PathBuf> {
-        let mut paths = Vec::new();
-        for pane_id in self.layout.all_pane_ids() {
-            if let Some(pane) = self.layout.pane(pane_id) {
-                for doc_id in &pane.tabs {
-                    if let Some(path) = self
-                        .tabs
-                        .document(*doc_id)
-                        .and_then(Document::path)
-                        .map(Path::to_path_buf)
-                        && !paths.contains(&path)
-                    {
-                        paths.push(path);
-                    }
-                }
-            }
-        }
-        paths
-    }
-
     pub(crate) fn snapshot_window_session(&self, window: &Window, cx: &App) -> WindowSession {
         let project_path = self
-            .project_index
+            .project_tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| self.pending_project_path.clone());
@@ -1301,7 +1282,7 @@ impl CresoWorkspace {
         self.drop_inactive_preview_in_pane(focused);
         self.pending_close = None;
         self.active_diff = None;
-        self.reveal_active_document_in_sidebar();
+        self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -1318,7 +1299,7 @@ impl CresoWorkspace {
         self.drop_inactive_preview_in_pane(focused);
         self.pending_close = None;
         self.active_diff = None;
-        self.reveal_active_document_in_sidebar();
+        self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();

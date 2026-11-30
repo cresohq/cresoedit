@@ -174,7 +174,7 @@ impl CresoWorkspace {
             .history_nav
             .cursor_mut(field)
             .abandon_browse();
-        if self.project_index.is_some() {
+        if self.project_tree.is_some() {
             self.save_active_project_session(cx);
         }
     }
@@ -323,7 +323,7 @@ impl CresoWorkspace {
     }
 
     fn project_search_request(&self, cx: &Context<'_, Self>) -> Option<ProjectSearchRequest> {
-        let root = self.project_index.as_ref()?.root_path.clone();
+        let root = self.project_tree.as_ref()?.root_path.clone();
         let query = self
             .project_search_inputs
             .query
