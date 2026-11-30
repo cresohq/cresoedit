@@ -196,7 +196,7 @@ On Apple Silicon, commit the version bump, lockfile, and versioned changelog ent
 ./scripts/prepare-macos-release.sh
 ```
 
-The script uses the shared Cargo target directory and reuses the Sparkle tools when available. It reads the repository’s public verification keys through `gh` and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key before running the script.
+The script builds from the local tag for the app version when it exists. If the tag points to an earlier commit, the build uses a temporary snapshot of that commit and keeps your current branch checked out. For a version without a tag, it builds the current commit. It reuses the shared Cargo target directory and the cached Sparkle tools. It reads the repository’s public verification keys through `gh` and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key before running the script.
 
 The output directory printed by the script contains the ZIP, signed appcast, release notes, and the commit SHA. To create a GitHub draft, push that commit without a separate tag push, then use the version and output directory from your build:
 
