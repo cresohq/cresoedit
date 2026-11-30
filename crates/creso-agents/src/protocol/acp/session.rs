@@ -211,7 +211,7 @@ fn handle_acp_command(
                 }
             }
         }
-        SessionCommand::SetApprovalMode(_) | SessionCommand::SetCodexNetworkAccess(_) => {}
+        SessionCommand::SetCodexNetworkAccess(_) => {}
         SessionCommand::CancelTurn => {
             let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
         }

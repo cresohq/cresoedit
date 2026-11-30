@@ -1,5 +1,5 @@
 //! Sidebar rendering: mode switcher (Files / Search / Git), project explorer with
-//! Shift/Cmd multi-select, inline `Enter` rename mode, draggable files.
+//! Shift/Cmd multi-select, `Enter` rename prompt, draggable files.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,7 @@ use crate::actions::SIDEBAR_TREE_CONTEXT;
 use crate::git_panel::SidebarTab;
 use crate::split_view::{DragBadgeView, DraggedSidebarFiles};
 use crate::window_chrome::left_panel_drag_strip;
+use crate::workspace::sidebar::{inline_prompt_placement, sidebar_drop_destination};
 use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
 
 /// Primary visual highlight state of a single file-tree row in the sidebar.
@@ -38,7 +39,7 @@ struct TreeRowState {
 
 /// Horizontal step per tree nesting level in `rem`.
 const DEPTH_STEP_REMS: f32 = 0.875;
-/// Uniform row height, including the inline rename input.
+/// Uniform row height for explorer tree rows.
 const TREE_ROW_HEIGHT_REMS: f32 = 1.625;
 /// Base left inset for depth-0 rows in `rem`.
 const BASE_INDENT_REMS: f32 = 0.375;
@@ -119,9 +120,6 @@ impl CresoWorkspace {
                     container = container.child(self.render_explorer_toolbar(cx));
                 } else {
                     container = container.child(self.render_no_project_actions(cx));
-                }
-                if let Some(prompt_bar) = self.render_explorer_create_prompt(cx) {
-                    container = container.child(prompt_bar);
                 }
                 if let Some(delete_bar) = self.render_delete_confirm_bar(cx) {
                     container = container.child(delete_bar);
@@ -312,39 +310,6 @@ impl CresoWorkspace {
             )
     }
 
-    /// Renders the create-file / create-directory prompt bar (Rename is rendered inline inside the
-    /// highlighted tree row itself).
-    fn render_explorer_create_prompt(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let prompt = self.explorer_prompt.as_ref()?;
-        if prompt.kind == ExplorerPromptKind::Rename {
-            return None;
-        }
-        let theme = cx.theme();
-        let panel_surface = theme.secondary;
-        let border_color = theme.border;
-        let label_color = theme.muted_foreground;
-
-        let heading = match prompt.kind {
-            ExplorerPromptKind::NewFile => "New file (press Enter to create)",
-            ExplorerPromptKind::NewDirectory => "New folder (press Enter to create)",
-            ExplorerPromptKind::Rename => "",
-        };
-
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .p_2()
-                .rounded_md()
-                .bg(panel_surface)
-                .border_1()
-                .border_color(border_color)
-                .child(div().text_xs().text_color(label_color).child(heading))
-                .child(Input::new(&prompt.input)),
-        )
-    }
-
     fn render_delete_confirm_bar(&self, cx: &Context<'_, Self>) -> Option<Div> {
         if self.pending_delete.is_empty() {
             return None;
@@ -449,10 +414,13 @@ impl CresoWorkspace {
 
         let row_count = self.explorer.rows().len();
         let root_error = tree.listing_error(&tree.root_path);
-        if row_count == 0 {
+        if row_count == 0 && self.explorer_prompt.is_none() {
             inner = inner.child(div().px_2().py_1().text_xs().text_color(muted_color).child(
                 root_error.map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
             ));
+        } else if self.explorer_prompt.is_some() {
+            // Non-virtualized while the inline input is open so focus/keystrokes are reliable.
+            inner = inner.child(self.render_file_tree_inline_prompt_list(cx));
         } else {
             inner = inner.child(
                 uniform_list(
@@ -480,6 +448,152 @@ impl CresoWorkspace {
         }
 
         div().flex_1().min_h(px(0.0)).w_full().child(inner)
+    }
+
+    /// Renders the explorer with an inline create/rename input on the target row.
+    fn render_file_tree_inline_prompt_list(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(prompt) = self.explorer_prompt.as_ref() else {
+            return div().into_any_element();
+        };
+        let Some(tree) = &self.project_tree else {
+            return div().into_any_element();
+        };
+        let rows = self.explorer.rows();
+        let placement =
+            inline_prompt_placement(rows, &tree.root_path, prompt.kind, &prompt.target_path);
+        let active_path = self.active_focused_document().and_then(Document::path);
+
+        let mut list = div()
+            .id("file-tree-inline-prompt")
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h(px(0.0))
+            .overflow_y_scroll();
+
+        for (idx, row) in rows.iter().enumerate() {
+            if !placement.replaces_row && idx == placement.index {
+                list = list.child(self.render_inline_create_row(placement.depth, prompt.kind, cx));
+            }
+            if placement.replaces_row && idx == placement.index {
+                list = list.child(self.render_inline_rename_row(idx, row, cx));
+            } else {
+                list = list.child(self.render_tree_row(
+                    idx,
+                    row,
+                    self.tree_row_state(row, active_path),
+                    cx,
+                ));
+            }
+        }
+        if !placement.replaces_row && placement.index >= rows.len() {
+            list = list.child(self.render_inline_create_row(placement.depth, prompt.kind, cx));
+        }
+        list.into_any_element()
+    }
+
+    fn render_inline_rename_row(
+        &self,
+        index: usize,
+        row: &FlatTreeRow,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let Some(prompt) = self.explorer_prompt.as_ref() else {
+            return div().into_any_element();
+        };
+        let theme = cx.theme();
+        let selected_surface = theme.sidebar_accent;
+        let focus_ring = theme.primary;
+
+        Self::attach_indent_guides(
+            div()
+                .id(("tree-row-rename", index))
+                .h(rems(TREE_ROW_HEIGHT_REMS))
+                .relative()
+                .flex()
+                .flex_row()
+                .items_center()
+                .pl(depth_indent_rems(row.depth))
+                .pr_1()
+                .py_0p5()
+                .rounded_sm()
+                .border_1()
+                .border_color(focus_ring)
+                .bg(selected_surface)
+                .gap_1p5(),
+            row.depth,
+            theme.border.opacity(0.65),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .mt(rems(0.0625))
+                .child(self.tree_icon(row, cx)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(Input::new(&prompt.input).small()),
+        )
+        .into_any_element()
+    }
+
+    fn render_inline_create_row(
+        &self,
+        depth: usize,
+        kind: ExplorerPromptKind,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let Some(prompt) = self.explorer_prompt.as_ref() else {
+            return div().into_any_element();
+        };
+        let theme = cx.theme();
+        let selected_surface = theme.sidebar_accent;
+        let focus_ring = theme.primary;
+        let icon = match kind {
+            ExplorerPromptKind::NewDirectory => LucideIcon::FolderPlus,
+            ExplorerPromptKind::NewFile | ExplorerPromptKind::Rename => LucideIcon::FilePlus,
+        };
+
+        Self::attach_indent_guides(
+            div()
+                .id("tree-row-create")
+                .h(rems(TREE_ROW_HEIGHT_REMS))
+                .relative()
+                .flex()
+                .flex_row()
+                .items_center()
+                .pl(depth_indent_rems(depth))
+                .pr_1()
+                .py_0p5()
+                .rounded_sm()
+                .border_1()
+                .border_color(focus_ring)
+                .bg(selected_surface)
+                .gap_1p5(),
+            depth,
+            theme.border.opacity(0.65),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .mt(rems(0.0625))
+                .child(Icon::new(icon).text_sm()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(Input::new(&prompt.input).small()),
+        )
+        .into_any_element()
     }
 
     fn tree_row_state(&self, row: &FlatTreeRow, active_path: Option<&Path>) -> TreeRowState {
@@ -517,56 +631,6 @@ impl CresoWorkspace {
             }
         }
         vec![path.to_path_buf()]
-    }
-
-    fn render_tree_rename_row(
-        &self,
-        index: usize,
-        row: &FlatTreeRow,
-        prompt: &crate::workspace::ExplorerPrompt,
-        cx: &Context<'_, Self>,
-    ) -> gpui_kit::AnyElement {
-        let theme = cx.theme();
-        let guide_color = theme.border.opacity(0.65);
-        let mut row_div = div()
-            .id(("tree-row-rename", index))
-            .h(rems(TREE_ROW_HEIGHT_REMS))
-            .relative()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .pl(depth_indent_rems(row.depth))
-            .pr_1()
-            .rounded_sm()
-            .bg(theme.sidebar_accent)
-            .border_1()
-            .border_color(theme.primary);
-
-        for level in 0..row.depth {
-            row_div = row_div.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(indent_guide_rems(level))
-                    .w(px(1.0))
-                    .bg(guide_color),
-            );
-        }
-
-        row_div
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .flex_shrink_0()
-                    .mt(rems(0.0625))
-                    .child(self.tree_icon(row, cx)),
-            )
-            .child(div().flex_1().child(Input::new(&prompt.input).small()))
-            .into_any_element()
     }
 
     fn render_compact_folder_segments(
@@ -746,13 +810,8 @@ impl CresoWorkspace {
 
         let path = row.path.clone();
         let is_dir = row.is_dir;
-        if state.highlight == TreeRowHighlight::Renaming
-            && let Some(prompt) = &self.explorer_prompt
-        {
-            return self.render_tree_rename_row(index, row, prompt, cx);
-        }
-
-        let is_selected = state.highlight == TreeRowHighlight::Selected;
+        let is_renaming = state.highlight == TreeRowHighlight::Renaming;
+        let is_selected = state.highlight == TreeRowHighlight::Selected || is_renaming;
         let drag_paths = self.collect_row_drag_paths(&path, is_selected);
         let drag_label = if drag_paths.len() > 1 {
             format!("{} items", drag_paths.len())
@@ -775,7 +834,9 @@ impl CresoWorkspace {
             .py_0p5()
             .rounded_sm()
             .border_1()
-            .border_color(if state.focused {
+            .border_color(if is_renaming {
+                focus_ring
+            } else if state.focused {
                 focus_ring.opacity(0.65)
             } else {
                 sidebar_surface
@@ -807,22 +868,22 @@ impl CresoWorkspace {
             .child(self.render_tree_row_content(index, row, cx))
             .children(self.render_explorer_listing_status(row, cx));
 
-        if is_dir {
-            let drop_dir = path;
-            item = item
-                .drag_over::<DraggedSidebarFiles>(move |style, _, _, _| style.bg(drop_bg))
-                .on_drop::<DraggedSidebarFiles>(cx.listener(
-                    move |this, drag: &DraggedSidebarFiles, window, cx| {
-                        cx.stop_propagation();
-                        this.move_sidebar_entries_into_dir(
-                            drag.paths.clone(),
-                            drop_dir.clone(),
-                            window,
-                            cx,
-                        );
-                    },
-                ));
-        }
+        // Folders receive the drop; files resolve to their parent so sibling drops do not
+        // bubble to the tree root handler.
+        let drop_dir = sidebar_drop_destination(&path, is_dir);
+        item = item
+            .drag_over::<DraggedSidebarFiles>(move |style, _, _, _| style.bg(drop_bg))
+            .on_drop::<DraggedSidebarFiles>(cx.listener(
+                move |this, drag: &DraggedSidebarFiles, window, cx| {
+                    cx.stop_propagation();
+                    this.move_sidebar_entries_into_dir(
+                        drag.paths.clone(),
+                        drop_dir.clone(),
+                        window,
+                        cx,
+                    );
+                },
+            ));
 
         if !drag_paths.is_empty() {
             let payload = DraggedSidebarFiles {

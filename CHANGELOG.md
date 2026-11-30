@@ -5,6 +5,59 @@ new version heading.
 
 ## Unreleased
 
+## 1.1.0
+
+CresoEdit 1.1.0 brings multi-cursor editing, a faster Explorer and Project
+Search, and redesigned Settings with search across categories.
+
+### Editor
+
+- Press **⌘D** to select the next occurrence of the current selection and edit
+  matches together. Matching text is highlighted, and **Esc** returns to the
+  primary cursor.
+- **Shift-click** to select a range of tabs in a split and close them together.
+  CresoEdit still prompts for unsaved changes as needed.
+- **⌘-click** links in Markdown and plain-text files to open them in your browser.
+- Open `.xml`, `.xlf`, and `.xliff` files with XML syntax highlighting available
+  through the XML language add-on.
+- Instant autosave now saves Joplin notes and other editable extension documents.
+- Switching from a preview to an already-open tab dismisses the preview and
+  highlights the active file in the Explorer.
+
+### Explorer and Project Search
+
+- The Explorer loads folders as you expand them and puts **New File** and
+  **New Folder** in its toolbar.
+- Create and rename items directly in the file tree. Press **Return** to rename
+  a selected file with its base name highlighted. Drag items onto a file to move
+  them into that file’s folder.
+- Project Search shows matches as it finds them and remembers each project's
+  last query, include and exclude filters, and recent search history. Use the
+  up and down arrow keys in the search fields to revisit earlier entries.
+- The Explorer and Project Search have separate `.gitignore` toggles. Project
+  indexing skips large build directories even when ignored files are shown.
+
+### Settings and workspace
+
+- Search all Settings categories from one field. The new **Files** category
+  groups autosave, deletion confirmation, and file labels.
+- Choose relative paths or file names for the Git changes list and Project Search
+  in **Settings → Files**. Right-click the status bar to show the **File Labels**
+  toggle or the **Git Profile** indicator.
+- Sidebar and agent dock visibility are tracked per window. The integrated
+  terminal keeps its bottom line visible.
+
+### Git and agents
+
+- The Git panel groups submodule changes. Open editors refresh more reliably
+  after Git operations update files on disk.
+- AI commit-message generation gathers staged changes in fewer Git calls.
+- Codex sends command and file-change approval requests to CresoEdit. **Auto**
+  prompts for requests that cross the sandbox boundary. **Full Auto** approves
+  permission requests without prompting.
+- **⌘⇧V** pastes plain text into the agent composer. Idle agent processes can
+  shut down and restart when needed.
+
 ## 1.0.0
 
 First stable release for Apple Silicon on macOS 13+.

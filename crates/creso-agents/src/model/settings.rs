@@ -92,7 +92,7 @@ pub enum ApprovalMode {
     Ask,
     /// Automatically approve safe read/edit/test actions inside the workspace, and ask for risky ones.
     Auto,
-    /// Automatically approve all tool permission requests without prompting.
+    /// Automatically approve tool permission requests without prompting.
     AutoApprove,
 }
 
@@ -111,7 +111,7 @@ impl ApprovalMode {
         match self {
             Self::Ask => "Ask before every tool or command",
             Self::Auto => "Auto-decide: allow safe workspace actions, ask for risky ones",
-            Self::AutoApprove => "Full Auto: approve all actions without prompting",
+            Self::AutoApprove => "Full Auto: approve all tool requests without prompting",
         }
     }
 }

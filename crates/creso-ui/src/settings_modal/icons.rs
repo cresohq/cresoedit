@@ -1,12 +1,25 @@
-use super::settings_query_matches;
+use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
 use creso_core::icon_pack::FolderIconStyle;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 impl CresoWorkspace {
-    pub(super) fn render_settings_icons(&self, query: &str, cx: &Context<'_, Self>) -> Div {
-        let muted = cx.theme().muted_foreground;
+    pub(super) fn render_settings_icons(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        let mut section = SettingsSection::new("File & folder icons", query, &["icons"]);
+        section.row("Icon pack", &["file icons"], |label| {
+            self.render_icon_pack_row(label, cx)
+        });
+        section.row("Folder icons", &["semantic", "folder type"], |label| {
+            self.render_folder_icons_row(label, cx)
+        });
+        section.row("Open icon packs folder", &["icon directory"], |label| {
+            Self::directory_button("icon-packs", label, cx)
+        });
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    fn render_icon_pack_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let dropdown = Self::choice_menu(
             "settings-icon-pack",
             self.icon_packs.choices(),
@@ -18,6 +31,10 @@ impl CresoWorkspace {
                 cx.notify();
             },
         );
+        self.render_setting_row(label, "File and folder icons", dropdown, cx)
+    }
+
+    fn render_folder_icons_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let mut styles = div().flex().gap_1();
         for (style, id, label) in [
             (FolderIconStyle::Uniform, "uniform-folders", "Uniform"),
@@ -40,34 +57,11 @@ impl CresoWorkspace {
             ));
         }
 
-        let show_pack =
-            settings_query_matches(query, &["icon", "icons", "icon pack", "file icons", "pack"]);
-        let show_folders = settings_query_matches(
-            query,
-            &["icon", "icons", "folder icons", "folder", "semantic"],
-        );
-
-        let mut section = div().flex().flex_col().gap_2();
-        if query.is_empty() {
-            section = section.child(div().text_xs().text_color(muted).child("ICON PACK"));
-        }
-        if show_pack {
-            section = section
-                .child(self.render_setting_row("Icon pack", "File and folder icons", dropdown, cx))
-                .child(Self::directory_button(
-                    "icon-packs",
-                    "Open icon packs folder",
-                    cx,
-                ));
-        }
-        if show_folders {
-            section = section.child(self.render_setting_row(
-                "Folder icons",
-                "Use a single folder icon or match icons by folder name",
-                styles,
-                cx,
-            ));
-        }
-        section
+        self.render_setting_row(
+            label,
+            "Use a single folder icon or match icons by folder name",
+            styles,
+            cx,
+        )
     }
 }
