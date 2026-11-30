@@ -411,13 +411,11 @@ impl CresoWorkspace {
                 },
             ));
 
-        let rows = self.explorer.rows();
-        let placement = self.explorer_prompt.as_ref().and_then(|prompt| {
-            inline_prompt_placement(rows, &tree.root_path, prompt.kind, &prompt.target_path)
-        });
-        let row_count = rows.len() + usize::from(placement.is_some_and(|p| !p.replaces_row));
+        let row_count = self.explorer.rows().len();
         let root_error = tree.listing_error(&tree.root_path);
-        if row_count == 0 {
+        if let Some(prompt_list) = self.render_file_tree_inline_prompt_list(cx) {
+            inner = inner.child(prompt_list);
+        } else if row_count == 0 {
             inner = inner.child(div().px_2().py_1().text_xs().text_color(muted_color).child(
                 root_error.map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
             ));
@@ -426,29 +424,13 @@ impl CresoWorkspace {
                 uniform_list(
                     "file-tree-rows",
                     row_count,
-                    cx.processor(move |ws, range: std::ops::Range<usize>, _, cx| {
+                    cx.processor(|ws, range: std::ops::Range<usize>, _, cx| {
                         let active_path = ws.active_focused_document().and_then(Document::path);
                         range
                             .filter_map(|index| {
-                                let tree_index =
-                                    placement.map_or(index, |prompt| prompt.tree_row_index(index));
-                                if let Some(placement) = placement.filter(|p| p.index == index) {
-                                    let prompt = ws.explorer_prompt.as_ref()?;
-                                    if placement.replaces_row {
-                                        let row = ws.explorer.rows().get(tree_index)?;
-                                        return Some(
-                                            ws.render_inline_rename_row(tree_index, row, cx),
-                                        );
-                                    }
-                                    return Some(ws.render_inline_create_row(
-                                        placement.depth,
-                                        prompt.kind,
-                                        cx,
-                                    ));
-                                }
-                                let row = ws.explorer.rows().get(tree_index)?;
+                                let row = ws.explorer.rows().get(index)?;
                                 Some(ws.render_tree_row(
-                                    tree_index,
+                                    index,
                                     row,
                                     ws.tree_row_state(row, active_path),
                                     cx,
@@ -464,6 +446,45 @@ impl CresoWorkspace {
         }
 
         div().flex_1().min_h(px(0.0)).w_full().child(inner)
+    }
+
+    fn render_file_tree_inline_prompt_list(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let prompt = self.explorer_prompt.as_ref()?;
+        let root = &self.project_tree.as_ref()?.root_path;
+        let rows = self.explorer.rows();
+        let placement = inline_prompt_placement(rows, root, prompt.kind, &prompt.target_path)?;
+        let active_path = self.active_focused_document().and_then(Document::path);
+
+        // Mount the input in the regular layout and share the virtual list's scroll offset.
+        let scroll = self.sidebar_scroll.0.borrow().base_handle.clone();
+        let mut list = div()
+            .id("file-tree-inline-prompt")
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h(px(0.0))
+            .overflow_y_scroll()
+            .track_scroll(&scroll);
+
+        for (index, row) in rows.iter().enumerate() {
+            if index == placement.index {
+                if placement.replaces_row {
+                    list = list.child(self.render_inline_rename_row(index, row, cx));
+                    continue;
+                }
+                list = list.child(self.render_inline_create_row(placement.depth, prompt.kind, cx));
+            }
+            list = list.child(self.render_tree_row(
+                index,
+                row,
+                self.tree_row_state(row, active_path),
+                cx,
+            ));
+        }
+        if !placement.replaces_row && placement.index == rows.len() {
+            list = list.child(self.render_inline_create_row(placement.depth, prompt.kind, cx));
+        }
+        Some(list.into_any_element())
     }
 
     fn render_inline_rename_row(
@@ -483,6 +504,7 @@ impl CresoWorkspace {
             div()
                 .id(("tree-row-rename", index))
                 .h(rems(TREE_ROW_HEIGHT_REMS))
+                .flex_shrink_0()
                 .relative()
                 .flex()
                 .flex_row()
@@ -537,6 +559,7 @@ impl CresoWorkspace {
             div()
                 .id("tree-row-create")
                 .h(rems(TREE_ROW_HEIGHT_REMS))
+                .flex_shrink_0()
                 .relative()
                 .flex()
                 .flex_row()
@@ -793,6 +816,7 @@ impl CresoWorkspace {
         let mut item = div()
             .id(("tree-row", index))
             .h(rems(TREE_ROW_HEIGHT_REMS))
+            .flex_shrink_0()
             .relative()
             .flex()
             .flex_row()

@@ -69,19 +69,6 @@ pub(crate) fn inline_prompt_placement(
     }
 }
 
-impl InlinePromptPlacement {
-    pub(crate) fn inserted_index(self) -> Option<usize> {
-        (!self.replaces_row).then_some(self.index)
-    }
-
-    pub(crate) fn tree_row_index(self, list_index: usize) -> usize {
-        match self.inserted_index() {
-            Some(index) if list_index > index => list_index - 1,
-            _ => list_index,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -174,18 +161,38 @@ mod tests {
     }
 
     #[test]
-    fn only_a_create_prompt_shifts_following_tree_rows() {
-        let mut placement = InlinePromptPlacement {
-            index: 2,
-            depth: 1,
-            replaces_row: false,
-        };
-        assert_eq!(placement.inserted_index(), Some(2));
-        assert_eq!(placement.tree_row_index(1), 1);
-        assert_eq!(placement.tree_row_index(3), 2);
+    fn create_prompt_has_a_row_in_an_empty_project() {
+        let root = Path::new("/proj");
+        assert_eq!(
+            inline_prompt_placement(&[], root, ExplorerPromptKind::NewFile, root),
+            Some(InlinePromptPlacement {
+                index: 0,
+                depth: 0,
+                replaces_row: false,
+            })
+        );
+    }
 
-        placement.replaces_row = true;
-        assert_eq!(placement.inserted_index(), None);
-        assert_eq!(placement.tree_row_index(3), 3);
+    #[test]
+    fn rename_prompt_replaces_an_intermediate_compact_folder_segment() {
+        let mut compact = row("/proj/src/nested", 0, true);
+        compact.segments.push(creso_projects::CompactSegment {
+            name: "src".to_owned(),
+            path: PathBuf::from("/proj/src"),
+        });
+        let rows = [row("/proj/other", 0, true), compact];
+        assert_eq!(
+            inline_prompt_placement(
+                &rows,
+                Path::new("/proj"),
+                ExplorerPromptKind::Rename,
+                Path::new("/proj/src"),
+            ),
+            Some(InlinePromptPlacement {
+                index: 1,
+                depth: 0,
+                replaces_row: true,
+            })
+        );
     }
 }
