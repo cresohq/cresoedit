@@ -115,7 +115,9 @@ impl CresoWorkspace {
 
         match self.sidebar_tab {
             SidebarTab::Files => {
-                if self.project_tree.is_none() {
+                if self.project_tree.is_some() {
+                    container = container.child(self.render_explorer_toolbar(cx));
+                } else {
                     container = container.child(self.render_no_project_actions(cx));
                 }
                 if let Some(prompt_bar) = self.render_explorer_create_prompt(cx) {
@@ -260,17 +262,15 @@ impl CresoWorkspace {
             )
     }
 
-    /// Compact Cursor-style new-file and new-folder icon buttons positioned right-aligned on the
-    /// first tree row so no extra vertical toolbar row is wasted.
-    fn render_inline_create_icons(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_explorer_toolbar(&self, cx: &Context<'_, Self>) -> Div {
         let showing_ignored = !self.search_prefs.explorer_respect_gitignore;
         div()
             .flex()
             .flex_row()
             .items_center()
+            .justify_end()
             .flex_shrink_0()
             .gap_0p5()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 Button::new("explorer-new-file")
                     .icon(Icon::new(LucideIcon::FilePlus))
@@ -278,7 +278,6 @@ impl CresoWorkspace {
                     .ghost()
                     .xsmall()
                     .on_click(cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
                         this.begin_explorer_prompt(ExplorerPromptKind::NewFile, window, cx);
                     })),
             )
@@ -289,7 +288,6 @@ impl CresoWorkspace {
                     .ghost()
                     .xsmall()
                     .on_click(cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
                         this.begin_explorer_prompt(ExplorerPromptKind::NewDirectory, window, cx);
                     })),
             )
@@ -309,7 +307,6 @@ impl CresoWorkspace {
                     .xsmall()
                     .selected(showing_ignored)
                     .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
                         this.toggle_explorer_gitignore(cx);
                     })),
             )
@@ -454,20 +451,9 @@ impl CresoWorkspace {
         let root_error = tree.listing_error(&tree.root_path);
         if row_count == 0 {
             inner = inner.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .px_2()
-                    .py_1()
-                    .child(
-                        div().text_xs().text_color(muted_color).child(
-                            root_error
-                                .map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
-                        ),
-                    )
-                    .child(self.render_inline_create_icons(cx)),
+                div().px_2().py_1().text_xs().text_color(muted_color).child(
+                    root_error.map_or_else(|| "Folder is empty".to_owned(), ToString::to_string),
+                ),
             );
         } else {
             inner = inner.child(
@@ -822,9 +808,6 @@ impl CresoWorkspace {
         item = Self::attach_indent_guides(item, row.depth, theme.border.opacity(0.65))
             .child(self.render_tree_row_content(index, row, cx))
             .children(self.render_explorer_listing_status(row, cx));
-        if index == 0 {
-            item = item.child(self.render_inline_create_icons(cx));
-        }
 
         if is_dir {
             let drop_dir = path;
