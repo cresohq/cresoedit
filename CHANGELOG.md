@@ -5,6 +5,13 @@ new version heading.
 
 ## Unreleased
 
+## 1.1.1
+
+- Fixed a Sparkle error that prevented manual and automatic update checks on macOS.
+- If you use CresoEdit 1.0.0 or 1.1.0, download the macOS ZIP below, quit
+  CresoEdit, and replace `CresoEdit.app` in Applications. Future update checks
+  work from CresoEdit 1.1.1 onward.
+
 ## 1.1.0
 
 CresoEdit 1.1.0 brings multi-cursor editing, a faster Explorer and Project
