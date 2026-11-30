@@ -4,7 +4,7 @@
 //! and a spacious single-agent conversation stage on the right.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_agents::{
@@ -425,55 +425,6 @@ impl CresoWorkspace {
     pub(crate) fn open_agent_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.open_settings_modal(window, cx);
         self.set_settings_category(crate::settings_modal::SettingsCategory::Agents, window, cx);
-    }
-
-    /// Opens a file path referenced by an agent tool call directly in CresoEdit.
-    ///
-    /// Does not force line 1 — already-open tabs keep their scroll/caret; new tabs
-    /// open at the default top position.
-    pub(crate) fn open_agent_file_path(
-        &mut self,
-        path: &Path,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(resolved) = self.resolve_agent_file_path(path) else {
-            return;
-        };
-        self.agents.fullscreen_open = false;
-        self.preview_file(resolved, true, None, window, cx);
-    }
-
-    /// Opens an agent-referenced file at an optional 1-based line/column.
-    pub(crate) fn open_agent_file_at(
-        &mut self,
-        path: &Path,
-        line: usize,
-        column: usize,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(resolved) = self.resolve_agent_file_path(path) else {
-            return;
-        };
-        self.agents.fullscreen_open = false;
-        self.open_file_at_location(resolved, line.max(1), column.max(1), window, cx);
-    }
-
-    fn resolve_agent_file_path(&self, path: &Path) -> Option<PathBuf> {
-        let cwd = self.active_agent_cwd();
-        let mut candidates = Vec::with_capacity(3);
-        if !path.is_absolute() {
-            candidates.push(cwd.join(path));
-        }
-        candidates.push(path.to_path_buf());
-        // Agents sometimes emit absolute paths that still contain a workspace-relative suffix.
-        if path.is_absolute()
-            && let Ok(relative) = path.strip_prefix(&cwd)
-        {
-            candidates.push(cwd.join(relative));
-        }
-        candidates.into_iter().find(|candidate| candidate.is_file())
     }
 
     /// Opens or focuses the rendered Markdown preview for an agent plan.
