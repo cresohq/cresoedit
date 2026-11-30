@@ -101,6 +101,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         FormatDocument,
         #[derive(Eq)]
+        SelectNextOccurrence,
+        #[derive(Eq)]
         MoveLineUp,
         #[derive(Eq)]
         MoveLineDown,
@@ -371,6 +373,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(PrevTab),
     },
     // Editor
+    ShortcutSpec {
+        id: "select_next_occurrence",
+        category: "Editor",
+        label: "Select Next Occurrence",
+        default_key: "cmd-d",
+        contexts: &[Some("Input && mode == editor")],
+        build_action: || Box::new(SelectNextOccurrence),
+    },
     ShortcutSpec {
         id: "format_document",
         category: "Editor",
