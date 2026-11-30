@@ -169,47 +169,48 @@ The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset 
 </details>
 
 <details>
-<summary>GitHub release and Sparkle setup</summary>
+<summary>Local releases and Sparkle updates</summary>
 
-Sparkle needs public access to the GitHub releases and the `sparkle-feed` branch. The workflow reads `SPARKLE_PUBLIC_KEY` from Actions variables and `SPARKLE_PRIVATE_KEY` from Actions secrets. The setup uses Xcode and an authenticated `gh`. Keep the signing key in Keychain so future releases can use the key older builds already trust.
+Build releases on an Apple Silicon Mac with Xcode and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key so installed versions can verify the update.
+
+For initial setup of a new update channel, generate the key and register its public half:
 
 ```bash
 ./scripts/build-sparkle.sh
 target/sparkle/Release/generate_keys --account cresohq
 target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPARKLE_PUBLIC_KEY -R cresohq/cresoedit
-(
-  key_dir="$(mktemp -d)"
-  trap 'rm -rf "$key_dir"' EXIT
-  target/sparkle/Release/generate_keys --account cresohq -x "$key_dir/private-key" &&
-    gh secret set SPARKLE_PRIVATE_KEY -R cresohq/cresoedit < "$key_dir/private-key"
-)
 ```
-
-Update the workspace version, lockfile, and changelog. Pushing the matching version tag triggers a release draft with the ZIP and signed appcast. Publishing the draft updates the stable feed.
 
 ### Build a release locally
 
-On Apple Silicon, commit the version bump, lockfile, and versioned changelog entry, then run:
-
-```bash
-./scripts/check.sh
-./scripts/prepare-macos-release.sh
-```
-
-The script builds from the local tag for the app version when it exists. If the tag points to an earlier commit, the build uses a temporary snapshot of that commit and keeps your current branch checked out. For a version without a tag, it builds the current commit. It reuses the shared Cargo target directory and the cached Sparkle tools. It reads the repository’s public verification keys through `gh` and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key before running the script.
-
-The output directory printed by the script contains the ZIP, signed appcast, release notes, and the commit SHA. To create a GitHub draft, push that commit without a separate tag push, then use the version and output directory from your build:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
+./scripts/check.sh &&
+git tag -a "$tag" -m "CresoEdit $tag" &&
+git push --atomic origin main "refs/tags/$tag"
+```
+
+Build and sign the release on your Mac:
+
+```bash
+./scripts/prepare-macos-release.sh
+```
+
+The script selects the local tag matching the app version and reuses the shared Cargo target directory and cached Sparkle tools. If that tag points to an earlier commit, it builds from a temporary snapshot and keeps your current branch checked out. For a version without a tag, it builds the current commit.
+
+Use the output directory printed by the script to create a GitHub draft from the pushed tag:
+
+```bash
 release_dir=dist/release/v1.2.0.ABC123
 gh release create "$tag" \
   "$release_dir/CresoEdit-$tag-macOS-arm64.zip" "$release_dir/appcast.xml" \
-  --repo cresohq/cresoedit --target "$(cat "$release_dir/commit.txt")" \
+  --repo cresohq/cresoedit --verify-tag \
   --draft --title "CresoEdit $tag" --notes-file "$release_dir/notes.md"
 ```
 
-Publish the draft on GitHub when ready. If a tag-triggered build is already running for that version, let it finish or cancel it before uploading local files to the draft.
+Publishing the draft runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
 
 </details>
 
