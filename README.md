@@ -192,25 +192,21 @@ git tag -a "$tag" -m "CresoEdit $tag" &&
 git push --atomic origin main "refs/tags/$tag"
 ```
 
-Build and sign the release on your Mac:
+Build and sign the release on your Mac, then create the GitHub draft:
 
 ```bash
 ./scripts/prepare-macos-release.sh
 ```
 
-The script selects the local tag matching the app version and reuses the shared Cargo target directory and cached Sparkle tools. If that tag points to an earlier commit, it builds from a temporary snapshot and keeps your current branch checked out. For a version without a tag, it builds the current commit.
+The script selects the matching tag, verifies that GitHub has the same commit, and reuses the shared Cargo target directory and cached Sparkle tools. For an earlier tagged commit, it builds from a temporary snapshot and keeps your current branch checked out.
 
-Use the output directory printed by the script to create a GitHub draft from the pushed tag:
+The script saves the ZIP, signed appcast, and release notes under `dist/release/`, uploads them to a draft, and prints its URL. Use `--local-only` to prepare files without creating a draft, or use an existing output directory to skip the build:
 
 ```bash
-release_dir=dist/release/v1.2.0.ABC123
-gh release create "$tag" \
-  "$release_dir/CresoEdit-$tag-macOS-arm64.zip" "$release_dir/appcast.xml" \
-  --repo cresohq/cresoedit --verify-tag \
-  --draft --title "CresoEdit $tag" --notes-file "$release_dir/notes.md"
+./scripts/prepare-macos-release.sh --draft-only dist/release/v1.2.0.ABC123
 ```
 
-Publishing the draft runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
+Open the printed URL, review the draft, and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
 
 </details>
 
