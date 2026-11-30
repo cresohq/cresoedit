@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 
+use crate::skip::is_always_skipped_entry_name;
+
 /// Skip files larger than 2 MiB to keep global project search instantaneous.
 const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// Number of leading bytes inspected to detect binary files.
@@ -238,11 +240,7 @@ fn search_text(
         .git_global(respect_gitignore)
         .git_exclude(respect_gitignore)
         .filter_entry(move |entry| {
-            let name = entry.file_name();
-            name != ".git"
-                && name != ".DS_Store"
-                && name != "target"
-                && name != "node_modules"
+            !is_always_skipped_entry_name(entry.file_name())
                 && (exclude.is_empty()
                     || entry
                         .path()
@@ -537,6 +535,35 @@ mod tests {
             .collect();
         paths.sort_unstable();
         assert_eq!(paths, ["README.md", "ignored/match.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn never_searches_heavy_build_dirs_even_when_gitignore_disabled() -> Result<(), Box<dyn Error>>
+    {
+        let dir = tempdir()?;
+        let root = dir.path();
+        fs::write(root.join(".gitignore"), "target/\n")?;
+        fs::create_dir_all(root.join("target/debug"))?;
+        fs::write(root.join("target/debug/hit.md"), "needle\n")?;
+        fs::write(root.join("src.md"), "needle\n")?;
+
+        let result = search_project_text_with_filters(
+            root,
+            "needle",
+            false,
+            10,
+            SearchFileFilters {
+                include: "",
+                exclude: "",
+                respect_gitignore: false,
+            },
+        )?;
+        assert_eq!(result.hits.len(), 1);
+        assert_eq!(
+            result.hits.first().map(|hit| hit.relative_path.as_str()),
+            Some("src.md")
+        );
         Ok(())
     }
 }

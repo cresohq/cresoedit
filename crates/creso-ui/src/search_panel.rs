@@ -92,7 +92,7 @@ impl CresoWorkspace {
                     .xsmall()
                     .icon(IconName::CaseSensitive)
                     .tooltip("Match case")
-                    .selected(self.search_case_sensitive)
+                    .selected(self.search_prefs.case_sensitive)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_search_case_sensitivity(window, cx);
                     })),
@@ -102,12 +102,12 @@ impl CresoWorkspace {
                     .ghost()
                     .xsmall()
                     .icon(Icon::default().path("sidebar/source-control.svg").xsmall())
-                    .tooltip(if self.search_respect_gitignore {
+                    .tooltip(if self.search_prefs.respect_gitignore {
                         ".gitignore is on. Click to show ignored files."
                     } else {
                         ".gitignore is off. Click to hide ignored files."
                     })
-                    .selected(self.search_respect_gitignore)
+                    .selected(self.search_prefs.respect_gitignore)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_search_gitignore(window, cx);
                     })),

@@ -67,9 +67,10 @@ impl CresoWorkspace {
         window: &gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.search_respect_gitignore = !self.search_respect_gitignore;
+        self.search_prefs.explorer_respect_gitignore =
+            !self.search_prefs.explorer_respect_gitignore;
         self.refresh_active_project(window, cx);
-        self.set_info(if self.search_respect_gitignore {
+        self.set_info(if self.search_prefs.explorer_respect_gitignore {
             "Explorer .gitignore: On"
         } else {
             "Explorer .gitignore: Off (showing ignored files)"
@@ -264,7 +265,7 @@ impl CresoWorkspace {
     /// Compact Cursor-style new-file and new-folder icon buttons positioned right-aligned on the
     /// first tree row so no extra vertical toolbar row is wasted.
     fn render_inline_create_icons(&self, cx: &Context<'_, Self>) -> Div {
-        let showing_ignored = !self.search_respect_gitignore;
+        let showing_ignored = !self.search_prefs.explorer_respect_gitignore;
         div()
             .flex()
             .flex_row()

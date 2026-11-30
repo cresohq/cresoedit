@@ -6,6 +6,7 @@
 pub mod content_search;
 pub mod error;
 pub mod search;
+pub mod skip;
 pub mod store;
 pub mod tree;
 pub mod watcher;
@@ -16,6 +17,9 @@ pub use content_search::{
 };
 pub use error::ProjectError;
 pub use search::{QuickOpenMatch, fuzzy_search_files};
+pub use skip::{
+    is_always_skipped_dir_name, is_always_skipped_entry_name, path_has_always_skipped_component,
+};
 pub use store::{ProjectEntry, ProjectStore};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex,

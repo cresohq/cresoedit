@@ -16,7 +16,6 @@ use tracing::error;
 
 use super::{
     CresoWorkspace, ExplorerPrompt, ExplorerPromptKind, MAX_SIDEBAR_UNDO_HISTORY, SidebarUndoOp,
-    rename_stem_byte_len,
 };
 use crate::actions::{
     SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarNewFile,
@@ -24,6 +23,18 @@ use crate::actions::{
 };
 use crate::app_state;
 use crate::git_panel::SidebarTab;
+
+/// Computes the byte length of the filename stem (before the last `.` extension) so inline rename
+/// pre-selects the stem cleanly like macOS Finder.
+fn rename_stem_byte_len(name: &str, is_dir: bool) -> usize {
+    if is_dir {
+        return name.len();
+    }
+    match name.rfind('.') {
+        Some(idx) if idx > 0 => idx,
+        _ => name.len(),
+    }
+}
 
 /// Computes a range selection in Explorer order.
 pub(super) fn select_sidebar_path_range(

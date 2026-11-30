@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::{Document, DocumentId};
-use creso_projects::{ProjectWatcher, scan_project_tree};
+use creso_projects::{DEFAULT_MAX_INDEX_ENTRIES, ProjectWatcher, scan_project_tree};
 use gpui_kit::{Context, Window};
 use tracing::{error, warn};
 
@@ -86,12 +86,13 @@ impl CresoWorkspace {
         cx.notify();
 
         let scan_root = root_path.clone();
-        let respect_gitignore = self.search_respect_gitignore;
+        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
         cx.spawn_in(window, async move |this, cx| {
             let (scan_result, existing_tabs) = cx
                 .background_executor()
                 .spawn(async move {
-                    let scan = scan_project_tree(&scan_root, usize::MAX, respect_gitignore);
+                    let scan =
+                        scan_project_tree(&scan_root, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore);
                     let tabs = existing_file_paths(restored_files);
                     (scan, tabs)
                 })
@@ -100,6 +101,7 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| match scan_result {
                 Ok(index) => {
                     let file_count = index.files.len();
+                    let truncated = index.truncated;
                     ws.pending_project_path = None;
                     ws.project_index = Some(index);
                     ws.expanded_dirs = restored_expanded;
@@ -116,7 +118,11 @@ impl CresoWorkspace {
                     ws.start_project_watcher(&root_path, window, cx);
                     ws.discover_and_refresh_git(&root_path, window, cx);
                     ws.sync_workspace_chat_store(window, cx);
-                    ws.set_info(format!("{project_name} ({file_count} files)"));
+                    ws.set_info(if truncated {
+                        format!("{project_name} ({file_count} files, truncated)")
+                    } else {
+                        format!("{project_name} ({file_count} files)")
+                    });
 
                     if existing_tabs.is_empty() {
                         ws.pending_restore_files.clear();
@@ -151,12 +157,14 @@ impl CresoWorkspace {
         let Some(root_path) = self.project_index.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
-        let respect_gitignore = self.search_respect_gitignore;
+        let respect_gitignore = self.search_prefs.explorer_respect_gitignore;
 
         cx.spawn_in(window, async move |this, cx| {
             let scan_result = cx
                 .background_executor()
-                .spawn(async move { scan_project_tree(&root_path, usize::MAX, respect_gitignore) })
+                .spawn(async move {
+                    scan_project_tree(&root_path, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore)
+                })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
