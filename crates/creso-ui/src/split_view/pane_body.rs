@@ -65,8 +65,8 @@ impl CresoWorkspace {
                 div()
                     .flex()
                     .flex_col()
-                    .capture_action(cx.listener(move |this, _: &Escape, _, _| {
-                        this.reset_occurrence_cycle(doc_id);
+                    .capture_action(cx.listener(move |this, _: &Escape, window, cx| {
+                        this.escape_occurrence_selection(doc_id, window, cx);
                     }))
                     .capture_action(cx.listener(
                         move |this, _: &gpui_kit::component::input::Copy, _, cx| {
@@ -91,6 +91,13 @@ impl CresoWorkspace {
                         div()
                             .relative()
                             .size_full()
+                            .capture_any_mouse_down(cx.listener(
+                                move |this, event: &MouseDownEvent, _, _| {
+                                    if event.button == MouseButton::Left && !event.modifiers.alt {
+                                        this.finish_occurrence_selection(doc_id);
+                                    }
+                                },
+                            ))
                             // Bubble after the editor places the caret so Cmd/Ctrl-click can open
                             // the URL under the new cursor without waiting for a hover definition.
                             .on_mouse_down(

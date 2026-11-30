@@ -24,6 +24,7 @@ pub(super) struct SelectionOccurrences {
     scan: Option<Task<()>>,
     candidates: Vec<Range<usize>>,
     added: usize,
+    has_added_occurrences: bool,
 }
 
 impl SelectionOccurrences {
@@ -34,6 +35,7 @@ impl SelectionOccurrences {
             scan: None,
             candidates: Vec::new(),
             added: 0,
+            has_added_occurrences: false,
         }
     }
 
@@ -53,6 +55,11 @@ impl SelectionOccurrences {
             cx,
         );
     }
+
+    fn finish(&mut self) -> bool {
+        self.added = 0;
+        std::mem::take(&mut self.has_added_occurrences)
+    }
 }
 
 impl EditorSlot {
@@ -69,6 +76,7 @@ impl EditorSlot {
         let occurrences = &mut self.selection_occurrences;
         if let Some(range) = occurrences.candidates.get(occurrences.added).cloned() {
             occurrences.added += 1;
+            occurrences.has_added_occurrences = true;
             self.state.update(cx, |editor, cx| {
                 let start = editor.text().offset_to_position(range.start);
                 let end = editor.text().offset_to_position(range.end);
@@ -113,10 +121,33 @@ impl CresoWorkspace {
         }
     }
 
-    pub(crate) fn reset_occurrence_cycle(&mut self, doc_id: DocumentId) {
+    pub(crate) fn finish_occurrence_selection(&mut self, doc_id: DocumentId) {
         if let Some(slot) = self.editors.get_mut(&doc_id) {
-            slot.selection_occurrences.added = 0;
+            slot.selection_occurrences.finish();
         }
+    }
+
+    pub(crate) fn escape_occurrence_selection(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        if !slot.state.read(cx).focus_handle(cx).is_focused(window)
+            || !slot.selection_occurrences.finish()
+        {
+            return;
+        }
+        Self::force_close_completion_menu(&slot.state, &slot.completion_dismiss, cx);
+        slot.state.update(cx, |editor, cx| {
+            // The toolkit keeps the original selection active and tracks its caret through edits.
+            let caret = editor.cursor();
+            editor.set_selected_range(caret..caret, cx);
+        });
+        cx.stop_propagation();
     }
 
     pub(super) fn refresh_selection_occurrences(

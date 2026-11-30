@@ -24,6 +24,7 @@ pub(crate) struct EditorSlot {
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
     pub(crate) revision: u64,
+    pending_change: PendingEditorChange,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
     _subscription: Subscription,
     _selection_observe: Subscription,
@@ -80,24 +81,17 @@ impl CresoWorkspace {
             &state,
             window,
             move |this, editor_state, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    let updated = editor_state.read(cx).value().to_string();
-                    if let Some(doc) = this.tabs.document_mut(doc_id) {
-                        doc.sync_content(&updated);
-                        if doc.is_dirty() {
-                            this.pin_edited_preview(doc_id, cx);
-                        }
-                    }
-                    this.recompute_editor_gutter_in_memory(doc_id, cx);
-                    if let Some(slot) = this.editors.get_mut(&doc_id) {
-                        slot.revision = slot.revision.wrapping_add(1);
-                    }
-                    this.refresh_selection_occurrences(doc_id, cx);
-                    this.refresh_editor_url_links(doc_id, cx);
-                    this.refresh_color_previews(doc_id, window, cx);
-                    this.schedule_autosave(doc_id, window, cx);
-                    this.update_window_title(window, cx);
-                    cx.notify();
+                if !matches!(event, InputEvent::Change) {
+                    return;
+                }
+                let Some(slot) = this.editors.get_mut(&doc_id) else {
+                    return;
+                };
+                if &slot.state == editor_state && slot.pending_change.schedule() {
+                    let editor_state = editor_state.clone();
+                    cx.defer_in(window, move |this, window, cx| {
+                        this.sync_editor_change(doc_id, &editor_state, window, cx);
+                    });
                 }
             },
         );
@@ -127,6 +121,7 @@ impl CresoWorkspace {
                 color_previews: Vec::new(),
                 color_preview_task: None,
                 revision: 0,
+                pending_change: PendingEditorChange::default(),
                 completion_dismiss: dismiss_guard,
                 _subscription: subscription,
                 _selection_observe: selection_observe,
@@ -135,6 +130,36 @@ impl CresoWorkspace {
         );
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
+    }
+
+    fn sync_editor_change(
+        &mut self,
+        doc_id: DocumentId,
+        editor_state: &Entity<EditorState>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        if &slot.state != editor_state {
+            return;
+        }
+        slot.pending_change.complete();
+        slot.revision = slot.revision.wrapping_add(1);
+        if let Some(doc) = self.tabs.document_mut(doc_id) {
+            doc.sync_content(&editor_state.read(cx).text().to_string());
+            if doc.is_dirty() {
+                self.pin_edited_preview(doc_id, cx);
+            }
+        }
+        self.recompute_editor_gutter_in_memory(doc_id, cx);
+        self.refresh_selection_occurrences(doc_id, cx);
+        self.refresh_editor_url_links(doc_id, cx);
+        self.refresh_color_previews(doc_id, window, cx);
+        self.schedule_autosave(doc_id, window, cx);
+        self.update_window_title(window, cx);
+        cx.notify();
     }
 
     pub(super) fn new_editor_state(
@@ -303,5 +328,36 @@ impl CresoWorkspace {
             // `Cmd+N`, `Cmd+Y`, `Cmd+B`) continue working without clicking in the window.
             self.focus_handle.focus(window, cx);
         }
+    }
+}
+
+// History replay can queue a Change for every replacement. The deferred update
+// sees the final text after the callbacks for that batch have been delivered.
+#[derive(Default)]
+struct PendingEditorChange(bool);
+
+impl PendingEditorChange {
+    const fn schedule(&mut self) -> bool {
+        !std::mem::replace(&mut self.0, true)
+    }
+
+    const fn complete(&mut self) {
+        self.0 = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PendingEditorChange;
+
+    #[test]
+    fn schedules_one_document_update_for_a_batch_of_change_events() {
+        let mut pending = PendingEditorChange::default();
+        let updates = (0..500).filter(|_| pending.schedule()).count();
+        assert_eq!(updates, 1);
+
+        pending.complete();
+        assert!(pending.schedule());
+        assert!(!pending.schedule());
     }
 }
