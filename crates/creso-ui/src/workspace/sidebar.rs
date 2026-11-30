@@ -264,6 +264,25 @@ impl CresoWorkspace {
         self.reveal_path_in_sidebar(&path, cx);
     }
 
+    /// Points the file-tree selection at the active editor document so a dismissed preview tab
+    /// does not keep a second sidebar highlight beside the open file.
+    pub(super) fn sync_sidebar_selection_to_active_document(&mut self) {
+        let Some(path) = self
+            .active_focused_document()
+            .and_then(Document::path)
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        let Some(resolved) = self.resolve_sidebar_path(&path) else {
+            return;
+        };
+        self.selected_tree_paths.clear();
+        self.selected_tree_paths.insert(resolved.clone());
+        self.selection_anchor = Some(resolved.clone());
+        self.focused_tree_path = Some(resolved);
+    }
+
     fn resolve_sidebar_path(&self, path: &Path) -> Option<PathBuf> {
         let index = self.project_tree.as_ref()?;
         let root = &index.root_path;

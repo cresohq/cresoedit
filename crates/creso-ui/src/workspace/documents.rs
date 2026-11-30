@@ -38,7 +38,16 @@ impl CresoWorkspace {
         // AI Agents fullscreen workspace so the editor is visible again.
         self.agents.fullscreen_open = false;
         self.active_diff = None;
+        // Cancel any in-flight browse so a stale load cannot re-open a dropped preview.
         self.preview_request = self.preview_request.wrapping_add(1);
+
+        // Already open: focus immediately and drop the inactive preview without a disk round-trip.
+        // Otherwise the sidebar briefly shows both the clicked file and the still-active preview.
+        if let Some(existing_id) = self.tabs.document_id_for_path(&path) {
+            self.focus_existing_document(existing_id, focus_editor, position, window, cx);
+            return;
+        }
+
         let request = self.preview_request;
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
@@ -60,32 +69,7 @@ impl CresoWorkspace {
                             window,
                             cx,
                         );
-                        if let Some(position) = position
-                            && let Some(slot) = ws.editors.get(&id)
-                        {
-                            let editor = slot.state.clone();
-                            let needs_post_layout_clear = editor.update(cx, |ed, cx| {
-                                crate::file_find::set_cursor_position_centered(
-                                    ed, position, window, cx,
-                                )
-                            });
-                            // Fresh editors have no last_layout yet, so the
-                            // surround override must survive until layout_cursors
-                            // paints the centered reveal — then restore default.
-                            if needs_post_layout_clear {
-                                cx.spawn_in(window, async move |_, cx| {
-                                    for _ in 0..3 {
-                                        cx.background_executor()
-                                            .timer(Duration::from_millis(32))
-                                            .await;
-                                    }
-                                    let _ = editor.update_in(cx, |ed, window, cx| {
-                                        ed.set_cursor_surrounding_lines(None, window, cx);
-                                    });
-                                })
-                                .detach();
-                            }
-                        }
+                        ws.apply_preview_cursor(id, position, focus_editor, window, cx);
                         ws.update_window_title(window, cx);
                     }
                     Err(err) => ws.set_error(format!("Could not open file: {err}")),
@@ -94,6 +78,90 @@ impl CresoWorkspace {
             });
         })
         .detach();
+    }
+
+    fn focus_existing_document(
+        &mut self,
+        doc_id: DocumentId,
+        focus_editor: bool,
+        position: Option<Position>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        self.pending_close = None;
+        if let Some(existing_pane) = self
+            .layout
+            .all_pane_ids()
+            .into_iter()
+            .find(|&pid| self.layout.pane(pid).is_some_and(|p| p.contains(doc_id)))
+        {
+            self.layout.set_focused_pane(existing_pane);
+            // show_preview on a permanent tab dismisses any inactive browse tab.
+            if let Some(old) = self
+                .layout
+                .pane_mut(existing_pane)
+                .and_then(|pane| pane.show_preview(doc_id))
+                && !self.layout.is_doc_open_anywhere(old)
+            {
+                self.tabs.close_by_id(old);
+                self.editors.remove(&old);
+                self.image_viewers.remove(&old);
+            }
+            self.sync_sidebar_selection_to_active_document();
+        } else {
+            self.layout.open_in_focused(doc_id);
+        }
+        self.tabs.select_by_id(doc_id);
+        self.reveal_active_document_in_sidebar(cx);
+
+        let should_focus = focus_editor || position.is_some();
+        cx.spawn_in(window, async move |this, cx| {
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if should_focus {
+                    ws.apply_preview_cursor(doc_id, position, focus_editor, window, cx);
+                }
+                ws.update_window_title(window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn apply_preview_cursor(
+        &self,
+        id: DocumentId,
+        position: Option<Position>,
+        focus_editor: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(position) = position
+            && let Some(slot) = self.editors.get(&id)
+        {
+            let editor = slot.state.clone();
+            let needs_post_layout_clear = editor.update(cx, |ed, cx| {
+                crate::file_find::set_cursor_position_centered(ed, position, window, cx)
+            });
+            // Fresh editors have no last_layout yet, so the
+            // surround override must survive until layout_cursors
+            // paints the centered reveal — then restore default.
+            if needs_post_layout_clear {
+                cx.spawn_in(window, async move |_, cx| {
+                    for _ in 0..3 {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(32))
+                            .await;
+                    }
+                    let _ = editor.update_in(cx, |ed, window, cx| {
+                        ed.set_cursor_surrounding_lines(None, window, cx);
+                    });
+                })
+                .detach();
+            }
+        }
+        if focus_editor {
+            self.focus_active_editor(window, cx);
+        }
     }
 
     // --- Multi-pane SplitView & Drag-and-Drop operations ---
@@ -288,13 +356,27 @@ impl CresoWorkspace {
                     .find(|&pid| self.layout.pane(pid).is_some_and(|p| p.contains(id)))
                 {
                     self.layout.set_focused_pane(existing_pane);
-                    if let Some(pane) = self.layout.pane_mut(existing_pane) {
-                        pane.select_doc(id);
-                        if !preview && pane.pin_preview(id) {
-                            self.save_active_project_session(cx);
+                    if let Some(old) = self
+                        .layout
+                        .pane_mut(existing_pane)
+                        .and_then(|pane| pane.show_preview(id))
+                    {
+                        // Switching back to a permanent tab dismissed the browse preview.
+                        if !self.layout.is_doc_open_anywhere(old) {
+                            self.tabs.close_by_id(old);
+                            self.editors.remove(&old);
+                            self.image_viewers.remove(&old);
                         }
+                        self.sync_sidebar_selection_to_active_document();
                     }
-                    self.drop_inactive_preview_in_pane(existing_pane);
+                    if !preview
+                        && self
+                            .layout
+                            .pane_mut(existing_pane)
+                            .is_some_and(|pane| pane.pin_preview(id))
+                    {
+                        self.save_active_project_session(cx);
+                    }
                 } else {
                     self.layout.open_in_focused(id);
                 }
@@ -332,6 +414,9 @@ impl CresoWorkspace {
             self.editors.remove(&preview_id);
             self.image_viewers.remove(&preview_id);
         }
+        // Dropping a browse tab should also clear its sidebar highlight so the
+        // permanent file is not left sharing Selected + ActiveDoc styling.
+        self.sync_sidebar_selection_to_active_document();
     }
 
     pub(crate) fn image_viewer(&self, doc_id: DocumentId) -> ImageViewerState {
