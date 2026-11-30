@@ -72,3 +72,21 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 
 ## Git
 The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.
+
+### Commit / push identity (required)
+Agents must use **only the active Git profile selected for this workspace** (CresoEdit Git profile picker). Never hardcode a name or email. Never use the global Git identity.
+
+Before the first `commit` / `amend` / `push` in a session, resolve and apply the active profile:
+
+```bash
+./scripts/resolve-git-identity.py --apply
+```
+
+That prints the active `name` / `email` (from local git config, or from the CresoEdit profile binding for this repo root) and writes it into this repo’s local git config. If it exits non-zero, **stop** and tell the user to pick a Git profile in CresoEdit — do not invent an identity and do not fall back to `git config --global`.
+
+Do **not**:
+
+- hardcode or paste any `user.name` / `user.email` into docs, prompts, or commands
+- pass `--author` (or other flags) that override commit identity
+- export `GIT_AUTHOR_*` / `GIT_COMMITTER_*` to any identity other than the resolved active profile
+- use the global Git config when it differs from the active workspace profile
