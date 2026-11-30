@@ -62,5 +62,13 @@ A task is complete only when:
 
 The size guard warns at 1,000 lines. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
 
+## 6. Build / Cargo disk hygiene
+A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `CARGO_TARGET_DIR`, agent worktrees each running `cargo`) are what blew past ~90 GB — prevent that; do not rely on later cleanup.
+
+- Keep **`dist/CresoEdit.app`** (via `./scripts/bundle-macos.sh`) and the latest **debug** binary under the shared workspace `target/`. Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run.
+- Reuse that same `CARGO_TARGET_DIR` for successive builds/tests. If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
+- Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
+- After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
+
 ## Git
 The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.
