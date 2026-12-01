@@ -15,6 +15,7 @@
 <p align="center">
   <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Apple Silicon</a></strong>
   · <a href="#agents">Agents</a>
+  · <a href="#remote-companion">Remote Companion</a>
   · <a href="#themes">Themes</a>
   · <a href="#extensions">Extensions</a>
   · <a href="#performance">Performance</a>
@@ -60,6 +61,20 @@
 | Claude Code | `claude-agent-acp` via `@agentclientprotocol/claude-agent-acp` |
 
 Installing the Claude adapter from CresoEdit requires Node.js and `npm`. Available models, permissions, and account features depend on the provider.
+
+## Remote Companion
+
+**Continue your agent sessions from your phone or another browser.** Enable **Settings → Remote** (off by default, zero background overhead when disabled) and pair a device via one-time QR code or 12-character code.
+
+**Work on multiple projects in parallel.** When you have multiple CresoEdit project windows open at the same time, every open workspace appears in the top project switcher with live working and approval badges — switch between projects in one tap, stream replies, approve tool permissions and full Markdown plans, switch models and runtime options, start new chats, browse archived chats, and inspect uncommitted Git files.
+
+Works directly over your local Wi-Fi without extra infrastructure, or behind an optional HTTPS reverse proxy (`nginx` / `tailscale serve`) as an installable full-screen PWA. See the [Remote Companion Setup Guide](docs/remote-companion.md) for details.
+
+![CresoEdit Remote Companion desktop two-pane layout with project sidebar, active chat list, and live Codex conversation.](docs/media/remote-desktop.webp)
+
+| Active chats & projects | Live chat | New agent chat | Git status |
+| --- | --- | --- | --- |
+| ![Mobile chat list showing open projects, live working badge, and bottom navigation.](docs/media/remote-mobile-chats.webp) | ![Mobile live chat view with provider/model subtitle and composer.](docs/media/remote-mobile-chat.webp) | ![Mobile new agent chat sheet with provider, profile, and model selection.](docs/media/remote-mobile-new-chat.webp) | ![Mobile Git tab listing current branch, staged changes, and modified files.](docs/media/remote-mobile-git.webp) |
 
 ## Themes
 

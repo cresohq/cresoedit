@@ -167,6 +167,8 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     crate::speech_models::SpeechModels::init(cx);
     crate::tts_models::TtsModels::init(cx);
     crate::tts_player::TtsPlayer::init(cx);
+    let initial_remote_config = cx.global::<AppState>().config.remote.clone();
+    crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     #[cfg(target_os = "macos")]
     crate::updater::register(cx);
 
@@ -622,6 +624,7 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
                 .map(|tracked| (tracked.window_id, tracked.handle, tracked.workspace.clone()))
                 .collect()
         });
+    crate::remote_bridge::RemoteService::shutdown(cx);
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
         Vec::with_capacity(tracked_handles.len());
@@ -811,6 +814,8 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
                 .map(|tracked| (tracked.handle, tracked.workspace.clone()))
                 .collect()
         });
+
+    crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
 
     if siblings.is_empty() {
         return;

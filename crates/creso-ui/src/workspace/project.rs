@@ -433,6 +433,7 @@ impl CresoWorkspace {
                     let changes = watcher.take_explorer_changes();
                     if dirty {
                         ws.reload_open_documents_from_disk(window, cx);
+                        ws.refresh_active_diff_async(window, cx);
                         ws.refresh_git_async(window, cx);
                     }
                     if changes.affects_quick_open() {

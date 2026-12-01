@@ -16,6 +16,7 @@ pub mod language;
 pub mod language_addons;
 pub mod layout;
 pub mod paths;
+pub mod remote_settings;
 pub mod theme;
 pub use font::resolve_mono_font;
 pub mod line_ops;
@@ -51,6 +52,9 @@ pub use line_ops::{
 pub use paths::{
     app_support_dir, crash_last_path, crash_pending_path, ensure_logs_dir, logs_dir,
     take_pending_crash_notice, write_crash_report,
+};
+pub use remote_settings::{
+    DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
 };
 pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,

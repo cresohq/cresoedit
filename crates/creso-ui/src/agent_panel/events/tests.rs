@@ -110,6 +110,17 @@ fn handshake_selects_model_and_only_accepts_titles_for_the_connected_thread() {
         Effect::None
     ));
     assert_eq!(session.title, "Current");
+
+    session.title_locked = false;
+    let long = "n".repeat(creso_agents::MAX_CHAT_TITLE_CHARS + 50);
+    assert!(matches!(
+        apply(&mut session, title("thread", &long)),
+        Effect::TitleChanged
+    ));
+    assert_eq!(
+        session.title,
+        "n".repeat(creso_agents::MAX_CHAT_TITLE_CHARS)
+    );
 }
 
 #[test]
@@ -249,6 +260,43 @@ fn accepting_before_the_planning_turn_ends_queues_one_follow_up() {
     assert_eq!(session.last_turn_duration, Some(Duration::from_secs(3)));
     assert!(session.take_plan_continue());
     assert!(!session.take_plan_continue());
+}
+
+#[test]
+fn rejecting_ended_plan_leaves_session_idle_for_follow_up_prompts() {
+    let mut session = session();
+    apply(
+        &mut session,
+        AgentEvent::PlanRequested {
+            local_id: SESSION_ID,
+            plan: pending_plan(),
+        },
+    );
+    assert!(matches!(
+        apply(
+            &mut session,
+            AgentEvent::TurnCompleted {
+                local_id: SESSION_ID,
+                stop_reason: Some("end_turn".into()),
+            },
+        ),
+        Effect::TurnCompleted {
+            outcome: TurnOutcome::WaitingForPlan,
+            ..
+        }
+    ));
+    assert_eq!(session.run_state, AgentRunState::WaitingForApproval);
+    assert!(session.run_state.is_busy());
+
+    assert!(!session.finish_plan_review("plan", PlanDecision::Rejected, Instant::now()));
+    assert!(session.pending_plan.is_none());
+    assert!(!session.take_plan_continue());
+    assert_eq!(session.run_state, AgentRunState::Idle);
+    assert!(!session.run_state.is_busy());
+    assert_eq!(
+        session.find_plan("plan").map(|plan| plan.decision),
+        Some(PlanDecision::Rejected)
+    );
 }
 
 #[test]

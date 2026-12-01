@@ -296,6 +296,7 @@ impl CresoWorkspace {
             SidebarTab::Files
         };
 
+        let onboarding_completed = config.onboarding_completed;
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
@@ -375,7 +376,7 @@ impl CresoWorkspace {
             git_selection_anchor: None,
             git_context_menu_repo: None,
             diff_mode: DiffMode::Unified,
-            active_modal: None,
+            active_modal: Self::initial_onboarding_modal(onboarding_completed, window, cx),
             explorer_prompt: None,
             pending_delete: Vec::new(),
         }
@@ -594,6 +595,8 @@ impl CresoWorkspace {
                 .placeholder("md, txt")
                 .default_value(initial_exts)
         });
+        let (remote_port_input, remote_public_url_input, mut subs) =
+            self.build_remote_settings_inputs(window, cx);
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
 
         let wrap_sub = cx.subscribe_in(
@@ -619,6 +622,7 @@ impl CresoWorkspace {
             },
         );
         let shortcut_search_sub = Self::intercept_settings_search(cx);
+        subs.extend([wrap_sub, search_sub, shortcut_search_sub]);
 
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -628,8 +632,10 @@ impl CresoWorkspace {
             focus_handle,
             search_input,
             wrap_extensions_input,
+            remote_port_input,
+            remote_public_url_input,
             recording_action: None,
-            _subscriptions: vec![wrap_sub, search_sub, shortcut_search_sub],
+            _subscriptions: subs,
         }));
         cx.notify();
     }

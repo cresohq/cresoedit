@@ -219,6 +219,10 @@ impl CresoWorkspace {
             if start_continue_now {
                 let _ = self.dispatch_plan_continue_if_needed(local_id, cx);
             }
+        } else {
+            // Rejecting after the planning turn ended leaves the session idle; flush any prompts
+            // that were queued while the plan bar was up.
+            self.continue_prompt_queue(local_id, None, cx);
         }
         self.persist_live_session(local_id, cx);
         cx.notify();

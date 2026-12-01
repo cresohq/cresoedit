@@ -21,6 +21,19 @@ use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
 /// Current workspace chat-store schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// Maximum length for agent chat titles (provider-assigned or user-renamed), in Unicode scalars.
+pub const MAX_CHAT_TITLE_CHARS: usize = 255;
+
+/// Trims whitespace and truncates a chat title to [`MAX_CHAT_TITLE_CHARS`].
+#[must_use]
+pub fn clamp_chat_title(title: &str) -> String {
+    let trimmed = title.trim();
+    match trimmed.char_indices().nth(MAX_CHAT_TITLE_CHARS) {
+        Some((end, _)) => trimmed.get(..end).map_or_else(String::new, str::to_owned),
+        None => trimmed.to_owned(),
+    }
+}
+
 /// Persisted CresoEdit agent conversation scoped to a single workspace directory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredChat {
@@ -122,6 +135,9 @@ impl WorkspaceChatStore {
         store
             .chats
             .retain(|chat| chat.archived || !chat.messages.is_empty());
+        for chat in &mut store.chats {
+            chat.title = clamp_chat_title(&chat.title);
+        }
         store.sort_newest_first();
         store.normalize_chat_numbering();
         store
@@ -194,6 +210,7 @@ impl WorkspaceChatStore {
 
     /// Inserts or updates a chat entry and refreshes ordering.
     pub fn upsert(&mut self, mut chat: StoredChat) {
+        chat.title = clamp_chat_title(&chat.title);
         chat.updated_at_secs = now_epoch_secs();
         if let Some(existing) = self.chats.iter_mut().find(|c| c.id == chat.id) {
             *existing = chat;
@@ -240,16 +257,15 @@ impl WorkspaceChatStore {
     ///
     /// Returns `true` when the chat existed and the trimmed title was non-empty.
     pub fn rename(&mut self, chat_id: &str, title: impl Into<String>) -> bool {
-        let title = title.into();
-        let trimmed = title.trim();
-        if trimmed.is_empty() {
+        let title = clamp_chat_title(&title.into());
+        if title.is_empty() {
             return false;
         }
         let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) else {
             return false;
         };
-        if chat.title != trimmed {
-            trimmed.clone_into(&mut chat.title);
+        if chat.title != title {
+            chat.title = title;
         }
         chat.title_locked = true;
         chat.updated_at_secs = now_epoch_secs();
@@ -486,6 +502,26 @@ mod tests {
             .ok_or("missing chat")?;
         assert_eq!(renamed.title, "Fix parser");
         assert!(renamed.title_locked);
+
+        let long = format!("  {}  ", "ä".repeat(MAX_CHAT_TITLE_CHARS + 40));
+        assert!(store.rename("chat-1", &long));
+        let truncated = store
+            .chats
+            .iter()
+            .find(|chat| chat.id == "chat-1")
+            .ok_or("missing chat")?;
+        assert_eq!(truncated.title.chars().count(), MAX_CHAT_TITLE_CHARS);
+        assert_eq!(truncated.title, "ä".repeat(MAX_CHAT_TITLE_CHARS));
         Ok(())
+    }
+
+    #[test]
+    fn clamp_chat_title_trims_and_caps_length() {
+        assert_eq!(clamp_chat_title("  hello  "), "hello");
+        assert_eq!(clamp_chat_title("   "), "");
+        let long = "x".repeat(MAX_CHAT_TITLE_CHARS + 10);
+        let clamped = clamp_chat_title(&long);
+        assert_eq!(clamped.chars().count(), MAX_CHAT_TITLE_CHARS);
+        assert_eq!(clamped, "x".repeat(MAX_CHAT_TITLE_CHARS));
     }
 }

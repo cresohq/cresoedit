@@ -373,6 +373,25 @@ impl CresoWorkspace {
         };
 
         let local_id = self.ensure_agent_session_connected(local_id, cx);
+        if self
+            .agents
+            .session(local_id)
+            .is_none_or(|session| !session.state.hub_connected)
+        {
+            cx.notify();
+            return;
+        }
+
+        // A pending Cursor plan keeps `WaitingForApproval` (busy). Without dismissing it first,
+        // Enter only enqueues the prompt and `dispatch_next_queued_prompt` never runs.
+        if self
+            .agents
+            .session(local_id)
+            .is_some_and(|session| session.state.pending_plan.is_some())
+        {
+            self.respond_agent_plan(local_id, false, cx);
+        }
+
         let Some(session) = self.agents.session_mut(local_id) else {
             return;
         };
@@ -757,11 +776,18 @@ impl CresoWorkspace {
             && session.queue_edit.as_ref().is_none_or(|edit| edit.id != id)
             && session.state.prompt_queue.iter().any(|item| item.id == id)
         {
-            if matches!(
-                session.state.run_state,
-                AgentRunState::Working | AgentRunState::WaitingForApproval
-            ) && let Err(err) = self.agents.hub.cancel_turn(local_id)
-            {
+            // Answer `cursor/create_plan` before cancel/dispatch; otherwise the session stays
+            // `WaitingForApproval` and the queued prompt never leaves the strip.
+            if session.state.pending_plan.is_some() {
+                self.respond_agent_plan(local_id, false, cx);
+            }
+            let still_busy = self.agents.session(local_id).is_some_and(|session| {
+                matches!(
+                    session.state.run_state,
+                    AgentRunState::Working | AgentRunState::WaitingForApproval
+                )
+            });
+            if still_busy && let Err(err) = self.agents.hub.cancel_turn(local_id) {
                 self.report_error(crate::user_error::ErrorDomain::Agent, &err);
                 cx.notify();
                 return;

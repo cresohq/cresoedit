@@ -13,6 +13,7 @@ use std::time::Instant;
 use creso_agents::{
     AgentEvent, AgentPlan, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
     PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ToolCallInfo,
+    clamp_chat_title,
 };
 
 use super::state::{AgentSessionState, PlanHandoff};
@@ -125,18 +126,7 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
             remote_session_id,
             title,
             ..
-        } => {
-            if session.title_locked {
-                return Effect::None;
-            }
-            if session.remote_session_id.as_deref() == Some(remote_session_id.as_str())
-                && session.title != title
-            {
-                session.title = title;
-                return Effect::TitleChanged;
-            }
-            Effect::None
-        }
+        } => apply_title_update(session, &remote_session_id, &title),
         AgentEvent::TextDelta { delta, .. } => {
             apply_text_delta(session, &delta);
             Effect::None
@@ -399,6 +389,25 @@ fn mark_exited(session: &mut AgentSessionState) {
     if session.run_state.is_busy() {
         session.run_state = AgentRunState::Error;
     }
+}
+
+fn apply_title_update(
+    session: &mut AgentSessionState,
+    remote_session_id: &str,
+    title: &str,
+) -> Effect {
+    if session.title_locked {
+        return Effect::None;
+    }
+    let title = clamp_chat_title(title);
+    if title.is_empty() {
+        return Effect::None;
+    }
+    if session.remote_session_id.as_deref() == Some(remote_session_id) && session.title != title {
+        session.title = title;
+        return Effect::TitleChanged;
+    }
+    Effect::None
 }
 
 pub(super) fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {

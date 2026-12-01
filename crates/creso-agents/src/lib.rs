@@ -15,7 +15,10 @@ mod prompt_format;
 mod protocol;
 mod rewind;
 
-pub use chat_store::{SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, StoredChat, WorkspaceChatStore};
+pub use chat_store::{
+    MAX_CHAT_TITLE_CHARS, SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, StoredChat,
+    WorkspaceChatStore, clamp_chat_title,
+};
 
 pub use cli_manager::{
     detect_all_clis, detect_cli, enriched_path_env, infer_install_method, probe_account_hint,

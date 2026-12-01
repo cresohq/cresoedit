@@ -74,6 +74,8 @@ pub(crate) struct ActiveDiffView {
     pub(crate) is_conflict: bool,
     /// When set, this pane shows a historical commit (`git show`) rather than WT/index.
     pub(crate) commit_rev: Option<String>,
+    /// Fingerprint of the patch or conflict file text currently shown (for live refresh).
+    pub(crate) content_fingerprint: u64,
     /// Parsed unified-diff hunks for stage/unstage/discard (empty for conflicts/commits).
     pub(crate) hunks: Vec<DiffHunk>,
     pub(crate) state: Entity<DiffState>,

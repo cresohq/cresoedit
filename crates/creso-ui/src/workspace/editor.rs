@@ -353,6 +353,10 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn focus_active_editor(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        // Keep keyboard focus on the first-run wizard so ↑/↓ theme selection keeps working.
+        if self.focus_onboarding_if_open(window, cx) {
+            return;
+        }
         if let Some(doc_id) = self.active_focused_doc_id()
             && let Some(slot) = self.editors.get(&doc_id)
         {

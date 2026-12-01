@@ -1,0 +1,92 @@
+# CresoEdit Remote Companion
+
+Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
+
+The Remote Companion is **disabled by default** — when off, CresoEdit opens no ports and spawns no background threads.
+
+## Features
+- **Work across multiple projects simultaneously:** Whenever you have several CresoEdit project windows open at once, all of them appear side-by-side in the project switcher with live working and approval badges — jump between projects and their chats in one tap.
+- **Live agent chats:** Real-time streaming responses, collapsible thinking blocks, compact grouped tool calls, full Markdown plan viewer, send prompts, and cancel active turns.
+- **Approvals:** Approve or reject agent tool permissions and plans directly from your phone or another browser (can be disabled in Settings → Remote).
+- **Responsive Mobile & Desktop layouts:** App-style bottom navigation on phones, full two-pane split layout (project/chat sidebar + live chat pane) on desktop browsers.
+- **Model & runtime options:** Switch models, reasoning effort, or mode per chat.
+- **New chats & archive:** Start new agent chats (choosing provider, profile, and model), inspect archived chats, and restore them to active sessions.
+- **Lightweight Git overview:** View current branch, ahead/behind counts, and uncommitted files (conflicted, staged, unstaged, untracked) per project.
+
+![CresoEdit Remote Companion desktop two-pane view.](media/remote-desktop.webp)
+
+| Active chats & projects | Live chat | New agent chat | Git status |
+| --- | --- | --- | --- |
+| ![Mobile chat list](media/remote-mobile-chats.webp) | ![Mobile live chat](media/remote-mobile-chat.webp) | ![Mobile new chat](media/remote-mobile-new-chat.webp) | ![Mobile Git overview](media/remote-mobile-git.webp) |
+
+---
+
+## Option 1: Direct Home Wi-Fi / LAN (No Reverse Proxy Required)
+
+Works out of the box with zero extra infrastructure:
+
+1. Open **Settings → Remote** (`⌘,`).
+2. Turn **Enable Remote Companion** **On**.
+3. Keep **Network access** on **Local Network (LAN)** (`0.0.0.0`) and leave **Public URL** empty.
+4. Click **Show QR Code** and scan it with your phone on the same Wi-Fi network (or enter the one-time code manually at `http://<your-mac-ip>:4789`).
+
+---
+
+## Option 2: Behind a Local nginx Reverse Proxy (Custom Domain + HTTPS + PWA Install)
+
+If you already run a local `nginx` with HTTPS certificates for your home network:
+
+1. In **Settings → Remote**:
+   - Set **Network access** to **Localhost Only (Reverse Proxy)** (`127.0.0.1`) — or keep **LAN** if nginx runs on a separate host in your network.
+   - Set **Public URL** to your subdomain, e.g. `https://creso.example.com`, and click **Apply**.
+2. Add an nginx server block with WebSocket upgrade headers:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name creso.example.com;
+
+    ssl_certificate     /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    location / {
+        proxy_pass http://<MAC_LAN_IP_OR_127_0_0_1>:4789;
+        proxy_http_version 1.1;
+
+        # Required for live WebSocket streaming (/api/v1/ws)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+```
+
+3. Click **Show QR Code** in CresoEdit — the QR code now points directly to `https://creso.example.com/?pair=…`.
+4. Over HTTPS, Chrome on Android and Safari on iOS offer **Add to Home Screen / Install App** for a full-screen standalone PWA experience, and session cookies automatically enable the `Secure` flag.
+
+---
+
+## Option 3: Tailscale Serve (Remote Access Anywhere with Automatic HTTPS)
+
+If your Mac and phone are on the same Tailnet:
+
+```bash
+tailscale serve --bg http://127.0.0.1:4789
+```
+
+Then set **Network access** to **Localhost Only** and **Public URL** to `https://<your-mac>.<your-tailnet>.ts.net` in **Settings → Remote**.
+
+---
+
+## Security Model
+- **Disabled by default:** No socket listens unless explicitly toggled on.
+- **Short-lived one-time pairing codes:** Pairing challenges expire after 2 minutes, are single-use, and are rate-limited per client IP.
+- **Hashed device tokens:** Paired devices receive a 256-bit random token stored in an `HttpOnly; SameSite=Strict` cookie (or `Authorization: Bearer` header for future native apps). CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
+- **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**.
+- **Versioned API (`/api/v1`):** The REST + WebSocket backend is decoupled from the embedded PWA so native Android/iOS companion apps can target the same API in the future.

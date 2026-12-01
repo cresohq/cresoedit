@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use creso_agents::{
     AgentRunState, ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
-    WorkspaceChatStore, oneshot_low_effort_config,
+    WorkspaceChatStore, clamp_chat_title, oneshot_low_effort_config,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -28,7 +28,7 @@ impl AgentPanelState {
             .filter(|chat| self.profiles.is_provider_enabled(chat.provider))
     }
 
-    fn alloc_chat_id(&mut self, provider: ProviderId) -> String {
+    pub(super) fn alloc_chat_id(&mut self, provider: ProviderId) -> String {
         let seq = self.chat_seq;
         self.chat_seq = self.chat_seq.saturating_add(1);
         WorkspaceChatStore::next_chat_id(provider, seq)
@@ -678,7 +678,7 @@ impl CresoWorkspace {
             return;
         };
         let local_id = *local_id;
-        let title = input.read(cx).value().trim().to_owned();
+        let title = clamp_chat_title(&input.read(cx).value());
         if title.is_empty() {
             return;
         }

@@ -14,13 +14,14 @@ use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, IconName, Sizable};
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder as _, px, rgba,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, prelude::FluentBuilder as _, px, rgba,
 };
 
 use crate::actions::MODAL_LIST_CONTEXT;
 use crate::command_palette::{PaletteCommand, matching_commands};
+use crate::onboarding::OnboardingStep;
 use crate::settings_modal::SettingsModalState;
 use crate::workspace::CresoWorkspace;
 
@@ -110,6 +111,12 @@ pub(crate) enum ActiveModal {
     Settings(SettingsModalState),
     /// Cursor / VS Code-style Git error or confirmation dialog.
     GitDialog(GitDialogState),
+    /// First-run setup wizard (welcome → theme → project → agents → features).
+    Onboarding {
+        step: OnboardingStep,
+        theme_scroll: ScrollHandle,
+        focus_handle: FocusHandle,
+    },
 }
 
 /// Builds the canonical full-window modal backdrop shared by every floating overlay in CresoEdit.
@@ -310,6 +317,10 @@ impl CresoWorkspace {
             }
             ActiveModal::GitDialog(dialog) => {
                 let card = Self::render_git_dialog_card(dialog, cx).into_any_element();
+                Some(Self::wrap_modal_backdrop(true, card, cx))
+            }
+            ActiveModal::Onboarding { .. } => {
+                let card = self.render_onboarding_modal(cx);
                 Some(Self::wrap_modal_backdrop(true, card, cx))
             }
         }

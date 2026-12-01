@@ -10,6 +10,7 @@ mod font;
 mod icons;
 mod keybindings;
 mod languages;
+mod remote;
 pub(crate) mod section;
 mod sidebar;
 mod speech;
@@ -38,6 +39,7 @@ pub(crate) enum SettingsCategory {
     Files,
     Shortcuts,
     Agents,
+    Remote,
     Speech,
     Application,
 }
@@ -48,6 +50,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) search_input: Entity<InputState>,
     pub(crate) wrap_extensions_input: Entity<InputState>,
+    pub(crate) remote_port_input: Entity<InputState>,
+    pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) recording_action: Option<&'static str>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
@@ -70,6 +74,7 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "settings-nav-shortcuts",
     ),
     (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
+    (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
     (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
     (
         SettingsCategory::Application,
@@ -308,6 +313,7 @@ impl CresoWorkspace {
             SettingsCategory::Files => self.render_settings_files(query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
             SettingsCategory::Agents => self.render_settings_agents(query, cx),
+            SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
             SettingsCategory::Speech => self.render_settings_speech(query, cx),
             SettingsCategory::Application => self.render_settings_application(query, cx),
         }

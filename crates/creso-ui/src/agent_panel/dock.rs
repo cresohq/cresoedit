@@ -289,9 +289,8 @@ impl CresoWorkspace {
             .flex()
             .items_center()
             .gap_1p5()
-            .min_w_0()
-            .max_w_full()
-            .when(full_width, Styled::w_full)
+            .when(full_width, |tab| tab.min_w_0().max_w_full().w_full())
+            .when(!full_width, Styled::flex_shrink_0)
             .pl_1p5()
             .pr_0p5()
             .py_0p5()
@@ -305,7 +304,8 @@ impl CresoWorkspace {
                 theme.transparent
             })
             .bg(bg)
-            .text_xs()
+            // Slightly under text_xs (0.75rem); still scales with UI zoom.
+            .text_size(rems(0.6875))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_agent_session(local_id, window, cx);
@@ -323,7 +323,9 @@ impl CresoWorkspace {
                 div()
                     .min_w_0()
                     .when(full_width, Styled::flex_1)
-                    .when(!full_width, |title| title.max_w(rems(9.0)))
+                    .when(!full_width, |title| {
+                        title.w(rems(6.0)).flex_shrink_0().overflow_hidden()
+                    })
                     .truncate()
                     .font_weight(if is_active {
                         gpui_kit::FontWeight::BOLD

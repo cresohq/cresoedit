@@ -5,15 +5,43 @@ new version heading.
 
 ## Unreleased
 
+## 1.2.0
+
+### Git
+
+- Opening a change from the Git sidebar now live-updates when an agent or other
+  process edits that file on disk (same automatic refresh as open editor tabs).
+
+### Agents
+
+- Agent chat titles from providers or rename are capped at 255 characters and truncated when longer.
+- Agent dock chat tabs use a compact equal title width with slightly smaller type; longer names truncate instead of stretching the tab.
+- New installs open the agent dock a bit narrower by default (still resizable).
+- Sending a follow-up message while a Cursor plan is waiting for Accept/Reject
+  dismisses the plan and sends the prompt instead of quietly queueing it forever.
+
+### Remote
+
+- Connect a phone or mobile browser in **Settings → Remote** via QR-code pairing to monitor live agent chats across all open projects, approve permissions and plans, switch models, start new chats, browse archived chats, and view uncommitted Git files over your local network or an optional HTTPS reverse proxy.
+
+### Onboarding
+
+- First launch opens a short setup wizard: welcome, color theme, open a project, agents and shortcuts, then tips for speech, settings, Remote Companion, and starring the GitHub repo.
+
+### Updates
+
 - See what's changed when CresoEdit relaunches after an update, with a direct link
   to the release on GitHub.
+
+### Image Editor
+
 - Install the Image Editor add-on to select and crop part of a PNG or JPEG
   directly in the image preview, then save the result as a new file.
+- Crop starts with the entire image selected and lets you drag any edge or corner.
 - Resize PNG and JPEG images proportionally in the Image Editor. Compress PNGs
   losslessly or adjust JPEG quality, then see the file size after saving a copy.
 - Resize & Compress shows the original image at full detail while you adjust
   the export settings.
-- Crop starts with the entire image selected and lets you drag any edge or corner.
 - Add colored arrows, rectangles, and circles to images with Annotate.
 
 ## 1.1.5
