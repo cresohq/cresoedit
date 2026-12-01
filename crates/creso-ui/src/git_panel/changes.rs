@@ -96,7 +96,7 @@ impl CresoWorkspace {
                     .text_color(muted)
                     .hover(move |s| s.bg(hover).text_color(fg))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_git_stashes_collapsed(&root_toggle);
+                        this.toggle_git_stashes_collapsed(&root_toggle, cx);
                         cx.notify();
                     }))
                     .child(format!("{chevron} STASHES ({})", view.stashes.len())),
@@ -422,7 +422,7 @@ impl CresoWorkspace {
                 .text_color(muted_color)
                 .hover(move |s| s.bg(hover).text_color(fg))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.toggle_git_submodules_collapsed(&root_toggle);
+                    this.toggle_git_submodules_collapsed(&root_toggle, cx);
                     cx.notify();
                 }))
                 .child(format!("{chevron} SUBMODULES ({})", entries.len())),

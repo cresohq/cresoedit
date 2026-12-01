@@ -12,6 +12,12 @@ new version heading.
   when sent, and stay inline in the chat history (while screenshots remain as
   thumbnail previews above the composer).
 
+### Terminal
+
+- Long terminal lines wrap at the visible panel width again: column count now
+  accounts for the sidebar, agent dock, and panel padding instead of clipping
+  text past the right edge.
+
 ### Git
 
 - Submodules with local changes, unpushed/unpulled commits, unpublished
@@ -20,6 +26,10 @@ new version heading.
   Branch, Sync, Branch Switcher, History, Stashes, and AI commit messages),
   detected directly inside each submodule regardless of `.gitmodules` ignore
   rules.
+- Each workspace now remembers which Git repository/submodule sections,
+  `STASHES`, and `SUBMODULES` drawers are collapsed, and lets you reorder
+  repository and submodule sections via drag-and-drop or `↑`/`↓` controls
+  (persisted per workspace across restarts).
 - Clicking **Open** on a submodule entry (or in a submodule repository header)
   now switches to the Files sidebar and reveals and expands that submodule
   folder instead of trying to open it as a text file.

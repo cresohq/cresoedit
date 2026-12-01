@@ -37,7 +37,7 @@ pub use config::{
 };
 pub use document::{Document, DocumentId, LineEnding, atomic_write};
 pub use file_kind::FileKind;
-pub use git_settings::{GitSettings, PostCommitCommand};
+pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use language::{ALL_LANGUAGES, LanguageId};
 pub use layout::{

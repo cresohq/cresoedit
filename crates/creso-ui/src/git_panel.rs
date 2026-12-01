@@ -14,14 +14,14 @@ use creso_core::GitSettings;
 use creso_git::{
     DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions, SyncOptions,
 };
-use gpui_kit::Entity;
 use gpui_kit::component::{ActiveTheme, diff::DiffState};
 use gpui_kit::{
-    Context, Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement,
-    Styled, Subscription, div, prelude::FluentBuilder as _, px,
+    AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, ParentElement,
+    StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
 };
 
-use self::submodules::GitRepoView;
+use self::submodules::{DraggedGitRepoSection, GitRepoView};
+use crate::split_view::DragBadgeView;
 use crate::workspace::CresoWorkspace;
 
 /// Sub-view inside the Git sidebar (Changes vs History graph).
@@ -308,8 +308,9 @@ impl CresoWorkspace {
                         .overflow_y_scroll()
                         .gap_3();
 
+                    let total = views.len();
                     for (idx, view) in views.iter().enumerate() {
-                        stack = stack.child(self.render_git_repo_section(view, idx > 0, cx));
+                        stack = stack.child(self.render_git_repo_section(view, idx, total, cx));
                     }
 
                     div().flex_1().min_h(px(0.0)).w_full().child(stack)
@@ -333,7 +334,8 @@ impl CresoWorkspace {
     fn render_git_repo_section(
         &self,
         view: &GitRepoView<'_>,
-        with_top_border: bool,
+        index: usize,
+        total: usize,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -341,17 +343,22 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let hover = theme.sidebar_accent;
         let border = theme.border;
+        let drop_bg = theme.primary.opacity(0.10);
+        let drop_border = theme.primary;
         let chevron = if view.collapse.root_collapsed {
             "▸"
         } else {
             "▾"
         };
-        let changes = view.summary.total_changes();
         let slot = view.ui_slot;
         let root_toggle = view.root();
-        let root_open = view.root();
+        let key_drop = view.repo_key.clone();
+        let drag_payload = DraggedGitRepoSection {
+            repo_key: view.repo_key.clone(),
+            label: view.title.clone(),
+        };
 
-        let mut title_bar = div()
+        let title_bar = div()
             .id(("git-repo-section-toggle", slot))
             .flex()
             .flex_row()
@@ -363,8 +370,11 @@ impl CresoWorkspace {
             .rounded_sm()
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
+            .on_drag(drag_payload, |drag, _, _, cx| {
+                cx.new(|_| DragBadgeView::new(drag.label.clone()))
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.toggle_git_repo_collapsed(&root_toggle);
+                this.toggle_git_repo_collapsed(&root_toggle, cx);
                 cx.notify();
             }))
             .child(
@@ -386,33 +396,110 @@ impl CresoWorkspace {
                             .text_color(fg)
                             .child(view.title.clone()),
                     ),
-            );
+            )
+            .child(Self::render_git_repo_section_controls(
+                view, index, total, cx,
+            ));
+
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap_1p5()
+            .rounded_sm()
+            .when(index > 0, |s| s.pt_2().border_t_1().border_color(border))
+            .drag_over::<DraggedGitRepoSection>(move |style, _, _, _| {
+                style.bg(drop_bg).border_t_2().border_color(drop_border)
+            })
+            .on_drop::<DraggedGitRepoSection>(cx.listener(
+                move |this, drag: &DraggedGitRepoSection, _, cx| {
+                    cx.stop_propagation();
+                    this.reorder_git_repo_section(&drag.repo_key, &key_drop, cx);
+                },
+            ))
+            .child(title_bar);
+
+        if !view.collapse.root_collapsed {
+            section = section.child(self.render_git_repo_body(view, true, cx));
+        }
+
+        section
+    }
+
+    fn render_git_repo_section_controls(
+        view: &GitRepoView<'_>,
+        index: usize,
+        total: usize,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let muted = theme.muted_foreground;
+        let slot = view.ui_slot;
+        let changes = view.summary.total_changes();
+        let root_open = view.root();
+        let key_up = view.repo_key.clone();
+        let key_down = view.repo_key.clone();
 
         let mut right = div()
             .flex()
             .flex_shrink_0()
             .flex_row()
             .items_center()
-            .gap_1p5();
+            .gap_1();
+
+        if index > 0 {
+            right = right.child(
+                div()
+                    .id(("git-repo-move-up", slot))
+                    .px_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted)
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(fg))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.move_git_repo_section(&key_up, -1, cx);
+                    }))
+                    .child("↑"),
+            );
+        }
+
+        if index + 1 < total {
+            right = right.child(
+                div()
+                    .id(("git-repo-move-down", slot))
+                    .px_0p5()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted)
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(fg))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.move_git_repo_section(&key_down, 1, cx);
+                    }))
+                    .child("↓"),
+            );
+        }
 
         if view.is_submodule {
-            right = right
-                .child(div().text_xs().text_color(muted).child("sub"))
-                .child(
-                    div()
-                        .id(("git-repo-open-folder", slot))
-                        .px_1()
-                        .rounded_sm()
-                        .text_xs()
-                        .text_color(muted)
-                        .cursor_pointer()
-                        .hover(move |s| s.text_color(fg))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.reveal_folder_in_explorer(&root_open, cx);
-                        }))
-                        .child("Open"),
-                );
+            right = right.child(
+                div()
+                    .id(("git-repo-open-folder", slot))
+                    .px_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted)
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(fg))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.reveal_folder_in_explorer(&root_open, cx);
+                    }))
+                    .child("Open"),
+            );
         }
 
         if changes > 0 {
@@ -424,23 +511,7 @@ impl CresoWorkspace {
             );
         }
 
-        title_bar = title_bar.child(right);
-
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .gap_1p5()
-            .when(with_top_border, |s| {
-                s.pt_2().border_t_1().border_color(border)
-            })
-            .child(title_bar);
-
-        if !view.collapse.root_collapsed {
-            section = section.child(self.render_git_repo_body(view, true, cx));
-        }
-
-        section
+        right
     }
 
     fn render_git_repo_body(
