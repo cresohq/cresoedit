@@ -78,16 +78,13 @@ impl CresoWorkspace {
     pub(super) fn render_git_header(&self, summary: &RepoSummary, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let heading_color = theme.foreground;
-        let muted_color = theme.muted_foreground;
         let button_surface = theme.secondary;
         let button_hover = theme.secondary_hover;
-
-        let sync_badge = match (summary.behind, summary.ahead) {
-            (0, 0) => String::new(),
-            (behind, 0) => format!("{behind}↓"),
-            (0, ahead) => format!("{ahead}↑"),
-            (behind, ahead) => format!("{behind}↓ {ahead}↑"),
-        };
+        let syncing = matches!(
+            self.git_operation_status,
+            Some(GitOperationStatus::Running(_))
+        );
+        let header_sync = super::status_sync::status_bar_sync_model(summary, syncing);
 
         div()
             .flex()
@@ -108,7 +105,6 @@ impl CresoWorkspace {
                             .min_w(px(0.0))
                             .flex_row()
                             .items_center()
-                            .gap_1()
                             .px_1p5()
                             .py_0p5()
                             .rounded_sm()
@@ -126,16 +122,7 @@ impl CresoWorkspace {
                                     .min_w(px(0.0))
                                     .truncate()
                                     .child(format!("⎇ {}", summary.branch)),
-                            )
-                            .when(!sync_badge.is_empty(), |pill| {
-                                pill.child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .text_xs()
-                                        .text_color(muted_color)
-                                        .child(sync_badge),
-                                )
-                            }),
+                            ),
                     )
                     .child(
                         div()
@@ -144,6 +131,21 @@ impl CresoWorkspace {
                             .flex_row()
                             .items_center()
                             .gap_0p5()
+                            .when_some(header_sync, |row, sync_btn| {
+                                row.child(
+                                    Button::new("git-header-sync-btn")
+                                        .xsmall()
+                                        .ghost()
+                                        .compact()
+                                        .loading(syncing)
+                                        .disabled(sync_btn.disabled)
+                                        .label(sync_btn.label)
+                                        .tooltip(sync_btn.tooltip)
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.trigger_git_sync(None, false, window, cx);
+                                        })),
+                                )
+                            })
                             .child(self.render_git_section_tabs(cx))
                             .child(
                                 Button::new("git-refresh-btn")
