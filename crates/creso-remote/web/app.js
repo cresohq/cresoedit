@@ -1,0 +1,1972 @@
+import { api, RemoteSocket } from "/api.js";
+import { renderMarkdown } from "/markdown.js";
+
+const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
+const desktopLayoutQuery = window.matchMedia("(min-width: 900px)");
+
+function isDesktopLayout() {
+  return desktopLayoutQuery.matches;
+}
+
+const state = {
+  authed: false,
+  me: null,
+  connStatus: "offline",
+  workspaces: [],
+  selectedWorkspaceId: null,
+  activeTab: "chats", // "chats" | "archive" | "git"
+  chatsByWs: new Map(), // wsId -> { active, archived, providers }
+  gitByWs: new Map(), // wsId -> GitOverviewDto
+  gitRefreshing: false,
+  openChat: null, // { workspaceId, chatId, detail }
+  draftByChat: new Map(),
+  expandedDetails: new Set(),
+  chatAutoScroll: true,
+  lastChatScrollTop: 0,
+  pairError: null,
+  pairingBusy: false,
+  themeMode: loadThemeMode(), // "system" | "dark" | "light"
+  alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
+};
+
+const appRoot = document.getElementById("app");
+const toastRoot = document.getElementById("toast-root");
+const sheetRoot = document.getElementById("sheet-root");
+const socket = new RemoteSocket({
+  onEvent: handleServerEvent,
+  onStatus: (status) => {
+    state.connStatus = status;
+    updateConnDot();
+  },
+});
+
+applyEffectiveTheme();
+systemColorQuery.addEventListener("change", () => {
+  if (state.themeMode === "system") {
+    applyEffectiveTheme();
+  }
+});
+desktopLayoutQuery.addEventListener("change", () => {
+  render();
+});
+registerServiceWorker();
+bootstrap();
+
+async function bootstrap() {
+  const params = new URLSearchParams(window.location.search);
+  const pairCode = params.get("pair");
+
+  if (pairCode) {
+    window.history.replaceState({}, "", "/");
+    state.pairingBusy = true;
+    render();
+    try {
+      await api.pair(pairCode, defaultDeviceLabel());
+      state.pairingBusy = false;
+      await enterAuthenticatedApp();
+      showToast("Paired with CresoEdit", "turn_completed");
+      return;
+    } catch (err) {
+      state.pairingBusy = false;
+      state.pairError = err.message;
+    }
+  }
+
+  try {
+    await enterAuthenticatedApp();
+  } catch {
+    state.authed = false;
+    render();
+  }
+}
+
+async function enterAuthenticatedApp() {
+  state.me = await api.me();
+  state.authed = true;
+  state.pairError = null;
+  const wsRes = await api.workspaces();
+  state.workspaces = wsRes.workspaces || [];
+  ensureValidWorkspaceSelection();
+  socket.connect();
+  if (state.selectedWorkspaceId) {
+    await loadWorkspaceData(state.selectedWorkspaceId);
+  }
+  render();
+}
+
+function ensureValidWorkspaceSelection() {
+  if (
+    state.selectedWorkspaceId &&
+    state.workspaces.some((w) => w.id === state.selectedWorkspaceId)
+  ) {
+    return;
+  }
+  state.selectedWorkspaceId = state.workspaces[0]?.id || null;
+}
+
+async function loadWorkspaceData(wsId) {
+  if (!wsId) return;
+  try {
+    const [chatsRes, gitRes] = await Promise.all([
+      api.workspaceChats(wsId),
+      api.workspaceGit(wsId).catch(() => null),
+    ]);
+    state.chatsByWs.set(wsId, {
+      active: chatsRes.active || [],
+      archived: chatsRes.archived || [],
+      providers: chatsRes.providers || [],
+    });
+    if (gitRes) {
+      state.gitByWs.set(wsId, gitRes);
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      handleUnauthorized();
+    }
+  }
+}
+
+async function openChatView(workspaceId, chatId) {
+  try {
+    const detail = await api.chatDetail(workspaceId, chatId);
+    state.selectedWorkspaceId = workspaceId;
+    state.openChat = { workspaceId, chatId, detail };
+    state.chatAutoScroll = true;
+    state.lastChatScrollTop = 0;
+    state.expandedDetails.clear();
+    if (isDesktopLayout() && document.getElementById("desktop-main")) {
+      renderHomePreservingScroll();
+      fillDesktopMain(document.getElementById("desktop-main"));
+    } else {
+      render();
+    }
+    scrollChatToBottom(true);
+  } catch (err) {
+    if (err.status === 401) {
+      handleUnauthorized();
+    } else {
+      showToast(err.message, "error");
+    }
+  }
+}
+
+function handleUnauthorized() {
+  socket.close();
+  state.authed = false;
+  state.openChat = null;
+  state.pairError =
+    "Session revoked or expired. Pair this device again from CresoEdit Settings → Remote.";
+  render();
+}
+
+function handleServerEvent(ev) {
+  if (!ev || !ev.type) return;
+
+  switch (ev.type) {
+    case "workspaces_updated": {
+      const prevSelected = state.selectedWorkspaceId;
+      state.workspaces = ev.workspaces || [];
+      ensureValidWorkspaceSelection();
+      // On mobile, never disturb an open chat view on workspace badge updates.
+      if (!isDesktopLayout() && state.openChat) return;
+      if (state.selectedWorkspaceId && state.selectedWorkspaceId !== prevSelected) {
+        loadWorkspaceData(state.selectedWorkspaceId).then(() => renderHomePreservingScroll());
+      } else {
+        renderHomePreservingScroll();
+      }
+      break;
+    }
+    case "workspace_chats_changed": {
+      const prev = state.chatsByWs.get(ev.workspace_id) || { providers: [] };
+      const prevActiveIds = new Set((prev.active || []).map((c) => c.chat_id));
+      state.chatsByWs.set(ev.workspace_id, {
+        ...prev,
+        active: ev.active || [],
+        archived: ev.archived || [],
+        providers: ev.providers || prev.providers || [],
+      });
+      if (state.pendingOpenNewChatWs === ev.workspace_id) {
+        const added = (ev.active || []).find((c) => !prevActiveIds.has(c.chat_id));
+        if (added) {
+          state.pendingOpenNewChatWs = null;
+          openChatView(ev.workspace_id, added.chat_id);
+          return;
+        }
+      }
+      if ((isDesktopLayout() || !state.openChat) && state.selectedWorkspaceId === ev.workspace_id) {
+        renderHomePreservingScroll();
+      }
+      break;
+    }
+    case "chat_updated": {
+      if (
+        state.openChat &&
+        state.openChat.workspaceId === ev.workspace_id &&
+        state.openChat.chatId === ev.chat?.summary?.chat_id
+      ) {
+        state.openChat.detail = ev.chat;
+        renderChatTimelineOnly();
+      }
+      break;
+    }
+    case "git_updated": {
+      state.gitByWs.set(ev.workspace_id, ev.git);
+      if (
+        (isDesktopLayout() || !state.openChat) &&
+        state.activeTab === "git" &&
+        state.selectedWorkspaceId === ev.workspace_id
+      ) {
+        renderHomePreservingScroll();
+      }
+      break;
+    }
+    case "host_settings_updated": {
+      if (state.me) {
+        state.me.allow_approvals = Boolean(ev.allow_approvals);
+        if (state.openChat) {
+          renderChatTimelineOnly();
+        }
+      }
+      break;
+    }
+    case "notification_hint": {
+      const isCurrentChat =
+        state.openChat &&
+        state.openChat.workspaceId === ev.workspace_id &&
+        state.openChat.chatId === ev.chat_id;
+      if (!isCurrentChat || ev.kind === "approval") {
+        showToast(
+          `${ev.workspace_name} · ${ev.chat_title}: ${ev.message}`,
+          ev.kind,
+          () => openChatView(ev.workspace_id, ev.chat_id),
+        );
+      }
+      maybeNotifyBrowser(ev);
+      break;
+    }
+    case "command_error": {
+      showToast(ev.message || "Command failed", "error");
+      break;
+    }
+  }
+}
+
+function render() {
+  if (!state.authed) {
+    renderPairScreen();
+    return;
+  }
+  if (isDesktopLayout()) {
+    renderDesktopShell();
+    return;
+  }
+  if (state.openChat) {
+    renderChatScreen();
+    return;
+  }
+  renderHomeScreen();
+}
+
+function renderHomePreservingScroll() {
+  if (!state.authed) return;
+  if (isDesktopLayout()) {
+    const sidebar = document.getElementById("desktop-sidebar");
+    if (!sidebar) {
+      renderDesktopShell();
+      return;
+    }
+    const mainEl = sidebar.querySelector(".main-scroll");
+    const stripEl = sidebar.querySelector(".workspace-strip");
+    const savedScrollTop = mainEl ? mainEl.scrollTop : 0;
+    const savedStripLeft = stripEl ? stripEl.scrollLeft : 0;
+
+    fillDesktopSidebar(sidebar);
+
+    const nextMain = sidebar.querySelector(".main-scroll");
+    const nextStrip = sidebar.querySelector(".workspace-strip");
+    if (nextMain) nextMain.scrollTop = savedScrollTop;
+    if (nextStrip) nextStrip.scrollLeft = savedStripLeft;
+    return;
+  }
+  if (state.openChat) return;
+  const mainEl = document.querySelector(".main-scroll");
+  const stripEl = document.querySelector(".workspace-strip");
+  const savedScrollTop = mainEl ? mainEl.scrollTop : 0;
+  const savedStripLeft = stripEl ? stripEl.scrollLeft : 0;
+
+  renderHomeScreen();
+
+  const nextMain = document.querySelector(".main-scroll");
+  const nextStrip = document.querySelector(".workspace-strip");
+  if (nextMain) nextMain.scrollTop = savedScrollTop;
+  if (nextStrip) nextStrip.scrollLeft = savedStripLeft;
+}
+
+function renderDesktopShell() {
+  appRoot.replaceChildren();
+  const shell = el("div", "desktop-shell");
+
+  const sidebar = el("aside", "desktop-sidebar");
+  sidebar.id = "desktop-sidebar";
+  fillDesktopSidebar(sidebar);
+
+  const mainPane = el("section", "desktop-main");
+  mainPane.id = "desktop-main";
+  fillDesktopMain(mainPane);
+
+  shell.append(sidebar, mainPane);
+  appRoot.append(shell);
+}
+
+function fillDesktopSidebar(sidebar) {
+  sidebar.replaceChildren();
+
+  const topBar = el("header", "top-bar");
+  const left = el("div", "top-bar-left");
+  const brandIcon = document.createElement("img");
+  brandIcon.src = "/icon-192.png";
+  brandIcon.alt = "";
+  brandIcon.className = "brand-icon-sm";
+  left.append(
+    brandIcon,
+    buildConnDot(),
+    el("div", "top-bar-title", state.me?.host_name || "CresoEdit"),
+  );
+  const actions = el("div", "top-bar-actions");
+  const menuBtn = el("button", "icon-btn");
+  menuBtn.append(svgIcon("settings"));
+  menuBtn.title = "App Settings & Account";
+  menuBtn.setAttribute("aria-label", "App Settings");
+  menuBtn.addEventListener("click", openAppMenuSheet);
+  actions.append(menuBtn);
+  topBar.append(left, actions);
+  sidebar.append(topBar);
+
+  if (state.workspaces.length > 0) {
+    const strip = el("div", "workspace-strip");
+    for (const ws of state.workspaces) {
+      const pill = el(
+        "button",
+        `ws-pill${ws.id === state.selectedWorkspaceId ? " active" : ""}`,
+      );
+      pill.append(el("span", "", ws.name));
+      if (ws.approval_count > 0) {
+        pill.append(el("span", "badge badge-approval", `${ws.approval_count}!`));
+      }
+      if (ws.working_count > 0) {
+        pill.append(el("span", "badge badge-working", String(ws.working_count)));
+      }
+      pill.addEventListener("click", async () => {
+        state.selectedWorkspaceId = ws.id;
+        renderHomePreservingScroll();
+        await loadWorkspaceData(ws.id);
+        renderHomePreservingScroll();
+      });
+      strip.append(pill);
+    }
+    sidebar.append(strip);
+  }
+
+  const wsData = state.chatsByWs.get(state.selectedWorkspaceId) || {
+    active: [],
+    archived: [],
+    providers: [],
+  };
+  const selectedWs = state.workspaces.find((w) => w.id === state.selectedWorkspaceId);
+
+  const tabBar = el("nav", "desktop-sidebar-tabs");
+  const tabs = [
+    { id: "chats", label: "Chats", count: wsData.active.length },
+    { id: "archive", label: "Archive", count: wsData.archived.length },
+    { id: "git", label: "Git", count: selectedWs?.git_dirty_count || 0 },
+  ];
+  for (const t of tabs) {
+    const btn = el(
+      "button",
+      `desktop-tab-btn${state.activeTab === t.id ? " active" : ""}`,
+    );
+    btn.append(el("span", "", t.label));
+    if (t.count > 0) {
+      btn.append(el("span", "badge badge-muted", String(t.count)));
+    }
+    btn.addEventListener("click", async () => {
+      state.activeTab = t.id;
+      renderHomePreservingScroll();
+      if (state.selectedWorkspaceId) {
+        await loadWorkspaceData(state.selectedWorkspaceId);
+        renderHomePreservingScroll();
+      }
+    });
+    tabBar.append(btn);
+  }
+  sidebar.append(tabBar);
+
+  if (state.selectedWorkspaceId && state.activeTab === "chats") {
+    const actionWrap = el("div", "desktop-sidebar-action");
+    const newBtn = el("button", "btn btn-primary w-full");
+    newBtn.append(svgIcon("plus", "ui-icon ui-icon-sm"), el("span", "", "New Chat"));
+    newBtn.addEventListener("click", () => openNewChatSheet(state.selectedWorkspaceId));
+    actionWrap.append(newBtn);
+    sidebar.append(actionWrap);
+  }
+
+  const list = el("div", "main-scroll");
+  if (!state.selectedWorkspaceId) {
+    list.append(el("div", "empty-state", "No open CresoEdit project windows found."));
+  } else if (state.activeTab === "chats") {
+    renderChatList(list, wsData.active, false);
+  } else if (state.activeTab === "archive") {
+    renderChatList(list, wsData.archived, true);
+  } else if (state.activeTab === "git") {
+    renderGitTab(list, state.selectedWorkspaceId);
+  }
+  sidebar.append(list);
+}
+
+function fillDesktopMain(container) {
+  container.replaceChildren();
+  if (state.openChat) {
+    renderChatInto(container, false);
+    return;
+  }
+
+  const empty = el("div", "desktop-empty");
+  const icon = document.createElement("img");
+  icon.src = "/icon-192.png";
+  icon.alt = "CresoEdit";
+  empty.append(
+    icon,
+    el("h2", "", "CresoEdit Remote"),
+    el(
+      "p",
+      "",
+      "Select an active or archived chat from the sidebar to monitor live streaming, approve permissions and plans, or start a new agent session.",
+    ),
+  );
+  if (state.selectedWorkspaceId) {
+    const startBtn = el("button", "btn btn-primary");
+    startBtn.append(svgIcon("plus", "ui-icon ui-icon-sm"), el("span", "", "New Agent Chat"));
+    startBtn.addEventListener("click", () => openNewChatSheet(state.selectedWorkspaceId));
+    empty.append(startBtn);
+  }
+  container.append(empty);
+}
+
+function formatPairingCode(raw) {
+  const clean = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 12);
+  const parts = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    parts.push(clean.slice(i, i + 4));
+  }
+  return parts.join("-");
+}
+
+function renderPairScreen() {
+  appRoot.replaceChildren();
+  const screen = el("div", "pair-screen");
+  const card = el("form", "pair-card");
+
+  const brand = el("div", "pair-brand");
+  const logo = document.createElement("img");
+  logo.src = "/icon-192.png";
+  logo.alt = "CresoEdit";
+  const brandText = el("div");
+  brandText.append(
+    el("h1", "pair-title", "CresoEdit Remote"),
+    el(
+      "p",
+      "pair-subtitle",
+      "Open Settings → Remote in CresoEdit and scan the QR code or enter the one-time code.",
+    ),
+  );
+  brand.append(logo, brandText);
+  card.append(brand);
+
+  if (state.pairError) {
+    card.append(el("div", "error-banner", state.pairError));
+  }
+
+  const codeLabel = el("label", "field-label", "One-time pairing code");
+  const codeInput = document.createElement("input");
+  codeInput.className = "text-input code-input";
+  codeInput.type = "text";
+  codeInput.placeholder = "XXXX-XXXX-XXXX";
+  codeInput.autocomplete = "off";
+  codeInput.spellcheck = false;
+  codeInput.maxLength = 14;
+  codeInput.required = true;
+  codeInput.addEventListener("input", () => {
+    const start = codeInput.selectionStart ?? codeInput.value.length;
+    const rawBeforeCaret = codeInput.value
+      .slice(0, start)
+      .replace(/[^a-zA-Z0-9]/g, "").length;
+    const formatted = formatPairingCode(codeInput.value);
+    codeInput.value = formatted;
+
+    // Place caret right after the same number of alphanumeric characters.
+    let nextPos = formatted.length;
+    let seen = 0;
+    for (let i = 0; i < formatted.length; i += 1) {
+      if (seen === rawBeforeCaret) {
+        nextPos = i;
+        break;
+      }
+      if (formatted[i] !== "-") seen += 1;
+    }
+    codeInput.setSelectionRange(nextPos, nextPos);
+  });
+  codeLabel.append(codeInput);
+
+  const nameLabel = el("label", "field-label", "Device name (optional)");
+  const nameInput = document.createElement("input");
+  nameInput.className = "text-input";
+  nameInput.type = "text";
+  nameInput.value = defaultDeviceLabel();
+  nameInput.maxLength = 48;
+  nameLabel.append(nameInput);
+
+  const submit = el(
+    "button",
+    "btn btn-primary",
+    state.pairingBusy ? "Pairing…" : "Connect Device",
+  );
+  submit.type = "submit";
+  submit.disabled = state.pairingBusy;
+
+  card.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = codeInput.value.trim();
+    if (!code) return;
+    state.pairingBusy = true;
+    state.pairError = null;
+    render();
+    try {
+      await api.pair(code, nameInput.value.trim());
+      state.pairingBusy = false;
+      await enterAuthenticatedApp();
+      showToast("Connected to CresoEdit", "turn_completed");
+    } catch (err) {
+      state.pairingBusy = false;
+      state.pairError = err.message;
+      render();
+    }
+  });
+
+  card.append(codeLabel, nameLabel, submit);
+  screen.append(card);
+  appRoot.append(screen);
+}
+
+function renderHomeScreen() {
+  appRoot.replaceChildren();
+
+  // Top Bar
+  const topBar = el("header", "top-bar");
+  const left = el("div", "top-bar-left");
+  const brandIcon = document.createElement("img");
+  brandIcon.src = "/icon-192.png";
+  brandIcon.alt = "";
+  brandIcon.className = "brand-icon-sm";
+  left.append(
+    brandIcon,
+    buildConnDot(),
+    el("div", "top-bar-title", state.me?.host_name || "CresoEdit"),
+  );
+
+  const actions = el("div", "top-bar-actions");
+  const menuBtn = el("button", "icon-btn");
+  menuBtn.append(svgIcon("settings"));
+  menuBtn.title = "App Settings & Account";
+  menuBtn.setAttribute("aria-label", "App Settings");
+  menuBtn.addEventListener("click", openAppMenuSheet);
+  actions.append(menuBtn);
+
+  topBar.append(left, actions);
+  appRoot.append(topBar);
+
+  // Workspace Pills
+  if (state.workspaces.length > 0) {
+    const strip = el("div", "workspace-strip");
+    for (const ws of state.workspaces) {
+      const pill = el(
+        "button",
+        `ws-pill${ws.id === state.selectedWorkspaceId ? " active" : ""}`,
+      );
+      pill.append(el("span", "", ws.name));
+      if (ws.approval_count > 0) {
+        pill.append(el("span", "badge badge-approval", `${ws.approval_count}!`));
+      }
+      if (ws.working_count > 0) {
+        pill.append(el("span", "badge badge-working", String(ws.working_count)));
+      }
+      pill.addEventListener("click", async () => {
+        state.selectedWorkspaceId = ws.id;
+        render();
+        await loadWorkspaceData(ws.id);
+        renderHomePreservingScroll();
+      });
+      strip.append(pill);
+    }
+    appRoot.append(strip);
+  }
+
+  // Main Body
+  const wsData = state.chatsByWs.get(state.selectedWorkspaceId) || {
+    active: [],
+    archived: [],
+    providers: [],
+  };
+  const selectedWs = state.workspaces.find((w) => w.id === state.selectedWorkspaceId);
+
+  const main = el("main", "main-scroll");
+  if (!state.selectedWorkspaceId) {
+    main.append(el("div", "empty-state", "No open CresoEdit project windows found."));
+  } else if (state.activeTab === "chats") {
+    renderChatList(main, wsData.active, false);
+    const fab = el("button", "fab");
+    fab.append(svgIcon("plus", "ui-icon ui-icon-sm"), el("span", "", "New Chat"));
+    fab.addEventListener("click", () => openNewChatSheet(state.selectedWorkspaceId));
+    appRoot.append(fab);
+  } else if (state.activeTab === "archive") {
+    renderChatList(main, wsData.archived, true);
+  } else if (state.activeTab === "git") {
+    renderGitTab(main, state.selectedWorkspaceId);
+  }
+  appRoot.append(main);
+
+  // App-Style Bottom Navigation Bar
+  const bottomNav = el("nav", "bottom-nav");
+  bottomNav.setAttribute("aria-label", "Primary navigation");
+  const tabs = [
+    { id: "chats", label: "Chats", icon: "chat", count: wsData.active.length },
+    { id: "archive", label: "Archive", icon: "archive", count: wsData.archived.length },
+    { id: "git", label: "Git", icon: "git", count: selectedWs?.git_dirty_count || 0 },
+  ];
+  for (const t of tabs) {
+    const btn = el(
+      "button",
+      `bottom-nav-btn${state.activeTab === t.id ? " active" : ""}`,
+    );
+    const iconWrap = el("span", "nav-icon-wrap");
+    iconWrap.append(svgIcon(t.icon));
+    if (t.count > 0) {
+      iconWrap.append(el("span", "nav-badge", String(t.count)));
+    }
+    btn.append(iconWrap, el("span", "", t.label));
+    btn.addEventListener("click", async () => {
+      state.activeTab = t.id;
+      render();
+      if (state.selectedWorkspaceId) {
+        await loadWorkspaceData(state.selectedWorkspaceId);
+        renderHomePreservingScroll();
+      }
+    });
+    bottomNav.append(btn);
+  }
+  appRoot.append(bottomNav);
+}
+
+function openAppMenuSheet() {
+  const sheet = el("div", "sheet");
+  const header = el("div", "sheet-header");
+  header.append(el("div", "sheet-title", "Settings & Connection"));
+  const closeBtn = el("button", "icon-btn", "✕");
+  closeBtn.addEventListener("click", closeSheet);
+  header.append(closeBtn);
+  sheet.append(header);
+
+  // Connection info
+  const infoCard = el("div", "menu-info-card");
+  infoCard.append(
+    el("strong", "", state.me?.host_name || "CresoEdit"),
+    el(
+      "div",
+      "chat-card-meta",
+      `Device: ${state.me?.device_label || "Mobile Browser"} · Status: ${state.connStatus}`,
+    ),
+  );
+  sheet.append(infoCard);
+
+  // Appearance (System / Dark / Light)
+  const themeLabel = el("div", "field-label", "Appearance");
+  const seg = el("div", "segmented");
+  const modes = [
+    { id: "system", label: "System" },
+    { id: "dark", label: "Dark" },
+    { id: "light", label: "Light" },
+  ];
+  for (const m of modes) {
+    const btn = el(
+      "button",
+      `segmented-btn${state.themeMode === m.id ? " active" : ""}`,
+      m.label,
+    );
+    btn.addEventListener("click", () => {
+      setThemeMode(m.id);
+      openAppMenuSheet();
+    });
+    seg.append(btn);
+  }
+  themeLabel.append(seg);
+  sheet.append(themeLabel);
+
+  // Alerts row
+  const alertRow = el("div", "menu-row");
+  alertRow.append(el("span", "", "In-App & Browser Alerts"));
+  const alertToggle = el(
+    "button",
+    `btn btn-sm ${state.alertsEnabled ? "btn-primary" : "btn-secondary"}`,
+    state.alertsEnabled ? "On" : "Off",
+  );
+  alertToggle.addEventListener("click", async () => {
+    await toggleAlerts();
+    openAppMenuSheet();
+  });
+  alertRow.append(alertToggle);
+  sheet.append(alertRow);
+
+  // Disconnect with in-app confirmation sheet (no browser popup)
+  const disconnectBtn = el("button", "btn btn-danger", "Disconnect This Device…");
+  disconnectBtn.addEventListener("click", () => {
+    openConfirmSheet({
+      title: "Disconnect Device?",
+      message:
+        "You will need to scan a new QR code or enter a pairing code from CresoEdit Settings → Remote to reconnect.",
+      confirmLabel: "Disconnect",
+      confirmClass: "btn-danger",
+      onConfirm: async () => {
+        await api.logout().catch(() => {});
+        socket.close();
+        state.authed = false;
+        state.openChat = null;
+        render();
+      },
+    });
+  });
+  sheet.append(disconnectBtn);
+
+  showSheet(sheet);
+}
+
+function renderChatList(container, chats, isArchive) {
+  if (!chats || chats.length === 0) {
+    container.append(
+      el(
+        "div",
+        "empty-state",
+        isArchive
+          ? "No archived chats in this workspace."
+          : "No active agent chats yet. Tap + New Chat to start one.",
+      ),
+    );
+    return;
+  }
+
+  for (const chat of chats) {
+    const needsApproval = chat.has_pending_permission || chat.has_pending_plan;
+    const isSelected =
+      isDesktopLayout() &&
+      state.openChat &&
+      state.openChat.workspaceId === chat.workspace_id &&
+      state.openChat.chatId === chat.chat_id;
+    const card = el(
+      "button",
+      `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}`,
+    );
+
+    const top = el("div", "chat-card-top");
+    top.append(el("div", "chat-card-title", chat.title || "Untitled chat"));
+    if (!isArchive) {
+      top.append(buildRunStatePill(chat.run_state, needsApproval));
+    }
+
+    const meta = el("div", "chat-card-meta");
+    meta.append(el("span", "chip", chat.provider_label));
+    if (chat.selected_model) {
+      meta.append(el("span", "chip", chat.selected_model));
+    }
+    meta.append(el("span", "", `${chat.message_count} msg`));
+
+    card.append(top, meta);
+    if (chat.last_error) {
+      card.append(el("div", "error-banner", chat.last_error));
+    }
+    card.addEventListener("click", () => openChatView(chat.workspace_id, chat.chat_id));
+    container.append(card);
+  }
+}
+
+function renderGitTab(container, workspaceId) {
+  const git = state.gitByWs.get(workspaceId);
+  if (!git) {
+    container.append(el("div", "empty-state", "Loading Git status…"));
+    return;
+  }
+  if (!git.is_repo) {
+    container.append(el("div", "empty-state", "This workspace is not a Git repository."));
+    return;
+  }
+
+  const header = el("div", "git-header-card");
+  const info = el("div");
+  const branchLine = el(
+    "div",
+    "git-branch",
+    git.detached ? `DETACHED (${git.branch})` : git.branch,
+  );
+  const subParts = [];
+  if (git.upstream) subParts.push(git.upstream);
+  if (git.ahead > 0) subParts.push(`↑${git.ahead}`);
+  if (git.behind > 0) subParts.push(`↓${git.behind}`);
+  if (git.in_merge) subParts.push("MERGING");
+  if (git.in_rebase) subParts.push("REBASING");
+  info.append(branchLine, el("div", "chat-card-meta", subParts.join(" · ") || "Up to date"));
+
+  const refreshBtn = el("button", "btn btn-secondary btn-sm");
+  refreshBtn.disabled = state.gitRefreshing;
+  if (state.gitRefreshing) {
+    refreshBtn.append(el("span", "spin-inline"), el("span", "", "Refreshing…"));
+  } else {
+    refreshBtn.textContent = "Refresh";
+  }
+  refreshBtn.addEventListener("click", async () => {
+    if (state.gitRefreshing) return;
+    state.gitRefreshing = true;
+    renderHomePreservingScroll();
+    socket.send({ type: "refresh_git", workspace_id: workspaceId });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await loadWorkspaceData(workspaceId);
+    state.gitRefreshing = false;
+    renderHomePreservingScroll();
+    showToast("Git status updated", "turn_completed");
+  });
+  header.append(info, refreshBtn);
+  container.append(header);
+
+  const groups = [
+    { title: "Conflicted", files: git.conflicted },
+    { title: "Staged Changes", files: git.staged },
+    { title: "Modified (Unstaged)", files: git.unstaged },
+    { title: "Untracked", files: git.untracked },
+  ].filter((g) => g.files && g.files.length > 0);
+
+  if (groups.length === 0) {
+    container.append(el("div", "empty-state", "Working tree clean — no uncommitted files."));
+    return;
+  }
+
+  for (const group of groups) {
+    const box = el("section", "git-group");
+    box.append(el("div", "git-group-title", `${group.title} (${group.files.length})`));
+    for (const file of group.files) {
+      const row = el("div", "git-file-row");
+      const badgeClass = file.badge === "!" ? "excl" : file.badge;
+      row.append(el("span", `git-badge git-badge-${badgeClass}`, file.badge));
+
+      const pathWrap = el("div", "git-path-wrap");
+      const { filename, dir } = splitGitPath(file.path);
+      pathWrap.append(el("span", "git-filename", filename));
+      if (file.original_path) {
+        pathWrap.append(el("span", "git-dir", `from ${file.original_path}`));
+      } else if (dir) {
+        pathWrap.append(el("span", "git-dir", dir));
+      }
+      row.append(pathWrap);
+      box.append(row);
+    }
+    container.append(box);
+  }
+}
+
+function splitGitPath(path) {
+  const idx = path.lastIndexOf("/");
+  if (idx === -1) {
+    return { filename: path, dir: "" };
+  }
+  return {
+    filename: path.slice(idx + 1),
+    dir: path.slice(0, idx),
+  };
+}
+
+function renderChatScreen() {
+  appRoot.replaceChildren();
+  renderChatInto(appRoot, true);
+}
+
+function renderChatInto(container, showBackButton) {
+  const { workspaceId, chatId, detail } = state.openChat;
+  const summary = detail.summary;
+  const isArchived = Boolean(summary.archived);
+  const needsApproval = Boolean(detail.pending_permission || detail.pending_plan);
+
+  // Top Bar with Back button on mobile + title/model subtitle
+  const topBar = el("header", "top-bar");
+  const left = el("div", "top-bar-left");
+
+  if (showBackButton) {
+    const backBtn = el("button", "back-btn");
+    backBtn.append(svgIcon("chevron-left", "ui-icon ui-icon-sm"), el("span", "", "Back"));
+    backBtn.addEventListener("click", async () => {
+      state.openChat = null;
+      render();
+      await loadWorkspaceData(workspaceId);
+      renderHomePreservingScroll();
+    });
+    left.append(backBtn);
+  }
+
+  const titleGroup = el("div", "top-bar-title-group");
+  titleGroup.append(el("div", "top-bar-title", summary.title || "Chat"));
+  const sub = [summary.provider_label, summary.selected_model].filter(Boolean).join(" · ");
+  if (sub) {
+    titleGroup.append(el("div", "top-bar-subtitle", sub));
+  }
+
+  left.append(titleGroup);
+
+  const actions = el("div", "top-bar-actions");
+  if (!isArchived) {
+    actions.append(buildRunStatePill(summary.run_state, needsApproval));
+    const optBtn = el("button", "icon-btn");
+    optBtn.append(svgIcon("sliders"));
+    optBtn.title = "Model & Options";
+    optBtn.setAttribute("aria-label", "Model & Options");
+    optBtn.addEventListener("click", () =>
+      openOptionsSheet(workspaceId, chatId, state.openChat.detail),
+    );
+    actions.append(optBtn);
+
+    const archBtn = el("button", "icon-btn");
+    archBtn.append(svgIcon("archive"));
+    archBtn.title = "Archive Chat";
+    archBtn.setAttribute("aria-label", "Archive Chat");
+    archBtn.addEventListener("click", () => {
+      openConfirmSheet({
+        title: "Archive Chat?",
+        message:
+          "The conversation will be moved to this workspace's Archive. You can read or restore it anytime.",
+        confirmLabel: "Archive",
+        confirmClass: "btn-primary",
+        onConfirm: async () => {
+          await api.archiveChat(workspaceId, chatId);
+          state.openChat = null;
+          await loadWorkspaceData(workspaceId);
+          render();
+          showToast("Chat archived");
+        },
+      });
+    });
+    actions.append(archBtn);
+  }
+  topBar.append(left, actions);
+  container.append(topBar);
+
+  // Messages Container with Scroll Tracking + Jump-to-Bottom Button
+  const timelineWrap = el("div", "chat-timeline-wrap");
+  const timeline = el("div", "chat-messages");
+  timeline.id = "chat-timeline";
+
+  const jumpBtn = el("button", "jump-bottom-btn", "↓ Latest");
+  jumpBtn.id = "chat-jump-bottom";
+  jumpBtn.hidden = true;
+  jumpBtn.addEventListener("click", () => {
+    state.chatAutoScroll = true;
+    jumpBtn.hidden = true;
+    scrollChatToBottom(false);
+  });
+
+  timeline.addEventListener("scroll", () => {
+    const distFromBottom =
+      timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight;
+    if (timeline.scrollTop < state.lastChatScrollTop - 2) {
+      state.chatAutoScroll = false;
+    } else if (distFromBottom <= 20) {
+      state.chatAutoScroll = true;
+    }
+    state.lastChatScrollTop = timeline.scrollTop;
+    jumpBtn.hidden = distFromBottom < 140;
+  });
+
+  fillChatTimeline(timeline, detail);
+  timelineWrap.append(timeline, jumpBtn);
+  container.append(timelineWrap);
+
+  // Pinned Approval / Plan Bar
+  const approvalContainer = el("div");
+  approvalContainer.id = "chat-approval-slot";
+  fillApprovalSlot(approvalContainer, workspaceId, chatId, detail);
+  container.append(approvalContainer);
+
+  // Queued Prompts Strip
+  const queueSlot = el("div");
+  queueSlot.id = "chat-queue-slot";
+  fillQueueSlot(queueSlot, detail);
+  container.append(queueSlot);
+
+  // Footer
+  if (isArchived) {
+    const footer = el("div", "composer");
+    const restoreBtn = el("button", "btn btn-primary flex-1", "Restore Chat to Active");
+    restoreBtn.addEventListener("click", async () => {
+      await api.restoreChat(workspaceId, chatId);
+      state.activeTab = "chats";
+      showToast("Restoring chat…", "turn_completed");
+      setTimeout(async () => {
+        await loadWorkspaceData(workspaceId);
+        openChatView(workspaceId, chatId);
+      }, 450);
+    });
+    footer.append(restoreBtn);
+    container.append(footer);
+  } else {
+    container.append(buildComposer(workspaceId, chatId, detail));
+  }
+}
+
+function renderChatTimelineOnly() {
+  const { workspaceId, chatId, detail } = state.openChat;
+  const timeline = document.getElementById("chat-timeline");
+  if (!timeline) {
+    render();
+    return;
+  }
+  const prevScroll = timeline.scrollTop;
+  fillChatTimeline(timeline, detail);
+
+  const approvalSlot = document.getElementById("chat-approval-slot");
+  if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
+
+  const queueSlot = document.getElementById("chat-queue-slot");
+  if (queueSlot) fillQueueSlot(queueSlot, detail);
+
+  const pill = document.querySelector(".top-bar .status-pill");
+  if (pill) {
+    const needsApproval = Boolean(detail.pending_permission || detail.pending_plan);
+    pill.replaceWith(buildRunStatePill(detail.summary.run_state, needsApproval));
+  }
+  const subtitle = document.querySelector(".top-bar-subtitle");
+  if (subtitle) {
+    subtitle.textContent = [detail.summary.provider_label, detail.summary.selected_model]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const cancelBtn = document.getElementById("composer-cancel-btn");
+  if (cancelBtn) {
+    cancelBtn.hidden = !isBusyState(detail.summary.run_state);
+  }
+
+  if (state.chatAutoScroll) {
+    scrollChatToBottom(true);
+  } else {
+    timeline.scrollTop = prevScroll;
+    state.lastChatScrollTop = prevScroll;
+  }
+}
+
+function fillChatTimeline(container, detail) {
+  container.replaceChildren();
+  const messages = detail.messages || [];
+  if (messages.length === 0) {
+    container.append(el("div", "empty-state", "Send a prompt below to start chatting."));
+    return;
+  }
+
+  const providerLabel = detail.summary.provider_label || "Assistant";
+
+  for (const msg of messages) {
+    const role = (msg.role || "System").toLowerCase();
+    const wrap = el("article", `msg msg-${role}`);
+
+    if (role === "user" || role === "assistant") {
+      wrap.append(
+        el("div", "msg-role-label", role === "user" ? "You" : providerLabel),
+      );
+    }
+
+    if (msg.context_chips && msg.context_chips.length > 0) {
+      const chips = el("div", "chip-row");
+      for (const chip of msg.context_chips) {
+        chips.append(el("span", "chip", chip.label || chip.path));
+      }
+      wrap.append(chips);
+    }
+
+    if (msg.thinking && msg.thinking.trim()) {
+      const key = `${msg.id}:thinking`;
+      const details = document.createElement("details");
+      details.className = "collapsible";
+      details.open = state.expandedDetails.has(key);
+      details.addEventListener("toggle", () => trackDetailToggle(key, details.open));
+      const sum = document.createElement("summary");
+      sum.textContent = "💭 Thinking";
+      const body = el("div", "collapsible-body", msg.thinking);
+      details.append(sum, body);
+      wrap.append(details);
+    }
+
+    if (msg.tool_calls && msg.tool_calls.length > 0) {
+      if (msg.tool_calls.length > 2) {
+        wrap.append(buildToolCallGroup(msg.id, msg.tool_calls));
+      } else {
+        for (const tc of msg.tool_calls) {
+          wrap.append(buildToolCallElement(msg.id, tc));
+        }
+      }
+    }
+
+    if (msg.plan) {
+      wrap.append(buildPlanElement(msg.plan, detail.pending_plan ? {
+        workspaceId: state.openChat.workspaceId,
+        chatId: state.openChat.chatId,
+        allowApprovals: state.me?.allow_approvals !== false,
+      } : null));
+    }
+
+    if (msg.text && msg.text.trim()) {
+      const bubble = el("div", "msg-bubble");
+      if (role === "assistant") {
+        bubble.append(renderMarkdown(msg.text));
+      } else {
+        bubble.textContent = msg.text;
+      }
+      wrap.append(bubble);
+    }
+
+    container.append(wrap);
+  }
+
+  if (detail.summary.last_error) {
+    container.append(el("div", "error-banner", detail.summary.last_error));
+  }
+}
+
+function buildToolCallGroup(msgId, toolCalls) {
+  const key = `${msgId}:toolgroup`;
+  const group = document.createElement("details");
+  group.className = "tool-group";
+  group.open = state.expandedDetails.has(key);
+  group.addEventListener("toggle", () => trackDetailToggle(key, group.open));
+
+  const running = toolCalls.filter((t) => t.status === "Running" || t.status === "Pending").length;
+  const failed = toolCalls.filter((t) => t.status === "Failed").length;
+  const latest = toolCalls[toolCalls.length - 1];
+
+  const sum = document.createElement("summary");
+  const statusHint =
+    running > 0
+      ? `⟳ ${running} running`
+      : failed > 0
+        ? `✕ ${failed} failed`
+        : "✓ all done";
+  sum.append(
+    el("span", "", `🛠 ${toolCalls.length} tool calls (${statusHint})`),
+    el("span", "tool-desc", latest?.name || ""),
+  );
+  group.append(sum);
+
+  const list = el("div", "tool-group-list");
+  for (const tc of toolCalls) {
+    list.append(buildToolCallElement(msgId, tc));
+  }
+  group.append(list);
+  return group;
+}
+
+function buildToolCallElement(msgId, tc) {
+  const key = `${msgId}:tool:${tc.call_id || tc.name}`;
+  const details = document.createElement("details");
+  details.className = "collapsible";
+  details.open = state.expandedDetails.has(key);
+  details.addEventListener("toggle", () => trackDetailToggle(key, details.open));
+
+  const sum = document.createElement("summary");
+  const left = el("div", "tool-summary-left");
+  const icon =
+    tc.status === "Completed"
+      ? "✓"
+      : tc.status === "Failed"
+        ? "✕"
+        : tc.status === "Running"
+          ? "⟳"
+          : "…";
+  left.append(
+    el("span", "", icon),
+    el("span", "tool-name", tc.name || "tool"),
+    el("span", "tool-desc", tc.summary || ""),
+  );
+  sum.append(left);
+  details.append(sum);
+
+  const body = el("div", "collapsible-body");
+  if (tc.touched_files && tc.touched_files.length > 0) {
+    body.append(el("div", "", `Files: ${tc.touched_files.join(", ")}\n`));
+  }
+  body.append(document.createTextNode(tc.output || tc.summary || "(no output)"));
+  details.append(body);
+  return details;
+}
+
+function trackDetailToggle(key, isOpen) {
+  if (isOpen) {
+    state.expandedDetails.add(key);
+  } else {
+    state.expandedDetails.delete(key);
+  }
+}
+
+function buildPlanElement(plan, approvalCtx = null) {
+  const card = el("div", "plan-card");
+  const header = el("div", "plan-card-header");
+  const headerLeft = el("div", "plan-card-header-left");
+  headerLeft.append(el("strong", "", plan.name || "Plan"));
+  const badge = buildPlanDecisionBadge(plan.decision);
+  if (badge) headerLeft.append(badge);
+  header.append(headerLeft);
+
+  const hasDetails = Boolean(
+    (plan.plan_markdown && plan.plan_markdown.trim()) ||
+      (plan.overview && plan.overview.trim()) ||
+      (plan.todos && plan.todos.length > 0) ||
+      (plan.phases && plan.phases.length > 0),
+  );
+  if (hasDetails) {
+    const isPending = plan.decision === "pending" && approvalCtx;
+    const openBtn = el("button", "btn btn-secondary btn-sm", "Open Plan");
+    openBtn.addEventListener("click", () => {
+      openPlanViewerSheet(plan, isPending ? approvalCtx : null);
+    });
+    header.append(openBtn);
+  }
+  card.append(header);
+
+  if (plan.overview) {
+    card.append(el("div", "chat-card-meta", plan.overview));
+  }
+  const todos = [...(plan.todos || [])];
+  for (const phase of plan.phases || []) {
+    todos.push(...(phase.todos || []));
+  }
+  const previewTodos = todos.slice(0, 6);
+  for (const todo of previewTodos) {
+    const item = el("div", `todo-item ${todo.status || ""}`);
+    const mark =
+      todo.status === "completed"
+        ? "☑"
+        : todo.status === "in_progress"
+          ? "◐"
+          : todo.status === "cancelled"
+            ? "⊘"
+            : "☐";
+    item.append(el("span", "", mark), el("span", "", todo.content));
+    card.append(item);
+  }
+  if (todos.length > previewTodos.length) {
+    card.append(
+      el("div", "chat-card-meta", `+ ${todos.length - previewTodos.length} more steps — tap Open Plan`),
+    );
+  }
+  return card;
+}
+
+function openPlanViewerSheet(plan, approvalCtx = null) {
+  const sheet = el("div", "sheet sheet-full");
+  const header = el("div", "sheet-header");
+  const titleGroup = el("div", "top-bar-title-group");
+  titleGroup.append(el("div", "sheet-title", plan.name || "Execution Plan"));
+  if (plan.decision && plan.decision !== "informational") {
+    titleGroup.append(el("div", "top-bar-subtitle", `Status: ${plan.decision}`));
+  }
+  const closeBtn = el("button", "icon-btn", "✕");
+  closeBtn.addEventListener("click", closeSheet);
+  header.append(titleGroup, closeBtn);
+  sheet.append(header);
+
+  const body = el("div", "plan-viewer-body");
+  if (plan.overview && plan.overview.trim()) {
+    body.append(el("div", "plan-viewer-overview", plan.overview));
+  }
+  if (plan.plan_markdown && plan.plan_markdown.trim()) {
+    body.append(renderMarkdown(plan.plan_markdown));
+  }
+
+  const phases = plan.phases || [];
+  const flatTodos = plan.todos || [];
+  if (phases.length > 0) {
+    for (const phase of phases) {
+      const box = el("div", "plan-card");
+      box.append(el("strong", "", phase.name));
+      for (const todo of phase.todos || []) {
+        box.append(renderTodoItem(todo));
+      }
+      body.append(box);
+    }
+  } else if (flatTodos.length > 0) {
+    const box = el("div", "plan-card");
+    box.append(el("strong", "", "Checklist"));
+    for (const todo of flatTodos) {
+      box.append(renderTodoItem(todo));
+    }
+    body.append(box);
+  }
+
+  if (
+    !(plan.plan_markdown && plan.plan_markdown.trim()) &&
+    !(plan.overview && plan.overview.trim()) &&
+    phases.length === 0 &&
+    flatTodos.length === 0
+  ) {
+    body.append(el("div", "empty-state", "No plan content provided."));
+  }
+  sheet.append(body);
+
+  if (approvalCtx) {
+    const footer = el("div", "plan-viewer-footer");
+    if (!approvalCtx.allowApprovals) {
+      footer.append(
+        el(
+          "div",
+          "chat-card-meta",
+          "Remote approvals are disabled in CresoEdit Settings → Remote.",
+        ),
+      );
+    } else {
+      const accept = el("button", "btn btn-ok flex-1", "Approve Plan");
+      const reject = el("button", "btn btn-danger flex-1", "Reject");
+      accept.addEventListener("click", async () => {
+        accept.disabled = true;
+        reject.disabled = true;
+        try {
+          await api.respondPlan(approvalCtx.workspaceId, approvalCtx.chatId, plan.request_id, true);
+          closeSheet();
+          showToast("Plan approved", "turn_completed");
+        } catch (err) {
+          accept.disabled = false;
+          reject.disabled = false;
+          showToast(err.message, "error");
+        }
+      });
+      reject.addEventListener("click", async () => {
+        accept.disabled = true;
+        reject.disabled = true;
+        try {
+          await api.respondPlan(approvalCtx.workspaceId, approvalCtx.chatId, plan.request_id, false);
+          closeSheet();
+          showToast("Plan rejected");
+        } catch (err) {
+          accept.disabled = false;
+          reject.disabled = false;
+          showToast(err.message, "error");
+        }
+      });
+      footer.append(accept, reject);
+    }
+    sheet.append(footer);
+  }
+
+  showSheet(sheet);
+}
+
+function buildPlanDecisionBadge(decision) {
+  if (!decision || decision === "informational") return null;
+  const label =
+    decision === "accepted"
+      ? "Approved"
+      : decision === "rejected"
+        ? "Rejected"
+        : decision === "pending"
+          ? "Pending"
+          : "Cancelled";
+  return el("span", `plan-decision-pill plan-decision-${decision}`, label);
+}
+
+function openConfirmSheet({ title, message, confirmLabel, confirmClass = "btn-primary", onConfirm }) {
+  const sheet = el("div", "sheet");
+  const header = el("div", "sheet-header");
+  header.append(el("div", "sheet-title", title));
+  const closeBtn = el("button", "icon-btn", "✕");
+  closeBtn.addEventListener("click", closeSheet);
+  header.append(closeBtn);
+  sheet.append(header);
+
+  sheet.append(el("div", "chat-card-meta", message));
+
+  const actions = el("div", "confirm-actions");
+  const cancelBtn = el("button", "btn btn-secondary flex-1", "Cancel");
+  cancelBtn.addEventListener("click", closeSheet);
+
+  const confirmBtn = el("button", `btn ${confirmClass} flex-1`, confirmLabel);
+  confirmBtn.addEventListener("click", async () => {
+    confirmBtn.disabled = true;
+    closeSheet();
+    try {
+      await onConfirm();
+    } catch (err) {
+      showToast(err.message || "Action failed", "error");
+    }
+  });
+  actions.append(cancelBtn, confirmBtn);
+  sheet.append(actions);
+  showSheet(sheet);
+}
+
+function renderTodoItem(todo) {
+  const item = el("div", `todo-item ${todo.status || ""}`);
+  const mark =
+    todo.status === "completed"
+      ? "☑"
+      : todo.status === "in_progress"
+        ? "◐"
+        : todo.status === "cancelled"
+          ? "⊘"
+          : "☐";
+  item.append(el("span", "", mark), el("span", "", todo.content));
+  return item;
+}
+
+function fillApprovalSlot(container, workspaceId, chatId, detail) {
+  container.replaceChildren();
+  const allowApprovals = state.me?.allow_approvals !== false;
+
+  if (detail.pending_permission) {
+    const perm = detail.pending_permission;
+    const bar = el("div", "approval-bar");
+    bar.append(el("div", "approval-title", `Approval Needed: ${perm.title}`));
+    const detailText = perm.command || perm.detail || perm.file_path || "";
+    if (detailText) {
+      bar.append(el("div", "approval-detail", detailText));
+    }
+
+    if (!allowApprovals) {
+      bar.append(
+        el(
+          "div",
+          "chat-card-meta",
+          "Remote approvals are disabled in CresoEdit Settings → Remote.",
+        ),
+      );
+    } else {
+      const actions = el("div", "approval-actions");
+      for (const opt of perm.options || []) {
+        const isAllow = opt.kind === "AllowOnce" || opt.kind === "AllowAlways";
+        const btn = el(
+          "button",
+          `btn btn-sm ${isAllow ? "btn-ok" : "btn-danger"}`,
+          opt.label,
+        );
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await api.respondPermission(workspaceId, chatId, perm.request_id, opt.option_id);
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+        actions.append(btn);
+      }
+      bar.append(actions);
+    }
+    container.append(bar);
+  }
+
+  if (detail.pending_plan) {
+    const plan = detail.pending_plan;
+    const bar = el("div", "approval-bar");
+    bar.append(el("div", "approval-title", `Plan Approval: ${plan.name || "Review Plan"}`));
+    if (plan.overview) {
+      bar.append(el("div", "approval-detail", plan.overview));
+    }
+    const actions = el("div", "approval-actions");
+    const openPlanBtn = el("button", "btn btn-sm btn-secondary", "Open Plan");
+    openPlanBtn.addEventListener("click", () => {
+      openPlanViewerSheet(plan, { workspaceId, chatId, allowApprovals });
+    });
+    actions.append(openPlanBtn);
+
+    if (!allowApprovals) {
+      bar.append(
+        actions,
+        el(
+          "div",
+          "chat-card-meta",
+          "Remote approvals are disabled in CresoEdit Settings → Remote.",
+        ),
+      );
+    } else {
+      const accept = el("button", "btn btn-sm btn-ok", "Approve Plan");
+      accept.addEventListener("click", async () => {
+        accept.disabled = true;
+        await api.respondPlan(workspaceId, chatId, plan.request_id, true).catch((err) => {
+          showToast(err.message, "error");
+        });
+      });
+      const reject = el("button", "btn btn-sm btn-danger", "Reject");
+      reject.addEventListener("click", async () => {
+        reject.disabled = true;
+        await api.respondPlan(workspaceId, chatId, plan.request_id, false).catch((err) => {
+          showToast(err.message, "error");
+        });
+      });
+      actions.append(accept, reject);
+      bar.append(actions);
+    }
+    container.append(bar);
+  }
+}
+
+function fillQueueSlot(container, detail) {
+  container.replaceChildren();
+  const queued = detail.queued_prompts || [];
+  if (queued.length === 0) return;
+  container.append(el("div", "queue-strip", `Queued (${queued.length}): ${queued[0]}`));
+}
+
+function buildComposer(workspaceId, chatId, detail) {
+  const form = el("form", "composer");
+  const textarea = document.createElement("textarea");
+  textarea.rows = 1;
+  textarea.placeholder = "Message agent…";
+  textarea.value = state.draftByChat.get(chatId) || "";
+
+  const resize = () => {
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 140)}px`;
+  };
+  textarea.addEventListener("input", () => {
+    state.draftByChat.set(chatId, textarea.value);
+    resize();
+  });
+  textarea.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  const cancelBtn = el("button", "btn btn-danger", "Stop");
+  cancelBtn.id = "composer-cancel-btn";
+  cancelBtn.type = "button";
+  cancelBtn.hidden = !isBusyState(detail.summary.run_state);
+  cancelBtn.addEventListener("click", async () => {
+    await api.cancelTurn(workspaceId, chatId).catch((err) => showToast(err.message, "error"));
+  });
+
+  const sendBtn = el("button", "btn btn-primary", "Send");
+  sendBtn.type = "submit";
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const prompt = textarea.value.trim();
+    if (!prompt) return;
+    textarea.value = "";
+    state.draftByChat.delete(chatId);
+    state.chatAutoScroll = true;
+    resize();
+    try {
+      await api.sendPrompt(workspaceId, chatId, prompt);
+    } catch (err) {
+      state.draftByChat.set(chatId, prompt);
+      textarea.value = prompt;
+      showToast(err.message, "error");
+    }
+  });
+
+  form.append(textarea, cancelBtn, sendBtn);
+  queueMicrotask(resize);
+  return form;
+}
+
+function openOptionsSheet(workspaceId, chatId, detail) {
+  const sheet = el("div", "sheet");
+  const header = el("div", "sheet-header");
+  header.append(el("div", "sheet-title", "Model & Runtime Options"));
+  const closeBtn = el("button", "icon-btn", "✕");
+  closeBtn.addEventListener("click", closeSheet);
+  header.append(closeBtn);
+  sheet.append(header);
+
+  const options = detail.config_options || [];
+  let renderedModelOption = false;
+
+  for (const opt of options) {
+    const isModel = opt.id === "model" || opt.category === "model";
+    if (isModel) renderedModelOption = true;
+    const choices = opt.choices || opt.options || [];
+    if (choices.length === 0) continue;
+
+    const optLabel = opt.label || opt.name || opt.id;
+    const label = el("label", "field-label", optLabel);
+    const sel = document.createElement("select");
+    sel.className = "select-input";
+    for (const choice of choices) {
+      const o = document.createElement("option");
+      o.value = choice.value;
+      o.textContent = choice.label || choice.name || choice.value;
+      o.selected = choice.value === opt.current_value;
+      sel.append(o);
+    }
+    sel.addEventListener("change", async () => {
+      try {
+        await api.setConfigOption(workspaceId, chatId, opt.id, sel.value);
+        showToast(`Updated ${optLabel}`, "turn_completed");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+    label.append(wrapSelect(sel));
+    sheet.append(label);
+  }
+
+  if (!renderedModelOption && detail.models && detail.models.length > 0) {
+    const label = el("label", "field-label", "Model");
+    const sel = document.createElement("select");
+    sel.className = "select-input";
+    for (const m of detail.models) {
+      const o = document.createElement("option");
+      o.value = m.id;
+      o.textContent = m.display_name || m.name || m.id;
+      o.selected = m.id === detail.summary.selected_model;
+      sel.append(o);
+    }
+    sel.addEventListener("change", async () => {
+      try {
+        await api.setConfigOption(workspaceId, chatId, "model", sel.value);
+        showToast("Model updated", "turn_completed");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+    label.append(wrapSelect(sel));
+    sheet.append(label);
+  }
+
+  if (options.length === 0 && (!detail.models || detail.models.length === 0)) {
+    sheet.append(
+      el(
+        "div",
+        "empty-state",
+        "Connect or send a message first so the provider reports available models and options.",
+      ),
+    );
+  }
+
+  showSheet(sheet);
+}
+
+async function openNewChatSheet(workspaceId) {
+  await loadWorkspaceData(workspaceId);
+  const wsData = state.chatsByWs.get(workspaceId) || { providers: [] };
+  const providers = wsData.providers || [];
+  const installedProviders = providers.filter((p) => p.installed);
+
+  const sheet = el("form", "sheet");
+  const header = el("div", "sheet-header");
+  header.append(el("div", "sheet-title", "New Agent Chat"));
+  const closeBtn = el("button", "icon-btn", "✕");
+  closeBtn.type = "button";
+  closeBtn.addEventListener("click", closeSheet);
+  header.append(closeBtn);
+  sheet.append(header);
+
+  if (installedProviders.length === 0) {
+    sheet.append(
+      el(
+        "div",
+        "empty-state",
+        "No installed and enabled agent CLIs found. Check Settings → Agents in CresoEdit.",
+      ),
+    );
+    showSheet(sheet);
+    return;
+  }
+
+  const provLabel = el("label", "field-label", "Provider");
+  const provSelect = document.createElement("select");
+  provSelect.className = "select-input";
+  for (const p of installedProviders) {
+    const o = document.createElement("option");
+    o.value = p.provider;
+    o.textContent = p.display_name;
+    provSelect.append(o);
+  }
+  provLabel.append(wrapSelect(provSelect));
+
+  const profLabel = el("label", "field-label", "Account Profile");
+  const profSelect = document.createElement("select");
+  profSelect.className = "select-input";
+  profLabel.append(wrapSelect(profSelect));
+
+  const modelLabel = el("label", "field-label", "Model (optional)");
+  const modelInput = document.createElement("input");
+  modelInput.className = "text-input";
+  modelInput.type = "text";
+  modelLabel.append(modelInput);
+
+  const promptLabel = el("label", "field-label", "First message (optional)");
+  const promptInput = document.createElement("textarea");
+  promptInput.className = "textarea-input";
+  promptInput.rows = 3;
+  promptInput.placeholder = "What should the agent work on?";
+  promptLabel.append(promptInput);
+
+  const syncProviderFields = () => {
+    const selected = installedProviders.find((p) => p.provider === provSelect.value);
+    profSelect.replaceChildren();
+    for (const prof of selected?.profiles || [{ id: null, label: "Default" }]) {
+      const o = document.createElement("option");
+      o.value = prof.id || "";
+      o.textContent = prof.label;
+      profSelect.append(o);
+    }
+    modelInput.value = selected?.default_model || "";
+    modelInput.placeholder = selected?.default_model || "Provider default";
+  };
+  provSelect.addEventListener("change", syncProviderFields);
+  syncProviderFields();
+
+  const submit = el("button", "btn btn-primary", "Start Chat");
+  submit.type = "submit";
+
+  sheet.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    try {
+      state.pendingOpenNewChatWs = workspaceId;
+      await api.createChat(workspaceId, {
+        provider: provSelect.value,
+        profile_id: profSelect.value || null,
+        model_id: modelInput.value.trim() || null,
+        initial_prompt: promptInput.value.trim() || null,
+      });
+      closeSheet();
+      showToast("Starting new chat…", "turn_completed");
+    } catch (err) {
+      state.pendingOpenNewChatWs = null;
+      submit.disabled = false;
+      showToast(err.message, "error");
+    }
+  });
+
+  sheet.append(provLabel, profLabel, modelLabel, promptLabel, submit);
+  showSheet(sheet);
+}
+
+function showSheet(sheetEl) {
+  sheetRoot.replaceChildren();
+  const backdrop = el("div", "sheet-backdrop");
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) closeSheet();
+  });
+  backdrop.append(sheetEl);
+  sheetRoot.append(backdrop);
+}
+
+function closeSheet() {
+  sheetRoot.replaceChildren();
+}
+
+function buildConnDot() {
+  const dot = el("span", `conn-dot ${state.connStatus}`);
+  dot.id = "conn-dot";
+  dot.title = `Connection: ${state.connStatus}`;
+  return dot;
+}
+
+function updateConnDot() {
+  const dot = document.getElementById("conn-dot");
+  if (dot) {
+    dot.className = `conn-dot ${state.connStatus}`;
+    dot.title = `Connection: ${state.connStatus}`;
+  }
+}
+
+function buildRunStatePill(runState, needsApproval) {
+  const effective = needsApproval ? "waiting_for_approval" : runState || "idle";
+  const label =
+    effective === "waiting_for_approval"
+      ? "Approval"
+      : effective === "working"
+        ? "Working"
+        : effective === "connecting"
+          ? "Starting"
+          : effective === "error"
+            ? "Error"
+            : "Idle";
+  const pill = el("span", `status-pill ${effective}`);
+  pill.append(el("span", "status-dot"), el("span", "", label));
+  return pill;
+}
+
+function isBusyState(runState) {
+  return (
+    runState === "working" ||
+    runState === "connecting" ||
+    runState === "waiting_for_approval"
+  );
+}
+
+function scrollChatToBottom(immediate) {
+  requestAnimationFrame(() => {
+    const timeline = document.getElementById("chat-timeline");
+    if (!timeline) return;
+    timeline.scrollTo({
+      top: timeline.scrollHeight,
+      behavior: immediate ? "auto" : "smooth",
+    });
+    state.lastChatScrollTop = timeline.scrollTop;
+  });
+}
+
+function showToast(message, kind = "", onClick = null) {
+  const toast = el("div", `toast ${kind}`, message);
+  if (onClick) {
+    toast.addEventListener("click", () => {
+      toast.remove();
+      onClick();
+    });
+  }
+  toastRoot.append(toast);
+  setTimeout(() => toast.remove(), kind === "approval" ? 8000 : 4000);
+}
+
+async function toggleAlerts() {
+  if (!state.alertsEnabled) {
+    if ("Notification" in window && Notification.permission === "default") {
+      await Notification.requestPermission().catch(() => {});
+    }
+    state.alertsEnabled = true;
+    localStorage.setItem("creso_remote_alerts", "1");
+    showToast("In-app alerts enabled", "turn_completed");
+  } else {
+    state.alertsEnabled = false;
+    localStorage.setItem("creso_remote_alerts", "0");
+    showToast("In-app alerts muted");
+  }
+}
+
+function maybeNotifyBrowser(ev) {
+  if (!state.alertsEnabled) return;
+  if ("vibrate" in navigator) {
+    navigator.vibrate(ev.kind === "approval" ? [140, 80, 140] : 80);
+  }
+  if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+    const n = new Notification(`${ev.workspace_name} · ${ev.chat_title}`, {
+      body: ev.message,
+      icon: "/icon-192.png",
+    });
+    n.addEventListener("click", () => {
+      window.focus();
+      openChatView(ev.workspace_id, ev.chat_id);
+    });
+  }
+}
+
+function loadThemeMode() {
+  const saved = localStorage.getItem("creso_remote_theme_mode");
+  if (saved === "system" || saved === "dark" || saved === "light") return saved;
+  return "system";
+}
+
+function setThemeMode(mode) {
+  state.themeMode = mode;
+  localStorage.setItem("creso_remote_theme_mode", mode);
+  applyEffectiveTheme();
+}
+
+function applyEffectiveTheme() {
+  const resolved =
+    state.themeMode === "system"
+      ? systemColorQuery.matches
+        ? "light"
+        : "dark"
+      : state.themeMode;
+  document.documentElement.setAttribute("data-theme", resolved);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", resolved === "light" ? "#f4f6f9" : "#0c0f14");
+}
+
+function defaultDeviceLabel() {
+  const ua = navigator.userAgent || "";
+  if (/Android/i.test(ua)) return "Android Phone";
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Macintosh/i.test(ua)) return "Mac Browser";
+  return "Mobile Browser";
+}
+
+function registerServiceWorker() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+}
+
+function svgIcon(name, className = "ui-icon") {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", className);
+
+  const add = (tag, attrs) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.appendChild(node);
+  };
+
+  if (name === "settings") {
+    add("circle", { cx: "12", cy: "12", r: "3" });
+    add("path", {
+      d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z",
+    });
+  } else if (name === "chat") {
+    add("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" });
+  } else if (name === "archive") {
+    add("rect", { x: "2", y: "4", width: "20", height: "5", rx: "1" });
+    add("path", { d: "M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" });
+    add("path", { d: "M10 13h4" });
+  } else if (name === "git") {
+    add("line", { x1: "6", y1: "3", x2: "6", y2: "15" });
+    add("circle", { cx: "18", cy: "6", r: "3" });
+    add("circle", { cx: "6", cy: "18", r: "3" });
+    add("path", { d: "M18 9a9 9 0 0 1-9 9" });
+  } else if (name === "sliders") {
+    add("line", { x1: "4", y1: "21", x2: "4", y2: "14" });
+    add("line", { x1: "4", y1: "10", x2: "4", y2: "3" });
+    add("line", { x1: "12", y1: "21", x2: "12", y2: "12" });
+    add("line", { x1: "12", y1: "8", x2: "12", y2: "3" });
+    add("line", { x1: "20", y1: "21", x2: "20", y2: "16" });
+    add("line", { x1: "20", y1: "12", x2: "20", y2: "3" });
+    add("line", { x1: "1", y1: "14", x2: "7", y2: "14" });
+    add("line", { x1: "9", y1: "8", x2: "15", y2: "8" });
+    add("line", { x1: "17", y1: "16", x2: "23", y2: "16" });
+  } else if (name === "plus") {
+    add("line", { x1: "12", y1: "5", x2: "12", y2: "19" });
+    add("line", { x1: "5", y1: "12", x2: "19", y2: "12" });
+  } else if (name === "chevron-left") {
+    add("polyline", { points: "15 18 9 12 15 6" });
+  }
+  return svg;
+}
+
+function wrapSelect(selectEl) {
+  const wrap = el("div", "select-wrap");
+  const chevron = el("span", "select-chevron", "▾");
+  chevron.setAttribute("aria-hidden", "true");
+  wrap.append(selectEl, chevron);
+  return wrap;
+}
+
+function el(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}

@@ -1,0 +1,32 @@
+//! Pure-Rust remote companion server for CresoEdit.
+//!
+//! Exposes a versioned `/api/v1` REST + WebSocket API and serves an embedded, zero-build
+//! mobile PWA so users can monitor active agent chats, approve permissions/plans, switch models,
+//! start new chats, inspect archives, and view uncommitted Git files from a phone over their local
+//! network or an optional HTTPS reverse proxy (e.g. nginx or Tailscale Serve).
+
+mod assets;
+mod auth;
+mod error;
+mod protocol;
+mod qr;
+mod server;
+mod state;
+mod ws;
+
+pub use auth::{
+    ActivePairing, AuthManager, AuthenticatedDevice, PAIRING_CODE_TTL, PairFailure,
+    PairedDeviceInfo,
+};
+pub use error::RemoteError;
+pub use protocol::{
+    API_VERSION, ChatDetailDto, ChatSummaryDto, ClientWsCommand, CreateChatRequest, GitFileDto,
+    GitOverviewDto, MeResponse, PairRequest, PairResponse, ProfileOptionDto, ProviderOptionDto,
+    RemoteCommand, RemoteRunState, RemoteServerStatus, RespondPermissionRequest,
+    RespondPlanRequest, SendPromptRequest, ServerEvent, SetConfigOptionRequest,
+    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
+    git_overview_from_summary,
+};
+pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
+pub use server::{RemoteServerConfig, RemoteServerHandle};
+pub use state::RemoteBridge;

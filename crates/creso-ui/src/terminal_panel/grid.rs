@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn canvas_width_subtracts_sidebar_agent_dock_and_padding() {
-        // 1280 - 276 sidebar - 6 resizer - 380 dock - 6 resizer - 20 padding = 592.
+        // 1280 - 276 sidebar - 6 resizer - 320 dock - 6 resizer - 20 padding = 652.
         let with_both = terminal_canvas_width(
             1280.0,
             1.0,
@@ -244,7 +244,7 @@ mod tests {
             DEFAULT_AGENT_DOCK_WIDTH,
             None,
         );
-        assert!((with_both - 592.0).abs() < 1e-3);
+        assert!((with_both - 652.0).abs() < 1e-3);
 
         // Without side panels: only horizontal padding.
         let bare = terminal_canvas_width(1280.0, 1.0, false, 0.0, false, 0.0, None);

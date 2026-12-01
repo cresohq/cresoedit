@@ -7,6 +7,7 @@ use crate::{
     AgentEvent, AgentPlan, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo,
     PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase, PlanTodo,
     PlanTodoStatus, ProviderId, SessionSummary, ToolCallInfo, ToolCallStatus, UsageSnapshot,
+    clamp_chat_title,
 };
 
 pub(super) fn map_session_update(
@@ -62,7 +63,7 @@ pub(super) fn acp_title_event(
     AgentEvent::TitleUpdated {
         local_id,
         remote_session_id: remote_session_id.to_owned(),
-        title: title.to_owned(),
+        title: clamp_chat_title(title),
     }
 }
 
@@ -785,6 +786,18 @@ mod tests {
             map_session_update(7, "chat-1", &params),
             Some(AgentEvent::TitleUpdated { local_id: 7, remote_session_id, title })
                 if remote_session_id == "chat-1" && title == "Fix parser"
+        ));
+
+        let long = "t".repeat(crate::MAX_CHAT_TITLE_CHARS + 20);
+        let long_params = json!({
+            "sessionId": "chat-1",
+            "update": { "sessionUpdate": "session_info_update", "title": long }
+        });
+        assert!(matches!(
+            map_session_update(7, "chat-1", &long_params),
+            Some(AgentEvent::TitleUpdated { title, .. })
+                if title.chars().count() == crate::MAX_CHAT_TITLE_CHARS
+                    && title == "t".repeat(crate::MAX_CHAT_TITLE_CHARS)
         ));
     }
 

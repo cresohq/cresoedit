@@ -1,0 +1,33 @@
+[package]
+name = "creso-remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[dependencies]
+async-channel.workspace = true
+axum.workspace = true
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-git.workspace = true
+dirs.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+qrcode.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

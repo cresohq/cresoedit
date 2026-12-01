@@ -1,5 +1,7 @@
 //! Git diffs, conflict views, hunk apply, and editor gutter marks.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
@@ -13,6 +15,72 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::CresoWorkspace;
 use crate::git_panel::ActiveDiffView;
+
+/// Fingerprint of the patch or conflict text shown in the live diff pane.
+pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Recomputed working-tree / index / conflict content for an open live diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LiveDiffRecompute {
+    /// Transient read/diff failure — keep the current pane.
+    Unavailable,
+    /// Path no longer differs (or conflict file disappeared).
+    Gone,
+    /// Fresh unified diff patch for staged/unstaged/untracked views.
+    Patch(String),
+    /// Fresh conflicted working-tree file text.
+    Conflict(String),
+}
+
+/// How the open live diff should react to a recompute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LiveDiffApply {
+    Keep,
+    Close,
+    Replace,
+}
+
+/// Decides whether a live (non-commit) diff pane should update after a recompute.
+pub(crate) fn live_diff_apply_decision(
+    current_fingerprint: u64,
+    source: &LiveDiffRecompute,
+) -> LiveDiffApply {
+    match source {
+        LiveDiffRecompute::Unavailable => LiveDiffApply::Keep,
+        LiveDiffRecompute::Gone => LiveDiffApply::Close,
+        LiveDiffRecompute::Patch(content) | LiveDiffRecompute::Conflict(content) => {
+            if live_diff_content_fingerprint(content) == current_fingerprint {
+                LiveDiffApply::Keep
+            } else {
+                LiveDiffApply::Replace
+            }
+        }
+    }
+}
+
+/// Identity of the live (non-commit) diff currently open in the center pane.
+#[derive(Debug, Clone, Copy)]
+struct LiveDiffTarget<'a> {
+    repo_root: &'a Path,
+    rel_path: &'a str,
+    staged: bool,
+    untracked: bool,
+    is_conflict: bool,
+}
+
+/// Whether an [`ActiveDiffView`] still refers to the same live pane target.
+fn same_live_diff_target(diff: &ActiveDiffView, target: LiveDiffTarget<'_>) -> bool {
+    diff.commit_rev.is_none()
+        && diff.repo_root == target.repo_root
+        && diff.rel_path == target.rel_path
+        && diff.staged == target.staged
+        && diff.untracked == target.untracked
+        && diff.is_conflict == target.is_conflict
+}
 
 impl CresoWorkspace {
     pub(super) fn refresh_all_editor_gutters(&self, window: &Window, cx: &Context<'_, Self>) {
@@ -115,6 +183,7 @@ impl CresoWorkspace {
                 }
                 Ok(patch) => match DiffFile::parse(&patch) {
                     Ok(files) => {
+                        let content_fingerprint = live_diff_content_fingerprint(&patch);
                         let hunks = GitRepo::parse_diff_hunks(&patch);
                         let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
                         ws.present_active_diff(ActiveDiffView {
@@ -124,6 +193,7 @@ impl CresoWorkspace {
                             untracked,
                             is_conflict: false,
                             commit_rev: None,
+                            content_fingerprint,
                             hunks,
                             state,
                             _subscription: None,
@@ -168,6 +238,7 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| match read_result {
                 Ok(text) => match DiffFile::parse_conflicts(rel_path.clone(), &text) {
                     Ok(file) => {
+                        let content_fingerprint = live_diff_content_fingerprint(&text);
                         let state =
                             cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
                         let subscription =
@@ -179,6 +250,7 @@ impl CresoWorkspace {
                             untracked: false,
                             is_conflict: true,
                             commit_rev: None,
+                            content_fingerprint,
                             hunks: Vec::new(),
                             state,
                             _subscription: Some(subscription),
@@ -197,6 +269,144 @@ impl CresoWorkspace {
             });
         })
         .detach();
+    }
+
+    /// Recomputes the open working-tree / index / conflict diff after disk changes.
+    ///
+    /// Historical commit diffs are left alone. Called from the project watcher alongside
+    /// open-editor reloads so agent/background edits update the Git diff pane in place.
+    pub(crate) fn refresh_active_diff_async(&self, window: &Window, cx: &Context<'_, Self>) {
+        let Some(diff) = &self.active_diff else {
+            return;
+        };
+        if diff.commit_rev.is_some() || self.git_repo_is_busy(cx) {
+            return;
+        }
+        let Some(repo) = self.git_repo_for_root(&diff.repo_root) else {
+            return;
+        };
+
+        let repo_root = diff.repo_root.clone();
+        let rel_path = diff.rel_path.clone();
+        let staged = diff.staged;
+        let untracked = diff.untracked;
+        let is_conflict = diff.is_conflict;
+        let rel_for_git = rel_path.clone();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let recomputed = cx
+                .background_executor()
+                .spawn(async move {
+                    if is_conflict {
+                        let full = repo.root().join(&rel_for_git);
+                        std::fs::read_to_string(full)
+                            .map_or(LiveDiffRecompute::Gone, LiveDiffRecompute::Conflict)
+                    } else {
+                        match repo.diff_file(&rel_for_git, staged, untracked) {
+                            Ok(patch) if patch.trim().is_empty() => LiveDiffRecompute::Gone,
+                            Ok(patch) => LiveDiffRecompute::Patch(patch),
+                            Err(_) => LiveDiffRecompute::Unavailable,
+                        }
+                    }
+                })
+                .await;
+
+            let _ = this.update(cx, |ws, cx| {
+                ws.apply_live_diff_recompute(
+                    LiveDiffTarget {
+                        repo_root: &repo_root,
+                        rel_path: &rel_path,
+                        staged,
+                        untracked,
+                        is_conflict,
+                    },
+                    &recomputed,
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
+    fn apply_live_diff_recompute(
+        &mut self,
+        target: LiveDiffTarget<'_>,
+        recomputed: &LiveDiffRecompute,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(fingerprint) = self.active_diff.as_ref().and_then(|diff| {
+            same_live_diff_target(diff, target).then_some(diff.content_fingerprint)
+        }) else {
+            return;
+        };
+
+        match live_diff_apply_decision(fingerprint, recomputed) {
+            LiveDiffApply::Keep => {}
+            LiveDiffApply::Close => {
+                self.active_diff = None;
+                self.set_info(format!("No differences for {}", target.rel_path));
+                cx.notify();
+            }
+            LiveDiffApply::Replace => match recomputed {
+                LiveDiffRecompute::Patch(patch) => {
+                    self.replace_live_diff_patch(patch, cx);
+                }
+                LiveDiffRecompute::Conflict(text) => {
+                    self.replace_live_conflict_text(target.rel_path, text, cx);
+                }
+                LiveDiffRecompute::Unavailable | LiveDiffRecompute::Gone => {}
+            },
+        }
+    }
+
+    fn replace_live_diff_patch(&mut self, patch: &str, cx: &mut Context<'_, Self>) {
+        let fingerprint = live_diff_content_fingerprint(patch);
+        let hunks = GitRepo::parse_diff_hunks(patch);
+        match DiffFile::parse(patch) {
+            Ok(files) => {
+                if let Some(diff) = &mut self.active_diff {
+                    diff.content_fingerprint = fingerprint;
+                    diff.hunks = hunks;
+                    let state = diff.state.clone();
+                    state.update(cx, |state, cx| state.set_files(files, cx));
+                }
+                cx.notify();
+            }
+            Err(err) => {
+                self.set_error(format!("Could not parse diff: {err}"));
+                cx.notify();
+            }
+        }
+    }
+
+    fn replace_live_conflict_text(
+        &mut self,
+        rel_path: &str,
+        text: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let fingerprint = live_diff_content_fingerprint(text);
+        match DiffFile::parse_conflicts(rel_path.to_owned(), text) {
+            Ok(file) if file.conflicts().is_empty() => {
+                self.active_diff = None;
+                self.set_info(format!("No differences for {rel_path}"));
+                cx.notify();
+            }
+            Ok(file) => {
+                if let Some(diff) = &mut self.active_diff {
+                    diff.content_fingerprint = fingerprint;
+                    diff.hunks = Vec::new();
+                    let state = diff.state.clone();
+                    state.update(cx, |state, cx| state.set_files(vec![file], cx));
+                }
+                cx.notify();
+            }
+            Err(_) => {
+                self.active_diff = None;
+                self.set_info(format!("No differences for {rel_path}"));
+                cx.notify();
+            }
+        }
     }
     pub(super) fn subscribe_conflict_diff(
         state: &Entity<DiffState>,
@@ -415,6 +625,7 @@ impl CresoWorkspace {
                             untracked: false,
                             is_conflict: false,
                             commit_rev: Some(rev),
+                            content_fingerprint: live_diff_content_fingerprint(&patch),
                             hunks: Vec::new(),
                             state,
                             _subscription: None,
@@ -440,5 +651,62 @@ impl CresoWorkspace {
     fn present_active_diff(&mut self, view: ActiveDiffView) {
         self.agents.fullscreen_open = false;
         self.active_diff = Some(view);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        LiveDiffApply, LiveDiffRecompute, live_diff_apply_decision, live_diff_content_fingerprint,
+    };
+
+    #[test]
+    fn fingerprint_changes_when_patch_content_changes() {
+        let first = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
+        let same = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
+        let second = live_diff_content_fingerprint("diff --git a/a b/a\n+two\n");
+        assert_eq!(first, same);
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
+        let patch = String::from("diff --git a/a b/a\n+one\n");
+        let fingerprint = live_diff_content_fingerprint(&patch);
+        assert_eq!(
+            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Unavailable),
+            LiveDiffApply::Keep
+        );
+        assert_eq!(
+            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Patch(patch.clone())),
+            LiveDiffApply::Keep
+        );
+        assert_eq!(
+            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Conflict(patch)),
+            LiveDiffApply::Keep
+        );
+    }
+
+    #[test]
+    fn live_diff_closes_when_gone_and_replaces_when_content_changes() {
+        let fingerprint = live_diff_content_fingerprint("old");
+        assert_eq!(
+            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Gone),
+            LiveDiffApply::Close
+        );
+        assert_eq!(
+            live_diff_apply_decision(
+                fingerprint,
+                &LiveDiffRecompute::Patch(String::from("new patch"))
+            ),
+            LiveDiffApply::Replace
+        );
+        assert_eq!(
+            live_diff_apply_decision(
+                fingerprint,
+                &LiveDiffRecompute::Conflict(String::from("new conflict text"))
+            ),
+            LiveDiffApply::Replace
+        );
     }
 }

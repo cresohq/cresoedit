@@ -44,7 +44,7 @@ pub const MIN_AGENT_DOCK_WIDTH: f32 = 260.0;
 /// Maximum allowed AI Agent Dock width in logical pixels.
 pub const MAX_AGENT_DOCK_WIDTH: f32 = 720.0;
 /// Default AI Agent Dock width in logical pixels.
-pub const DEFAULT_AGENT_DOCK_WIDTH: f32 = 380.0;
+pub const DEFAULT_AGENT_DOCK_WIDTH: f32 = 320.0;
 
 /// Minimum allowed per-window UI zoom scale factor.
 pub const MIN_UI_SCALE: f32 = 0.7;
@@ -409,6 +409,12 @@ pub struct AppConfig {
     /// Default tracing verbosity when `CRESO_LOG` / `RUST_LOG` are unset (applied at launch).
     #[serde(default)]
     pub log_level: LogLevel,
+    /// Optional mobile Remote Companion server settings.
+    #[serde(default)]
+    pub remote: crate::RemoteAccessConfig,
+    /// Whether the first-run setup wizard has been completed or skipped.
+    #[serde(default)]
+    pub onboarding_completed: bool,
 }
 
 /// A named Git author identity the user can bind to a repository.
@@ -496,6 +502,8 @@ impl Default for AppConfig {
             auto_check_updates: true,
             commit_message_agent: String::new(),
             log_level: LogLevel::default(),
+            remote: crate::RemoteAccessConfig::default(),
+            onboarding_completed: false,
         }
     }
 }
@@ -616,6 +624,7 @@ impl AppConfig {
             DEFAULT_TERMINAL_HEIGHT
         };
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
+        self.remote.sanitize();
     }
 
     /// Returns whether soft wrap should be enabled for a document with the given `path` and
@@ -855,6 +864,24 @@ mod tests {
         assert!(!cfg.status_bar.cursor_position);
         assert!(!cfg.status_bar.file_display);
         assert!(!cfg.status_bar.theme);
+        assert!(!cfg.onboarding_completed);
+    }
+
+    #[test]
+    fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let path = dir.path().join("config.toml");
+
+        fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+        assert!(!AppConfig::load(&path)?.onboarding_completed);
+
+        let cfg = AppConfig {
+            onboarding_completed: true,
+            ..AppConfig::default()
+        };
+        cfg.save_to(&path)?;
+        assert!(AppConfig::load(&path)?.onboarding_completed);
+        Ok(())
     }
 
     #[test]

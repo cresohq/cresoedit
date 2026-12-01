@@ -11,6 +11,7 @@ mod input;
 mod linked_paths;
 mod option_picker;
 mod profiles;
+mod remote;
 mod rewind;
 mod sessions;
 mod settings_view;

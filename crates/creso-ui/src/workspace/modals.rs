@@ -114,13 +114,21 @@ impl CresoWorkspace {
                 self.move_theme_selection(delta, window, cx);
                 return;
             }
+            Some(ActiveModal::Onboarding {
+                step: crate::onboarding::OnboardingStep::Theme,
+                ..
+            }) => {
+                self.move_onboarding_theme_selection(delta, window, cx);
+                return;
+            }
             Some(
                 ActiveModal::ColorPicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
-                | ActiveModal::GitProfilePicker { .. },
+                | ActiveModal::GitProfilePicker { .. }
+                | ActiveModal::Onboarding { .. },
             )
             | None => 0,
         };
@@ -164,7 +172,8 @@ impl CresoWorkspace {
                 | ActiveModal::ColorPicker { .. }
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
-                | ActiveModal::GitProfilePicker { .. },
+                | ActiveModal::GitProfilePicker { .. }
+                | ActiveModal::Onboarding { .. },
             )
             | None => {}
         }
@@ -172,6 +181,10 @@ impl CresoWorkspace {
 
     pub(crate) fn dismiss_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.git_worktree.root.is_some() && self.branch_modal_id().is_some() {
+            return;
+        }
+        if matches!(self.active_modal, Some(ActiveModal::Onboarding { .. })) {
+            self.complete_onboarding(window, cx);
             return;
         }
         self.cancel_theme_preview(window, cx);
@@ -246,6 +259,7 @@ impl CresoWorkspace {
             if let Some(folder) = selected {
                 let _ = this.update_in(cx, |ws, window, cx| {
                     ws.open_project_async(&folder, window, cx);
+                    ws.advance_onboarding_after_project(window, cx);
                 });
             }
         })

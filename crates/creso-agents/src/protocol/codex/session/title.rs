@@ -10,7 +10,7 @@ use super::super::transport::{initialize_codex_client, spawn};
 use super::CodexSessionState;
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
-use crate::{AgentError, AgentEvent, LocalSessionId};
+use crate::{AgentError, AgentEvent, LocalSessionId, clamp_chat_title};
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(8);
 const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -25,7 +25,7 @@ pub(super) fn emit(
     let _ = events.send_blocking(AgentEvent::TitleUpdated {
         local_id,
         remote_session_id: thread_id.to_owned(),
-        title: title.to_owned(),
+        title: clamp_chat_title(title),
     });
 }
 
