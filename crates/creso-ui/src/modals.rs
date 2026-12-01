@@ -555,6 +555,8 @@ impl CresoWorkspace {
             .child(
                 div()
                     .flex()
+                    .flex_1()
+                    .min_w_0()
                     .flex_row()
                     .items_center()
                     .gap_2()
@@ -563,11 +565,20 @@ impl CresoWorkspace {
                     .when(tab.is_dirty, |row| {
                         row.child(div().text_xs().text_color(dirty_dot).child("●"))
                     })
-                    .child(div().text_sm().child(tab.name.clone()))
                     .child(
                         div()
+                            .text_sm()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .child(tab.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
                             .text_xs()
                             .text_color(muted_text)
+                            .truncate()
                             .child(tab.parent_dir.clone()),
                     ),
             )
@@ -642,15 +653,37 @@ impl CresoWorkspace {
             .child(
                 div()
                     .flex()
+                    .flex_1()
+                    .min_w_0()
                     .flex_row()
                     .items_center()
                     .gap_2()
                     .overflow_hidden()
                     .child(self.file_icon(Some(path_ref), item.language, 16., cx))
-                    .child(div().text_sm().child(file_name))
-                    .child(div().text_xs().text_color(muted_text).child(parent_dir)),
+                    .child(
+                        div()
+                            .text_sm()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .child(file_name),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .text_xs()
+                            .text_color(muted_text)
+                            .truncate()
+                            .child(parent_dir),
+                    ),
             )
-            .child(div().text_xs().text_color(muted_text).child(lang_name))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .child(lang_name),
+            )
     }
 
     fn render_rename_agent_chat_card(

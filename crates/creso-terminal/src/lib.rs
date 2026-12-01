@@ -5,6 +5,7 @@
 
 pub mod emulator;
 pub mod error;
+mod reflow;
 pub mod session;
 pub mod snapshot;
 

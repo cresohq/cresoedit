@@ -1,12 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use creso_core::LanguageId;
 use ignore::WalkBuilder;
+use tracing::debug;
 
 use super::TreeNode;
 use crate::ProjectError;
-use crate::skip::is_always_skipped_entry_name;
+use crate::skip::{is_always_skipped_entry_name, path_has_always_skipped_component};
 
 /// Default upper bound on indexed files to keep huge monorepos snappy.
 pub const DEFAULT_MAX_INDEX_ENTRIES: usize = 25_000;
@@ -37,6 +39,10 @@ pub struct ProjectIndex {
 
 /// Scans `root` and optionally respects `.gitignore` (while keeping dotfiles visible except
 /// always-skipped noise such as `.git/` and heavy build roots like `target/`).
+///
+/// Git-tracked files are always seeded into the flat file list (Cursor/VS Code Quick Open
+/// parity), even when their path matches a `.gitignore` rule. The entry cap prefers those
+/// tracked files so huge ignored trees cannot crowd them out.
 ///
 /// # Errors
 ///
@@ -76,6 +82,8 @@ pub fn scan_project_tree(
 }
 
 /// Collects the bounded flat file list for Quick Open without building a directory tree.
+///
+/// See [`scan_project_tree`] for gitignore / tracked-file semantics.
 pub fn scan_project_files(
     root: &Path,
     max_entries: usize,
@@ -91,33 +99,72 @@ fn collect_project_files(
     mut visit: impl FnMut(&Path, bool),
 ) -> (Vec<ProjectFile>, bool) {
     let mut files = Vec::new();
+    let mut seen_relative = HashSet::new();
+    let mut visited_paths = HashSet::new();
     let mut truncated = false;
-    let walker = WalkBuilder::new(root)
-        .hidden(false)
-        .require_git(false)
-        .git_ignore(respect_gitignore)
-        .git_global(respect_gitignore)
-        .git_exclude(respect_gitignore)
-        .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
-        .build();
 
-    for entry in walker.flatten().filter(|entry| entry.depth() != 0) {
-        let is_dir = entry
-            .file_type()
-            .is_some_and(|file_type| file_type.is_dir());
-        if !is_dir && files.len() >= max_entries {
+    for relative_path in git_tracked_relative_paths(root) {
+        if path_has_always_skipped_component(Path::new(&relative_path)) {
+            continue;
+        }
+        let full_path = root.join(&relative_path);
+        if !full_path.is_file() {
+            continue;
+        }
+        if files.len() >= max_entries {
             truncated = true;
             break;
         }
+        visit_file_with_ancestors(root, &full_path, &mut visited_paths, &mut visit);
+        seen_relative.insert(relative_path.clone());
+        files.push(ProjectFile {
+            language: LanguageId::from_path(&full_path),
+            full_path,
+            relative_path,
+        });
+    }
 
-        let entry_path = entry.into_path();
-        visit(&entry_path, is_dir);
-        if !is_dir {
+    if !truncated {
+        let walker = WalkBuilder::new(root)
+            .hidden(false)
+            .require_git(false)
+            .git_ignore(respect_gitignore)
+            .git_global(respect_gitignore)
+            .git_exclude(respect_gitignore)
+            .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
+            .build();
+
+        for entry in walker.flatten().filter(|entry| entry.depth() != 0) {
+            let is_dir = entry
+                .file_type()
+                .is_some_and(|file_type| file_type.is_dir());
+            let entry_path = entry.into_path();
+            if is_dir {
+                if visited_paths.insert(entry_path.clone()) {
+                    visit(&entry_path, true);
+                }
+                continue;
+            }
+
             let relative_path = entry_path
                 .strip_prefix(root)
                 .unwrap_or(&entry_path)
                 .to_string_lossy()
                 .replace('\\', "/");
+            if seen_relative.contains(&relative_path) {
+                if visited_paths.insert(entry_path.clone()) {
+                    visit(&entry_path, false);
+                }
+                continue;
+            }
+            if files.len() >= max_entries {
+                truncated = true;
+                break;
+            }
+            if visited_paths.insert(entry_path.clone()) {
+                visit(&entry_path, false);
+            }
+            seen_relative.insert(relative_path.clone());
             files.push(ProjectFile {
                 language: LanguageId::from_path(&entry_path),
                 full_path: entry_path,
@@ -128,6 +175,56 @@ fn collect_project_files(
 
     files.sort_by_cached_key(|file| file.relative_path.to_ascii_lowercase());
     (files, truncated)
+}
+
+/// Lists forward-slash relative paths from `git ls-files -z`, or an empty list when Git is
+/// unavailable / the directory is not a repository.
+fn git_tracked_relative_paths(root: &Path) -> Vec<String> {
+    let output = match Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z"])
+        .output()
+    {
+        Ok(output) => output,
+        Err(err) => {
+            debug!(path = %root.display(), ?err, "git ls-files unavailable for Quick Open seed");
+            return Vec::new();
+        }
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+
+    output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|chunk| !chunk.is_empty())
+        .map(|chunk| String::from_utf8_lossy(chunk).replace('\\', "/"))
+        .collect()
+}
+
+fn visit_file_with_ancestors(
+    root: &Path,
+    file: &Path,
+    visited_paths: &mut HashSet<PathBuf>,
+    visit: &mut impl FnMut(&Path, bool),
+) {
+    let Ok(relative) = file.strip_prefix(root) else {
+        if visited_paths.insert(file.to_path_buf()) {
+            visit(file, false);
+        }
+        return;
+    };
+    let mut current = root.to_path_buf();
+    let components = relative.components().collect::<Vec<_>>();
+    for (index, component) in components.iter().enumerate() {
+        current.push(component);
+        let is_last = index + 1 == components.len();
+        if visited_paths.insert(current.clone()) {
+            visit(&current, !is_last);
+        }
+    }
 }
 
 fn build_tree_node(
@@ -174,12 +271,36 @@ mod tests {
     use std::collections::HashSet;
     use std::error::Error;
     use std::fs;
+    use std::process::Command;
     use std::time::Instant;
 
     use tempfile::tempdir;
 
-    use super::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_tree};
+    use super::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files, scan_project_tree};
     use crate::tree::flatten_visible_rows;
+
+    fn git(root: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "Creso Test")
+            .env("GIT_AUTHOR_EMAIL", "test@creso.local")
+            .env("GIT_COMMITTER_NAME", "Creso Test")
+            .env("GIT_COMMITTER_EMAIL", "test@creso.local")
+            .status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("git {args:?} failed with {status}").into())
+        }
+    }
+
+    fn init_git_repo(root: &std::path::Path) -> Result<(), Box<dyn Error>> {
+        git(root, &["init", "-q"])?;
+        git(root, &["config", "core.autocrlf", "false"])?;
+        Ok(())
+    }
 
     #[test]
     fn scans_directories_first_and_respects_gitignore() -> Result<(), Box<dyn Error>> {
@@ -368,6 +489,74 @@ mod tests {
                 .any(|node| { matches!(node.name.as_str(), "a" | "z") && node.is_dir })
         );
         assert!(!scan_project_tree(root, 2, false)?.truncated);
+        Ok(())
+    }
+
+    #[test]
+    fn scan_includes_git_tracked_files_even_when_gitignored() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path();
+        init_git_repo(root)?;
+        fs::write(root.join(".gitignore"), "typo3conf/\n")?;
+        fs::create_dir_all(root.join("typo3conf"))?;
+        fs::write(
+            root.join("typo3conf/LocalConfiguration.php"),
+            "<?php return [];\n",
+        )?;
+        fs::write(root.join("typo3conf/untracked.php"), "<?php\n")?;
+        fs::write(root.join("readme.md"), "hi\n")?;
+        git(
+            root,
+            &[
+                "add",
+                "-f",
+                ".gitignore",
+                "readme.md",
+                "typo3conf/LocalConfiguration.php",
+            ],
+        )?;
+
+        let files = scan_project_files(root, DEFAULT_MAX_INDEX_ENTRIES, true);
+        let rel_paths: HashSet<&str> = files.iter().map(|f| f.relative_path.as_str()).collect();
+
+        assert!(rel_paths.contains("readme.md"));
+        assert!(
+            rel_paths.contains("typo3conf/LocalConfiguration.php"),
+            "tracked gitignored files must appear in Quick Open"
+        );
+        assert!(
+            !rel_paths.contains("typo3conf/untracked.php"),
+            "untracked gitignored files must stay hidden when respecting gitignore"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn scan_cap_prefers_tracked_files_over_ignored_noise() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path();
+        init_git_repo(root)?;
+        fs::write(root.join(".gitignore"), "noise/\n")?;
+        fs::create_dir_all(root.join("conf"))?;
+        fs::write(root.join("conf/LocalConfiguration.php"), "<?php\n")?;
+        fs::create_dir_all(root.join("noise"))?;
+        for index in 0..80 {
+            fs::write(root.join("noise").join(format!("blob{index:03}.tmp")), "")?;
+        }
+        git(
+            root,
+            &["add", "-f", ".gitignore", "conf/LocalConfiguration.php"],
+        )?;
+
+        // Show ignored files so the walk would otherwise burn the entire cap on noise/.
+        let files = scan_project_files(root, 5, false);
+        assert_eq!(files.len(), 5);
+        assert!(
+            files
+                .iter()
+                .any(|file| file.relative_path == "conf/LocalConfiguration.php"),
+            "tracked files must survive the index cap ahead of ignored junk"
+        );
         Ok(())
     }
 }

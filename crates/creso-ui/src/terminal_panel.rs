@@ -5,7 +5,10 @@ mod keymap;
 mod urls;
 mod view;
 
-use grid::{TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_panel_chrome_height};
+use grid::{
+    TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_canvas_width,
+    terminal_panel_chrome_height,
+};
 use keymap::encode_terminal_key;
 use std::sync::Arc;
 use std::time::Duration;
@@ -304,16 +307,27 @@ impl CresoWorkspace {
 
     fn estimate_terminal_grid(&self, window: &Window) -> (u16, u16) {
         let viewport = window.viewport_size();
-        let sidebar_w = if self.config.sidebar_visible {
-            self.config.sidebar_width * self.config.ui_scale
-        } else {
-            0.0
-        };
-        let avail_w = (f32::from(viewport.width) - sidebar_w - 24.0).max(200.0);
         let scale = self.config.ui_scale;
+        // Match the real center-column width (sidebar + agent dock + resizers +
+        // panel padding). Over-counting columns makes long lines clip instead of wrap.
+        let show_agent_dock = self.config.agent_dock_visible && !self.agents.fullscreen_open;
+        let painted_w = self
+            .terminal
+            .canvas_bounds
+            .map(|bounds| f32::from(bounds.size.width));
+        let avail_w = terminal_canvas_width(
+            f32::from(viewport.width),
+            scale,
+            self.config.sidebar_visible,
+            self.config.sidebar_width,
+            show_agent_dock,
+            self.config.agent_dock_width,
+            painted_w,
+        )
+        .max(200.0);
         // Match `render_terminal_panel` chrome (handle + tab strip + padding). Do not
-        // reuse stale `canvas_bounds` here — during a drag they lag one frame and would
-        // keep too many PTY rows, clipping the bottom line in the shorter panel.
+        // reuse a larger stale `canvas_bounds` height — during a vertical drag they lag
+        // one frame and would keep too many PTY rows, clipping the bottom line.
         let avail_h = self
             .config
             .terminal_height
