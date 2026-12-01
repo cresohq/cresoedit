@@ -22,5 +22,5 @@ pub use parser::{
 pub use types::{
     BranchInfo, CommitNode, CommitOptions, FetchOptions, FileChangeKind, ForcePushMode,
     GitIdentity, GutterChangeKind, GutterMark, PullMode, PullOptions, PushOptions, RepoSummary,
-    StashEntry, StashOptions, StatusEntry, SyncOptions,
+    StashEntry, StashOptions, StatusEntry, SubmoduleInfo, SyncOptions,
 };

@@ -14,6 +14,7 @@ mod git_profiles;
 mod git_queue;
 mod git_remote;
 mod git_selection;
+mod git_submodules;
 mod git_worktree;
 mod image_viewer;
 mod lifecycle;
@@ -174,6 +175,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git_repo: Option<GitRepo>,
     pub(crate) git_summary: Option<RepoSummary>,
     pub(crate) git_branches: Vec<BranchInfo>,
+    pub(crate) git_submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) git_worktree: git_worktree::GitWorktreeState,
     pub(crate) git_queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
     pub(crate) git_operation_status: Option<GitOperationStatus>,
@@ -185,11 +187,15 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git_commit_input: Entity<InputState>,
     /// Tracks the background AI commit-message request (idle / collecting / agent turn).
     pub(crate) ai_commit_gen: AiCommitGenState,
-    pub(crate) pending_ai_commit_text: Option<String>,
+    /// Repository root targeted by the in-flight AI commit-message request.
+    pub(crate) ai_commit_gen_repo: Option<PathBuf>,
+    pub(crate) pending_ai_commit_text: Option<(Option<PathBuf>, String)>,
     pub(crate) active_diff: Option<ActiveDiffView>,
     pub(crate) pending_discard: Option<PendingDiscard>,
     pub(crate) git_selected: HashSet<GitChangeKey>,
     pub(crate) git_selection_anchor: Option<GitChangeKey>,
+    /// Repository root targeted by the most recent right-click in the Git Changes list.
+    pub(crate) git_context_menu_repo: Option<PathBuf>,
     diff_mode: DiffMode,
     pub(crate) active_modal: Option<ActiveModal>,
     pub(crate) explorer_prompt: Option<ExplorerPrompt>,
@@ -252,6 +258,15 @@ impl CresoWorkspace {
         (metadata, config, has_saved_projects)
     }
 
+    fn schedule_startup_tasks(window: &mut Window, cx: &mut Context<'_, Self>) -> FocusHandle {
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+        Self::schedule_agents_init(window, cx);
+        Self::schedule_extension_discovery(window, cx);
+        Self::schedule_git_auto_refresh(window, cx);
+        focus_handle
+    }
+
     /// Creates a fresh workspace shell, applies shared settings & scale, and restores any
     /// initial project or open files specified by `initial_session`.
     pub(crate) fn new(
@@ -263,17 +278,12 @@ impl CresoWorkspace {
         let window_id = window.window_handle().window_id();
         let window_subscriptions = Self::build_window_subscriptions(window, cx);
         let crash_notice = app_state::take_crash_notice(cx);
-
         let git_commit_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Commit message…"));
         let project_search_inputs = Self::create_search_inputs(window, cx);
         let (project_filter_input, project_filter_sub) =
             Self::create_project_filter_input(window, cx);
-        let focus_handle = cx.focus_handle();
-        focus_handle.focus(window, cx);
-        Self::schedule_agents_init(window, cx);
-        Self::schedule_extension_discovery(window, cx);
-        Self::schedule_git_auto_refresh(window, cx);
+        let focus_handle = Self::schedule_startup_tasks(window, cx);
         let (pending_project_path, pending_restore_files, pending_restore_active) =
             Self::schedule_initial_restore(initial_session, window, cx);
         let initial_sidebar_tab = if pending_project_path.is_none() && has_saved_projects {
@@ -341,6 +351,7 @@ impl CresoWorkspace {
             git_repo: None,
             git_summary: None,
             git_branches: Vec::new(),
+            git_submodules: Vec::new(),
             git_worktree: git_worktree::GitWorktreeState::default(),
             git_queue: git_queue::GitOpQueue::default(),
             git_operation_status: None,
@@ -351,11 +362,13 @@ impl CresoWorkspace {
             git_panel_collapse: GitPanelCollapseState::default(),
             git_commit_input,
             ai_commit_gen: AiCommitGenState::Idle,
+            ai_commit_gen_repo: None,
             pending_ai_commit_text: None,
             active_diff: None,
             pending_discard: None,
             git_selected: HashSet::new(),
             git_selection_anchor: None,
+            git_context_menu_repo: None,
             diff_mode: DiffMode::Unified,
             active_modal: None,
             explorer_prompt: None,

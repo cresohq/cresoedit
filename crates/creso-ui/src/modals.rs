@@ -74,6 +74,7 @@ pub(crate) enum ActiveModal {
         selected_index: usize,
         scroll: ScrollHandle,
         mode: BranchPickerMode,
+        repo_root: PathBuf,
         _subscription: Subscription,
     },
     /// Name a new branch based on HEAD, a branch, or a commit.
@@ -260,10 +261,18 @@ impl CresoWorkspace {
                 selected_index,
                 scroll,
                 mode,
+                repo_root,
                 ..
             } => {
                 let card = self
-                    .render_branch_switcher_card(input, *selected_index, scroll, mode, cx)
+                    .render_branch_switcher_card(
+                        input,
+                        *selected_index,
+                        scroll,
+                        mode,
+                        repo_root,
+                        cx,
+                    )
                     .into_any_element();
                 Some(Self::wrap_modal_backdrop(false, card, cx))
             }

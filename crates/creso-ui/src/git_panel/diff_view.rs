@@ -42,6 +42,9 @@ impl CresoWorkspace {
         mode_label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
+        let repo_root_stage = diff.repo_root.clone();
+        let repo_root_branch = diff.repo_root.clone();
+        let repo_root_open = diff.repo_root.clone();
         let rel_for_open = diff.rel_path.clone();
         let rel_for_stage = diff.rel_path.clone();
         let is_staged = diff.staged;
@@ -94,9 +97,19 @@ impl CresoWorkspace {
                 if is_staged { "Unstage" } else { "Stage" },
                 move |this, window, cx| {
                     if is_staged {
-                        this.git_unstage_file_async(rel_for_stage.clone(), window, cx);
+                        this.git_unstage_file_async(
+                            repo_root_stage.clone(),
+                            rel_for_stage.clone(),
+                            window,
+                            cx,
+                        );
                     } else {
-                        this.git_stage_file_async(rel_for_stage.clone(), window, cx);
+                        this.git_stage_file_async(
+                            repo_root_stage.clone(),
+                            rel_for_stage.clone(),
+                            window,
+                            cx,
+                        );
                     }
                 },
                 cx,
@@ -108,7 +121,12 @@ impl CresoWorkspace {
                 "diff-commit-branch-from",
                 "Branch from…",
                 move |this, window, cx| {
-                    this.open_create_branch(Some(rev.clone()), window, cx);
+                    this.open_create_branch(
+                        repo_root_branch.clone(),
+                        Some(rev.clone()),
+                        window,
+                        cx,
+                    );
                 },
                 cx,
             ));
@@ -119,7 +137,7 @@ impl CresoWorkspace {
                 "diff-open-in-editor",
                 "Open in Editor",
                 move |this, window, cx| {
-                    this.open_git_file_in_editor(&rel_for_open, window, cx);
+                    this.open_git_file_in_editor(&repo_root_open, &rel_for_open, window, cx);
                 },
                 cx,
             ))

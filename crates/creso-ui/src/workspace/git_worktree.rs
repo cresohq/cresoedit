@@ -114,10 +114,13 @@ impl CresoWorkspace {
     }
 
     pub(super) fn git_repo_is_busy(&self, cx: &App) -> bool {
-        self.git_worktree.root.is_some()
-            || self.git_repo.as_ref().is_some_and(|repo| {
-                cx.global::<AppState>().git_worktree_root.as_deref() == Some(repo.root())
-            })
+        if self.git_worktree.root.is_some() {
+            return true;
+        }
+        let Some(busy_root) = cx.global::<AppState>().git_worktree_root.as_deref() else {
+            return false;
+        };
+        self.has_git_repo(busy_root)
     }
 
     pub(crate) fn rewind_protected_paths(&self) -> BTreeSet<PathBuf> {
@@ -131,6 +134,7 @@ impl CresoWorkspace {
 
     pub(crate) fn run_branch_checkout(
         &mut self,
+        repo_root: PathBuf,
         success: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -139,6 +143,7 @@ impl CresoWorkspace {
         if let Some(id) = self.branch_modal_id() {
             self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
                 ws.run_worktree_action_queued(
+                    &repo_root,
                     "Switching branches…",
                     WorktreeReport::Branch(id, success),
                     None,
@@ -153,6 +158,7 @@ impl CresoWorkspace {
 
     pub(super) fn run_git_file_operation(
         &mut self,
+        repo_root: PathBuf,
         success: String,
         operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
         window: &mut Window,
@@ -160,6 +166,7 @@ impl CresoWorkspace {
     ) {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             ws.run_worktree_action_queued(
+                &repo_root,
                 "Updating working tree…",
                 WorktreeReport::Panel(success),
                 None,
@@ -173,6 +180,7 @@ impl CresoWorkspace {
 
     pub(super) fn run_git_discard_operation(
         &mut self,
+        repo_root: PathBuf,
         success: String,
         paths: &[String],
         operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
@@ -182,6 +190,7 @@ impl CresoWorkspace {
         let paths = paths.to_vec();
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             ws.run_worktree_action_queued(
+                &repo_root,
                 "Discarding changes…",
                 WorktreeReport::Panel(success),
                 Some(&paths),
@@ -199,10 +208,11 @@ impl CresoWorkspace {
     /// never stalls.
     #[expect(
         clippy::too_many_arguments,
-        reason = "Internal helper forwarding progress, report target, paths, dirty policy, and closure"
+        reason = "Internal helper forwarding repo target, progress, report target, paths, dirty policy, and closure"
     )]
     pub(super) fn run_worktree_action_queued(
         &mut self,
+        repo_root: &Path,
         progress: &'static str,
         report: WorktreeReport,
         paths: Option<&[String]>,
@@ -211,12 +221,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(repo_root) else {
             self.finish_git_queue_step(window, cx);
             return;
         };
         if cx.global::<AppState>().git_worktree_root.is_some() {
             self.report_worktree_error(
+                repo_root,
                 &report,
                 "Wait for the current Git operation to finish.".to_owned(),
                 cx,
@@ -229,7 +240,7 @@ impl CresoWorkspace {
         let (peers, files) = match self.snapshot_worktree_buffers(&root, paths, dirty_policy, cx) {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                self.report_worktree_error(&report, error, cx);
+                self.report_worktree_error(&root, &report, error, cx);
                 self.finish_git_queue_step(window, cx);
                 return;
             }
@@ -239,7 +250,10 @@ impl CresoWorkspace {
         self.git_worktree.reload_epoch = self.git_worktree.reload_epoch.wrapping_add(1);
         cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = Some(root.clone()));
         if matches!(report, WorktreeReport::Panel(_)) {
-            self.git_operation_status = Some(GitOperationStatus::Running(progress));
+            self.set_git_operation_status_for_root(
+                &root,
+                Some(GitOperationStatus::Running(progress)),
+            );
         }
         self.preview_request = self.preview_request.wrapping_add(1);
         cx.notify();
@@ -289,15 +303,15 @@ impl CresoWorkspace {
         self.git_worktree.root = None;
         if self.refresh_after_worktree(root, window, cx) {
             if matches!(report, WorktreeReport::Panel(_)) {
-                self.git_operation_status = None;
+                self.set_git_operation_status_for_root(root, None);
             }
             match result {
-                Ok(()) => self.report_worktree_success(report, window, cx),
+                Ok(()) => self.report_worktree_success(root, report, window, cx),
                 Err(error) => {
                     let text = error.to_string();
-                    self.report_worktree_error(&report, text, cx);
+                    self.report_worktree_error(root, &report, text, cx);
                     if matches!(report, WorktreeReport::Panel(_)) {
-                        self.present_git_error(&error, cx);
+                        self.present_git_error_for_repo(&error, Some(root.to_path_buf()), cx);
                     }
                 }
             }
@@ -340,8 +354,7 @@ impl CresoWorkspace {
         for peer in windows {
             if let Ok(open) = peer.workspace.update(cx, |ws, cx| {
                 let open = ws.worktree_open_files(root, paths, dirty_policy, cx)?;
-                if !open.is_empty() || ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root)
-                {
+                if !open.is_empty() || ws.has_git_repo(root) {
                     ws.git_worktree.reload_epoch = ws.git_worktree.reload_epoch.wrapping_add(1);
                     ws.preview_request = ws.preview_request.wrapping_add(1);
                 }
@@ -361,11 +374,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> bool {
-        if self
-            .git_repo
-            .as_ref()
-            .is_none_or(|repo| repo.root() != root)
-        {
+        if !self.has_git_repo(root) {
             return false;
         }
         self.active_diff = None;
@@ -381,13 +390,9 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Result<OpenFiles, String> {
         if matches!(
-            self.git_operation_status,
+            self.git_operation_status_for_root(root),
             Some(GitOperationStatus::Running(_))
-        ) && self
-            .git_repo
-            .as_ref()
-            .is_some_and(|repo| repo.root() == root)
-        {
+        ) {
             return Err("Wait for the current Git operation to finish.".to_owned());
         }
         if !self.saving_docs.is_empty() {
@@ -431,6 +436,7 @@ impl CresoWorkspace {
 
     fn report_worktree_error(
         &mut self,
+        root: &Path,
         report: &WorktreeReport,
         error: String,
         cx: &mut Context<'_, Self>,
@@ -442,11 +448,14 @@ impl CresoWorkspace {
             }
             WorktreeReport::Panel(_)
                 if !matches!(
-                    self.git_operation_status,
+                    self.git_operation_status_for_root(root),
                     Some(GitOperationStatus::Running(_))
                 ) =>
             {
-                self.git_operation_status = Some(GitOperationStatus::Finished(Err(error)));
+                self.set_git_operation_status_for_root(
+                    root,
+                    Some(GitOperationStatus::Finished(Err(error))),
+                );
             }
             _ => {}
         }
@@ -455,6 +464,7 @@ impl CresoWorkspace {
 
     fn report_worktree_success(
         &mut self,
+        root: &Path,
         report: WorktreeReport,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -467,7 +477,10 @@ impl CresoWorkspace {
                 success
             }
             WorktreeReport::Panel(success) => {
-                self.git_operation_status = Some(GitOperationStatus::Finished(Ok(success.clone())));
+                self.set_git_operation_status_for_root(
+                    root,
+                    Some(GitOperationStatus::Finished(Ok(success.clone()))),
+                );
                 success
             }
         };

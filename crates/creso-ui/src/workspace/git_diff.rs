@@ -1,5 +1,7 @@
 //! Git diffs, conflict views, hunk apply, and editor gutter marks.
 
+use std::path::{Path, PathBuf};
+
 use creso_core::{Document, DocumentId};
 use creso_git::{
     GitRepo, GutterChangeKind, HunkApplyMode, compute_gutter_marks, find_hunk_for_line,
@@ -25,10 +27,10 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
             return;
         };
-        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
+        let Some(repo) = self.git_repo_for_file_path(path) else {
             return;
         };
         let Some(rel_path) = repo.relative_path(path) else {
@@ -87,13 +89,14 @@ impl CresoWorkspace {
     }
     pub(crate) fn git_open_diff_async(
         &self,
+        repo_root: PathBuf,
         rel_path: String,
         staged: bool,
         untracked: bool,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
         let diff_mode = self.diff_mode;
@@ -115,6 +118,7 @@ impl CresoWorkspace {
                         let hunks = GitRepo::parse_diff_hunks(&patch);
                         let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
                         ws.active_diff = Some(ActiveDiffView {
+                            repo_root,
                             rel_path,
                             staged,
                             untracked,
@@ -141,11 +145,12 @@ impl CresoWorkspace {
     }
     pub(crate) fn git_open_conflict_async(
         &self,
+        repo_root: PathBuf,
         rel_path: String,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
         let diff_mode = self.diff_mode;
@@ -165,8 +170,10 @@ impl CresoWorkspace {
                     Ok(file) => {
                         let state =
                             cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
-                        let subscription = Self::subscribe_conflict_diff(&state, window, cx);
+                        let subscription =
+                            Self::subscribe_conflict_diff(&state, repo_root.clone(), window, cx);
                         ws.active_diff = Some(ActiveDiffView {
+                            repo_root,
                             rel_path,
                             staged: false,
                             untracked: false,
@@ -193,13 +200,14 @@ impl CresoWorkspace {
     }
     pub(super) fn subscribe_conflict_diff(
         state: &Entity<DiffState>,
+        repo_root: PathBuf,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> Subscription {
         cx.subscribe_in(
             state,
             window,
-            |this, state, event: &DiffEvent, window, cx| {
+            move |this, state, event: &DiffEvent, window, cx| {
                 let DiffEvent::ConflictResolved(path, _) = event else {
                     return;
                 };
@@ -207,12 +215,19 @@ impl CresoWorkspace {
                     return;
                 };
                 let rel_path = path.to_string();
-                this.git_write_resolved_conflict_async(rel_path, text, window, cx);
+                this.git_write_resolved_conflict_async(
+                    repo_root.clone(),
+                    rel_path,
+                    text,
+                    window,
+                    cx,
+                );
             },
         )
     }
     pub(crate) fn git_write_resolved_conflict_async(
         &mut self,
+        repo_root: PathBuf,
         rel_path: String,
         content: String,
         window: &mut Window,
@@ -220,6 +235,7 @@ impl CresoWorkspace {
     ) {
         let msg = format!("Resolved conflict: {rel_path}");
         self.run_git_file_operation(
+            repo_root,
             msg,
             move |repo| repo.write_and_stage(&rel_path, &content),
             window,
@@ -228,21 +244,35 @@ impl CresoWorkspace {
     }
     pub(crate) fn git_checkout_ours_async(
         &mut self,
+        repo_root: PathBuf,
         rel_path: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Took ours: {rel_path}");
-        self.run_git_file_operation(msg, move |repo| repo.checkout_ours(&rel_path), window, cx);
+        self.run_git_file_operation(
+            repo_root,
+            msg,
+            move |repo| repo.checkout_ours(&rel_path),
+            window,
+            cx,
+        );
     }
     pub(crate) fn git_checkout_theirs_async(
         &mut self,
+        repo_root: PathBuf,
         rel_path: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Took theirs: {rel_path}");
-        self.run_git_file_operation(msg, move |repo| repo.checkout_theirs(&rel_path), window, cx);
+        self.run_git_file_operation(
+            repo_root,
+            msg,
+            move |repo| repo.checkout_theirs(&rel_path),
+            window,
+            cx,
+        );
     }
     /// Stages, unstages, or discards the hunk under the current line selection
     /// (falls back to the first hunk when nothing is selected).
@@ -280,6 +310,7 @@ impl CresoWorkspace {
             return;
         };
 
+        let repo_root = diff.repo_root.clone();
         let rel_path = diff.rel_path.clone();
         let mode = if discard {
             HunkApplyMode::Discard
@@ -297,6 +328,7 @@ impl CresoWorkspace {
         if discard {
             let paths = [rel_path.clone()];
             self.run_git_discard_operation(
+                repo_root,
                 msg,
                 &paths,
                 move |repo| repo.apply_hunk(&rel_path, &hunk, mode),
@@ -305,6 +337,7 @@ impl CresoWorkspace {
             );
         } else {
             self.run_git_mutation(
+                repo_root,
                 msg,
                 true,
                 false,
@@ -330,27 +363,32 @@ impl CresoWorkspace {
         self.focus_active_editor(window, cx);
         cx.notify();
     }
+    /// Opens a file from Git in the editor, or reveals & expands a directory/submodule folder in
+    /// the Files Explorer sidebar.
     pub(crate) fn open_git_file_in_editor(
         &mut self,
+        repo_root: &Path,
         rel_path: &str,
         window: &Window,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) {
-        let Some(root) = self.git_repo.as_ref().map(|repo| repo.root().to_path_buf()) else {
+        let full = repo_root.join(rel_path);
+        if full.is_dir() {
+            self.reveal_folder_in_explorer(&full, cx);
             return;
-        };
-        let full = root.join(rel_path);
+        }
         self.active_diff = None;
         self.preview_file(full, true, None, window, cx);
     }
     pub(crate) fn git_open_commit_async(
         &self,
+        repo_root: PathBuf,
         rev: String,
         subject: String,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
         let diff_mode = self.diff_mode;
@@ -371,6 +409,7 @@ impl CresoWorkspace {
                     Ok(files) => {
                         let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
                         ws.active_diff = Some(ActiveDiffView {
+                            repo_root,
                             rel_path: subject,
                             staged: false,
                             untracked: false,

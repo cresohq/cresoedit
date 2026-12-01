@@ -1,0 +1,526 @@
+//! Workspace helpers for multi-repository Git (root repository + initialized submodules).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use creso_core::GitProfile;
+use creso_git::{BranchInfo, GitRepo, RepoSummary};
+use gpui_kit::component::input::InputState;
+use gpui_kit::{AppContext as _, Context, Entity, Window};
+use tracing::warn;
+
+use super::CresoWorkspace;
+use super::git_selection::ordered_git_keys;
+use crate::git_panel::submodules::{
+    GitRepoView, SubmoduleGitState, SubmoduleRefreshSnapshot, collect_submodule_paths_from_summary,
+    pick_repo_root_for_file, submodule_has_panel_activity, total_workspace_git_changes,
+};
+use crate::git_panel::{
+    GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
+    SidebarTab,
+};
+
+/// Discovers initialized submodules under `root_repo` on a background thread and collects their
+/// status, branches, identity, history, and stashes (optionally fetching tracked remotes).
+pub(super) fn collect_submodule_snapshots(
+    root_repo: &GitRepo,
+    root_summary: Option<&RepoSummary>,
+    fetch_remotes: bool,
+    profiles: &[GitProfile],
+    bindings: &BTreeMap<String, String>,
+) -> Vec<SubmoduleRefreshSnapshot> {
+    let extra_paths = root_summary.map_or_default(collect_submodule_paths_from_summary);
+    let discovered = root_repo.discover_submodules(&extra_paths);
+
+    let mut snapshots = Vec::with_capacity(discovered.len());
+    for (info, sub_repo) in discovered {
+        if !profiles.is_empty() {
+            let root_key = sub_repo.root().to_string_lossy().to_string();
+            if let Some(profile) = bindings
+                .get(&root_key)
+                .and_then(|id| profiles.iter().find(|p| p.id == *id))
+            {
+                let _ = sub_repo.set_local_identity(&profile.name, &profile.email);
+            }
+        }
+
+        let initial_status = sub_repo.status();
+        let summary = if fetch_remotes
+            && initial_status
+                .as_ref()
+                .is_ok_and(|summary| summary.upstream.is_some())
+        {
+            if let Err(err) = sub_repo.fetch() {
+                warn!(
+                    submodule = %info.rel_path,
+                    ?err,
+                    "Automatic submodule git fetch failed"
+                );
+            }
+            sub_repo.status()
+        } else {
+            initial_status
+        };
+
+        let Ok(summary) = summary else {
+            continue;
+        };
+        let branches = sub_repo.branches().unwrap_or_default();
+        let identity = sub_repo.identity().ok();
+        let history = sub_repo.log_graph(80).unwrap_or_default();
+        let stashes = sub_repo.stash_list().unwrap_or_default();
+
+        snapshots.push(SubmoduleRefreshSnapshot {
+            rel_path: info.rel_path,
+            repo: sub_repo,
+            summary,
+            branches,
+            identity,
+            history,
+            stashes,
+        });
+    }
+
+    snapshots
+}
+
+impl CresoWorkspace {
+    /// Returns the canonical root of the workspace's primary Git repository, if any.
+    pub(crate) fn root_git_repo_root(&self) -> Option<PathBuf> {
+        self.git_repo.as_ref().map(|repo| repo.root().to_path_buf())
+    }
+
+    /// Returns `true` if `root` matches the primary workspace repository.
+    pub(crate) fn is_root_git_repo(&self, root: &Path) -> bool {
+        self.git_repo
+            .as_ref()
+            .is_some_and(|repo| repo.root() == root)
+    }
+
+    /// Returns `true` if `root` matches either the primary repository or any discovered submodule.
+    pub(crate) fn has_git_repo(&self, root: &Path) -> bool {
+        self.is_root_git_repo(root)
+            || self
+                .git_submodules
+                .iter()
+                .any(|sub| sub.repo.root() == root)
+    }
+
+    /// Resolves a cloned [`GitRepo`] handle for either the primary repo or a submodule by root.
+    pub(crate) fn git_repo_for_root(&self, root: &Path) -> Option<GitRepo> {
+        if self.is_root_git_repo(root) {
+            return self.git_repo.clone();
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| sub.repo.clone())
+    }
+
+    /// Resolves the deepest Git repository (submodule before parent) that owns `file_path`.
+    pub(crate) fn git_repo_for_file_path(&self, file_path: &Path) -> Option<GitRepo> {
+        let canonical = file_path
+            .canonicalize()
+            .unwrap_or_else(|_| file_path.to_path_buf());
+        let root_path = self.git_repo.as_ref().map(GitRepo::root);
+        let picked = pick_repo_root_for_file(
+            &canonical,
+            root_path,
+            self.git_submodules.iter().map(|sub| sub.repo.root()),
+        )?;
+        self.git_repo_for_root(picked)
+    }
+
+    /// Returns the status summary for the repository rooted at `root`.
+    pub(crate) fn git_summary_for_root(&self, root: &Path) -> Option<&RepoSummary> {
+        if self.is_root_git_repo(root) {
+            return self.git_summary.as_ref();
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| &sub.summary)
+    }
+
+    /// Returns the branch list for the repository rooted at `root`.
+    pub(crate) fn git_branches_for_root(&self, root: &Path) -> &[BranchInfo] {
+        if self.is_root_git_repo(root) {
+            return &self.git_branches;
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map_or(&[], |sub| sub.branches.as_slice())
+    }
+
+    /// Returns the commit message [`InputState`] entity for the repository rooted at `root`.
+    pub(crate) fn git_commit_input_for_root(&self, root: &Path) -> Option<&Entity<InputState>> {
+        if self.is_root_git_repo(root) {
+            return Some(&self.git_commit_input);
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| &sub.commit_input)
+    }
+
+    /// Returns the operation status for the repository rooted at `root`.
+    pub(crate) fn git_operation_status_for_root(&self, root: &Path) -> Option<&GitOperationStatus> {
+        if self.is_root_git_repo(root) {
+            return self.git_operation_status.as_ref();
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .and_then(|sub| sub.operation_status.as_ref())
+    }
+
+    /// Updates the operation status for the repository rooted at `root`.
+    pub(crate) fn set_git_operation_status_for_root(
+        &mut self,
+        root: &Path,
+        status: Option<GitOperationStatus>,
+    ) {
+        if self.is_root_git_repo(root) {
+            self.git_operation_status = status;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.operation_status = status;
+        }
+    }
+
+    /// Switches Changes vs History tab for the repository rooted at `root`.
+    pub(crate) fn set_git_panel_section_for_root(&mut self, root: &Path, section: GitPanelSection) {
+        if self.is_root_git_repo(root) {
+            self.git_panel_section = section;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.section = section;
+        }
+    }
+
+    /// Toggles collapsed state for a repository section in multi-repo Git view.
+    pub(crate) fn toggle_git_repo_collapsed(&mut self, root: &Path) {
+        if self.is_root_git_repo(root) {
+            self.git_panel_collapse.root_collapsed = !self.git_panel_collapse.root_collapsed;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.collapse.root_collapsed = !sub.collapse.root_collapsed;
+        }
+    }
+
+    /// Toggles the Stashes drawer collapse state for the repository rooted at `root`.
+    pub(crate) fn toggle_git_stashes_collapsed(&mut self, root: &Path) {
+        if self.is_root_git_repo(root) {
+            self.git_panel_collapse.stashes_collapsed = !self.git_panel_collapse.stashes_collapsed;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.collapse.stashes_collapsed = !sub.collapse.stashes_collapsed;
+        }
+    }
+
+    /// Toggles the inline `SUBMODULES (n)` group collapse state for the repository rooted at `root`.
+    pub(crate) fn toggle_git_submodules_collapsed(&mut self, root: &Path) {
+        if self.is_root_git_repo(root) {
+            self.git_panel_collapse.submodules_collapsed =
+                !self.git_panel_collapse.submodules_collapsed;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.collapse.submodules_collapsed = !sub.collapse.submodules_collapsed;
+        }
+    }
+
+    /// Returns the current Changes selection set for the repository rooted at `root`.
+    pub(crate) fn git_selected_for_root(&self, root: &Path) -> Option<&HashSet<GitChangeKey>> {
+        if self.is_root_git_repo(root) {
+            return Some(&self.git_selected);
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| &sub.selected)
+    }
+
+    /// Returns mutable access to the Changes selection set for the repository rooted at `root`.
+    pub(crate) fn git_selected_mut_for_root(
+        &mut self,
+        root: &Path,
+    ) -> Option<&mut HashSet<GitChangeKey>> {
+        if self.is_root_git_repo(root) {
+            return Some(&mut self.git_selected);
+        }
+        self.git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| &mut sub.selected)
+    }
+
+    /// Returns the selection anchor for the repository rooted at `root`.
+    pub(crate) fn git_selection_anchor_for_root(&self, root: &Path) -> Option<&GitChangeKey> {
+        if self.is_root_git_repo(root) {
+            return self.git_selection_anchor.as_ref();
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .and_then(|sub| sub.selection_anchor.as_ref())
+    }
+
+    /// Updates the selection anchor for the repository rooted at `root`.
+    pub(crate) fn set_git_selection_anchor_for_root(
+        &mut self,
+        root: &Path,
+        anchor: Option<GitChangeKey>,
+    ) {
+        if self.is_root_git_repo(root) {
+            self.git_selection_anchor = anchor;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.selection_anchor = anchor;
+        }
+    }
+
+    /// Sets or clears the pending discard confirmation banner for the repository rooted at `root`.
+    pub(crate) fn set_pending_discard_for_root(
+        &mut self,
+        root: &Path,
+        pending: Option<PendingDiscard>,
+    ) {
+        if self.is_root_git_repo(root) {
+            self.pending_discard = pending;
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.pending_discard = pending;
+        }
+    }
+
+    /// Takes the pending discard confirmation for the repository rooted at `root`.
+    pub(crate) fn take_pending_discard_for_root(&mut self, root: &Path) -> Option<PendingDiscard> {
+        if self.is_root_git_repo(root) {
+            return self.pending_discard.take();
+        }
+        self.git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+            .and_then(|sub| sub.pending_discard.take())
+    }
+
+    /// Returns `true` if either the primary repository or any submodule has a configured upstream.
+    pub(crate) fn any_git_repo_has_upstream(&self) -> bool {
+        self.git_summary
+            .as_ref()
+            .is_some_and(|summary| summary.upstream.is_some())
+            || self
+                .git_submodules
+                .iter()
+                .any(|sub| sub.summary.upstream.is_some())
+    }
+
+    /// Returns `true` if any repository (primary or submodule) currently has a running operation.
+    pub(crate) fn any_git_operation_running(&self) -> bool {
+        matches!(
+            self.git_operation_status,
+            Some(GitOperationStatus::Running(_))
+        ) || self
+            .git_submodules
+            .iter()
+            .any(|sub| matches!(sub.operation_status, Some(GitOperationStatus::Running(_))))
+    }
+
+    /// Total workspace change count across the root repository and discovered submodules.
+    pub(crate) fn total_git_changes(&self) -> usize {
+        let Some(root) = self.git_summary.as_ref() else {
+            return 0;
+        };
+        let subs: Vec<(&str, &RepoSummary)> = self
+            .git_submodules
+            .iter()
+            .map(|sub| (sub.rel_path.as_str(), &sub.summary))
+            .collect();
+        total_workspace_git_changes(root, &subs)
+    }
+
+    /// Reconciles refreshed submodule snapshots into `self.git_submodules`, preserving UI state
+    /// (commit message drafts, collapse toggles, active sections, selections) across refreshes.
+    pub(super) fn apply_submodule_snapshots(
+        &mut self,
+        snapshots: Vec<SubmoduleRefreshSnapshot>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut previous: HashMap<PathBuf, SubmoduleGitState> = self
+            .git_submodules
+            .drain(..)
+            .map(|state| (state.repo.root().to_path_buf(), state))
+            .collect();
+
+        let mut next = Vec::with_capacity(snapshots.len());
+        for snap in snapshots {
+            let valid: HashSet<GitChangeKey> =
+                ordered_git_keys(&snap.summary).into_iter().collect();
+            if let Some(mut existing) = previous.remove(snap.repo.root()) {
+                existing.rel_path = snap.rel_path;
+                existing.repo = snap.repo;
+                existing.summary = snap.summary;
+                existing.branches = snap.branches;
+                existing.identity = snap.identity;
+                existing.history = snap.history;
+                existing.stashes = snap.stashes;
+                existing.selected.retain(|key| valid.contains(key));
+                if existing
+                    .selection_anchor
+                    .as_ref()
+                    .is_some_and(|key| !valid.contains(key))
+                {
+                    existing.selection_anchor = None;
+                }
+                next.push(existing);
+            } else {
+                let commit_input =
+                    cx.new(|cx| InputState::new(window, cx).placeholder("Commit message…"));
+                next.push(SubmoduleGitState {
+                    rel_path: snap.rel_path,
+                    repo: snap.repo,
+                    summary: snap.summary,
+                    branches: snap.branches,
+                    identity: snap.identity,
+                    history: snap.history,
+                    stashes: snap.stashes,
+                    section: GitPanelSection::Changes,
+                    collapse: GitPanelCollapseState::default(),
+                    commit_input,
+                    operation_status: None,
+                    selected: HashSet::new(),
+                    selection_anchor: None,
+                    pending_discard: None,
+                });
+            }
+        }
+
+        self.git_submodules = next;
+    }
+
+    /// Builds borrowed [`GitRepoView`] slices for the root repository and every submodule that
+    /// currently has Git activity (changes, unpushed/unpulled commits, unpublished branch,
+    /// merge/rebase, stashes, active/failed operation, or typed commit draft).
+    pub(crate) fn visible_git_repo_views(&self, cx: &Context<'_, Self>) -> Vec<GitRepoView<'_>> {
+        let (Some(root_repo), Some(root_summary)) = (&self.git_repo, &self.git_summary) else {
+            return Vec::new();
+        };
+
+        let root_title = root_repo
+            .root()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or("Repository")
+            .to_owned();
+
+        let mut views = vec![GitRepoView {
+            repo: root_repo,
+            summary: root_summary,
+            history: &self.git_history,
+            stashes: &self.git_stashes,
+            section: self.git_panel_section,
+            collapse: self.git_panel_collapse,
+            commit_input: &self.git_commit_input,
+            operation_status: self.git_operation_status.as_ref(),
+            selected: &self.git_selected,
+            pending_discard: self.pending_discard.as_ref(),
+            title: root_title,
+            is_submodule: false,
+            ui_slot: 0,
+        }];
+
+        for (idx, sub) in self.git_submodules.iter().enumerate() {
+            let op_active_or_err = matches!(
+                sub.operation_status,
+                Some(GitOperationStatus::Running(_) | GitOperationStatus::Finished(Err(_)))
+            );
+            let has_draft = !sub.commit_input.read(cx).value().trim().is_empty();
+            if !submodule_has_panel_activity(
+                &sub.summary,
+                !sub.stashes.is_empty(),
+                op_active_or_err,
+                has_draft,
+            ) {
+                continue;
+            }
+
+            views.push(GitRepoView {
+                repo: &sub.repo,
+                summary: &sub.summary,
+                history: &sub.history,
+                stashes: &sub.stashes,
+                section: sub.section,
+                collapse: sub.collapse,
+                commit_input: &sub.commit_input,
+                operation_status: sub.operation_status.as_ref(),
+                selected: &sub.selected,
+                pending_discard: sub.pending_discard.as_ref(),
+                title: sub.rel_path.clone(),
+                is_submodule: true,
+                ui_slot: idx.saturating_add(1),
+            });
+        }
+
+        views
+    }
+
+    /// Switches the sidebar to Files and reveals, expands, and selects `dir_path` in the Explorer.
+    pub(crate) fn reveal_folder_in_explorer(
+        &mut self,
+        dir_path: &Path,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.sidebar_visible = true;
+        self.sidebar_tab = SidebarTab::Files;
+
+        let Some(resolved) = self.resolve_sidebar_path(dir_path) else {
+            cx.notify();
+            return;
+        };
+
+        if let Some(index) = &self.project_tree {
+            let root = index.root_path.clone();
+            let mut cursor = Some(resolved.as_path());
+            while let Some(dir) = cursor {
+                if dir == root || !dir.starts_with(&root) {
+                    break;
+                }
+                self.expanded_dirs.insert(dir.to_path_buf());
+                cursor = dir.parent();
+            }
+        }
+
+        self.explorer_prompt = None;
+        self.selected_tree_paths.clear();
+        self.selected_tree_paths.insert(resolved.clone());
+        self.selection_anchor = Some(resolved.clone());
+        self.focused_tree_path = Some(resolved.clone());
+
+        self.reveal_explorer_path(resolved, cx);
+        cx.notify();
+    }
+}

@@ -1,4 +1,7 @@
+use std::path::Path;
+
 use super::GitPanelSection;
+use super::submodules::{GitRepoView, scoped_row_id};
 use crate::workspace::CresoWorkspace;
 use creso_git::CommitNode;
 use gpui_kit::component::ActiveTheme;
@@ -8,14 +11,22 @@ use gpui_kit::{
 };
 
 impl CresoWorkspace {
-    pub(super) fn render_git_section_tabs(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_git_section_tabs(
+        &self,
+        view: &GitRepoView<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let _ = self;
         let theme = cx.theme();
         let active_surface = theme.secondary;
         let muted = theme.muted_foreground;
         let fg = theme.foreground;
+        let slot = view.ui_slot;
+        let root_changes = view.root();
+        let root_history = view.root();
 
-        let changes_active = self.git_panel_section == GitPanelSection::Changes;
-        let history_active = self.git_panel_section == GitPanelSection::History;
+        let changes_active = view.section == GitPanelSection::Changes;
+        let history_active = view.section == GitPanelSection::History;
 
         div()
             .flex()
@@ -24,7 +35,7 @@ impl CresoWorkspace {
             .gap_0p5()
             .child(
                 div()
-                    .id("git-tab-changes")
+                    .id(("git-tab-changes", slot))
                     .px_1p5()
                     .py_0p5()
                     .rounded_sm()
@@ -36,15 +47,18 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(if changes_active { fg } else { muted })
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.git_panel_section = GitPanelSection::Changes;
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_git_panel_section_for_root(
+                            &root_changes,
+                            GitPanelSection::Changes,
+                        );
                         cx.notify();
                     }))
                     .child("Changes"),
             )
             .child(
                 div()
-                    .id("git-tab-history")
+                    .id(("git-tab-history", slot))
                     .px_1p5()
                     .py_0p5()
                     .rounded_sm()
@@ -56,8 +70,11 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(if history_active { fg } else { muted })
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.git_panel_section = GitPanelSection::History;
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_git_panel_section_for_root(
+                            &root_history,
+                            GitPanelSection::History,
+                        );
                         this.refresh_git_async(window, cx);
                         cx.notify();
                     }))
@@ -65,21 +82,29 @@ impl CresoWorkspace {
             )
     }
 
-    pub(super) fn render_git_history(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_git_history(
+        &self,
+        view: &GitRepoView<'_>,
+        multi_repo: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let fg = theme.foreground;
         let hover = theme.sidebar_accent;
+        let slot = view.ui_slot;
+        let repo_root = view.root();
 
         let mut list = div()
-            .id("git-history-scroll")
+            .id(("git-history-scroll", slot))
             .flex()
             .flex_col()
-            .size_full()
             .overflow_y_scroll()
-            .gap_0p5();
+            .gap_0p5()
+            .when(multi_repo, |d| d.max_h(px(260.0)))
+            .when(!multi_repo, Styled::size_full);
 
-        if self.git_history.is_empty() {
+        if view.history.is_empty() {
             list = list.child(
                 div()
                     .px_2()
@@ -89,16 +114,28 @@ impl CresoWorkspace {
                     .child("No commits yet."),
             );
         } else {
-            for (idx, node) in self.git_history.iter().enumerate() {
-                list = list.child(self.render_git_history_row(idx, node, fg, muted, hover, cx));
+            for (idx, node) in view.history.iter().enumerate() {
+                list = list.child(
+                    self.render_git_history_row(slot, &repo_root, idx, node, fg, muted, hover, cx),
+                );
             }
+        }
+
+        if multi_repo {
+            return div().w_full().child(list);
         }
 
         div().flex_1().min_h(px(0.0)).w_full().child(list)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Compact row renderer forwarding repo slot, root, commit node, and theme colors"
+    )]
     fn render_git_history_row(
         &self,
+        slot: usize,
+        repo_root: &Path,
         index: usize,
         node: &CommitNode,
         fg: gpui_kit::Hsla,
@@ -106,26 +143,26 @@ impl CresoWorkspace {
         hover: gpui_kit::Hsla,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        let row_id = scoped_row_id(slot, index);
         let hash = node.hash.clone();
         let hash_open = node.hash.clone();
         let short = node.short_hash.clone();
         let subject = node.subject.clone();
         let subject_open = node.subject.clone();
+        let root_open = repo_root.to_path_buf();
+        let root_branch = repo_root.to_path_buf();
         let refs = if node.refs.is_empty() {
             String::new()
         } else {
             node.refs.join(", ")
         };
         let graph = node.graph.clone();
-        let is_active = self
-            .active_diff
-            .as_ref()
-            .and_then(|d| d.commit_rev.as_ref())
-            == Some(&node.hash);
-        let _ = self;
+        let is_active = self.active_diff.as_ref().is_some_and(|d| {
+            d.repo_root.as_path() == repo_root && d.commit_rev.as_ref() == Some(&node.hash)
+        });
 
         div()
-            .id(("git-history-row", index))
+            .id(("git-history-row", row_id))
             .flex()
             .flex_col()
             .gap_0p5()
@@ -136,7 +173,13 @@ impl CresoWorkspace {
             .when(is_active, |row| row.bg(hover))
             .hover(move |s| s.bg(hover))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.git_open_commit_async(hash_open.clone(), subject_open.clone(), window, cx);
+                this.git_open_commit_async(
+                    root_open.clone(),
+                    hash_open.clone(),
+                    subject_open.clone(),
+                    window,
+                    cx,
+                );
             }))
             .child(
                 div()
@@ -169,14 +212,19 @@ impl CresoWorkspace {
             })
             .child(
                 div()
-                    .id(("git-history-create-from", index))
+                    .id(("git-history-create-from", row_id))
                     .text_xs()
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.open_create_branch(Some(hash.clone()), window, cx);
+                        this.open_create_branch(
+                            root_branch.clone(),
+                            Some(hash.clone()),
+                            window,
+                            cx,
+                        );
                     }))
                     .child("Create branch from…"),
             )

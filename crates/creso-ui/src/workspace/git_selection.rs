@@ -1,6 +1,7 @@
 //! Git Changes list selection, range select, and context-menu actions.
 
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use creso_git::RepoSummary;
 use gpui_kit::component::native_menu::NativeMenu;
@@ -115,6 +116,7 @@ pub(crate) fn resolve_git_row_action_targets(
 impl CresoWorkspace {
     pub(crate) fn handle_git_entry_click(
         &mut self,
+        repo_root: PathBuf,
         key: GitChangeKey,
         event: &ClickEvent,
         window: &mut Window,
@@ -123,51 +125,60 @@ impl CresoWorkspace {
         self.sidebar_focus_handle.focus(window, cx);
         let mods = event.modifiers();
         if mods.shift {
-            self.select_git_range_to(key);
+            self.select_git_range_to(&repo_root, key);
             cx.notify();
             return;
         }
         if mods.platform {
-            if self.git_selected.contains(&key) {
-                self.git_selected.remove(&key);
-            } else {
-                self.git_selected.insert(key.clone());
+            if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+                if selected.contains(&key) {
+                    selected.remove(&key);
+                } else {
+                    selected.insert(key.clone());
+                }
             }
-            if self.git_selection_anchor.is_none() {
-                self.git_selection_anchor = Some(key);
+            if self.git_selection_anchor_for_root(&repo_root).is_none() {
+                self.set_git_selection_anchor_for_root(&repo_root, Some(key));
             }
             cx.notify();
             return;
         }
 
-        self.git_selected.clear();
-        self.git_selected.insert(key.clone());
-        self.git_selection_anchor = Some(key.clone());
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+            selected.insert(key.clone());
+        }
+        self.set_git_selection_anchor_for_root(&repo_root, Some(key.clone()));
 
         let is_staged = key.bucket == ChangeBucket::Staged;
         let is_untracked = key.bucket == ChangeBucket::Untracked;
         if key.bucket == ChangeBucket::Conflicted {
-            self.git_open_conflict_async(key.path, window, cx);
+            self.git_open_conflict_async(repo_root, key.path, window, cx);
         } else {
-            self.git_open_diff_async(key.path, is_staged, is_untracked, window, cx);
+            self.git_open_diff_async(repo_root, key.path, is_staged, is_untracked, window, cx);
         }
         cx.notify();
     }
-    pub(super) fn select_git_range_to(&mut self, target: GitChangeKey) {
-        let Some(summary) = &self.git_summary else {
-            self.git_selected.clear();
-            self.git_selected.insert(target);
+    pub(super) fn select_git_range_to(&mut self, repo_root: &Path, target: GitChangeKey) {
+        let Some(summary) = self.git_summary_for_root(repo_root) else {
+            if let Some(selected) = self.git_selected_mut_for_root(repo_root) {
+                selected.clear();
+                selected.insert(target);
+            }
             return;
         };
         let ordered = ordered_git_keys(summary);
-        let (selected, anchor) =
-            select_git_key_range(&ordered, self.git_selection_anchor.as_ref(), &target);
-        self.git_selected = selected;
-        self.git_selection_anchor = Some(anchor);
+        let anchor_prev = self.git_selection_anchor_for_root(repo_root).cloned();
+        let (selected, anchor) = select_git_key_range(&ordered, anchor_prev.as_ref(), &target);
+        if let Some(slot) = self.git_selected_mut_for_root(repo_root) {
+            *slot = selected;
+        }
+        self.set_git_selection_anchor_for_root(repo_root, Some(anchor));
     }
 
     pub(crate) fn open_git_changes_context_menu(
         &mut self,
+        repo_root: &Path,
         key: &GitChangeKey,
         position: Point<Pixels>,
         window: &mut Window,
@@ -176,15 +187,29 @@ impl CresoWorkspace {
         // NativeMenu dispatches actions via `Window::dispatch_action` on the focused handle;
         // focus the sidebar first so Git context-menu actions always route on the first click.
         self.sidebar_focus_handle.focus(window, cx);
-        if !self.git_selected.contains(key) {
-            self.git_selected.clear();
-            self.git_selected.insert(key.clone());
-            self.git_selection_anchor = Some(key.clone());
+        self.git_context_menu_repo = Some(repo_root.to_path_buf());
+        let already_selected = self
+            .git_selected_for_root(repo_root)
+            .is_some_and(|selected| selected.contains(key));
+        if !already_selected {
+            if let Some(selected) = self.git_selected_mut_for_root(repo_root) {
+                selected.clear();
+                selected.insert(key.clone());
+            }
+            self.set_git_selection_anchor_for_root(repo_root, Some(key.clone()));
         }
         cx.notify();
 
-        let buckets: HashSet<ChangeBucket> = self.git_selected.iter().map(|k| k.bucket).collect();
-        let count = self.git_selected.len().max(1);
+        let (buckets, count): (HashSet<ChangeBucket>, usize) =
+            self.git_selected_for_root(repo_root).map_or_else(
+                || (HashSet::from([key.bucket]), 1),
+                |selected| {
+                    (
+                        selected.iter().map(|k| k.bucket).collect(),
+                        selected.len().max(1),
+                    )
+                },
+            );
         let mut menu = NativeMenu::new();
 
         if buckets.len() == 1 && buckets.contains(&ChangeBucket::Staged) {
@@ -224,8 +249,20 @@ impl CresoWorkspace {
 
         menu.show(position, window, cx);
     }
-    pub(super) fn collect_git_selection(&self) -> Vec<GitChangeKey> {
-        let mut keys: Vec<GitChangeKey> = self.git_selected.iter().cloned().collect();
+
+    fn context_menu_repo_root(&self) -> Option<PathBuf> {
+        self.git_context_menu_repo
+            .clone()
+            .filter(|root| self.has_git_repo(root))
+            .or_else(|| self.root_git_repo_root())
+    }
+
+    pub(super) fn collect_git_selection_for_root(&self, repo_root: &Path) -> Vec<GitChangeKey> {
+        let mut keys: Vec<GitChangeKey> = self
+            .git_selected_for_root(repo_root)
+            .into_iter()
+            .flat_map(|selected| selected.iter().cloned())
+            .collect();
         keys.sort_by(|a, b| a.path.cmp(&b.path));
         keys
     }
@@ -233,19 +270,22 @@ impl CresoWorkspace {
     /// row is part of the selection, otherwise only on the clicked row.
     pub(crate) fn git_toggle_stage_row_async(
         &mut self,
+        repo_root: PathBuf,
         clicked: &GitChangeKey,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let targets = resolve_git_row_action_targets(clicked, &self.git_selected);
+        let empty = HashSet::new();
+        let selected = self.git_selected_for_root(&repo_root).unwrap_or(&empty);
+        let targets = resolve_git_row_action_targets(clicked, selected);
         let paths: Vec<String> = targets.into_iter().map(|k| k.path).collect();
         if paths.is_empty() {
             return;
         }
         if clicked.bucket == ChangeBucket::Staged {
-            self.git_unstage_paths_async(paths, window, cx);
+            self.git_unstage_paths_async(repo_root, paths, window, cx);
         } else {
-            self.git_stage_paths_async(paths, window, cx);
+            self.git_stage_paths_async(repo_root, paths, window, cx);
         }
     }
 
@@ -253,24 +293,27 @@ impl CresoWorkspace {
     /// clicked row is part of the selection, otherwise just the clicked row.
     pub(crate) fn git_request_discard_row(
         &mut self,
+        repo_root: &Path,
         clicked: &GitChangeKey,
         cx: &mut Context<'_, Self>,
     ) {
-        let items: Vec<(String, bool)> =
-            resolve_git_row_action_targets(clicked, &self.git_selected)
-                .into_iter()
-                .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
-                .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
-                .collect();
+        let empty = HashSet::new();
+        let selected = self.git_selected_for_root(repo_root).unwrap_or(&empty);
+        let items: Vec<(String, bool)> = resolve_git_row_action_targets(clicked, selected)
+            .into_iter()
+            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
+            .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
+            .collect();
         if items.is_empty() {
             return;
         }
-        self.pending_discard = Some(PendingDiscard { items });
+        self.set_pending_discard_for_root(repo_root, Some(PendingDiscard { items }));
         cx.notify();
     }
 
     fn git_stage_paths_async(
         &mut self,
+        repo_root: PathBuf,
         paths: Vec<String>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -283,8 +326,11 @@ impl CresoWorkspace {
         } else {
             format!("Staged {} files", paths.len())
         };
-        self.git_selected.clear();
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+        }
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             false,
@@ -301,6 +347,7 @@ impl CresoWorkspace {
 
     fn git_unstage_paths_async(
         &mut self,
+        repo_root: PathBuf,
         paths: Vec<String>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -313,8 +360,11 @@ impl CresoWorkspace {
         } else {
             format!("Unstaged {} files", paths.len())
         };
-        self.git_selected.clear();
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+        }
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             false,
@@ -335,13 +385,16 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(repo_root) = self.context_menu_repo_root() else {
+            return;
+        };
         let paths: Vec<String> = self
-            .collect_git_selection()
+            .collect_git_selection_for_root(&repo_root)
             .into_iter()
             .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
             .map(|k| k.path)
             .collect();
-        self.git_stage_paths_async(paths, window, cx);
+        self.git_stage_paths_async(repo_root, paths, window, cx);
     }
     pub(super) fn on_git_unstage_selected(
         &mut self,
@@ -349,13 +402,16 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(repo_root) = self.context_menu_repo_root() else {
+            return;
+        };
         let paths: Vec<String> = self
-            .collect_git_selection()
+            .collect_git_selection_for_root(&repo_root)
             .into_iter()
             .filter(|k| k.bucket == ChangeBucket::Staged)
             .map(|k| k.path)
             .collect();
-        self.git_unstage_paths_async(paths, window, cx);
+        self.git_unstage_paths_async(repo_root, paths, window, cx);
     }
     pub(super) fn on_git_discard_selected(
         &mut self,
@@ -363,8 +419,11 @@ impl CresoWorkspace {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(repo_root) = self.context_menu_repo_root() else {
+            return;
+        };
         let items: Vec<(String, bool)> = self
-            .collect_git_selection()
+            .collect_git_selection_for_root(&repo_root)
             .into_iter()
             .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
             .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
@@ -372,7 +431,7 @@ impl CresoWorkspace {
         if items.is_empty() {
             return;
         }
-        self.pending_discard = Some(PendingDiscard { items });
+        self.set_pending_discard_for_root(&repo_root, Some(PendingDiscard { items }));
         cx.notify();
     }
     pub(super) fn on_git_ours_selected(
@@ -381,8 +440,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(repo_root) = self.context_menu_repo_root() else {
+            return;
+        };
         let paths: Vec<String> = self
-            .collect_git_selection()
+            .collect_git_selection_for_root(&repo_root)
             .into_iter()
             .filter(|k| k.bucket == ChangeBucket::Conflicted)
             .map(|k| k.path)
@@ -391,8 +453,11 @@ impl CresoWorkspace {
             return;
         }
         let count = paths.len();
-        self.git_selected.clear();
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+        }
         self.run_git_file_operation(
+            repo_root,
             format!("Took ours for {count} file(s)"),
             move |repo| {
                 for path in &paths {
@@ -410,8 +475,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(repo_root) = self.context_menu_repo_root() else {
+            return;
+        };
         let paths: Vec<String> = self
-            .collect_git_selection()
+            .collect_git_selection_for_root(&repo_root)
             .into_iter()
             .filter(|k| k.bucket == ChangeBucket::Conflicted)
             .map(|k| k.path)
@@ -420,8 +488,11 @@ impl CresoWorkspace {
             return;
         }
         let count = paths.len();
-        self.git_selected.clear();
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+        }
         self.run_git_file_operation(
+            repo_root,
             format!("Took theirs for {count} file(s)"),
             move |repo| {
                 for path in &paths {
@@ -439,10 +510,17 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(key) = self.collect_git_selection().into_iter().next() else {
+        let Some(repo_root) = self.context_menu_repo_root() else {
             return;
         };
-        self.open_git_file_in_editor(&key.path, window, cx);
+        let Some(key) = self
+            .collect_git_selection_for_root(&repo_root)
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        self.open_git_file_in_editor(&repo_root, &key.path, window, cx);
     }
 }
 

@@ -12,6 +12,18 @@ new version heading.
   when sent, and stay inline in the chat history (while screenshots remain as
   thumbnail previews above the composer).
 
+### Git
+
+- Submodules with local changes, unpushed/unpulled commits, unpublished
+  branches, merges/rebases, or stashes now appear as full collapsible
+  repository sections in the Source Control sidebar (with Commit, Publish
+  Branch, Sync, Branch Switcher, History, Stashes, and AI commit messages),
+  detected directly inside each submodule regardless of `.gitmodules` ignore
+  rules.
+- Clicking **Open** on a submodule entry (or in a submodule repository header)
+  now switches to the Files sidebar and reveals and expands that submodule
+  folder instead of trying to open it as a text file.
+
 ### Quick Open
 
 - Quick Open (`⌘T`) includes Git-tracked files even when their path is listed in

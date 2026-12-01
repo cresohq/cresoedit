@@ -244,10 +244,10 @@ impl CresoWorkspace {
         if !self.config.git.inline_blame {
             return;
         }
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
             return;
         };
-        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
+        let Some(repo) = self.git_repo_for_file_path(path) else {
             return;
         };
         let Some(rel_path) = repo.relative_path(path) else {
@@ -270,18 +270,16 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update(cx, |ws, cx| {
-                let repo_matches = ws
-                    .git_repo
-                    .as_ref()
-                    .is_some_and(|active| active.root() == repo_root);
-                let path_matches = ws
-                    .tabs
-                    .document(doc_id)
-                    .and_then(Document::path)
-                    .and_then(|p| ws.git_repo.as_ref()?.relative_path(p))
-                    .is_some_and(|active_rel| active_rel == rel_path);
+                let active_repo = ws.git_repo_for_root(&repo_root);
+                let path_matches = active_repo.as_ref().is_some_and(|active| {
+                    ws.tabs
+                        .document(doc_id)
+                        .and_then(Document::path)
+                        .and_then(|p| active.relative_path(p))
+                        .is_some_and(|active_rel| active_rel == rel_path)
+                });
 
-                if !repo_matches || !path_matches {
+                if !path_matches {
                     return;
                 }
 
@@ -341,17 +339,15 @@ impl CresoWorkspace {
         if !self.config.git.inline_blame || self.layout.focused_pane() != pane_id {
             return None;
         }
-        let repo_root = self.git_repo.as_ref()?.root().to_path_buf();
+        let doc_path = self.tabs.document(doc_id).and_then(Document::path)?;
+        let repo = self.git_repo_for_file_path(doc_path)?;
+        let repo_root = repo.root().to_path_buf();
         let slot = self.editors.get(&doc_id)?;
         let cache = slot.git_blame.as_ref()?;
         if !cache.matches_repo(&repo_root) {
             return None;
         }
-        let current_rel = self
-            .tabs
-            .document(doc_id)
-            .and_then(Document::path)
-            .and_then(|p| self.git_repo.as_ref()?.relative_path(p))?;
+        let current_rel = repo.relative_path(doc_path)?;
         if cache.rel_path() != current_rel {
             return None;
         }

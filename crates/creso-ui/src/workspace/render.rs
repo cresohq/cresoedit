@@ -905,12 +905,19 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(message) = self.pending_ai_commit_text.take() else {
+        let Some((target_repo, message)) = self.pending_ai_commit_text.take() else {
             return;
         };
-        self.git_commit_input
-            .update(cx, |input, cx| input.set_value(&message, window, cx));
-        self.git_panel_section = GitPanelSection::Changes;
+        if let Some(root) = target_repo {
+            if let Some(input) = self.git_commit_input_for_root(&root).cloned() {
+                input.update(cx, |input, cx| input.set_value(&message, window, cx));
+            }
+            self.set_git_panel_section_for_root(&root, GitPanelSection::Changes);
+        } else {
+            self.git_commit_input
+                .update(cx, |input, cx| input.set_value(&message, window, cx));
+            self.git_panel_section = GitPanelSection::Changes;
+        }
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Git;
     }

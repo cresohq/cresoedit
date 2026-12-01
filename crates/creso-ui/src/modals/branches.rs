@@ -1,6 +1,6 @@
 //! Branch selection and branch creation from an explicit starting point.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_git::BranchInfo;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -25,20 +25,30 @@ pub(crate) enum BranchPickerMode {
 pub(crate) struct BranchCreation {
     input: Entity<InputState>,
     start_point: Option<String>,
+    repo_root: PathBuf,
     _subscription: Subscription,
 }
 
 impl CresoWorkspace {
+    fn branch_modal_repo_label(&self, repo_root: &Path) -> Option<String> {
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == repo_root)
+            .map(|sub| sub.rel_path.clone())
+    }
+
     pub(crate) fn filtered_branches(&self, query: &str) -> impl Iterator<Item = &BranchInfo> {
         let query = query.trim().to_lowercase();
-        let merging = matches!(
-            self.active_modal,
+        let (merging, branches) = match &self.active_modal {
             Some(ActiveModal::BranchSwitcher {
-                mode: BranchPickerMode::Merge { .. },
-                ..
-            })
-        );
-        self.git_branches.iter().filter(move |branch| {
+                mode, repo_root, ..
+            }) => (
+                matches!(mode, BranchPickerMode::Merge { .. }),
+                self.git_branches_for_root(repo_root),
+            ),
+            _ => (false, self.git_branches.as_slice()),
+        };
+        branches.iter().filter(move |branch| {
             !(merging && branch.is_current)
                 && (query.is_empty()
                     || branch.name.to_lowercase().contains(&query)
@@ -47,22 +57,40 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn open_branch_switcher(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.open_branch_picker(BranchPickerMode::Switch, window, cx);
+        let Some(root) = self.root_git_repo_root() else {
+            return;
+        };
+        self.open_branch_switcher_for_repo(root, window, cx);
+    }
+
+    pub(crate) fn open_branch_switcher_for_repo(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.open_branch_picker(repo_root, BranchPickerMode::Switch, window, cx);
     }
 
     pub(crate) fn open_create_branch_from_picker(
         &mut self,
+        repo_root: PathBuf,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.git_repo.is_none() {
+        if !self.has_git_repo(&repo_root) {
             return;
         }
-        self.open_branch_picker(BranchPickerMode::CreateFrom, window, cx);
+        self.open_branch_picker(repo_root, BranchPickerMode::CreateFrom, window, cx);
     }
 
-    pub(crate) fn open_merge_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let (Some(repo), Some(summary)) = (&self.git_repo, &self.git_summary) else {
+    pub(crate) fn open_merge_picker(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(summary) = self.git_summary_for_root(&repo_root) else {
             return;
         };
         if summary.detached
@@ -74,13 +102,14 @@ impl CresoWorkspace {
         }
         let mode = BranchPickerMode::Merge {
             target: summary.branch.clone(),
-            root: repo.root().to_path_buf(),
+            root: repo_root.clone(),
         };
-        self.open_branch_picker(mode, window, cx);
+        self.open_branch_picker(repo_root, mode, window, cx);
     }
 
     fn open_branch_picker(
         &mut self,
+        repo_root: PathBuf,
         mode: BranchPickerMode,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -139,6 +168,7 @@ impl CresoWorkspace {
             selected_index: 0,
             scroll: ScrollHandle::new(),
             mode,
+            repo_root,
             _subscription: subscription,
         });
         cx.notify();
@@ -156,27 +186,27 @@ impl CresoWorkspace {
                 ..
             }) => {
                 let target = target.clone();
-                if self
-                    .git_repo
-                    .as_ref()
-                    .is_none_or(|repo| repo.root() != root)
-                {
+                let root = root.clone();
+                if !self.has_git_repo(&root) {
                     self.git_worktree.error =
                         Some("The active repository changed. Open Merge again.".to_owned());
                     cx.notify();
                     return;
                 }
                 self.dismiss_modal(window, cx);
-                self.git_merge_into_branch_async(branch.reference(), target, window, cx);
+                self.git_merge_into_branch_async(root, branch.reference(), target, window, cx);
             }
             Some(ActiveModal::BranchSwitcher {
                 mode: BranchPickerMode::CreateFrom,
+                repo_root,
                 ..
             }) => {
-                self.open_create_branch(Some(branch.reference()), window, cx);
+                let repo_root = repo_root.clone();
+                self.open_create_branch(repo_root, Some(branch.reference()), window, cx);
             }
-            Some(ActiveModal::BranchSwitcher { .. }) => {
-                self.checkout_branch_from_picker(branch, window, cx);
+            Some(ActiveModal::BranchSwitcher { repo_root, .. }) => {
+                let repo_root = repo_root.clone();
+                self.checkout_branch_from_picker(repo_root, branch, window, cx);
             }
             _ => {}
         }
@@ -184,6 +214,7 @@ impl CresoWorkspace {
 
     fn checkout_branch_from_picker(
         &mut self,
+        repo_root: PathBuf,
         branch: BranchInfo,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -192,7 +223,7 @@ impl CresoWorkspace {
             return;
         }
         let branch = if branch.is_remote {
-            self.git_branches
+            self.git_branches_for_root(&repo_root)
                 .iter()
                 .find(|local| !local.is_remote && local.upstream.as_deref() == Some(&branch.name))
                 .cloned()
@@ -206,7 +237,7 @@ impl CresoWorkspace {
         }
 
         let message = format!("Switched to branch “{}”", branch.name);
-        self.run_branch_checkout(message, window, cx, move |repo| {
+        self.run_branch_checkout(repo_root, message, window, cx, move |repo| {
             if branch.is_remote {
                 repo.switch_remote_branch(&branch.reference())
             } else {
@@ -217,11 +248,12 @@ impl CresoWorkspace {
 
     pub(crate) fn open_create_branch(
         &mut self,
+        repo_root: PathBuf,
         start_point: Option<String>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.git_repo.is_none() || self.git_worktree.root.is_some() {
+        if !self.has_git_repo(&repo_root) || self.git_worktree.root.is_some() {
             return;
         }
         self.git_worktree.error = None;
@@ -244,6 +276,7 @@ impl CresoWorkspace {
         self.active_modal = Some(ActiveModal::CreateBranch(BranchCreation {
             input,
             start_point,
+            repo_root,
             _subscription: subscription,
         }));
         cx.notify();
@@ -258,8 +291,9 @@ impl CresoWorkspace {
             return;
         }
         let base = form.start_point.clone();
+        let repo_root = form.repo_root.clone();
         let message = format!("Created and switched to “{branch}”");
-        self.run_branch_checkout(message, window, cx, move |repo| {
+        self.run_branch_checkout(repo_root, message, window, cx, move |repo| {
             repo.create_and_switch_branch_from(&branch, base.as_deref())
         });
     }
@@ -290,21 +324,27 @@ impl CresoWorkspace {
         selected_index: usize,
         scroll: &ScrollHandle,
         mode: &BranchPickerMode,
+        repo_root: &Path,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let switching = matches!(mode, BranchPickerMode::Switch);
+        let sub_suffix = self
+            .branch_modal_repo_label(repo_root)
+            .map_or_default(|rel| format!(" · {rel}"));
         let title = match mode {
-            BranchPickerMode::Switch => "Git branches".to_owned(),
+            BranchPickerMode::Switch => format!("Git branches{sub_suffix}"),
             BranchPickerMode::Merge { target, .. } => {
-                format!("Choose a branch to merge into {target}")
+                format!("Choose a branch to merge into {target}{sub_suffix}")
             }
             BranchPickerMode::CreateFrom => {
-                "Choose a starting branch for the new branch".to_owned()
+                format!("Choose a starting branch for the new branch{sub_suffix}")
             }
         };
         let query = input.read(cx).value();
         let branches: Vec<_> = self.filtered_branches(&query).collect();
         let selected = selected_index.min(branches.len().saturating_sub(1));
+        let has_repo = self.has_git_repo(repo_root);
+        let root_for_new = repo_root.to_path_buf();
         let mut list = div()
             .id("branch-switcher-results")
             .track_scroll(scroll)
@@ -315,7 +355,7 @@ impl CresoWorkspace {
             .gap_1();
 
         if branches.is_empty() {
-            let message = if self.git_repo.is_none() {
+            let message = if !has_repo {
                 "No active Git repository."
             } else if query.trim().is_empty() {
                 "No branches yet."
@@ -333,6 +373,7 @@ impl CresoWorkspace {
             for (index, branch) in branches.into_iter().enumerate() {
                 list = list.child(Self::render_branch_row(
                     index,
+                    repo_root,
                     branch,
                     index == selected,
                     switching,
@@ -361,9 +402,9 @@ impl CresoWorkspace {
                                 .small()
                                 .secondary()
                                 .label("New branch…")
-                                .disabled(self.git_repo.is_none())
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_create_branch(None, window, cx);
+                                .disabled(!has_repo)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_create_branch(root_for_new.clone(), None, window, cx);
                                 })),
                         )
                     }),
@@ -378,11 +419,14 @@ impl CresoWorkspace {
         form: &BranchCreation,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        let sub_suffix = self
+            .branch_modal_repo_label(&form.repo_root)
+            .map_or_default(|rel| format!(" · {rel}"));
         let (label, source) = form.start_point.as_deref().map_or_else(
-            || ("New branch", "Current HEAD"),
+            || (format!("New branch{sub_suffix}"), "Current HEAD"),
             |base| {
                 (
-                    "Create branch from…",
+                    format!("Create branch from…{sub_suffix}"),
                     base.strip_prefix("refs/heads/")
                         .or_else(|| base.strip_prefix("refs/remotes/"))
                         .unwrap_or(base),
@@ -438,6 +482,7 @@ impl CresoWorkspace {
 
     fn render_branch_row(
         index: usize,
+        repo_root: &Path,
         branch: &BranchInfo,
         selected: bool,
         switching: bool,
@@ -447,6 +492,7 @@ impl CresoWorkspace {
         let selected_surface = theme.sidebar_accent;
         let checkout = branch.clone();
         let source = branch.reference();
+        let root_for_create = repo_root.to_path_buf();
         let tracking = branch_tracking_label(branch);
         let tracking_color = if branch.behind > 0 {
             theme.primary
@@ -504,7 +550,12 @@ impl CresoWorkspace {
                         .label("+")
                         .tooltip("Create branch from this branch")
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_create_branch(Some(source.clone()), window, cx);
+                            this.open_create_branch(
+                                root_for_create.clone(),
+                                Some(source.clone()),
+                                window,
+                                cx,
+                            );
                         })),
                 )
                 .child(
@@ -512,7 +563,7 @@ impl CresoWorkspace {
                         .w(px(28.0))
                         .flex_shrink_0()
                         .when(!branch.is_current, |slot| {
-                            slot.child(Self::branch_actions(index, branch, cx))
+                            slot.child(Self::branch_actions(index, repo_root, branch, cx))
                         }),
                 )
             })
@@ -561,6 +612,7 @@ impl CresoWorkspace {
 
     fn branch_actions(
         index: usize,
+        repo_root: &Path,
         branch: &BranchInfo,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -568,6 +620,7 @@ impl CresoWorkspace {
         let reference = branch.reference();
         let delete_local = (!branch.is_remote).then(|| branch.name.clone());
         let delete_remote = branch.is_remote.then(|| branch.name.clone());
+        let root_base = repo_root.to_path_buf();
 
         Button::new(("branch-actions", index))
             .xsmall()
@@ -577,14 +630,21 @@ impl CresoWorkspace {
             .dropdown_menu(move |menu, _, _| {
                 let merge_workspace = workspace.clone();
                 let merge_ref = reference.clone();
+                let merge_root = root_base.clone();
                 let rebase_workspace = workspace.clone();
                 let rebase_ref = reference.clone();
+                let rebase_root = root_base.clone();
                 let mut menu = menu
                     .item(PopupMenuItem::new("Merge into current branch").on_click(
                         move |_, window, cx| {
                             let _ = merge_workspace.update(cx, |ws, cx| {
                                 ws.dismiss_modal(window, cx);
-                                ws.git_merge_branch_async(merge_ref.clone(), window, cx);
+                                ws.git_merge_branch_async(
+                                    merge_root.clone(),
+                                    merge_ref.clone(),
+                                    window,
+                                    cx,
+                                );
                             });
                         },
                     ))
@@ -593,31 +653,48 @@ impl CresoWorkspace {
                             move |_, window, cx| {
                                 let _ = rebase_workspace.update(cx, |ws, cx| {
                                     ws.dismiss_modal(window, cx);
-                                    ws.git_rebase_onto_async(rebase_ref.clone(), window, cx);
+                                    ws.git_rebase_onto_async(
+                                        rebase_root.clone(),
+                                        rebase_ref.clone(),
+                                        window,
+                                        cx,
+                                    );
                                 });
                             },
                         ),
                     );
                 if let Some(name) = &delete_local {
                     let delete_workspace = workspace.clone();
+                    let delete_root = root_base.clone();
                     let name = name.clone();
                     menu = menu.item(PopupMenuItem::new("Delete local branch").on_click(
                         move |_, window, cx| {
                             let _ = delete_workspace.update(cx, |ws, cx| {
                                 ws.dismiss_modal(window, cx);
-                                ws.git_delete_branch_async(name.clone(), window, cx);
+                                ws.git_delete_branch_async(
+                                    delete_root.clone(),
+                                    name.clone(),
+                                    window,
+                                    cx,
+                                );
                             });
                         },
                     ));
                 }
                 if let Some(name) = &delete_remote {
                     let delete_workspace = workspace.clone();
+                    let delete_root = root_base.clone();
                     let name = name.clone();
                     menu = menu.item(PopupMenuItem::new("Delete remote branch").on_click(
                         move |_, window, cx| {
                             let _ = delete_workspace.update(cx, |ws, cx| {
                                 ws.dismiss_modal(window, cx);
-                                ws.git_delete_remote_branch_async(name.clone(), window, cx);
+                                ws.git_delete_remote_branch_async(
+                                    delete_root.clone(),
+                                    name.clone(),
+                                    window,
+                                    cx,
+                                );
                             });
                         },
                     ));
