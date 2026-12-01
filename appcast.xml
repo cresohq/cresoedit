@@ -4,16 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>CresoEdit</title>
         <item>
-            <title>1.2.0</title>
-            <pubDate>Tue, 01 Dec 2026 19:25:04 +0100</pubDate>
-            <sparkle:version>1.2.0</sparkle:version>
-            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <title>1.2.1</title>
+            <pubDate>Tue, 01 Dec 2026 22:04:59 +0100</pubDate>
+            <sparkle:version>1.2.1</sparkle:version>
+            <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/cresohq/cresoedit/releases/download/v1.2.0/CresoEdit-v1.2.0-macOS-arm64.zip" length="70367489" type="application/octet-stream" sparkle:edSignature="xF/RSocN+GU4srdIdAp+bmq1LDW66EUXQTdP3UDaZqRI2Fk2Ssa8+7prmblpEmqWIqUFNMxNxx0KabohtxXZBA=="></enclosure>
+            <enclosure url="https://github.com/cresohq/cresoedit/releases/download/v1.2.1/CresoEdit-v1.2.1-macOS-arm64.zip" length="70403732" type="application/octet-stream" sparkle:edSignature="eJPaVBVey1cebVG0lr0PHEd1GuW55T5aZCpoV8Kt/fWJP8sIew/7pCYY+BPLgaJ8h4VMZTpecL0sSkFR9AN0DQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: NpnCrITpM7ZokkGznvwmnc0ppnvBsqwHH2Dx+o/nYt1x6Vmp9PPcMkRCcvSkHEXyRzfX/P4Ejl6F7gOp30RVCg==
+edSignature: 5MGOd+07IKWEqgmasIEu+DHakoGU4hABwYN9rbEyE01qwKZrsustkF9NmEihZ0AQi8ZJuo8aS2nOg1cP3ZiPAg==
 length: 1140
 -->
