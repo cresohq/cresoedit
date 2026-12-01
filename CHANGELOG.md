@@ -7,6 +7,8 @@ new version heading.
 
 - Install the Image Editor add-on to select and crop part of a PNG or JPEG
   directly in the image preview, then save the result as a new file.
+- Resize PNG and JPEG images proportionally in the Image Editor. Compress PNGs
+  losslessly or adjust JPEG quality, then see the file size after saving a copy.
 
 ## 1.1.5
 

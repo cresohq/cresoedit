@@ -1,19 +1,23 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use creso_core::{DocumentId, PaneId};
+use creso_core::{DocumentId, FileKind, PaneId};
 use creso_extensions::addons::AddonCommand;
 use creso_extensions::image_api::{
-    ImageSelection, ImageSize, ImageTool, PreparedImage, RasterFormat,
+    ImageMode, ImageOperation, ImageSelection, ImageSize, ImageTool, PreparedImage, RasterFormat,
 };
-use gpui_kit::{BackgroundExecutor, Context, Window};
+use gpui_kit::{App, BackgroundExecutor, Context, Window};
 
 use super::CresoWorkspace;
+
+mod resize;
+use resize::ResizeControls;
 
 pub(crate) struct ImageEdit {
     token: Arc<()>,
     command: AddonCommand,
     pub(crate) preview: Option<EditPreview>,
+    pub(crate) resize: Option<ResizeControls>,
     pub(crate) exporting: bool,
     executor: BackgroundExecutor,
 }
@@ -22,6 +26,16 @@ pub(crate) struct EditPreview {
     pub(crate) image: Arc<PreparedImage>,
     pub(crate) selection: Option<ImageSelection>,
     pub(crate) anchor: Option<(PaneId, [f64; 2])>,
+}
+
+impl ImageEdit {
+    pub(crate) fn operation(&self, cx: &App) -> Option<ImageOperation> {
+        let preview = self.preview.as_ref()?;
+        match &self.resize {
+            Some(controls) => Some(ImageOperation::Resize(controls.settings(cx)?)),
+            None => preview.selection.map(ImageOperation::Selection),
+        }
+    }
 }
 
 impl Drop for ImageEdit {
@@ -57,10 +71,13 @@ impl CresoWorkspace {
             return;
         }
         let token = Arc::new(());
+        let resize = (command.image_mode == Some(ImageMode::Resize))
+            .then(|| ResizeControls::new(format, cx));
         viewer.edit = Some(ImageEdit {
             token: token.clone(),
             command,
             preview: None,
+            resize,
             exporting: false,
             executor: cx.background_executor().clone(),
         });
@@ -107,16 +124,13 @@ impl CresoWorkspace {
         }
     }
 
-    pub(crate) fn export_image_selection(
+    pub(crate) fn export_image_edit(
         &mut self,
         doc_id: DocumentId,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(source) = self.tabs.document(doc_id).and_then(|doc| doc.path()) else {
-            return;
-        };
-        let Some((folder, suggested_name)) = export_prompt(source) else {
             return;
         };
         let Some(edit) = self
@@ -126,14 +140,17 @@ impl CresoWorkspace {
         else {
             return;
         };
-        if edit.exporting
-            || edit
-                .preview
-                .as_ref()
-                .is_none_or(|preview| preview.selection.is_none())
-        {
+        let Some(operation) = edit.operation(cx).filter(|_| !edit.exporting) else {
             return;
-        }
+        };
+        let suffix = if matches!(operation, ImageOperation::Resize(_)) {
+            "small"
+        } else {
+            "edited"
+        };
+        let Some((folder, suggested_name)) = export_prompt(source, suffix) else {
+            return;
+        };
         edit.exporting = true;
         let token = edit.token.clone();
         let receiver = cx.prompt_for_new_path(folder, Some(&suggested_name));
@@ -154,22 +171,18 @@ impl CresoWorkspace {
                     return;
                 }
             };
-            let Ok(Some((image, command, selection))) = this.update(cx, |ws, _| {
+            let Ok(Some((image, command))) = this.update(cx, |ws, _| {
                 let edit = ws.active_image_edit(doc_id, &token)?;
                 let preview = edit.preview.as_ref()?;
-                Some((
-                    preview.image.clone(),
-                    edit.command.id.clone(),
-                    preview.selection?,
-                ))
+                Some((preview.image.clone(), edit.command.id.clone()))
             }) else {
                 return;
             };
             let outcome = cx
                 .background_executor()
                 .spawn(async move {
-                    image.export(command, selection, &target)?;
-                    Ok::<_, creso_extensions::ExtensionError>(target)
+                    let bytes = image.export(command, operation, &target)?;
+                    Ok::<_, creso_extensions::ExtensionError>((target, image.source_bytes(), bytes))
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
@@ -178,9 +191,18 @@ impl CresoWorkspace {
                 };
                 edit.exporting = false;
                 match outcome {
-                    Ok(target) => {
+                    Ok((target, original_bytes, bytes)) => {
                         ws.cancel_image_edit(doc_id, cx);
-                        ws.set_info(format!("Saved image copy: {}", target.display()));
+                        let message = if matches!(operation, ImageOperation::Resize(_)) {
+                            format!(
+                                "Saved image copy · {} → {}",
+                                FileKind::format_byte_size(original_bytes),
+                                FileKind::format_byte_size(bytes)
+                            )
+                        } else {
+                            format!("Saved image copy: {}", target.display())
+                        };
+                        ws.set_info(message);
                         ws.open_paths_async(vec![target], window, cx);
                     }
                     Err(error) => ws.set_error(format!("Could not save image copy: {error}")),
@@ -200,12 +222,12 @@ impl CresoWorkspace {
     }
 }
 
-fn export_prompt(source: &Path) -> Option<(&Path, String)> {
+fn export_prompt<'a>(source: &'a Path, suffix: &str) -> Option<(&'a Path, String)> {
     let format = RasterFormat::from_path(source)?;
     let stem = source.file_stem()?.to_string_lossy();
     Some((
         source.parent()?,
-        format!("{stem}-edited.{}", format.extension()),
+        format!("{stem}-{suffix}.{}", format.extension()),
     ))
 }
 

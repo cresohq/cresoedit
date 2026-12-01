@@ -1,11 +1,22 @@
-//! Versioned protocol for actions on a rectangular raster-image selection.
+//! Versioned protocol for native raster-image actions.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 /// Version required in an image add-on manifest.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+
+/// Input shown by the host for an image command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageMode {
+    /// Let the user select a rectangle in the preview.
+    #[default]
+    Selection,
+    /// Let the user adjust scale and JPEG quality.
+    Resize,
+}
 
 /// Raster formats supported by the image action protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -73,6 +84,44 @@ impl ImageSelection {
     }
 }
 
+/// Settings for the proportional resize and compression request introduced in API 2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ResizeSettings {
+    /// Output dimensions as a percentage of the oriented source, from 1 to 100.
+    pub scale_percent: u8,
+    /// JPEG encoding quality from 1 to 100. PNG uses lossless compression.
+    pub jpeg_quality: Option<u8>,
+}
+
+impl ResizeSettings {
+    /// Returns the output dimensions, rounded to the nearest pixel on each axis.
+    /// Invalid sources or settings return `None`.
+    pub fn output_size(self, source: ImageSize, format: RasterFormat) -> Option<ImageSize> {
+        let valid_quality = match format {
+            RasterFormat::Png => self.jpeg_quality.is_none(),
+            RasterFormat::Jpeg => self
+                .jpeg_quality
+                .is_some_and(|quality| (1..=100).contains(&quality)),
+        };
+        if !valid_quality
+            || !(1..=100).contains(&self.scale_percent)
+            || source.width == 0
+            || source.height == 0
+        {
+            return None;
+        }
+        let scaled = |length| {
+            u32::try_from((u64::from(length) * u64::from(self.scale_percent) + 50) / 100)
+                .ok()
+                .map(|pixels| pixels.max(1))
+        };
+        Some(ImageSize {
+            width: scaled(source.width)?,
+            height: scaled(source.height)?,
+        })
+    }
+}
+
 /// Each invocation receives one request. All paths refer to temporary files owned by the host.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -98,6 +147,19 @@ pub enum ImageRequest {
         format: RasterFormat,
         /// Selection measured in pixels of the oriented source image.
         selection: ImageSelection,
+    },
+    /// Proportionally resize the oriented source and encode it in the source format.
+    Resize {
+        /// Command ID from the add-on manifest.
+        command: String,
+        /// The snapshot used to prepare the preview.
+        source: PathBuf,
+        /// Temporary file where the result should be written.
+        output: PathBuf,
+        /// Encoding of both the snapshot and the result.
+        format: RasterFormat,
+        /// Scale and encoding quality selected in the editor.
+        settings: ResizeSettings,
     },
 }
 

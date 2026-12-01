@@ -1,8 +1,8 @@
 id = "creso.image-editor"
 name = "Image Editor"
-description = "Select a region of a PNG or JPEG and save the crop as a copy."
-version = "1.0.0"
-api_version = 1
+description = "Crop, resize, and compress PNG or JPEG images."
+version = "1.1.0"
+api_version = 2
 kind = "image-tool"
 platform = "macos-aarch64"
 image_formats = ["png", "jpeg"]
@@ -10,3 +10,8 @@ image_formats = ["png", "jpeg"]
 [[commands]]
 id = "crop"
 label = "Crop"
+
+[[commands]]
+id = "resize"
+label = "Resize & Compress"
+image_mode = "resize"

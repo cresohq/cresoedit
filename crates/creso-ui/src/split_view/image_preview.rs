@@ -30,6 +30,17 @@ impl CresoWorkspace {
             self.render_image_preview_canvas(pane_id, doc_id, zoom, cx)
         };
         let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, zoom, cx);
+        let resize_controls = viewer.and_then(|viewer| {
+            let edit = viewer.edit.as_ref()?;
+            let preview = edit.preview.as_ref()?;
+            edit.resize.as_ref()?.render(
+                preview.image.size(),
+                preview.image.format(),
+                edit.exporting,
+                toolbar_at_bottom,
+                cx,
+            )
+        });
 
         let mut pane = div()
             .flex()
@@ -40,9 +51,9 @@ impl CresoWorkspace {
             .bg(theme.background);
 
         if toolbar_at_bottom {
-            pane = pane.child(body).child(toolbar);
+            pane = pane.child(body).children(resize_controls).child(toolbar);
         } else {
-            pane = pane.child(toolbar).child(body);
+            pane = pane.child(toolbar).children(resize_controls).child(body);
         }
 
         pane.into_any_element()
@@ -207,22 +218,22 @@ impl CresoWorkspace {
         // and the scroll parent flex-centers it so the initial view is middle, not top-left.
         let frame_scale = zoom.max(1.0);
         let image_scale = zoom / frame_scale;
-        let editing = self
+        let edit = self
             .image_viewers
             .get(&doc_id)
-            .and_then(|viewer| viewer.edit.as_ref())
-            .and_then(|edit| edit.preview.as_ref());
-        let image = editing.map_or_else(
-            || {
-                img(path)
-                    .id(("image-preview", doc_id.raw()))
-                    .object_fit(ObjectFit::Contain)
-                    .w(relative(image_scale))
-                    .h(relative(image_scale))
-                    .into_any_element()
-            },
-            |preview| Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx),
-        );
+            .and_then(|viewer| viewer.edit.as_ref());
+        let image = edit
+            .and_then(|edit| edit.preview.as_ref().map(|preview| (edit, preview)))
+            .map_or_else(
+                || fitted_image(path, doc_id, image_scale),
+                |(edit, preview)| {
+                    if edit.resize.is_some() {
+                        fitted_image(preview.image.preview().to_owned(), doc_id, image_scale)
+                    } else {
+                        Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx)
+                    }
+                },
+            );
 
         div()
             .id(("image-preview-scroll", doc_id.raw()))
@@ -281,4 +292,13 @@ impl CresoWorkspace {
             )
             .into_any_element()
     }
+}
+
+fn fitted_image(path: PathBuf, doc_id: DocumentId, scale: f32) -> AnyElement {
+    img(path)
+        .id(("image-preview", doc_id.raw()))
+        .object_fit(ObjectFit::Contain)
+        .w(relative(scale))
+        .h(relative(scale))
+        .into_any_element()
 }

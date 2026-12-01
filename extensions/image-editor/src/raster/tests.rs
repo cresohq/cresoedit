@@ -13,7 +13,11 @@ fn crops_png_pixels_and_preserves_alpha() -> Result<(), EditError> {
     let mut image = RgbaImage::from_pixel(5, 4, Rgba([0, 0, 0, 0]));
     let pixel = Rgba([120, 45, 28, 140]);
     image.put_pixel(2, 1, pixel);
-    save(&DynamicImage::ImageRgba8(image), &source, RasterFormat::Png)?;
+    save(
+        &DynamicImage::ImageRgba8(image),
+        &source,
+        Encoding::Png(CompressionType::Fast),
+    )?;
     let mut selection = ImageSelection {
         x: 2,
         y: 1,
@@ -104,5 +108,119 @@ fn jpeg_preview_and_crop_use_the_same_exif_orientation() -> Result<(), Box<dyn s
     let cropped = load(&output, RasterFormat::Jpeg)?.into_luma8();
     assert_eq!(cropped.dimensions(), (6, 10));
     assert!(cropped.pixels().all(|pixel| pixel.0 == [255]));
+    Ok(())
+}
+
+#[test]
+fn png_compression_at_full_size_preserves_pixels() -> Result<(), EditError> {
+    use creso_extension_api::image::ResizeSettings;
+
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let output = directory.path().join("output");
+    let image = RgbaImage::from_pixel(120, 80, Rgba([40, 20, 200, 190]));
+    save(
+        &DynamicImage::ImageRgba8(image.clone()),
+        &source,
+        Encoding::Png(CompressionType::Uncompressed),
+    )?;
+
+    let compress = |source, output| ImageRequest::Resize {
+        command: "resize".into(),
+        source,
+        output,
+        format: RasterFormat::Png,
+        settings: ResizeSettings {
+            scale_percent: 100,
+            jpeg_quality: None,
+        },
+    };
+    assert!(matches!(
+        respond(compress(source.clone(), output.clone()))?,
+        ImageResponse::Saved
+    ));
+    assert_eq!(load(&output, RasterFormat::Png)?.into_rgba8(), image);
+    assert!(output.metadata()?.len() < source.metadata()?.len());
+
+    let retry = directory.path().join("retry");
+    assert!(matches!(
+        respond(compress(output, retry)),
+        Err(EditError::AlreadyCompressed)
+    ));
+    Ok(())
+}
+
+#[test]
+fn png_resize_does_not_bleed_color_from_transparent_pixels() -> Result<(), EditError> {
+    use creso_extension_api::image::ResizeSettings;
+
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let output = directory.path().join("output");
+    let image = RgbaImage::from_fn(20, 10, |x, _| {
+        if x % 2 == 0 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 0, 255, 0])
+        }
+    });
+    save(
+        &DynamicImage::ImageRgba8(image),
+        &source,
+        Encoding::Png(CompressionType::Fast),
+    )?;
+    respond(ImageRequest::Resize {
+        command: "resize".into(),
+        source,
+        output: output.clone(),
+        format: RasterFormat::Png,
+        settings: ResizeSettings {
+            scale_percent: 50,
+            jpeg_quality: None,
+        },
+    })?;
+    let resized = load(&output, RasterFormat::Png)?.into_rgba8();
+    assert_eq!(resized.dimensions(), (10, 5));
+    assert!(resized.pixels().all(|pixel| {
+        let [red, green, blue, alpha] = pixel.0;
+        red == 255 && green == 0 && blue == 0 && (1..255).contains(&alpha)
+    }));
+    Ok(())
+}
+
+#[test]
+fn jpeg_quality_changes_the_exported_file_size() -> Result<(), EditError> {
+    use creso_extension_api::image::ResizeSettings;
+
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let high = directory.path().join("high");
+    let low = directory.path().join("low");
+    let image = RgbImage::from_fn(300, 240, |x, y| {
+        let pattern = (x ^ (y * 17)).to_le_bytes();
+        let [red, green, blue, _] = pattern;
+        Rgb([red, green, blue])
+    });
+    save(
+        &DynamicImage::ImageRgb8(image),
+        &source,
+        Encoding::Jpeg(100),
+    )?;
+
+    for (quality, output) in [(95, high.clone()), (30, low.clone())] {
+        respond(ImageRequest::Resize {
+            command: "resize".into(),
+            source: source.clone(),
+            output: output.clone(),
+            format: RasterFormat::Jpeg,
+            settings: ResizeSettings {
+                scale_percent: 60,
+                jpeg_quality: Some(quality),
+            },
+        })?;
+        let jpeg = load(&output, RasterFormat::Jpeg)?;
+        assert_eq!((jpeg.width(), jpeg.height()), (180, 144));
+    }
+    assert!(low.metadata()?.len() < high.metadata()?.len());
     Ok(())
 }

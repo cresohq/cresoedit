@@ -70,13 +70,15 @@ pub enum EditorAccess {
     EditSelection,
 }
 
-/// A command exposed in the editor's command palette.
+/// A command exposed in the editor UI.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct AddonCommand {
     /// Command ID local to the add-on.
     pub id: String,
-    /// Label shown in the command palette.
+    /// Label shown in the editor UI.
     pub label: String,
+    /// Interaction requested by an API 2 image tool. Defaults to rectangular selection.
+    pub image_mode: Option<crate::image_api::ImageMode>,
 }
 
 /// Metadata embedded in each archive and included in the authenticated catalog.
@@ -110,10 +112,15 @@ pub struct AddonManifest {
 impl AddonManifest {
     /// Whether this package can be loaded by the current editor API.
     pub fn compatible(&self) -> bool {
-        self.api_version == self.expected_api()
+        self.supports_api()
             && self.platform.as_ref().is_none_or(|platform| {
                 *platform == format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
             })
+    }
+
+    const fn supports_api(&self) -> bool {
+        self.api_version == self.expected_api()
+            || (matches!(self.kind, AddonKind::ImageTool) && self.api_version == 1)
     }
 
     const fn expected_api(&self) -> u32 {
@@ -150,6 +157,14 @@ impl AddonManifest {
         }
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
             return Err(AddonError::Invalid("image formats require an image tool"));
+        }
+        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
+            && self
+                .commands
+                .iter()
+                .any(|command| command.image_mode.is_some())
+        {
+            return Err(AddonError::Invalid("image modes require image tool API 2"));
         }
         match self.kind {
             AddonKind::ImageTool
