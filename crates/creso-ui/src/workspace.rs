@@ -167,6 +167,10 @@ pub(crate) struct CresoWorkspace {
     _project_filter_sub: Subscription,
     pub(crate) search_prefs: search::ProjectSearchPrefs,
     pub(crate) search_results: Option<Result<TextSearchResult, String>>,
+    /// Index into the current Project Search hit list highlighted after a click.
+    pub(crate) selected_search_hit: Option<usize>,
+    /// Replacement text confirmation for Project Search → Replace All.
+    pub(crate) pending_project_replace: Option<String>,
     pub(crate) git_repo: Option<GitRepo>,
     pub(crate) git_summary: Option<RepoSummary>,
     pub(crate) git_branches: Vec<BranchInfo>,
@@ -332,6 +336,8 @@ impl CresoWorkspace {
             _project_filter_sub: project_filter_sub,
             search_prefs: search::ProjectSearchPrefs::default(),
             search_results: None,
+            selected_search_hit: None,
+            pending_project_replace: None,
             git_repo: None,
             git_summary: None,
             git_branches: Vec::new(),

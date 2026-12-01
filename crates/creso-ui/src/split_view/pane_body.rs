@@ -120,6 +120,7 @@ impl CresoWorkspace {
                                     .size_full(),
                             )
                             .children(self.render_color_swatches(doc_id, cx))
+                            .children(self.render_inline_blame(pane_id, doc_id, cx))
                             .children(self.render_url_link_cursors(doc_id, cx)),
                     )
                     .into_any_element()

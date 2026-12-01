@@ -22,7 +22,7 @@ use buffers::{Reload, affected_path, protected_buffer, reconcile_reload, save_bl
 ///
 /// [`EditorState::set_value`] clears history and resets scroll/selection; this wrapper
 /// restores the previous scroll offset and remaps the caret by line/column.
-fn set_editor_value_preserving_view(
+pub(crate) fn set_editor_value_preserving_view(
     editor: &mut EditorState,
     text: &str,
     window: &mut Window,

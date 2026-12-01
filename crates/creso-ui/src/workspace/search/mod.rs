@@ -2,19 +2,23 @@
 
 mod history;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use creso_core::DocumentId;
 use creso_projects::{
-    ProjectSearchSession, SearchFileFilters, TextSearchHit, TextSearchResult,
-    search_project_text_with_progress,
+    ProjectSearchSession, SearchFileFilters, TextSearchHit, TextSearchResult, replace_all_in_text,
+    replace_project_text, search_project_text_with_progress,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
+use tracing::warn;
 
 use self::history::{ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry};
+use super::git_worktree::set_editor_value_preserving_view;
 use super::{CresoWorkspace, MAX_PROJECT_SEARCH_HITS};
 use crate::git_panel::SidebarTab;
 
@@ -26,6 +30,8 @@ const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
 pub(crate) struct ProjectSearchPrefs {
     pub case_sensitive: bool,
     pub respect_gitignore: bool,
+    /// Show the Replace field and Replace All control (session-local).
+    pub replace_mode: bool,
 }
 
 impl Default for ProjectSearchPrefs {
@@ -33,15 +39,19 @@ impl Default for ProjectSearchPrefs {
         Self {
             case_sensitive: false,
             respect_gitignore: true,
+            replace_mode: false,
         }
     }
 }
 
 pub(crate) struct ProjectSearchInputs {
     pub(crate) query: Entity<InputState>,
+    pub(crate) replacement: Entity<InputState>,
     pub(crate) include: Entity<InputState>,
     pub(crate) exclude: Entity<InputState>,
     pub(crate) in_progress: bool,
+    /// True while a Project Search → Replace All job is writing files.
+    pub(crate) replace_in_progress: bool,
     /// Per-workspace ↑/↓ history (newest last), restored from [`ProjectSearchSession`].
     query_history: Vec<String>,
     include_history: Vec<String>,
@@ -64,6 +74,23 @@ struct ProjectSearchRequest {
     exclude: String,
 }
 
+struct ProjectReplaceRequest {
+    root: PathBuf,
+    query: String,
+    replacement: String,
+    case_sensitive: bool,
+    respect_gitignore: bool,
+    include: String,
+    exclude: String,
+}
+
+#[derive(Default)]
+struct OpenBufferReplaceResult {
+    skip_paths: HashSet<PathBuf>,
+    files_changed: usize,
+    replacements: usize,
+}
+
 impl CresoWorkspace {
     pub(super) fn create_search_inputs(
         window: &mut Window,
@@ -73,6 +100,8 @@ impl CresoWorkspace {
             ["Find in Project…", "e.g. ./src, .rs", "e.g. tests, .snap"].map(|placeholder| {
                 cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
             });
+        let replacement =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Replace in Project…"));
         let subscriptions = [
             (&query, SearchHistoryField::Query),
             (&include, SearchHistoryField::Include),
@@ -102,9 +131,11 @@ impl CresoWorkspace {
         });
         ProjectSearchInputs {
             query,
+            replacement,
             include,
             exclude,
             in_progress: false,
+            replace_in_progress: false,
             query_history: Vec::new(),
             include_history: Vec::new(),
             exclude_history: Vec::new(),
@@ -257,6 +288,217 @@ impl CresoWorkspace {
         self.run_project_search_async(window, cx);
     }
 
+    pub(crate) fn toggle_project_search_replace_mode(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.search_prefs.replace_mode = !self.search_prefs.replace_mode;
+        self.pending_project_replace = None;
+        if self.search_prefs.replace_mode {
+            self.project_search_inputs
+                .replacement
+                .update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            self.project_search_inputs
+                .query
+                .update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn request_project_replace_all(&mut self, cx: &mut Context<'_, Self>) {
+        if self.project_search_inputs.replace_in_progress
+            || self.project_search_inputs.in_progress
+            || self.pending_project_replace.is_some()
+        {
+            return;
+        }
+        let has_matches = matches!(
+            &self.search_results,
+            Some(Ok(result)) if !result.hits.is_empty()
+        );
+        if !has_matches {
+            return;
+        }
+        let replacement = self
+            .project_search_inputs
+            .replacement
+            .read(cx)
+            .value()
+            .to_string();
+        self.pending_project_replace = Some(replacement);
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_project_replace_all(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(replacement) = self.pending_project_replace.take() else {
+            return;
+        };
+        if self.project_search_inputs.replace_in_progress {
+            return;
+        }
+        let Some(request) = self.project_replace_request(replacement, cx) else {
+            return;
+        };
+
+        let open = self.apply_replace_to_open_buffers(&request, window, cx);
+        self.project_search_inputs.replace_in_progress = true;
+        cx.notify();
+
+        let open_files_changed = open.files_changed;
+        let open_replacements = open.replacements;
+        cx.spawn_in(window, async move |this, cx| {
+            let disk = cx
+                .background_executor()
+                .spawn(async move {
+                    replace_project_text(
+                        &request.root,
+                        &request.query,
+                        &request.replacement,
+                        request.case_sensitive,
+                        SearchFileFilters {
+                            include: &request.include,
+                            exclude: &request.exclude,
+                            respect_gitignore: request.respect_gitignore,
+                        },
+                        &open.skip_paths,
+                    )
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.project_search_inputs.replace_in_progress = false;
+                match disk {
+                    Ok(summary) => {
+                        let files = open_files_changed + summary.files_changed;
+                        let replacements = open_replacements + summary.replacements;
+                        if files == 0 {
+                            ws.set_info("No replacements made");
+                        } else {
+                            ws.set_info(format!(
+                                "Replaced {replacements} matches across {files} files"
+                            ));
+                        }
+                        ws.run_project_search_async(window, cx);
+                    }
+                    Err(err) => {
+                        warn!(error = %err, "Project replace all failed");
+                        ws.set_error(err.to_string());
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn project_replace_request(
+        &self,
+        replacement: String,
+        cx: &Context<'_, Self>,
+    ) -> Option<ProjectReplaceRequest> {
+        let root = self.project_tree.as_ref()?.root_path.clone();
+        let query = self
+            .project_search_inputs
+            .query
+            .read(cx)
+            .value()
+            .to_string();
+        if query.trim().is_empty() {
+            return None;
+        }
+        Some(ProjectReplaceRequest {
+            root,
+            query,
+            replacement,
+            case_sensitive: self.search_prefs.case_sensitive,
+            respect_gitignore: self.search_prefs.respect_gitignore,
+            include: self
+                .project_search_inputs
+                .include
+                .read(cx)
+                .value()
+                .to_string(),
+            exclude: self
+                .project_search_inputs
+                .exclude
+                .read(cx)
+                .value()
+                .to_string(),
+        })
+    }
+
+    fn apply_replace_to_open_buffers(
+        &mut self,
+        request: &ProjectReplaceRequest,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> OpenBufferReplaceResult {
+        let mut result = OpenBufferReplaceResult::default();
+        let mut clean_to_save = Vec::new();
+
+        for (doc_id, path, text, was_dirty) in self.collect_open_text_buffers(cx) {
+            result.skip_paths.insert(path);
+            let (replaced, count) = replace_all_in_text(
+                &text,
+                &request.query,
+                &request.replacement,
+                request.case_sensitive,
+            );
+            if count == 0 || replaced == text {
+                continue;
+            }
+            result.replacements += count;
+            result.files_changed += 1;
+            if let Some(slot) = self.editors.get_mut(&doc_id) {
+                slot.head_text = None;
+                slot.revision = slot.revision.wrapping_add(1);
+                slot.state.update(cx, |editor, cx| {
+                    set_editor_value_preserving_view(editor, &replaced, window, cx);
+                });
+            }
+            if let Some(doc) = self.tabs.document_mut(doc_id) {
+                doc.sync_content(&replaced);
+            }
+            self.refresh_editor_url_links(doc_id, cx);
+            self.refresh_color_previews(doc_id, window, cx);
+            if !was_dirty {
+                clean_to_save.push(doc_id);
+            }
+        }
+
+        for doc_id in clean_to_save {
+            self.save_document(doc_id, false, window, cx);
+        }
+        result
+    }
+
+    fn collect_open_text_buffers(
+        &self,
+        cx: &Context<'_, Self>,
+    ) -> Vec<(DocumentId, PathBuf, String, bool)> {
+        let mut buffers = Vec::new();
+        for doc in self.tabs.documents() {
+            if !doc.can_edit_text() {
+                continue;
+            }
+            let Some(path) = doc.path().map(PathBuf::from) else {
+                continue;
+            };
+            let Some(slot) = self.editors.get(&doc.id()) else {
+                continue;
+            };
+            let text = slot.state.read(cx).value().to_string();
+            buffers.push((doc.id(), path, text, doc.is_dirty()));
+        }
+        buffers
+    }
+
     fn schedule_project_search(&mut self, window: &Window, cx: &Context<'_, Self>) {
         self.project_search_task = None;
         self.project_search_task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -271,6 +513,8 @@ impl CresoWorkspace {
         self.project_search_task = None;
         self.project_search_inputs.in_progress = false;
         self.search_results = None;
+        self.selected_search_hit = None;
+        self.pending_project_replace = None;
         cx.notify();
 
         let Some(request) = self.project_search_request(cx) else {

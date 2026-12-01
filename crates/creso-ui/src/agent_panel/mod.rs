@@ -65,6 +65,8 @@ pub(crate) struct AgentPanelState {
     pub(crate) fullscreen_open: bool,
     pub(crate) show_archive_drawer: bool,
     pub(crate) archive_filter: Option<ProviderId>,
+    /// Session targeted by the latest agent-tab context menu (Rename / Archive).
+    pub(crate) context_menu_session: Option<LocalSessionId>,
     pub(crate) option_picker: Option<ActiveOptionPicker>,
     pub(crate) option_picker_input: Entity<InputState>,
     _option_picker_sub: Subscription,
@@ -136,6 +138,7 @@ impl AgentPanelState {
             fullscreen_open: false,
             show_archive_drawer: false,
             archive_filter: None,
+            context_menu_session: None,
             option_picker: None,
             option_picker_input,
             _option_picker_sub: option_picker_sub,

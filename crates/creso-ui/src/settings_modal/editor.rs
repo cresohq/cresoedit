@@ -47,6 +47,25 @@ impl CresoWorkspace {
                 )
             },
         );
+        text.row(
+            "Git inline blame",
+            &["git", "blame", "author", "history", "commit"],
+            |label| {
+                let inline_blame = self.config.git.inline_blame;
+                self.render_setting_row(
+                    label,
+                    "Show author, relative date, and commit summary at the end of the active line",
+                    Self::render_pill_choice(
+                        "settings-git-inline-blame",
+                        if inline_blame { "On" } else { "Off" },
+                        inline_blame,
+                        cx,
+                        Self::toggle_inline_blame,
+                    ),
+                    cx,
+                )
+            },
+        );
 
         let mut previews = SettingsSection::new("Image previews", query, &["image", "svg"]);
         previews.row("Image toolbar position", &["top", "bottom"], |label| {

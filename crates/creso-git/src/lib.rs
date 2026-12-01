@@ -3,12 +3,14 @@
 //! Zero UI dependencies: all Git operations run off the UI thread and are integration-tested
 //! against real temporary Git repositories.
 
+pub mod blame;
 pub mod client;
 pub mod error;
 pub mod hunks;
 pub mod parser;
 pub mod types;
 
+pub use blame::{BlameCommit, FileBlame, LineBlame, parse_blame_porcelain};
 pub use client::GitRepo;
 pub use error::{GitError, GitErrorCode, classify_git_error};
 pub use hunks::{

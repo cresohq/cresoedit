@@ -20,6 +20,10 @@ pub(super) enum PlanHandoff {
 }
 
 /// Live data for one agent session.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "session flags are independent lifecycle bits, not a packed mode enum"
+)]
 pub(super) struct AgentSessionState {
     pub(super) local_id: LocalSessionId,
     pub(super) chat_id: String,
@@ -31,6 +35,8 @@ pub(super) struct AgentSessionState {
     pub(super) remote_session_id: Option<String>,
     pub(super) hub_connected: bool,
     pub(super) title: String,
+    /// User renamed this chat; ignore subsequent provider title updates.
+    pub(super) title_locked: bool,
     pub(super) run_state: AgentRunState,
     pub(super) selected_model: Option<String>,
     pub(super) models: Vec<ModelInfo>,
@@ -76,6 +82,7 @@ impl AgentSessionState {
             remote_session_id: None,
             hub_connected: true,
             title,
+            title_locked: false,
             run_state: AgentRunState::Connecting,
             selected_model: initial_model,
             models: Vec::new(),
@@ -125,6 +132,7 @@ impl AgentSessionState {
             remote_session_id,
             hub_connected,
             title: stored.title,
+            title_locked: stored.title_locked,
             run_state: if hub_connected {
                 AgentRunState::Connecting
             } else {
@@ -280,6 +288,7 @@ impl AgentSessionState {
             remote_session_id: self.remote_session_id.clone(),
             model_id: self.selected_model.clone(),
             title: self.title.clone(),
+            title_locked: self.title_locked,
             cwd: self.cwd.clone(),
             messages,
             usage: self.usage.clone(),

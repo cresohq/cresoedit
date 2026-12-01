@@ -9,11 +9,15 @@ use creso_agents::{
     AgentRunState, ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
     WorkspaceChatStore, oneshot_low_effort_config,
 };
-use gpui_kit::{Context, Window};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::native_menu::NativeMenu;
+use gpui_kit::{AppContext, Context, Focusable as _, Pixels, Point, Window};
 use tracing::{info, warn};
 
 use super::{AgentPanelState, AgentSessionUi};
+use crate::actions::{ArchiveAgentChat, RenameAgentChat};
 use crate::git_panel::AiCommitGenState;
+use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 impl AgentPanelState {
@@ -271,6 +275,12 @@ impl CresoWorkspace {
                 if has_title && stored.title != session.state.title {
                     stored.title.clone_from(&session.state.title);
                     changed = true;
+                }
+                if session.state.title_locked && !stored.title_locked {
+                    stored.title_locked = true;
+                    changed = true;
+                } else if !session.state.title_locked {
+                    session.state.title_locked = stored.title_locked;
                 }
                 session.state.title.clone_from(&stored.title);
             } else {
@@ -582,6 +592,145 @@ impl CresoWorkspace {
             }
         }
         cx.notify();
+    }
+
+    /// Opens the native context menu for an agent chat tab (Rename / Archive).
+    pub(crate) fn open_agent_session_context_menu(
+        &mut self,
+        local_id: LocalSessionId,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.agents.session(local_id).is_none() {
+            return;
+        }
+        self.agents.context_menu_session = Some(local_id);
+        self.select_agent_session(local_id, window, cx);
+        // NativeMenu dispatches via the focused handle — keep workspace focus so actions fire.
+        self.focus_handle(cx).focus(window, cx);
+        NativeMenu::new()
+            .menu("Rename Chat", Box::new(RenameAgentChat))
+            .separator()
+            .menu("Archive Chat", Box::new(ArchiveAgentChat))
+            .show(position, window, cx);
+    }
+
+    /// Opens the rename modal for the chat targeted by the context menu (or the active chat).
+    pub(crate) fn begin_rename_agent_chat(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let local_id = self
+            .agents
+            .context_menu_session
+            .take()
+            .or(self.agents.active_session);
+        let Some(local_id) = local_id else {
+            return;
+        };
+        let Some(title) = self
+            .agents
+            .session(local_id)
+            .map(|session| session.state.title.clone())
+        else {
+            return;
+        };
+
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Chat name"));
+        input.update(cx, |state, cx| {
+            state.set_value(title.as_str(), window, cx);
+            let len = state.value().len();
+            if len > 0 {
+                state.set_selected_range(0..len, cx);
+            }
+        });
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => this.submit_rename_agent_chat(window, cx),
+                InputEvent::Change | InputEvent::Focus | InputEvent::Blur => {}
+            },
+        );
+
+        self.cancel_theme_preview(window, cx);
+        input.update(cx, |state, cx| state.focus(window, cx));
+        self.active_modal = Some(ActiveModal::RenameAgentChat {
+            local_id,
+            input,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    /// Applies the rename modal value to the live session and workspace chat store.
+    pub(crate) fn submit_rename_agent_chat(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(ActiveModal::RenameAgentChat {
+            local_id, input, ..
+        }) = &self.active_modal
+        else {
+            return;
+        };
+        let local_id = *local_id;
+        let title = input.read(cx).value().trim().to_owned();
+        if title.is_empty() {
+            return;
+        }
+
+        let (chat_id, ephemeral, has_messages) = {
+            let Some(session) = self.agents.session_mut(local_id) else {
+                self.dismiss_modal(window, cx);
+                return;
+            };
+            session.state.title.clone_from(&title);
+            session.state.title_locked = true;
+            (
+                session.state.chat_id.clone(),
+                session.state.ephemeral,
+                !session.state.messages.is_empty(),
+            )
+        };
+        let already_stored = self
+            .agents
+            .chat_store
+            .chats
+            .iter()
+            .any(|chat| chat.id == chat_id);
+
+        if !ephemeral && (has_messages || already_stored) {
+            if !self.agents.chat_store.rename(&chat_id, &title)
+                && let Some(stored) = self
+                    .agents
+                    .session(local_id)
+                    .map(|session| session.state.to_stored_chat(false))
+            {
+                self.agents.chat_store.upsert(stored);
+            }
+            self.persist_workspace_chat_store_async(cx);
+        }
+
+        self.set_info("Chat renamed.");
+        self.dismiss_modal(window, cx);
+        self.focus_agent_prompt_if_visible(window, cx);
+        cx.notify();
+    }
+
+    /// Archives the chat targeted by the context menu (or the active chat).
+    pub(crate) fn archive_context_menu_agent_chat(&mut self, cx: &mut Context<'_, Self>) {
+        let local_id = self
+            .agents
+            .context_menu_session
+            .take()
+            .or(self.agents.active_session);
+        if let Some(local_id) = local_id {
+            self.archive_agent_session(local_id, cx);
+        }
     }
 
     /// Archives an active agent chat (persists its full conversation to the workspace archive,

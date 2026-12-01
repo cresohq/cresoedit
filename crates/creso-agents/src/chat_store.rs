@@ -41,6 +41,9 @@ pub struct StoredChat {
     pub model_id: Option<String>,
     /// Human-readable chat title.
     pub title: String,
+    /// When true, the user renamed this chat and provider title updates must not overwrite it.
+    #[serde(default)]
+    pub title_locked: bool,
     /// Workspace root directory this chat belongs to.
     pub cwd: PathBuf,
     /// Full local message timeline (user prompts, assistant replies, thoughts, tool calls).
@@ -233,6 +236,27 @@ impl WorkspaceChatStore {
         self.chats.len() != before
     }
 
+    /// Renames `chat_id` and locks the title against future provider updates.
+    ///
+    /// Returns `true` when the chat existed and the trimmed title was non-empty.
+    pub fn rename(&mut self, chat_id: &str, title: impl Into<String>) -> bool {
+        let title = title.into();
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) else {
+            return false;
+        };
+        if chat.title != trimmed {
+            trimmed.clone_into(&mut chat.title);
+        }
+        chat.title_locked = true;
+        chat.updated_at_secs = now_epoch_secs();
+        self.sort_newest_first();
+        true
+    }
+
     /// Returns all non-archived (active) chats for this workspace, ordered newest-first.
     pub fn active_chats(&self) -> Vec<&StoredChat> {
         self.chats.iter().filter(|c| !c.archived).collect()
@@ -319,6 +343,7 @@ mod tests {
             remote_session_id: Some(String::from("remote-1")),
             model_id: Some(String::from("gemini-3-pro")),
             title: String::from("Fix parser"),
+            title_locked: false,
             cwd: project_a.clone(),
             messages: vec![Arc::new(ChatMessage {
                 id: 1,
@@ -414,6 +439,53 @@ mod tests {
             })
             .count();
         assert_eq!(backups, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn rename_locks_title_and_rejects_blank_names() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let project = root.path().join("proj");
+        fs::create_dir_all(&project)?;
+
+        let mut store = WorkspaceChatStore::default();
+        store.upsert(StoredChat {
+            id: String::from("chat-1"),
+            provider: ProviderId::Codex,
+            profile_id: None,
+            profile_label: String::from("Default"),
+            account_label: None,
+            remote_session_id: None,
+            model_id: None,
+            title: String::from("#1"),
+            title_locked: false,
+            cwd: project,
+            messages: vec![Arc::new(ChatMessage {
+                id: 1,
+                role: ChatMessageRole::User,
+                text: String::from("Hello"),
+                thinking: String::new(),
+                tool_calls: Vec::new(),
+                context_chips: Vec::new(),
+                checkpoint: None,
+                plan: None,
+                is_streaming: false,
+            })],
+            usage: UsageSnapshot::default(),
+            archived: false,
+            updated_at_secs: 0,
+        });
+
+        assert!(!store.rename("chat-1", "   "));
+        assert!(!store.rename("missing", "Nope"));
+        assert!(store.rename("chat-1", "  Fix parser  "));
+        let renamed = store
+            .chats
+            .iter()
+            .find(|chat| chat.id == "chat-1")
+            .ok_or("missing chat")?;
+        assert_eq!(renamed.title, "Fix parser");
+        assert!(renamed.title_locked);
         Ok(())
     }
 }

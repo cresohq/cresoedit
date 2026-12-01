@@ -117,6 +117,7 @@ impl CresoWorkspace {
             Some(
                 ActiveModal::ColorPicker { .. }
                 | ActiveModal::CreateBranch(_)
+                | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. },
@@ -159,6 +160,7 @@ impl CresoWorkspace {
             Some(
                 ActiveModal::ThemePicker { .. }
                 | ActiveModal::CreateBranch(_)
+                | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::ColorPicker { .. }
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)

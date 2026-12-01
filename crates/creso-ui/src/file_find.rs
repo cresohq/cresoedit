@@ -3,7 +3,7 @@ use creso_core::DocumentId;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{EditorState, Input, InputEvent, InputState, Position},
+    input::{EditorState, Input, InputEvent, InputState, Position, RopeExt as _},
 };
 use gpui_kit::{
     AppContext, Context, Div, Entity, Focusable, InteractiveElement, ParentElement,
@@ -124,6 +124,31 @@ pub(crate) fn set_cursor_position_centered(
 
     // No layout yet — leave the surround override for the first paint reveal.
     true
+}
+
+/// Centers on `start`, then selects `select_chars` UTF-8 characters from that caret.
+///
+/// Used by Project Search result clicks so the match is visibly marked, matching
+/// in-file Find navigation. Returns the same post-layout clear flag as
+/// [`set_cursor_position_centered`].
+pub(crate) fn select_chars_centered(
+    ed: &mut EditorState,
+    start: Position,
+    select_chars: u32,
+    window: &mut Window,
+    cx: &mut Context<'_, EditorState>,
+) -> bool {
+    let needs_post_layout_clear = set_cursor_position_centered(ed, start, window, cx);
+    if select_chars == 0 {
+        return needs_post_layout_clear;
+    }
+    let end = selection_end_position(start, select_chars);
+    let start_offset = ed.text().position_to_offset(&start);
+    let end_offset = ed.text().position_to_offset(&end);
+    if end_offset > start_offset {
+        ed.set_selected_range(start_offset..end_offset, cx);
+    }
+    needs_post_layout_clear
 }
 
 fn next_search_match_centered(
@@ -390,9 +415,16 @@ impl CresoWorkspace {
     }
 }
 
+/// End caret for a Project Search match selection starting at `start`.
+fn selection_end_position(start: Position, select_chars: u32) -> Position {
+    Position::new(start.line, start.character.saturating_add(select_chars))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::next_match_target;
+    use gpui_kit::component::input::Position;
+
+    use super::{next_match_target, selection_end_position};
 
     #[test]
     fn next_match_target_skips_inserted_matches_and_wraps() {
@@ -407,5 +439,12 @@ mod tests {
 
         // Empty remaining matches returns 0 safely.
         assert_eq!(next_match_target(&[], 5), 0);
+    }
+
+    #[test]
+    fn selection_end_position_extends_by_query_length() {
+        let start = Position::new(3, 8);
+        assert_eq!(selection_end_position(start, 5), Position::new(3, 13));
+        assert_eq!(selection_end_position(start, 0), start);
     }
 }

@@ -126,6 +126,9 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
             title,
             ..
         } => {
+            if session.title_locked {
+                return Effect::None;
+            }
             if session.remote_session_id.as_deref() == Some(remote_session_id.as_str())
                 && session.title != title
             {

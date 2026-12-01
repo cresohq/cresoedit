@@ -1,5 +1,6 @@
 //! Safe, pure-Rust Git client wrapping the local `git` CLI with strict path safety.
 
+mod blame;
 mod branches;
 mod commit;
 mod merge;

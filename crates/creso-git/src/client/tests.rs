@@ -723,3 +723,59 @@ fn status_expands_untracked_folders_into_individual_files() -> Result<(), Box<dy
     );
     Ok(())
 }
+
+#[test]
+fn blame_head_file_returns_commit_metadata_and_handles_untracked_files()
+-> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    run_setup_git(root, &["init", "-b", "main"])?;
+    let repo = GitRepo::discover(root)?;
+    repo.set_local_identity("Ada Lovelace", "ada@cresoedit.dev")?;
+
+    let file = root.join("notes.txt");
+    fs::write(&file, "line one\nline two\n")?;
+
+    // Before the first commit, HEAD does not exist -> Ok(None).
+    assert!(repo.blame_head_file("notes.txt")?.is_none());
+
+    repo.stage_file("notes.txt")?;
+    repo.commit("First commit")?;
+
+    repo.set_local_identity("Grace Hopper", "grace@cresoedit.dev")?;
+    fs::write(&file, "line one\nline two\nline three\n")?;
+    repo.stage_file("notes.txt")?;
+    repo.commit("Add third line")?;
+
+    let blame = repo
+        .blame_head_file("notes.txt")?
+        .ok_or("expected blame for committed file")?;
+    assert_eq!(blame.len(), 3);
+
+    let Some(crate::LineBlame::Committed(first)) = blame.line(0) else {
+        return Err("expected committed blame on line 0".into());
+    };
+    assert_eq!(first.author, "Ada Lovelace");
+    assert_eq!(first.summary, "First commit");
+    assert_eq!(first.short_hash.len(), 7);
+
+    let Some(crate::LineBlame::Committed(third)) = blame.line(2) else {
+        return Err("expected committed blame on line 2".into());
+    };
+    assert_eq!(third.author, "Grace Hopper");
+    assert_eq!(third.summary, "Add third line");
+
+    // Remapping against a modified working copy marks edited lines as uncommitted.
+    let head_text = repo
+        .head_file_content("notes.txt")?
+        .ok_or("expected HEAD text")?;
+    let remapped = blame.remap_to_text(&head_text, "line one\nline two edited\nline three\n");
+    assert_eq!(remapped.line(1), Some(crate::LineBlame::Uncommitted));
+    assert_eq!(remapped.line(2), Some(crate::LineBlame::Committed(third)));
+
+    // Untracked files return Ok(None) cleanly.
+    fs::write(root.join("untracked.txt"), "draft\n")?;
+    assert!(repo.blame_head_file("untracked.txt")?.is_none());
+
+    Ok(())
+}

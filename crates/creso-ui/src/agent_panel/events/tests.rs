@@ -103,6 +103,13 @@ fn handshake_selects_model_and_only_accepts_titles_for_the_connected_thread() {
         Effect::None
     ));
     assert_eq!(session.title, "Current");
+
+    session.title_locked = true;
+    assert!(matches!(
+        apply(&mut session, title("thread", "Ignored")),
+        Effect::None
+    ));
+    assert_eq!(session.title, "Current");
 }
 
 #[test]

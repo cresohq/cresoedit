@@ -5,8 +5,15 @@ new version heading.
 
 ## Unreleased
 
+## 1.1.4
+
 ### Agents
 
+- Pasting more than 40 lines into an agent prompt attaches the text as a
+  context chip named from the first word (e.g. `@error (52 lines)`) instead of
+  dumping it into the input; `⌘⇧V` still pastes plain text.
+- Right-click an agent chat tab to rename it; the name is saved with the
+  workspace chat and won’t be overwritten by later provider title updates.
 - Switching projects unloads the previous workspace’s agent chats and restores
   only that project’s tabs, so the dock no longer keeps showing the old
   conversation.
@@ -25,8 +32,21 @@ new version heading.
   marked. Switching tabs syncs the Explorer selection to the active file so a
   leftover selection cannot leave a second file highlighted.
 
+### Project Search
+
+- Clicking a Project Search result selects the match in the editor and keeps
+  that result highlighted in the sidebar.
+- Project Search can show Replace (same toggle as in-file Find) with a
+  Replace All action that updates open editors and writes matching files on
+  disk after confirmation. The Replace All button matches the replace field
+  height.
+
 ### Git
 
+- Inline Git blame shows the author, relative date, and commit summary at the
+  end of the active cursor line in tracked files (marking unsaved or new lines
+  as uncommitted). Toggle it in Settings → Editor, the Git panel menu, or the
+  command palette (`Git: Toggle Inline Blame`).
 - Git Sync, Pull, Push, and Commit now match VS Code / Cursor behavior: Sync
   runs `git pull` cleanly (respecting Git config, optional Auto-Stash and Rebase
   when Sync), skips pushing when already up to date, auto-publishes branches
