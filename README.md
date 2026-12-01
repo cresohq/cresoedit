@@ -136,7 +136,7 @@ For a side-by-side editor comparison, use the same Mac, project, open files, and
 
 1. Download the `CresoEdit-…-macOS-arm64.zip` asset from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
 2. Unzip it and move `CresoEdit.app` to **Applications**.
-3. Open the app in Finder. The build is ad-hoc signed. If Gatekeeper blocks the first launch, open **System Settings → Privacy & Security → Open Anyway**. [Apple's instructions](https://support.apple.com/en-us/102445)
+3. Open the app in Finder. Release builds are signed with an Apple Developer ID certificate and notarized by Apple.
 
 The release build requires **Apple Silicon and macOS 13 Ventura or later**. Install `git` to use the Git panel. An internet connection is required to fetch extensions, speech models, voices, and app updates. Settings, sessions, chats, and profiles created by 0.x preview builds use older formats and require a fresh setup for 1.0.
 

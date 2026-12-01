@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 1.2.1
+
 ### Quick Open
 
 - Quick Open (`⌘T`) keeps matching files when the query contains uppercase
