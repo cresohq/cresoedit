@@ -12,8 +12,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
-/// Shared width for the square-ish auxiliary buttons (`AI` and `▾`) aligned right of Commit.
-const COMMIT_SIDE_BUTTON_WIDTH: f32 = 36.0;
+/// Shared width for the compact auxiliary buttons (`✦` AI and `▾`) aligned right of Commit.
+const COMMIT_SIDE_BUTTON_WIDTH: f32 = 32.0;
 
 /// Context-sensitive primary action shown in the Git commit box (Cursor / VS Code `ActionButton`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,10 +173,11 @@ impl CresoWorkspace {
                     .child(
                         Button::new("git-ai-commit")
                             .small()
+                            .compact()
                             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
                             .flex_shrink_0()
                             .secondary()
-                            .label("AI")
+                            .label("✦")
                             .tooltip("Generate commit message with the configured agent")
                             .loading(self.ai_commit_gen.is_busy())
                             .disabled(self.ai_commit_gen.is_busy())
@@ -245,6 +246,7 @@ impl CresoWorkspace {
         let workspace = cx.weak_entity();
         Button::new("git-commit-actions-menu")
             .small()
+            .compact()
             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
             .flex_shrink_0()
             .secondary()
