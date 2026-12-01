@@ -8,6 +8,7 @@ pub(crate) use editor::EditorSlot;
 mod explorer;
 mod extensions;
 mod formatting;
+mod git_commit_history;
 mod git_diff;
 mod git_ops;
 mod git_profiles;
@@ -17,6 +18,7 @@ mod git_selection;
 mod git_submodules;
 mod git_worktree;
 mod image_viewer;
+mod input_history;
 mod lifecycle;
 pub(crate) mod markdown_preview;
 mod modals;
@@ -42,7 +44,7 @@ use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, Stash
 use creso_projects::{ExplorerTree, FsSnapshot, ProjectFile, ProjectWatcher, TextSearchResult};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::input::{EditorState, InputEvent, InputState};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaState};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, EntityInputHandler as _, FocusHandle,
@@ -184,7 +186,8 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git_stashes: Vec<StashEntry>,
     pub(crate) git_panel_section: GitPanelSection,
     pub(crate) git_panel_collapse: GitPanelCollapseState,
-    pub(crate) git_commit_input: Entity<InputState>,
+    pub(crate) git_commit_input: Entity<TextareaState>,
+    git_commit_history_nav: HashMap<PathBuf, input_history::FieldHistoryCursor>,
     /// Tracks the background AI commit-message request (idle / collecting / agent turn).
     pub(crate) ai_commit_gen: AiCommitGenState,
     /// Repository root targeted by the in-flight AI commit-message request.
@@ -278,8 +281,7 @@ impl CresoWorkspace {
         let window_id = window.window_handle().window_id();
         let window_subscriptions = Self::build_window_subscriptions(window, cx);
         let crash_notice = app_state::take_crash_notice(cx);
-        let git_commit_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Commit message…"));
+        let git_commit_input = Self::create_git_commit_input(window, cx);
         let project_search_inputs = Self::create_search_inputs(window, cx);
         let (project_filter_input, project_filter_sub) =
             Self::create_project_filter_input(window, cx);
@@ -361,6 +363,7 @@ impl CresoWorkspace {
             git_panel_section: GitPanelSection::default(),
             git_panel_collapse: GitPanelCollapseState::default(),
             git_commit_input,
+            git_commit_history_nav: HashMap::new(),
             ai_commit_gen: AiCommitGenState::Idle,
             ai_commit_gen_repo: None,
             pending_ai_commit_text: None,

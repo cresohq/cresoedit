@@ -9,6 +9,7 @@ use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
 use super::git_worktree::{DirtyBufferPolicy, WorktreeReport};
+use crate::app_state;
 use crate::git_panel::{GitOperationStatus, GitRemoteOperation};
 use crate::modals::git_dialog::{
     confirm_sync_dialog, empty_commit_dialog, rebased_branch_dialog, smart_commit_dialog,
@@ -376,10 +377,18 @@ impl CresoWorkspace {
             cx.spawn_in(window, async move |this, cx| {
                 let result = cx
                     .background_executor()
-                    .spawn(async move { repo.commit_with_options(&options) })
+                    .spawn(async move {
+                        repo.commit_with_options(&options)?;
+                        Ok::<_, creso_git::GitError>(
+                            repo.head_commit_message().unwrap_or(options.message),
+                        )
+                    })
                     .await;
 
                 let _ = this.update_in(cx, |ws, window, cx| {
+                    if let Ok(message) = &result {
+                        app_state::remember_git_commit_message(&root, message, cx);
+                    }
                     let mut run_post = None;
                     if ws.has_git_repo(&root) {
                         let notice = match result {
@@ -541,9 +550,18 @@ impl CresoWorkspace {
             cx.spawn_in(window, async move |this, cx| {
                 let result = cx
                     .background_executor()
-                    .spawn(async move { repo.amend(message_opt.as_deref(), false) })
+                    .spawn(async move {
+                        repo.amend(message_opt.as_deref(), false)?;
+                        Ok::<_, creso_git::GitError>(
+                            repo.head_commit_message()
+                                .unwrap_or_else(|_| message_opt.unwrap_or_default()),
+                        )
+                    })
                     .await;
                 let _ = this.update_in(cx, |ws, window, cx| {
+                    if let Ok(message) = &result {
+                        app_state::remember_git_commit_message(&root, message, cx);
+                    }
                     if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(_) => {

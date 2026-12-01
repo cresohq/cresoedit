@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
 use gpui_kit::Entity;
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::TextareaState;
 
 use super::{
     GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
@@ -23,7 +23,7 @@ pub(crate) struct SubmoduleGitState {
     pub(crate) stashes: Vec<StashEntry>,
     pub(crate) section: GitPanelSection,
     pub(crate) collapse: GitPanelCollapseState,
-    pub(crate) commit_input: Entity<InputState>,
+    pub(crate) commit_input: Entity<TextareaState>,
     pub(crate) operation_status: Option<GitOperationStatus>,
     pub(crate) selected: HashSet<GitChangeKey>,
     pub(crate) selection_anchor: Option<GitChangeKey>,
@@ -38,7 +38,7 @@ pub(crate) struct GitRepoView<'a> {
     pub(crate) stashes: &'a [StashEntry],
     pub(crate) section: GitPanelSection,
     pub(crate) collapse: GitPanelCollapseState,
-    pub(crate) commit_input: &'a Entity<InputState>,
+    pub(crate) commit_input: &'a Entity<TextareaState>,
     pub(crate) operation_status: Option<&'a GitOperationStatus>,
     pub(crate) selected: &'a HashSet<GitChangeKey>,
     pub(crate) pending_discard: Option<&'a PendingDiscard>,

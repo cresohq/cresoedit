@@ -22,6 +22,9 @@ new version heading.
 
 ### Git
 
+- Browse recent commit messages with ↑ and ↓ in the Source Control commit
+  field. Each repository and submodule remembers its own history across branch
+  switches and app restarts.
 - Submodules with local changes, unpushed/unpulled commits, unpublished
   branches, merges/rebases, or stashes now appear as full collapsible
   repository sections in the Source Control sidebar (with Commit, Publish

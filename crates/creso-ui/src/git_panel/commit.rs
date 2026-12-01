@@ -9,10 +9,10 @@ use creso_git::RepoSummary;
 use gpui_kit::component::{
     Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    input::Input,
+    input::{MoveDown, MoveUp, Textarea},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 
 /// Shared width for the compact auxiliary buttons (`✦` AI and `▾`) aligned right of Commit.
 const COMMIT_SIDE_BUTTON_WIDTH: f32 = 32.0;
@@ -145,6 +145,8 @@ impl CresoWorkspace {
         let slot = view.ui_slot;
         let repo_root = view.root();
         let ai_root = repo_root.clone();
+        let older_root = repo_root.clone();
+        let newer_root = repo_root.clone();
         let remote_running = view
             .operation_status
             .is_some_and(GitOperationStatus::is_busy);
@@ -179,7 +181,21 @@ impl CresoWorkspace {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(Input::new(view.commit_input).small()),
+                            .capture_action(cx.listener(move |this, _: &MoveUp, window, cx| {
+                                if this.navigate_git_commit_history(&older_root, true, window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .capture_action(cx.listener(move |this, _: &MoveDown, window, cx| {
+                                if this.navigate_git_commit_history(&newer_root, false, window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .child(
+                                Textarea::new(view.commit_input)
+                                    .small()
+                                    .aria_label("Commit message. Use Up and Down at the text boundaries to browse history."),
+                            ),
                     )
                     .child(
                         Button::new(("git-ai-commit", slot))

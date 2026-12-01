@@ -170,10 +170,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        self.git_repo = None;
+        let previous_repo = self.git_repo.take();
         self.git_summary = None;
         self.git_branches.clear();
         self.git_submodules.clear();
+        self.git_commit_history_nav.clear();
         self.git_context_menu_repo = None;
         self.git_panel_collapse = crate::git_panel::GitPanelCollapseState::default();
         self.git_queue.clear();
@@ -182,7 +183,8 @@ impl CresoWorkspace {
         self.git_history.clear();
         self.git_stashes.clear();
 
-        let probe_path = root_path.to_path_buf();
+        let project_root = root_path.to_path_buf();
+        let probe_path = project_root.clone();
         let profiles = self.config.git_profiles.clone();
         let bindings = self.config.git_profile_bindings.clone();
 
@@ -217,9 +219,18 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.project_tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
+                    return;
+                }
                 if let Some((repo, summary, branches, identity, history, stashes, submodules)) =
                     discovered
                 {
+                    if previous_repo
+                        .as_ref()
+                        .is_none_or(|old| old.root() != repo.root())
+                    {
+                        ws.git_commit_input = Self::create_git_commit_input(window, cx);
+                    }
                     ws.git_repo = Some(repo);
                     ws.git_summary = summary;
                     ws.git_branches = branches;

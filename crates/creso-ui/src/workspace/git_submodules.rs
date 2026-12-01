@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use creso_core::{GitProfile, ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
-use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext as _, Context, Entity, Window};
+use gpui_kit::component::input::TextareaState;
+use gpui_kit::{Context, Entity, Window};
 use tracing::warn;
 
 use super::CresoWorkspace;
@@ -154,8 +154,8 @@ impl CresoWorkspace {
             .map_or(&[], |sub| sub.branches.as_slice())
     }
 
-    /// Returns the commit message [`InputState`] entity for the repository rooted at `root`.
-    pub(crate) fn git_commit_input_for_root(&self, root: &Path) -> Option<&Entity<InputState>> {
+    /// Returns the commit message [`TextareaState`] entity for the repository rooted at `root`.
+    pub(crate) fn git_commit_input_for_root(&self, root: &Path) -> Option<&Entity<TextareaState>> {
         if self.is_root_git_repo(root) {
             return Some(&self.git_commit_input);
         }
@@ -556,8 +556,7 @@ impl CresoWorkspace {
                 }
                 next.push(existing);
             } else {
-                let commit_input =
-                    cx.new(|cx| InputState::new(window, cx).placeholder("Commit message…"));
+                let commit_input = Self::create_git_commit_input(window, cx);
                 let collapse =
                     saved
                         .as_ref()
@@ -587,6 +586,9 @@ impl CresoWorkspace {
             }
         }
 
+        for root in previous.keys() {
+            self.git_commit_history_nav.remove(root);
+        }
         self.git_submodules = next;
     }
 
