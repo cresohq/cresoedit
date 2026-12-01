@@ -198,6 +198,12 @@ impl CresoWorkspace {
         if self.agents.loaded_store_cwd.as_deref() == Some(cwd.as_path()) {
             return;
         }
+        if let Some(previous_cwd) = self.agents.loaded_store_cwd.clone() {
+            // Keep project chats strictly isolated: flush + drop the previous workspace's
+            // live tabs before swapping the in-memory store.
+            self.unload_workspace_agent_sessions(&previous_cwd);
+        }
+        self.agents.show_archive_drawer = false;
         self.agents.loaded_store_cwd = Some(cwd.clone());
         cx.spawn_in(window, async move |weak, cx| {
             let load_cwd = cwd.clone();
@@ -216,6 +222,35 @@ impl CresoWorkspace {
             });
         })
         .detach();
+    }
+
+    /// Persists then removes every live agent tab belonging to `cwd` so a project switch cannot
+    /// leave the previous workspace's conversation selected or mix chats into another store.
+    fn unload_workspace_agent_sessions(&mut self, cwd: &Path) {
+        self.flush_agent_sessions_for_cwd(cwd);
+        let to_close: Vec<LocalSessionId> = self
+            .agents
+            .sessions
+            .iter()
+            .filter(|session| session.state.cwd.as_path() == cwd)
+            .map(|session| session.state.local_id)
+            .collect();
+        for local_id in to_close {
+            self.agents.hub.close_session(local_id);
+            if self.ai_commit_gen.session_id() == Some(local_id) {
+                self.ai_commit_gen = AiCommitGenState::Idle;
+            }
+        }
+        self.agents
+            .sessions
+            .retain(|session| session.state.cwd.as_path() != cwd);
+        if self
+            .agents
+            .active_session
+            .is_some_and(|id| self.agents.session(id).is_none())
+        {
+            self.agents.active_session = None;
+        }
     }
 
     fn reconcile_live_chat_titles(&mut self, cwd: &Path, cx: &Context<'_, Self>) {
@@ -274,15 +309,15 @@ impl CresoWorkspace {
             let ui = AgentSessionUi::from_stored(dormant_id, chat, false);
             self.agents.sessions.push(ui);
         }
-        if self.agents.active_session.is_none() {
-            let cwd = self.active_agent_cwd();
-            let newest_visible = self
-                .agents
-                .visible_sessions()
-                .rfind(|s| s.state.cwd == cwd)
-                .map(|s| s.state.local_id);
-            self.agents.active_session = newest_visible;
-        }
+        let cwd = self.active_agent_cwd();
+        let visible_ids: Vec<LocalSessionId> = self
+            .agents
+            .visible_sessions()
+            .filter(|session| session.state.cwd.as_path() == cwd.as_path())
+            .map(|session| session.state.local_id)
+            .collect();
+        self.agents.active_session =
+            active_session_after_workspace_switch(self.agents.active_session, &visible_ids);
         if self.config.agent_dock_visible || self.agents.fullscreen_open {
             // Restore chat tabs without keeping CLIs warm until the user actually prompts.
             self.park_idle_agent_subprocesses(None);
@@ -291,7 +326,11 @@ impl CresoWorkspace {
     }
 
     pub(super) fn persist_workspace_chat_store_async(&mut self, cx: &Context<'_, Self>) {
-        let cwd = self.active_agent_cwd();
+        let cwd = self
+            .agents
+            .loaded_store_cwd
+            .clone()
+            .unwrap_or_else(|| self.active_agent_cwd());
         let snapshot = self.agents.chat_store.clone();
         self.agents.chat_save_revision += 1;
         let revision = self.agents.chat_save_revision;
@@ -312,6 +351,15 @@ impl CresoWorkspace {
             return;
         };
         if session.state.ephemeral || session.state.messages.is_empty() {
+            return;
+        }
+        // Never mix another project's chat into the currently loaded workspace store.
+        if self
+            .agents
+            .loaded_store_cwd
+            .as_ref()
+            .is_some_and(|cwd| session.state.cwd.as_path() != cwd.as_path())
+        {
             return;
         }
         let stored = session.state.to_stored_chat(false);
@@ -659,8 +707,20 @@ impl CresoWorkspace {
 
     /// Synchronously flushes all active workspace chats to disk so window close or `⌘Q` never loses them.
     pub(crate) fn flush_live_agent_sessions_sync(&mut self) {
+        let cwd = self
+            .agents
+            .loaded_store_cwd
+            .clone()
+            .unwrap_or_else(|| self.active_agent_cwd());
+        self.flush_agent_sessions_for_cwd(&cwd);
+    }
+
+    fn flush_agent_sessions_for_cwd(&mut self, cwd: &Path) {
         let mut dirty = false;
         for session in &self.agents.sessions {
+            if session.state.ephemeral || session.state.cwd.as_path() != cwd {
+                continue;
+            }
             let stored = session.state.to_stored_chat(false);
             if !stored.messages.is_empty() {
                 self.agents.chat_store.upsert(stored);
@@ -668,15 +728,10 @@ impl CresoWorkspace {
             }
         }
         if dirty {
-            let cwd = self
-                .agents
-                .loaded_store_cwd
-                .clone()
-                .unwrap_or_else(|| self.active_agent_cwd());
             self.agents.chat_save_revision += 1;
             save_chat_snapshot(
                 &self.agents.chat_store,
-                &cwd,
+                cwd,
                 self.agents.chat_save_revision,
                 &self.agents.saved_chat_revisions,
             );
@@ -725,5 +780,95 @@ fn save_chat_snapshot(
                 );
             }
         }
+    }
+}
+
+/// Dock/fullscreen tabs are scoped to the currently loaded workspace chat store.
+pub(super) fn is_visible_workspace_session(
+    ephemeral: bool,
+    provider_enabled: bool,
+    session_cwd: &Path,
+    loaded_store_cwd: Option<&Path>,
+) -> bool {
+    !ephemeral && provider_enabled && loaded_store_cwd.is_none_or(|cwd| session_cwd == cwd)
+}
+
+/// Keeps the prior selection only when it still belongs to the newly loaded workspace.
+pub(super) fn active_session_after_workspace_switch(
+    current_active: Option<LocalSessionId>,
+    visible_for_workspace: &[LocalSessionId],
+) -> Option<LocalSessionId> {
+    if current_active.is_some_and(|id| visible_for_workspace.contains(&id)) {
+        return current_active;
+    }
+    visible_for_workspace.last().copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{active_session_after_workspace_switch, is_visible_workspace_session};
+
+    #[test]
+    fn visible_sessions_require_loaded_workspace_match() {
+        let project_a = PathBuf::from("/tmp/project-a");
+        let project_b = PathBuf::from("/tmp/project-b");
+        assert!(is_visible_workspace_session(
+            false,
+            true,
+            project_a.as_path(),
+            Some(project_a.as_path())
+        ));
+        assert!(!is_visible_workspace_session(
+            false,
+            true,
+            project_a.as_path(),
+            Some(project_b.as_path())
+        ));
+        assert!(!is_visible_workspace_session(
+            true,
+            true,
+            project_a.as_path(),
+            Some(project_a.as_path())
+        ));
+        assert!(!is_visible_workspace_session(
+            false,
+            false,
+            project_a.as_path(),
+            Some(project_a.as_path())
+        ));
+        assert!(is_visible_workspace_session(
+            false,
+            true,
+            project_a.as_path(),
+            None
+        ));
+    }
+
+    #[test]
+    fn workspace_switch_clears_foreign_active_chat() {
+        assert_eq!(
+            active_session_after_workspace_switch(Some(7), &[1, 2]),
+            Some(2)
+        );
+        assert_eq!(
+            active_session_after_workspace_switch(Some(2), &[1, 2]),
+            Some(2)
+        );
+        assert_eq!(active_session_after_workspace_switch(Some(9), &[]), None);
+        assert_eq!(active_session_after_workspace_switch(None, &[3]), Some(3));
+    }
+
+    #[test]
+    fn path_compare_helper_uses_exact_workspace_roots() {
+        let left: &Path = Path::new("/repo/a");
+        let right = PathBuf::from("/repo/b");
+        assert!(!is_visible_workspace_session(
+            false,
+            true,
+            left,
+            Some(right.as_path())
+        ));
     }
 }

@@ -180,8 +180,14 @@ impl AgentPanelState {
     }
 
     pub(crate) fn visible_sessions(&self) -> impl DoubleEndedIterator<Item = &AgentSessionUi> {
-        self.sessions.iter().filter(|session| {
-            !session.state.ephemeral && self.profiles.is_provider_enabled(session.state.provider)
+        let workspace = self.loaded_store_cwd.as_deref();
+        self.sessions.iter().filter(move |session| {
+            sessions::is_visible_workspace_session(
+                session.state.ephemeral,
+                self.profiles.is_provider_enabled(session.state.provider),
+                session.state.cwd.as_path(),
+                workspace,
+            )
         })
     }
 

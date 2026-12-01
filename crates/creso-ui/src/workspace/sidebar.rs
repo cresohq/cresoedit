@@ -171,6 +171,7 @@ impl CresoWorkspace {
                             current_target = dest_pane;
                             current_zone = DropZone::Center;
                             ws.tabs.select_by_id(doc_id);
+                            ws.set_single_tab_selection(dest_pane, doc_id);
                             opened_any = true;
                         }
                         Err(err) => {

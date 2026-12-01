@@ -259,6 +259,15 @@ impl TabManager {
         Some(removed)
     }
 
+    /// Drops every open document and active selection.
+    ///
+    /// Keeps id / untitled counters so later tabs stay unique across workspace switches.
+    pub fn clear(&mut self) {
+        self.documents.clear();
+        self.active_index = None;
+        self.mru.clear();
+    }
+
     /// Returns `true` if any open document has unsaved edits.
     pub fn has_unsaved_changes(&self) -> bool {
         self.documents.iter().any(Document::is_dirty)
@@ -346,6 +355,25 @@ mod tests {
             None
         );
         Ok(())
+    }
+
+    #[test]
+    fn clear_drops_all_tabs_but_keeps_id_counters() {
+        let mut tabs = TabManager::new();
+        let first = tabs.new_untitled(LanguageId::Rust);
+        let _second = tabs.new_untitled(LanguageId::TypeScript);
+        assert_eq!(tabs.documents().len(), 2);
+        assert!(tabs.active_index().is_some());
+
+        tabs.clear();
+        assert!(tabs.documents().is_empty());
+        assert_eq!(tabs.active_index(), None);
+        assert!(tabs.recent_documents().is_empty());
+
+        let next = tabs.new_untitled(LanguageId::Markdown);
+        assert_ne!(next, first);
+        assert_eq!(tabs.documents().len(), 1);
+        assert_eq!(tabs.active_index(), Some(0));
     }
 
     #[test]
