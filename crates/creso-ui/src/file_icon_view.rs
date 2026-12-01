@@ -45,11 +45,14 @@ impl CresoWorkspace {
         self.file_icon(doc.path(), doc.language(), size, cx)
     }
 
-    pub(crate) fn tree_icon(&self, row: &FlatTreeRow, cx: &App) -> AnyElement {
-        if !row.is_dir {
-            return self.file_icon(Some(&row.path), row.language, 15., cx);
-        }
-        let minimal = if row.is_expanded {
+    pub(crate) fn folder_icon(
+        &self,
+        path: &Path,
+        expanded: bool,
+        size: f32,
+        cx: &App,
+    ) -> AnyElement {
+        let minimal = if expanded {
             IconName::FolderOpen
         } else {
             IconName::Folder
@@ -57,15 +60,21 @@ impl CresoWorkspace {
         self.icon_packs
             .resolve(&self.config.icon_pack, minimal, |p| {
                 p.resolve_folder(
-                    row.path
-                        .file_name()
+                    path.file_name()
                         .and_then(|s| s.to_str())
                         .unwrap_or_default(),
-                    row.is_expanded,
+                    expanded,
                     self.config.folder_icon_style,
                     !cx.theme().is_dark(),
                 )
             })
-            .render(15.)
+            .render(size)
+    }
+
+    pub(crate) fn tree_icon(&self, row: &FlatTreeRow, cx: &App) -> AnyElement {
+        if !row.is_dir {
+            return self.file_icon(Some(&row.path), row.language, 15., cx);
+        }
+        self.folder_icon(&row.path, row.is_expanded, 15., cx)
     }
 }
