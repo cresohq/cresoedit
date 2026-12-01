@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- See what's changed in a native dialog when CresoEdit relaunches after an update.
 - Install the Image Editor add-on to select and crop part of a PNG or JPEG
   directly in the image preview, then save the result as a new file.
 - Resize PNG and JPEG images proportionally in the Image Editor. Compress PNGs
