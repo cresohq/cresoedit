@@ -16,6 +16,10 @@ case "$request" in
     *'"command":"fail"'*)
         printf '%s' '{"type":"error","message":"test failure"}'
         ;;
+    *'"type":"resize"'*'"scale_percent":50'*)
+        printf '%s' 'smaller' > "$(field output)"
+        printf '%s' '{"type":"saved"}'
+        ;;
     *'"type":"transform"'*)
         /bin/cp "$source" "$(field output)" || return 1
         printf '%s' '{"type":"saved"}'
@@ -33,12 +37,12 @@ fn exports_the_prepared_snapshot_without_replacing_files() -> Result<(), Extensi
     let preview = tool.prepare(&source, RasterFormat::Png)?;
     assert_eq!(fs::read(preview.preview())?, b"snapshot");
     fs::write(&source, b"new source")?;
-    let selection = ImageSelection {
+    let selection = ImageOperation::Selection(ImageSelection {
         x: 0,
         y: 1,
         width: 2,
         height: 2,
-    };
+    });
 
     assert!(preview.export("fail".into(), selection, &target).is_err());
     assert!(!target.exists());
@@ -49,7 +53,16 @@ fn exports_the_prepared_snapshot_without_replacing_files() -> Result<(), Extensi
             .export("crop".into(), selection, &target.with_extension("jpg"))
             .is_err()
     );
-    preview.export("crop".into(), selection, &target)?;
+    assert_eq!(preview.export("crop".into(), selection, &target)?, 8);
     assert_eq!(fs::read(&target)?, b"snapshot");
+
+    let resized = dir.path().join("small.png");
+    let operation = ImageOperation::Resize(ResizeSettings {
+        scale_percent: 50,
+        jpeg_quality: None,
+    });
+    assert_eq!(preview.source_bytes(), 8);
+    assert_eq!(preview.export("resize".into(), operation, &resized)?, 7);
+    assert_eq!(fs::read(resized)?, b"smaller");
     Ok(())
 }

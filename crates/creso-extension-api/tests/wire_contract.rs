@@ -155,3 +155,72 @@ fn color_messages_keep_their_version_two_format() -> Result<(), serde_json::Erro
     }
     Ok(())
 }
+
+#[test]
+fn image_resize_extends_the_crop_wire_format() -> Result<(), serde_json::Error> {
+    use creso_extension_api::image::{ImageRequest, ImageSelection, RasterFormat, ResizeSettings};
+
+    assert_wire(
+        &ImageRequest::Transform {
+            command: "crop".into(),
+            source: "source".into(),
+            output: "output".into(),
+            format: RasterFormat::Png,
+            selection: ImageSelection {
+                x: 1,
+                y: 2,
+                width: 3,
+                height: 4,
+            },
+        },
+        &json!({
+            "type": "transform", "command": "crop", "source": "source", "output": "output",
+            "format": "png", "selection": {"x": 1, "y": 2, "width": 3, "height": 4}
+        }),
+    )?;
+    assert_wire(
+        &ImageRequest::Resize {
+            command: "resize".into(),
+            source: "source".into(),
+            output: "output".into(),
+            format: RasterFormat::Jpeg,
+            settings: ResizeSettings {
+                scale_percent: 60,
+                jpeg_quality: Some(84),
+            },
+        },
+        &json!({
+            "type": "resize", "command": "resize", "source": "source", "output": "output",
+            "format": "jpeg", "settings": {"scale_percent": 60, "jpeg_quality": 84}
+        }),
+    )
+}
+
+#[test]
+fn resize_settings_validate_ranges_and_round_oriented_dimensions() {
+    use creso_extension_api::image::{ImageSize, RasterFormat, ResizeSettings};
+
+    let source = ImageSize {
+        width: 1,
+        height: 101,
+    };
+    let mut settings = ResizeSettings {
+        scale_percent: 50,
+        jpeg_quality: None,
+    };
+    assert_eq!(
+        settings.output_size(source, RasterFormat::Png),
+        Some(ImageSize {
+            width: 1,
+            height: 51
+        })
+    );
+    assert_eq!(settings.output_size(source, RasterFormat::Jpeg), None);
+    settings.jpeg_quality = Some(0);
+    assert_eq!(settings.output_size(source, RasterFormat::Jpeg), None);
+    settings.jpeg_quality = Some(100);
+    assert_eq!(settings.output_size(source, RasterFormat::Png), None);
+    assert!(settings.output_size(source, RasterFormat::Jpeg).is_some());
+    settings.scale_percent = 101;
+    assert_eq!(settings.output_size(source, RasterFormat::Jpeg), None);
+}

@@ -12,7 +12,8 @@ use tempfile::{NamedTempFile, TempDir, TempPath};
 use crate::{ExtensionError, host};
 
 pub use creso_extension_api::image::{
-    ImageRequest, ImageResponse, ImageSelection, ImageSize, RasterFormat, VERSION,
+    ImageMode, ImageRequest, ImageResponse, ImageSelection, ImageSize, RasterFormat,
+    ResizeSettings, VERSION,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -39,7 +40,7 @@ impl ImageTool {
         let directory = tempfile::tempdir()?;
         let snapshot = directory.path().join("source");
         let preview = directory.path().join("preview.png");
-        copy_bounded(source, &mut File::create(&snapshot)?)?;
+        let source_bytes = copy_bounded(source, &mut File::create(&snapshot)?)?;
         let response = self.call(&ImageRequest::Prepare {
             source: snapshot.clone(),
             preview: preview.clone(),
@@ -66,6 +67,7 @@ impl ImageTool {
             size,
             preview_size,
             format,
+            source_bytes,
         })
     }
 
@@ -79,6 +81,15 @@ impl ImageTool {
     }
 }
 
+/// User input for an image command.
+#[derive(Debug, Clone, Copy)]
+pub enum ImageOperation {
+    /// An area selected in the oriented image.
+    Selection(ImageSelection),
+    /// Settings for resizing and compression.
+    Resize(ResizeSettings),
+}
+
 /// A preview paired with the exact source snapshot and tool that prepared it.
 #[derive(Debug)]
 pub struct PreparedImage {
@@ -89,6 +100,7 @@ pub struct PreparedImage {
     size: ImageSize,
     preview_size: ImageSize,
     format: RasterFormat,
+    source_bytes: u64,
 }
 
 impl PreparedImage {
@@ -107,6 +119,16 @@ impl PreparedImage {
         self.preview_size
     }
 
+    /// Encoding of the original and the exported copy.
+    pub const fn format(&self) -> RasterFormat {
+        self.format
+    }
+
+    /// Byte length of the snapshot used to prepare this image.
+    pub const fn source_bytes(&self) -> u64 {
+        self.source_bytes
+    }
+
     /// Applies a tool's command and publishes the result as a new file.
     ///
     /// # Errors
@@ -115,14 +137,9 @@ impl PreparedImage {
     pub fn export(
         &self,
         command: String,
-        selection: ImageSelection,
+        operation: ImageOperation,
         target: &Path,
-    ) -> Result<(), ExtensionError> {
-        if !selection.fits(self.size) {
-            return Err(ExtensionError::Provider(
-                "Select a region inside the image".into(),
-            ));
-        }
+    ) -> Result<u64, ExtensionError> {
         if RasterFormat::from_path(target) != Some(self.format) {
             return Err(ExtensionError::Provider(format!(
                 "Choose a .{} filename for this copy",
@@ -130,13 +147,37 @@ impl PreparedImage {
             )));
         }
         let output = NamedTempFile::new_in(self.directory.path())?;
-        let response = self.tool.call(&ImageRequest::Transform {
-            command,
-            source: self.snapshot.clone(),
-            output: output.path().to_owned(),
-            format: self.format,
-            selection,
-        })?;
+        let source = self.snapshot.clone();
+        let format = self.format;
+        let output_path = output.path().to_owned();
+        let request = match operation {
+            ImageOperation::Selection(selection) if selection.fits(self.size) => {
+                ImageRequest::Transform {
+                    command,
+                    source,
+                    output: output_path,
+                    format,
+                    selection,
+                }
+            }
+            ImageOperation::Resize(settings)
+                if settings.output_size(self.size, format).is_some() =>
+            {
+                ImageRequest::Resize {
+                    command,
+                    source,
+                    output: output_path,
+                    format,
+                    settings,
+                }
+            }
+            _ => {
+                return Err(ExtensionError::Provider(
+                    "Invalid image edit settings".into(),
+                ));
+            }
+        };
+        let response = self.tool.call(&request)?;
         if !matches!(response, ImageResponse::Saved) {
             return Err(invalid_response());
         }
@@ -146,10 +187,10 @@ impl PreparedImage {
             .unwrap_or_else(|| Path::new("."));
         let mut staged = NamedTempFile::new_in(parent)?;
         check_file(output.path())?;
-        copy_bounded(output.path(), staged.as_file_mut())?;
+        let bytes = copy_bounded(output.path(), staged.as_file_mut())?;
         staged.as_file().sync_all()?;
         match staged.persist_noclobber(target) {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(bytes),
             Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Err(
                 ExtensionError::Provider("Choose a new filename for the copy".into()),
             ),
@@ -169,7 +210,7 @@ fn check_file(path: &Path) -> Result<(), ExtensionError> {
     Ok(())
 }
 
-fn copy_bounded(source: &Path, destination: &mut File) -> Result<(), ExtensionError> {
+fn copy_bounded(source: &Path, destination: &mut File) -> Result<u64, ExtensionError> {
     let metadata = fs::metadata(source)?;
     if !metadata.is_file() || metadata.len() == 0 {
         return Err(ExtensionError::Provider(
@@ -189,7 +230,7 @@ fn copy_bounded(source: &Path, destination: &mut File) -> Result<(), ExtensionEr
     if len == 0 {
         return Err(invalid_response());
     }
-    Ok(())
+    Ok(len)
 }
 
 fn invalid_response() -> ExtensionError {

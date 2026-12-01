@@ -26,22 +26,22 @@ impl CresoWorkspace {
         {
             let selection = edit.preview.as_ref().and_then(|preview| preview.selection);
             let label = if edit.exporting {
-                "Saving…".into()
+                Some("Saving…".into())
             } else if let Some(rect) = selection {
-                format!("{}×{} px", rect.width, rect.height)
-            } else if edit.preview.is_some() {
-                "Drag to select".into()
+                Some(format!("{}×{} px", rect.width, rect.height))
+            } else if edit.preview.is_none() {
+                Some("Preparing image…".into())
             } else {
-                "Preparing image…".into()
+                edit.resize.is_none().then(|| "Drag to select".into())
             };
-            return vec![
+            let mut actions = vec![
                 Button::new(("image-export", doc_id.raw()))
                     .xsmall()
                     .primary()
                     .label("Save Copy…")
-                    .disabled(edit.exporting || selection.is_none())
+                    .disabled(edit.exporting || edit.operation(cx).is_none())
                     .on_click(cx.listener(move |ws, _, window, cx| {
-                        ws.export_image_selection(doc_id, window, cx);
+                        ws.export_image_edit(doc_id, window, cx);
                     }))
                     .into_any_element(),
                 Button::new(("image-cancel", doc_id.raw()))
@@ -53,8 +53,11 @@ impl CresoWorkspace {
                         ws.cancel_image_edit(doc_id, cx);
                     }))
                     .into_any_element(),
-                div().flex_shrink_0().child(label).into_any_element(),
             ];
+            if let Some(label) = label {
+                actions.push(div().flex_shrink_0().child(label).into_any_element());
+            }
+            return actions;
         }
         let Some(format) = self
             .tabs
@@ -170,7 +173,7 @@ impl CresoWorkspace {
 
     fn editable_preview(&mut self, doc: DocumentId) -> Option<&mut EditPreview> {
         let edit = self.image_viewers.get_mut(&doc)?.edit.as_mut()?;
-        if edit.exporting {
+        if edit.exporting || edit.resize.is_some() {
             return None;
         }
         edit.preview.as_mut()

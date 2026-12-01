@@ -51,7 +51,7 @@ impl Package {
     }
 
     pub(super) fn check_compatibility(&self) -> Result<(), AddonError> {
-        if self.manifest.api_version != self.manifest.expected_api() {
+        if !self.manifest.supports_api() {
             return Err(AddonError::Incompatible(self.manifest.api_version));
         }
         if !self.manifest.compatible() {

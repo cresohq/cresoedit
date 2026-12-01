@@ -3,9 +3,14 @@ use std::io::{BufReader, BufWriter, Write as _};
 use std::path::Path;
 
 use creso_extension_api::image::{ImageRequest, ImageResponse, ImageSize, RasterFormat};
-use image::codecs::{jpeg::JpegEncoder, png::PngDecoder};
+use image::codecs::{
+    jpeg::JpegEncoder,
+    png::{CompressionType, FilterType, PngDecoder, PngEncoder},
+};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use thiserror::Error;
+
+mod resize;
 
 const PREVIEW_EDGE: u32 = 1600;
 const MAX_PIXELS: u64 = 40_000_000;
@@ -18,6 +23,10 @@ pub(crate) enum EditError {
     Animated,
     #[error("Select a region inside the image")]
     Selection,
+    #[error("Invalid resize settings")]
+    Resize,
+    #[error("The copy would be no smaller at these settings.")]
+    AlreadyCompressed,
     #[error("Unknown image action")]
     Command,
     #[error("{0}")]
@@ -41,7 +50,7 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
                 image
             };
             let preview_size = dimensions(&thumbnail);
-            save(&thumbnail, &preview, RasterFormat::Png)?;
+            save(&thumbnail, &preview, Encoding::Png(CompressionType::Fast))?;
             Ok(ImageResponse::Prepared { size, preview_size })
         }
         ImageRequest::Transform {
@@ -59,7 +68,24 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
                 return Err(EditError::Selection);
             }
             let crop = image.crop_imm(selection.x, selection.y, selection.width, selection.height);
-            save(&crop, &output, format)?;
+            let encoding = match format {
+                RasterFormat::Png => Encoding::Png(CompressionType::Fast),
+                RasterFormat::Jpeg => Encoding::Jpeg(92),
+            };
+            save(&crop, &output, encoding)?;
+            Ok(ImageResponse::Saved)
+        }
+        ImageRequest::Resize {
+            command,
+            source,
+            output,
+            format,
+            settings,
+        } => {
+            if command != "resize" {
+                return Err(EditError::Command);
+            }
+            resize::export(&source, &output, format, settings)?;
             Ok(ImageResponse::Saved)
         }
     }
@@ -105,11 +131,23 @@ fn decode(mut decoder: impl ImageDecoder) -> Result<DynamicImage, EditError> {
     Ok(image)
 }
 
-fn save(image: &DynamicImage, path: &Path, format: RasterFormat) -> Result<(), EditError> {
+#[derive(Clone, Copy)]
+enum Encoding {
+    Png(CompressionType),
+    Jpeg(u8),
+}
+
+fn save(image: &DynamicImage, path: &Path, encoding: Encoding) -> Result<(), EditError> {
     let mut file = BufWriter::new(File::create(path)?);
-    match format {
-        RasterFormat::Png => image.write_to(&mut file, ImageFormat::Png)?,
-        RasterFormat::Jpeg => JpegEncoder::new_with_quality(&mut file, 92).encode_image(image)?,
+    match encoding {
+        Encoding::Png(level) => image.write_with_encoder(PngEncoder::new_with_quality(
+            &mut file,
+            level,
+            FilterType::Adaptive,
+        ))?,
+        Encoding::Jpeg(quality) => {
+            JpegEncoder::new_with_quality(&mut file, quality).encode_image(image)?;
+        }
     }
     file.flush()?;
     Ok(())
