@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::GitRepo;
 use crate::{
     FetchOptions, ForcePushMode, GitError, GitErrorCode, PullMode, PullOptions, PushOptions,
@@ -12,6 +14,19 @@ impl GitRepo {
     /// Returns [`GitError`] if `git fetch` fails.
     pub fn fetch(&self) -> Result<(), GitError> {
         self.fetch_with_options(&FetchOptions::default())
+    }
+
+    /// Fetches updates from all configured remotes with pruning, aborting if `timeout` elapses.
+    ///
+    /// Intended for periodic background refreshes so a stalled remote cannot block interactive Git
+    /// actions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git fetch` fails or exceeds `timeout`.
+    pub fn fetch_background(&self, timeout: Duration) -> Result<(), GitError> {
+        self.run_git_with_timeout(&["fetch", "--all", "--prune"], timeout)?;
+        Ok(())
     }
 
     /// Fetches updates using explicit [`FetchOptions`].

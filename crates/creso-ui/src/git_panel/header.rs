@@ -91,8 +91,13 @@ impl CresoWorkspace {
         let slot = view.ui_slot;
         let root_branch = view.root();
         let root_sync = view.root();
-        let syncing = matches!(view.operation_status, Some(GitOperationStatus::Running(_)));
-        let header_sync = super::status_sync::status_bar_sync_model(summary, syncing);
+        let syncing = view
+            .operation_status
+            .is_some_and(GitOperationStatus::is_remote_running);
+        let busy = view
+            .operation_status
+            .is_some_and(GitOperationStatus::is_busy);
+        let header_sync = super::status_sync::status_bar_sync_model(summary, syncing, busy);
 
         div()
             .flex()
@@ -184,7 +189,9 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
-        let busy = matches!(view.operation_status, Some(GitOperationStatus::Running(_)));
+        let busy = view
+            .operation_status
+            .is_some_and(GitOperationStatus::is_busy);
         let flags = GitMenuFlags::from_summary(view.summary, !view.stashes.is_empty(), busy);
         let git_cfg = self.config.git.clone();
         let repo_root = view.root();
@@ -208,7 +215,9 @@ impl CresoWorkspace {
     fn render_git_remote_notice(view: &GitRepoView<'_>, cx: &Context<'_, Self>) -> Option<Div> {
         let theme = cx.theme();
         let (message, is_error) = match view.operation_status {
-            Some(GitOperationStatus::Running(message)) => ((*message).to_owned(), false),
+            Some(
+                GitOperationStatus::Queued(message) | GitOperationStatus::Running { message, .. },
+            ) => ((*message).to_owned(), false),
             Some(GitOperationStatus::Finished(Err(error))) => (error.clone(), true),
             Some(GitOperationStatus::Finished(Ok(_))) | None => return None,
         };
