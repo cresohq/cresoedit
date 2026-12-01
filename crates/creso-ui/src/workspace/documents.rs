@@ -112,6 +112,9 @@ impl CresoWorkspace {
             self.layout.open_in_focused(doc_id);
         }
         self.tabs.select_by_id(doc_id);
+        // Opening from Explorer/quick-open must reset tab multi-select so the
+        // newly focused tab is the shift-click anchor (not a stale previous tab).
+        self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
         self.reveal_active_document_in_sidebar(cx);
 
         let should_focus = focus_editor || position.is_some();
@@ -176,6 +179,7 @@ impl CresoWorkspace {
             if let Some(doc_id) = self.layout.active_document() {
                 self.tabs.select_by_id(doc_id);
             }
+            self.sync_sidebar_selection_to_active_document();
             self.reveal_active_document_in_sidebar(cx);
             self.focus_active_editor(window, cx);
             self.update_window_title(window, cx);
@@ -210,6 +214,9 @@ impl CresoWorkspace {
         self.tabs.select_by_id(doc_id);
         self.pending_close = None;
         self.active_diff = None;
+        // Keep Explorer accent aligned with the open tab so a previous selection
+        // cannot leave a second file marked beside the active one.
+        self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
@@ -293,6 +300,7 @@ impl CresoWorkspace {
         self.layout
             .drop_document(target_pane, doc_id, zone, Some(source_pane));
         self.tabs.select_by_id(doc_id);
+        self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -327,6 +335,8 @@ impl CresoWorkspace {
             self.layout.open_in_focused(doc_id);
         }
         self.tabs.select_by_id(doc_id);
+        self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
+        self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
@@ -392,13 +402,17 @@ impl CresoWorkspace {
                 } else {
                     self.layout.open_in_focused(id);
                 }
-                self.tabs.select_by_id(id);
                 if focus_editor {
                     self.focus_active_editor(window, cx);
                 }
                 id
             }
         };
+        // Keep tab multi-select / shift-click anchor on the document that just
+        // became active (preview and permanent open share this path).
+        self.tabs.select_by_id(id);
+        self.set_single_tab_selection(self.layout.focused_pane(), id);
+        self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
         id
     }
@@ -494,6 +508,8 @@ impl CresoWorkspace {
         self.active_diff = None;
         self.attach_editor_for_document(doc_id, true, window, cx);
         self.layout.open_in_focused(doc_id);
+        self.tabs.select_by_id(doc_id);
+        self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
         self.set_info(format!("New file ({})", language.display_name()));
         self.update_window_title(window, cx);
         cx.notify();

@@ -4,15 +4,15 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_core::{Document, DocumentId};
+use creso_core::{Document, DocumentId, SplitTree};
 use creso_projects::{
-    DEFAULT_MAX_INDEX_ENTRIES, ExplorerTree, ProjectError, ProjectWatcher, read_explorer_directory,
-    scan_project_files,
+    DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession,
+    ProjectWatcher, read_explorer_directory, scan_project_files,
 };
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
 
-use super::{CresoWorkspace, explorer::ExplorerState};
+use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 
@@ -28,6 +28,25 @@ fn choose_restored_files(entry_files: Vec<PathBuf>, override_files: Vec<PathBuf>
 
 fn existing_file_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.into_iter().filter(|p| p.is_file()).collect()
+}
+
+/// Open editor tabs after a workspace switch: always the restored set alone.
+///
+/// Previous tabs are never merged in — each project owns its own tab list.
+const fn tabs_for_workspace_switch(
+    _previous_open: &[PathBuf],
+    restored: Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    restored
+}
+
+/// Replace in-memory editor tabs when the project root changes (or when opening
+/// the first project). Re-opening the same root keeps the current tabs/edits.
+fn should_replace_editor_tabs_on_project_open(
+    previous_root: Option<&Path>,
+    next_root: &Path,
+) -> bool {
+    previous_root.is_none_or(|prev| prev != next_root)
 }
 
 /// Whether opening a project should reveal the file explorer.
@@ -91,6 +110,46 @@ impl CresoWorkspace {
         }
     }
 
+    /// Drops every in-memory editor tab/split so a project switch cannot keep another
+    /// workspace's files open. Call only after the previous project session was saved.
+    ///
+    /// Does not rewrite the project session — the caller restores the target project's
+    /// tabs next, and open/close paths persist from there.
+    fn unload_workspace_editor_tabs(&mut self) {
+        let open_ids: Vec<_> = self.tabs.documents().iter().map(Document::id).collect();
+        for doc_id in open_ids {
+            self.extensions.forget_document(doc_id);
+            self.git_worktree.stale_docs.remove(&doc_id);
+            self.saving_docs.remove(&doc_id);
+            self.resave_needed.remove(&doc_id);
+        }
+        self.pending_close = None;
+        self.tab_bar = TabBarUiState::default();
+        self.active_diff = None;
+        self.editors.clear();
+        self.image_viewers.clear();
+        self.markdown_previews.clear();
+        self.tabs.clear();
+        self.layout = SplitTree::new();
+    }
+
+    fn restore_workspace_editor_tabs(
+        &mut self,
+        existing_tabs: Vec<PathBuf>,
+        override_active: Option<PathBuf>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        self.unload_workspace_editor_tabs();
+        if existing_tabs.is_empty() {
+            self.pending_restore_files.clear();
+            self.pending_restore_active = None;
+            self.reveal_active_document_in_sidebar(cx);
+            return;
+        }
+        self.open_paths_with_active_async(existing_tabs, override_active, true, window, cx);
+    }
+
     /// Opens or switches to a project folder, indexing it off the UI thread and discovering Git.
     pub(crate) fn open_project_async(
         &mut self,
@@ -114,6 +173,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let previous_root = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone());
+        let previous_open = self.open_file_paths();
         self.save_active_project_session(cx);
 
         let entry = match app_state::add_or_open_project(dir, cx) {
@@ -126,9 +190,16 @@ impl CresoWorkspace {
         };
 
         let root_path = entry.root_path.clone();
+        let replace_editor_tabs =
+            should_replace_editor_tabs_on_project_open(previous_root.as_deref(), &root_path);
         self.pending_project_path = Some(root_path.clone());
         let restored_expanded: HashSet<PathBuf> = entry.expanded_dirs.into_iter().collect();
-        let restored_files = choose_restored_files(entry.open_files, override_files);
+        // Per-workspace isolation: restore only this project's tabs (never merge with the
+        // previous project's still-open documents).
+        let restored_files = tabs_for_workspace_switch(
+            &previous_open,
+            choose_restored_files(entry.open_files, override_files),
+        );
         let restored_search = entry.search;
         let project_name = entry.name;
 
@@ -151,51 +222,20 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.project_open_task.take();
                 match listing {
-                    Ok(entries) => {
-                        ws.pending_project_path = None;
-                        ws.project_tree = Some(ExplorerTree::new(root_path.clone(), entries));
-                        ws.explorer = ExplorerState::default();
-                        ws.sidebar_scroll = UniformListScrollHandle::new();
-                        ws.expanded_dirs = restored_expanded;
-                        ws.quick_open_files.clear();
-                        ws.quick_open_index_task.take();
-                        ws.selected_tree_paths.clear();
-                        ws.selection_anchor = None;
-                        ws.focused_tree_path = None;
-                        ws.sidebar_undo_stack.clear();
-                        ws.sidebar_redo_stack.clear();
-                        ws.explorer_prompt = None;
-                        ws.pending_delete.clear();
-                        ws.active_diff = None;
-                        ws.pending_discard = None;
-                        ws.set_info(format!("Opened “{project_name}”"));
-                        ws.update_explorer(cx);
-                        if respect_gitignore != ws.config.explorer_respect_gitignore {
-                            ws.refresh_explorer(None, cx);
-                        }
-                        ws.queue_quick_open_index(cx);
-                        ws.restore_project_search_session(restored_search, window, cx);
-                        ws.run_project_search_async(window, cx);
-                        ws.install_project_watcher(watcher, &root_path, window, cx);
-                        ws.discover_and_refresh_git(&root_path, window, cx);
-                        ws.sync_workspace_chat_store(window, cx);
-
-                        if existing_tabs.is_empty() {
-                            ws.pending_restore_files.clear();
-                            ws.pending_restore_active = None;
-                            ws.reveal_active_document_in_sidebar(cx);
-                        } else {
-                            ws.open_paths_with_active_async(
-                                existing_tabs,
-                                override_active,
-                                true,
-                                window,
-                                cx,
-                            );
-                        }
-                        ws.update_window_title(window, cx);
-                        cx.notify();
-                    }
+                    Ok(entries) => ws.finish_open_project(
+                        &root_path,
+                        entries,
+                        restored_expanded,
+                        restored_search,
+                        &project_name,
+                        watcher,
+                        respect_gitignore,
+                        replace_editor_tabs,
+                        existing_tabs,
+                        override_active,
+                        window,
+                        cx,
+                    ),
                     Err(err) => {
                         ws.pending_project_path = None;
                         ws.pending_restore_files.clear();
@@ -207,6 +247,63 @@ impl CresoWorkspace {
                 }
             });
         }));
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "single completion path for async project open"
+    )]
+    fn finish_open_project(
+        &mut self,
+        root_path: &Path,
+        entries: Vec<ExplorerEntry>,
+        restored_expanded: HashSet<PathBuf>,
+        restored_search: ProjectSearchSession,
+        project_name: &str,
+        watcher: Result<ProjectWatcher, ProjectError>,
+        respect_gitignore: bool,
+        replace_editor_tabs: bool,
+        existing_tabs: Vec<PathBuf>,
+        override_active: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.pending_project_path = None;
+        self.project_tree = Some(ExplorerTree::new(root_path.to_path_buf(), entries));
+        self.explorer = ExplorerState::default();
+        self.sidebar_scroll = UniformListScrollHandle::new();
+        self.expanded_dirs = restored_expanded;
+        self.quick_open_files.clear();
+        self.quick_open_index_task.take();
+        self.selected_tree_paths.clear();
+        self.selection_anchor = None;
+        self.focused_tree_path = None;
+        self.sidebar_undo_stack.clear();
+        self.sidebar_redo_stack.clear();
+        self.explorer_prompt = None;
+        self.pending_delete.clear();
+        self.active_diff = None;
+        self.pending_discard = None;
+        self.set_info(format!("Opened “{project_name}”"));
+        self.update_explorer(cx);
+        if respect_gitignore != self.config.explorer_respect_gitignore {
+            self.refresh_explorer(None, cx);
+        }
+        self.queue_quick_open_index(cx);
+        self.restore_project_search_session(restored_search, window, cx);
+        self.run_project_search_async(window, cx);
+        self.install_project_watcher(watcher, root_path, window, cx);
+        self.discover_and_refresh_git(root_path, window, cx);
+        self.sync_workspace_chat_store(window, cx);
+        if replace_editor_tabs {
+            self.restore_workspace_editor_tabs(existing_tabs, override_active, window, cx);
+        } else {
+            self.pending_restore_files.clear();
+            self.pending_restore_active = None;
+            self.reveal_active_document_in_sidebar(cx);
+        }
+        self.update_window_title(window, cx);
+        cx.notify();
     }
 
     pub(crate) fn refresh_active_project(&mut self, window: &Window, cx: &Context<'_, Self>) {
@@ -362,7 +459,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
-        choose_restored_files, existing_file_paths, should_reveal_explorer_on_project_open,
+        choose_restored_files, existing_file_paths, should_replace_editor_tabs_on_project_open,
+        should_reveal_explorer_on_project_open, tabs_for_workspace_switch,
     };
 
     #[test]
@@ -392,6 +490,38 @@ mod tests {
             choose_restored_files(entry_files.clone(), Vec::new()),
             entry_files
         );
+    }
+
+    #[test]
+    fn workspace_switch_replaces_tabs_instead_of_merging() {
+        let previous = vec![
+            PathBuf::from("/proj-a/main.rs"),
+            PathBuf::from("/proj-a/lib.rs"),
+        ];
+        let restored = vec![PathBuf::from("/proj-b/index.ts")];
+        assert_eq!(
+            tabs_for_workspace_switch(&previous, restored.clone()),
+            restored
+        );
+        assert_eq!(
+            tabs_for_workspace_switch(&previous, Vec::new()),
+            Vec::<PathBuf>::new()
+        );
+    }
+
+    #[test]
+    fn replace_editor_tabs_only_when_project_root_changes() {
+        let root_a = PathBuf::from("/proj-a");
+        let root_b = PathBuf::from("/proj-b");
+        assert!(should_replace_editor_tabs_on_project_open(None, &root_a));
+        assert!(should_replace_editor_tabs_on_project_open(
+            Some(root_a.as_path()),
+            &root_b
+        ));
+        assert!(!should_replace_editor_tabs_on_project_open(
+            Some(root_a.as_path()),
+            &root_a
+        ));
     }
 
     #[test]

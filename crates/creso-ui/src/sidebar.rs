@@ -1,6 +1,6 @@
 //! Sidebar rendering: mode switcher (Files / Search / Git), project explorer with
-//! Shift/Cmd multi-select (ops only; accent follows the active editor file),
-//! `Enter` rename prompt, draggable files.
+//! Shift/Cmd multi-select, open-file accent, `Enter` rename prompt, and draggable
+//! files.
 
 use std::path::{Path, PathBuf};
 
@@ -25,17 +25,20 @@ use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
 /// Visual state of a single file-tree row in the sidebar.
 #[derive(Clone, Copy)]
 struct TreeRowState {
-    /// True only for the file currently open in the focused editor.
-    active_file: bool,
+    /// Accent when the row is selected and/or the open editor file.
+    accent: bool,
+    /// True when the row is in `selected_tree_paths` (drags / multi-ops).
+    selected: bool,
     focused: bool,
 }
 
-/// Whether an explorer row should show the active-file highlight.
+/// Whether an explorer row should paint the accent.
 ///
-/// Multi-select stays available for operations, but the background accent follows
-/// only the document the user is editing — never a second “selected elsewhere” row.
-pub(crate) fn explorer_row_is_active_file(row_path: &Path, active_path: Option<&Path>) -> bool {
-    active_path.is_some_and(|path| path == row_path)
+/// The open editor file is always accented. Explicit selection (including
+/// multi-select) is accented too. Callers must sync the sidebar selection when
+/// switching tabs so a leftover single selection cannot mark a second file.
+pub(crate) const fn explorer_row_has_accent(row_selected: bool, is_active_file: bool) -> bool {
+    row_selected || is_active_file
 }
 
 /// Horizontal step per tree nesting level in `rem`.
@@ -599,15 +602,24 @@ impl CresoWorkspace {
         let matches_path = |path: &Path| {
             row.path == path || row.segments.iter().any(|segment| segment.path == path)
         };
+        let selected = self.selected_tree_paths.contains(&row.path)
+            || row
+                .segments
+                .iter()
+                .any(|segment| self.selected_tree_paths.contains(&segment.path));
         let resolved_active = active_path.and_then(|path| self.resolve_sidebar_path(path));
+        let is_active_file = resolved_active
+            .as_deref()
+            .is_some_and(|path| path == row.path);
         TreeRowState {
-            active_file: explorer_row_is_active_file(&row.path, resolved_active.as_deref()),
+            accent: explorer_row_has_accent(selected, is_active_file),
+            selected,
             focused: self.focused_tree_path.as_deref().is_some_and(matches_path),
         }
     }
 
-    fn collect_row_drag_paths(&self, path: &Path) -> Vec<PathBuf> {
-        if self.selected_tree_paths.contains(path) && self.selected_tree_paths.len() > 1 {
+    fn collect_row_drag_paths(&self, path: &Path, is_selected: bool) -> Vec<PathBuf> {
+        if is_selected && self.selected_tree_paths.len() > 1 {
             let mut multi: Vec<PathBuf> = self.selected_tree_paths.iter().cloned().collect();
             multi.sort();
             if !multi.is_empty() {
@@ -793,7 +805,7 @@ impl CresoWorkspace {
 
         let path = row.path.clone();
         let is_dir = row.is_dir;
-        let drag_paths = self.collect_row_drag_paths(&path);
+        let drag_paths = self.collect_row_drag_paths(&path, state.selected);
         let drag_label = if drag_paths.len() > 1 {
             format!("{} items", drag_paths.len())
         } else {
@@ -822,12 +834,12 @@ impl CresoWorkspace {
                 sidebar_surface
             })
             .cursor_pointer()
-            .bg(if state.active_file {
+            .bg(if state.accent {
                 selected_surface
             } else {
                 sidebar_surface
             })
-            .text_color(if state.active_file {
+            .text_color(if state.accent {
                 selected_text
             } else {
                 default_text
@@ -881,24 +893,13 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use super::explorer_row_is_active_file;
+    use super::explorer_row_has_accent;
 
     #[test]
-    fn active_file_highlight_matches_only_open_path() {
-        let open = Path::new("/proj/src/main.rs");
-        assert!(explorer_row_is_active_file(
-            Path::new("/proj/src/main.rs"),
-            Some(open)
-        ));
-        assert!(!explorer_row_is_active_file(
-            Path::new("/proj/src/lib.rs"),
-            Some(open)
-        ));
-        assert!(!explorer_row_is_active_file(
-            Path::new("/proj/src/main.rs"),
-            None
-        ));
+    fn open_file_and_multi_select_both_get_accent() {
+        assert!(explorer_row_has_accent(false, true));
+        assert!(explorer_row_has_accent(true, false));
+        assert!(explorer_row_has_accent(true, true));
+        assert!(!explorer_row_has_accent(false, false));
     }
 }

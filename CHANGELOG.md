@@ -5,6 +5,26 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Switching projects unloads the previous workspace’s agent chats and restores
+  only that project’s tabs, so the dock no longer keeps showing the old
+  conversation.
+
+### Editor
+
+- Switching projects replaces open editor tabs with that project’s saved files
+  instead of keeping the previous workspace’s tabs open.
+- Opening a file updates the tab multi-select to that tab, so the previous file
+  is no longer left highlighted and Shift-click ranges from the newly opened
+  tab instead of jumping back.
+
+### Explorer
+
+- Multi-selected Explorer rows show the accent again, and the open file stays
+  marked. Switching tabs syncs the Explorer selection to the active file so a
+  leftover selection cannot leave a second file highlighted.
+
 ## 1.1.3
 
 ### Git

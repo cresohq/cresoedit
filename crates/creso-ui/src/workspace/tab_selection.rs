@@ -220,4 +220,24 @@ mod tests {
         assert_eq!(selected, HashSet::from([id(2)]));
         assert_eq!(anchor, id(2));
     }
+
+    #[test]
+    fn range_from_opened_tab_covers_previous_active() {
+        // After opening file 4, the open path must set the anchor to 4 so
+        // shift-clicking file 1 selects the range instead of jumping back.
+        let ordered = vec![id(1), id(2), id(3), id(4)];
+        let (selected, anchor) = select_tab_range(&ordered, Some(id(4)), id(1));
+        assert_eq!(anchor, id(4));
+        assert_eq!(selected, HashSet::from([id(1), id(2), id(3), id(4)]));
+    }
+
+    #[test]
+    fn stale_anchor_on_same_tab_collapses_instead_of_ranging() {
+        // Documents the bug when open forgot to move the anchor: shift-clicking
+        // the old tab only re-selects that tab (then activation switches to it).
+        let ordered = vec![id(1), id(2), id(3), id(4)];
+        let (selected, anchor) = select_tab_range(&ordered, Some(id(1)), id(1));
+        assert_eq!(anchor, id(1));
+        assert_eq!(selected, HashSet::from([id(1)]));
+    }
 }
