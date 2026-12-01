@@ -1,4 +1,4 @@
-use super::{ChangeBucket, GitChangeKey, PendingDiscard};
+use super::{ChangeBucket, GitChangeKey};
 use crate::workspace::CresoWorkspace;
 use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 use gpui_kit::component::{
@@ -508,9 +508,8 @@ impl CresoWorkspace {
         let danger_text = theme.danger;
 
         let is_staged = key.bucket == ChangeBucket::Staged;
-        let is_untracked = key.bucket == ChangeBucket::Untracked;
-        let rel_stage_toggle = key.path.clone();
-        let rel_discard = key.path.clone();
+        let key_stage_toggle = key.clone();
+        let key_discard = key.clone();
         let rel_open = key.path.clone();
 
         let mut controls = div().flex().flex_row().items_center().gap_1().child(
@@ -523,11 +522,7 @@ impl CresoWorkspace {
                 .hover(move |s| s.text_color(default_text))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    if is_staged {
-                        this.git_unstage_file_async(rel_stage_toggle.clone(), window, cx);
-                    } else {
-                        this.git_stage_file_async(rel_stage_toggle.clone(), window, cx);
-                    }
+                    this.git_toggle_stage_row_async(&key_stage_toggle, window, cx);
                 }))
                 .child(if is_staged { "−" } else { "+" }),
         );
@@ -543,9 +538,7 @@ impl CresoWorkspace {
                     .hover(move |s| s.text_color(danger_text))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.pending_discard =
-                            Some(PendingDiscard::single(rel_discard.clone(), is_untracked));
-                        cx.notify();
+                        this.git_request_discard_row(&key_discard, cx);
                     }))
                     .child("↶"),
             );
