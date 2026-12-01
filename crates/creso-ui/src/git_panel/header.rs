@@ -9,7 +9,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, WeakEntity, div, prelude::FluentBuilder as _,
+    Styled, WeakEntity, div, prelude::FluentBuilder as _, px,
 };
 
 impl CresoWorkspace {
@@ -92,22 +92,24 @@ impl CresoWorkspace {
         div()
             .flex()
             .flex_col()
-            .gap_1p5()
+            .gap_1()
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .gap_2()
+                    .gap_1()
                     .child(
                         div()
                             .id("git-branch-header-btn")
                             .flex()
+                            .flex_1()
+                            .min_w(px(0.0))
                             .flex_row()
                             .items_center()
                             .gap_1()
-                            .px_2()
+                            .px_1p5()
                             .py_0p5()
                             .rounded_sm()
                             .bg(button_surface)
@@ -118,23 +120,36 @@ impl CresoWorkspace {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_branch_switcher(window, cx);
                             }))
-                            .child(format!("⎇ {}", summary.branch))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .truncate()
+                                    .child(format!("⎇ {}", summary.branch)),
+                            )
                             .when(!sync_badge.is_empty(), |pill| {
                                 pill.child(
-                                    div().text_xs().text_color(muted_color).child(sync_badge),
+                                    div()
+                                        .flex_shrink_0()
+                                        .text_xs()
+                                        .text_color(muted_color)
+                                        .child(sync_badge),
                                 )
                             }),
                     )
                     .child(
                         div()
                             .flex()
+                            .flex_shrink_0()
                             .flex_row()
                             .items_center()
-                            .gap_1()
+                            .gap_0p5()
+                            .child(self.render_git_section_tabs(cx))
                             .child(
                                 Button::new("git-refresh-btn")
                                     .xsmall()
                                     .ghost()
+                                    .compact()
                                     .label("↻")
                                     .tooltip("Refresh")
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -144,15 +159,7 @@ impl CresoWorkspace {
                             .child(self.render_git_more_actions_menu(summary, cx)),
                     ),
             )
-            .when(!summary.detached && summary.upstream.is_none(), |header| {
-                header.child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_color)
-                        .child("Local branch · No upstream"),
-                )
-            })
-            .children(self.render_git_remote_notice(summary, cx))
+            .children(self.render_git_remote_notice(cx))
     }
 
     fn render_git_more_actions_menu(
@@ -183,21 +190,12 @@ impl CresoWorkspace {
             })
     }
 
-    fn render_git_remote_notice(
-        &self,
-        summary: &RepoSummary,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
+    fn render_git_remote_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let theme = cx.theme();
         let (message, is_error) = match &self.git_operation_status {
             Some(GitOperationStatus::Running(message)) => ((*message).to_owned(), false),
-            Some(GitOperationStatus::Finished(Ok(message))) => (message.clone(), false),
             Some(GitOperationStatus::Finished(Err(error))) => (error.clone(), true),
-            None if summary.ahead > 0 && summary.behind > 0 => (
-                "Branch has incoming and outgoing commits. Sync to integrate and push.".to_owned(),
-                false,
-            ),
-            None => return None,
+            Some(GitOperationStatus::Finished(Ok(_))) | None => return None,
         };
         Some(
             div()
@@ -210,7 +208,7 @@ impl CresoWorkspace {
                 .child(
                     div()
                         .id("git-remote-notice")
-                        .max_h(gpui_kit::px(104.0))
+                        .max_h(px(72.0))
                         .overflow_y_scroll()
                         .child(message),
                 ),
@@ -415,6 +413,14 @@ fn append_branch_stash_menu(
             move |_, window, cx| {
                 let _ = ws.update(cx, |this, cx| {
                     this.open_create_branch(None, window, cx);
+                });
+            }
+        }))
+        .item(PopupMenuItem::new("Create Branch From…").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.open_create_branch_from_picker(window, cx);
                 });
             }
         }))

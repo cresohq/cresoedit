@@ -20,11 +20,12 @@ impl CresoWorkspace {
         div()
             .flex()
             .flex_row()
-            .gap_1()
+            .items_center()
+            .gap_0p5()
             .child(
                 div()
                     .id("git-tab-changes")
-                    .px_2()
+                    .px_1p5()
                     .py_0p5()
                     .rounded_sm()
                     .bg(if changes_active {
@@ -44,7 +45,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .id("git-tab-history")
-                    .px_2()
+                    .px_1p5()
                     .py_0p5()
                     .rounded_sm()
                     .bg(if history_active {

@@ -61,8 +61,8 @@ use crate::actions::{
 use crate::agent_panel::AgentPanelState;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::git_panel::{
-    ActiveDiffView, AiCommitGenState, GitChangeKey, GitOperationStatus, GitPanelSection,
-    PendingDiscard, SidebarTab,
+    ActiveDiffView, AiCommitGenState, GitChangeKey, GitOperationStatus, GitPanelCollapseState,
+    GitPanelSection, PendingDiscard, SidebarTab,
 };
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::language_addons::LanguageAddons;
@@ -177,6 +177,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git_history: Vec<CommitNode>,
     pub(crate) git_stashes: Vec<StashEntry>,
     pub(crate) git_panel_section: GitPanelSection,
+    pub(crate) git_panel_collapse: GitPanelCollapseState,
     pub(crate) git_commit_input: Entity<InputState>,
     /// Tracks the background AI commit-message request (idle / collecting / agent turn).
     pub(crate) ai_commit_gen: AiCommitGenState,
@@ -264,12 +265,8 @@ impl CresoWorkspace {
         let project_search_inputs = Self::create_search_inputs(window, cx);
         let (project_filter_input, project_filter_sub) =
             Self::create_project_filter_input(window, cx);
-
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
-        let terminal_focus = cx.focus_handle();
-        let agents = AgentPanelState::new(&config, window, cx);
-        let extensions = extensions::ExtensionSidebar::new(window, cx);
         Self::schedule_agents_init(window, cx);
         Self::schedule_extension_discovery(window, cx);
         Self::schedule_git_auto_refresh(window, cx);
@@ -287,6 +284,7 @@ impl CresoWorkspace {
             metadata,
             icon_packs: IconPackRegistry::builtin(),
             _window_subscriptions: window_subscriptions,
+            agents: AgentPanelState::new(&config, window, cx),
             config,
             focus_handle,
             sidebar_focus_handle: cx.focus_handle(),
@@ -301,8 +299,7 @@ impl CresoWorkspace {
             layout: SplitTree::new(),
             drag_hover: None,
             terminal_open: false,
-            terminal: TerminalPanelState::new(terminal_focus),
-            agents,
+            terminal: TerminalPanelState::new(cx.focus_handle()),
             status: crash_notice.map(|message| StatusNotice {
                 level: StatusLevel::Error,
                 message,
@@ -328,7 +325,7 @@ impl CresoWorkspace {
             watcher: None,
             watcher_task: None,
             sidebar_tab: initial_sidebar_tab,
-            extensions,
+            extensions: extensions::ExtensionSidebar::new(window, cx),
             project_search_inputs,
             project_search_task: None,
             project_filter_input,
@@ -345,6 +342,7 @@ impl CresoWorkspace {
             git_history: Vec::new(),
             git_stashes: Vec::new(),
             git_panel_section: GitPanelSection::default(),
+            git_panel_collapse: GitPanelCollapseState::default(),
             git_commit_input,
             ai_commit_gen: AiCommitGenState::Idle,
             pending_ai_commit_text: None,
