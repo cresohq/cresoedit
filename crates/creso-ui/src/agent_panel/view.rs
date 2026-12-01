@@ -15,8 +15,8 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    ClipboardItem, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    div, px, rems,
+    ClipboardItem, Context, Div, Focusable as _, InteractiveElement, IntoElement, ParentElement,
+    Styled, Window, div, px, rems,
 };
 
 use super::{
@@ -404,18 +404,23 @@ impl CresoWorkspace {
         self.agents.fullscreen_open = !self.agents.fullscreen_open;
         if self.agents.fullscreen_open {
             self.sync_workspace_chat_store(window, cx);
-            self.park_idle_agent_subprocesses(None);
+        }
+        self.park_idle_agent_subprocesses(None);
+
+        if self.agents.fullscreen_open {
             if self.agents.active_session.is_some() {
                 self.focus_agent_prompt_input(window, cx);
+            } else {
+                self.focus_handle(cx).focus(window, cx);
             }
         } else if self.config.agent_dock_visible
             && !self.agents.show_archive_drawer
             && self.agents.active_session.is_some()
         {
-            self.park_idle_agent_subprocesses(None);
             self.focus_agent_prompt_input(window, cx);
+        } else if let Some(diff) = &self.active_diff {
+            diff.state.read(cx).focus_handle(cx).focus(window, cx);
         } else {
-            self.park_idle_agent_subprocesses(None);
             self.focus_active_editor(window, cx);
         }
         cx.notify();
