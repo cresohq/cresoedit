@@ -10,6 +10,7 @@ use image::codecs::{
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use thiserror::Error;
 
+mod annotate;
 mod resize;
 
 const PREVIEW_EDGE: u32 = 1600;
@@ -27,6 +28,8 @@ pub(crate) enum EditError {
     Resize,
     #[error("The copy would be no smaller at these settings.")]
     AlreadyCompressed,
+    #[error("Invalid image annotation")]
+    Annotation,
     #[error("Unknown image action")]
     Command,
     #[error("{0}")]
@@ -86,6 +89,19 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
                 return Err(EditError::Command);
             }
             resize::export(&source, &output, format, settings)?;
+            Ok(ImageResponse::Saved)
+        }
+        ImageRequest::Annotate {
+            command,
+            source,
+            output,
+            format,
+            annotations,
+        } => {
+            if command != "annotate" {
+                return Err(EditError::Command);
+            }
+            annotate::export(&source, &output, format, &annotations)?;
             Ok(ImageResponse::Saved)
         }
     }

@@ -12,8 +12,9 @@ use tempfile::{NamedTempFile, TempDir, TempPath};
 use crate::{ExtensionError, host};
 
 pub use creso_extension_api::image::{
-    ImageMode, ImageRequest, ImageResponse, ImageSelection, ImageSize, RasterFormat,
-    ResizeSettings, VERSION,
+    Annotation, AnnotationColor, AnnotationShape, ImageMode, ImageRequest, ImageResponse,
+    ImageSelection, ImageSize, MAX_ANNOTATIONS, RasterFormat, ResizeSettings, VERSION,
+    annotation_width,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -82,12 +83,14 @@ impl ImageTool {
 }
 
 /// User input for an image command.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum ImageOperation {
     /// An area selected in the oriented image.
     Selection(ImageSelection),
     /// Settings for resizing and compression.
     Resize(ResizeSettings),
+    /// Shapes to draw on the image.
+    Annotate(Vec<Annotation>),
 }
 
 /// A preview paired with the exact source snapshot and tool that prepared it.
@@ -104,6 +107,11 @@ pub struct PreparedImage {
 }
 
 impl PreparedImage {
+    /// Path to the full-resolution source snapshot.
+    pub fn source_preview(&self) -> &Path {
+        &self.snapshot
+    }
+
     /// Path to the prepared PNG.
     pub fn preview(&self) -> &Path {
         &self.preview
@@ -169,6 +177,19 @@ impl PreparedImage {
                     output: output_path,
                     format,
                     settings,
+                }
+            }
+            ImageOperation::Annotate(annotations)
+                if !annotations.is_empty()
+                    && annotations.len() <= MAX_ANNOTATIONS
+                    && annotations.iter().all(|mark| mark.fits(self.size)) =>
+            {
+                ImageRequest::Annotate {
+                    command,
+                    source,
+                    output: output_path,
+                    format,
+                    annotations,
                 }
             }
             _ => {

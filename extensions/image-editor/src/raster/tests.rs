@@ -224,3 +224,67 @@ fn jpeg_quality_changes_the_exported_file_size() -> Result<(), EditError> {
     assert!(low.metadata()?.len() < high.metadata()?.len());
     Ok(())
 }
+
+#[test]
+fn annotation_exports_all_shapes_and_preserves_unmarked_png_pixels() -> Result<(), EditError> {
+    use creso_extension_api::image::{Annotation, AnnotationColor, AnnotationShape};
+    use image::{ImageBuffer, Rgba};
+
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let output = directory.path().join("output");
+    let original = Rgba([123_u16, 456, 789, 900]);
+    let image = ImageBuffer::from_pixel(100, 100, original);
+    save(
+        &DynamicImage::ImageRgba16(image),
+        &source,
+        Encoding::Png(CompressionType::Fast),
+    )?;
+    let marks = [
+        Annotation {
+            shape: AnnotationShape::Rectangle,
+            color: AnnotationColor::Blue,
+            start: [10, 10],
+            end: [30, 30],
+        },
+        Annotation {
+            shape: AnnotationShape::Circle,
+            color: AnnotationColor::Yellow,
+            start: [40, 40],
+            end: [60, 60],
+        },
+        Annotation {
+            shape: AnnotationShape::Arrow,
+            color: AnnotationColor::Red,
+            start: [70, 40],
+            end: [90, 40],
+        },
+    ];
+    assert!(matches!(
+        respond(ImageRequest::Annotate {
+            command: "annotate".into(),
+            source,
+            output: output.clone(),
+            format: RasterFormat::Png,
+            annotations: marks.to_vec(),
+        })?,
+        ImageResponse::Saved
+    ));
+    let image = load(&output, RasterFormat::Png)?.into_rgba16();
+    assert_eq!(image.dimensions(), (100, 100));
+    assert_eq!(image.get_pixel_checked(0, 0), Some(&original));
+    assert_eq!(image.get_pixel_checked(20, 20), Some(&original));
+    for (x, y, color) in [
+        (20, 10, AnnotationColor::Blue),
+        (50, 40, AnnotationColor::Yellow),
+        (80, 40, AnnotationColor::Red),
+    ] {
+        let [red, green, blue] = color.rgb();
+        let [red, green, blue] = [red, green, blue].map(|channel| u16::from(channel) * 257);
+        assert_eq!(
+            image.get_pixel_checked(x, y),
+            Some(&Rgba([red, green, blue, u16::MAX]))
+        );
+    }
+    Ok(())
+}

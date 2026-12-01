@@ -4,8 +4,13 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+mod annotation;
+pub use annotation::{
+    Annotation, AnnotationColor, AnnotationShape, MAX_ANNOTATIONS, annotation_width,
+};
+
 /// Version required in an image add-on manifest.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Input shown by the host for an image command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -16,6 +21,9 @@ pub enum ImageMode {
     Selection,
     /// Let the user adjust scale and JPEG quality.
     Resize,
+    /// Let the user draw colored shapes on the image.
+    #[serde(skip)]
+    Annotate,
 }
 
 /// Raster formats supported by the image action protocol.
@@ -160,6 +168,19 @@ pub enum ImageRequest {
         format: RasterFormat,
         /// Scale and encoding quality selected in the editor.
         settings: ResizeSettings,
+    },
+    /// Draw vector marks on the source pixels.
+    Annotate {
+        /// Command ID from the add-on manifest.
+        command: String,
+        /// Oriented source snapshot input.
+        source: PathBuf,
+        /// Temporary file where the result should be written.
+        output: PathBuf,
+        /// Source and output encoding.
+        format: RasterFormat,
+        /// Shapes in drawing order.
+        annotations: Vec<Annotation>,
     },
 }
 

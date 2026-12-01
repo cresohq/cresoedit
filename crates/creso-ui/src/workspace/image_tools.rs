@@ -1,16 +1,18 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use creso_core::{DocumentId, FileKind, PaneId};
+use creso_core::{DocumentId, FileKind};
 use creso_extensions::addons::AddonCommand;
 use creso_extensions::image_api::{
-    ImageMode, ImageOperation, ImageSelection, ImageSize, ImageTool, PreparedImage, RasterFormat,
+    ImageMode, ImageOperation, ImageTool, PreparedImage, RasterFormat,
 };
 use gpui_kit::{App, BackgroundExecutor, Context, Window};
 
 use super::CresoWorkspace;
 
+mod canvas;
 mod resize;
+use canvas::EditCanvas;
 use resize::ResizeControls;
 
 pub(crate) struct ImageEdit {
@@ -24,17 +26,20 @@ pub(crate) struct ImageEdit {
 
 pub(crate) struct EditPreview {
     pub(crate) image: Arc<PreparedImage>,
-    pub(crate) selection: Option<ImageSelection>,
-    pub(crate) anchor: Option<(PaneId, [f64; 2])>,
+    canvas: EditCanvas,
 }
 
 impl ImageEdit {
     pub(crate) fn operation(&self, cx: &App) -> Option<ImageOperation> {
         let preview = self.preview.as_ref()?;
-        match &self.resize {
-            Some(controls) => Some(ImageOperation::Resize(controls.settings(cx)?)),
-            None => preview.selection.map(ImageOperation::Selection),
+        if let Some(controls) = &self.resize {
+            return Some(ImageOperation::Resize(controls.settings(cx)?));
         }
+        if let Some(marks) = preview.annotations() {
+            return (!marks.marks.is_empty())
+                .then(|| ImageOperation::Annotate(marks.marks.clone()));
+        }
+        preview.crop_selection().map(ImageOperation::Selection)
     }
 }
 
@@ -71,7 +76,7 @@ impl CresoWorkspace {
             return;
         }
         let token = Arc::new(());
-        let resize = (command.image_mode == Some(ImageMode::Resize))
+        let resize = (command.image_interaction() == ImageMode::Resize)
             .then(|| ResizeControls::new(format, cx));
         viewer.edit = Some(ImageEdit {
             token: token.clone(),
@@ -95,9 +100,8 @@ impl CresoWorkspace {
                 match result.take() {
                     Some(Ok(image)) => {
                         edit.preview = Some(EditPreview {
+                            canvas: EditCanvas::new(edit.command.image_interaction(), image.size()),
                             image: Arc::new(image),
-                            selection: None,
-                            anchor: None,
                         });
                     }
                     Some(Err(error)) => {
@@ -143,10 +147,11 @@ impl CresoWorkspace {
         let Some(operation) = edit.operation(cx).filter(|_| !edit.exporting) else {
             return;
         };
-        let suffix = if matches!(operation, ImageOperation::Resize(_)) {
-            "small"
-        } else {
-            "edited"
+        let resized = matches!(operation, ImageOperation::Resize(_));
+        let suffix = match &operation {
+            ImageOperation::Resize(_) => "small",
+            ImageOperation::Annotate(_) => "annotated",
+            ImageOperation::Selection(_) => "edited",
         };
         let Some((folder, suggested_name)) = export_prompt(source, suffix) else {
             return;
@@ -193,7 +198,7 @@ impl CresoWorkspace {
                 match outcome {
                     Ok((target, original_bytes, bytes)) => {
                         ws.cancel_image_edit(doc_id, cx);
-                        let message = if matches!(operation, ImageOperation::Resize(_)) {
+                        let message = if resized {
                             format!(
                                 "Saved image copy · {} → {}",
                                 FileKind::format_byte_size(original_bytes),
@@ -229,70 +234,4 @@ fn export_prompt<'a>(source: &'a Path, suffix: &str) -> Option<(&'a Path, String
         source.parent()?,
         format!("{stem}-{suffix}.{}", format.extension()),
     ))
-}
-
-/// Turns a drag in normalized image coordinates into a rectangle with integer pixel edges.
-pub(crate) fn image_selection_between(
-    start: [f64; 2],
-    end: [f64; 2],
-    size: ImageSize,
-) -> Option<ImageSelection> {
-    let edge = |ratio: f64, length| {
-        num_traits::cast::<_, u32>((ratio.clamp(0.0, 1.0) * f64::from(length)).round())
-    };
-    let [start_x, start_y] = start;
-    let [end_x, end_y] = end;
-    let (a, b) = (edge(start_x, size.width)?, edge(end_x, size.width)?);
-    let (c, d) = (edge(start_y, size.height)?, edge(end_y, size.height)?);
-    let selection = ImageSelection {
-        x: a.min(b),
-        y: c.min(d),
-        width: a.abs_diff(b),
-        height: c.abs_diff(d),
-    };
-    selection.fits(size).then_some(selection)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ImageSelection, ImageSize, image_selection_between};
-
-    #[test]
-    fn drag_is_clamped_and_direction_independent() {
-        let size = ImageSize {
-            width: 200,
-            height: 100,
-        };
-        let expected = ImageSelection {
-            x: 50,
-            y: 0,
-            width: 150,
-            height: 50,
-        };
-        assert_eq!(
-            image_selection_between([1.2, 0.5], [0.25, -0.5], size),
-            Some(expected)
-        );
-        assert_eq!(
-            image_selection_between([0.25, -0.5], [1.2, 0.5], size),
-            Some(expected)
-        );
-        assert_eq!(
-            image_selection_between([0.0, 0.0], [1.0, 1.0], size).map(|rect| rect.width),
-            Some(200)
-        );
-    }
-
-    #[test]
-    fn empty_or_invalid_drag_has_no_selection() {
-        let size = ImageSize {
-            width: 200,
-            height: 100,
-        };
-        assert_eq!(image_selection_between([0.0, 0.0], [0.0, 1.0], size), None);
-        assert_eq!(
-            image_selection_between([f64::NAN, 0.0], [1.0, 1.0], size),
-            None
-        );
-    }
 }
