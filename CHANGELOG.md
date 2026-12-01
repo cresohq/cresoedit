@@ -17,6 +17,8 @@ new version heading.
 - Long terminal lines wrap at the visible panel width again: column count now
   accounts for the sidebar, agent dock, and panel padding instead of clipping
   text past the right edge.
+- Narrowing and then widening the terminal reflows soft-wrapped lines instead of
+  permanently truncating text that no longer fit.
 
 ### Git
 
@@ -30,6 +32,10 @@ new version heading.
   `STASHES`, and `SUBMODULES` drawers are collapsed, and lets you reorder
   repository and submodule sections via drag-and-drop or `↑`/`↓` controls
   (persisted per workspace across restarts).
+- Staging a submodule update (`+`) now moves it into **STAGED CHANGES** (and
+  conflicted submodules appear in **CONFLICTS**), while **SUBMODULES** only
+  lists unstaged/untracked submodule entries — avoiding duplicate staged and
+  unstaged rows in the same group.
 - Clicking **Open** on a submodule entry (or in a submodule repository header)
   now switches to the Files sidebar and reveals and expands that submodule
   folder instead of trying to open it as a text file.
@@ -47,6 +53,8 @@ new version heading.
 - Quick Open (`⌘T`) includes Git-tracked files even when their path is listed in
   `.gitignore`, and keeps those tracked files when the index hits its size cap
   so searches like `LocalConfiguration` still work in large TYPO3 trees.
+- Quick Open result rows use the full card width for the path and truncate with
+  an ellipsis instead of wrapping early and leaving empty space on the right.
 
 ## 1.1.4
 

@@ -335,11 +335,11 @@ impl CresoWorkspace {
                     .child("Working tree clean"),
             );
         } else {
-            let conflicted = non_submodule_entries(&summary.conflicted);
-            let staged = non_submodule_entries(&summary.staged);
+            let conflicted: Vec<&StatusEntry> = summary.conflicted.iter().collect();
+            let staged: Vec<&StatusEntry> = summary.staged.iter().collect();
             let unstaged = non_submodule_entries(&summary.unstaged);
             let untracked = non_submodule_entries(&summary.untracked);
-            let submodules = submodule_entries(summary);
+            let submodules = unstaged_submodule_entries(summary);
 
             if !conflicted.is_empty() {
                 content = content.child(self.render_change_group(
@@ -521,18 +521,8 @@ fn non_submodule_entries(entries: &[StatusEntry]) -> Vec<&StatusEntry> {
     entries.iter().filter(|entry| !entry.is_submodule).collect()
 }
 
-fn submodule_entries(summary: &RepoSummary) -> Vec<(ChangeBucket, &StatusEntry)> {
+fn unstaged_submodule_entries(summary: &RepoSummary) -> Vec<(ChangeBucket, &StatusEntry)> {
     let mut entries = Vec::new();
-    for entry in &summary.conflicted {
-        if entry.is_submodule {
-            entries.push((ChangeBucket::Conflicted, entry));
-        }
-    }
-    for entry in &summary.staged {
-        if entry.is_submodule {
-            entries.push((ChangeBucket::Staged, entry));
-        }
-    }
     for entry in &summary.unstaged {
         if entry.is_submodule {
             entries.push((ChangeBucket::Unstaged, entry));
