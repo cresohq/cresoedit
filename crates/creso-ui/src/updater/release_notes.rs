@@ -5,11 +5,11 @@ use std::{fs, io, path::Path};
 use creso_core::{APP_VERSION, CoreError, app_support_dir, atomic_write};
 use gpui_kit::component::{
     ActiveTheme as _, WindowExt as _,
-    button::ButtonVariants as _,
-    dialog::{DialogClose, DialogFooter},
+    button::{Button, ButtonVariants as _},
+    dialog::DialogFooter,
     text::TextView,
 };
-use gpui_kit::{App, ParentElement, SharedString, Styled, Window, div, px};
+use gpui_kit::{App, FontWeight, ParentElement, SharedString, Styled, Window, div};
 use tracing::warn;
 
 use crate::app_state::AppState;
@@ -49,33 +49,55 @@ pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App)
 }
 
 fn open_release_notes(window: &mut Window, cx: &mut App) {
-    let notes = release_notes(CHANGELOG, APP_VERSION).map_or_else(
-        || {
-            format!(
-                "Read the [release notes on GitHub](https://github.com/cresohq/cresoedit/releases/tag/v{APP_VERSION})."
-            )
-            .into()
-        },
-        SharedString::from,
+    let notes = SharedString::from(
+        release_notes(CHANGELOG, APP_VERSION)
+            .unwrap_or("Read the release notes using the GitHub button below."),
     );
     let version = SharedString::from(format!("CresoEdit {APP_VERSION}"));
+    let release_url = SharedString::from(format!(
+        "https://github.com/cresohq/cresoedit/releases/tag/v{APP_VERSION}"
+    ));
 
-    window.open_dialog(cx, move |dialog, _, cx| {
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let viewport = window.viewport_size();
+        let rem = window.rem_size();
+        let theme = cx.theme();
+        let release_url = release_url.clone();
         dialog
             .centered()
-            .w(px(620.0))
-            .title("What's Changed")
-            .child(
+            .w((rem * 52.0).min(viewport.width * 0.94))
+            .h((rem * 34.0).min(viewport.height * 0.80))
+            .bg(theme.popover)
+            .text_color(theme.popover_foreground)
+            .title(
                 div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .pb_2()
-                    .child(version.clone()),
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child("What's Changed")
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(theme.muted_foreground)
+                            .child(version.clone()),
+                    ),
             )
             .child(TextView::markdown("release-notes", notes.clone()).selectable(true))
             .footer(
                 DialogFooter::new()
-                    .child(DialogClose::new().trigger(|button| button.primary().label("Done"))),
+                    .child(
+                        Button::new("release-notes-github")
+                            .outline()
+                            .label("View on GitHub")
+                            .on_click(move |_, _, cx| cx.open_url(&release_url)),
+                    )
+                    .child(
+                        Button::new("release-notes-done")
+                            .primary()
+                            .label("Done")
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    ),
             )
     });
 }
