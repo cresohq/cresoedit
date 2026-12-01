@@ -117,7 +117,7 @@ impl CresoWorkspace {
                     Ok(files) => {
                         let hunks = GitRepo::parse_diff_hunks(&patch);
                         let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-                        ws.active_diff = Some(ActiveDiffView {
+                        ws.present_active_diff(ActiveDiffView {
                             repo_root,
                             rel_path,
                             staged,
@@ -172,7 +172,7 @@ impl CresoWorkspace {
                             cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
                         let subscription =
                             Self::subscribe_conflict_diff(&state, repo_root.clone(), window, cx);
-                        ws.active_diff = Some(ActiveDiffView {
+                        ws.present_active_diff(ActiveDiffView {
                             repo_root,
                             rel_path,
                             staged: false,
@@ -408,7 +408,7 @@ impl CresoWorkspace {
                 Ok(patch) => match DiffFile::parse(&patch) {
                     Ok(files) => {
                         let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-                        ws.active_diff = Some(ActiveDiffView {
+                        ws.present_active_diff(ActiveDiffView {
                             repo_root,
                             rel_path: subject,
                             staged: false,
@@ -433,5 +433,12 @@ impl CresoWorkspace {
             });
         })
         .detach();
+    }
+
+    /// Shows a Git diff/conflict in the center pane, leaving the AI Agents
+    /// fullscreen workspace so the diff is visible (same as opening a file).
+    fn present_active_diff(&mut self, view: ActiveDiffView) {
+        self.agents.fullscreen_open = false;
+        self.active_diff = Some(view);
     }
 }

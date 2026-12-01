@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 1.1.5
+
 ### Agents
 
 - Press ⌘I repeatedly to switch between the Fullscreen AI Workspace and an
@@ -27,6 +29,9 @@ new version heading.
 - Browse recent commit messages with ↑ and ↓ in the Source Control commit
   field. Each repository and submodule remembers its own history across branch
   switches and app restarts.
+- Opening a change, conflict, or commit from the Git sidebar leaves the
+  Fullscreen AI Workspace so the diff pane is visible again (same as opening a
+  file from the explorer).
 - Submodules with local changes, unpushed/unpulled commits, unpublished
   branches, merges/rebases, or stashes now appear as full collapsible
   repository sections in the Source Control sidebar (with Commit, Publish

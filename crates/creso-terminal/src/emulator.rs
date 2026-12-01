@@ -3,6 +3,7 @@
 use std::fmt;
 use std::num::NonZeroU16;
 
+use crate::reflow::{PhysicalRow, logical_lines, trim_trailing_blank_rows};
 use crate::snapshot::{
     TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan, TerminalTextStyle,
 };
@@ -105,10 +106,76 @@ impl TerminalEmulator {
     ///
     /// When shrinking with the cursor on the bottom row, lines above the cursor are pushed
     /// into scrollback (vt100 0.18+) instead of being discarded.
+    ///
+    /// When the column count changes on the primary screen, soft-wrapped lines are reflowed
+    /// at the new width so narrowing and then widening the panel does not permanently truncate
+    /// text (`vt100` itself only pads/truncates rows).
     pub fn resize(&mut self, rows: u16, cols: u16) {
         let rows = nonzero_dim(rows, MIN_ROWS);
         let cols = nonzero_dim(cols, MIN_COLS);
+        let (cur_rows, cur_cols) = self.parser.screen().size();
+        if rows == cur_rows && cols == cur_cols {
+            return;
+        }
+        if cols != cur_cols && !self.parser.screen().alternate_screen() {
+            self.reflow_primary_screen(rows, cols);
+            return;
+        }
         self.parser.set_size(rows, cols);
+    }
+
+    /// Captures primary-screen history, rebuilds the parser at `rows`×`cols`, and replays
+    /// logical lines so soft wraps adapt to the new width.
+    fn reflow_primary_screen(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
+        let physical = trim_trailing_blank_rows(self.capture_physical_rows());
+        let lines = logical_lines(&physical);
+        let title = self.parser.callbacks().title.clone();
+        self.parser = vt100::Parser::new_with_callbacks(
+            rows,
+            cols,
+            self.scrollback_len,
+            TerminalCallbacks { title },
+        );
+        for (idx, line) in lines.iter().enumerate() {
+            if !line.is_empty() {
+                self.parser.process(line.as_bytes());
+            }
+            if idx + 1 < lines.len() {
+                self.parser.process(b"\r\n");
+            }
+        }
+    }
+
+    /// Walks scrollback (oldest first) then the live viewport, collecting plain text rows
+    /// and soft-wrap flags via the public `vt100` screen API.
+    fn capture_physical_rows(&mut self) -> Vec<PhysicalRow> {
+        let screen = self.parser.screen_mut();
+        let scrollback_len = screen.scrollback_len();
+        let (num_rows_nz, num_cols_nz) = screen.size();
+        let num_rows = num_rows_nz.get();
+        let num_cols = num_cols_nz.get();
+        let saved_offset = screen.scrollback();
+
+        let mut rows = Vec::with_capacity(scrollback_len.saturating_add(usize::from(num_rows)));
+
+        let mut remaining = scrollback_len;
+        while remaining > 0 {
+            screen.set_scrollback(remaining);
+            let take = usize::from(num_rows).min(remaining);
+            for row_idx in 0..take {
+                let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
+                rows.push(read_physical_row(screen, row_u16, num_cols));
+            }
+            remaining -= take;
+        }
+
+        screen.set_scrollback(0);
+        for row_idx in 0..num_rows {
+            rows.push(read_physical_row(screen, row_idx, num_cols));
+        }
+
+        screen.set_scrollback(saved_offset);
+        rows
     }
 
     /// Sets the scrollback offset in lines above the live bottom (`0` = live output).
@@ -168,6 +235,32 @@ const fn convert_color(color: vt100::Color) -> TerminalColor {
         vt100::Color::Default => TerminalColor::Default,
         vt100::Color::Idx(idx) => TerminalColor::Indexed(idx),
         vt100::Color::Rgb(r, g, b) => TerminalColor::Rgb(r, g, b),
+    }
+}
+
+/// Reads one visible row as plain text plus its soft-wrap flag for width reflow.
+fn read_physical_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> PhysicalRow {
+    let mut text = String::new();
+    let mut end = 0usize;
+    for col_idx in 0..num_cols {
+        let Some(cell) = screen.cell(row_idx, col_idx) else {
+            continue;
+        };
+        if cell.is_wide_continuation() {
+            continue;
+        }
+        if cell.has_contents() {
+            text.push_str(cell.contents());
+            end = text.len();
+        } else {
+            // Preserve gaps between glyphs; trailing empty cells are trimmed below.
+            text.push(' ');
+        }
+    }
+    text.truncate(end);
+    PhysicalRow {
+        text,
+        soft_wrapped: screen.row_wrapped(row_idx),
     }
 }
 
@@ -374,6 +467,48 @@ mod tests {
         let clamped = emu.snapshot(true, 3);
         assert_eq!(clamped.num_rows, MIN_ROWS);
         assert_eq!(clamped.num_cols, MIN_COLS);
+    }
+
+    #[test]
+    fn narrowing_then_widening_reflows_soft_wrapped_text() {
+        let mut emu = TerminalEmulator::new(4, 20, 100);
+        emu.process(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123");
+        let wide = emu.snapshot(true, 1);
+        assert_eq!(row_text(&wide, 0), "ABCDEFGHIJKLMNOPQRST");
+        assert_eq!(row_text(&wide, 1), "UVWXYZ0123");
+
+        emu.resize(6, 10);
+        let narrow = emu.snapshot(true, 2);
+        assert_eq!(narrow.num_cols, 10);
+        assert_eq!(row_text(&narrow, 0), "ABCDEFGHIJ");
+        assert_eq!(row_text(&narrow, 1), "KLMNOPQRST");
+        assert_eq!(row_text(&narrow, 2), "UVWXYZ0123");
+
+        emu.resize(4, 20);
+        let restored = emu.snapshot(true, 3);
+        assert_eq!(restored.num_cols, 20);
+        assert_eq!(row_text(&restored, 0), "ABCDEFGHIJKLMNOPQRST");
+        assert_eq!(row_text(&restored, 1), "UVWXYZ0123");
+    }
+
+    #[test]
+    fn width_reflow_preserves_hard_newlines_and_scrollback() {
+        let mut emu = TerminalEmulator::new(3, 20, 50);
+        emu.process(b"one-long-line\r\ntwo\r\nthree-long!\r\nfour");
+        // MIN_COLS is 10, so shrink to the minimum supported width.
+        emu.resize(3, 10);
+        let narrow = emu.snapshot(true, 1);
+        assert_eq!(narrow.num_cols, 10);
+
+        emu.resize(3, 20);
+        let wide = emu.snapshot(true, 2);
+        assert_eq!(row_text(&wide, 0), "two");
+        assert_eq!(row_text(&wide, 1), "three-long!");
+        assert_eq!(row_text(&wide, 2), "four");
+
+        emu.set_scrollback(1);
+        let history = emu.snapshot(true, 3);
+        assert_eq!(row_text(&history, 0), "one-long-line");
     }
 
     #[test]
