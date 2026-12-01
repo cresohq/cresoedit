@@ -649,12 +649,16 @@ impl CresoWorkspace {
                     .text_color(badge_color)
                     .child(entry.kind.badge()),
             )
-            .child(self.file_icon(
-                Some(entry.path.as_ref()),
-                creso_core::LanguageId::from_path(entry.path.as_ref()),
-                16.,
-                cx,
-            ))
+            .child(if entry.is_submodule {
+                self.folder_icon(entry.path.as_ref(), false, 16., cx)
+            } else {
+                self.file_icon(
+                    Some(entry.path.as_ref()),
+                    creso_core::LanguageId::from_path(entry.path.as_ref()),
+                    16.,
+                    cx,
+                )
+            })
             .child(
                 div()
                     .text_xs()
