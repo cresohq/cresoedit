@@ -309,7 +309,12 @@ impl CresoWorkspace {
             return Some(path.to_path_buf());
         }
         let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        canonical.starts_with(root).then_some(canonical)
+        if canonical.starts_with(root) {
+            return Some(canonical);
+        }
+        let canonical_root = root.canonicalize().ok()?;
+        let rel = canonical.strip_prefix(&canonical_root).ok()?;
+        Some(root.join(rel))
     }
 
     fn reveal_path_in_sidebar(&mut self, path: &Path, cx: &Context<'_, Self>) {

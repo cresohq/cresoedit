@@ -124,8 +124,9 @@ impl CresoWorkspace {
                     .map(|message| sanitize_ai_commit_message(&message.text))
             });
             self.ai_commit_gen = AiCommitGenState::Idle;
+            let target_repo = self.ai_commit_gen_repo.take();
             if let Some(message) = message.filter(|m| !m.is_empty()) {
-                self.pending_ai_commit_text = Some(message);
+                self.pending_ai_commit_text = Some((target_repo, message));
                 self.set_info("AI commit message ready");
             } else {
                 self.set_error("Agent returned an empty commit message.");

@@ -4,6 +4,8 @@
 //! expandable full command output pane, and provides interactive prompts for
 //! Smart Commit, Confirm Sync, Rebased Branch Warning, and Empty Commit.
 
+use std::path::PathBuf;
+
 use creso_core::PostCommitCommand;
 use creso_git::{CommitOptions, GitError, GitErrorCode};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -96,6 +98,16 @@ pub(crate) struct GitDialogState {
     pub(crate) command_output: Option<String>,
     pub(crate) show_output: bool,
     pub(crate) buttons: Vec<GitDialogButton>,
+    /// Target repository root (primary workspace repo when `None`).
+    pub(crate) repo_root: Option<PathBuf>,
+}
+
+impl GitDialogState {
+    #[must_use]
+    pub(crate) fn with_repo_root(mut self, root: PathBuf) -> Self {
+        self.repo_root = Some(root);
+        self
+    }
 }
 
 /// Builds a VS Code / Cursor-compatible error modal for any [`GitError`].
@@ -110,6 +122,7 @@ pub(crate) fn dialog_for_git_error(err: &GitError) -> GitDialogState {
         command_output: err.format_command_output(),
         show_output: false,
         buttons: error_dialog_buttons(code),
+        repo_root: None,
     }
 }
 
@@ -269,6 +282,7 @@ pub(crate) fn smart_commit_dialog(message: String, post: PostCommitCommand) -> G
             GitDialogButton::secondary("Never", GitDialogAction::DeclineSmartCommitNever),
             GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
         ],
+        repo_root: None,
     }
 }
 
@@ -303,6 +317,7 @@ pub(crate) fn confirm_sync_dialog(upstream: &str, rebase: bool) -> GitDialogStat
             ),
             GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
         ],
+        repo_root: None,
     }
 }
 
@@ -340,6 +355,7 @@ pub(crate) fn rebased_branch_dialog(
             ),
             GitDialogButton::secondary("Don't Pull", GitDialogAction::Dismiss),
         ],
+        repo_root: None,
     }
 }
 
@@ -361,6 +377,7 @@ pub(crate) fn empty_commit_dialog(message: String, post: PostCommitCommand) -> G
             ),
             GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
         ],
+        repo_root: None,
     }
 }
 
@@ -398,9 +415,16 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Displays the VS Code / Cursor-style error modal for a failed Git operation.
-    pub(crate) fn present_git_error(&mut self, err: &GitError, cx: &mut Context<'_, Self>) {
-        let dialog = dialog_for_git_error(err);
+    /// Displays the VS Code / Cursor-style error modal for a failed Git operation on a specific
+    /// repository (primary workspace repo or submodule).
+    pub(crate) fn present_git_error_for_repo(
+        &mut self,
+        err: &GitError,
+        repo_root: Option<PathBuf>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut dialog = dialog_for_git_error(err);
+        dialog.repo_root = repo_root;
         let status_msg =
             crate::user_error::user_message(crate::user_error::ErrorDomain::Git, &dialog.message);
         self.set_error(status_msg);
@@ -520,6 +544,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let repo_root = match &self.active_modal {
+            Some(ActiveModal::GitDialog(dialog)) => dialog.repo_root.clone(),
+            _ => None,
+        }
+        .or_else(|| self.root_git_repo_root());
         self.dismiss_modal(window, cx);
         match action {
             GitDialogAction::Dismiss => {}
@@ -532,8 +561,28 @@ impl CresoWorkspace {
             GitDialogAction::OpenGitProfilePicker => {
                 self.open_git_profile_picker(window, cx);
             }
+            GitDialogAction::DeclineSmartCommitNever => {
+                self.config.git.suggest_smart_commit = false;
+                self.persist_config_async(cx);
+            }
+            other => {
+                if let Some(root) = repo_root {
+                    self.run_git_dialog_repo_action(root, other, window, cx);
+                }
+            }
+        }
+    }
+
+    fn run_git_dialog_repo_action(
+        &mut self,
+        root: PathBuf,
+        action: GitDialogAction,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match action {
             GitDialogAction::RunSyncNow => {
-                self.trigger_git_sync(None, true, window, cx);
+                self.trigger_git_sync(root, None, true, window, cx);
             }
             GitDialogAction::RunSmartCommit {
                 message,
@@ -545,6 +594,7 @@ impl CresoWorkspace {
                     self.persist_config_async(cx);
                 }
                 self.execute_git_commit_options(
+                    root,
                     CommitOptions {
                         message,
                         all: true,
@@ -555,10 +605,6 @@ impl CresoWorkspace {
                     cx,
                 );
             }
-            GitDialogAction::DeclineSmartCommitNever => {
-                self.config.git.suggest_smart_commit = false;
-                self.persist_config_async(cx);
-            }
             GitDialogAction::ConfirmSync {
                 rebase,
                 dont_show_again,
@@ -567,7 +613,7 @@ impl CresoWorkspace {
                     self.config.git.confirm_sync = false;
                     self.persist_config_async(cx);
                 }
-                self.trigger_git_sync(Some(rebase), true, window, cx);
+                self.trigger_git_sync(root, Some(rebase), true, window, cx);
             }
             GitDialogAction::ProceedRebasedPull {
                 is_sync,
@@ -578,20 +624,18 @@ impl CresoWorkspace {
                     self.config.git.ignore_rebase_warning = true;
                     self.persist_config_async(cx);
                 }
-                if is_sync {
-                    self.run_git_remote_confirmed(
-                        GitRemoteOperation::Sync {
-                            rebase_override: rebase,
-                        },
-                        window,
-                        cx,
-                    );
+                let op = if is_sync {
+                    GitRemoteOperation::Sync {
+                        rebase_override: rebase,
+                    }
                 } else {
-                    self.run_git_remote_confirmed(GitRemoteOperation::Pull { rebase }, window, cx);
-                }
+                    GitRemoteOperation::Pull { rebase }
+                };
+                self.run_git_remote_confirmed(root, op, window, cx);
             }
             GitDialogAction::CreateEmptyCommit { message, post } => {
                 self.execute_git_commit_options(
+                    root,
                     CommitOptions {
                         message,
                         empty: true,
@@ -602,6 +646,10 @@ impl CresoWorkspace {
                     cx,
                 );
             }
+            GitDialogAction::Dismiss
+            | GitDialogAction::ShowGitChanges
+            | GitDialogAction::OpenGitProfilePicker
+            | GitDialogAction::DeclineSmartCommitNever => {}
         }
     }
 }

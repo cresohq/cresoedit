@@ -148,10 +148,7 @@ impl CresoWorkspace {
                 .selected(active)
                 .flex_1()
         };
-        let changes = self
-            .git_summary
-            .as_ref()
-            .map_or(0, creso_git::RepoSummary::total_changes);
+        let changes = self.total_git_changes();
         div()
             .flex()
             .flex_wrap()

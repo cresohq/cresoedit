@@ -6,14 +6,22 @@ mod diff_view;
 mod header;
 mod history;
 pub(crate) mod status_sync;
+pub(crate) mod submodules;
+
+use std::path::PathBuf;
 
 use creso_core::GitSettings;
 use creso_git::{
     DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions, SyncOptions,
 };
+use gpui_kit::Entity;
 use gpui_kit::component::{ActiveTheme, diff::DiffState};
-use gpui_kit::{Context, Div, Entity, ParentElement, Styled, Subscription, div, px};
+use gpui_kit::{
+    Context, Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement,
+    Styled, Subscription, div, prelude::FluentBuilder as _, px,
+};
 
+use self::submodules::GitRepoView;
 use crate::workspace::CresoWorkspace;
 
 /// Sub-view inside the Git sidebar (Changes vs History graph).
@@ -29,6 +37,8 @@ pub(crate) enum GitPanelSection {
 /// Collapsible section toggles persisted in memory for the Git sidebar.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct GitPanelCollapseState {
+    /// Collapse the primary repository section when multiple repos (root + submodules) are shown.
+    pub(crate) root_collapsed: bool,
     /// Collapse the bottom `STASHES (n)` drawer down to a single footer bar.
     pub(crate) stashes_collapsed: bool,
     /// Collapse the inline `SUBMODULES (n)` group inside the Changes list.
@@ -55,6 +65,8 @@ pub(crate) enum SidebarTab {
 
 /// Active native diff viewer opened in the center workspace pane.
 pub(crate) struct ActiveDiffView {
+    /// Canonical root of the repository (primary or submodule) this diff belongs to.
+    pub(crate) repo_root: PathBuf,
     pub(crate) rel_path: String,
     pub(crate) staged: bool,
     pub(crate) untracked: bool,
@@ -218,7 +230,8 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 
-        let Some(summary) = &self.git_summary else {
+        let views = self.visible_git_repo_views(cx);
+        let Some(first) = views.first() else {
             return div().flex().flex_col().flex_1().gap_2().child(
                 div()
                     .text_xs()
@@ -231,31 +244,168 @@ impl CresoWorkspace {
             );
         };
 
+        if views.len() == 1 {
+            return self.render_git_repo_body(first, false, cx);
+        }
+
+        let mut stack = div()
+            .id("git-multi-repo-scroll")
+            .flex()
+            .flex_col()
+            .size_full()
+            .overflow_y_scroll()
+            .gap_3();
+
+        for (idx, view) in views.iter().enumerate() {
+            stack = stack.child(self.render_git_repo_section(view, idx > 0, cx));
+        }
+
+        div().flex_1().min_h(px(0.0)).w_full().child(stack)
+    }
+
+    fn render_git_repo_section(
+        &self,
+        view: &GitRepoView<'_>,
+        with_top_border: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let muted = theme.muted_foreground;
+        let hover = theme.sidebar_accent;
+        let border = theme.border;
+        let chevron = if view.collapse.root_collapsed {
+            "▸"
+        } else {
+            "▾"
+        };
+        let changes = view.summary.total_changes();
+        let slot = view.ui_slot;
+        let root_toggle = view.root();
+        let root_open = view.root();
+
+        let mut title_bar = div()
+            .id(("git-repo-section-toggle", slot))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_1()
+            .px_1p5()
+            .py_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.toggle_git_repo_collapsed(&root_toggle);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(div().text_xs().text_color(muted).child(chevron))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(fg)
+                            .child(view.title.clone()),
+                    ),
+            );
+
+        let mut right = div()
+            .flex()
+            .flex_shrink_0()
+            .flex_row()
+            .items_center()
+            .gap_1p5();
+
+        if view.is_submodule {
+            right = right
+                .child(div().text_xs().text_color(muted).child("sub"))
+                .child(
+                    div()
+                        .id(("git-repo-open-folder", slot))
+                        .px_1()
+                        .rounded_sm()
+                        .text_xs()
+                        .text_color(muted)
+                        .cursor_pointer()
+                        .hover(move |s| s.text_color(fg))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.reveal_folder_in_explorer(&root_open, cx);
+                        }))
+                        .child("Open"),
+                );
+        }
+
+        if changes > 0 {
+            right = right.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.warning)
+                    .child(format!("{changes}")),
+            );
+        }
+
+        title_bar = title_bar.child(right);
+
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap_1p5()
+            .when(with_top_border, |s| {
+                s.pt_2().border_t_1().border_color(border)
+            })
+            .child(title_bar);
+
+        if !view.collapse.root_collapsed {
+            section = section.child(self.render_git_repo_body(view, true, cx));
+        }
+
+        section
+    }
+
+    fn render_git_repo_body(
+        &self,
+        view: &GitRepoView<'_>,
+        multi_repo: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let mut panel = div()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h(px(0.0))
             .gap_2()
-            .child(self.render_git_header(summary, cx));
+            .when(!multi_repo, |d| d.flex_1().min_h(px(0.0)))
+            .child(self.render_git_header(view, cx));
 
-        match self.git_panel_section {
+        match view.section {
             GitPanelSection::Changes => {
-                if let Some(banner) = Self::render_git_operation_banner(summary, cx) {
+                if let Some(banner) = Self::render_git_operation_banner(view, cx) {
                     panel = panel.child(banner);
                 }
-                panel = panel.children(self.render_conflict_review(summary, cx));
-                panel = panel.child(self.render_git_commit_box(summary, cx));
-                if let Some(confirm) = self.render_discard_confirm(cx) {
+                panel = panel.children(self.render_conflict_review(view, cx));
+                panel = panel.child(self.render_git_commit_box(view, cx));
+                if let Some(confirm) = Self::render_discard_confirm(view, cx) {
                     panel = panel.child(confirm);
                 }
-                panel = panel.child(self.render_git_changes_scroll(summary, cx));
-                if !self.git_stashes.is_empty() {
-                    panel = panel.child(self.render_git_stash_list(cx));
+                panel = panel.child(self.render_git_changes_scroll(view, multi_repo, cx));
+                if !view.stashes.is_empty() {
+                    panel = panel.child(Self::render_git_stash_list(view, cx));
                 }
                 panel
             }
-            GitPanelSection::History => panel.child(self.render_git_history(cx)),
+            GitPanelSection::History => panel.child(self.render_git_history(view, multi_repo, cx)),
         }
     }
 }

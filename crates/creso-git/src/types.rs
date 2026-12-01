@@ -50,6 +50,15 @@ pub struct StatusEntry {
     pub is_submodule: bool,
 }
 
+/// Metadata for an initialized Git submodule discovered inside a parent repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubmoduleInfo {
+    /// Forward-slash path relative to the top-level workspace repository (e.g., `packages/shared`).
+    pub rel_path: String,
+    /// Canonical working-tree root directory of the submodule repository.
+    pub root: PathBuf,
+}
+
 /// Metadata describing a local or remote Git branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchInfo {

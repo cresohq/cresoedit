@@ -1,6 +1,8 @@
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use super::GitOperationStatus;
+use super::submodules::GitRepoView;
 use crate::workspace::CresoWorkspace;
 use creso_core::{GitSettings, PostCommitCommand};
 use creso_git::RepoSummary;
@@ -135,17 +137,24 @@ pub(crate) fn primary_action_model(
 impl CresoWorkspace {
     pub(super) fn render_git_commit_box(
         &self,
-        summary: &RepoSummary,
+        view: &GitRepoView<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
         let workspace = cx.weak_entity();
-        let remote_running = matches!(
-            self.git_operation_status,
-            Some(GitOperationStatus::Running(_))
-        );
+        let summary = view.summary;
+        let slot = view.ui_slot;
+        let repo_root = view.root();
+        let ai_root = repo_root.clone();
+        let remote_running = matches!(view.operation_status, Some(GitOperationStatus::Running(_)));
         let (can_amend, can_undo) = commit_action_availability(summary, remote_running);
         let can_publish = !summary.detached && summary.upstream.is_none();
         let primary = primary_action_model(summary, &self.config.git, remote_running);
+        let ai_busy = self.ai_commit_gen.is_busy();
+        let ai_loading_here = ai_busy
+            && self
+                .ai_commit_gen_repo
+                .as_deref()
+                .is_none_or(|target| target == repo_root.as_path());
 
         let flags = CommitActionFlags {
             remote_running,
@@ -168,10 +177,10 @@ impl CresoWorkspace {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(Input::new(&self.git_commit_input).small()),
+                            .child(Input::new(view.commit_input).small()),
                     )
                     .child(
-                        Button::new("git-ai-commit")
+                        Button::new(("git-ai-commit", slot))
                             .small()
                             .compact()
                             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
@@ -179,24 +188,33 @@ impl CresoWorkspace {
                             .secondary()
                             .label("✦")
                             .tooltip("Generate commit message with the configured agent")
-                            .loading(self.ai_commit_gen.is_busy())
-                            .disabled(self.ai_commit_gen.is_busy())
+                            .loading(ai_loading_here)
+                            .disabled(ai_busy)
                             .on_click(move |_, window, cx| {
                                 let _ = workspace.update(cx, |this, cx| {
-                                    this.git_generate_commit_message_async(window, cx);
+                                    this.git_generate_commit_message_async(
+                                        ai_root.clone(),
+                                        window,
+                                        cx,
+                                    );
                                 });
                             }),
                     ),
             )
-            .child(Self::render_commit_actions(primary, flags, cx))
+            .child(Self::render_commit_actions(
+                slot, repo_root, primary, flags, cx,
+            ))
     }
 
     fn render_commit_actions(
+        slot: usize,
+        repo_root: PathBuf,
         primary: PrimaryGitActionModel,
         flags: CommitActionFlags,
         cx: &Context<'_, Self>,
     ) -> Div {
         let action = primary.action;
+        let root_submit = repo_root.clone();
 
         div()
             .flex()
@@ -205,7 +223,7 @@ impl CresoWorkspace {
             .gap_1()
             .child(
                 div().flex_1().min_w(px(0.0)).child(
-                    Button::new("git-commit-submit")
+                    Button::new(("git-commit-submit", slot))
                         .small()
                         .primary()
                         .w_full()
@@ -215,36 +233,44 @@ impl CresoWorkspace {
                         .tooltip(primary.tooltip)
                         .on_click(cx.listener(move |this, _, window, cx| match action {
                             PrimaryGitAction::ContinueRebase => {
-                                this.git_continue_rebase_async(window, cx);
+                                this.git_continue_rebase_async(root_submit.clone(), window, cx);
                             }
                             PrimaryGitAction::ContinueMerge => {
-                                this.git_continue_merge_async(window, cx);
+                                this.git_continue_merge_async(root_submit.clone(), window, cx);
                             }
                             PrimaryGitAction::Commit(post) => {
-                                this.git_commit_with_post_async(post, window, cx);
+                                this.git_commit_with_post_async(
+                                    root_submit.clone(),
+                                    post,
+                                    window,
+                                    cx,
+                                );
                             }
                             PrimaryGitAction::PublishBranch => {
                                 this.run_git_remote_async(
+                                    root_submit.clone(),
                                     super::GitRemoteOperation::Publish,
                                     window,
                                     cx,
                                 );
                             }
                             PrimaryGitAction::SyncChanges => {
-                                this.trigger_git_sync(None, false, window, cx);
+                                this.trigger_git_sync(root_submit.clone(), None, false, window, cx);
                             }
                         })),
                 ),
             )
-            .child(Self::render_commit_dropdown(flags, cx))
+            .child(Self::render_commit_dropdown(slot, repo_root, flags, cx))
     }
 
     fn render_commit_dropdown(
+        slot: usize,
+        repo_root: PathBuf,
         flags: CommitActionFlags,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
-        Button::new("git-commit-actions-menu")
+        Button::new(("git-commit-actions-menu", slot))
             .small()
             .compact()
             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
@@ -254,88 +280,78 @@ impl CresoWorkspace {
             .tooltip("Commit Actions")
             .disabled(flags.remote_running)
             .dropdown_menu(move |menu, _, _| {
-                let mut menu = menu
-                    .item(PopupMenuItem::new("Commit").on_click({
-                        let ws = workspace.clone();
-                        move |_, window, cx| {
-                            let _ = ws.update(cx, |this, cx| {
-                                this.git_commit_with_post_async(
-                                    PostCommitCommand::None,
-                                    window,
-                                    cx,
-                                );
-                            });
-                        }
-                    }))
-                    .item(PopupMenuItem::new("Commit & Push").on_click({
-                        let ws = workspace.clone();
-                        move |_, window, cx| {
-                            let _ = ws.update(cx, |this, cx| {
-                                this.git_commit_with_post_async(
-                                    PostCommitCommand::Push,
-                                    window,
-                                    cx,
-                                );
-                            });
-                        }
-                    }))
-                    .item(PopupMenuItem::new("Commit & Sync").on_click({
-                        let ws = workspace.clone();
-                        move |_, window, cx| {
-                            let _ = ws.update(cx, |this, cx| {
-                                this.git_commit_with_post_async(
-                                    PostCommitCommand::Sync,
-                                    window,
-                                    cx,
-                                );
-                            });
-                        }
-                    }));
-
+                let mut menu = append_commit_post_items(menu, &workspace, &repo_root);
                 if flags.can_publish {
+                    let ws = workspace.clone();
+                    let root = repo_root.clone();
                     menu = menu
                         .separator()
-                        .item(PopupMenuItem::new("Publish Branch").on_click({
-                            let ws = workspace.clone();
+                        .item(PopupMenuItem::new("Publish Branch").on_click(
                             move |_, window, cx| {
                                 let _ = ws.update(cx, |this, cx| {
                                     this.run_git_remote_async(
+                                        root.clone(),
                                         super::GitRemoteOperation::Publish,
                                         window,
                                         cx,
                                     );
                                 });
-                            }
-                        }));
+                            },
+                        ));
                 }
-
-                menu.separator()
-                    .item(
-                        PopupMenuItem::new("Commit (Amend)")
-                            .disabled(!flags.can_amend)
-                            .on_click({
-                                let ws = workspace.clone();
-                                move |_, window, cx| {
-                                    let _ = ws.update(cx, |this, cx| {
-                                        this.git_amend_async(window, cx);
-                                    });
-                                }
-                            }),
-                    )
-                    .item(
-                        PopupMenuItem::new("Undo Last Commit")
-                            .disabled(!flags.can_undo)
-                            .on_click({
-                                let ws = workspace.clone();
-                                move |_, window, cx| {
-                                    let _ = ws.update(cx, |this, cx| {
-                                        this.git_undo_last_commit_async(false, window, cx);
-                                    });
-                                }
-                            }),
-                    )
+                append_commit_amend_undo_items(menu, &workspace, &repo_root, flags)
             })
     }
+}
+
+fn append_commit_post_items(
+    menu: gpui_kit::component::menu::PopupMenu,
+    workspace: &gpui_kit::WeakEntity<CresoWorkspace>,
+    repo_root: &std::path::Path,
+) -> gpui_kit::component::menu::PopupMenu {
+    let item = |label: &'static str, post: PostCommitCommand| {
+        let ws = workspace.clone();
+        let root = repo_root.to_path_buf();
+        PopupMenuItem::new(label).on_click(move |_, window, cx| {
+            let _ = ws.update(cx, |this, cx| {
+                this.git_commit_with_post_async(root.clone(), post, window, cx);
+            });
+        })
+    };
+    menu.item(item("Commit", PostCommitCommand::None))
+        .item(item("Commit & Push", PostCommitCommand::Push))
+        .item(item("Commit & Sync", PostCommitCommand::Sync))
+}
+
+fn append_commit_amend_undo_items(
+    menu: gpui_kit::component::menu::PopupMenu,
+    workspace: &gpui_kit::WeakEntity<CresoWorkspace>,
+    repo_root: &std::path::Path,
+    flags: CommitActionFlags,
+) -> gpui_kit::component::menu::PopupMenu {
+    let ws_amend = workspace.clone();
+    let root_amend = repo_root.to_path_buf();
+    let ws_undo = workspace.clone();
+    let root_undo = repo_root.to_path_buf();
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Commit (Amend)")
+                .disabled(!flags.can_amend)
+                .on_click(move |_, window, cx| {
+                    let _ = ws_amend.update(cx, |this, cx| {
+                        this.git_amend_async(root_amend.clone(), window, cx);
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Undo Last Commit")
+                .disabled(!flags.can_undo)
+                .on_click(move |_, window, cx| {
+                    let _ = ws_undo.update(cx, |this, cx| {
+                        this.git_undo_last_commit_async(root_undo.clone(), false, window, cx);
+                    });
+                }),
+        )
 }
 
 #[derive(Clone, Copy)]

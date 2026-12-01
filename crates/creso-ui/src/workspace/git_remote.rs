@@ -1,6 +1,8 @@
 //! Cursor / VS Code-compatible remote & commit flows: Sync, Pull, Push, Smart Commit,
 //! Confirm Sync, Rebase Warning, Post-Commit commands, Amend, and Undo Commit.
 
+use std::path::PathBuf;
+
 use creso_core::PostCommitCommand;
 use creso_git::{CommitOptions, ForcePushMode, GitRepo};
 use gpui_kit::{Context, Window};
@@ -20,12 +22,13 @@ impl CresoWorkspace {
     /// - Otherwise runs the rebased-branch check and executes Sync via the serialized queue.
     pub(crate) fn trigger_git_sync(
         &mut self,
+        repo_root: PathBuf,
         rebase_override: Option<bool>,
         skip_confirm: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(summary) = self.git_summary.clone() else {
+        let Some(summary) = self.git_summary_for_root(&repo_root).cloned() else {
             return;
         };
         if summary.detached {
@@ -35,17 +38,21 @@ impl CresoWorkspace {
         }
         let Some(upstream) = summary.upstream.clone() else {
             // VS Code / Cursor parity: Sync on an unpublished branch publishes it directly.
-            self.run_git_remote_confirmed(GitRemoteOperation::Publish, window, cx);
+            self.run_git_remote_confirmed(repo_root, GitRemoteOperation::Publish, window, cx);
             return;
         };
 
         let effective_rebase = rebase_override.unwrap_or(self.config.git.rebase_when_sync);
         if self.config.git.confirm_sync && !skip_confirm {
-            self.open_git_dialog(confirm_sync_dialog(&upstream, effective_rebase), cx);
+            self.open_git_dialog(
+                confirm_sync_dialog(&upstream, effective_rebase).with_repo_root(repo_root),
+                cx,
+            );
             return;
         }
 
         self.check_rebased_and_run_remote(
+            repo_root,
             GitRemoteOperation::Sync { rebase_override },
             summary.branch,
             window,
@@ -56,18 +63,25 @@ impl CresoWorkspace {
     /// Entry point for Cursor / VS Code-compatible Pull (`rebase: None` respects Git config).
     pub(crate) fn trigger_git_pull(
         &mut self,
+        repo_root: PathBuf,
         rebase: Option<bool>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(summary) = self.git_summary.clone() else {
+        let Some(summary) = self.git_summary_for_root(&repo_root).cloned() else {
             return;
         };
         if summary.detached || summary.upstream.is_none() {
-            self.run_git_remote_confirmed(GitRemoteOperation::Pull { rebase }, window, cx);
+            self.run_git_remote_confirmed(
+                repo_root,
+                GitRemoteOperation::Pull { rebase },
+                window,
+                cx,
+            );
             return;
         }
         self.check_rebased_and_run_remote(
+            repo_root,
             GitRemoteOperation::Pull { rebase },
             summary.branch,
             window,
@@ -78,16 +92,17 @@ impl CresoWorkspace {
     /// Checks `check_if_maybe_rebased` before running Pull or Sync (when warning is enabled).
     fn check_rebased_and_run_remote(
         &mut self,
+        repo_root: PathBuf,
         operation: GitRemoteOperation,
         branch: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if self.config.git.ignore_rebase_warning {
-            self.run_git_remote_confirmed(operation, window, cx);
+            self.run_git_remote_confirmed(repo_root, operation, window, cx);
             return;
         }
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
         let root = repo.root().to_path_buf();
@@ -98,7 +113,7 @@ impl CresoWorkspace {
                 .spawn(async move { repo.check_if_maybe_rebased(&branch_check).unwrap_or(false) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git_repo.as_ref().is_none_or(|r| r.root() != root) {
+                if !ws.has_git_repo(&root) {
                     return;
                 }
                 if maybe_rebased {
@@ -107,9 +122,12 @@ impl CresoWorkspace {
                         GitRemoteOperation::Pull { rebase } => (false, rebase),
                         _ => (false, None),
                     };
-                    ws.open_git_dialog(rebased_branch_dialog(&branch, is_sync, rebase), cx);
+                    ws.open_git_dialog(
+                        rebased_branch_dialog(&branch, is_sync, rebase).with_repo_root(root),
+                        cx,
+                    );
                 } else {
-                    ws.run_git_remote_confirmed(operation, window, cx);
+                    ws.run_git_remote_confirmed(root, operation, window, cx);
                 }
             });
         })
@@ -119,6 +137,7 @@ impl CresoWorkspace {
     /// Executes a remote operation through the serialized queue (after any confirmation dialogs).
     pub(crate) fn run_git_remote_confirmed(
         &mut self,
+        repo_root: PathBuf,
         operation: GitRemoteOperation,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -131,12 +150,12 @@ impl CresoWorkspace {
                 let settings = ws.config.git.clone();
                 let branch = match operation {
                     GitRemoteOperation::Sync { .. } => ws
-                        .git_summary
-                        .as_ref()
+                        .git_summary_for_root(&repo_root)
                         .map(|summary| summary.branch.clone()),
                     _ => None,
                 };
                 ws.run_worktree_action_queued(
+                    &repo_root,
                     operation.progress(),
                     WorktreeReport::Panel(operation.success().to_owned()),
                     None,
@@ -151,6 +170,7 @@ impl CresoWorkspace {
 
         let settings = self.config.git.clone();
         self.run_git_panel_operation(
+            repo_root,
             operation.progress(),
             operation.success().to_owned(),
             move |repo| operation.run(&repo, &settings, None),
@@ -162,27 +182,29 @@ impl CresoWorkspace {
     /// Dispatches any [`GitRemoteOperation`] with appropriate confirmation dialogs.
     pub(crate) fn run_git_remote_async(
         &mut self,
+        repo_root: PathBuf,
         operation: GitRemoteOperation,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         match operation {
             GitRemoteOperation::Sync { rebase_override } => {
-                self.trigger_git_sync(rebase_override, false, window, cx);
+                self.trigger_git_sync(repo_root, rebase_override, false, window, cx);
             }
             GitRemoteOperation::Pull { rebase } => {
-                self.trigger_git_pull(rebase, window, cx);
+                self.trigger_git_pull(repo_root, rebase, window, cx);
             }
             GitRemoteOperation::Fetch { .. }
             | GitRemoteOperation::Push { .. }
             | GitRemoteOperation::Publish => {
-                self.run_git_remote_confirmed(operation, window, cx);
+                self.run_git_remote_confirmed(repo_root, operation, window, cx);
             }
         }
     }
 
     pub(super) fn run_git_panel_operation(
         &mut self,
+        repo_root: PathBuf,
         progress: &'static str,
         success: String,
         operation: impl FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
@@ -190,7 +212,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo.clone() else {
+            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
@@ -198,7 +220,10 @@ impl CresoWorkspace {
                 ws.finish_git_queue_step(window, cx);
                 return;
             }
-            ws.git_operation_status = Some(GitOperationStatus::Running(progress));
+            ws.set_git_operation_status_for_root(
+                &repo_root,
+                Some(GitOperationStatus::Running(progress)),
+            );
             ws.set_info(progress);
             cx.notify();
 
@@ -209,7 +234,7 @@ impl CresoWorkspace {
                     .spawn(async move { operation(repo) })
                     .await;
                 let _ = this.update_in(cx, |ws, window, cx| {
-                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                    if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(()) => {
                                 ws.set_info(success.clone());
@@ -217,11 +242,14 @@ impl CresoWorkspace {
                             }
                             Err(error) => {
                                 let text = error.to_string();
-                                ws.present_git_error(&error, cx);
+                                ws.present_git_error_for_repo(&error, Some(root.clone()), cx);
                                 Err(text)
                             }
                         };
-                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        ws.set_git_operation_status_for_root(
+                            &root,
+                            Some(GitOperationStatus::Finished(notice)),
+                        );
                         ws.refresh_git_async(window, cx);
                         cx.notify();
                     }
@@ -241,23 +269,27 @@ impl CresoWorkspace {
     /// - Optionally runs `Push` or `Sync` immediately after a successful commit.
     pub(crate) fn git_commit_with_post_async(
         &mut self,
+        repo_root: PathBuf,
         post: PostCommitCommand,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(summary) = self.git_summary.clone() else {
+        let Some(summary) = self.git_summary_for_root(&repo_root).cloned() else {
             return;
         };
         if summary.in_rebase && summary.conflicted.is_empty() {
-            self.git_continue_rebase_async(window, cx);
+            self.git_continue_rebase_async(repo_root, window, cx);
             return;
         }
         if summary.in_merge && summary.conflicted.is_empty() {
-            self.git_continue_merge_async(window, cx);
+            self.git_continue_merge_async(repo_root, window, cx);
             return;
         }
 
-        let message = self.git_commit_input.read(cx).value().to_string();
+        let Some(input) = self.git_commit_input_for_root(&repo_root).cloned() else {
+            return;
+        };
+        let message = input.read(cx).value().to_string();
         if message.trim().is_empty() {
             self.set_error("Enter a commit message first.");
             cx.notify();
@@ -268,13 +300,17 @@ impl CresoWorkspace {
         let has_unstaged = !summary.unstaged.is_empty() || !summary.untracked.is_empty();
 
         if no_staged && !has_unstaged {
-            self.open_git_dialog(empty_commit_dialog(message, post), cx);
+            self.open_git_dialog(
+                empty_commit_dialog(message, post).with_repo_root(repo_root),
+                cx,
+            );
             return;
         }
 
         if no_staged && has_unstaged {
             if self.config.git.enable_smart_commit {
                 self.execute_git_commit_options(
+                    repo_root,
                     CommitOptions {
                         message,
                         all: true,
@@ -285,7 +321,10 @@ impl CresoWorkspace {
                     cx,
                 );
             } else if self.config.git.suggest_smart_commit {
-                self.open_git_dialog(smart_commit_dialog(message, post), cx);
+                self.open_git_dialog(
+                    smart_commit_dialog(message, post).with_repo_root(repo_root),
+                    cx,
+                );
             } else {
                 self.set_error("There are no staged changes to commit.");
                 cx.notify();
@@ -294,6 +333,7 @@ impl CresoWorkspace {
         }
 
         self.execute_git_commit_options(
+            repo_root,
             CommitOptions {
                 message,
                 ..Default::default()
@@ -306,17 +346,21 @@ impl CresoWorkspace {
 
     pub(crate) fn execute_git_commit_options(
         &mut self,
+        repo_root: PathBuf,
         options: CommitOptions,
         post: PostCommitCommand,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo.clone() else {
+            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
-            ws.git_operation_status = Some(GitOperationStatus::Running("Creating commit…"));
+            ws.set_git_operation_status_for_root(
+                &repo_root,
+                Some(GitOperationStatus::Running("Creating commit…")),
+            );
             let root = repo.root().to_path_buf();
             cx.notify();
 
@@ -328,11 +372,12 @@ impl CresoWorkspace {
 
                 let _ = this.update_in(cx, |ws, window, cx| {
                     let mut run_post = None;
-                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                    if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(_) => {
-                                ws.git_commit_input
-                                    .update(cx, |input, cx| input.set_value("", window, cx));
+                                if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
+                                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                                }
                                 ws.active_diff = None;
                                 ws.set_info("Commit created locally");
                                 ws.refresh_git_async(window, cx);
@@ -341,17 +386,21 @@ impl CresoWorkspace {
                             }
                             Err(err) => {
                                 let text = format!("Commit failed: {err}");
-                                ws.present_git_error(&err, cx);
+                                ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
                                 Err(text)
                             }
                         };
-                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        ws.set_git_operation_status_for_root(
+                            &root,
+                            Some(GitOperationStatus::Finished(notice)),
+                        );
                         cx.notify();
                     }
                     ws.finish_git_queue_step(window, cx);
                     match run_post {
                         Some(PostCommitCommand::Push) => {
                             ws.run_git_remote_confirmed(
+                                root,
                                 GitRemoteOperation::Push {
                                     force: ForcePushMode::None,
                                 },
@@ -360,7 +409,7 @@ impl CresoWorkspace {
                             );
                         }
                         Some(PostCommitCommand::Sync) => {
-                            ws.trigger_git_sync(None, true, window, cx);
+                            ws.trigger_git_sync(root, None, true, window, cx);
                         }
                         Some(PostCommitCommand::None) | None => {}
                     }
@@ -372,14 +421,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_undo_last_commit_async(
         &mut self,
+        repo_root: PathBuf,
         allow_if_pushed: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if !allow_if_pushed
             && self
-                .git_summary
-                .as_ref()
+                .git_summary_for_root(&repo_root)
                 .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
         {
             self.set_error(
@@ -390,11 +439,14 @@ impl CresoWorkspace {
         }
 
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo.clone() else {
+            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
-            ws.git_operation_status = Some(GitOperationStatus::Running("Undoing local commit…"));
+            ws.set_git_operation_status_for_root(
+                &repo_root,
+                Some(GitOperationStatus::Running("Undoing local commit…")),
+            );
             let root = repo.root().to_path_buf();
             cx.notify();
 
@@ -405,11 +457,14 @@ impl CresoWorkspace {
                     .await;
 
                 let _ = this.update_in(cx, |ws, window, cx| {
-                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                    if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(message) => {
-                                ws.git_commit_input
-                                    .update(cx, |input, cx| input.set_value(&message, window, cx));
+                                if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
+                                    input.update(cx, |input, cx| {
+                                        input.set_value(&message, window, cx);
+                                    });
+                                }
                                 ws.active_diff = None;
                                 ws.set_info("Undid last commit (changes kept staged)");
                                 ws.refresh_git_async(window, cx);
@@ -417,11 +472,14 @@ impl CresoWorkspace {
                             }
                             Err(err) => {
                                 let text = format!("Undo failed: {err}");
-                                ws.present_git_error(&err, cx);
+                                ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
                                 Err(text)
                             }
                         };
-                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        ws.set_git_operation_status_for_root(
+                            &root,
+                            Some(GitOperationStatus::Finished(notice)),
+                        );
                         cx.notify();
                     }
                     ws.finish_git_queue_step(window, cx);
@@ -431,10 +489,14 @@ impl CresoWorkspace {
         });
     }
 
-    pub(crate) fn git_amend_async(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn git_amend_async(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if self
-            .git_summary
-            .as_ref()
+            .git_summary_for_root(&repo_root)
             .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
         {
             self.set_error("Cannot amend: last commit is already pushed.");
@@ -442,7 +504,10 @@ impl CresoWorkspace {
             return;
         }
 
-        let message = self.git_commit_input.read(cx).value().to_string();
+        let Some(input) = self.git_commit_input_for_root(&repo_root).cloned() else {
+            return;
+        };
+        let message = input.read(cx).value().to_string();
         let message_opt = {
             let trimmed = message.trim();
             if trimmed.is_empty() {
@@ -453,12 +518,15 @@ impl CresoWorkspace {
         };
 
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo.clone() else {
+            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
             let root = repo.root().to_path_buf();
-            ws.git_operation_status = Some(GitOperationStatus::Running("Amending commit…"));
+            ws.set_git_operation_status_for_root(
+                &root,
+                Some(GitOperationStatus::Running("Amending commit…")),
+            );
             cx.notify();
 
             cx.spawn_in(window, async move |this, cx| {
@@ -467,11 +535,12 @@ impl CresoWorkspace {
                     .spawn(async move { repo.amend(message_opt.as_deref(), false) })
                     .await;
                 let _ = this.update_in(cx, |ws, window, cx| {
-                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                    if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(_) => {
-                                ws.git_commit_input
-                                    .update(cx, |input, cx| input.set_value("", window, cx));
+                                if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
+                                    input.update(cx, |input, cx| input.set_value("", window, cx));
+                                }
                                 ws.active_diff = None;
                                 ws.set_info("Amended last commit");
                                 ws.refresh_git_async(window, cx);
@@ -479,11 +548,14 @@ impl CresoWorkspace {
                             }
                             Err(err) => {
                                 let text = format!("Amend failed: {err}");
-                                ws.present_git_error(&err, cx);
+                                ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
                                 Err(text)
                             }
                         };
-                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        ws.set_git_operation_status_for_root(
+                            &root,
+                            Some(GitOperationStatus::Finished(notice)),
+                        );
                         cx.notify();
                     }
                     ws.finish_git_queue_step(window, cx);

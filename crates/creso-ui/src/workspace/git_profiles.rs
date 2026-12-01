@@ -1,5 +1,7 @@
 //! Git identity profiles and AI commit-message generation.
 
+use std::path::PathBuf;
+
 use creso_core::GitProfile;
 use creso_git::GitIdentity;
 use gpui_kit::component::input::InputState;
@@ -137,10 +139,11 @@ impl CresoWorkspace {
     }
     pub(crate) fn git_generate_commit_message_async(
         &mut self,
+        repo_root: PathBuf,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
             self.set_error("No Git repository in this project.");
             cx.notify();
             return;
@@ -160,6 +163,7 @@ impl CresoWorkspace {
         }
 
         self.ai_commit_gen = AiCommitGenState::CollectingDiff;
+        self.ai_commit_gen_repo = Some(repo_root);
         self.set_info(format!(
             "Generating commit message with {}…",
             provider.display_name()
@@ -175,6 +179,7 @@ impl CresoWorkspace {
             let _ = this.update(cx, |ws, cx| match diff_result {
                 Ok(diff) if diff.trim().is_empty() => {
                     ws.ai_commit_gen = AiCommitGenState::Idle;
+                    ws.ai_commit_gen_repo = None;
                     ws.set_error("No changes to summarize for a commit message.");
                     cx.notify();
                 }
@@ -193,11 +198,13 @@ impl CresoWorkspace {
                         ));
                     } else {
                         ws.ai_commit_gen = AiCommitGenState::Idle;
+                        ws.ai_commit_gen_repo = None;
                     }
                     cx.notify();
                 }
                 Err(err) => {
                     ws.ai_commit_gen = AiCommitGenState::Idle;
+                    ws.ai_commit_gen_repo = None;
                     ws.set_error(format!("Failed to collect diff: {err}"));
                     cx.notify();
                 }

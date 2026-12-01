@@ -6,6 +6,7 @@ mod commit;
 mod merge;
 mod stash;
 mod status;
+mod submodules;
 mod sync;
 mod worktree;
 

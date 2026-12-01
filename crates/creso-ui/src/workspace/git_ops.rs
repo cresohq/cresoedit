@@ -1,7 +1,7 @@
 //! Git mutations, serialized operation queue dispatch, and background status/fetch refresh.
 
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use creso_git::{GitRepo, StashEntry, StashOptions};
@@ -11,6 +11,7 @@ use tracing::warn;
 use super::CresoWorkspace;
 use super::git_queue::QueueDispatch;
 use super::git_selection::ordered_git_keys;
+use super::git_submodules::collect_submodule_snapshots;
 use crate::git_panel::{GitChangeKey, GitOperationStatus, SidebarTab};
 
 /// Queued user-initiated Git action awaiting execution in [`super::git_queue::GitOpQueue`].
@@ -105,17 +106,11 @@ impl CresoWorkspace {
                     let git_visible =
                         ws.config.sidebar_visible && ws.sidebar_tab == SidebarTab::Git;
                     let git_focused = git_visible && ws.sidebar_focus_handle.is_focused(window);
-                    let has_upstream = ws
-                        .git_summary
-                        .as_ref()
-                        .is_some_and(|summary| summary.upstream.is_some());
+                    let has_upstream = ws.any_git_repo_has_upstream();
                     let policy = git_auto_refresh_policy(git_visible, git_focused, has_upstream);
                     let busy = ws.git_repo_is_busy(cx)
                         || ws.git_queue.is_busy()
-                        || matches!(
-                            ws.git_operation_status,
-                            Some(GitOperationStatus::Running(_))
-                        );
+                        || ws.any_git_operation_running();
 
                     if busy {
                         return (git_focused, false, false);
@@ -167,6 +162,8 @@ impl CresoWorkspace {
         self.git_repo = None;
         self.git_summary = None;
         self.git_branches.clear();
+        self.git_submodules.clear();
+        self.git_context_menu_repo = None;
         self.git_queue.clear();
         self.git_operation_status = None;
         self.git_identity = None;
@@ -194,18 +191,30 @@ impl CresoWorkspace {
                     let identity = repo.identity().ok();
                     let history = repo.log_graph(80).unwrap_or_default();
                     let stashes = repo.stash_list().unwrap_or_default();
-                    Some((repo, summary, branches, identity, history, stashes))
+                    let submodules = collect_submodule_snapshots(
+                        &repo,
+                        summary.as_ref(),
+                        false,
+                        &profiles,
+                        &bindings,
+                    );
+                    Some((
+                        repo, summary, branches, identity, history, stashes, submodules,
+                    ))
                 })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if let Some((repo, summary, branches, identity, history, stashes)) = discovered {
+                if let Some((repo, summary, branches, identity, history, stashes, submodules)) =
+                    discovered
+                {
                     ws.git_repo = Some(repo);
                     ws.git_summary = summary;
                     ws.git_branches = branches;
                     ws.git_identity = identity;
                     ws.git_history = history;
                     ws.git_stashes = stashes;
+                    ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
                 }
@@ -238,7 +247,16 @@ impl CresoWorkspace {
                     let identity = repo.identity().ok();
                     let history = repo.log_graph(80).unwrap_or_default();
                     let stashes = repo.stash_list().unwrap_or_default();
-                    (fetch, summary, branches, identity, history, stashes)
+                    let submodules = collect_submodule_snapshots(
+                        &repo,
+                        summary.as_ref().ok(),
+                        true,
+                        &[],
+                        &BTreeMap::new(),
+                    );
+                    (
+                        fetch, summary, branches, identity, history, stashes, submodules,
+                    )
                 })
                 .await;
 
@@ -257,6 +275,7 @@ impl CresoWorkspace {
                     ws.git_identity = result.3;
                     ws.git_history = result.4;
                     ws.git_stashes = result.5;
+                    ws.apply_submodule_snapshots(result.6, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
                     cx.notify();
@@ -292,7 +311,14 @@ impl CresoWorkspace {
                     let identity = repo.identity().ok();
                     let history = repo.log_graph(80).unwrap_or_default();
                     let stashes = repo.stash_list().unwrap_or_default();
-                    (summary, branches, identity, history, stashes)
+                    let submodules = collect_submodule_snapshots(
+                        &repo,
+                        summary.as_ref().ok(),
+                        false,
+                        &[],
+                        &BTreeMap::new(),
+                    );
+                    (summary, branches, identity, history, stashes, submodules)
                 })
                 .await;
 
@@ -308,6 +334,7 @@ impl CresoWorkspace {
                     ws.git_identity = result.2;
                     ws.git_history = result.3;
                     ws.git_stashes = result.4;
+                    ws.apply_submodule_snapshots(result.5, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
                     cx.notify();
@@ -318,8 +345,13 @@ impl CresoWorkspace {
         .detach();
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Internal mutation runner forwarding target repo, message, refresh flags, and Git closure"
+    )]
     pub(super) fn run_git_mutation<F>(
         &mut self,
+        repo_root: PathBuf,
         success_msg: String,
         clear_diff: bool,
         reload_tree: bool,
@@ -330,7 +362,7 @@ impl CresoWorkspace {
         F: FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
     {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo.clone() else {
+            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
@@ -359,7 +391,7 @@ impl CresoWorkspace {
                             }
                         }
                         Err(err) => {
-                            ws.present_git_error(&err, cx);
+                            ws.present_git_error_for_repo(&err, Some(repo_root.clone()), cx);
                             ws.refresh_git_async(window, cx);
                         }
                     }
@@ -373,12 +405,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_stage_file_async(
         &mut self,
+        repo_root: PathBuf,
         rel_path: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Staged: {rel_path}");
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             false,
@@ -390,12 +424,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_unstage_file_async(
         &mut self,
+        repo_root: PathBuf,
         rel_path: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Unstaged: {rel_path}");
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             false,
@@ -405,8 +441,14 @@ impl CresoWorkspace {
         );
     }
 
-    pub(crate) fn git_stage_all_async(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn git_stage_all_async(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.run_git_mutation(
+            repo_root,
             String::from("Staged all changes"),
             true,
             false,
@@ -418,10 +460,12 @@ impl CresoWorkspace {
 
     pub(crate) fn git_unstage_all_async(
         &mut self,
+        repo_root: PathBuf,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.run_git_mutation(
+            repo_root,
             String::from("Unstaged all changes"),
             true,
             false,
@@ -431,8 +475,13 @@ impl CresoWorkspace {
         );
     }
 
-    pub(crate) fn confirm_git_discard(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(pending) = self.pending_discard.take() else {
+    pub(crate) fn confirm_git_discard(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(pending) = self.take_pending_discard_for_root(&repo_root) else {
             return;
         };
         let count = pending.items.len();
@@ -441,8 +490,11 @@ impl CresoWorkspace {
             |(path, _)| format!("Discarded: {path}"),
         );
         let paths: Vec<_> = pending.items.iter().map(|(path, _)| path.clone()).collect();
-        self.git_selected.clear();
+        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
+            selected.clear();
+        }
         self.run_git_discard_operation(
+            repo_root,
             msg,
             &paths,
             move |repo| {
@@ -458,12 +510,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_delete_branch_async(
         &mut self,
+        repo_root: PathBuf,
         branch: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Deleted branch “{branch}”");
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             true,
@@ -475,12 +529,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_delete_remote_branch_async(
         &mut self,
+        repo_root: PathBuf,
         remote_branch: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Deleted remote branch “{remote_branch}”");
         self.run_git_mutation(
+            repo_root,
             msg,
             true,
             true,
@@ -492,12 +548,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_merge_branch_async(
         &mut self,
+        repo_root: PathBuf,
         branch: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Merged “{branch}”");
         self.run_git_file_operation(
+            repo_root,
             msg,
             move |repo| repo.merge_branch(&branch).map(|_| ()),
             window,
@@ -507,6 +565,7 @@ impl CresoWorkspace {
 
     pub(crate) fn git_merge_into_branch_async(
         &mut self,
+        repo_root: PathBuf,
         source: String,
         destination: String,
         window: &mut Window,
@@ -517,6 +576,7 @@ impl CresoWorkspace {
             .or_else(|| source.strip_prefix("refs/remotes/"))
             .unwrap_or(&source);
         self.run_git_file_operation(
+            repo_root,
             format!("Merged “{source_label}” into “{destination}”"),
             move |repo| repo.merge_into_branch(&source, &destination).map(|_| ()),
             window,
@@ -526,12 +586,14 @@ impl CresoWorkspace {
 
     pub(crate) fn git_rebase_onto_async(
         &mut self,
+        repo_root: PathBuf,
         onto: String,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Rebased onto “{onto}”");
         self.run_git_file_operation(
+            repo_root,
             msg,
             move |repo| repo.rebase_onto(&onto).map(|_| ()),
             window,
@@ -541,12 +603,16 @@ impl CresoWorkspace {
 
     pub(crate) fn git_abort_operation_async(
         &mut self,
+        repo_root: PathBuf,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let in_rebase = self.git_summary.as_ref().is_some_and(|s| s.in_rebase);
+        let in_rebase = self
+            .git_summary_for_root(&repo_root)
+            .is_some_and(|s| s.in_rebase);
         if in_rebase {
             self.run_git_file_operation(
+                repo_root,
                 String::from("Rebase aborted"),
                 |repo| repo.abort_rebase(),
                 window,
@@ -554,6 +620,7 @@ impl CresoWorkspace {
             );
         } else {
             self.run_git_file_operation(
+                repo_root,
                 String::from("Merge aborted"),
                 |repo| repo.abort_merge(),
                 window,
@@ -564,10 +631,12 @@ impl CresoWorkspace {
 
     pub(crate) fn git_continue_rebase_async(
         &mut self,
+        repo_root: PathBuf,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.run_git_file_operation(
+            repo_root,
             String::from("Rebase continued"),
             |repo| repo.continue_rebase().map(|_| ()),
             window,
@@ -577,10 +646,12 @@ impl CresoWorkspace {
 
     pub(crate) fn git_continue_merge_async(
         &mut self,
+        repo_root: PathBuf,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.run_git_file_operation(
+            repo_root,
             String::from("Merge committed"),
             |repo| repo.continue_merge().map(|_| ()),
             window,
@@ -588,17 +659,24 @@ impl CresoWorkspace {
         );
     }
 
-    pub(crate) fn git_stash_push_async(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.git_stash_push_options_async(StashOptions::default(), window, cx);
+    pub(crate) fn git_stash_push_async(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.git_stash_push_options_async(repo_root, StashOptions::default(), window, cx);
     }
 
     pub(crate) fn git_stash_push_options_async(
         &mut self,
+        repo_root: PathBuf,
         options: StashOptions,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.run_git_file_operation(
+            repo_root,
             String::from("Stashed changes"),
             move |repo| repo.stash_push_with(&options),
             window,
@@ -606,8 +684,14 @@ impl CresoWorkspace {
         );
     }
 
-    pub(crate) fn git_stash_pop_async(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn git_stash_pop_async(
+        &mut self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.run_git_file_operation(
+            repo_root,
             String::from("Restored stash"),
             |repo| repo.stash_pop(),
             window,
@@ -617,22 +701,31 @@ impl CresoWorkspace {
 
     pub(crate) fn git_stash_apply_async(
         &mut self,
+        repo_root: PathBuf,
         index: u32,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Applied stash@{{{index}}}");
-        self.run_git_file_operation(msg, move |repo| repo.stash_apply(index), window, cx);
+        self.run_git_file_operation(
+            repo_root,
+            msg,
+            move |repo| repo.stash_apply(index),
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn confirm_git_stash_drop(
         &self,
+        repo_root: PathBuf,
         entry: StashEntry,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo) = &self.git_repo else { return };
-        let root = repo.root().to_path_buf();
+        if !self.has_git_repo(&repo_root) {
+            return;
+        }
         let detail = format!(
             "stash@{{{}}} · {}\nThis removes the saved entry from the stash list.",
             entry.index, entry.message
@@ -649,8 +742,9 @@ impl CresoWorkspace {
                 return;
             }
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                if ws.has_git_repo(&repo_root) {
                     ws.run_git_panel_operation(
+                        repo_root,
                         "Dropping stash…",
                         format!("Dropped stash@{{{}}}", entry.index),
                         move |repo| repo.stash_drop_confirmed(&entry),
