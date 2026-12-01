@@ -20,6 +20,10 @@ const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 
 pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
     let task = cx.background_executor().spawn(async move {
+        // Local builds can exercise the dialog without installing an update.
+        if option_env!("CRESO_PREVIEW_RELEASE_NOTES") == Some("1") {
+            return Ok(true);
+        }
         if sparkle_paths().is_err() {
             return Ok(false);
         }
