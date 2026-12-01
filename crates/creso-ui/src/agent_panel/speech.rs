@@ -3,9 +3,11 @@
 use creso_agents::LocalSessionId;
 use creso_core::SpeechEngine;
 use creso_speech::{SpeechLanguage, model_path, model_spec};
+use gpui_kit::component::input::InputContent;
 use gpui_kit::component::speech::{SpeechEvent, SpeechState, SystemRecognizer};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
+use super::inline_attachments::with_preserved_tokens;
 use super::{AgentPanelState, SpeechCancelMode};
 use crate::whisper_recognizer::{WHISPER_STOP_TIMEOUT, WhisperRecognizer};
 use crate::workspace::CresoWorkspace;
@@ -155,12 +157,7 @@ impl CresoWorkspace {
         let local = self.config.speech_engine == SpeechEngine::Local;
         match event {
             SpeechEvent::Started => {
-                self.agents
-                    .prompt_input
-                    .read(cx)
-                    .value()
-                    .as_ref()
-                    .clone_into(&mut self.agents.speech_prefix);
+                self.agents.speech_prefix = self.agents.prompt_input.read(cx).content();
                 self.set_info(if local {
                     "Recording… stop to transcribe."
                 } else {
@@ -182,7 +179,8 @@ impl CresoWorkspace {
             }
             SpeechEvent::Cancelled => {
                 self.agents.speech_send_after_final = None;
-                let restore = std::mem::take(&mut self.agents.speech_prefix);
+                let restore =
+                    std::mem::replace(&mut self.agents.speech_prefix, InputContent::new(""));
                 let mode = std::mem::take(&mut self.agents.speech_cancel_mode);
                 if mode == SpeechCancelMode::RestorePrompt {
                     self.agents
@@ -193,7 +191,7 @@ impl CresoWorkspace {
             }
             SpeechEvent::Error(err) => {
                 self.agents.speech_send_after_final = None;
-                self.agents.speech_prefix.clear();
+                self.agents.speech_prefix = InputContent::new("");
                 self.set_error(format!("Dictation failed: {err}"));
             }
         }
@@ -207,12 +205,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let combined = dictation_text(&self.agents.speech_prefix, text);
+        let combined = dictation_text(self.agents.speech_prefix.text().as_ref(), text);
+        let content = with_preserved_tokens(&self.agents.speech_prefix, combined);
         self.agents
             .prompt_input
-            .update(cx, |input, cx| input.set_value(combined, window, cx));
+            .update(cx, |input, cx| input.set_value(content, window, cx));
         if is_final {
-            self.agents.speech_prefix.clear();
+            self.agents.speech_prefix = InputContent::new("");
             self.set_info("Dictation added.");
         }
     }
@@ -279,7 +278,7 @@ impl CresoWorkspace {
         if !self.agents.speech_state.read(cx).status().is_active() {
             return;
         }
-        self.agents.speech_prefix.clear();
+        self.agents.speech_prefix = InputContent::new("");
         self.agents.speech_cancel_mode = SpeechCancelMode::KeepForSend;
         self.agents.speech_state.update(cx, SpeechState::cancel);
     }

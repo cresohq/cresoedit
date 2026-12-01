@@ -1,5 +1,7 @@
+use super::attachments::{inline_token_icons, render_inline_token};
 use super::formatting::format_queue_preview;
 use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::input::QueuedPromptEdit;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{AgentRunState, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -90,34 +92,7 @@ impl CresoWorkspace {
             .rounded_sm()
             .bg(theme.background.opacity(0.65));
         if let Some(edit) = session.queue_edit.as_ref().filter(|edit| edit.id == id) {
-            return row
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(self.agent_textarea(&edit.input))
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap_1()
-                        .child(
-                            Button::new(("agent-queue-edit-cancel", id))
-                                .xsmall()
-                                .ghost()
-                                .label("Cancel")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.finish_queued_prompt_edit(local_id, id, false, window, cx);
-                                })),
-                        )
-                        .child(
-                            Button::new(("agent-queue-edit-save", id))
-                                .xsmall()
-                                .label("Save")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.finish_queued_prompt_edit(local_id, id, true, window, cx);
-                                })),
-                        ),
-                );
+            return self.render_queued_prompt_edit_row(row, local_id, id, edit, cx);
         }
 
         let send_label = match session.state.run_state {
@@ -127,6 +102,11 @@ impl CresoWorkspace {
             AgentRunState::Connecting => "Send when connected",
             _ => "Send now",
         };
+        let header_attachment_count = item
+            .attachments
+            .iter()
+            .filter(|att| att.inline_range.is_none())
+            .count();
         row = row.flex().items_center().gap_1p5();
         row.child(
             div()
@@ -138,10 +118,10 @@ impl CresoWorkspace {
                 .child(if session.state.send_now == Some(id) {
                     format!(
                         "Sending next · {}",
-                        format_queue_preview(&item.text, item.attachments.len())
+                        format_queue_preview(&item.text, header_attachment_count)
                     )
                 } else {
-                    format_queue_preview(&item.text, item.attachments.len())
+                    format_queue_preview(&item.text, header_attachment_count)
                 }),
         )
         .child(
@@ -177,5 +157,46 @@ impl CresoWorkspace {
                     this.remove_queued_prompt(local_id, id, window, cx);
                 })),
         )
+    }
+
+    fn render_queued_prompt_edit_row(
+        &self,
+        row: Div,
+        local_id: u64,
+        id: u64,
+        edit: &QueuedPromptEdit,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let token_icons = inline_token_icons(&edit.inline_attachments);
+        row.flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                self.agent_textarea(&edit.input)
+                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_1()
+                    .child(
+                        Button::new(("agent-queue-edit-cancel", id))
+                            .xsmall()
+                            .ghost()
+                            .label("Cancel")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.finish_queued_prompt_edit(local_id, id, false, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(("agent-queue-edit-save", id))
+                            .xsmall()
+                            .label("Save")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.finish_queued_prompt_edit(local_id, id, true, window, cx);
+                            })),
+                    ),
+            )
     }
 }

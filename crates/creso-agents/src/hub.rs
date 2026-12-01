@@ -1,7 +1,6 @@
 //! Multi-session coordinator (`AgentHub`) allowing parallel agents across all 3 providers.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -355,39 +354,7 @@ impl Drop for AgentHub {
     }
 }
 
-/// Formats a user prompt together with attached editor context chips into a clean prompt string.
-pub fn format_prompt_with_attachments(prompt: &str, attachments: &[ContextAttachment]) -> String {
-    let mut files = attachments
-        .iter()
-        .filter(|attachment| attachment.image.is_none())
-        .peekable();
-    if files.peek().is_none() {
-        return prompt.to_owned();
-    }
-    let mut out = String::from("Attached workspace context:\n");
-    for att in files {
-        let _ = write!(out, "- {}", att.path.display());
-        if let Some((start, end)) = att.line_range {
-            let _ = write!(out, " (lines {start}-{end})");
-        }
-        out.push('\n');
-        if let Some(snippet) = &att.snippet
-            && !snippet.trim().is_empty()
-        {
-            out.push_str("```\n");
-            out.push_str(snippet);
-            if !snippet.ends_with('\n') {
-                out.push('\n');
-            }
-            out.push_str("```\n");
-        }
-    }
-    if !prompt.is_empty() {
-        out.push('\n');
-        out.push_str(prompt);
-    }
-    out
-}
+pub use crate::prompt_format::format_prompt_with_attachments;
 
 #[cfg(test)]
 mod tests {
@@ -455,36 +422,6 @@ mod tests {
             hub.cancel_turn(7),
             Err(AgentError::ProcessExited(detail)) if detail == "session #7"
         ));
-    }
-
-    #[test]
-    fn formats_prompt_with_code_context_chips() {
-        let attachments = vec![ContextAttachment {
-            label: String::from("main.rs:10-12"),
-            path: PathBuf::from("src/main.rs"),
-            line_range: Some((10, 12)),
-            snippet: Some(String::from("fn main() {}")),
-            image: None,
-        }];
-        let combined = format_prompt_with_attachments("Explain this.", &attachments);
-        assert!(combined.contains("src/main.rs (lines 10-12)"));
-        assert!(combined.contains("fn main() {}"));
-        assert!(combined.ends_with("Explain this."));
-    }
-
-    #[test]
-    fn formats_attachment_without_prompt_text() {
-        let attachment = ContextAttachment {
-            label: String::from("main.rs"),
-            path: PathBuf::from("src/main.rs"),
-            line_range: None,
-            snippet: None,
-            image: None,
-        };
-        assert_eq!(
-            format_prompt_with_attachments("", &[attachment]),
-            "Attached workspace context:\n- src/main.rs\n"
-        );
     }
 
     #[cfg(unix)]
@@ -628,6 +565,7 @@ for raw in sys.stdin:
             line_range: None,
             snippet: None,
             image: Some(crate::AttachedImage::from_bytes(png.get_ref())?),
+            inline_range: None,
         })
     }
 

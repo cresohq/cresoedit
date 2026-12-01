@@ -6,6 +6,7 @@ mod cli;
 mod conversation;
 mod dock;
 mod events;
+mod inline_attachments;
 mod input;
 mod linked_paths;
 mod option_picker;
@@ -24,9 +25,9 @@ use std::time::Duration;
 
 use creso_agents::{
     ALL_PROVIDERS, AgentHub, AgentProfilesConfig, AgentRunState, CliStatus, CliTaskEvent,
-    LocalSessionId, ProviderId, WorkspaceChatStore,
+    ContextAttachment, LocalSessionId, ProviderId, WorkspaceChatStore,
 };
-use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::input::{InputContent, InputState, TextareaState};
 use gpui_kit::component::speech::SpeechState;
 use gpui_kit::{AppContext, Context, Entity, Subscription, Task, Window};
 
@@ -55,8 +56,11 @@ pub(crate) struct AgentPanelState {
     saved_chat_revisions: Arc<Mutex<HashMap<PathBuf, u64>>>,
     chat_seq: u64,
     image_paste_seq: u64,
+    inline_attachment_seq: u64,
     dormant_seq: u64,
     last_editor_copy: Option<CapturedEditorCopy>,
+    /// Inline attachments keyed by the `InlineToken` IDs currently referenced in `prompt_input`.
+    pub(super) inline_attachments: HashMap<String, ContextAttachment>,
     pub(crate) cli_statuses: BTreeMap<ProviderId, CliStatus>,
     pub(crate) cli_tasks: BTreeMap<ProviderId, CliTaskProgress>,
     cli: CliUiState,
@@ -76,7 +80,7 @@ pub(crate) struct AgentPanelState {
     speech_sub: Subscription,
     speech_observer: Subscription,
     speech_locale: Option<&'static str>,
-    speech_prefix: String,
+    speech_prefix: InputContent,
     /// How the next [`SpeechEvent::Cancelled`](gpui_kit::component::speech::SpeechEvent::Cancelled) should treat the prompt/status.
     speech_cancel_mode: SpeechCancelMode,
     /// After Local Whisper finishes transcribing, send this session's prompt.
@@ -128,8 +132,10 @@ impl AgentPanelState {
             saved_chat_revisions: Arc::default(),
             chat_seq: 1,
             image_paste_seq: 0,
+            inline_attachment_seq: 0,
             dormant_seq: 1_000_000,
             last_editor_copy: None,
+            inline_attachments: HashMap::new(),
             cli_statuses: BTreeMap::new(),
             cli_tasks: BTreeMap::new(),
             cli: CliUiState::default(),
@@ -148,7 +154,7 @@ impl AgentPanelState {
             speech_sub,
             speech_observer,
             speech_locale,
-            speech_prefix: String::new(),
+            speech_prefix: InputContent::new(""),
             speech_cancel_mode: SpeechCancelMode::RestorePrompt,
             speech_send_after_final: None,
             new_profile_inputs,

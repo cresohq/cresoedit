@@ -1,9 +1,48 @@
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use creso_agents::{AttachedImage, ContextAttachment};
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::{
+    Icon, Sizable,
+    input::{InlineTokenContext, InputToken},
+};
 use gpui_kit::{
     Div, Image, ImageFormat, ObjectFit, ParentElement, Styled, StyledImage, div, img, px,
 };
+
+pub(super) fn attachment_icon(chip: &ContextAttachment) -> LucideIcon {
+    if chip.path.starts_with("clipboard") {
+        LucideIcon::ClipboardPaste
+    } else if chip.path == Path::new("terminal") {
+        LucideIcon::Terminal
+    } else if chip.line_range.is_some() {
+        LucideIcon::FileCode
+    } else {
+        LucideIcon::FileText
+    }
+}
+
+pub(super) fn inline_token_icons(
+    attachments: &HashMap<String, ContextAttachment>,
+) -> HashMap<String, LucideIcon> {
+    attachments
+        .iter()
+        .map(|(id, chip)| (id.clone(), attachment_icon(chip)))
+        .collect()
+}
+
+pub(super) fn render_inline_token(
+    token: &InlineTokenContext,
+    icons: &HashMap<String, LucideIcon>,
+) -> InputToken {
+    let icon = icons
+        .get(token.token().id().as_ref())
+        .copied()
+        .unwrap_or(LucideIcon::FileText);
+    InputToken::new(token).icon(Icon::new(icon).xsmall())
+}
 
 pub(super) fn render_attachment_chip(
     chip: &ContextAttachment,
@@ -43,12 +82,17 @@ pub(super) fn render_attachment_chip(
     }
 
     div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
         .px_1p5()
         .py_0p5()
         .rounded_sm()
         .bg(bg)
         .text_xs()
         .text_color(fg)
+        .child(Icon::new(attachment_icon(chip)).xsmall().flex_shrink_0())
         .child(label)
 }
 

@@ -5,6 +5,19 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Pasted text, editor/terminal selections, and attached files now insert as
+  inline chips at the cursor position inside the agent prompt, expand in place
+  when sent, and stay inline in the chat history (while screenshots remain as
+  thumbnail previews above the composer).
+
+### Quick Open
+
+- Quick Open (`⌘T`) includes Git-tracked files even when their path is listed in
+  `.gitignore`, and keeps those tracked files when the index hits its size cap
+  so searches like `LocalConfiguration` still work in large TYPO3 trees.
+
 ## 1.1.4
 
 ### Agents

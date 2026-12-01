@@ -11,6 +11,7 @@ mod image_attachment;
 pub mod model;
 mod oneshot;
 pub mod profiles;
+mod prompt_format;
 mod protocol;
 mod rewind;
 
