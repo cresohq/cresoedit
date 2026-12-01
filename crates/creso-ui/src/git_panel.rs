@@ -76,14 +76,6 @@ pub(crate) struct PendingDiscard {
     pub(crate) items: Vec<(String, bool)>,
 }
 
-impl PendingDiscard {
-    pub(crate) fn single(rel_path: String, untracked: bool) -> Self {
-        Self {
-            items: vec![(rel_path, untracked)],
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GitRemoteOperation {
     Fetch { all: bool, prune: bool },

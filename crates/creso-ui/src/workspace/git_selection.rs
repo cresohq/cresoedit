@@ -80,14 +80,47 @@ pub(super) fn select_git_key_range(
     (selected, anchor_key)
 }
 
+/// Resolves the target keys for an inline row action (`+`, `−`, or `↶`).
+///
+/// When `clicked` is inside the current selection, returns every selected entry in a compatible
+/// bucket (all selected `Staged` entries for unstage, or all selected `Unstaged` / `Untracked`
+/// entries for stage / discard) sorted deterministically by path. When `clicked` is not selected,
+/// returns just `clicked`.
+pub(crate) fn resolve_git_row_action_targets(
+    clicked: &GitChangeKey,
+    selected: &HashSet<GitChangeKey>,
+) -> Vec<GitChangeKey> {
+    if !selected.contains(clicked) {
+        return vec![clicked.clone()];
+    }
+    let is_compatible = |bucket: ChangeBucket| match clicked.bucket {
+        ChangeBucket::Staged => bucket == ChangeBucket::Staged,
+        ChangeBucket::Unstaged | ChangeBucket::Untracked => {
+            matches!(bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked)
+        }
+        ChangeBucket::Conflicted => bucket == ChangeBucket::Conflicted,
+    };
+    let mut targets: Vec<GitChangeKey> = selected
+        .iter()
+        .filter(|entry| is_compatible(entry.bucket))
+        .cloned()
+        .collect();
+    if targets.is_empty() {
+        return vec![clicked.clone()];
+    }
+    targets.sort_by(|a, b| a.path.cmp(&b.path));
+    targets
+}
+
 impl CresoWorkspace {
     pub(crate) fn handle_git_entry_click(
         &mut self,
         key: GitChangeKey,
         event: &ClickEvent,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.sidebar_focus_handle.focus(window, cx);
         let mods = event.modifiers();
         if mods.shift {
             self.select_git_range_to(key);
@@ -140,6 +173,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // NativeMenu dispatches actions via `Window::dispatch_action` on the focused handle;
+        // focus the sidebar first so Git context-menu actions always route on the first click.
+        self.sidebar_focus_handle.focus(window, cx);
         if !self.git_selected.contains(key) {
             self.git_selected.clear();
             self.git_selected.insert(key.clone());
@@ -193,25 +229,63 @@ impl CresoWorkspace {
         keys.sort_by(|a, b| a.path.cmp(&b.path));
         keys
     }
-    pub(super) fn on_git_stage_selected(
+    /// Handles clicking `+` or `−` on a row: acts on all compatible selected rows when the clicked
+    /// row is part of the selection, otherwise only on the clicked row.
+    pub(crate) fn git_toggle_stage_row_async(
         &mut self,
-        _: &GitStageSelected,
+        clicked: &GitChangeKey,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let keys = self.collect_git_selection();
-        let paths: Vec<String> = keys
-            .into_iter()
-            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
-            .map(|k| k.path)
-            .collect();
+        let targets = resolve_git_row_action_targets(clicked, &self.git_selected);
+        let paths: Vec<String> = targets.into_iter().map(|k| k.path).collect();
         if paths.is_empty() {
             return;
         }
-        let count = paths.len();
+        if clicked.bucket == ChangeBucket::Staged {
+            self.git_unstage_paths_async(paths, window, cx);
+        } else {
+            self.git_stage_paths_async(paths, window, cx);
+        }
+    }
+
+    /// Handles clicking `↶` (discard) on a row: prompts for all compatible selected rows when the
+    /// clicked row is part of the selection, otherwise just the clicked row.
+    pub(crate) fn git_request_discard_row(
+        &mut self,
+        clicked: &GitChangeKey,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let items: Vec<(String, bool)> =
+            resolve_git_row_action_targets(clicked, &self.git_selected)
+                .into_iter()
+                .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
+                .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
+                .collect();
+        if items.is_empty() {
+            return;
+        }
+        self.pending_discard = Some(PendingDiscard { items });
+        cx.notify();
+    }
+
+    fn git_stage_paths_async(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        let msg = if let [single] = paths.as_slice() {
+            format!("Staged: {single}")
+        } else {
+            format!("Staged {} files", paths.len())
+        };
         self.git_selected.clear();
         self.run_git_mutation(
-            format!("Staged {count} file(s)"),
+            msg,
             true,
             false,
             move |repo| {
@@ -223,6 +297,51 @@ impl CresoWorkspace {
             window,
             cx,
         );
+    }
+
+    fn git_unstage_paths_async(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        let msg = if let [single] = paths.as_slice() {
+            format!("Unstaged: {single}")
+        } else {
+            format!("Unstaged {} files", paths.len())
+        };
+        self.git_selected.clear();
+        self.run_git_mutation(
+            msg,
+            true,
+            false,
+            move |repo| {
+                for path in &paths {
+                    repo.unstage_file(path)?;
+                }
+                Ok(())
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn on_git_stage_selected(
+        &mut self,
+        _: &GitStageSelected,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let paths: Vec<String> = self
+            .collect_git_selection()
+            .into_iter()
+            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
+            .map(|k| k.path)
+            .collect();
+        self.git_stage_paths_async(paths, window, cx);
     }
     pub(super) fn on_git_unstage_selected(
         &mut self,
@@ -236,24 +355,7 @@ impl CresoWorkspace {
             .filter(|k| k.bucket == ChangeBucket::Staged)
             .map(|k| k.path)
             .collect();
-        if paths.is_empty() {
-            return;
-        }
-        let count = paths.len();
-        self.git_selected.clear();
-        self.run_git_mutation(
-            format!("Unstaged {count} file(s)"),
-            true,
-            false,
-            move |repo| {
-                for path in &paths {
-                    repo.unstage_file(path)?;
-                }
-                Ok(())
-            },
-            window,
-            cx,
-        );
+        self.git_unstage_paths_async(paths, window, cx);
     }
     pub(super) fn on_git_discard_selected(
         &mut self,
@@ -351,7 +453,7 @@ mod tests {
 
     use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
-    use super::{ordered_git_keys, select_git_key_range};
+    use super::{ordered_git_keys, resolve_git_row_action_targets, select_git_key_range};
     use crate::git_panel::{ChangeBucket, GitChangeKey};
 
     fn key(path: &str, bucket: ChangeBucket) -> GitChangeKey {
@@ -482,5 +584,35 @@ mod tests {
         let (selected, new_anchor) = select_git_key_range(&ordered, Some(&stale), &target);
         assert_eq!(selected, HashSet::from([target]));
         assert_eq!(new_anchor, stale);
+    }
+
+    #[test]
+    fn row_action_applies_to_all_compatible_selected_files_when_clicked_is_selected() {
+        let selected = HashSet::from([
+            key("a.rs", ChangeBucket::Unstaged),
+            key("b.rs", ChangeBucket::Untracked),
+            key("c.rs", ChangeBucket::Staged),
+        ]);
+
+        // Clicking `+` on a selected unstaged/untracked row targets all selected unstaged+untracked rows.
+        let targets =
+            resolve_git_row_action_targets(&key("a.rs", ChangeBucket::Unstaged), &selected);
+        assert_eq!(
+            targets,
+            vec![
+                key("a.rs", ChangeBucket::Unstaged),
+                key("b.rs", ChangeBucket::Untracked),
+            ]
+        );
+
+        // Clicking `−` on a selected staged row targets only selected staged rows.
+        let staged_targets =
+            resolve_git_row_action_targets(&key("c.rs", ChangeBucket::Staged), &selected);
+        assert_eq!(staged_targets, vec![key("c.rs", ChangeBucket::Staged)]);
+
+        // Clicking `+` on an unselected row targets ONLY that single row.
+        let single =
+            resolve_git_row_action_targets(&key("other.rs", ChangeBucket::Unstaged), &selected);
+        assert_eq!(single, vec![key("other.rs", ChangeBucket::Unstaged)]);
     }
 }

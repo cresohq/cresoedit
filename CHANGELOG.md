@@ -43,6 +43,10 @@ new version heading.
   untracked folders to show individual files (`-uall`), made Stashes and
   Submodules collapsible, and fixed full-row hover highlights in the branch
   switcher.
+- Fixed Git Changes context-menu actions (such as right-click → Discard…) not
+  firing until the sidebar had focus, and clicking `+`, `−`, or `↶` on any
+  selected row now stages, unstages, or discards all selected files in that
+  group.
 
 ## 1.1.3
 
