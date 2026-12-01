@@ -8,4 +8,24 @@ target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-pa
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 cargo build --locked --release --manifest-path "$repo_dir/Cargo.toml" --package creso-image-editor
-python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$target_dir/release/creso-image-editor"
+
+native_bin="$target_dir/release/creso-image-editor"
+signed_tmp=""
+cleanup() {
+    if [[ -n "$signed_tmp" ]]; then
+        rm -f -- "$signed_tmp"
+    fi
+}
+trap cleanup EXIT
+
+if [[ -n "${CRESO_CODESIGN_IDENTITY:-}" && "${CRESO_CODESIGN_IDENTITY}" != "-" ]]; then
+    # shellcheck source=scripts/macos-signing.sh
+    source "$repo_dir/scripts/macos-signing.sh"
+    signed_tmp="$(mktemp "${TMPDIR:-/tmp}/creso-image-editor-signed.XXXXXX")"
+    cp "$native_bin" "$signed_tmp"
+    chmod +x "$signed_tmp"
+    sign_macho_binary "$signed_tmp" "$CRESO_CODESIGN_IDENTITY" "dev.cresoedit.addon.image-editor"
+    native_bin="$signed_tmp"
+fi
+
+python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin"

@@ -24,7 +24,7 @@
 
 <p align="center">macOS 13+ · Apple Silicon · MIT</p>
 
-![CresoEdit editing its own Rust source, with the project explorer on the left and a Codex chat docked on the right.](docs/media/workspace.webp)
+https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 ## A workspace for the whole change
 
@@ -32,6 +32,8 @@
 - **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
 - **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
 - **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
+
+![CresoEdit editing its own Rust source, with the project explorer on the left and a Codex chat docked on the right.](docs/media/workspace.webp)
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
@@ -186,7 +188,7 @@ The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset 
 <details>
 <summary>Local releases and Sparkle updates</summary>
 
-Build releases on an Apple Silicon Mac with Xcode and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables and signs with the existing Sparkle key in the macOS Keychain under the `cresohq` account. If the key is on another Mac, import the original key so installed versions can verify the update.
+Build releases on an Apple Silicon Mac with Xcode, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the key in the macOS Keychain under the `cresohq` account. See [macOS Developer ID Signing & Notarization](docs/macos-signing.md) for certificate and `notarytool` setup (`./scripts/macos-signing.sh check`). If the Sparkle key is on another Mac, import the original key so installed versions can verify the update.
 
 For initial setup of a new update channel, generate the key and register its public half:
 
