@@ -1,6 +1,9 @@
-use super::attachments::render_attachment_chip;
+use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::markdown::{agent_markdown_view, linkify_markdown_urls};
 use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::inline_attachments::{
+    MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
+};
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ChatMessageRole, PlanDecision};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -20,7 +23,6 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
         let msg_id = msg.id;
@@ -41,9 +43,12 @@ impl CresoWorkspace {
 
         card = card.child(Self::render_chat_message_header(session, msg, cx));
 
-        if !msg.context_chips.is_empty() {
+        let (header_chips, body_blocks) =
+            layout_message_with_inline_attachments(&msg.text, &msg.context_chips);
+
+        if !header_chips.is_empty() {
             let mut chips = div().flex().flex_row().flex_wrap().gap_1().items_start();
-            for chip in &msg.context_chips {
+            for chip in header_chips {
                 chips = chips.child(render_attachment_chip(
                     chip,
                     theme.background.opacity(0.7),
@@ -79,12 +84,16 @@ impl CresoWorkspace {
             .as_ref()
             .filter(|edit| edit.id == msg_id)
         {
+            let token_icons = inline_token_icons(&edit.inline_attachments);
             card = card.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(Textarea::new(&edit.input))
+                    .child(
+                        Textarea::new(&edit.input)
+                            .token(move |token, _, _| render_inline_token(token, &token_icons)),
+                    )
                     .child(
                         div()
                             .flex()
@@ -115,17 +124,69 @@ impl CresoWorkspace {
                             ),
                     ),
             );
-        } else if !msg.text.is_empty() {
-            let ws = cx.weak_entity();
-            let linkified = linkify_markdown_urls(&msg.text);
-            card = card.child(div().text_xs().text_color(fg).child(agent_markdown_view(
-                ("agent-msg-md", (local_id << 20) ^ msg_id),
-                linkified,
-                &ws,
-            )));
+        } else if !body_blocks.is_empty() {
+            card = card.child(Self::render_message_body(local_id, msg_id, body_blocks, cx));
         }
 
         card
+    }
+
+    fn render_message_body(
+        local_id: u64,
+        msg_id: u64,
+        body_blocks: Vec<MessageBlock<'_>>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let ws = cx.weak_entity();
+        if body_blocks.len() == 1
+            && let Some(MessageBlock::Markdown(md)) = body_blocks.first()
+        {
+            let linkified = linkify_markdown_urls(md);
+            return div().text_xs().text_color(fg).child(agent_markdown_view(
+                ("agent-msg-md", (local_id << 20) ^ msg_id),
+                linkified,
+                &ws,
+            ));
+        }
+
+        let chip_bg = theme.background.opacity(0.7);
+        let mut body = div().flex().flex_col().gap_1().text_xs().text_color(fg);
+        for (block_idx, block) in body_blocks.into_iter().enumerate() {
+            match block {
+                MessageBlock::Markdown(md) => {
+                    let linkified = linkify_markdown_urls(md);
+                    let md_key = (local_id << 20) ^ (msg_id << 8) ^ (block_idx as u64);
+                    body = body.child(agent_markdown_view(
+                        ("agent-msg-md", md_key),
+                        linkified,
+                        &ws,
+                    ));
+                }
+                MessageBlock::InlineLine(parts) => {
+                    let mut row = div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x_1()
+                        .gap_y_0p5();
+                    for part in parts {
+                        match part {
+                            MessageInlinePart::Text(text) => {
+                                row = row.child(div().min_w_0().child(text.to_owned()));
+                            }
+                            MessageInlinePart::Chip(chip) => {
+                                row = row.child(render_attachment_chip(chip, chip_bg, fg, false));
+                            }
+                        }
+                    }
+                    body = body.child(row);
+                }
+            }
+        }
+        body
     }
 
     fn render_chat_message_header(

@@ -1,4 +1,4 @@
-use super::attachments::render_attachment_chip;
+use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use crate::agent_panel::AgentSessionUi;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ApprovalMode, ConfigOption};
@@ -80,6 +80,8 @@ impl CresoWorkspace {
         }
 
         let ws_paste = cx.weak_entity();
+        let token_icons = inline_token_icons(&self.agents.inline_attachments);
+        let has_inline_tokens = !self.agents.prompt_input.read(cx).tokens().is_empty();
         div()
             .flex()
             .flex_col()
@@ -89,16 +91,22 @@ impl CresoWorkspace {
             .bg(theme.tab_bar)
             .border_1()
             .border_color(theme.border)
-            .child(Self::render_context_chips_row(session, cx))
-            .child(self.agent_textarea(&self.agents.prompt_input).on_paste(
-                move |item, window, cx| {
-                    ws_paste
-                        .update(cx, |this, cx| {
-                            this.paste_agent_clipboard(local_id, item, window, cx)
-                        })
-                        .unwrap_or(false)
-                },
+            .child(Self::render_context_chips_row(
+                session,
+                has_inline_tokens,
+                cx,
             ))
+            .child(
+                self.agent_textarea(&self.agents.prompt_input)
+                    .token(move |token, _, _| render_inline_token(token, &token_icons))
+                    .on_paste(move |item, window, cx| {
+                        ws_paste
+                            .update(cx, |this, cx| {
+                                this.paste_agent_clipboard(local_id, item, window, cx)
+                            })
+                            .unwrap_or(false)
+                    }),
+            )
             .child(
                 div()
                     .flex()
@@ -322,7 +330,11 @@ impl CresoWorkspace {
             })
     }
 
-    fn render_context_chips_row(session: &AgentSessionUi, cx: &Context<'_, Self>) -> Div {
+    fn render_context_chips_row(
+        session: &AgentSessionUi,
+        has_inline_tokens: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
@@ -368,7 +380,7 @@ impl CresoWorkspace {
         if !session.state.pending_image_pastes.is_empty() {
             attach_row =
                 attach_row.child(div().text_xs().text_color(muted).child("Attaching image…"));
-        } else if session.state.attachments.is_empty() {
+        } else if session.state.attachments.is_empty() && !has_inline_tokens {
             attach_row = attach_row.child(
                 div()
                     .text_xs()

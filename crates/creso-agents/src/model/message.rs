@@ -54,6 +54,21 @@ impl PromptQueue {
         true
     }
 
+    /// Updates queued text and attachments in place while preserving queue position.
+    /// Returns false if the prompt does not exist or would be empty.
+    pub fn edit(&mut self, id: u64, text: &str, attachments: Vec<ContextAttachment>) -> bool {
+        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
+            return false;
+        };
+        let text = text.trim();
+        if text.is_empty() && attachments.is_empty() {
+            return false;
+        }
+        text.clone_into(&mut item.text);
+        item.attachments = attachments;
+        true
+    }
+
     /// Removes a specific queued prompt by ID and returns it if present.
     pub fn remove(&mut self, id: u64) -> Option<QueuedPrompt> {
         let idx = self.items.iter().position(|item| item.id == id)?;
@@ -95,6 +110,11 @@ pub struct ContextAttachment {
     /// Inline clipboard image, when the attachment represents an image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<crate::AttachedImage>,
+    /// Optional UTF-8 byte range (`start..end`) inside the user prompt text where this
+    /// attachment sits inline. `None` represents a header attachment (e.g. screenshots or
+    /// legacy stored messages).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline_range: Option<(usize, usize)>,
 }
 
 /// Role of a single entry in an agent chat timeline.
@@ -169,6 +189,7 @@ mod tests {
             line_range: None,
             snippet: None,
             image: None,
+            inline_range: None,
         };
         let mut queue = PromptQueue::default();
         let first = queue.enqueue(String::from("First"), Vec::new());
@@ -191,5 +212,31 @@ mod tests {
                 attachments: vec![attachment],
             })
         );
+    }
+
+    #[test]
+    fn editing_queued_prompt_updates_inline_attachments_and_deserializes_legacy_json()
+    -> Result<(), serde_json::Error> {
+        let legacy: ContextAttachment = serde_json::from_str(
+            r#"{"label":"main.rs","path":"src/main.rs","line_range":null,"snippet":null}"#,
+        )?;
+        assert_eq!(legacy.inline_range, None);
+
+        let mut queue = PromptQueue::default();
+        let id = queue.enqueue(String::from("Before @paste"), vec![legacy.clone()]);
+        assert!(!queue.edit(id, "   ", Vec::new()));
+
+        let mut updated = legacy;
+        updated.inline_range = Some((6, 12));
+        assert!(queue.edit(id, "  See @paste  ", vec![updated.clone()]));
+        assert_eq!(
+            queue.pop_next(),
+            Some(QueuedPrompt {
+                id,
+                text: String::from("See @paste"),
+                attachments: vec![updated],
+            })
+        );
+        Ok(())
     }
 }

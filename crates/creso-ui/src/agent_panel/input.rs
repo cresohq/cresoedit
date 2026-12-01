@@ -1,5 +1,6 @@
 //! Prompt composer, context attachments, and queued prompts.
 
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -9,9 +10,14 @@ use creso_agents::{
     MAX_CLIPBOARD_IMAGE_BYTES,
 };
 use creso_core::{DocumentId, copy_line};
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, InputEvent, TextareaState};
 use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Subscription, Window};
 
+use super::inline_attachments::{
+    build_input_content_from_attachments, extract_prompt_with_inline_attachments,
+    inline_insert_padding, inline_token_for_attachment, large_paste_attachment,
+    next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
+};
 use super::{AgentPanelState, AgentSessionUi};
 use crate::workspace::CresoWorkspace;
 
@@ -76,28 +82,26 @@ impl CresoWorkspace {
         {
             self.spawn_agent_session(provider, window, cx);
         }
-        let Some(active_id) = self.agents.active_session else {
-            return;
-        };
+        let mut seen = HashSet::new();
         let mut added = 0_usize;
-        if let Some(session) = self.agents.session_mut(active_id) {
-            for path in paths {
-                if session.state.attachments.iter().any(|a| a.path == path) {
-                    continue;
-                }
-                let label = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map_or_else(|| path.display().to_string(), ToOwned::to_owned);
-                session.state.attachments.push(ContextAttachment {
-                    label,
-                    path,
-                    line_range: None,
-                    snippet: None,
-                    image: None,
-                });
-                added = added.saturating_add(1);
+        for path in paths {
+            if !seen.insert(path.clone()) {
+                continue;
             }
+            let label = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map_or_else(|| path.display().to_string(), ToOwned::to_owned);
+            let chip = ContextAttachment {
+                label,
+                path,
+                line_range: None,
+                snippet: None,
+                image: None,
+                inline_range: None,
+            };
+            self.insert_inline_attachment(chip, window, cx);
+            added = added.saturating_add(1);
         }
         if added > 0 {
             self.set_info(if added == 1 {
@@ -182,6 +186,7 @@ impl CresoWorkspace {
                 line_range: Some((start_line, end_line)),
                 snippet: Some(excerpt.to_owned()),
                 image: None,
+                inline_range: None,
             },
         })
     }
@@ -258,6 +263,7 @@ impl CresoWorkspace {
                             line_range: None,
                             snippet: None,
                             image: Some(image),
+                            inline_range: None,
                         });
                     }
                     Err(err) => this.report_error(crate::user_error::ErrorDomain::Agent, &err),
@@ -296,24 +302,18 @@ impl CresoWorkspace {
         {
             self.spawn_agent_session(provider, window, cx);
         }
-        if let Some(active_id) = self.agents.active_session
-            && let Some(session) = self.agents.session_mut(active_id)
-        {
-            session.state.attachments.push(captured.attachment.clone());
-            self.set_info(format!(
-                "Attached {} to agent prompt.",
-                captured.attachment.label
-            ));
-            self.focus_agent_prompt_input(window, cx);
-            cx.notify();
+        if self.agents.active_session.is_some() {
+            let label = captured.attachment.label.clone();
+            self.insert_inline_attachment(captured.attachment, window, cx);
+            self.set_info(format!("Attached {label} to agent prompt."));
             return true;
         }
         false
     }
 
-    /// Turns long clipboard text pastes into a named context chip instead of flooding the prompt.
+    /// Turns long clipboard text pastes into an inline context chip instead of flooding the prompt.
     ///
-    /// Pastes with more than [`LARGE_PASTE_LINE_THRESHOLD`] lines become an attachment labeled from
+    /// Pastes with more than [`super::inline_attachments::LARGE_PASTE_LINE_THRESHOLD`] lines become an attachment labeled from
     /// the first word of the text (e.g. `@error (52 lines)`). Shorter pastes still go into the
     /// composer. `⌘⇧V` / `Ctrl+⇧V` bypasses this via [`Self::paste_agent_clipboard`].
     fn try_paste_large_text_as_attachment(
@@ -329,7 +329,7 @@ impl CresoWorkspace {
             return false;
         };
         let label = chip.label.clone();
-        self.push_agent_context_chip(chip, window, cx);
+        self.insert_inline_attachment(chip, window, cx);
         self.set_info(format!("Attached {label} to agent prompt."));
         true
     }
@@ -353,13 +353,24 @@ impl CresoWorkspace {
         }
 
         let input_entity = self.agents.prompt_input.clone();
-        let prompt = input_entity.read(cx).value().trim().to_owned();
-        if self.agents.session(local_id).is_none_or(|session| {
-            !session.state.pending_image_pastes.is_empty()
-                || (prompt.is_empty() && session.state.attachments.is_empty())
-        }) {
+        let content = input_entity.read(cx).content();
+        let Some((prompt, attachments)) = self.agents.session(local_id).and_then(|session| {
+            if !session.state.pending_image_pastes.is_empty() {
+                return None;
+            }
+            let (prompt, attachments) = extract_prompt_with_inline_attachments(
+                &content,
+                &self.agents.inline_attachments,
+                &session.state.attachments,
+            );
+            if prompt.is_empty() && attachments.is_empty() {
+                None
+            } else {
+                Some((prompt, attachments))
+            }
+        }) else {
             return;
-        }
+        };
 
         let local_id = self.ensure_agent_session_connected(local_id, cx);
         let Some(session) = self.agents.session_mut(local_id) else {
@@ -371,10 +382,9 @@ impl CresoWorkspace {
         }
 
         if session.state.run_state.is_busy() {
-            let attachments = std::mem::take(&mut session.state.attachments);
+            session.state.attachments.clear();
             session.state.prompt_queue.enqueue(prompt, attachments);
         } else {
-            let attachments = session.state.attachments.clone();
             if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
                 cx.notify();
                 return;
@@ -384,6 +394,7 @@ impl CresoWorkspace {
             }
         }
 
+        self.agents.inline_attachments.clear();
         self.stop_agent_dictation_for_send(cx);
         input_entity.update(cx, |state, cx| state.set_value("", window, cx));
         self.focus_agent_prompt_input(window, cx);
@@ -492,8 +503,9 @@ impl CresoWorkspace {
             line_range,
             snippet,
             image: None,
+            inline_range: None,
         };
-        self.push_agent_context_chip(chip, window, cx);
+        self.insert_inline_attachment(chip, window, cx);
     }
 
     /// When the terminal canvas is focused and has a non-empty selection, attaches that text as a
@@ -521,9 +533,68 @@ impl CresoWorkspace {
             line_range: None,
             snippet: Some(text),
             image: None,
+            inline_range: None,
         };
-        self.push_agent_context_chip(chip, window, cx);
+        self.insert_inline_attachment(chip, window, cx);
         true
+    }
+
+    fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.config.agent_dock_visible && !self.agents.fullscreen_open {
+            self.config.agent_dock_visible = true;
+            self.persist_config_async(cx);
+        }
+        if self.agents.active_session.is_none()
+            && let Some(provider) = self.agents.default_chat_provider()
+        {
+            self.spawn_agent_session(provider, window, cx);
+        }
+    }
+
+    /// Inserts a non-image context chip inline at the composer cursor, falling back to the top
+    /// attachment bar only if the textarea cannot accept tokens right now (e.g. active IME).
+    fn insert_inline_attachment(
+        &mut self,
+        chip: ContextAttachment,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.ensure_agent_composer_ready(window, cx);
+        let token_id = next_inline_token_id(&mut self.agents.inline_attachment_seq);
+        let token = inline_token_for_attachment(&token_id, &chip);
+        let token_id_for_lookup = token_id.clone();
+
+        let inserted = self.agents.prompt_input.update(cx, |input, cx| {
+            let text = input.value();
+            let selection = input.selected_range();
+            let (lead_space, trail_space) = inline_insert_padding(text.as_ref(), selection);
+            input.replace_with_token(token, window, cx)?;
+            if let Some(mut span_range) = input
+                .tokens()
+                .iter()
+                .find(|span| span.token().id().as_ref() == token_id_for_lookup.as_str())
+                .map(InlineTokenSpan::range)
+            {
+                if lead_space {
+                    input.set_selected_range(span_range.start..span_range.start, cx);
+                    input.insert(" ", window, cx);
+                    span_range = (span_range.start + 1)..(span_range.end + 1);
+                }
+                input.set_selected_range(span_range.end..span_range.end, cx);
+                if trail_space {
+                    input.insert(" ", window, cx);
+                }
+            }
+            Ok::<(), InlineTokenError>(())
+        });
+
+        if inserted.is_ok() {
+            self.agents.inline_attachments.insert(token_id, chip);
+            self.focus_agent_prompt_input(window, cx);
+            cx.notify();
+        } else {
+            self.push_agent_context_chip(chip, window, cx);
+        }
     }
 
     fn push_agent_context_chip(
@@ -532,17 +603,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.config.agent_dock_visible && !self.agents.fullscreen_open {
-            self.config.agent_dock_visible = true;
-            self.persist_config_async(cx);
-        }
-
-        if self.agents.active_session.is_none()
-            && let Some(provider) = self.agents.default_chat_provider()
-        {
-            self.spawn_agent_session(provider, window, cx);
-        }
-
+        self.ensure_agent_composer_ready(window, cx);
         if let Some(active_id) = self.agents.active_session
             && let Some(session) = self.agents.session_mut(active_id)
         {
@@ -556,6 +617,8 @@ impl CresoWorkspace {
 pub(super) struct QueuedPromptEdit {
     pub(super) id: u64,
     pub(super) input: Entity<TextareaState>,
+    pub(super) inline_attachments: HashMap<String, ContextAttachment>,
+    header_attachments: Vec<ContextAttachment>,
     resume_queue: bool,
 }
 
@@ -575,26 +638,39 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let Some(item) = self.agents.session(local_id).and_then(|session| {
+            if session.queue_edit.is_some() || session.state.send_now == Some(id) {
+                return None;
+            }
+            session
+                .state
+                .prompt_queue
+                .iter()
+                .find(|item| item.id == id)
+                .cloned()
+        }) else {
             return;
         };
-        if session.queue_edit.is_some() || session.state.send_now == Some(id) {
-            return;
+        let (content, inline_attachments, header_attachments) =
+            build_input_content_from_attachments(
+                &item.text,
+                &item.attachments,
+                &mut self.agents.inline_attachment_seq,
+            );
+        let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 5));
+        input.update(cx, |state, cx| {
+            state.set_value(content, window, cx);
+            state.focus(window, cx);
+        });
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session.queue_edit = Some(QueuedPromptEdit {
+                id,
+                input,
+                inline_attachments,
+                header_attachments,
+                resume_queue: false,
+            });
         }
-        let Some(item) = session.state.prompt_queue.iter().find(|item| item.id == id) else {
-            return;
-        };
-        let input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 5)
-                .default_value(item.text.clone())
-        });
-        input.update(cx, |state, cx| state.focus(window, cx));
-        session.queue_edit = Some(QueuedPromptEdit {
-            id,
-            input,
-            resume_queue: false,
-        });
         cx.notify();
     }
 
@@ -612,15 +688,18 @@ impl CresoWorkspace {
         let Some(edit) = session.queue_edit.as_ref().filter(|edit| edit.id == id) else {
             return;
         };
-        if save
-            && !session
-                .state
-                .prompt_queue
-                .edit_text(id, &edit.input.read(cx).value())
-        {
-            self.set_error("Add a message or keep a file attachment before saving.");
-            cx.notify();
-            return;
+        if save {
+            let content = edit.input.read(cx).content();
+            let (text, attachments) = extract_prompt_with_inline_attachments(
+                &content,
+                &edit.inline_attachments,
+                &edit.header_attachments,
+            );
+            if !session.state.prompt_queue.edit(id, &text, attachments) {
+                self.set_error("Add a message or keep a file attachment before saving.");
+                cx.notify();
+                return;
+            }
         }
         if session.discard_queue_edit(id) {
             self.dispatch_next_queued_prompt(local_id, cx);
@@ -788,66 +867,6 @@ fn queue_action(state: AgentRunState, send_now: bool, stop_reason: Option<&str>)
     }
 }
 
-fn normalize_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n")
-}
-
-/// Clipboard text longer than this many lines is attached as a chip instead of pasted inline.
-const LARGE_PASTE_LINE_THRESHOLD: usize = 40;
-
-/// Builds a context chip for a long clipboard paste, or `None` when it should stay inline.
-fn large_paste_attachment(text: &str) -> Option<ContextAttachment> {
-    let normalized = normalize_newlines(text);
-    if normalized.trim().is_empty() {
-        return None;
-    }
-    let line_count = count_text_lines(&normalized);
-    if line_count <= LARGE_PASTE_LINE_THRESHOLD {
-        return None;
-    }
-    let name = pasted_text_attachment_name(&normalized);
-    Some(ContextAttachment {
-        label: format!("{name} ({line_count} lines)"),
-        path: PathBuf::from(format!("clipboard/{name}.txt")),
-        line_range: Some((1, line_count)),
-        snippet: Some(normalized),
-        image: None,
-    })
-}
-
-fn count_text_lines(text: &str) -> usize {
-    if text.is_empty() {
-        return 0;
-    }
-    text.lines().count().max(1)
-}
-
-/// Derives a short chip/file stem from the first word of the pasted text.
-fn pasted_text_attachment_name(text: &str) -> String {
-    let first_token = text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .and_then(|line| line.split_whitespace().next())
-        .unwrap_or("paste");
-    let mut name: String = first_token
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_')
-        .take(32)
-        .collect();
-    if name.is_empty() {
-        name = String::from("paste");
-    }
-    // Lowercase keeps chip labels predictable next to file-path attachments.
-    name.make_ascii_lowercase();
-    name
-}
-
-/// `⌘V` attaches editor snippets/images; holding Shift (`⌘⇧V`) inserts plain text only.
-const fn prefers_plain_text_paste(shift_held: bool) -> bool {
-    shift_held
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -910,48 +929,5 @@ mod tests {
                 QueueAction::ClearSendNow
             );
         }
-    }
-
-    #[test]
-    fn normalizes_clipboard_line_endings_for_snippet_matching() {
-        assert_eq!(normalize_newlines("first\r\nsecond"), "first\nsecond");
-    }
-
-    #[test]
-    fn shift_paste_prefers_plain_text_over_context_attachment() {
-        assert!(!prefers_plain_text_paste(false));
-        assert!(prefers_plain_text_paste(true));
-    }
-
-    #[test]
-    fn names_large_pastes_from_the_first_word_and_keeps_short_pastes_inline()
-    -> Result<(), &'static str> {
-        use std::fmt::Write as _;
-
-        let short = (1..=LARGE_PASTE_LINE_THRESHOLD)
-            .map(|n| format!("line-{n}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(large_paste_attachment(&short).is_none());
-
-        let mut long = String::from("  Error: boom\n");
-        for n in 2..=41 {
-            writeln!(long, "stack frame {n}").map_err(|_| "write failed")?;
-        }
-        let chip = large_paste_attachment(&long).ok_or("long paste should become an attachment")?;
-        assert_eq!(chip.label, "error (41 lines)");
-        assert_eq!(chip.path, PathBuf::from("clipboard/error.txt"));
-        assert_eq!(chip.line_range, Some((1, 41)));
-        assert_eq!(chip.snippet.as_deref(), Some(long.as_str()));
-        Ok(())
-    }
-
-    #[test]
-    fn falls_back_to_paste_when_first_token_has_no_safe_chars() {
-        assert_eq!(pasted_text_attachment_name("!!!\nbody"), "paste");
-        assert_eq!(pasted_text_attachment_name("FooBar_1 baz"), "foobar_1");
-        assert_eq!(count_text_lines(""), 0);
-        assert_eq!(count_text_lines("one"), 1);
-        assert_eq!(count_text_lines("one\ntwo\n"), 2);
     }
 }

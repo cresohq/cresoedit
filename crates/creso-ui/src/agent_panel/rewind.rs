@@ -1,11 +1,12 @@
 //! Message actions for restoring a Codex conversation and its attributable file edits.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use creso_agents::{
-    ChatMessage, ChatMessageRole, LocalSessionId, ProviderId, RewindConflict, RewindPlan,
-    RewindResult,
+    ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, ProviderId, RewindConflict,
+    RewindPlan, RewindResult,
 };
 use creso_core::{CoreError, Document, DocumentId};
 use gpui_kit::component::input::TextareaState;
@@ -14,11 +15,16 @@ use gpui_kit::{
 };
 
 use super::AgentSessionUi;
+use super::inline_attachments::{
+    build_input_content_from_attachments, extract_prompt_with_inline_attachments,
+};
 use crate::workspace::CresoWorkspace;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,
     pub(super) input: Entity<TextareaState>,
+    pub(super) inline_attachments: HashMap<String, ContextAttachment>,
+    header_attachments: Vec<ContextAttachment>,
 }
 
 impl AgentSessionUi {
@@ -46,31 +52,45 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let Some((index, text, chips)) = self.agents.session(local_id).and_then(|session| {
+            if session.rewinding
+                || session.state.run_state.is_busy()
+                || session.rewind_edit.is_some()
+            {
+                return None;
+            }
+            session
+                .state
+                .messages
+                .iter()
+                .enumerate()
+                .find(|(_, msg)| msg.id == msg_id && session.can_rewind(msg))
+                .map(|(index, msg)| (index, msg.text.clone(), msg.context_chips.clone()))
+        }) else {
             return;
         };
-        if session.rewinding || session.state.run_state.is_busy() || session.rewind_edit.is_some() {
-            return;
-        }
-        let Some((index, message)) = session
-            .state
-            .messages
-            .iter()
-            .enumerate()
-            .find(|(_, msg)| msg.id == msg_id && session.can_rewind(msg))
-        else {
-            return;
-        };
-        let input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 8)
-                .default_value(message.text.clone())
+        let (content, inline_attachments, header_attachments) =
+            build_input_content_from_attachments(
+                &text,
+                &chips,
+                &mut self.agents.inline_attachment_seq,
+            );
+        let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8));
+        input.update(cx, |state, cx| {
+            state.set_value(content, window, cx);
+            state.focus(window, cx);
         });
-        input.update(cx, |state, cx| state.focus(window, cx));
-        session
-            .timeline
-            .set_edit_focus(index, Some(input.focus_handle(cx)));
-        session.rewind_edit = Some(RewindEdit { id: msg_id, input });
+        if let Some(session) = self.agents.session_mut(local_id) {
+            session
+                .timeline
+                .set_edit_focus(index, Some(input.focus_handle(cx)));
+            session.rewind_edit = Some(RewindEdit {
+                id: msg_id,
+                input,
+                inline_attachments,
+                header_attachments,
+            });
+        }
         cx.notify();
     }
 
@@ -140,11 +160,14 @@ impl CresoWorkspace {
             else {
                 return;
             };
-            edit.input
-                .read(cx)
-                .value()
-                .trim()
-                .clone_into(&mut prompt.text);
+            let content = edit.input.read(cx).content();
+            let (text, attachments) = extract_prompt_with_inline_attachments(
+                &content,
+                &edit.inline_attachments,
+                &edit.header_attachments,
+            );
+            prompt.text = text;
+            prompt.context_chips = attachments;
             if prompt.text.is_empty() && prompt.context_chips.is_empty() {
                 self.set_error("Enter a prompt or keep an attachment before sending.");
                 cx.notify();
@@ -255,16 +278,26 @@ impl CresoWorkspace {
             })
             .detach();
         }
-        if self.agents.active_session == Some(local_id)
+        let can_restore_into_composer = self.agents.active_session == Some(local_id)
             && self.agents.prompt_input.read(cx).value().is_empty()
-            && let Some(session) = self.agents.session_mut(local_id)
-            && session.state.attachments.is_empty()
-            && session.state.pending_image_pastes.is_empty()
-        {
-            session.state.attachments = prompt.context_chips;
+            && self.agents.session(local_id).is_some_and(|session| {
+                session.state.attachments.is_empty()
+                    && session.state.pending_image_pastes.is_empty()
+            });
+        if can_restore_into_composer {
+            let (content, inline_attachments, header_attachments) =
+                build_input_content_from_attachments(
+                    &prompt.text,
+                    &prompt.context_chips,
+                    &mut self.agents.inline_attachment_seq,
+                );
+            if let Some(session) = self.agents.session_mut(local_id) {
+                session.state.attachments = header_attachments;
+            }
+            self.agents.inline_attachments = inline_attachments;
             self.agents
                 .prompt_input
-                .update(cx, |input, cx| input.set_value(prompt.text, window, cx));
+                .update(cx, |input, cx| input.set_value(content, window, cx));
             self.focus_agent_prompt_input(window, cx);
         } else if edit && let Some(session) = self.agents.session_mut(local_id) {
             session.state.push_message(
