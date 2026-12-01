@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use creso_core::GitProfile;
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
@@ -50,7 +51,7 @@ pub(super) fn collect_submodule_snapshots(
                 .as_ref()
                 .is_ok_and(|summary| summary.upstream.is_some())
         {
-            if let Err(err) = sub_repo.fetch() {
+            if let Err(err) = sub_repo.fetch_background(Duration::from_secs(15)) {
                 warn!(
                     submodule = %info.rel_path,
                     ?err,
@@ -337,15 +338,37 @@ impl CresoWorkspace {
                 .any(|sub| sub.summary.upstream.is_some())
     }
 
+    /// Clears any transient `Queued("Waiting for Git…")` status across root and submodules so
+    /// a queued indicator can never linger after its job starts or drains.
+    pub(super) fn clear_queued_git_statuses(&mut self) {
+        if self
+            .git_operation_status
+            .as_ref()
+            .is_some_and(GitOperationStatus::is_queued)
+        {
+            self.git_operation_status = None;
+        }
+        for sub in &mut self.git_submodules {
+            if sub
+                .operation_status
+                .as_ref()
+                .is_some_and(GitOperationStatus::is_queued)
+            {
+                sub.operation_status = None;
+            }
+        }
+    }
+
     /// Returns `true` if any repository (primary or submodule) currently has a running operation.
     pub(crate) fn any_git_operation_running(&self) -> bool {
-        matches!(
-            self.git_operation_status,
-            Some(GitOperationStatus::Running(_))
-        ) || self
-            .git_submodules
-            .iter()
-            .any(|sub| matches!(sub.operation_status, Some(GitOperationStatus::Running(_))))
+        self.git_operation_status
+            .as_ref()
+            .is_some_and(GitOperationStatus::is_busy)
+            || self.git_submodules.iter().any(|sub| {
+                sub.operation_status
+                    .as_ref()
+                    .is_some_and(GitOperationStatus::is_busy)
+            })
     }
 
     /// Total workspace change count across the root repository and discovered submodules.
@@ -454,10 +477,10 @@ impl CresoWorkspace {
         }];
 
         for (idx, sub) in self.git_submodules.iter().enumerate() {
-            let op_active_or_err = matches!(
-                sub.operation_status,
-                Some(GitOperationStatus::Running(_) | GitOperationStatus::Finished(Err(_)))
-            );
+            let op_active_or_err = sub
+                .operation_status
+                .as_ref()
+                .is_some_and(GitOperationStatus::is_active_or_error);
             let has_draft = !sub.commit_input.read(cx).value().trim().is_empty();
             if !submodule_has_panel_activity(
                 &sub.summary,

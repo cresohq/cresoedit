@@ -180,8 +180,60 @@ impl GitRemoteOperation {
 }
 
 pub(crate) enum GitOperationStatus {
-    Running(&'static str),
+    /// Queued behind an in-flight background Git refresh.
+    Queued(&'static str),
+    /// Actively executing a Git command.
+    Running {
+        message: &'static str,
+        /// `true` only for remote network operations (Sync / Publish / Push / Pull / Fetch).
+        is_remote: bool,
+    },
     Finished(Result<String, String>),
+}
+
+impl GitOperationStatus {
+    pub(crate) const fn running_local(message: &'static str) -> Self {
+        Self::Running {
+            message,
+            is_remote: false,
+        }
+    }
+
+    pub(crate) const fn running_remote(message: &'static str) -> Self {
+        Self::Running {
+            message,
+            is_remote: true,
+        }
+    }
+
+    pub(crate) const fn is_running(&self) -> bool {
+        matches!(self, Self::Running { .. })
+    }
+
+    pub(crate) const fn is_busy(&self) -> bool {
+        matches!(self, Self::Queued(_) | Self::Running { .. })
+    }
+
+    pub(crate) const fn is_remote_running(&self) -> bool {
+        matches!(
+            self,
+            Self::Running {
+                is_remote: true,
+                ..
+            }
+        )
+    }
+
+    pub(crate) const fn is_queued(&self) -> bool {
+        matches!(self, Self::Queued(_))
+    }
+
+    pub(crate) const fn is_active_or_error(&self) -> bool {
+        matches!(
+            self,
+            Self::Queued(_) | Self::Running { .. } | Self::Finished(Err(_))
+        )
+    }
 }
 
 /// Progress of a background AI commit-message request.
@@ -231,36 +283,51 @@ impl CresoWorkspace {
         let muted_color = theme.muted_foreground;
 
         let views = self.visible_git_repo_views(cx);
-        let Some(first) = views.first() else {
-            return div().flex().flex_col().flex_1().gap_2().child(
-                div()
-                    .text_xs()
-                    .text_color(muted_color)
-                    .child(if self.project_tree.is_some() {
-                        "No Git repository in this project folder."
-                    } else {
-                        "Open a project with ⌘⇧O or drag in a folder to use Git."
-                    }),
-            );
-        };
+        let content = views.first().map_or_else(
+            || {
+                div().flex().flex_col().flex_1().gap_2().child(
+                    div()
+                        .text_xs()
+                        .text_color(muted_color)
+                        .child(if self.project_tree.is_some() {
+                            "No Git repository in this project folder."
+                        } else {
+                            "Open a project with ⌘⇧O or drag in a folder to use Git."
+                        }),
+                )
+            },
+            |first| {
+                if views.len() == 1 {
+                    self.render_git_repo_body(first, false, cx)
+                } else {
+                    let mut stack = div()
+                        .id("git-multi-repo-scroll")
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .overflow_y_scroll()
+                        .gap_3();
 
-        if views.len() == 1 {
-            return self.render_git_repo_body(first, false, cx);
-        }
+                    for (idx, view) in views.iter().enumerate() {
+                        stack = stack.child(self.render_git_repo_section(view, idx > 0, cx));
+                    }
 
-        let mut stack = div()
-            .id("git-multi-repo-scroll")
+                    div().flex_1().min_h(px(0.0)).w_full().child(stack)
+                }
+            },
+        );
+
+        // Track `sidebar_focus_handle` on the mounted Git panel so NativeMenu actions
+        // (`Discard…`, `Stage`, `Unstage`, `Ours`, `Theirs`, `Open`) always route up to the
+        // workspace root instead of dispatching on an unmounted handle.
+        div()
+            .track_focus(&self.sidebar_focus_handle)
             .flex()
             .flex_col()
-            .size_full()
-            .overflow_y_scroll()
-            .gap_3();
-
-        for (idx, view) in views.iter().enumerate() {
-            stack = stack.child(self.render_git_repo_section(view, idx > 0, cx));
-        }
-
-        div().flex_1().min_h(px(0.0)).w_full().child(stack)
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .child(content)
     }
 
     fn render_git_repo_section(

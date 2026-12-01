@@ -145,6 +145,7 @@ impl CresoWorkspace {
                 ws.run_worktree_action_queued(
                     &repo_root,
                     "Switching branches…",
+                    false,
                     WorktreeReport::Branch(id, success),
                     None,
                     DirtyBufferPolicy::BlockDirty,
@@ -168,6 +169,7 @@ impl CresoWorkspace {
             ws.run_worktree_action_queued(
                 &repo_root,
                 "Updating working tree…",
+                false,
                 WorktreeReport::Panel(success),
                 None,
                 DirtyBufferPolicy::BlockDirty,
@@ -192,6 +194,7 @@ impl CresoWorkspace {
             ws.run_worktree_action_queued(
                 &repo_root,
                 "Discarding changes…",
+                false,
                 WorktreeReport::Panel(success),
                 Some(&paths),
                 DirtyBufferPolicy::BlockDirty,
@@ -208,12 +211,13 @@ impl CresoWorkspace {
     /// never stalls.
     #[expect(
         clippy::too_many_arguments,
-        reason = "Internal helper forwarding repo target, progress, report target, paths, dirty policy, and closure"
+        reason = "Internal helper forwarding repo target, progress, remote flag, report target, paths, dirty policy, and closure"
     )]
     pub(super) fn run_worktree_action_queued(
         &mut self,
         repo_root: &Path,
         progress: &'static str,
+        is_remote: bool,
         report: WorktreeReport,
         paths: Option<&[String]>,
         dirty_policy: DirtyBufferPolicy,
@@ -250,10 +254,12 @@ impl CresoWorkspace {
         self.git_worktree.reload_epoch = self.git_worktree.reload_epoch.wrapping_add(1);
         cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = Some(root.clone()));
         if matches!(report, WorktreeReport::Panel(_)) {
-            self.set_git_operation_status_for_root(
-                &root,
-                Some(GitOperationStatus::Running(progress)),
-            );
+            let status = if is_remote {
+                GitOperationStatus::running_remote(progress)
+            } else {
+                GitOperationStatus::running_local(progress)
+            };
+            self.set_git_operation_status_for_root(&root, Some(status));
         }
         self.preview_request = self.preview_request.wrapping_add(1);
         cx.notify();
@@ -389,10 +395,10 @@ impl CresoWorkspace {
         dirty_policy: DirtyBufferPolicy,
         cx: &Context<'_, Self>,
     ) -> Result<OpenFiles, String> {
-        if matches!(
-            self.git_operation_status_for_root(root),
-            Some(GitOperationStatus::Running(_))
-        ) {
+        if self
+            .git_operation_status_for_root(root)
+            .is_some_and(GitOperationStatus::is_running)
+        {
             return Err("Wait for the current Git operation to finish.".to_owned());
         }
         if !self.saving_docs.is_empty() {
@@ -446,18 +452,13 @@ impl CresoWorkspace {
             WorktreeReport::Branch(id, _) if self.branch_modal_id() == Some(*id) => {
                 self.git_worktree.error = Some(error);
             }
-            WorktreeReport::Panel(_)
-                if !matches!(
-                    self.git_operation_status_for_root(root),
-                    Some(GitOperationStatus::Running(_))
-                ) =>
-            {
+            WorktreeReport::Panel(_) => {
                 self.set_git_operation_status_for_root(
                     root,
                     Some(GitOperationStatus::Finished(Err(error))),
                 );
             }
-            _ => {}
+            WorktreeReport::Branch(_, _) => {}
         }
         cx.notify();
     }

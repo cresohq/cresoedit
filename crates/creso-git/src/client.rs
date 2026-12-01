@@ -10,11 +10,11 @@ mod submodules;
 mod sync;
 mod worktree;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 
@@ -41,6 +41,7 @@ impl GitRepo {
         let output = Command::new("git")
             .arg("-C")
             .arg(path)
+            .stdin(Stdio::null())
             .args(["rev-parse", "--show-toplevel"])
             .output()?;
 
@@ -101,13 +102,14 @@ impl GitRepo {
     /// Runs a single Git invocation inside `self.root` without retries.
     fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git");
-        // Keep machine-readable tracking messages stable and never require a terminal.
+        // Keep machine-readable tracking messages stable and never block waiting on a terminal.
         let output = Command::new("git")
             .arg("-C")
             .arg(&self.root)
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_EDITOR", "true")
+            .stdin(Stdio::null())
             .args(args)
             .output()?;
 
@@ -118,6 +120,85 @@ impl GitRepo {
         }
 
         Ok(output.stdout)
+    }
+
+    /// Runs a Git command with a hard wall-clock timeout, killing the child process if it stalls.
+    ///
+    /// Used by periodic background fetches so an unreachable remote can never stall user Git
+    /// actions indefinitely.
+    fn run_git_with_timeout(&self, args: &[&str], timeout: Duration) -> Result<Vec<u8>, GitError> {
+        debug!(
+            repo = %self.root.display(),
+            ?args,
+            timeout_ms = timeout.as_millis(),
+            "Executing git (with timeout)"
+        );
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(&self.root)
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_EDITOR", "true")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .args(args)
+            .spawn()?;
+
+        let stdout_handle = child.stdout.take().map(|mut pipe| {
+            thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = pipe.read_to_end(&mut buf);
+                buf
+            })
+        });
+        let stderr_handle = child.stderr.take().map(|mut pipe| {
+            thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = pipe.read_to_end(&mut buf);
+                buf
+            })
+        });
+
+        let deadline = Instant::now() + timeout;
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                warn!(
+                    repo = %self.root.display(),
+                    ?args,
+                    timeout_ms = timeout.as_millis(),
+                    "Git command timed out; killing child process"
+                );
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_handle.map(thread::JoinHandle::join);
+                let _ = stderr_handle.map(thread::JoinHandle::join);
+                return Err(GitError::command_failed(
+                    args,
+                    String::new(),
+                    format!("git command timed out after {}s", timeout.as_secs()),
+                ));
+            }
+            thread::sleep(Duration::from_millis(25));
+        };
+
+        let stdout = stdout_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+        let stderr = stderr_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+
+        if !status.success() {
+            let stdout_str = String::from_utf8_lossy(&stdout).trim().to_owned();
+            let stderr_str = String::from_utf8_lossy(&stderr).trim().to_owned();
+            return Err(GitError::command_failed(args, stdout_str, stderr_str));
+        }
+
+        Ok(stdout)
     }
 
     /// Runs a Git command with `stdin` piped as the process standard input.
@@ -170,6 +251,7 @@ impl GitRepo {
         let output = Command::new("git")
             .arg("-C")
             .arg(&self.root)
+            .stdin(Stdio::null())
             .args(["config", "--get", key])
             .output()?;
         if !output.status.success() {

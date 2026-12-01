@@ -36,10 +36,15 @@ pub(crate) struct StatusBarSyncModel {
 /// - Branch without upstream: `☁↑` (`Publish Branch "<branch>"`), clicking publishes the branch.
 /// - Branch with upstream: `↻` (or `↻ {behind}↓ {ahead}↑` whenever ahead or behind > 0), clicking
 ///   triggers Sync.
+///
+/// `syncing` is `true` only while an actual remote sync/publish/push/pull operation is running;
+/// `busy` disables the button during any other local Git operation without falsely replacing the
+/// label with `"Publishing…"` or `"Syncing…"`.
 #[must_use]
 pub(crate) fn status_bar_sync_model(
     summary: &RepoSummary,
     syncing: bool,
+    busy: bool,
 ) -> Option<StatusBarSyncModel> {
     if summary.detached || summary.branch.trim().is_empty() {
         return None;
@@ -60,7 +65,7 @@ pub(crate) fn status_bar_sync_model(
             },
             action: StatusBarSyncAction::Publish,
             highlighted: true,
-            disabled: syncing || blocked,
+            disabled: syncing || busy || blocked,
         });
     };
 
@@ -88,7 +93,7 @@ pub(crate) fn status_bar_sync_model(
         tooltip,
         action: StatusBarSyncAction::Sync,
         highlighted: has_delta,
-        disabled: syncing || blocked,
+        disabled: syncing || busy || blocked,
     })
 }
 
@@ -119,10 +124,14 @@ impl CresoWorkspace {
         let hover_surface = theme.secondary_hover;
         let warning_color = theme.warning;
         let change_count = self.total_git_changes();
-        let syncing = matches!(
-            self.git_operation_status,
-            Some(GitOperationStatus::Running(_))
-        );
+        let syncing = self
+            .git_operation_status
+            .as_ref()
+            .is_some_and(GitOperationStatus::is_remote_running);
+        let busy = self
+            .git_operation_status
+            .as_ref()
+            .is_some_and(GitOperationStatus::is_busy);
 
         let mut row = div().flex().flex_row().items_center().gap_1().child(
             div()
@@ -139,7 +148,7 @@ impl CresoWorkspace {
         );
 
         if self.config.git.enable_status_bar_sync
-            && let Some(sync_btn) = status_bar_sync_model(summary, syncing)
+            && let Some(sync_btn) = status_bar_sync_model(summary, syncing, busy)
         {
             row = row.child(
                 Button::new("status-git-sync")
@@ -208,32 +217,48 @@ mod tests {
     fn hides_button_on_detached_head() {
         let mut s = summary(Some("origin/main"), 1, 2);
         s.detached = true;
-        assert!(status_bar_sync_model(&s, false).is_none());
+        assert!(status_bar_sync_model(&s, false, false).is_none());
     }
 
     #[test]
     fn shows_publish_button_without_upstream() {
         let s = summary(None, 0, 0);
-        let model = status_bar_sync_model(&s, false);
+        let model = status_bar_sync_model(&s, false, false);
         assert!(matches!(
             model,
             Some(m) if m.action == StatusBarSyncAction::Publish
                 && m.label == "☁↑"
+                && !m.disabled
                 && m.tooltip.contains("Publish Branch")
+        ));
+
+        // Local busy operations must NOT falsely display "Publishing…" when no publish is running.
+        let local_busy = status_bar_sync_model(&s, false, true);
+        assert!(matches!(
+            local_busy,
+            Some(m) if m.action == StatusBarSyncAction::Publish
+                && m.label == "☁↑"
+                && m.disabled
+        ));
+
+        let publishing = status_bar_sync_model(&s, true, true);
+        assert!(matches!(
+            publishing,
+            Some(m) if m.label == "Publishing…" && m.disabled
         ));
     }
 
     #[test]
     fn formats_ahead_behind_arrows_and_tooltips_like_cursor() {
         let clean = summary(Some("origin/main"), 0, 0);
-        let clean_model = status_bar_sync_model(&clean, false);
+        let clean_model = status_bar_sync_model(&clean, false, false);
         assert!(matches!(
             clean_model,
             Some(m) if m.label == "↻" && !m.highlighted && m.tooltip == "Synchronize Changes"
         ));
 
         let diverged = summary(Some("origin/main"), 2, 3);
-        let div_model = status_bar_sync_model(&diverged, false);
+        let div_model = status_bar_sync_model(&diverged, false, false);
         assert!(matches!(
             div_model,
             Some(m) if m.label == "↻ 2↓ 3↑"

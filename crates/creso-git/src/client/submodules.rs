@@ -227,6 +227,18 @@ mod tests {
         let sub_summary = sub_repo.status()?;
         assert_eq!(sub_summary.unstaged.len(), 1);
         assert_eq!(sub_summary.untracked.len(), 1);
+
+        // Timed git helper succeeds on fast commands and aborts hung commands cleanly.
+        let fast = parent_repo.run_git_with_timeout(
+            &["rev-parse", "--is-inside-work-tree"],
+            std::time::Duration::from_secs(5),
+        )?;
+        assert_eq!(String::from_utf8_lossy(&fast).trim(), "true");
+        let timed_out = parent_repo.run_git_with_timeout(
+            &["-c", "alias.hang=!sleep 5", "hang"],
+            std::time::Duration::from_millis(100),
+        );
+        assert!(timed_out.is_err());
         Ok(())
     }
 }

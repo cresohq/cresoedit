@@ -157,6 +157,7 @@ impl CresoWorkspace {
                 ws.run_worktree_action_queued(
                     &repo_root,
                     operation.progress(),
+                    true,
                     WorktreeReport::Panel(operation.success().to_owned()),
                     None,
                     DirtyBufferPolicy::SkipDirtyReload,
@@ -173,6 +174,7 @@ impl CresoWorkspace {
             repo_root,
             operation.progress(),
             operation.success().to_owned(),
+            true,
             move |repo| operation.run(&repo, &settings, None),
             window,
             cx,
@@ -202,11 +204,16 @@ impl CresoWorkspace {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Internal panel runner forwarding target repo, progress copy, remote flag, and closure"
+    )]
     pub(super) fn run_git_panel_operation(
         &mut self,
         repo_root: PathBuf,
         progress: &'static str,
         success: String,
+        is_remote: bool,
         operation: impl FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -220,10 +227,12 @@ impl CresoWorkspace {
                 ws.finish_git_queue_step(window, cx);
                 return;
             }
-            ws.set_git_operation_status_for_root(
-                &repo_root,
-                Some(GitOperationStatus::Running(progress)),
-            );
+            let status = if is_remote {
+                GitOperationStatus::running_remote(progress)
+            } else {
+                GitOperationStatus::running_local(progress)
+            };
+            ws.set_git_operation_status_for_root(&repo_root, Some(status));
             ws.set_info(progress);
             cx.notify();
 
@@ -359,7 +368,7 @@ impl CresoWorkspace {
             };
             ws.set_git_operation_status_for_root(
                 &repo_root,
-                Some(GitOperationStatus::Running("Creating commit…")),
+                Some(GitOperationStatus::running_local("Creating commit…")),
             );
             let root = repo.root().to_path_buf();
             cx.notify();
@@ -445,7 +454,7 @@ impl CresoWorkspace {
             };
             ws.set_git_operation_status_for_root(
                 &repo_root,
-                Some(GitOperationStatus::Running("Undoing local commit…")),
+                Some(GitOperationStatus::running_local("Undoing local commit…")),
             );
             let root = repo.root().to_path_buf();
             cx.notify();
@@ -525,7 +534,7 @@ impl CresoWorkspace {
             let root = repo.root().to_path_buf();
             ws.set_git_operation_status_for_root(
                 &root,
-                Some(GitOperationStatus::Running("Amending commit…")),
+                Some(GitOperationStatus::running_local("Amending commit…")),
             );
             cx.notify();
 

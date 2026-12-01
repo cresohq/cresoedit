@@ -23,6 +23,14 @@ new version heading.
 - Clicking **Open** on a submodule entry (or in a submodule repository header)
   now switches to the Files sidebar and reveals and expands that submodule
   folder instead of trying to open it as a text file.
+- Fixed right-click context menu actions (**Discard…**, **Stage**, **Unstage**,
+  **Ours**, **Theirs**, **Open**) in the Git sidebar silently doing nothing
+  because the sidebar focus handle was only mounted in the Files tab.
+- Fixed a Git operation queue deadlock where queueing a Discard, Branch Switch,
+  or Pull behind a background refresh left the panel stuck indefinitely (and
+  falsely displayed **Publishing…** on branches without an upstream); automatic
+  background fetches now run only on their periodic interval with a 15-second
+  timeout and never block on stdin.
 
 ### Quick Open
 

@@ -23,6 +23,7 @@ const GIT_STATUS_REFRESH_FOCUSED: Duration = Duration::from_secs(2);
 const GIT_STATUS_REFRESH_VISIBLE: Duration = Duration::from_secs(8);
 const GIT_FETCH_REFRESH_FOCUSED: Duration = Duration::from_secs(20);
 const GIT_FETCH_REFRESH_VISIBLE: Duration = Duration::from_secs(60);
+const GIT_BACKGROUND_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct GitAutoRefreshPolicy {
@@ -63,15 +64,22 @@ impl CresoWorkspace {
         job: impl FnOnce(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) {
         match self.git_queue.enqueue_user(Box::new(job)) {
-            QueueDispatch::RunUser(job) => job(self, window, cx),
-            QueueDispatch::RunRefresh => self.spawn_git_status_refresh(window, cx),
+            QueueDispatch::RunUser(job) => {
+                self.clear_queued_git_statuses();
+                job(self, window, cx);
+            }
+            QueueDispatch::RunRefresh => {
+                self.clear_queued_git_statuses();
+                self.spawn_git_status_refresh(window, cx);
+            }
             QueueDispatch::Idle => {
-                if !matches!(
-                    self.git_operation_status,
-                    Some(GitOperationStatus::Running(_))
-                ) {
+                if !self
+                    .git_operation_status
+                    .as_ref()
+                    .is_some_and(GitOperationStatus::is_busy)
+                {
                     self.git_operation_status =
-                        Some(GitOperationStatus::Running("Waiting for Git…"));
+                        Some(GitOperationStatus::Queued("Waiting for Git…"));
                     cx.notify();
                 }
             }
@@ -85,6 +93,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.clear_queued_git_statuses();
         match self.git_queue.finish_active() {
             QueueDispatch::RunUser(job) => job(self, window, cx),
             QueueDispatch::RunRefresh => self.spawn_git_status_refresh(window, cx),
@@ -121,10 +130,12 @@ impl CresoWorkspace {
                     };
 
                     let focus_refresh = git_focused && !was_focused;
-                    let should_fetch = focus_refresh
-                        || policy
-                            .fetch_interval
-                            .is_some_and(|interval| last_fetch_refresh.elapsed() >= interval);
+                    // Focus gain triggers a fast local status refresh only; periodic network fetch
+                    // runs strictly on `fetch_interval` when an upstream exists so clicking in the
+                    // Git sidebar never stalls interactive actions on a network fetch.
+                    let should_fetch = policy
+                        .fetch_interval
+                        .is_some_and(|interval| last_fetch_refresh.elapsed() >= interval);
                     let should_refresh = should_fetch
                         || focus_refresh
                         || last_status_refresh.elapsed() >= policy.status_interval;
@@ -237,11 +248,19 @@ impl CresoWorkspace {
         }
 
         let root = repo.root().to_path_buf();
+        let root_has_upstream = self
+            .git_summary
+            .as_ref()
+            .is_some_and(|summary| summary.upstream.is_some());
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let fetch = repo.fetch();
+                    let fetch = if root_has_upstream {
+                        repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
+                    } else {
+                        Ok(())
+                    };
                     let summary = repo.status();
                     let branches = repo.branches().unwrap_or_default();
                     let identity = repo.identity().ok();
@@ -747,6 +766,7 @@ impl CresoWorkspace {
                         repo_root,
                         "Dropping stash…",
                         format!("Dropped stash@{{{}}}", entry.index),
+                        false,
                         move |repo| repo.stash_drop_confirmed(&entry),
                         window,
                         cx,

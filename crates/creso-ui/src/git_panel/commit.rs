@@ -145,7 +145,9 @@ impl CresoWorkspace {
         let slot = view.ui_slot;
         let repo_root = view.root();
         let ai_root = repo_root.clone();
-        let remote_running = matches!(view.operation_status, Some(GitOperationStatus::Running(_)));
+        let remote_running = view
+            .operation_status
+            .is_some_and(GitOperationStatus::is_busy);
         let (can_amend, can_undo) = commit_action_availability(summary, remote_running);
         let can_publish = !summary.detached && summary.upstream.is_none();
         let primary = primary_action_model(summary, &self.config.git, remote_running);
