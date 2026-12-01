@@ -67,6 +67,9 @@ impl Package {
                 crate::host::managed_joplin(&self.payload)?,
             )),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
+            AddonKind::ImageTool => Ok(AddonRuntime::ImageTool(
+                crate::image_api::ImageTool::from_binary(&self.payload)?,
+            )),
             AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::from_binary(
                 &self.payload,
             )?)),

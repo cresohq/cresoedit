@@ -5,6 +5,9 @@ new version heading.
 
 ## Unreleased
 
+- Install the Image Editor add-on to select and crop part of a PNG or JPEG
+  directly in the image preview, then save the result as a new file.
+
 ## 1.1.5
 
 ### Agents

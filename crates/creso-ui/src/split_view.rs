@@ -2,6 +2,7 @@
 //! live drop-zone previews, and draggable split dividers.
 
 mod image_preview;
+mod image_selection;
 mod layout;
 mod pane;
 mod pane_body;

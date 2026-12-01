@@ -24,7 +24,7 @@ def package(manifest_path, module_path, native_path, output):
     kind = manifest["kind"]
     if kind == "editor" and not (module_path and not native_path):
         raise ValueError("Editor packages require a Wasm module")
-    if kind in {"color-picker", "document-provider"}:
+    if kind in {"color-picker", "document-provider", "image-tool"}:
         if not native_path or module_path:
             raise ValueError("Native extensions require a standalone executable")
         system = platform.system().lower()

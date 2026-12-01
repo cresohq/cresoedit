@@ -5,7 +5,7 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
-use super::{AddonError, AddonManifest, LANGUAGE_PREFIX, MAX_PACKAGE, read_limited};
+use super::{AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, MAX_PACKAGE, read_limited};
 
 /// GitHub organization hosting `cresoedit` and `cresoedit-addons`.
 ///
@@ -61,6 +61,9 @@ struct SignedCatalog {
 struct Catalog {
     schema: u32,
     releases: Vec<Release>,
+    // Older builds ignore this field and can still read their supported release kinds.
+    #[serde(default)]
+    image_tools: Vec<Release>,
 }
 
 impl StoreCatalog {
@@ -127,6 +130,18 @@ fn verify(bytes: &[u8], key: [u8; 32]) -> Result<Vec<Release>, AddonError> {
     if catalog.schema != CATALOG_SCHEMA {
         return Err(AddonError::Invalid("unsupported catalog schema"));
     }
+    if catalog
+        .image_tools
+        .iter()
+        .any(|entry| entry.manifest.kind != AddonKind::ImageTool)
+        || catalog
+            .releases
+            .iter()
+            .any(|entry| entry.manifest.kind == AddonKind::ImageTool)
+    {
+        return Err(AddonError::Invalid("invalid release kind in catalog"));
+    }
+    catalog.releases.append(&mut catalog.image_tools);
     let mut versions = HashSet::new();
     for release in &catalog.releases {
         release.manifest.validate()?;
@@ -330,6 +345,39 @@ mod tests {
                 ("creso.language-python", "1.9.0".into()),
                 ("creso.language-rust", "1.0.0".into()),
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn reads_image_tools_alongside_existing_release_kinds() -> Result<(), AddonError> {
+        let digest = "ab".repeat(32);
+        let image_tool = json!({
+            "manifest": {
+                "id": "test.image-tool",
+                "name": "Test image tool",
+                "description": "",
+                "version": "1.0.0",
+                "api_version": 1,
+                "kind": "image-tool",
+                "platform": "macos-aarch64",
+                "image_formats": ["png"],
+                "commands": [{"id": "crop", "label": "Crop"}]
+            },
+            "sha256": digest
+        });
+        let payload = json!({
+            "schema": 1,
+            "releases": [release("creso.language-rust", "1.0.0", &digest)],
+            "image_tools": [image_tool]
+        });
+        let (signed, public_key) = signed_catalog(&payload.to_string())?;
+        let releases = verify(&serde_json::to_vec(&signed)?, public_key)?;
+        assert_eq!(releases.len(), 2);
+        assert!(
+            releases
+                .iter()
+                .any(|entry| entry.manifest.id == "test.image-tool")
         );
         Ok(())
     }

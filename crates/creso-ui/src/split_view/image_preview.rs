@@ -18,17 +18,18 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let theme = cx.theme();
-        let viewer = self.image_viewer(doc_id);
+        let viewer = self.image_viewers.get(&doc_id);
+        let zoom = viewer.map_or(1.0, |viewer| viewer.zoom);
         let is_svg = self.tabs.document(doc_id).is_some_and(Document::is_svg);
-        let show_code = is_svg && viewer.mode == ImageViewMode::Code;
+        let show_code = is_svg && viewer.is_some_and(|viewer| viewer.mode == ImageViewMode::Code);
         let toolbar_at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
 
         let body = if show_code {
             self.render_text_editor_body(pane_id, doc_id, cx)
         } else {
-            self.render_image_preview_canvas(doc_id, viewer.zoom, cx)
+            self.render_image_preview_canvas(pane_id, doc_id, zoom, cx)
         };
-        let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, viewer.zoom, cx);
+        let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, zoom, cx);
 
         let mut pane = div()
             .flex()
@@ -67,8 +68,6 @@ impl CresoWorkspace {
             },
         );
 
-        let zoom_pct = f64::from(zoom).mul_add(100.0, 0.0).round();
-        let zoom_label = format!("{zoom_pct}%");
         let mut row = div()
             .id(("image-toolbar", doc_id.raw()))
             .flex()
@@ -118,51 +117,66 @@ impl CresoWorkspace {
         }
 
         if !show_code {
-            row = row
-                .child(
-                    Button::new(("img-zoom-out", doc_id.raw()))
-                        .xsmall()
-                        .ghost()
-                        .label("−")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.zoom_image_out(doc_id, cx);
-                        })),
-                )
-                .child(
-                    Button::new(("img-zoom-reset", doc_id.raw()))
-                        .xsmall()
-                        .ghost()
-                        .label(zoom_label)
-                        .tooltip("Reset zoom to fit")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.reset_image_zoom(doc_id, cx);
-                        })),
-                )
-                .child(
-                    Button::new(("img-zoom-in", doc_id.raw()))
-                        .xsmall()
-                        .ghost()
-                        .label("+")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.zoom_image_in(doc_id, cx);
-                        })),
-                )
-                .child(div().w(px(1.0)).h(rems(1.0)).mx_1().bg(theme.border));
+            row = row.children(Self::render_image_zoom_controls(doc_id, zoom, cx));
         }
 
-        row.child(
+        row.children(self.render_image_actions(doc_id, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(name),
+            )
+            .child(div().flex_shrink_0().child(size_label))
+    }
+
+    fn render_image_zoom_controls(
+        doc_id: DocumentId,
+        zoom: f32,
+        cx: &Context<'_, Self>,
+    ) -> [AnyElement; 4] {
+        let zoom_pct = f64::from(zoom).mul_add(100.0, 0.0).round();
+        let zoom_label = format!("{zoom_pct}%");
+        [
+            Button::new(("img-zoom-out", doc_id.raw()))
+                .xsmall()
+                .ghost()
+                .label("−")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.zoom_image_out(doc_id, cx);
+                }))
+                .into_any_element(),
+            Button::new(("img-zoom-reset", doc_id.raw()))
+                .xsmall()
+                .ghost()
+                .label(zoom_label)
+                .tooltip("Reset zoom to fit")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.reset_image_zoom(doc_id, cx);
+                }))
+                .into_any_element(),
+            Button::new(("img-zoom-in", doc_id.raw()))
+                .xsmall()
+                .ghost()
+                .label("+")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.zoom_image_in(doc_id, cx);
+                }))
+                .into_any_element(),
             div()
-                .flex_1()
-                .min_w(px(0.0))
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(name),
-        )
-        .child(div().flex_shrink_0().child(size_label))
+                .w(px(1.0))
+                .h(rems(1.0))
+                .mx_1()
+                .bg(cx.theme().border)
+                .into_any_element(),
+        ]
     }
 
     fn render_image_preview_canvas(
         &self,
+        pane_id: PaneId,
         doc_id: DocumentId,
         zoom: f32,
         cx: &Context<'_, Self>,
@@ -193,6 +207,22 @@ impl CresoWorkspace {
         // and the scroll parent flex-centers it so the initial view is middle, not top-left.
         let frame_scale = zoom.max(1.0);
         let image_scale = zoom / frame_scale;
+        let editing = self
+            .image_viewers
+            .get(&doc_id)
+            .and_then(|viewer| viewer.edit.as_ref())
+            .and_then(|edit| edit.preview.as_ref());
+        let image = editing.map_or_else(
+            || {
+                img(path)
+                    .id(("image-preview", doc_id.raw()))
+                    .object_fit(ObjectFit::Contain)
+                    .w(relative(image_scale))
+                    .h(relative(image_scale))
+                    .into_any_element()
+            },
+            |preview| Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx),
+        );
 
         div()
             .id(("image-preview-scroll", doc_id.raw()))
@@ -226,7 +256,11 @@ impl CresoWorkspace {
             }))
             .on_pinch(cx.listener(move |this, event: &PinchEvent, _, cx| {
                 // PinchEvent.delta is a fractional scale change (e.g. 0.1 ≈ +10%).
-                let delta = event.delta * this.image_viewer(doc_id).zoom;
+                let delta = event.delta
+                    * this
+                        .image_viewers
+                        .get(&doc_id)
+                        .map_or(1.0, |viewer| viewer.zoom);
                 if delta != 0.0 {
                     this.adjust_image_zoom(doc_id, delta, cx);
                     cx.stop_propagation();
@@ -243,13 +277,7 @@ impl CresoWorkspace {
                     .min_w(relative(frame_scale))
                     .min_h(relative(frame_scale))
                     .p_4()
-                    .child(
-                        img(path)
-                            .id(("image-preview", doc_id.raw()))
-                            .object_fit(ObjectFit::Contain)
-                            .w(relative(image_scale))
-                            .h(relative(image_scale)),
-                    ),
+                    .child(image),
             )
             .into_any_element()
     }

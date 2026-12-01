@@ -1575,6 +1575,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-image-editor"
+version = "1.0.0"
+dependencies = [
+ "creso-extension-api",
+ "image",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "creso-joplin"
 version = "1.0.0"
 dependencies = [
