@@ -38,9 +38,12 @@ pub fn fuzzy_search_files(files: &[ProjectFile], query: &str, limit: usize) -> V
     }
 
     let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
+    // Always ignore case: `CaseMatching::Smart` flips to case-sensitive as soon as
+    // the query contains any uppercase letter, which makes Quick Open drop matches
+    // when the user capitalizes a character that does not match the on-disk path.
     let pattern = Pattern::new(
         trimmed,
-        CaseMatching::Smart,
+        CaseMatching::Ignore,
         Normalization::Smart,
         AtomKind::Fuzzy,
     );
@@ -125,6 +128,32 @@ mod tests {
         assert_eq!(
             results.first().map(|m| m.relative_path.as_str()),
             Some("public/index.php")
+        );
+    }
+
+    #[test]
+    fn uppercase_query_still_matches_lowercase_path() {
+        let files = vec![ProjectFile {
+            full_path: PathBuf::from("/repo/README.md"),
+            relative_path: "README.md".to_owned(),
+            language: LanguageId::Markdown,
+        }];
+
+        let lower = fuzzy_search_files(&files, "readme.md", 5);
+        let mixed = fuzzy_search_files(&files, "Readme.md", 5);
+        let upper = fuzzy_search_files(&files, "README.md", 5);
+
+        assert_eq!(
+            lower.first().map(|m| m.relative_path.as_str()),
+            Some("README.md")
+        );
+        assert_eq!(
+            mixed.first().map(|m| m.relative_path.as_str()),
+            Some("README.md")
+        );
+        assert_eq!(
+            upper.first().map(|m| m.relative_path.as_str()),
+            Some("README.md")
         );
     }
 

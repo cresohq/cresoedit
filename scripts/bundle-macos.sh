@@ -6,6 +6,9 @@ if [ -d "${HOME}/.cargo/bin" ]; then
 fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/macos-signing.sh
+source "${ROOT_DIR}/scripts/macos-signing.sh"
+
 APP_NAME="CresoEdit"
 BIN_NAME="cresoedit"
 ICON_NAME="CresoEdit.icns"
@@ -14,7 +17,14 @@ CONTENTS_DIR="${BUNDLE_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 NOTICES_DIR="${RESOURCES_DIR}/Third-Party-Notices"
+ENTITLEMENTS_PLIST="${ROOT_DIR}/crates/creso-app/assets/entitlements.plist"
 SPARKLE_INFO=""
+
+CODESIGN_IDENTITY="-"
+if [[ -n "${CRESO_CODESIGN_IDENTITY:-}" && "${CRESO_CODESIGN_IDENTITY}" != "-" ]]; then
+    CODESIGN_IDENTITY="$(resolve_codesign_identity "${CRESO_CODESIGN_IDENTITY}")"
+    export CRESO_CODESIGN_IDENTITY="${CODESIGN_IDENTITY}"
+fi
 
 if [[ -n "${CRESO_SPARKLE_APP:-}${CRESO_SPARKLE_PUBLIC_KEY:-}${CRESO_SPARKLE_FEED_URL:-}" ]]; then
     : "${CRESO_SPARKLE_APP:?Path to the built Sparkle CLI app is required}"
@@ -114,6 +124,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${APP_VERSION}</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
@@ -140,13 +152,9 @@ if [[ -n "${SPARKLE_INFO}" ]]; then
 fi
 plutil -lint "${CONTENTS_DIR}/Info.plist"
 
-# Ad-hoc signing only (`-`). No Apple Developer ID and no notarization —
-# Gatekeeper still requires a one-time user approval after download (see README).
-if [[ -d "${CONTENTS_DIR}/Helpers/sparkle.app" ]]; then
-    codesign --force --sign - "${CONTENTS_DIR}/Helpers/sparkle.app"
-fi
-codesign --force --sign - "${BUNDLE_DIR}"
-codesign --verify --deep --strict "${BUNDLE_DIR}"
+# Local dev builds default to ad-hoc signing (`-`). Set CRESO_CODESIGN_IDENTITY
+# (or run scripts/prepare-macos-release.sh) for Developer ID + Hardened Runtime.
+sign_app_bundle "${BUNDLE_DIR}" "${CODESIGN_IDENTITY}" "${ENTITLEMENTS_PLIST}"
 
 echo "==> Done! Launch with:"
 echo "    open \"${BUNDLE_DIR}\""

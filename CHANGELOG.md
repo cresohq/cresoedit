@@ -5,6 +5,22 @@ new version heading.
 
 ## Unreleased
 
+### Quick Open
+
+- Quick Open (`⌘T`) keeps matching files when the query contains uppercase
+  letters (search is always case-insensitive).
+
+### Updates
+
+- The bottom-right update toast stays open with a loading spinner while an update
+  downloads and installs, instead of disappearing until relaunch.
+
+### macOS
+
+- Release builds are now signed with an Apple Developer ID certificate and
+  notarized, so macOS opens CresoEdit without a Gatekeeper warning and preserves
+  microphone permissions across updates.
+
 ## 1.2.0
 
 ### Git

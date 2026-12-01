@@ -2,10 +2,17 @@
 set -euo pipefail
 
 if [[ "${1:-}" == "--help" ]]; then
-    echo "Usage: $0 [--local-only | --draft-only RELEASE_DIR]"
-    echo "Builds and signs a macOS release, then creates a GitHub draft from the pushed tag."
-    echo "  --local-only              Build and sign without creating a draft."
+    echo "Usage: $0 [--local-only [--unsigned] | --draft-only RELEASE_DIR | --check-signing]"
+    echo "Builds, Developer-ID signs, notarizes, staples, and Sparkle-signs a macOS release,"
+    echo "then creates a GitHub draft from the pushed tag."
+    echo "  --local-only              Build, sign, and notarize without creating a draft."
+    echo "  --unsigned                Ad-hoc sign and skip notarization (only with --local-only)."
     echo "  --draft-only RELEASE_DIR  Create a draft from previously built release files."
+    echo "  --check-signing           Verify Developer ID certificate and notarytool profile."
+    echo ""
+    echo "Environment variables:"
+    echo "  CRESO_CODESIGN_IDENTITY   Developer ID Application identity (auto-detected if unique)."
+    echo "  CRESO_NOTARY_PROFILE      notarytool Keychain profile (default: cresoedit-notary)."
     echo "Uses the Sparkle key in the macOS Keychain (account: cresohq)."
     exit 0
 fi
@@ -15,17 +22,49 @@ fail() {
     exit 1
 }
 
-mode="${1:-}"
-case "$mode" in
-    ""|--local-only) [[ $# -le 1 ]] || fail "Run $0 --help for usage." ;;
-    --draft-only) [[ $# -eq 2 ]] || fail "Provide the release directory after --draft-only." ;;
-    *) fail "Run $0 --help for usage." ;;
-esac
-
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/macos-signing.sh
+source "$root_dir/scripts/macos-signing.sh"
+
+mode=""
+unsigned=0
+draft_dir=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --local-only)
+            [[ -z "$mode" ]] || fail "Run $0 --help for usage."
+            mode="--local-only"
+            shift
+            ;;
+        --unsigned)
+            unsigned=1
+            shift
+            ;;
+        --draft-only)
+            [[ -z "$mode" && $# -ge 2 ]] || fail "Provide the release directory after --draft-only."
+            mode="--draft-only"
+            draft_dir="$2"
+            shift 2
+            ;;
+        --check-signing)
+            [[ -z "$mode" && $# -eq 1 ]] || fail "Run $0 --help for usage."
+            check_signing_setup "${CRESO_NOTARY_PROFILE:-}"
+            exit 0
+            ;;
+        *)
+            fail "Run $0 --help for usage."
+            ;;
+    esac
+done
+
+if [[ "$unsigned" -eq 1 && "$mode" != "--local-only" ]]; then
+    fail "--unsigned is only allowed together with --local-only."
+fi
+
 release_repo="cresohq/cresoedit"
 keychain_account="cresohq"
 sparkle_dir="$root_dir/target/sparkle/Release"
+notary_profile="${CRESO_NOTARY_PROFILE:-${CRESO_DEFAULT_NOTARY_PROFILE}}"
 
 verify_remote_tag() {
     local tag="$1" source_commit="$2" refs remote_commit
@@ -70,7 +109,7 @@ create_draft() {
 
 if [[ "$mode" == --draft-only ]]; then
     command -v gh >/dev/null || fail "GitHub CLI (gh) is required."
-    artifact_dir="$(cd "$2" && pwd)" || fail "Could not open release directory $2."
+    artifact_dir="$(cd "$draft_dir" && pwd)" || fail "Could not open release directory $draft_dir."
     archives=("$artifact_dir"/CresoEdit-v*-macOS-arm64.zip)
     [[ ${#archives[@]} -eq 1 && -s "${archives[0]}" && -s "$artifact_dir/notes.md" &&
         -s "$artifact_dir/commit.txt" ]] || fail "Expected one release ZIP, notes.md, and commit.txt in $artifact_dir."
@@ -86,7 +125,7 @@ fi
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail "An Apple Silicon Mac is required."
 cd "$root_dir"
 export PATH="${HOME}/.cargo/bin:${PATH}"
-for tool in cargo cargo-about ditto gh python3; do
+for tool in cargo cargo-about codesign ditto gh python3 security spctl xcrun; do
     command -v "$tool" >/dev/null || fail "Missing $tool. See the macOS release setup in README.md."
 done
 
@@ -121,6 +160,16 @@ notes="$(awk -v version="$version" '
     found { if (NF) has_notes = 1; print }
     END { if (!has_notes) exit 1 }
 ' <<< "$changelog")" || fail "Add release notes under ## $version in CHANGELOG.md."
+
+codesign_identity="-"
+if [[ "$unsigned" -eq 0 ]]; then
+    codesign_identity="$(resolve_codesign_identity "${CRESO_CODESIGN_IDENTITY:-}")" ||
+        fail "Could not resolve a Developer ID Application certificate. Run './scripts/macos-signing.sh check' for details."
+    [[ "$codesign_identity" != "-" ]] ||
+        fail "Refusing to release with ad-hoc signing. Pass '--local-only --unsigned' for unsigned local testing."
+    check_notary_profile "$notary_profile" ||
+        fail "Notary profile '${notary_profile}' is not ready. Run './scripts/macos-signing.sh check' for details."
+fi
 
 release_root="$root_dir/dist/release"
 mkdir -p "$release_root"
@@ -164,6 +213,7 @@ printf 'Building %s from %s\n' "$tag" "$source_commit"
 (
     cd "$source_dir"
     CARGO_TARGET_DIR="$target_dir" \
+        CRESO_CODESIGN_IDENTITY="$codesign_identity" \
         CRESO_RELEASE_TAG="$tag" \
         CRESO_SPARKLE_APP="$sparkle_dir/sparkle.app" \
         CRESO_SPARKLE_PUBLIC_KEY="$public_key" \
@@ -171,6 +221,11 @@ printf 'Building %s from %s\n' "$tag" "$source_commit"
         CRESO_ADDON_PUBLIC_KEY="$addon_key" \
         ./scripts/bundle-macos.sh
 )
+
+if [[ "$unsigned" -eq 0 ]]; then
+    verify_app_signature "$source_dir/dist/CresoEdit.app" "$codesign_identity"
+    notarize_and_staple_app "$source_dir/dist/CresoEdit.app" "$notary_profile"
+fi
 
 archive_name="CresoEdit-$tag-macOS-arm64.zip"
 download_prefix="https://github.com/$release_repo/releases/download/$tag/"

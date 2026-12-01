@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
 use gpui_kit::{
     App, BorrowAppContext, Div, FontWeight, Global, Hsla, InteractiveElement, IntoElement,
     MouseButton, ParentElement, StatefulInteractiveElement, Styled, div, px, relative, rems,
@@ -84,12 +84,46 @@ pub(crate) fn check_now(cx: &mut App) {
 /// Returns whether the bottom-right update toast should be visible.
 pub(crate) fn should_show_toast(cx: &App) -> bool {
     let state = cx.global::<UpdateState>();
-    matches!(state.phase, UpdatePhase::Available) && !state.dismissed
+    toast_is_visible(&state.phase, state.dismissed)
+}
+
+/// Corner toast stays up while an update is available (unless dismissed) or installing.
+const fn toast_is_visible(phase: &UpdatePhase, dismissed: bool) -> bool {
+    match phase {
+        UpdatePhase::Available => !dismissed,
+        // Keep progress feedback until Sparkle relaunches (or install fails).
+        UpdatePhase::Installing => true,
+        _ => false,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ToastCopy {
+    title: &'static str,
+    detail: &'static str,
+}
+
+const fn toast_copy(phase: &UpdatePhase) -> Option<ToastCopy> {
+    match phase {
+        UpdatePhase::Available => Some(ToastCopy {
+            title: "Update available",
+            detail: "A newer CresoEdit release is ready to install.",
+        }),
+        UpdatePhase::Installing => Some(ToastCopy {
+            title: "Installing update…",
+            detail: "Downloading and installing. CresoEdit will relaunch when ready.",
+        }),
+        _ => None,
+    }
 }
 
 /// Hides the corner toast for this session without clearing the available state.
 pub(crate) fn dismiss_toast(cx: &mut App) {
     cx.update_global::<UpdateState, _>(|state, _| {
+        // Ignore dismiss while Sparkle is still installing.
+        if matches!(state.phase, UpdatePhase::Installing) {
+            return;
+        }
         state.dismissed = true;
     });
 }
@@ -99,43 +133,58 @@ pub(crate) fn render_toast_card(cx: &App) -> Option<impl IntoElement> {
     if !should_show_toast(cx) {
         return None;
     }
+    let phase = cx.global::<UpdateState>().phase.clone();
+    let copy = toast_copy(&phase)?;
+    let installing = matches!(phase, UpdatePhase::Installing);
     let theme = cx.theme();
     let fg = theme.popover_foreground;
     let muted = theme.muted_foreground;
     let hover = theme.secondary_hover;
-    Some(
-        div()
-            .id("update-toast")
-            .occlude()
-            .w(rems(20.0))
-            .max_w(relative(0.92))
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.popover)
-            .text_color(fg)
-            .shadow_lg()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(toast_header(fg, muted, hover))
-            .child(toast_actions(
-                theme.primary,
-                theme.primary_foreground,
-                theme.secondary,
-                theme.secondary_foreground,
-                hover,
-            )),
-    )
+    let mut card = div()
+        .id("update-toast")
+        .occlude()
+        .w(rems(20.0))
+        .max_w(relative(0.92))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.popover)
+        .text_color(fg)
+        .shadow_lg()
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(toast_header(copy, installing, fg, muted, hover));
+    if !installing {
+        card = card.child(toast_actions(
+            theme.primary,
+            theme.primary_foreground,
+            theme.secondary,
+            theme.secondary_foreground,
+            hover,
+        ));
+    }
+    Some(card)
 }
 
-fn toast_header(fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
-    div()
+fn toast_header(copy: ToastCopy, installing: bool, fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
+    let mut title_row = div().flex().flex_row().items_center().gap_1p5();
+    if installing {
+        title_row = title_row.child(Spinner::new().xsmall().color(muted));
+    }
+    title_row = title_row.child(
+        div()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(copy.title),
+    );
+
+    let mut header = div()
         .flex()
         .flex_row()
         .items_start()
@@ -148,20 +197,11 @@ fn toast_header(fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
                 .gap_0p5()
                 .flex_1()
                 .min_w(px(0.0))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Update available"),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child("A newer CresoEdit release is ready to install."),
-                ),
-        )
-        .child(
+                .child(title_row)
+                .child(div().text_xs().text_color(muted).child(copy.detail)),
+        );
+    if !installing {
+        header = header.child(
             div()
                 .id("update-toast-dismiss")
                 .px_1()
@@ -175,7 +215,9 @@ fn toast_header(fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
                     dismiss_toast(cx);
                 })
                 .child("×"),
-        )
+        );
+    }
+    header
 }
 
 fn toast_actions(
@@ -433,5 +475,27 @@ mod tests {
             "--interactive",
             "CresoEdit.app",
         ]));
+    }
+
+    #[test]
+    fn install_toast_stays_visible_even_if_previous_toast_was_dismissed() {
+        assert!(toast_is_visible(&UpdatePhase::Installing, true));
+        assert!(toast_is_visible(&UpdatePhase::Available, false));
+        assert!(!toast_is_visible(&UpdatePhase::Available, true));
+        assert!(!toast_is_visible(&UpdatePhase::Checking, false));
+        assert!(!toast_is_visible(&UpdatePhase::Idle, false));
+    }
+
+    #[test]
+    fn install_toast_copy_explains_wait_and_relaunch() {
+        assert_eq!(
+            toast_copy(&UpdatePhase::Installing),
+            Some(ToastCopy {
+                title: "Installing update…",
+                detail: "Downloading and installing. CresoEdit will relaunch when ready.",
+            })
+        );
+        assert!(toast_copy(&UpdatePhase::Available).is_some());
+        assert!(toast_copy(&UpdatePhase::Idle).is_none());
     }
 }
