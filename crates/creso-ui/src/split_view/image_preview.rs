@@ -218,22 +218,16 @@ impl CresoWorkspace {
         // and the scroll parent flex-centers it so the initial view is middle, not top-left.
         let frame_scale = zoom.max(1.0);
         let image_scale = zoom / frame_scale;
-        let edit = self
+        let selection_preview = self
             .image_viewers
             .get(&doc_id)
-            .and_then(|viewer| viewer.edit.as_ref());
-        let image = edit
-            .and_then(|edit| edit.preview.as_ref().map(|preview| (edit, preview)))
-            .map_or_else(
-                || fitted_image(path, doc_id, image_scale),
-                |(edit, preview)| {
-                    if edit.resize.is_some() {
-                        fitted_image(preview.image.preview().to_owned(), doc_id, image_scale)
-                    } else {
-                        Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx)
-                    }
-                },
-            );
+            .and_then(|viewer| viewer.edit.as_ref())
+            .filter(|edit| edit.resize.is_none())
+            .and_then(|edit| edit.preview.as_ref());
+        let image = selection_preview.map_or_else(
+            || fitted_image(path, doc_id, image_scale),
+            |preview| Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx),
+        );
 
         div()
             .id(("image-preview-scroll", doc_id.raw()))
