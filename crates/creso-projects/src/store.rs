@@ -5,6 +5,7 @@
 //! each project's open tabs and expanded directories when switching back.
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,6 +23,8 @@ const PROJECTS_FILE_NAME: &str = "projects.toml";
 const MAX_SEARCH_HISTORY: usize = 50;
 /// Max UTF-8 bytes kept for one Project Search history or field value.
 const MAX_SEARCH_HISTORY_ENTRY_BYTES: usize = 512;
+/// Number of recent commit messages kept for each repository.
+const MAX_COMMIT_HISTORY: usize = 50;
 
 /// Per-project Project Search sidebar state (last fields + ↑/↓ history).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +97,8 @@ struct StoredProjectsFile {
     active_project: Option<PathBuf>,
     #[serde(default)]
     projects: Vec<ProjectEntry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    commit_messages: BTreeMap<PathBuf, Vec<String>>,
 }
 
 /// In-memory and persisted catalog of saved projects.
@@ -102,6 +107,7 @@ pub struct ProjectStore {
     store_path: PathBuf,
     active_project: Option<PathBuf>,
     projects: Vec<ProjectEntry>,
+    commit_messages: BTreeMap<PathBuf, Vec<String>>,
 }
 
 impl ProjectStore {
@@ -124,6 +130,7 @@ impl ProjectStore {
                 store_path,
                 active_project: None,
                 projects: Vec::new(),
+                commit_messages: BTreeMap::new(),
             });
         }
 
@@ -133,6 +140,7 @@ impl ProjectStore {
             store_path,
             active_project: parsed.active_project,
             projects: parsed.projects,
+            commit_messages: parsed.commit_messages,
         })
     }
 
@@ -147,6 +155,7 @@ impl ProjectStore {
                     store_path: path,
                     active_project: None,
                     projects: Vec::new(),
+                    commit_messages: BTreeMap::new(),
                 }
             }
         }
@@ -164,6 +173,7 @@ impl ProjectStore {
         let payload = StoredProjectsFile {
             active_project: self.active_project.clone(),
             projects: self.projects.clone(),
+            commit_messages: self.commit_messages.clone(),
         };
         let toml_text = toml::to_string_pretty(&payload)?;
         atomic_write(&self.store_path, toml_text.as_bytes())?;
@@ -178,6 +188,36 @@ impl ProjectStore {
     /// Returns the currently active project path, if any.
     pub fn active_project_path(&self) -> Option<&Path> {
         self.active_project.as_deref()
+    }
+
+    /// Returns remembered messages (newest last) for a canonical Git repository root.
+    #[must_use]
+    pub fn commit_messages(&self, repo_root: &Path) -> &[String] {
+        self.commit_messages
+            .get(repo_root)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Records a successful commit message for a canonical Git repository root.
+    ///
+    /// Returns whether history changed. Reusing an older message moves it to the end.
+    pub fn remember_commit_message(&mut self, repo_root: &Path, message: &str) -> bool {
+        let message = message.trim_end();
+        if message.is_empty() {
+            return false;
+        }
+        let entries = self
+            .commit_messages
+            .entry(repo_root.to_path_buf())
+            .or_default();
+        if entries.last().is_some_and(|last| last == message) {
+            return false;
+        }
+        entries.retain(|entry| entry != message);
+        entries.push(message.to_owned());
+        let excess = entries.len().saturating_sub(MAX_COMMIT_HISTORY);
+        entries.drain(..excess);
+        true
     }
 
     /// Looks up a saved project by root path.
@@ -384,7 +424,46 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use super::ProjectStore;
+    use super::{MAX_COMMIT_HISTORY, ProjectStore};
+
+    #[test]
+    fn commit_messages_survive_reload_and_are_separate_for_each_repo() -> Result<(), Box<dyn Error>>
+    {
+        let temp = tempdir()?;
+        let store_path = temp.path().join("projects.toml");
+        let repo = temp.path().join("repo");
+        let submodule = repo.join("vendor/library");
+        fs::write(&store_path, "projects = []\n")?;
+        let mut store = ProjectStore::load(store_path.clone())?;
+        assert_eq!(store.commit_messages(&repo), &[] as &[String]);
+        assert!(!store.remember_commit_message(&repo, "  "));
+        let message = "Add feature\n\nExplain why it matters.";
+        assert!(store.remember_commit_message(&repo, message));
+        assert!(store.remember_commit_message(&repo, "Fix bug"));
+        assert!(store.remember_commit_message(&repo, message));
+        assert!(!store.remember_commit_message(&repo, message));
+        assert!(store.remember_commit_message(&submodule, "Update library"));
+        store.save()?;
+
+        let store = ProjectStore::load(store_path)?;
+        assert_eq!(store.commit_messages(&repo), ["Fix bug", message]);
+        assert_eq!(store.commit_messages(&submodule), ["Update library"]);
+        Ok(())
+    }
+
+    #[test]
+    fn commit_message_history_keeps_the_most_recent_entries() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+        let repo = temp.path();
+        for i in 0..=MAX_COMMIT_HISTORY {
+            assert!(store.remember_commit_message(repo, &format!("Message {i}")));
+        }
+        let messages = store.commit_messages(repo);
+        assert_eq!(messages.len(), MAX_COMMIT_HISTORY);
+        assert_eq!(messages.first().map(String::as_str), Some("Message 1"));
+        Ok(())
+    }
 
     #[test]
     fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {

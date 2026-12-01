@@ -772,6 +772,18 @@ pub(crate) fn project_store(cx: &App) -> &ProjectStore {
     &cx.global::<AppState>().project_store
 }
 
+pub(crate) fn remember_git_commit_message(repo_root: &Path, message: &str, cx: &mut App) {
+    cx.update_global::<AppState, _>(|state, _| {
+        if state
+            .project_store
+            .remember_commit_message(repo_root, message)
+            && let Err(err) = state.project_writer.try_send(state.project_store.clone())
+        {
+            warn!(?err, "Project writer stopped");
+        }
+    });
+}
+
 /// Updates the shared [`AppConfig`], persists `config.toml`, and synchronizes shared
 /// preferences into all other open windows.
 ///
