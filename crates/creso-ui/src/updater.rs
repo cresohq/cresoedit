@@ -1,6 +1,6 @@
 //! Sparkle-backed macOS updates with in-app UI (no OS-native update prompts).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -11,6 +11,10 @@ use gpui_kit::{
 };
 use thiserror::Error;
 use tracing::{info, warn};
+
+mod release_notes;
+
+pub(crate) use release_notes::show_release_notes_on_launch;
 
 gpui_kit::actions!(
     creso,
@@ -341,6 +345,19 @@ enum SparkleMode {
 }
 
 fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
+    let (sparkle, bundle) = sparkle_paths()?;
+    let output = sparkle_command(&sparkle, &bundle, mode).output()?;
+    match (mode, output.status.code()) {
+        (SparkleMode::Probe, Some(4)) => Ok(false),
+        (SparkleMode::Probe | SparkleMode::InstallAndRelaunch, Some(0)) => Ok(true),
+        _ => Err(UpdateError::Sparkle {
+            status: output.status,
+            detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        }),
+    }
+}
+
+fn sparkle_paths() -> Result<(PathBuf, PathBuf), UpdateError> {
     let executable = std::env::current_exe()?;
     let bundle = executable
         .ancestors()
@@ -351,15 +368,7 @@ fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
     if !sparkle.is_file() {
         return Err(UpdateError::Unbundled);
     }
-    let output = sparkle_command(&sparkle, bundle, mode).output()?;
-    match (mode, output.status.code()) {
-        (SparkleMode::Probe, Some(4)) => Ok(false),
-        (SparkleMode::Probe | SparkleMode::InstallAndRelaunch, Some(0)) => Ok(true),
-        _ => Err(UpdateError::Sparkle {
-            status: output.status,
-            detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        }),
-    }
+    Ok((sparkle, bundle.to_path_buf()))
 }
 
 fn sparkle_command(sparkle: &Path, bundle: &Path, mode: SparkleMode) -> Command {
