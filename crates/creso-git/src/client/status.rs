@@ -12,7 +12,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git status` fails.
     pub fn status(&self) -> Result<RepoSummary, GitError> {
-        let stdout = self.run_git(&["status", "--porcelain=v2", "--branch", "-z"])?;
+        let stdout = self.run_git(&["status", "--porcelain=v2", "--branch", "-z", "-uall"])?;
         let mut summary = parse_porcelain_v2_z(self.root.clone(), &stdout);
         summary.in_merge = self.rev_exists("MERGE_HEAD");
         summary.in_rebase =

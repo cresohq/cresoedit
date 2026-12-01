@@ -694,3 +694,32 @@ fn check_if_maybe_rebased_detects_equivalent_commits() -> Result<(), Box<dyn Err
 
     Ok(())
 }
+
+#[test]
+fn status_expands_untracked_folders_into_individual_files() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    run_setup_git(root, &["init", "-b", "main"])?;
+    let repo = GitRepo::discover(root)?;
+    repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
+
+    fs::create_dir_all(root.join("new_dir/nested"))?;
+    fs::write(root.join("new_dir/a.rs"), "pub fn a() {}\n")?;
+    fs::write(root.join("new_dir/nested/b.rs"), "pub fn b() {}\n")?;
+
+    let status = repo.status()?;
+    let paths: Vec<&str> = status.untracked.iter().map(|e| e.path.as_str()).collect();
+    assert!(
+        paths.contains(&"new_dir/a.rs"),
+        "expected individual file new_dir/a.rs, got {paths:?}"
+    );
+    assert!(
+        paths.contains(&"new_dir/nested/b.rs"),
+        "expected individual file new_dir/nested/b.rs, got {paths:?}"
+    );
+    assert!(
+        !paths.contains(&"new_dir/"),
+        "must not collapse untracked folder into directory entry: {paths:?}"
+    );
+    Ok(())
+}

@@ -26,6 +26,15 @@ pub(crate) enum GitPanelSection {
     History,
 }
 
+/// Collapsible section toggles persisted in memory for the Git sidebar.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct GitPanelCollapseState {
+    /// Collapse the bottom `STASHES (n)` drawer down to a single footer bar.
+    pub(crate) stashes_collapsed: bool,
+    /// Collapse the inline `SUBMODULES (n)` group inside the Changes list.
+    pub(crate) submodules_collapsed: bool,
+}
+
 /// Active view mode inside the sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum SidebarTab {
@@ -235,9 +244,8 @@ impl CresoWorkspace {
             .flex_col()
             .flex_1()
             .min_h(px(0.0))
-            .gap_3()
-            .child(self.render_git_header(summary, cx))
-            .child(self.render_git_section_tabs(cx));
+            .gap_2()
+            .child(self.render_git_header(summary, cx));
 
         match self.git_panel_section {
             GitPanelSection::Changes => {

@@ -19,6 +19,7 @@ use super::{ActiveModal, CresoWorkspace};
 pub(crate) enum BranchPickerMode {
     Switch,
     Merge { target: String, root: PathBuf },
+    CreateFrom,
 }
 
 pub(crate) struct BranchCreation {
@@ -47,6 +48,17 @@ impl CresoWorkspace {
 
     pub(crate) fn open_branch_switcher(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.open_branch_picker(BranchPickerMode::Switch, window, cx);
+    }
+
+    pub(crate) fn open_create_branch_from_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.git_repo.is_none() {
+            return;
+        }
+        self.open_branch_picker(BranchPickerMode::CreateFrom, window, cx);
     }
 
     pub(crate) fn open_merge_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -81,6 +93,7 @@ impl CresoWorkspace {
         let placeholder = match mode {
             BranchPickerMode::Switch => "Search branches…",
             BranchPickerMode::Merge { .. } => "Search for the branch to merge…",
+            BranchPickerMode::CreateFrom => "Search for the starting branch…",
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscription = cx.subscribe_in(
@@ -155,6 +168,12 @@ impl CresoWorkspace {
                 }
                 self.dismiss_modal(window, cx);
                 self.git_merge_into_branch_async(branch.reference(), target, window, cx);
+            }
+            Some(ActiveModal::BranchSwitcher {
+                mode: BranchPickerMode::CreateFrom,
+                ..
+            }) => {
+                self.open_create_branch(Some(branch.reference()), window, cx);
             }
             Some(ActiveModal::BranchSwitcher { .. }) => {
                 self.checkout_branch_from_picker(branch, window, cx);
@@ -278,6 +297,9 @@ impl CresoWorkspace {
             BranchPickerMode::Switch => "Git branches".to_owned(),
             BranchPickerMode::Merge { target, .. } => {
                 format!("Choose a branch to merge into {target}")
+            }
+            BranchPickerMode::CreateFrom => {
+                "Choose a starting branch for the new branch".to_owned()
             }
         };
         let query = input.read(cx).value();
@@ -433,6 +455,7 @@ impl CresoWorkspace {
         };
 
         div()
+            .id(("branch-row", index))
             .flex()
             .items_center()
             .gap_2()
@@ -441,6 +464,7 @@ impl CresoWorkspace {
             .rounded_md()
             .flex_shrink_0()
             .when(selected, |row| row.bg(selected_surface))
+            .hover(move |row| row.bg(selected_surface))
             .child(
                 div()
                     .id(("branch-checkout", index))
@@ -453,45 +477,15 @@ impl CresoWorkspace {
                     .overflow_hidden()
                     .cursor_pointer()
                     .rounded_sm()
-                    .hover(move |row| row.bg(selected_surface))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.choose_branch_from_picker(checkout.clone(), window, cx);
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .min_w(px(0.0))
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .min_w(px(0.0))
-                                    .flex_1()
-                                    .truncate()
-                                    .child(branch.name.clone()),
-                            )
-                            .when(branch.is_current, |title| {
-                                title.child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .text_xs()
-                                        .text_color(theme.success)
-                                        .child("Current"),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .max_w(px(180.0))
-                                    .min_w(px(0.0))
-                                    .text_xs()
-                                    .text_color(tracking_color)
-                                    .truncate()
-                                    .child(tracking),
-                            ),
-                    )
+                    .child(Self::render_branch_row_title(
+                        branch,
+                        tracking,
+                        tracking_color,
+                        cx,
+                    ))
                     .child(
                         div()
                             .text_xs()
@@ -522,6 +516,47 @@ impl CresoWorkspace {
                         }),
                 )
             })
+    }
+
+    fn render_branch_row_title(
+        branch: &BranchInfo,
+        tracking: String,
+        tracking_color: gpui_kit::Hsla,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .min_w(px(0.0))
+            .overflow_hidden()
+            .child(
+                div()
+                    .text_sm()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .truncate()
+                    .child(branch.name.clone()),
+            )
+            .when(branch.is_current, |title| {
+                title.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(cx.theme().success)
+                        .child("Current"),
+                )
+            })
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .max_w(px(180.0))
+                    .min_w(px(0.0))
+                    .text_xs()
+                    .text_color(tracking_color)
+                    .truncate()
+                    .child(tracking),
+            )
     }
 
     fn branch_actions(

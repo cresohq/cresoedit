@@ -37,9 +37,12 @@ new version heading.
   warnings), and unsaved editor tabs no longer block Pull or Sync.
 - Added a clickable Sync / Publish button with incoming/outgoing arrows
   (`↻ ↓N ↑M` / `☁↑`) beside the branch name in the bottom status bar.
-- Cleaned up the Git sidebar header into a `···` More Actions menu and a
-  context-sensitive primary action button (Commit / Publish Branch / Sync
-  Changes / Continue), keeping AI commit generation and Submodules intact.
+- Cleaned up the Git sidebar header into a single compact row (branch pill,
+  Changes / History toggle, refresh, and `···` More Actions menu including
+  Create Branch From…), aligned the AI and Commit action buttons, expanded
+  untracked folders to show individual files (`-uall`), made Stashes and
+  Submodules collapsible, and fixed full-row hover highlights in the branch
+  switcher.
 
 ## 1.1.3
 

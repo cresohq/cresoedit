@@ -55,22 +55,21 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let fg = theme.foreground;
         let hover = theme.sidebar_accent;
+        let border = theme.border;
+        let collapsed = self.git_panel_collapse.stashes_collapsed;
+        let chevron = if collapsed { "▸" } else { "▾" };
 
-        let mut group = div().flex().flex_col().gap_0p5().child(
-            div()
-                .px_2()
-                .text_xs()
-                .text_color(muted)
-                .child(format!("STASHES ({})", self.git_stashes.len())),
-        );
-
-        for entry in &self.git_stashes {
-            let index = entry.index;
-            let message = entry.message.clone();
-            let drop_entry = entry.clone();
-            group = group.child(
+        let mut group = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap_0p5()
+            .pt_1p5()
+            .border_t_1()
+            .border_color(border)
+            .child(
                 div()
-                    .id(("git-stash-row", index as usize))
+                    .id("git-stashes-toggle")
                     .flex()
                     .flex_row()
                     .items_center()
@@ -78,48 +77,102 @@ impl CresoWorkspace {
                     .px_2()
                     .py_0p5()
                     .rounded_sm()
-                    .hover(move |s| s.bg(hover))
+                    .cursor_pointer()
+                    .text_xs()
+                    .text_color(muted)
+                    .hover(move |s| s.bg(hover).text_color(fg))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.git_panel_collapse.stashes_collapsed =
+                            !this.git_panel_collapse.stashes_collapsed;
+                        cx.notify();
+                    }))
+                    .child(format!("{chevron} STASHES ({})", self.git_stashes.len())),
+            );
+
+        if collapsed {
+            return group;
+        }
+
+        let mut list = div()
+            .id("git-stashes-scroll")
+            .flex()
+            .flex_col()
+            .max_h(px(160.0))
+            .overflow_y_scroll()
+            .gap_0p5();
+
+        for entry in &self.git_stashes {
+            list = list.child(Self::render_git_stash_row(entry, cx));
+        }
+
+        group = group.child(list);
+        group
+    }
+
+    fn render_git_stash_row(
+        entry: &creso_git::StashEntry,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let fg = theme.foreground;
+        let hover = theme.sidebar_accent;
+        let index = entry.index;
+        let message = entry.message.clone();
+        let drop_entry = entry.clone();
+
+        div()
+            .id(("git-stash-row", index as usize))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px_2()
+            .py_0p5()
+            .rounded_sm()
+            .hover(move |s| s.bg(hover))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_xs()
+                    .text_color(fg)
+                    .child(format!("stash@{{{index}}}: {message}")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .flex_row()
+                    .gap_1()
                     .child(
                         div()
+                            .id(("git-stash-apply", index as usize))
+                            .px_1()
                             .text_xs()
-                            .text_color(fg)
-                            .child(format!("stash@{{{index}}}: {message}")),
+                            .text_color(muted)
+                            .cursor_pointer()
+                            .hover(move |s| s.text_color(fg))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.git_stash_apply_async(index, window, cx);
+                            }))
+                            .child("Apply"),
                     )
                     .child(
                         div()
-                            .flex()
-                            .flex_row()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .id(("git-stash-apply", index as usize))
-                                    .px_1()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .cursor_pointer()
-                                    .hover(move |s| s.text_color(fg))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.git_stash_apply_async(index, window, cx);
-                                    }))
-                                    .child("Apply"),
-                            )
-                            .child(
-                                div()
-                                    .id(("git-stash-drop", index as usize))
-                                    .px_1()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .cursor_pointer()
-                                    .hover(move |s| s.text_color(fg))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.confirm_git_stash_drop(drop_entry.clone(), window, cx);
-                                    }))
-                                    .child("Drop"),
-                            ),
+                            .id(("git-stash-drop", index as usize))
+                            .px_1()
+                            .text_xs()
+                            .text_color(muted)
+                            .cursor_pointer()
+                            .hover(move |s| s.text_color(fg))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.confirm_git_stash_drop(drop_entry.clone(), window, cx);
+                            }))
+                            .child("Drop"),
                     ),
-            );
-        }
-        group
+            )
     }
 
     pub(super) fn render_conflict_review(
@@ -302,14 +355,34 @@ impl CresoWorkspace {
         entries: &[(ChangeBucket, &StatusEntry)],
         cx: &Context<'_, Self>,
     ) -> Div {
-        let muted_color = cx.theme().muted_foreground;
+        let theme = cx.theme();
+        let muted_color = theme.muted_foreground;
+        let fg = theme.foreground;
+        let hover = theme.sidebar_accent;
+        let collapsed = self.git_panel_collapse.submodules_collapsed;
+        let chevron = if collapsed { "▸" } else { "▾" };
+
         let mut group = div().flex().flex_col().gap_0p5().child(
             div()
+                .id("git-submodules-toggle")
                 .px_2()
+                .py_0p5()
+                .rounded_sm()
+                .cursor_pointer()
                 .text_xs()
                 .text_color(muted_color)
-                .child(format!("SUBMODULES ({})", entries.len())),
+                .hover(move |s| s.bg(hover).text_color(fg))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.git_panel_collapse.submodules_collapsed =
+                        !this.git_panel_collapse.submodules_collapsed;
+                    cx.notify();
+                }))
+                .child(format!("{chevron} SUBMODULES ({})", entries.len())),
         );
+
+        if collapsed {
+            return group;
+        }
 
         for (idx, (bucket, entry)) in entries.iter().enumerate() {
             group = group.child(self.render_git_entry_row(*bucket, idx, entry, cx));

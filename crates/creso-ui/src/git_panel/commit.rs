@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use super::GitOperationStatus;
 use crate::workspace::CresoWorkspace;
-use creso_core::PostCommitCommand;
+use creso_core::{GitSettings, PostCommitCommand};
 use creso_git::RepoSummary;
 use gpui_kit::component::{
     Disableable as _, Sizable as _,
@@ -10,7 +10,10 @@ use gpui_kit::component::{
     input::Input,
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+
+/// Shared width for the square-ish auxiliary buttons (`AI` and `▾`) aligned right of Commit.
+const COMMIT_SIDE_BUTTON_WIDTH: f32 = 36.0;
 
 /// Context-sensitive primary action shown in the Git commit box (Cursor / VS Code `ActionButton`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +39,19 @@ pub(crate) struct PrimaryGitActionModel {
     pub(crate) disabled: bool,
 }
 
+/// Returns whether the repository has changes ready to commit, matching Cursor / VS Code's
+/// `repositoryHasChangesToCommit()` (dirty submodules alone do not hide Publish / Sync).
+fn has_committable_changes(summary: &RepoSummary, git_cfg: &GitSettings) -> bool {
+    if !summary.staged.is_empty() {
+        return true;
+    }
+    if git_cfg.enable_smart_commit || git_cfg.suggest_smart_commit {
+        let has_unstaged_files = summary.unstaged.iter().any(|entry| !entry.is_submodule);
+        return has_unstaged_files || !summary.untracked.is_empty();
+    }
+    false
+}
+
 /// Resolves the primary sidebar button label & action using Cursor / VS Code priority rules:
 ///
 /// 1. In rebase (no unresolved conflicts) → `Continue Rebase`
@@ -47,10 +63,11 @@ pub(crate) struct PrimaryGitActionModel {
 #[must_use]
 pub(crate) fn primary_action_model(
     summary: &RepoSummary,
-    post_commit: PostCommitCommand,
+    git_cfg: &GitSettings,
     busy: bool,
 ) -> PrimaryGitActionModel {
     let has_conflicts = !summary.conflicted.is_empty();
+    let post_commit = git_cfg.post_commit_command;
 
     if summary.in_rebase {
         return PrimaryGitActionModel {
@@ -70,10 +87,7 @@ pub(crate) fn primary_action_model(
         };
     }
 
-    let has_changes =
-        !summary.staged.is_empty() || !summary.unstaged.is_empty() || !summary.untracked.is_empty();
-
-    if has_changes {
+    if has_committable_changes(summary, git_cfg) {
         return PrimaryGitActionModel {
             label: post_commit.label().to_owned(),
             tooltip: String::from("Commit changes (stages all via Smart Commit if nothing staged)"),
@@ -130,8 +144,15 @@ impl CresoWorkspace {
             Some(GitOperationStatus::Running(_))
         );
         let (can_amend, can_undo) = commit_action_availability(summary, remote_running);
-        let primary =
-            primary_action_model(summary, self.config.git.post_commit_command, remote_running);
+        let can_publish = !summary.detached && summary.upstream.is_none();
+        let primary = primary_action_model(summary, &self.config.git, remote_running);
+
+        let flags = CommitActionFlags {
+            remote_running,
+            can_amend,
+            can_undo,
+            can_publish,
+        };
 
         div()
             .flex()
@@ -143,10 +164,17 @@ impl CresoWorkspace {
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .child(div().flex_1().child(Input::new(&self.git_commit_input)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .child(Input::new(&self.git_commit_input).small()),
+                    )
                     .child(
                         Button::new("git-ai-commit")
-                            .xsmall()
+                            .small()
+                            .w(px(COMMIT_SIDE_BUTTON_WIDTH))
+                            .flex_shrink_0()
                             .secondary()
                             .label("AI")
                             .tooltip("Generate commit message with the configured agent")
@@ -159,20 +187,12 @@ impl CresoWorkspace {
                             }),
                     ),
             )
-            .child(Self::render_commit_actions(
-                primary,
-                remote_running,
-                can_amend,
-                can_undo,
-                cx,
-            ))
+            .child(Self::render_commit_actions(primary, flags, cx))
     }
 
     fn render_commit_actions(
         primary: PrimaryGitActionModel,
-        remote_running: bool,
-        can_amend: bool,
-        can_undo: bool,
+        flags: CommitActionFlags,
         cx: &Context<'_, Self>,
     ) -> Div {
         let action = primary.action;
@@ -183,12 +203,12 @@ impl CresoWorkspace {
             .items_center()
             .gap_1()
             .child(
-                div().flex_1().child(
+                div().flex_1().min_w(px(0.0)).child(
                     Button::new("git-commit-submit")
                         .small()
                         .primary()
                         .w_full()
-                        .loading(remote_running)
+                        .loading(flags.remote_running)
                         .disabled(primary.disabled)
                         .label(primary.label)
                         .tooltip(primary.tooltip)
@@ -215,79 +235,117 @@ impl CresoWorkspace {
                         })),
                 ),
             )
-            .child(Self::render_commit_dropdown(
-                remote_running,
-                can_amend,
-                can_undo,
-                cx,
-            ))
+            .child(Self::render_commit_dropdown(flags, cx))
     }
 
     fn render_commit_dropdown(
-        remote_running: bool,
-        can_amend: bool,
-        can_undo: bool,
+        flags: CommitActionFlags,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
         Button::new("git-commit-actions-menu")
             .small()
+            .w(px(COMMIT_SIDE_BUTTON_WIDTH))
+            .flex_shrink_0()
             .secondary()
             .label("▾")
             .tooltip("Commit Actions")
-            .disabled(remote_running)
+            .disabled(flags.remote_running)
             .dropdown_menu(move |menu, _, _| {
-                menu.item(PopupMenuItem::new("Commit").on_click({
-                    let ws = workspace.clone();
-                    move |_, window, cx| {
-                        let _ = ws.update(cx, |this, cx| {
-                            this.git_commit_with_post_async(PostCommitCommand::None, window, cx);
-                        });
-                    }
-                }))
-                .item(PopupMenuItem::new("Commit & Push").on_click({
-                    let ws = workspace.clone();
-                    move |_, window, cx| {
-                        let _ = ws.update(cx, |this, cx| {
-                            this.git_commit_with_post_async(PostCommitCommand::Push, window, cx);
-                        });
-                    }
-                }))
-                .item(PopupMenuItem::new("Commit & Sync").on_click({
-                    let ws = workspace.clone();
-                    move |_, window, cx| {
-                        let _ = ws.update(cx, |this, cx| {
-                            this.git_commit_with_post_async(PostCommitCommand::Sync, window, cx);
-                        });
-                    }
-                }))
-                .separator()
-                .item(
-                    PopupMenuItem::new("Commit (Amend)")
-                        .disabled(!can_amend)
-                        .on_click({
+                let mut menu = menu
+                    .item(PopupMenuItem::new("Commit").on_click({
+                        let ws = workspace.clone();
+                        move |_, window, cx| {
+                            let _ = ws.update(cx, |this, cx| {
+                                this.git_commit_with_post_async(
+                                    PostCommitCommand::None,
+                                    window,
+                                    cx,
+                                );
+                            });
+                        }
+                    }))
+                    .item(PopupMenuItem::new("Commit & Push").on_click({
+                        let ws = workspace.clone();
+                        move |_, window, cx| {
+                            let _ = ws.update(cx, |this, cx| {
+                                this.git_commit_with_post_async(
+                                    PostCommitCommand::Push,
+                                    window,
+                                    cx,
+                                );
+                            });
+                        }
+                    }))
+                    .item(PopupMenuItem::new("Commit & Sync").on_click({
+                        let ws = workspace.clone();
+                        move |_, window, cx| {
+                            let _ = ws.update(cx, |this, cx| {
+                                this.git_commit_with_post_async(
+                                    PostCommitCommand::Sync,
+                                    window,
+                                    cx,
+                                );
+                            });
+                        }
+                    }));
+
+                if flags.can_publish {
+                    menu = menu
+                        .separator()
+                        .item(PopupMenuItem::new("Publish Branch").on_click({
                             let ws = workspace.clone();
                             move |_, window, cx| {
                                 let _ = ws.update(cx, |this, cx| {
-                                    this.git_amend_async(window, cx);
+                                    this.run_git_remote_async(
+                                        super::GitRemoteOperation::Publish,
+                                        window,
+                                        cx,
+                                    );
                                 });
                             }
-                        }),
-                )
-                .item(
-                    PopupMenuItem::new("Undo Last Commit")
-                        .disabled(!can_undo)
-                        .on_click({
-                            let ws = workspace.clone();
-                            move |_, window, cx| {
-                                let _ = ws.update(cx, |this, cx| {
-                                    this.git_undo_last_commit_async(false, window, cx);
-                                });
-                            }
-                        }),
-                )
+                        }));
+                }
+
+                menu.separator()
+                    .item(
+                        PopupMenuItem::new("Commit (Amend)")
+                            .disabled(!flags.can_amend)
+                            .on_click({
+                                let ws = workspace.clone();
+                                move |_, window, cx| {
+                                    let _ = ws.update(cx, |this, cx| {
+                                        this.git_amend_async(window, cx);
+                                    });
+                                }
+                            }),
+                    )
+                    .item(
+                        PopupMenuItem::new("Undo Last Commit")
+                            .disabled(!flags.can_undo)
+                            .on_click({
+                                let ws = workspace.clone();
+                                move |_, window, cx| {
+                                    let _ = ws.update(cx, |this, cx| {
+                                        this.git_undo_last_commit_async(false, window, cx);
+                                    });
+                                }
+                            }),
+                    )
             })
     }
+}
+
+#[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Compact enablement flags shared by commit button and dropdown menu"
+)]
+struct CommitActionFlags {
+    remote_running: bool,
+    can_amend: bool,
+    can_undo: bool,
+    can_publish: bool,
 }
 
 const fn commit_action_availability(summary: &RepoSummary, remote_running: bool) -> (bool, bool) {
@@ -300,7 +358,7 @@ const fn commit_action_availability(summary: &RepoSummary, remote_running: bool)
 
 #[cfg(test)]
 mod tests {
-    use creso_core::PostCommitCommand;
+    use creso_core::{GitSettings, PostCommitCommand};
     use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
     use super::{PrimaryGitAction, commit_action_availability, primary_action_model};
@@ -361,11 +419,26 @@ mod tests {
 
     #[test]
     fn primary_action_switches_between_commit_publish_sync_and_continue() {
+        let cfg = GitSettings::default();
+
         // Clean without upstream -> Publish Branch.
         let unpublished = empty_summary();
-        let model = primary_action_model(&unpublished, PostCommitCommand::None, false);
+        let model = primary_action_model(&unpublished, &cfg, false);
         assert_eq!(model.action, PrimaryGitAction::PublishBranch);
         assert_eq!(model.label, "Publish Branch");
+
+        // Dirty submodule alone must not block Publish Branch (Cursor / VS Code parity).
+        let dirty_submodule = RepoSummary {
+            unstaged: vec![StatusEntry {
+                path: String::from("vendor/sub"),
+                original_path: None,
+                kind: FileChangeKind::Modified,
+                is_submodule: true,
+            }],
+            ..empty_summary()
+        };
+        let model = primary_action_model(&dirty_submodule, &cfg, false);
+        assert_eq!(model.action, PrimaryGitAction::PublishBranch);
 
         // Clean with upstream + ahead/behind -> Sync Changes.
         let diverged = RepoSummary {
@@ -374,11 +447,11 @@ mod tests {
             ahead: 2,
             ..empty_summary()
         };
-        let model = primary_action_model(&diverged, PostCommitCommand::None, false);
+        let model = primary_action_model(&diverged, &cfg, false);
         assert_eq!(model.action, PrimaryGitAction::SyncChanges);
         assert_eq!(model.label, "Sync Changes 1↓ 2↑");
 
-        // Local changes present -> Commit takes priority over Sync/Publish.
+        // Local file changes present -> Commit takes priority over Sync/Publish.
         let dirty = RepoSummary {
             unstaged: vec![StatusEntry {
                 path: String::from("src/lib.rs"),
@@ -388,7 +461,11 @@ mod tests {
             }],
             ..diverged
         };
-        let model = primary_action_model(&dirty, PostCommitCommand::Sync, false);
+        let sync_cfg = GitSettings {
+            post_commit_command: PostCommitCommand::Sync,
+            ..cfg
+        };
+        let model = primary_action_model(&dirty, &sync_cfg, false);
         assert_eq!(
             model.action,
             PrimaryGitAction::Commit(PostCommitCommand::Sync)
@@ -400,7 +477,7 @@ mod tests {
             in_rebase: true,
             ..empty_summary()
         };
-        let model = primary_action_model(&rebasing, PostCommitCommand::None, false);
+        let model = primary_action_model(&rebasing, &cfg, false);
         assert_eq!(model.action, PrimaryGitAction::ContinueRebase);
         assert!(!model.disabled);
     }
