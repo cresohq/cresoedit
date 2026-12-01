@@ -215,3 +215,41 @@ fn archive(manifest: &str, extra: Option<(&str, &[u8])>) -> Result<Vec<u8>, Addo
     }
     Ok(zip.finish()?.into_inner())
 }
+
+#[test]
+fn image_tool_is_available_only_when_trusted_and_enabled() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    let manifest = include_str!("../../../../extensions/image-editor/extension.toml").replace(
+        "macos-aarch64",
+        &format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+    );
+    let package_bytes = archive(&manifest, Some(("plugin", PROVIDER)))?;
+    assert!(matches!(
+        store.install_archive(&package_bytes, None, false),
+        Err(AddonError::NativeTrustRequired)
+    ));
+    store.install_archive(&package_bytes, None, true)?;
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.iter().any(|addon| {
+        addon.manifest.id == "creso.image-editor"
+            && matches!(addon.runtime, Some(AddonRuntime::ImageTool(_)))
+    }));
+    store.set_enabled("creso.image-editor", false)?;
+    assert!(
+        store
+            .inventory()?
+            .installed
+            .iter()
+            .all(|addon| addon.runtime.is_none())
+    );
+    let duplicate = manifest.replace(r#""jpeg""#, r#""png""#);
+    assert!(matches!(
+        Package::read(&archive(&duplicate, Some(("plugin", PROVIDER)))?),
+        Err(AddonError::Invalid("invalid image tool"))
+    ));
+    Ok(())
+}

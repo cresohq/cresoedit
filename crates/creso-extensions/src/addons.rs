@@ -39,6 +39,8 @@ pub enum AddonKind {
     Editor,
     /// Standalone native color provider.
     ColorPicker,
+    /// A native tool for rectangular selections in the image preview.
+    ImageTool,
     /// Native document provider using the local extension protocol.
     DocumentProvider,
     /// Tree-sitter grammars and highlighting queries.
@@ -48,7 +50,10 @@ pub enum AddonKind {
 impl AddonKind {
     /// Whether the package runs a native process with the user's permissions.
     pub const fn is_native(self) -> bool {
-        matches!(self, Self::ColorPicker | Self::DocumentProvider)
+        matches!(
+            self,
+            Self::ColorPicker | Self::DocumentProvider | Self::ImageTool
+        )
     }
 }
 
@@ -97,6 +102,9 @@ pub struct AddonManifest {
     /// Commands contributed by an editor plugin.
     #[serde(default)]
     pub commands: Vec<AddonCommand>,
+    /// File formats advertised by an image tool.
+    #[serde(default)]
+    pub image_formats: Vec<crate::image_api::RasterFormat>,
 }
 
 impl AddonManifest {
@@ -112,6 +120,7 @@ impl AddonManifest {
         match self.kind {
             AddonKind::Editor => editor_api::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
+            AddonKind::ImageTool => crate::image_api::VERSION,
             AddonKind::Language => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
         }
@@ -139,7 +148,31 @@ impl AddonManifest {
         if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
             return Err(AddonError::Invalid("invalid document provider ID"));
         }
+        if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
+            return Err(AddonError::Invalid("image formats require an image tool"));
+        }
         match self.kind {
+            AddonKind::ImageTool
+                if self
+                    .platform
+                    .as_ref()
+                    .is_none_or(|platform| !valid_segment(platform))
+                    || self.commands.is_empty()
+                    || self.image_formats.is_empty()
+                    || self
+                        .image_formats
+                        .iter()
+                        .enumerate()
+                        .any(|(index, format)| {
+                            self.image_formats
+                                .iter()
+                                .take(index)
+                                .any(|previous| previous == format)
+                        })
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid image tool"))
+            }
             AddonKind::DocumentProvider
                 if self
                     .platform
@@ -207,6 +240,8 @@ pub enum AddonRuntime {
     Editor(EditorPlugin),
     /// Standalone color analysis and formatting.
     ColorPicker(ColorProvider),
+    /// Standalone image preview and transform provider.
+    ImageTool(crate::image_api::ImageTool),
     /// Native document provider sharing the same credentials as its local counterpart.
     DocumentProvider(crate::Extension),
 }

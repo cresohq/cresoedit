@@ -10,7 +10,7 @@ use gpui_kit::component::input::Position;
 use gpui_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
-use super::{CresoWorkspace, ImageViewMode, ImageViewerState};
+use super::{CresoWorkspace, ImageViewMode};
 
 /// Where to place the caret when opening a file, and optionally how many characters to select.
 #[derive(Debug, Clone, Copy)]
@@ -488,10 +488,6 @@ impl CresoWorkspace {
         // Dropping a browse tab should also clear its sidebar selection so ops
         // target the permanent file still open in the editor.
         self.sync_sidebar_selection_to_active_document();
-    }
-
-    pub(crate) fn image_viewer(&self, doc_id: DocumentId) -> ImageViewerState {
-        self.image_viewers.get(&doc_id).copied().unwrap_or_default()
     }
 
     pub(crate) fn set_image_view_mode(

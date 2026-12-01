@@ -10,6 +10,20 @@ Build the standalone package with `./scripts/package-color-picker.sh`, then choo
 
 The [versioned color API](../crates/creso-extension-api/src/color.rs) exchanges jobs as JSON on standard input. `scan` returns RGBA values and UTF-8 byte ranges. `format` receives the original literal and the new RGBA value. The add-on returns the formatted text.
 
+## Install Image Editor
+
+Build the standalone ZIP with `./scripts/package-image-editor.sh`, then install it from
+`target/addons` using **Extensions → Install Trusted Native ZIP…**. Open a PNG or JPEG,
+choose **Crop**, drag a rectangle, and use **Save Copy…** to create a new file in the
+original format. Use a new filename to keep the original and any existing copies.
+
+Image tools use the [versioned image API](../crates/creso-extension-api/src/image.rs).
+The `image-tool` manifest declares `image_formats` and the commands that appear in the
+image toolbar. The trusted native program prepares a preview from a temporary snapshot,
+then receives a command and a selection in the oriented image's pixel coordinates.
+CresoEdit runs both operations in the background and publishes the result to the chosen
+destination.
+
 ## Install Joplin
 
 Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.
@@ -122,6 +136,8 @@ The file is an Ed25519-signed envelope:
 CresoEdit verifies the signature with the embedded public key and each ZIP against its checksum. Older catalog URLs (`catalog.json`) are no longer read.
 
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `joplin`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
+
+Image tools appear under the optional signed `image_tools` field so older CresoEdit clients can continue reading `releases`.
 
 The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PRIVATE_KEY` and its 32-byte public key as hex in `CRESO_ADDON_PUBLIC_KEY`. After a key rotation, ship the new public key in CresoEdit as well.
 

@@ -5,11 +5,12 @@ use creso_core::DocumentId;
 use creso_core::language_addons::{ADDONS, AddonSpec};
 use creso_extensions::Extension;
 use creso_extensions::addons::{
-    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, EditorAccess,
-    InstalledAddon, Inventory, Release, StoreCatalog,
+    AddonCommand, AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER,
+    EditorAccess, InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
 use creso_extensions::editor_api::{CommandEffect, CommandRequest};
+use creso_extensions::image_api::{ImageTool, RasterFormat};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -147,6 +148,9 @@ impl CresoWorkspace {
                     Ok(inventory) => {
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
+                        for viewer in ws.image_viewers.values_mut() {
+                            viewer.edit = None;
+                        }
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
@@ -253,8 +257,37 @@ impl CresoWorkspace {
         let addon = self.extensions.addons.find(COLOR_PICKER)?;
         match addon.runtime.as_ref()? {
             AddonRuntime::ColorPicker(provider) => Some(provider),
-            AddonRuntime::Editor(_) | AddonRuntime::DocumentProvider(_) => None,
+            AddonRuntime::Editor(_)
+            | AddonRuntime::DocumentProvider(_)
+            | AddonRuntime::ImageTool(_) => None,
         }
+    }
+
+    pub(crate) fn image_actions(
+        &self,
+        format: RasterFormat,
+    ) -> impl Iterator<Item = (&ImageTool, &AddonCommand)> {
+        self.extensions
+            .addons
+            .installed()
+            .iter()
+            .flat_map(move |addon| {
+                let tool = match &addon.runtime {
+                    Some(AddonRuntime::ImageTool(tool))
+                        if addon.manifest.image_formats.contains(&format) =>
+                    {
+                        Some(tool)
+                    }
+                    _ => None,
+                };
+                tool.into_iter().flat_map(|tool| {
+                    addon
+                        .manifest
+                        .commands
+                        .iter()
+                        .map(move |command| (tool, command))
+                })
+            })
     }
 
     pub(crate) const fn addon_generation(&self) -> u64 {
@@ -267,7 +300,7 @@ impl CresoWorkspace {
             .addons
             .installed()
             .iter()
-            .filter(|addon| addon.enabled)
+            .filter(|addon| addon.enabled && addon.manifest.kind != AddonKind::ImageTool)
             .flat_map(|addon| {
                 let filter = &filter;
                 addon.manifest.commands.iter().filter_map(move |command| {

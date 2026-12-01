@@ -14,4 +14,5 @@
 #![warn(missing_docs)]
 
 pub mod color;
+pub mod image;
 pub mod protocol;

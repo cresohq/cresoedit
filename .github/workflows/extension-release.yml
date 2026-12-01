@@ -70,6 +70,10 @@ jobs:
               rustup toolchain install --no-self-update
               ./scripts/package-color-picker.sh dist/extensions
               ;;
+            image-editor)
+              rustup toolchain install --no-self-update
+              ./scripts/package-image-editor.sh dist/extensions
+              ;;
             joplin)
               rustup toolchain install --no-self-update
               bash scripts/package-joplin-extension.sh dist/extensions

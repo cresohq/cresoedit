@@ -41,13 +41,17 @@ def publish(entries, previous, output, key, expected_public_key):
 
         indexed = {
             (entry["manifest"]["id"], entry["manifest"]["version"]): entry
-            for entry in catalog["releases"]
+            for entry in catalog["releases"] + catalog.get("image_tools", [])
         }
         for entry in entries:
             identity = (entry["manifest"]["id"], entry["manifest"]["version"])
             if indexed.setdefault(identity, entry) != entry:
                 raise ValueError("The published version points to a different archive")
-        catalog["releases"] = [indexed[identity] for identity in sorted(indexed)]
+        ordered = [indexed[identity] for identity in sorted(indexed)]
+        catalog["releases"] = [entry for entry in ordered if entry["manifest"]["kind"] != "image-tool"]
+        image_tools = [entry for entry in ordered if entry["manifest"]["kind"] == "image-tool"]
+        if image_tools:
+            catalog["image_tools"] = image_tools
 
         payload = json.dumps(catalog, separators=(",", ":"), ensure_ascii=False)
         payload_path.write_bytes(payload.encode("utf-8"))

@@ -17,6 +17,7 @@ mod git_remote;
 mod git_selection;
 mod git_submodules;
 mod git_worktree;
+mod image_tools;
 mod image_viewer;
 mod input_history;
 mod lifecycle;
@@ -29,6 +30,7 @@ mod selection_occurrences;
 pub(crate) mod sidebar;
 mod tab_selection;
 
+pub(crate) use image_tools::{EditPreview, image_selection_between};
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
 
