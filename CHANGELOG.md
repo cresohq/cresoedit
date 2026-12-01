@@ -7,6 +7,8 @@ new version heading.
 
 ### Agents
 
+- Press ⌘I repeatedly to switch between the Fullscreen AI Workspace and an
+  open Git diff without closing the diff.
 - Pasted text, editor/terminal selections, and attached files now insert as
   inline chips at the cursor position inside the agent prompt, expand in place
   when sent, and stay inline in the chat history (while screenshots remain as
