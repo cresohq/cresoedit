@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_core::GitProfile;
+use creso_core::{GitProfile, ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{AppContext as _, Context, Entity, Window};
@@ -206,43 +206,178 @@ impl CresoWorkspace {
         }
     }
 
-    /// Toggles collapsed state for a repository section in multi-repo Git view.
-    pub(crate) fn toggle_git_repo_collapsed(&mut self, root: &Path) {
+    /// Returns the workspace config key used in `AppConfig::git_panel_workspaces`.
+    fn workspace_git_panel_key(&self) -> Option<String> {
+        self.git_repo
+            .as_ref()
+            .map(|repo| repo.root().to_string_lossy().into_owned())
+    }
+
+    /// Returns the persisted per-workspace Git panel preferences for the active workspace, if any.
+    fn saved_workspace_git_panel_state(&self) -> Option<&WorkspaceGitPanelState> {
+        let key = self.workspace_git_panel_key()?;
+        self.config.git_panel_workspaces.get(&key)
+    }
+
+    /// Returns the per-repo key (`""` for root, relative forward-slash path for a submodule).
+    fn git_repo_state_key(&self, root: &Path) -> Option<String> {
         if self.is_root_git_repo(root) {
+            return Some(ROOT_REPO_KEY.to_owned());
+        }
+        self.git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| sub.rel_path.clone())
+    }
+
+    /// Restores the saved root collapse flags for the currently discovered workspace repository.
+    pub(super) fn restore_root_git_panel_collapse(&mut self) {
+        let Some(saved) = self.saved_workspace_git_panel_state().cloned() else {
+            self.git_panel_collapse = GitPanelCollapseState::default();
+            return;
+        };
+        self.git_panel_collapse = GitPanelCollapseState {
+            root_collapsed: saved.is_repo_collapsed(ROOT_REPO_KEY),
+            stashes_collapsed: saved.is_stashes_collapsed(ROOT_REPO_KEY),
+            submodules_collapsed: saved.is_submodules_collapsed(ROOT_REPO_KEY),
+        };
+    }
+
+    fn update_workspace_git_panel_state(
+        &mut self,
+        cx: &mut Context<'_, Self>,
+        mutate: impl FnOnce(&mut WorkspaceGitPanelState),
+    ) {
+        let Some(ws_key) = self.workspace_git_panel_key() else {
+            return;
+        };
+        let entry = self
+            .config
+            .git_panel_workspaces
+            .entry(ws_key.clone())
+            .or_default();
+        mutate(entry);
+        if entry.is_empty() {
+            self.config.git_panel_workspaces.remove(&ws_key);
+        }
+        self.persist_config_async(cx);
+    }
+
+    /// Toggles collapsed state for a repository section in multi-repo Git view and persists it per
+    /// workspace.
+    pub(crate) fn toggle_git_repo_collapsed(&mut self, root: &Path, cx: &mut Context<'_, Self>) {
+        let collapsed = if self.is_root_git_repo(root) {
             self.git_panel_collapse.root_collapsed = !self.git_panel_collapse.root_collapsed;
+            Some(self.git_panel_collapse.root_collapsed)
         } else if let Some(sub) = self
             .git_submodules
             .iter_mut()
             .find(|sub| sub.repo.root() == root)
         {
             sub.collapse.root_collapsed = !sub.collapse.root_collapsed;
+            Some(sub.collapse.root_collapsed)
+        } else {
+            None
+        };
+        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
+            self.update_workspace_git_panel_state(cx, |state| {
+                state.set_repo_collapsed(&repo_key, collapsed);
+            });
         }
     }
 
-    /// Toggles the Stashes drawer collapse state for the repository rooted at `root`.
-    pub(crate) fn toggle_git_stashes_collapsed(&mut self, root: &Path) {
-        if self.is_root_git_repo(root) {
+    /// Toggles the Stashes drawer collapse state for the repository rooted at `root` and persists
+    /// it per workspace.
+    pub(crate) fn toggle_git_stashes_collapsed(&mut self, root: &Path, cx: &mut Context<'_, Self>) {
+        let collapsed = if self.is_root_git_repo(root) {
             self.git_panel_collapse.stashes_collapsed = !self.git_panel_collapse.stashes_collapsed;
+            Some(self.git_panel_collapse.stashes_collapsed)
         } else if let Some(sub) = self
             .git_submodules
             .iter_mut()
             .find(|sub| sub.repo.root() == root)
         {
             sub.collapse.stashes_collapsed = !sub.collapse.stashes_collapsed;
+            Some(sub.collapse.stashes_collapsed)
+        } else {
+            None
+        };
+        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
+            self.update_workspace_git_panel_state(cx, |state| {
+                state.set_stashes_collapsed(&repo_key, collapsed);
+            });
         }
     }
 
-    /// Toggles the inline `SUBMODULES (n)` group collapse state for the repository rooted at `root`.
-    pub(crate) fn toggle_git_submodules_collapsed(&mut self, root: &Path) {
-        if self.is_root_git_repo(root) {
+    /// Toggles the inline `SUBMODULES (n)` group collapse state for the repository rooted at
+    /// `root` and persists it per workspace.
+    pub(crate) fn toggle_git_submodules_collapsed(
+        &mut self,
+        root: &Path,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let collapsed = if self.is_root_git_repo(root) {
             self.git_panel_collapse.submodules_collapsed =
                 !self.git_panel_collapse.submodules_collapsed;
+            Some(self.git_panel_collapse.submodules_collapsed)
         } else if let Some(sub) = self
             .git_submodules
             .iter_mut()
             .find(|sub| sub.repo.root() == root)
         {
             sub.collapse.submodules_collapsed = !sub.collapse.submodules_collapsed;
+            Some(sub.collapse.submodules_collapsed)
+        } else {
+            None
+        };
+        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
+            self.update_workspace_git_panel_state(cx, |state| {
+                state.set_submodules_collapsed(&repo_key, collapsed);
+            });
+        }
+    }
+
+    /// Reorders repository sections in multi-repo view by dropping `source_key` onto `target_key`,
+    /// persisting the new order for the active workspace.
+    pub(crate) fn reorder_git_repo_section(
+        &mut self,
+        source_key: &str,
+        target_key: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let visible_keys: Vec<String> = self
+            .visible_git_repo_views(cx)
+            .into_iter()
+            .map(|view| view.repo_key)
+            .collect();
+        let mut changed = false;
+        self.update_workspace_git_panel_state(cx, |state| {
+            changed = state.move_repo_to_target(&visible_keys, source_key, target_key);
+        });
+        if changed {
+            cx.notify();
+        }
+    }
+
+    /// Moves a repository section up (`delta = -1`) or down (`delta = 1`) in multi-repo view,
+    /// persisting the new order for the active workspace.
+    pub(crate) fn move_git_repo_section(
+        &mut self,
+        repo_key: &str,
+        delta: isize,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let visible_keys: Vec<String> = self
+            .visible_git_repo_views(cx)
+            .into_iter()
+            .map(|view| view.repo_key)
+            .collect();
+        let mut changed = false;
+        self.update_workspace_git_panel_state(cx, |state| {
+            changed = state.move_repo_by_delta(&visible_keys, repo_key, delta);
+        });
+        if changed {
+            cx.notify();
         }
     }
 
@@ -398,6 +533,7 @@ impl CresoWorkspace {
             .map(|state| (state.repo.root().to_path_buf(), state))
             .collect();
 
+        let saved = self.saved_workspace_git_panel_state().cloned();
         let mut next = Vec::with_capacity(snapshots.len());
         for snap in snapshots {
             let valid: HashSet<GitChangeKey> =
@@ -422,6 +558,16 @@ impl CresoWorkspace {
             } else {
                 let commit_input =
                     cx.new(|cx| InputState::new(window, cx).placeholder("Commit message…"));
+                let collapse =
+                    saved
+                        .as_ref()
+                        .map_or_else(GitPanelCollapseState::default, |state| {
+                            GitPanelCollapseState {
+                                root_collapsed: state.is_repo_collapsed(&snap.rel_path),
+                                stashes_collapsed: state.is_stashes_collapsed(&snap.rel_path),
+                                submodules_collapsed: state.is_submodules_collapsed(&snap.rel_path),
+                            }
+                        });
                 next.push(SubmoduleGitState {
                     rel_path: snap.rel_path,
                     repo: snap.repo,
@@ -431,7 +577,7 @@ impl CresoWorkspace {
                     history: snap.history,
                     stashes: snap.stashes,
                     section: GitPanelSection::Changes,
-                    collapse: GitPanelCollapseState::default(),
+                    collapse,
                     commit_input,
                     operation_status: None,
                     selected: HashSet::new(),
@@ -445,8 +591,7 @@ impl CresoWorkspace {
     }
 
     /// Builds borrowed [`GitRepoView`] slices for the root repository and every submodule that
-    /// currently has Git activity (changes, unpushed/unpulled commits, unpublished branch,
-    /// merge/rebase, stashes, active/failed operation, or typed commit draft).
+    /// currently has Git activity, sorted by any custom per-workspace section order.
     pub(crate) fn visible_git_repo_views(&self, cx: &Context<'_, Self>) -> Vec<GitRepoView<'_>> {
         let (Some(root_repo), Some(root_summary)) = (&self.git_repo, &self.git_summary) else {
             return Vec::new();
@@ -471,6 +616,7 @@ impl CresoWorkspace {
             operation_status: self.git_operation_status.as_ref(),
             selected: &self.git_selected,
             pending_discard: self.pending_discard.as_ref(),
+            repo_key: ROOT_REPO_KEY.to_owned(),
             title: root_title,
             is_submodule: false,
             ui_slot: 0,
@@ -502,10 +648,15 @@ impl CresoWorkspace {
                 operation_status: sub.operation_status.as_ref(),
                 selected: &sub.selected,
                 pending_discard: sub.pending_discard.as_ref(),
+                repo_key: sub.rel_path.clone(),
                 title: sub.rel_path.clone(),
                 is_submodule: true,
                 ui_slot: idx.saturating_add(1),
             });
+        }
+
+        if let Some(saved) = self.saved_workspace_git_panel_state() {
+            saved.sort_by_order(&mut views, |view| view.repo_key.as_str());
         }
 
         views

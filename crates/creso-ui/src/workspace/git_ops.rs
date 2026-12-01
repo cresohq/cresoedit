@@ -175,6 +175,7 @@ impl CresoWorkspace {
         self.git_branches.clear();
         self.git_submodules.clear();
         self.git_context_menu_repo = None;
+        self.git_panel_collapse = crate::git_panel::GitPanelCollapseState::default();
         self.git_queue.clear();
         self.git_operation_status = None;
         self.git_identity = None;
@@ -225,6 +226,7 @@ impl CresoWorkspace {
                     ws.git_identity = identity;
                     ws.git_history = history;
                     ws.git_stashes = stashes;
+                    ws.restore_root_git_panel_collapse();
                     ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);

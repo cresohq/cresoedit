@@ -42,10 +42,19 @@ pub(crate) struct GitRepoView<'a> {
     pub(crate) operation_status: Option<&'a GitOperationStatus>,
     pub(crate) selected: &'a HashSet<GitChangeKey>,
     pub(crate) pending_discard: Option<&'a PendingDiscard>,
+    /// Stable key within the workspace (`""` for root repo, relative path for submodules).
+    pub(crate) repo_key: String,
     pub(crate) title: String,
     pub(crate) is_submodule: bool,
     /// Unique slot index (`0` for root, `1..` for submodules) so GPUI element IDs never collide.
     pub(crate) ui_slot: usize,
+}
+
+/// Drag payload when reordering repository/submodule sections in the multi-repo Git sidebar.
+#[derive(Clone)]
+pub(crate) struct DraggedGitRepoSection {
+    pub(crate) repo_key: String,
+    pub(crate) label: String,
 }
 
 impl GitRepoView<'_> {
