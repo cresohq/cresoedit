@@ -5,8 +5,12 @@ mod commit;
 mod diff_view;
 mod header;
 mod history;
+pub(crate) mod status_sync;
 
-use creso_git::{DiffHunk, GitError, GitRepo, PullMode};
+use creso_core::GitSettings;
+use creso_git::{
+    DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions, SyncOptions,
+};
 use gpui_kit::component::{ActiveTheme, diff::DiffState};
 use gpui_kit::{Context, Div, Entity, ParentElement, Styled, Subscription, div, px};
 
@@ -71,43 +75,92 @@ impl PendingDiscard {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GitRemoteOperation {
-    Fetch,
-    Pull(PullMode),
-    Push,
-    Sync,
+    Fetch { all: bool, prune: bool },
+    Pull { rebase: Option<bool> },
+    Push { force: ForcePushMode },
+    Sync { rebase_override: Option<bool> },
     Publish,
 }
 
 impl GitRemoteOperation {
     pub(crate) const fn progress(self) -> &'static str {
         match self {
-            Self::Fetch => "Fetching…",
-            Self::Pull(PullMode::Rebase) => "Pulling with rebase…",
-            Self::Pull(_) => "Pulling…",
-            Self::Push => "Pushing…",
-            Self::Sync => "Synchronizing…",
+            Self::Fetch { .. } => "Fetching…",
+            Self::Pull { rebase: Some(true) } => "Pulling with rebase…",
+            Self::Pull { .. } => "Pulling…",
+            Self::Push {
+                force: ForcePushMode::None,
+            } => "Pushing…",
+            Self::Push { .. } => "Force pushing…",
+            Self::Sync { .. } => "Synchronizing…",
             Self::Publish => "Publishing branch…",
         }
     }
 
     pub(crate) const fn success(self) -> &'static str {
         match self {
-            Self::Fetch => "Fetch complete",
-            Self::Pull(_) => "Pull complete",
-            Self::Push => "Push complete",
-            Self::Sync => "Sync complete",
+            Self::Fetch { .. } => "Fetch complete",
+            Self::Pull { .. } => "Pull complete",
+            Self::Push { .. } => "Push complete",
+            Self::Sync { .. } => "Sync complete",
             Self::Publish => "Branch published",
         }
     }
 
-    pub(crate) fn run(self, repo: &GitRepo) -> Result<(), GitError> {
+    pub(crate) fn run(
+        self,
+        repo: &GitRepo,
+        settings: &GitSettings,
+        expected_branch: Option<&str>,
+    ) -> Result<(), GitError> {
         match self {
-            Self::Fetch => repo.fetch(),
-            Self::Pull(mode) => repo.pull_with(mode).map(|_| ()),
-            Self::Push => repo.push().map(|_| ()),
-            Self::Sync => repo.sync(),
+            Self::Fetch { all, prune } => repo.fetch_with_options(&FetchOptions {
+                all,
+                prune: prune || settings.prune_on_fetch,
+                remote: None,
+            }),
+            Self::Pull { rebase } => {
+                if settings.fetch_on_pull {
+                    repo.fetch_with_options(&FetchOptions {
+                        all: true,
+                        prune: settings.prune_on_fetch,
+                        remote: None,
+                    })?;
+                }
+                repo.pull_with_options(&PullOptions {
+                    rebase,
+                    auto_stash: settings.auto_stash,
+                    tags: settings.pull_tags,
+                    remote: None,
+                    branch: None,
+                })
+                .map(|_| ())
+            }
+            Self::Push { force } => repo
+                .push_with_options(&PushOptions {
+                    force,
+                    set_upstream: false,
+                    follow_tags: false,
+                    tags: false,
+                    remote: None,
+                    refspec: None,
+                })
+                .map(|_| ()),
+            Self::Sync { rebase_override } => {
+                let rebase = rebase_override.or_else(|| settings.rebase_when_sync.then_some(true));
+                repo.sync_with_options(
+                    &SyncOptions {
+                        rebase,
+                        auto_stash: settings.auto_stash,
+                        pull_tags: settings.pull_tags,
+                        follow_tags: settings.follow_tags_when_sync,
+                        fetch_on_pull: settings.fetch_on_pull,
+                    },
+                    expected_branch,
+                )
+            }
             Self::Publish => repo.publish(None).map(|_| ()),
         }
     }

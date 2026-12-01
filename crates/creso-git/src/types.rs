@@ -131,6 +131,158 @@ pub enum PullMode {
     Rebase,
 }
 
+/// Options for [`crate::GitRepo::pull_with_options`], matching VS Code / Cursor `git pull`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullOptions {
+    /// `Some(true)` passes `-r`, `Some(false)` passes `--no-rebase`, `None` respects Git config.
+    pub rebase: Option<bool>,
+    /// Pass `--autostash` so local edits are stashed before pull and reapplied after.
+    pub auto_stash: bool,
+    /// Pass `--tags` to fetch tags along with commits.
+    pub tags: bool,
+    /// Optional explicit remote name (e.g., `origin`).
+    pub remote: Option<String>,
+    /// Optional explicit remote branch name (e.g., `main`).
+    pub branch: Option<String>,
+}
+
+impl Default for PullOptions {
+    fn default() -> Self {
+        Self {
+            rebase: None,
+            auto_stash: false,
+            tags: true,
+            remote: None,
+            branch: None,
+        }
+    }
+}
+
+/// Options for [`crate::GitRepo::sync_with_options`], matching VS Code / Cursor Sync.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent orthogonal git pull/push CLI flags (--autostash, --tags, --follow-tags, fetch_on_pull)"
+)]
+pub struct SyncOptions {
+    /// `Some(true)` rebases during sync, `Some(false)` uses merge, `None` respects Git config.
+    pub rebase: Option<bool>,
+    /// Pass `--autostash` during the pull phase.
+    pub auto_stash: bool,
+    /// Fetch tags during the pull phase (`--tags`).
+    pub pull_tags: bool,
+    /// Push annotated tags during the push phase (`--follow-tags`).
+    pub follow_tags: bool,
+    /// Run `git fetch --all` before pulling.
+    pub fetch_on_pull: bool,
+}
+
+impl Default for SyncOptions {
+    fn default() -> Self {
+        Self {
+            rebase: None,
+            auto_stash: false,
+            pull_tags: true,
+            follow_tags: false,
+            fetch_on_pull: false,
+        }
+    }
+}
+
+/// Force-push mode for [`crate::GitRepo::push_with_options`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ForcePushMode {
+    /// Normal fast-forward push.
+    #[default]
+    None,
+    /// Safe force push (`--force-with-lease`).
+    ForceWithLease,
+    /// Safe force push (`--force-with-lease --force-if-includes`).
+    ForceWithLeaseIfIncludes,
+    /// Unconditional force push (`--force`).
+    Force,
+}
+
+/// Options for [`crate::GitRepo::push_with_options`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PushOptions {
+    /// Force-push strategy.
+    pub force: ForcePushMode,
+    /// Set upstream tracking (`-u`).
+    pub set_upstream: bool,
+    /// Push reachable annotated tags (`--follow-tags`).
+    pub follow_tags: bool,
+    /// Push all tags (`--tags`).
+    pub tags: bool,
+    /// Optional explicit remote name.
+    pub remote: Option<String>,
+    /// Optional explicit refspec (e.g., `refs/heads/main:refs/heads/main`).
+    pub refspec: Option<String>,
+}
+
+/// Options for [`crate::GitRepo::fetch_with_options`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchOptions {
+    /// Fetch all configured remotes (`--all`).
+    pub all: bool,
+    /// Prune deleted remote-tracking branches (`--prune`).
+    pub prune: bool,
+    /// Optional single remote name (used when `all` is `false`).
+    pub remote: Option<String>,
+}
+
+impl Default for FetchOptions {
+    fn default() -> Self {
+        Self {
+            all: true,
+            prune: true,
+            remote: None,
+        }
+    }
+}
+
+/// Options for [`crate::GitRepo::commit_with_options`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent orthogonal git commit CLI flags (stage-all, --amend, --allow-empty, --no-verify, --signoff)"
+)]
+pub struct CommitOptions {
+    /// Commit message (may be empty when `amend` or merge-continue keeps the existing message).
+    pub message: String,
+    /// Stage all changes including untracked files before committing (Smart Commit).
+    pub all: bool,
+    /// Amend the tip commit (`--amend`).
+    pub amend: bool,
+    /// Allow creating a commit with no file changes (`--allow-empty`).
+    pub empty: bool,
+    /// Bypass pre-commit / commit-msg hooks (`--no-verify`).
+    pub no_verify: bool,
+    /// Append `Signed-off-by` trailer (`--signoff`).
+    pub signoff: bool,
+}
+
+/// Options for [`crate::GitRepo::stash_push_with`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StashOptions {
+    /// Optional stash message (`-m`).
+    pub message: Option<String>,
+    /// Include untracked files (`-u`).
+    pub include_untracked: bool,
+    /// Stash only staged changes (`-S`).
+    pub staged_only: bool,
+}
+
+impl Default for StashOptions {
+    fn default() -> Self {
+        Self {
+            message: None,
+            include_untracked: true,
+            staged_only: false,
+        }
+    }
+}
+
 impl RepoSummary {
     /// Total number of changed entries across all categories.
     pub const fn total_changes(&self) -> usize {

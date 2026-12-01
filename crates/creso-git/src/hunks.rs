@@ -157,10 +157,11 @@ pub fn find_hunk_for_line(hunks: &[DiffHunk], on_new_side: bool, line: u32) -> O
 /// Returns [`GitError::CommandFailed`] when the hunk body is empty.
 pub fn ensure_hunk_body(hunk: &DiffHunk) -> Result<(), GitError> {
     if hunk.body.trim().is_empty() {
-        return Err(GitError::CommandFailed {
-            subcommand: String::from("apply"),
-            stderr: String::from("hunk body is empty"),
-        });
+        return Err(GitError::custom(
+            "apply",
+            "hunk body is empty",
+            crate::GitErrorCode::Unknown,
+        ));
     }
     Ok(())
 }

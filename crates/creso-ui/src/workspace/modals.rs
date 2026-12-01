@@ -118,6 +118,7 @@ impl CresoWorkspace {
                 ActiveModal::ColorPicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::Settings(_)
+                | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. },
             )
             | None => 0,
@@ -160,6 +161,7 @@ impl CresoWorkspace {
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::ColorPicker { .. }
                 | ActiveModal::Settings(_)
+                | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. },
             )
             | None => {}

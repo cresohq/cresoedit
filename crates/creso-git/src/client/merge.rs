@@ -72,12 +72,13 @@ impl GitRepo {
     pub fn merge_into_branch(&self, source: &str, destination: &str) -> Result<String, GitError> {
         let status = self.status()?;
         if status.detached || status.branch != destination {
-            return Err(GitError::CommandFailed {
-                subcommand: "merge".to_owned(),
-                stderr: format!(
+            return Err(GitError::custom(
+                "merge",
+                format!(
                     "The current branch changed. Open Merge again to merge into {destination}."
                 ),
-            });
+                crate::GitErrorCode::Unknown,
+            ));
         }
         self.merge_branch(source)
     }

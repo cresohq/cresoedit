@@ -11,10 +11,17 @@ mod worktree;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::GitError;
+
+/// Maximum retry attempts for transient Git lock failures (`index.lock`, `cannot lock ref`).
+///
+/// Mirrors VS Code / Cursor's `Repository.retryRun` backoff (`50ms * i^2`, up to 10 retries).
+const MAX_LOCK_RETRIES: u64 = 10;
 
 /// Handle to a discovered Git repository working tree.
 #[derive(Debug, Clone)]
@@ -64,8 +71,33 @@ impl GitRepo {
             .map(|rel| rel.to_string_lossy().replace('\\', "/"))
     }
 
-    /// Runs a Git command inside `self.root` and returns stdout bytes on success.
+    /// Runs a Git command inside `self.root` with automatic backoff retries on transient lock errors.
     fn run_git(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
+        let mut attempt: u64 = 0;
+        loop {
+            attempt += 1;
+            match self.run_git_once(args) {
+                Ok(stdout) => return Ok(stdout),
+                Err(err) if attempt <= MAX_LOCK_RETRIES && err.is_retryable_lock() => {
+                    let delay =
+                        Duration::from_millis(attempt.saturating_mul(attempt).saturating_mul(50));
+                    warn!(
+                        repo = %self.root.display(),
+                        ?args,
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        code = ?err.code(),
+                        "Git lock contention detected; retrying"
+                    );
+                    thread::sleep(delay);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    /// Runs a single Git invocation inside `self.root` without retries.
+    fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git");
         // Keep machine-readable tracking messages stable and never require a terminal.
         let output = Command::new("git")
@@ -78,9 +110,9 @@ impl GitRepo {
             .output()?;
 
         if !output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            let subcommand = args.first().copied().unwrap_or("git").to_owned();
-            return Err(GitError::CommandFailed { subcommand, stderr });
+            return Err(GitError::command_failed(args, stdout, stderr));
         }
 
         Ok(output.stdout)
@@ -92,6 +124,9 @@ impl GitRepo {
         let mut child = Command::new("git")
             .arg("-C")
             .arg(&self.root)
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_EDITOR", "true")
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -104,9 +139,9 @@ impl GitRepo {
 
         let output = child.wait_with_output()?;
         if !output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            let subcommand = args.first().copied().unwrap_or("git").to_owned();
-            return Err(GitError::CommandFailed { subcommand, stderr });
+            return Err(GitError::command_failed(args, stdout, stderr));
         }
         Ok(output.stdout)
     }

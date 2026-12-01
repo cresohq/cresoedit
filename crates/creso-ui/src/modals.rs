@@ -24,8 +24,10 @@ use crate::settings_modal::SettingsModalState;
 use crate::workspace::CresoWorkspace;
 
 mod branches;
+pub(crate) mod git_dialog;
 
 pub(crate) use branches::{BranchCreation, BranchPickerMode};
+pub(crate) use git_dialog::GitDialogState;
 
 /// Maximum number of results displayed in the Spotlight Quick Open palette.
 pub(crate) const QUICK_OPEN_LIMIT: usize = 14;
@@ -98,6 +100,8 @@ pub(crate) enum ActiveModal {
     },
     /// Native Settings UI (`Cmd+,` / macOS menu bar → Settings…).
     Settings(SettingsModalState),
+    /// Cursor / VS Code-style Git error or confirmation dialog.
+    GitDialog(GitDialogState),
 }
 
 /// Builds the canonical full-window modal backdrop shared by every floating overlay in CresoEdit.
@@ -282,6 +286,10 @@ impl CresoWorkspace {
             }
             ActiveModal::Settings(settings) => {
                 let card = self.render_settings_card(settings, cx).into_any_element();
+                Some(Self::wrap_modal_backdrop(true, card, cx))
+            }
+            ActiveModal::GitDialog(dialog) => {
+                let card = Self::render_git_dialog_card(dialog, cx).into_any_element();
                 Some(Self::wrap_modal_backdrop(true, card, cx))
             }
         }

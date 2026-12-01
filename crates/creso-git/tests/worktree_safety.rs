@@ -68,8 +68,6 @@ fn sync_preserves_local_files_and_does_not_push_after_a_failed_merge() -> Result
 {
     let (_dir, repo) = repository()?;
     let root = repo.root();
-    fs::write(root.join(".gitignore"), "settings.local\n")?;
-    repo.stage_file(".gitignore")?;
     commit_file(&repo, "base\n")?;
     let remote = tempdir()?;
     git(remote.path(), &["init", "--bare", "-b", "main"])?;
@@ -86,7 +84,7 @@ fn sync_preserves_local_files_and_does_not_push_after_a_failed_merge() -> Result
         upstream.root().join("settings.local"),
         "upstream settings\n",
     )?;
-    git(upstream.root(), &["add", "-f", "settings.local"])?;
+    upstream.stage_file("settings.local")?;
     commit_file(&upstream, "upstream\n")?;
     upstream.push()?;
     let remote_head = git(remote.path(), &["rev-parse", "HEAD"])?;

@@ -1,11 +1,16 @@
 //! Root workspace action registration and event routing.
 
-use gpui_kit::{Context, Div, ExternalPaths, InteractiveElement, Styled, div};
+use creso_core::MoveDirection;
+use gpui_kit::component::input::{Redo, Undo};
+use gpui_kit::{
+    Context, Div, ExternalPaths, Focusable as _, InteractiveElement, Styled, Window, div,
+};
 
 use super::CresoWorkspace;
 use crate::actions::{
-    AttachSelectionToAgent, CloseWindow, MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer,
-    ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ZoomWindow,
+    AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp, MinimizeWindow,
+    OpenFile, OpenFolder, RefreshExplorer, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleFullscreen, ZoomWindow,
 };
 
 impl CresoWorkspace {
@@ -87,5 +92,53 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_duplicate_line_down))
             .on_action(cx.listener(Self::on_workspace_undo))
             .on_action(cx.listener(Self::on_workspace_redo))
+    }
+
+    pub(super) fn on_duplicate_line_up(
+        &mut self,
+        _: &DuplicateLineUp,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.duplicate_active_editor_lines(MoveDirection::Up, window, cx);
+    }
+
+    pub(super) fn on_duplicate_line_down(
+        &mut self,
+        _: &DuplicateLineDown,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.duplicate_active_editor_lines(MoveDirection::Down, window, cx);
+    }
+
+    pub(super) fn on_workspace_undo(
+        &mut self,
+        _: &Undo,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(doc_id) = self.active_focused_doc_id()
+            && let Some(slot) = self.editors.get(&doc_id)
+            && !slot.state.read(cx).focus_handle(cx).is_focused(window)
+        {
+            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
+            window.dispatch_action(Box::new(Undo), cx);
+        }
+    }
+
+    pub(super) fn on_workspace_redo(
+        &mut self,
+        _: &Redo,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(doc_id) = self.active_focused_doc_id()
+            && let Some(slot) = self.editors.get(&doc_id)
+            && !slot.state.read(cx).focus_handle(cx).is_focused(window)
+        {
+            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
+            window.dispatch_action(Box::new(Redo), cx);
+        }
     }
 }

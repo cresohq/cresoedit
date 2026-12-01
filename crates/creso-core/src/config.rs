@@ -390,6 +390,9 @@ pub struct AppConfig {
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
     pub git_profile_bindings: BTreeMap<String, String>,
+    /// Git behavior preferences (sync, pull, push, smart commit, status-bar sync).
+    #[serde(default)]
+    pub git: crate::GitSettings,
     /// Whether file lists (Git changes, Project Search) show full relative paths or names only.
     #[serde(alias = "git_file_display")]
     pub file_display: FileDisplay,
@@ -483,6 +486,7 @@ impl Default for AppConfig {
             speech_locale: None,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
+            git: crate::GitSettings::default(),
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
@@ -959,6 +963,7 @@ mod tests {
             speech_locale: Some(String::from("de-DE")),
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
+            git: crate::GitSettings::default(),
             auto_check_updates: false,
             commit_message_agent: String::from("claude"),
             ..AppConfig::default()

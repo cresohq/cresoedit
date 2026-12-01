@@ -1,6 +1,6 @@
 use super::GitRepo;
 use crate::parser::parse_log_graph;
-use crate::{CommitNode, GitError, GitIdentity};
+use crate::{CommitNode, CommitOptions, GitError, GitErrorCode, GitIdentity};
 
 impl GitRepo {
     /// Creates a commit from currently staged changes with `message`.
@@ -14,6 +14,55 @@ impl GitRepo {
             return Err(GitError::EmptyCommitMessage);
         }
         let stdout = self.run_git(&["commit", "-m", trimmed])?;
+        Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
+    }
+
+    /// Creates a commit with VS Code / Cursor-compatible [`CommitOptions`].
+    ///
+    /// When `options.all` is `true`, stages all tracked and untracked changes first
+    /// (`git add -A`) before committing, mirroring VS Code's Smart Commit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError::EmptyCommitMessage`] or [`GitError::CommandFailed`].
+    pub fn commit_with_options(&self, options: &CommitOptions) -> Result<String, GitError> {
+        let trimmed = options.message.trim();
+        if trimmed.is_empty() && !options.amend {
+            return Err(GitError::EmptyCommitMessage);
+        }
+        if options.all {
+            self.stage_all()?;
+        }
+        let mut args: Vec<&str> = vec!["commit"];
+        if options.amend {
+            args.push("--amend");
+        }
+        if options.empty {
+            args.push("--allow-empty");
+        }
+        if options.no_verify {
+            args.push("--no-verify");
+        }
+        if options.signoff {
+            args.push("--signoff");
+        }
+        if trimmed.is_empty() {
+            args.push("--no-edit");
+        } else {
+            args.push("-m");
+            args.push(trimmed);
+        }
+        let stdout = self.run_git(&args)?;
+        Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
+    }
+
+    /// Finishes an in-progress merge with the default merge commit message (`git commit --no-edit`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if committing the merge fails.
+    pub fn continue_merge(&self) -> Result<String, GitError> {
+        let stdout = self.run_git(&["commit", "--no-edit"])?;
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
@@ -71,10 +120,11 @@ impl GitRepo {
         let trimmed_name = name.trim();
         let trimmed_email = email.trim();
         if trimmed_name.is_empty() || trimmed_email.is_empty() {
-            return Err(GitError::CommandFailed {
-                subcommand: String::from("config"),
-                stderr: String::from("user.name and user.email must not be empty"),
-            });
+            return Err(GitError::custom(
+                "config",
+                "user.name and user.email must not be empty",
+                GitErrorCode::NoUserNameConfigured,
+            ));
         }
         self.run_git(&["config", "--local", "user.name", trimmed_name])?;
         self.run_git(&["config", "--local", "user.email", trimmed_email])?;
@@ -111,10 +161,11 @@ impl GitRepo {
     pub fn commit_show(&self, rev: &str) -> Result<String, GitError> {
         let trimmed = rev.trim();
         if trimmed.is_empty() {
-            return Err(GitError::CommandFailed {
-                subcommand: String::from("show"),
-                stderr: String::from("empty revision"),
-            });
+            return Err(GitError::custom(
+                "show",
+                "empty revision",
+                GitErrorCode::Unknown,
+            ));
         }
         let stdout = self.run_git(&[
             "show",
@@ -135,10 +186,11 @@ impl GitRepo {
     pub fn commit_summary(&self, rev: &str) -> Result<String, GitError> {
         let trimmed = rev.trim();
         if trimmed.is_empty() {
-            return Err(GitError::CommandFailed {
-                subcommand: String::from("show"),
-                stderr: String::from("empty revision"),
-            });
+            return Err(GitError::custom(
+                "show",
+                "empty revision",
+                GitErrorCode::Unknown,
+            ));
         }
         let stdout = self.run_git(&[
             "show",

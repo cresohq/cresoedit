@@ -1,13 +1,15 @@
 use super::{GitOperationStatus, GitRemoteOperation};
 use crate::workspace::CresoWorkspace;
-use creso_git::{PullMode, RepoSummary};
+use creso_core::GitSettings;
+use creso_git::{ForcePushMode, RepoSummary, StashOptions};
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
+    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
 };
 use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    prelude::FluentBuilder as _,
+    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, WeakEntity, div, prelude::FluentBuilder as _,
 };
 
 impl CresoWorkspace {
@@ -38,7 +40,7 @@ impl CresoWorkspace {
             .border_1()
             .border_color(danger)
             .child(div().text_xs().text_color(danger).child(label));
-        if summary.in_rebase {
+        if summary.in_rebase && summary.conflicted.is_empty() {
             row = row.child(
                 div()
                     .id("git-continue-rebase")
@@ -72,26 +74,25 @@ impl CresoWorkspace {
         );
         Some(row)
     }
+
     pub(super) fn render_git_header(&self, summary: &RepoSummary, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let heading_color = theme.foreground;
         let muted_color = theme.muted_foreground;
         let button_surface = theme.secondary;
         let button_hover = theme.secondary_hover;
-        let button_text = theme.secondary_foreground;
-        let _ = self;
 
-        let sync_badge = match (summary.ahead, summary.behind) {
+        let sync_badge = match (summary.behind, summary.ahead) {
             (0, 0) => String::new(),
-            (ahead, 0) => format!("↑{ahead}"),
-            (0, behind) => format!("↓{behind}"),
-            (ahead, behind) => format!("↑{ahead} ↓{behind}"),
+            (behind, 0) => format!("{behind}↓"),
+            (0, ahead) => format!("{ahead}↑"),
+            (behind, ahead) => format!("{behind}↓ {ahead}↑"),
         };
 
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap_1p5()
             .child(
                 div()
                     .flex()
@@ -118,23 +119,29 @@ impl CresoWorkspace {
                                 this.open_branch_switcher(window, cx);
                             }))
                             .child(format!("⎇ {}", summary.branch))
-                            .child(div().text_xs().text_color(muted_color).child(sync_badge)),
+                            .when(!sync_badge.is_empty(), |pill| {
+                                pill.child(
+                                    div().text_xs().text_color(muted_color).child(sync_badge),
+                                )
+                            }),
                     )
                     .child(
                         div()
-                            .id("git-refresh-btn")
-                            .px_2()
-                            .py_0p5()
-                            .rounded_sm()
-                            .bg(button_surface)
-                            .text_xs()
-                            .text_color(button_text)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(button_hover))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.refresh_git_async(window, cx);
-                            }))
-                            .child("↻"),
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Button::new("git-refresh-btn")
+                                    .xsmall()
+                                    .ghost()
+                                    .label("↻")
+                                    .tooltip("Refresh")
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.refresh_git_async(window, cx);
+                                    })),
+                            )
+                            .child(self.render_git_more_actions_menu(summary, cx)),
                     ),
             )
             .when(!summary.detached && summary.upstream.is_none(), |header| {
@@ -145,123 +152,35 @@ impl CresoWorkspace {
                         .child("Local branch · No upstream"),
                 )
             })
-            .child(self.render_git_remote_toolbar(summary, cx))
             .children(self.render_git_remote_notice(summary, cx))
     }
 
-    fn render_git_remote_toolbar(&self, summary: &RepoSummary, cx: &Context<'_, Self>) -> Div {
+    fn render_git_more_actions_menu(
+        &self,
+        summary: &RepoSummary,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let workspace = cx.weak_entity();
         let busy = matches!(
             self.git_operation_status,
             Some(GitOperationStatus::Running(_))
         );
-        let can_merge = !(summary.detached
-            || summary.in_merge
-            || summary.in_rebase
-            || !summary.conflicted.is_empty());
-        let can_pull = can_merge && summary.upstream.is_some();
-        let (push_label, push_op) = if summary.upstream.is_some() {
-            ("Push", GitRemoteOperation::Push)
-        } else {
-            ("Publish Branch", GitRemoteOperation::Publish)
-        };
+        let flags = GitMenuFlags::from_summary(summary, !self.git_stashes.is_empty(), busy);
+        let git_cfg = self.config.git.clone();
 
-        div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .child(
-                Button::new("git-sync-btn")
-                    .xsmall()
-                    .primary()
-                    .label("Sync")
-                    .tooltip("Pull upstream commits, then push local commits")
-                    .disabled(busy || !can_pull || !summary.conflicted.is_empty())
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.run_git_remote_async(GitRemoteOperation::Sync, window, cx);
-                    })),
-            )
-            .child(
-                Button::new("git-merge-btn")
-                    .xsmall()
-                    .secondary()
-                    .label("Merge…")
-                    .tooltip("Choose a branch to merge into the current branch")
-                    .disabled(busy || !can_merge)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.open_merge_picker(window, cx)),
-                    ),
-            )
-            .child(Self::git_remote_button(
-                "git-fetch-btn",
-                "Fetch",
-                "Update remote branch information",
-                GitRemoteOperation::Fetch,
-                busy,
-                cx,
-            ))
-            .child(Self::git_remote_button(
-                "git-pull-btn",
-                "Pull",
-                "Fetch and merge upstream commits",
-                GitRemoteOperation::Pull(PullMode::Merge),
-                busy || !can_pull,
-                cx,
-            ))
-            .child(Self::git_remote_button(
-                "git-pull-rebase-btn",
-                "Pull with Rebase",
-                "Replay local commits on the upstream branch",
-                GitRemoteOperation::Pull(PullMode::Rebase),
-                busy || !can_pull,
-                cx,
-            ))
-            .child(Self::git_remote_button(
-                "git-push-btn",
-                push_label,
-                "Send local commits to the remote",
-                push_op,
-                busy || summary.detached || summary.in_merge || summary.in_rebase,
-                cx,
-            ))
-            .child(
-                Button::new("git-stash-btn")
-                    .xsmall()
-                    .secondary()
-                    .label("Stash")
-                    .disabled(busy)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.git_stash_push_async(window, cx)),
-                    ),
-            )
-            .child(
-                Button::new("git-stash-pop-btn")
-                    .xsmall()
-                    .secondary()
-                    .label("Pop")
-                    .disabled(busy)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.git_stash_pop_async(window, cx)),
-                    ),
-            )
-    }
-
-    fn git_remote_button(
-        id: &'static str,
-        label: &'static str,
-        tooltip: &'static str,
-        operation: GitRemoteOperation,
-        disabled: bool,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        Button::new(id)
+        Button::new("git-more-actions-btn")
             .xsmall()
-            .secondary()
-            .label(label)
-            .tooltip(tooltip)
-            .disabled(disabled)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.run_git_remote_async(operation, window, cx);
-            }))
+            .ghost()
+            .label("···")
+            .tooltip("More Actions…")
+            .disabled(busy)
+            .dropdown_menu(move |menu, _, _| {
+                let menu = append_sync_pull_menu(menu, &workspace, &flags);
+                let menu = append_push_fetch_menu(menu, &workspace, &flags, &git_cfg);
+                let menu = append_branch_stash_menu(menu, &workspace, &flags);
+                let menu = append_commit_changes_menu(menu, &workspace, &flags);
+                append_git_settings_menu(menu, &workspace, &git_cfg)
+            })
     }
 
     fn render_git_remote_notice(
@@ -275,7 +194,7 @@ impl CresoWorkspace {
             Some(GitOperationStatus::Finished(Ok(message))) => (message.clone(), false),
             Some(GitOperationStatus::Finished(Err(error))) => (error.clone(), true),
             None if summary.ahead > 0 && summary.behind > 0 => (
-                "Branch has incoming and outgoing commits. Pull before pushing.".to_owned(),
+                "Branch has incoming and outgoing commits. Sync to integrate and push.".to_owned(),
                 false,
             ),
             None => return None,
@@ -297,4 +216,356 @@ impl CresoWorkspace {
                 ),
         )
     }
+}
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Compact menu enablement snapshot derived from RepoSummary"
+)]
+struct GitMenuFlags {
+    can_merge: bool,
+    has_upstream: bool,
+    can_pull: bool,
+    can_push: bool,
+    can_amend_or_undo: bool,
+    has_stashes: bool,
+}
+
+impl GitMenuFlags {
+    const fn from_summary(summary: &RepoSummary, has_stashes: bool, busy: bool) -> Self {
+        let can_merge = !(summary.detached
+            || summary.in_merge
+            || summary.in_rebase
+            || !summary.conflicted.is_empty());
+        let has_upstream = summary.upstream.is_some();
+        Self {
+            can_merge,
+            has_upstream,
+            can_pull: can_merge && has_upstream,
+            can_push: !summary.detached && !summary.in_merge && !summary.in_rebase,
+            can_amend_or_undo: can_merge && !(has_upstream && summary.ahead == 0) && !busy,
+            has_stashes,
+        }
+    }
+}
+
+fn append_sync_pull_menu(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    flags: &GitMenuFlags,
+) -> PopupMenu {
+    menu.item(
+        PopupMenuItem::new("Sync")
+            .disabled(!flags.can_merge)
+            .on_click({
+                let ws = workspace.clone();
+                move |_, window, cx| {
+                    let _ = ws.update(cx, |this, cx| {
+                        this.trigger_git_sync(None, false, window, cx);
+                    });
+                }
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Sync (Rebase)")
+            .disabled(!flags.can_merge)
+            .on_click({
+                let ws = workspace.clone();
+                move |_, window, cx| {
+                    let _ = ws.update(cx, |this, cx| {
+                        this.trigger_git_sync(Some(true), false, window, cx);
+                    });
+                }
+            }),
+    )
+    .separator()
+    .item(
+        PopupMenuItem::new("Pull")
+            .disabled(!flags.can_pull)
+            .on_click({
+                let ws = workspace.clone();
+                move |_, window, cx| {
+                    let _ = ws.update(cx, |this, cx| {
+                        this.trigger_git_pull(None, window, cx);
+                    });
+                }
+            }),
+    )
+    .item(
+        PopupMenuItem::new("Pull (Rebase)")
+            .disabled(!flags.can_pull)
+            .on_click({
+                let ws = workspace.clone();
+                move |_, window, cx| {
+                    let _ = ws.update(cx, |this, cx| {
+                        this.trigger_git_pull(Some(true), window, cx);
+                    });
+                }
+            }),
+    )
+}
+
+fn append_push_fetch_menu(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    flags: &GitMenuFlags,
+    git_cfg: &GitSettings,
+) -> PopupMenu {
+    let has_upstream = flags.has_upstream;
+    let force_mode = if git_cfg.use_force_push_with_lease {
+        ForcePushMode::ForceWithLeaseIfIncludes
+    } else {
+        ForcePushMode::Force
+    };
+    let mut menu = menu.item(
+        PopupMenuItem::new(if has_upstream {
+            "Push"
+        } else {
+            "Publish Branch"
+        })
+        .disabled(!flags.can_push)
+        .on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    let op = if has_upstream {
+                        GitRemoteOperation::Push {
+                            force: ForcePushMode::None,
+                        }
+                    } else {
+                        GitRemoteOperation::Publish
+                    };
+                    this.run_git_remote_async(op, window, cx);
+                });
+            }
+        }),
+    );
+
+    if has_upstream {
+        menu = menu.item(
+            PopupMenuItem::new("Push (Force with Lease)")
+                .disabled(!flags.can_push)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.run_git_remote_async(
+                                GitRemoteOperation::Push { force: force_mode },
+                                window,
+                                cx,
+                            );
+                        });
+                    }
+                }),
+        );
+    }
+
+    menu.item(PopupMenuItem::new("Fetch").on_click({
+        let ws = workspace.clone();
+        move |_, window, cx| {
+            let _ = ws.update(cx, |this, cx| {
+                this.run_git_remote_async(
+                    GitRemoteOperation::Fetch {
+                        all: false,
+                        prune: false,
+                    },
+                    window,
+                    cx,
+                );
+            });
+        }
+    }))
+    .item(PopupMenuItem::new("Fetch (Prune)").on_click({
+        let ws = workspace.clone();
+        move |_, window, cx| {
+            let _ = ws.update(cx, |this, cx| {
+                this.run_git_remote_async(
+                    GitRemoteOperation::Fetch {
+                        all: true,
+                        prune: true,
+                    },
+                    window,
+                    cx,
+                );
+            });
+        }
+    }))
+}
+
+fn append_branch_stash_menu(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    flags: &GitMenuFlags,
+) -> PopupMenu {
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Merge Branch…")
+                .disabled(!flags.can_merge)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.open_merge_picker(window, cx);
+                        });
+                    }
+                }),
+        )
+        .item(PopupMenuItem::new("Create Branch…").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.open_create_branch(None, window, cx);
+                });
+            }
+        }))
+        .separator()
+        .item(PopupMenuItem::new("Stash").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.git_stash_push_options_async(
+                        StashOptions {
+                            message: None,
+                            include_untracked: false,
+                            staged_only: false,
+                        },
+                        window,
+                        cx,
+                    );
+                });
+            }
+        }))
+        .item(PopupMenuItem::new("Stash (Include Untracked)").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.git_stash_push_async(window, cx);
+                });
+            }
+        }))
+        .item(
+            PopupMenuItem::new("Pop Latest Stash")
+                .disabled(!flags.has_stashes)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.git_stash_pop_async(window, cx);
+                        });
+                    }
+                }),
+        )
+}
+
+fn append_commit_changes_menu(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    flags: &GitMenuFlags,
+) -> PopupMenu {
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Commit (Amend)")
+                .disabled(!flags.can_amend_or_undo)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.git_amend_async(window, cx);
+                        });
+                    }
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Undo Last Commit")
+                .disabled(!flags.can_amend_or_undo)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.git_undo_last_commit_async(false, window, cx);
+                        });
+                    }
+                }),
+        )
+        .item(PopupMenuItem::new("Stage All Changes").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.git_stage_all_async(window, cx);
+                });
+            }
+        }))
+        .item(PopupMenuItem::new("Unstage All Changes").on_click({
+            let ws = workspace.clone();
+            move |_, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.git_unstage_all_async(window, cx);
+                });
+            }
+        }))
+}
+
+fn append_git_settings_menu(
+    menu: PopupMenu,
+    workspace: &WeakEntity<CresoWorkspace>,
+    git_cfg: &GitSettings,
+) -> PopupMenu {
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Auto-Stash on Pull / Sync")
+                .checked(git_cfg.auto_stash)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, _, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.config.git.auto_stash = !this.config.git.auto_stash;
+                            this.persist_config_async(cx);
+                            cx.notify();
+                        });
+                    }
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Rebase When Sync")
+                .checked(git_cfg.rebase_when_sync)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, _, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.config.git.rebase_when_sync = !this.config.git.rebase_when_sync;
+                            this.persist_config_async(cx);
+                            cx.notify();
+                        });
+                    }
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Smart Commit (Stage All)")
+                .checked(git_cfg.enable_smart_commit)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, _, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.config.git.enable_smart_commit =
+                                !this.config.git.enable_smart_commit;
+                            this.persist_config_async(cx);
+                            cx.notify();
+                        });
+                    }
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Confirm Before Sync")
+                .checked(git_cfg.confirm_sync)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, _, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.config.git.confirm_sync = !this.config.git.confirm_sync;
+                            this.persist_config_async(cx);
+                            cx.notify();
+                        });
+                    }
+                }),
+        )
 }
