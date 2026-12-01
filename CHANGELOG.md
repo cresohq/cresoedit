@@ -13,6 +13,8 @@ new version heading.
   losslessly or adjust JPEG quality, then see the file size after saving a copy.
 - Resize & Compress shows the original image at full detail while you adjust
   the export settings.
+- Crop starts with the entire image selected and lets you drag any edge or corner.
+- Add colored arrows, rectangles, and circles to images with Annotate.
 
 ## 1.1.5
 

@@ -30,7 +30,7 @@ mod selection_occurrences;
 pub(crate) mod sidebar;
 mod tab_selection;
 
-pub(crate) use image_tools::{EditPreview, image_selection_between};
+pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
 

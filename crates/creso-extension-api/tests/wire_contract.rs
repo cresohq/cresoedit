@@ -224,3 +224,29 @@ fn resize_settings_validate_ranges_and_round_oriented_dimensions() {
     settings.scale_percent = 101;
     assert_eq!(settings.output_size(source, RasterFormat::Jpeg), None);
 }
+
+#[test]
+fn annotation_request_has_explicit_shape_and_stroke() -> Result<(), serde_json::Error> {
+    use creso_extension_api::image::{
+        Annotation, AnnotationColor, AnnotationShape, ImageRequest, RasterFormat,
+    };
+
+    assert_wire(
+        &ImageRequest::Annotate {
+            command: "annotate".into(),
+            source: "source".into(),
+            output: "output".into(),
+            format: RasterFormat::Png,
+            annotations: vec![Annotation {
+                shape: AnnotationShape::Arrow,
+                color: AnnotationColor::Blue,
+                start: [3, 5],
+                end: [13, 35],
+            }],
+        },
+        &json!({
+            "type": "annotate", "command": "annotate", "source": "source", "output": "output",
+            "format": "png", "annotations": [{"shape": "arrow", "color": "blue", "start":[3,5], "end":[13,35]}]
+        }),
+    )
+}

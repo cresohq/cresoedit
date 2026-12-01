@@ -44,13 +44,25 @@ fn exports_the_prepared_snapshot_without_replacing_files() -> Result<(), Extensi
         height: 2,
     });
 
-    assert!(preview.export("fail".into(), selection, &target).is_err());
+    assert!(
+        preview
+            .export("fail".into(), selection.clone(), &target)
+            .is_err()
+    );
     assert!(!target.exists());
-    assert!(preview.export("crop".into(), selection, &source).is_err());
+    assert!(
+        preview
+            .export("crop".into(), selection.clone(), &source)
+            .is_err()
+    );
     assert_eq!(fs::read(&source)?, b"new source");
     assert!(
         preview
-            .export("crop".into(), selection, &target.with_extension("jpg"))
+            .export(
+                "crop".into(),
+                selection.clone(),
+                &target.with_extension("jpg")
+            )
             .is_err()
     );
     assert_eq!(preview.export("crop".into(), selection, &target)?, 8);

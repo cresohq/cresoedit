@@ -79,6 +79,20 @@ pub struct AddonCommand {
     pub label: String,
     /// Interaction requested by an API 2 image tool. Defaults to rectangular selection.
     pub image_mode: Option<crate::image_api::ImageMode>,
+    /// Whether this image command receives annotations (API 3).
+    #[serde(default)]
+    pub image_annotations: bool,
+}
+
+impl AddonCommand {
+    /// Input to collect in the image viewer.
+    pub fn image_interaction(&self) -> crate::image_api::ImageMode {
+        if self.image_annotations {
+            crate::image_api::ImageMode::Annotate
+        } else {
+            self.image_mode.unwrap_or_default()
+        }
+    }
 }
 
 /// Metadata embedded in each archive and included in the authenticated catalog.
@@ -120,7 +134,7 @@ impl AddonManifest {
 
     const fn supports_api(&self) -> bool {
         self.api_version == self.expected_api()
-            || (matches!(self.kind, AddonKind::ImageTool) && self.api_version == 1)
+            || (matches!(self.kind, AddonKind::ImageTool) && matches!(self.api_version, 1 | 2))
     }
 
     const fn expected_api(&self) -> u32 {
@@ -131,6 +145,36 @@ impl AddonManifest {
             AddonKind::Language => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
         }
+    }
+
+    fn validate_image_modes(&self) -> Result<(), AddonError> {
+        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
+            && self
+                .commands
+                .iter()
+                .any(|command| command.image_mode.is_some())
+        {
+            return Err(AddonError::Invalid("image modes require image tool API 2"));
+        }
+        if self
+            .commands
+            .iter()
+            .any(|command| command.image_annotations)
+        {
+            if self.kind != AddonKind::ImageTool || self.api_version < 3 {
+                return Err(AddonError::Invalid("annotations require image tool API 3"));
+            }
+            if self
+                .commands
+                .iter()
+                .any(|command| command.image_annotations && command.image_mode.is_some())
+            {
+                return Err(AddonError::Invalid(
+                    "an image command can only request one input mode",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn validate(&self) -> Result<(), AddonError> {
@@ -158,14 +202,7 @@ impl AddonManifest {
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
             return Err(AddonError::Invalid("image formats require an image tool"));
         }
-        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
-            && self
-                .commands
-                .iter()
-                .any(|command| command.image_mode.is_some())
-        {
-            return Err(AddonError::Invalid("image modes require image tool API 2"));
-        }
+        self.validate_image_modes()?;
         match self.kind {
             AddonKind::ImageTool
                 if self

@@ -14,8 +14,10 @@ The [versioned color API](../crates/creso-extension-api/src/color.rs) exchanges 
 
 Build the standalone ZIP with `./scripts/package-image-editor.sh`, then install it from
 `target/addons` using **Extensions → Install Trusted Native ZIP…**. Open a PNG or JPEG,
-choose **Crop**, drag a rectangle, and use **Save Copy…** to create a new file in the
-original format. Choose **Resize & Compress** to set the output as a percentage of the
+choose **Crop**, drag the edges or corners inward from the full-size frame, and use
+**Save Copy…** to create a new file in the original format. With **Annotate**, choose
+an arrow, rectangle, or circle and a color, then drag to add each shape. **Undo**
+removes the last shape. Choose **Resize & Compress** to set the output as a percentage of the
 original dimensions. At 100%, only the encoding changes. JPEG has a quality slider, and
 PNG copies use lossless compression. The status bar shows both file sizes after export.
 Use a new filename to keep the original and any existing copies.
@@ -25,7 +27,8 @@ The `image-tool` manifest declares `image_formats` and the commands that appear 
 image toolbar. The trusted native program prepares a preview from a temporary snapshot,
 then receives a command and its input. Crop commands receive a rectangle in the oriented
 image's pixel coordinates. With API version 2, a command declaring `image_mode = "resize"`
-receives percentage scale and optional JPEG quality.
+receives percentage scale and optional JPEG quality. API version 3 adds
+`image_annotations = true`, whose commands receive a list of colored shapes.
 CresoEdit runs both operations in the background and publishes the result to the chosen
 destination.
 

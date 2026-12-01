@@ -30,6 +30,8 @@ impl CresoWorkspace {
             self.render_image_preview_canvas(pane_id, doc_id, zoom, cx)
         };
         let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, zoom, cx);
+        let annotation_controls =
+            self.render_image_annotation_controls(doc_id, toolbar_at_bottom, cx);
         let resize_controls = viewer.and_then(|viewer| {
             let edit = viewer.edit.as_ref()?;
             let preview = edit.preview.as_ref()?;
@@ -51,9 +53,17 @@ impl CresoWorkspace {
             .bg(theme.background);
 
         if toolbar_at_bottom {
-            pane = pane.child(body).children(resize_controls).child(toolbar);
+            pane = pane
+                .child(body)
+                .children(resize_controls)
+                .children(annotation_controls)
+                .child(toolbar);
         } else {
-            pane = pane.child(toolbar).children(resize_controls).child(body);
+            pane = pane
+                .child(toolbar)
+                .children(resize_controls)
+                .children(annotation_controls)
+                .child(body);
         }
 
         pane.into_any_element()
@@ -218,15 +228,15 @@ impl CresoWorkspace {
         // and the scroll parent flex-centers it so the initial view is middle, not top-left.
         let frame_scale = zoom.max(1.0);
         let image_scale = zoom / frame_scale;
-        let selection_preview = self
+        let editing_preview = self
             .image_viewers
             .get(&doc_id)
             .and_then(|viewer| viewer.edit.as_ref())
             .filter(|edit| edit.resize.is_none())
             .and_then(|edit| edit.preview.as_ref());
-        let image = selection_preview.map_or_else(
+        let image = editing_preview.map_or_else(
             || fitted_image(path, doc_id, image_scale),
-            |preview| Self::render_image_selection(pane_id, doc_id, preview, image_scale, cx),
+            |preview| Self::render_image_edit_canvas(pane_id, doc_id, preview, image_scale, cx),
         );
 
         div()

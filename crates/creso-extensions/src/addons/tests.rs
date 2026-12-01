@@ -255,30 +255,34 @@ fn image_tool_is_available_only_when_trusted_and_enabled() -> Result<(), AddonEr
 }
 
 #[test]
-fn image_tool_api_two_adds_resize_and_keeps_api_one_compatible() -> Result<(), AddonError> {
+fn image_tool_api_three_adds_annotations_and_keeps_older_packages_compatible()
+-> Result<(), AddonError> {
     let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     let current = include_str!("../../../../extensions/image-editor/extension.toml")
         .replace("macos-aarch64", &platform);
     let manifest = super::package::parse_manifest(&current)?;
     assert!(manifest.compatible());
     assert!(manifest.commands.iter().any(|command| {
-        command.id == "resize" && command.image_mode == Some(crate::image_api::ImageMode::Resize)
+        command.id == "annotate"
+            && command.image_interaction() == crate::image_api::ImageMode::Annotate
     }));
 
-    let legacy = current
-        .split_once("\n[[commands]]\nid = \"resize\"")
-        .map_or_else(String::new, |(legacy, _)| {
-            legacy.replace("api_version = 2", "api_version = 1")
-        });
-    let package = Package::read(&archive(&legacy, Some(("plugin", PROVIDER)))?)?;
-    assert!(package.manifest.compatible());
-    assert_eq!(package.manifest.commands.len(), 1);
-    package.check_compatibility()?;
+    for (command, version) in [("resize", 1), ("annotate", 2)] {
+        let legacy = current
+            .split_once(&format!("\n[[commands]]\nid = \"{command}\""))
+            .map_or_else(String::new, |(legacy, _)| {
+                legacy.replace("api_version = 3", &format!("api_version = {version}"))
+            });
+        let package = Package::read(&archive(&legacy, Some(("plugin", PROVIDER)))?)?;
+        assert!(package.manifest.compatible());
+        assert_eq!(package.manifest.commands.len(), version);
+        package.check_compatibility()?;
+    }
 
-    let invalid = current.replace("api_version = 2", "api_version = 1");
+    let invalid = current.replace("api_version = 3", "api_version = 2");
     assert!(matches!(
         super::package::parse_manifest(&invalid),
-        Err(AddonError::Invalid("image modes require image tool API 2"))
+        Err(AddonError::Invalid("annotations require image tool API 3"))
     ));
     Ok(())
 }

@@ -2,16 +2,19 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use creso_core::{DocumentId, PaneId};
-use creso_extensions::image_api::{ImageSelection, ImageSize, RasterFormat};
+use creso_extensions::image_api::{
+    Annotation, ImageSelection, ImageSize, RasterFormat, annotation_width,
+};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable};
 use gpui_kit::{
     AnyElement, BorderStyle, Bounds, Context, CursorStyle, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, Pixels,
-    Point, Styled, StyledImage, canvas, div, fill, img, outline, point, relative, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement,
+    PathBuilder, Pixels, Point, Styled, StyledImage, Window, canvas, div, fill, img, outline,
+    point, px, relative, rgb, size,
 };
 
-use crate::workspace::{CresoWorkspace, EditPreview, image_selection_between};
+use crate::workspace::{CresoWorkspace, EditPreview};
 
 impl CresoWorkspace {
     pub(super) fn render_image_actions(
@@ -24,15 +27,17 @@ impl CresoWorkspace {
             .get(&doc_id)
             .and_then(|viewer| viewer.edit.as_ref())
         {
-            let selection = edit.preview.as_ref().and_then(|preview| preview.selection);
+            let selection = edit.preview.as_ref().and_then(EditPreview::crop_selection);
             let label = if edit.exporting {
                 Some("Saving…".into())
             } else if let Some(rect) = selection {
-                Some(format!("{}×{} px", rect.width, rect.height))
+                Some(format!("{}×{} px · Drag edges", rect.width, rect.height))
             } else if edit.preview.is_none() {
                 Some("Preparing image…".into())
+            } else if edit.resize.is_none() {
+                Some("Drag to draw".into())
             } else {
-                edit.resize.is_none().then(|| "Drag to select".into())
+                None
             };
             let mut actions = vec![
                 Button::new(("image-export", doc_id.raw()))
@@ -84,7 +89,7 @@ impl CresoWorkspace {
             .collect()
     }
 
-    pub(super) fn render_image_selection(
+    pub(super) fn render_image_edit_canvas(
         pane: PaneId,
         doc: DocumentId,
         preview: &EditPreview,
@@ -106,15 +111,18 @@ impl CresoWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |ws, event: &MouseDownEvent, _, cx| {
-                    let Some(bounds) = down_bounds
-                        .get()
-                        .filter(|bounds| bounds.contains(&event.position))
-                    else {
+                    let Some(bounds) = down_bounds.get() else {
                         return;
                     };
                     if let Some(preview) = ws.editable_preview(doc) {
-                        preview.anchor = Some((pane, normalized_point(bounds, event.position)));
-                        preview.selection = None;
+                        preview.begin_canvas_drag(
+                            pane,
+                            normalized_point(bounds, event.position),
+                            [
+                                f64::from(px(9.0) / bounds.size.width),
+                                f64::from(px(9.0) / bounds.size.height),
+                            ],
+                        );
                         cx.notify();
                     }
                 }),
@@ -161,7 +169,7 @@ impl CresoWorkspace {
                 }),
             )
             .child(
-                img(preview.image.preview().to_owned())
+                img(preview.image.source_preview().to_owned())
                     .absolute()
                     .inset_0()
                     .size_full()
@@ -190,18 +198,7 @@ impl CresoWorkspace {
         let Some(preview) = self.editable_preview(doc) else {
             return;
         };
-        let Some((origin_pane, start)) = preview.anchor else {
-            return;
-        };
-        if origin_pane != pane {
-            return;
-        }
-        let selection = image_selection_between(start, position, preview.image.size());
-        if finished {
-            preview.anchor = None;
-        }
-        if preview.selection != selection {
-            preview.selection = selection;
+        if preview.update_canvas_drag(pane, position, finished) {
             cx.notify();
         }
     }
@@ -212,16 +209,16 @@ fn selection_overlay(
     fit_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     cx: &Context<'_, CresoWorkspace>,
 ) -> impl IntoElement {
-    let selection = preview.selection;
-    let preview_size = preview.image.preview_size();
+    let selection = preview.crop_selection();
+    let marks = preview.visible_annotations();
     let image_size = preview.image.size();
     let accent = cx.theme().primary;
-    let mask = accent.opacity(0.20);
+    let handle_color = cx.theme().foreground;
     canvas(
         move |bounds, _, _| {
             let fitted = ObjectFit::Contain.get_bounds(
                 bounds,
-                size(preview_size.width.into(), preview_size.height.into()),
+                size(image_size.width.into(), image_size.height.into()),
             );
             fit_bounds.set(Some(fitted));
             fitted
@@ -229,14 +226,89 @@ fn selection_overlay(
         move |_, fitted, window, _| {
             if let Some(rect) = selection {
                 let bounds = selection_bounds(fitted, rect, image_size);
-                window.paint_quad(fill(bounds, mask));
-                window.paint_quad(outline(bounds, accent, BorderStyle::default()));
+                paint_crop(bounds, fitted, accent, handle_color, window);
+            }
+            for mark in marks {
+                paint_annotation(mark, fitted, image_size, window);
             }
         },
     )
     .absolute()
     .inset_0()
     .size_full()
+}
+
+fn paint_crop(
+    rect: Bounds<Pixels>,
+    image: Bounds<Pixels>,
+    accent: gpui_kit::Hsla,
+    handle_color: gpui_kit::Hsla,
+    window: &mut Window,
+) {
+    let point = |x, y| Point { x, y };
+    let [left, right] = [rect.origin.x, rect.origin.x + rect.size.width];
+    let [top, bottom] = [rect.origin.y, rect.origin.y + rect.size.height];
+    let [image_left, image_top] = [image.origin.x, image.origin.y];
+    let [image_right, image_bottom] =
+        [image_left + image.size.width, image_top + image.size.height];
+    let shade = rgb(0).opacity(0.48);
+    for (a, b) in [
+        (point(image_left, image_top), point(image_right, top)),
+        (point(image_left, bottom), point(image_right, image_bottom)),
+        (point(image_left, top), point(left, bottom)),
+        (point(right, top), point(image_right, bottom)),
+    ] {
+        if a.x < b.x && a.y < b.y {
+            window.paint_quad(fill(Bounds::from_corners(a, b), shade));
+        }
+    }
+    window.paint_quad(outline(rect, accent, BorderStyle::default()));
+
+    let [mid_x, mid_y] = [left + rect.size.width / 2.0, top + rect.size.height / 2.0];
+    for (x, y) in [
+        (left, top),
+        (mid_x, top),
+        (right, top),
+        (left, mid_y),
+        (right, mid_y),
+        (left, bottom),
+        (mid_x, bottom),
+        (right, bottom),
+    ] {
+        let handle = Bounds {
+            origin: point(x - px(3.0), y - px(3.0)),
+            size: size(px(6.0), px(6.0)),
+        };
+        window.paint_quad(fill(handle, handle_color));
+        window.paint_quad(outline(handle, rgb(0x0016_1616), BorderStyle::default()));
+    }
+}
+
+fn paint_annotation(
+    mark: Annotation,
+    bounds: Bounds<Pixels>,
+    image: ImageSize,
+    window: &mut Window,
+) {
+    let x_scale = f64::from(bounds.size.width) / f64::from(image.width);
+    let y_scale = f64::from(bounds.size.height) / f64::from(image.height);
+    let width = annotation_width(image);
+    let to_px = |value| px(num_traits::cast(value).unwrap_or_default());
+    let points = mark.path(width);
+    let Some((first, rest)) = points.split_first() else {
+        return;
+    };
+    let position = |[x, y]: [f64; 2]| bounds.origin + point(to_px(x * x_scale), to_px(y * y_scale));
+    let mut path = PathBuilder::stroke(to_px(width * x_scale.min(y_scale)).max(px(0.75)));
+    path.move_to(position(*first));
+    for &point in rest {
+        path.line_to(position(point));
+    }
+    if let Ok(path) = path.build() {
+        let [red, green, blue] = mark.color.rgb();
+        let color = u32::from_be_bytes([0, red, green, blue]);
+        window.paint_path(path, rgb(color));
+    }
 }
 
 fn normalized_point(bounds: Bounds<Pixels>, position: Point<Pixels>) -> [f64; 2] {

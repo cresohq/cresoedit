@@ -1,8 +1,8 @@
 id = "creso.image-editor"
 name = "Image Editor"
-description = "Crop, resize, and compress PNG or JPEG images."
-version = "1.1.0"
-api_version = 2
+description = "Crop, annotate, resize, and compress PNG or JPEG images."
+version = "1.2.0"
+api_version = 3
 kind = "image-tool"
 platform = "macos-aarch64"
 image_formats = ["png", "jpeg"]
@@ -15,3 +15,8 @@ label = "Crop"
 id = "resize"
 label = "Resize & Compress"
 image_mode = "resize"
+
+[[commands]]
+id = "annotate"
+label = "Annotate"
+image_annotations = true

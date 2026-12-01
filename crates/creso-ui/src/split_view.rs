@@ -1,6 +1,7 @@
 //! Multi-pane Drag & Drop `SplitView` (horizontal & vertical) with per-pane tab bars,
 //! live drop-zone previews, and draggable split dividers.
 
+mod image_annotation;
 mod image_preview;
 mod image_selection;
 mod layout;
