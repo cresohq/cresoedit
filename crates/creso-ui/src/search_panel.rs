@@ -3,7 +3,7 @@
 use creso_projects::TextSearchHit;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState, MoveDown, MoveUp};
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
 use gpui_kit::{
     AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
@@ -58,7 +58,7 @@ impl CresoWorkspace {
             },
         };
 
-        div()
+        let mut panel = div()
             .id("project-search-panel")
             .key_context(PROJECT_SEARCH_CONTEXT)
             // Capture Input's MoveUp/MoveDown before the single-line no-op handler so ↑/↓
@@ -90,7 +90,13 @@ impl CresoWorkspace {
                     )
                     .child(self.render_search_options(cx)),
             )
-            .child(Input::new(&self.project_search_inputs.query))
+            .child(Input::new(&self.project_search_inputs.query));
+
+        if self.search_prefs.replace_mode {
+            panel = panel.child(self.render_search_replace_row(cx));
+        }
+
+        panel = panel
             .child(Self::render_search_filter(
                 "Files to include",
                 &self.project_search_inputs.include,
@@ -101,7 +107,13 @@ impl CresoWorkspace {
                 &self.project_search_inputs.exclude,
                 cx,
             ))
-            .child(div().text_xs().text_color(muted_color).child(summary_text))
+            .child(div().text_xs().text_color(muted_color).child(summary_text));
+
+        if let Some(confirm) = self.render_project_replace_confirm(cx) {
+            panel = panel.child(confirm);
+        }
+
+        panel
             .child(self.render_search_hits_scroll(cx))
             .into_any_element()
     }
@@ -111,6 +123,17 @@ impl CresoWorkspace {
             .flex()
             .items_center()
             .gap_1()
+            .child(
+                Button::new("search-replace-toggle")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Replace)
+                    .tooltip("Show or hide Replace")
+                    .selected(self.search_prefs.replace_mode)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.toggle_project_search_replace_mode(window, cx);
+                    })),
+            )
             .child(
                 Button::new("search-case-toggle")
                     .ghost()
@@ -137,6 +160,107 @@ impl CresoWorkspace {
                         this.toggle_search_gitignore(window, cx);
                     })),
             )
+    }
+
+    fn render_search_replace_row(&self, cx: &Context<'_, Self>) -> Div {
+        let no_matches = match &self.search_results {
+            Some(Ok(result)) => result.hits.is_empty(),
+            _ => true,
+        };
+        let busy = self.project_search_inputs.replace_in_progress
+            || self.project_search_inputs.in_progress
+            || self.pending_project_replace.is_some();
+
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .child(Input::new(&self.project_search_inputs.replacement)),
+            )
+            .child(
+                Button::new("project-replace-all")
+                    .label("Replace All")
+                    .disabled(no_matches || busy)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.request_project_replace_all(cx);
+                    })),
+            )
+    }
+
+    fn render_project_replace_confirm(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let _replacement = self.pending_project_replace.as_ref()?;
+        let theme = cx.theme();
+        let (files, matches, truncated) = match &self.search_results {
+            Some(Ok(result)) => {
+                let mut paths = result
+                    .hits
+                    .iter()
+                    .map(|hit| hit.full_path.as_path())
+                    .collect::<Vec<_>>();
+                paths.sort_unstable();
+                paths.dedup();
+                (paths.len(), result.hits.len(), result.truncated)
+            }
+            _ => (0, 0, false),
+        };
+        let prompt = if truncated {
+            format!("Replace all matches for this search? ({matches}+ shown across {files}+ files)")
+        } else {
+            format!("Replace {matches} matches across {files} files?")
+        };
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_2()
+                .rounded_md()
+                .bg(theme.secondary)
+                .border_1()
+                .border_color(theme.danger)
+                .child(div().text_xs().text_color(theme.foreground).child(prompt))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("project-confirm-replace")
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .bg(theme.danger)
+                                .text_xs()
+                                .text_color(theme.danger_foreground)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.confirm_project_replace_all(window, cx);
+                                }))
+                                .child("Replace All"),
+                        )
+                        .child(
+                            div()
+                                .id("project-cancel-replace")
+                                .px_2()
+                                .py_0p5()
+                                .rounded_sm()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.pending_project_replace = None;
+                                    cx.notify();
+                                }))
+                                .child("Cancel"),
+                        ),
+                ),
+        )
     }
 
     fn render_search_filter(
@@ -182,7 +306,12 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let sidebar_surface = theme.sidebar;
+        let selected = self.selected_search_hit == Some(index);
+        let sidebar_surface = if selected {
+            theme.sidebar_accent
+        } else {
+            theme.sidebar
+        };
         let hover_surface = theme.sidebar_accent;
         let file_text = theme.foreground;
         let preview_text = theme.muted_foreground;
@@ -196,6 +325,15 @@ impl CresoWorkspace {
             .format_path(&hit.relative_path)
             .to_owned();
         let preview = hit.line_preview.clone();
+        let select_chars = u32::try_from(
+            self.project_search_inputs
+                .query
+                .read(cx)
+                .value()
+                .chars()
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
 
         div()
             .id(("search-hit-row", index))
@@ -209,7 +347,15 @@ impl CresoWorkspace {
             .bg(sidebar_surface)
             .hover(move |s| s.bg(hover_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_file_at_location(target_path.clone(), line_number, column, window, cx);
+                this.selected_search_hit = Some(index);
+                this.open_file_at_location_selecting(
+                    target_path.clone(),
+                    line_number,
+                    column,
+                    select_chars,
+                    window,
+                    cx,
+                );
                 cx.notify();
             }))
             .child(

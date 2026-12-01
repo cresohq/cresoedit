@@ -12,7 +12,8 @@ pub mod tree;
 pub mod watcher;
 
 pub use content_search::{
-    SearchFileFilters, SearchPathFilterError, TextSearchHit, TextSearchResult, search_project_text,
+    ProjectTextReplaceSummary, SearchFileFilters, SearchPathFilterError, TextSearchHit,
+    TextSearchResult, replace_all_in_text, replace_project_text, search_project_text,
     search_project_text_filtered, search_project_text_with_filters,
     search_project_text_with_progress,
 };

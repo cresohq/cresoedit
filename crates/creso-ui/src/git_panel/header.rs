@@ -576,4 +576,16 @@ fn append_git_settings_menu(
                     }
                 }),
         )
+        .item(
+            PopupMenuItem::new("Inline Git Blame")
+                .checked(git_cfg.inline_blame)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.toggle_inline_blame(window, cx);
+                        });
+                    }
+                }),
+        )
 }

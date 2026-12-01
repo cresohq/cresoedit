@@ -58,6 +58,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_branch_switcher,
     },
     PaletteCommand {
+        label: "Git: Toggle Inline Blame",
+        keywords: "author history commit annotation",
+        execute: CresoWorkspace::toggle_inline_blame,
+    },
+    PaletteCommand {
         label: "Theme: Choose Color",
         keywords: "appearance picker",
         execute: CresoWorkspace::open_theme_picker,
@@ -124,6 +129,7 @@ mod tests {
             (">control source", "Git: Show Sidebar"),
             ("> search file", "Search: Find in File"),
             (">git branch", "Git: Switch Branch"),
+            (">git blame", "Git: Toggle Inline Blame"),
             (">theme", "Theme: Choose Color"),
             (">terminal", "Terminal: Toggle"),
         ] {
@@ -145,7 +151,14 @@ mod tests {
             })
             .map(|command| command.label)
             .collect();
-        assert_eq!(git_labels, ["Git: Show Sidebar", "Git: Switch Branch"]);
+        assert_eq!(
+            git_labels,
+            [
+                "Git: Show Sidebar",
+                "Git: Switch Branch",
+                "Git: Toggle Inline Blame",
+            ]
+        );
         for label in git_labels {
             assert!(
                 label.starts_with("Git:"),

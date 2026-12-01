@@ -63,6 +63,9 @@ pub struct GitSettings {
     pub use_force_push_with_lease: bool,
     /// Show the clickable Sync / Publish button next to the branch in the bottom status bar.
     pub enable_status_bar_sync: bool,
+    /// Show inline Git blame metadata (author, relative time, commit summary) at the end of the
+    /// active cursor line in the editor.
+    pub inline_blame: bool,
 }
 
 impl Default for GitSettings {
@@ -82,6 +85,7 @@ impl Default for GitSettings {
             allow_force_push: false,
             use_force_push_with_lease: true,
             enable_status_bar_sync: true,
+            inline_blame: true,
         }
     }
 }
@@ -102,6 +106,7 @@ mod tests {
         assert_eq!(settings.post_commit_command, PostCommitCommand::None);
         assert!(settings.use_force_push_with_lease);
         assert!(settings.enable_status_bar_sync);
+        assert!(settings.inline_blame);
     }
 
     #[test]
@@ -119,6 +124,14 @@ mod tests {
         assert!(parsed.pull_tags);
         assert!(parsed.suggest_smart_commit);
         assert!(parsed.enable_status_bar_sync);
+        assert!(parsed.inline_blame);
+        Ok(())
+    }
+
+    #[test]
+    fn inline_blame_can_be_disabled_in_toml() -> Result<(), toml::de::Error> {
+        let parsed: GitSettings = toml::from_str("inline_blame = false\n")?;
+        assert!(!parsed.inline_blame);
         Ok(())
     }
 }

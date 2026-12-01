@@ -27,9 +27,9 @@
 
 ## A workspace for the whole change
 
-- **Find the file.** Jump straight to a tab or project file with Quick Open, or search the contents of the entire project.
+- **Find the file.** Jump straight to a tab or project file with Quick Open, or search and replace across the project.
 - **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
-- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, then review diffs and stage changes from the Git sidebar.
+- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
 - **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)

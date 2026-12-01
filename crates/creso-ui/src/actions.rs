@@ -61,6 +61,10 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ToggleAgentFullscreen,
         #[derive(Eq)]
+        RenameAgentChat,
+        #[derive(Eq)]
+        ArchiveAgentChat,
+        #[derive(Eq)]
         AttachSelectionToAgent,
         #[derive(Eq)]
         ToggleTerminal,

@@ -12,6 +12,23 @@ use tracing::{error, info, warn};
 
 use super::{CresoWorkspace, ImageViewMode, ImageViewerState};
 
+/// Where to place the caret when opening a file, and optionally how many characters to select.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PreviewCaret {
+    pub position: Position,
+    /// Select this many UTF-8 characters starting at [`Self::position`] (0 = caret only).
+    pub select_chars: u32,
+}
+
+impl From<Position> for PreviewCaret {
+    fn from(position: Position) -> Self {
+        Self {
+            position,
+            select_chars: 0,
+        }
+    }
+}
+
 impl CresoWorkspace {
     pub(crate) fn open_file_at_location(
         &mut self,
@@ -21,16 +38,38 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
+        self.open_file_at_location_selecting(path, line_number, column, 0, window, cx);
+    }
+
+    /// Opens `path` at the 1-based line/column and selects `select_chars` characters.
+    pub(crate) fn open_file_at_location_selecting(
+        &mut self,
+        path: PathBuf,
+        line_number: usize,
+        column: usize,
+        select_chars: u32,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         let line = u32::try_from(line_number.saturating_sub(1)).unwrap_or(0);
         let column = u32::try_from(column.saturating_sub(1)).unwrap_or(0);
-        self.preview_file(path, true, Some(Position::new(line, column)), window, cx);
+        self.preview_file(
+            path,
+            true,
+            Some(PreviewCaret {
+                position: Position::new(line, column),
+                select_chars,
+            }),
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn preview_file(
         &mut self,
         path: PathBuf,
         focus_editor: bool,
-        position: Option<Position>,
+        caret: Option<PreviewCaret>,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
@@ -44,7 +83,7 @@ impl CresoWorkspace {
         // Already open: focus immediately and drop the inactive preview without a disk round-trip.
         // Otherwise the sidebar briefly shows both the clicked file and the still-active preview.
         if let Some(existing_id) = self.tabs.document_id_for_path(&path) {
-            self.focus_existing_document(existing_id, focus_editor, position, window, cx);
+            self.focus_existing_document(existing_id, focus_editor, caret, window, cx);
             return;
         }
 
@@ -69,7 +108,7 @@ impl CresoWorkspace {
                             window,
                             cx,
                         );
-                        ws.apply_preview_cursor(id, position, focus_editor, window, cx);
+                        ws.apply_preview_cursor(id, caret, focus_editor, window, cx);
                         ws.update_window_title(window, cx);
                     }
                     Err(err) => ws.set_error(format!("Could not open file: {err}")),
@@ -84,7 +123,7 @@ impl CresoWorkspace {
         &mut self,
         doc_id: DocumentId,
         focus_editor: bool,
-        position: Option<Position>,
+        caret: Option<PreviewCaret>,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
@@ -117,11 +156,11 @@ impl CresoWorkspace {
         self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
         self.reveal_active_document_in_sidebar(cx);
 
-        let should_focus = focus_editor || position.is_some();
+        let should_focus = focus_editor || caret.is_some();
         cx.spawn_in(window, async move |this, cx| {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if should_focus {
-                    ws.apply_preview_cursor(doc_id, position, focus_editor, window, cx);
+                    ws.apply_preview_cursor(doc_id, caret, focus_editor, window, cx);
                 }
                 ws.update_window_title(window, cx);
                 cx.notify();
@@ -133,17 +172,23 @@ impl CresoWorkspace {
     fn apply_preview_cursor(
         &self,
         id: DocumentId,
-        position: Option<Position>,
+        caret: Option<PreviewCaret>,
         focus_editor: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(position) = position
+        if let Some(caret) = caret
             && let Some(slot) = self.editors.get(&id)
         {
             let editor = slot.state.clone();
             let needs_post_layout_clear = editor.update(cx, |ed, cx| {
-                crate::file_find::set_cursor_position_centered(ed, position, window, cx)
+                crate::file_find::select_chars_centered(
+                    ed,
+                    caret.position,
+                    caret.select_chars,
+                    window,
+                    cx,
+                )
             });
             // Fresh editors have no last_layout yet, so the
             // surround override must survive until layout_cursors

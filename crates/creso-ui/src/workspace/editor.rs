@@ -21,6 +21,7 @@ pub(crate) struct EditorSlot {
     pub(super) url_links: TextDecorationCollection,
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(super) head_text: Option<String>,
+    pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
     pub(crate) revision: u64,
@@ -118,6 +119,7 @@ impl CresoWorkspace {
                 url_links,
                 selection_occurrences,
                 head_text: None,
+                git_blame: None,
                 color_previews: Vec::new(),
                 color_preview_task: None,
                 revision: 0,
@@ -129,6 +131,7 @@ impl CresoWorkspace {
             },
         );
         self.refresh_editor_gutter_async(doc_id, window, cx);
+        self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
     }
 
@@ -154,6 +157,7 @@ impl CresoWorkspace {
             }
         }
         self.recompute_editor_gutter_in_memory(doc_id, cx);
+        self.recompute_editor_blame_in_memory(doc_id, cx);
         self.refresh_selection_occurrences(doc_id, cx);
         self.refresh_editor_url_links(doc_id, cx);
         self.refresh_color_previews(doc_id, window, cx);

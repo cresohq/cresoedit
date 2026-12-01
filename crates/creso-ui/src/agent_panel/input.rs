@@ -201,7 +201,10 @@ impl CresoWorkspace {
             ClipboardEntry::Image(image) => Some(image),
             _ => None,
         }) else {
-            return self.try_paste_editor_snippet_to_agent(item, window, cx);
+            if self.try_paste_editor_snippet_to_agent(item, window, cx) {
+                return true;
+            }
+            return self.try_paste_large_text_as_attachment(item, window, cx);
         };
         let Some(session) = self.agents.session(local_id) else {
             return false;
@@ -306,6 +309,29 @@ impl CresoWorkspace {
             return true;
         }
         false
+    }
+
+    /// Turns long clipboard text pastes into a named context chip instead of flooding the prompt.
+    ///
+    /// Pastes with more than [`LARGE_PASTE_LINE_THRESHOLD`] lines become an attachment labeled from
+    /// the first word of the text (e.g. `@error (52 lines)`). Shorter pastes still go into the
+    /// composer. `⌘⇧V` / `Ctrl+⇧V` bypasses this via [`Self::paste_agent_clipboard`].
+    fn try_paste_large_text_as_attachment(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(pasted) = item.text() else {
+            return false;
+        };
+        let Some(chip) = large_paste_attachment(&pasted) else {
+            return false;
+        };
+        let label = chip.label.clone();
+        self.push_agent_context_chip(chip, window, cx);
+        self.set_info(format!("Attached {label} to agent prompt."));
+        true
     }
 
     /// Sends the current prompt input to `local_id`, or queues it if the agent is currently busy.
@@ -766,6 +792,57 @@ fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 
+/// Clipboard text longer than this many lines is attached as a chip instead of pasted inline.
+const LARGE_PASTE_LINE_THRESHOLD: usize = 40;
+
+/// Builds a context chip for a long clipboard paste, or `None` when it should stay inline.
+fn large_paste_attachment(text: &str) -> Option<ContextAttachment> {
+    let normalized = normalize_newlines(text);
+    if normalized.trim().is_empty() {
+        return None;
+    }
+    let line_count = count_text_lines(&normalized);
+    if line_count <= LARGE_PASTE_LINE_THRESHOLD {
+        return None;
+    }
+    let name = pasted_text_attachment_name(&normalized);
+    Some(ContextAttachment {
+        label: format!("{name} ({line_count} lines)"),
+        path: PathBuf::from(format!("clipboard/{name}.txt")),
+        line_range: Some((1, line_count)),
+        snippet: Some(normalized),
+        image: None,
+    })
+}
+
+fn count_text_lines(text: &str) -> usize {
+    if text.is_empty() {
+        return 0;
+    }
+    text.lines().count().max(1)
+}
+
+/// Derives a short chip/file stem from the first word of the pasted text.
+fn pasted_text_attachment_name(text: &str) -> String {
+    let first_token = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .and_then(|line| line.split_whitespace().next())
+        .unwrap_or("paste");
+    let mut name: String = first_token
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_')
+        .take(32)
+        .collect();
+    if name.is_empty() {
+        name = String::from("paste");
+    }
+    // Lowercase keeps chip labels predictable next to file-path attachments.
+    name.make_ascii_lowercase();
+    name
+}
+
 /// `⌘V` attaches editor snippets/images; holding Shift (`⌘⇧V`) inserts plain text only.
 const fn prefers_plain_text_paste(shift_held: bool) -> bool {
     shift_held
@@ -844,5 +921,37 @@ mod tests {
     fn shift_paste_prefers_plain_text_over_context_attachment() {
         assert!(!prefers_plain_text_paste(false));
         assert!(prefers_plain_text_paste(true));
+    }
+
+    #[test]
+    fn names_large_pastes_from_the_first_word_and_keeps_short_pastes_inline()
+    -> Result<(), &'static str> {
+        use std::fmt::Write as _;
+
+        let short = (1..=LARGE_PASTE_LINE_THRESHOLD)
+            .map(|n| format!("line-{n}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(large_paste_attachment(&short).is_none());
+
+        let mut long = String::from("  Error: boom\n");
+        for n in 2..=41 {
+            writeln!(long, "stack frame {n}").map_err(|_| "write failed")?;
+        }
+        let chip = large_paste_attachment(&long).ok_or("long paste should become an attachment")?;
+        assert_eq!(chip.label, "error (41 lines)");
+        assert_eq!(chip.path, PathBuf::from("clipboard/error.txt"));
+        assert_eq!(chip.line_range, Some((1, 41)));
+        assert_eq!(chip.snippet.as_deref(), Some(long.as_str()));
+        Ok(())
+    }
+
+    #[test]
+    fn falls_back_to_paste_when_first_token_has_no_safe_chars() {
+        assert_eq!(pasted_text_attachment_name("!!!\nbody"), "paste");
+        assert_eq!(pasted_text_attachment_name("FooBar_1 baz"), "foobar_1");
+        assert_eq!(count_text_lines(""), 0);
+        assert_eq!(count_text_lines("one"), 1);
+        assert_eq!(count_text_lines("one\ntwo\n"), 2);
     }
 }

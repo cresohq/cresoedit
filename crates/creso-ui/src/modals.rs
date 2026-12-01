@@ -9,9 +9,10 @@ use std::ops::Range;
 
 use creso_core::{Document, DocumentId, LanguageId};
 use creso_projects::{QuickOpenMatch, fuzzy_search_files};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, IconName, Sizable};
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, InteractiveElement, IntoElement,
     MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement, Styled,
@@ -77,6 +78,12 @@ pub(crate) enum ActiveModal {
     },
     /// Name a new branch based on HEAD, a branch, or a commit.
     CreateBranch(BranchCreation),
+    /// Rename an active agent chat tab.
+    RenameAgentChat {
+        local_id: creso_agents::LocalSessionId,
+        input: Entity<InputState>,
+        _subscription: Subscription,
+    },
     /// Pick or create a Git author profile for the current repository.
     GitProfilePicker {
         label_input: Entity<InputState>,
@@ -263,6 +270,10 @@ impl CresoWorkspace {
             ActiveModal::CreateBranch(form) => {
                 let card = self.render_create_branch_card(form, cx).into_any_element();
                 Some(Self::wrap_modal_backdrop(false, card, cx))
+            }
+            ActiveModal::RenameAgentChat { input, .. } => {
+                let card = Self::render_rename_agent_chat_card(input, cx).into_any_element();
+                Some(Self::wrap_modal_backdrop(true, card, cx))
             }
             ActiveModal::GitProfilePicker {
                 label_input,
@@ -631,6 +642,66 @@ impl CresoWorkspace {
                     .child(div().text_xs().text_color(muted_text).child(parent_dir)),
             )
             .child(div().text_xs().text_color(muted_text).child(lang_name))
+    }
+
+    fn render_rename_agent_chat_card(
+        input: &Entity<InputState>,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let can_submit = !input.read(cx).value().trim().is_empty();
+
+        div()
+            .id("rename-agent-chat-card")
+            .flex()
+            .flex_col()
+            .w(px(420.0))
+            .gap_3()
+            .p_3()
+            .rounded_lg()
+            .bg(theme.popover)
+            .text_color(theme.popover_foreground)
+            .border_1()
+            .border_color(theme.border)
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child("Rename Chat"),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("Choose a name that stays even if the agent suggests another title."),
+            )
+            .child(Input::new(input))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        Button::new("cancel-rename-agent-chat")
+                            .small()
+                            .ghost()
+                            .label("Cancel")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("submit-rename-agent-chat")
+                            .small()
+                            .primary()
+                            .label("Rename")
+                            .disabled(!can_submit)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.submit_rename_agent_chat(window, cx);
+                            })),
+                    ),
+            )
     }
 
     fn render_git_profile_picker_card(

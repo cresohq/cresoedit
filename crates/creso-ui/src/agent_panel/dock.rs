@@ -9,8 +9,9 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
 use gpui_kit::{
-    Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder as _, px, rems,
+    Context, Div, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder as _, px,
+    rems,
 };
 
 use crate::agent_panel::AgentSessionUi;
@@ -273,7 +274,7 @@ impl CresoWorkspace {
         };
         let provider = session.state.provider.display_name();
         let tooltip = format!(
-            "{provider} · {} · {}",
+            "{provider} · {} · {} · Right-click to rename",
             session.state.title,
             session.state.activity_label()
         );
@@ -309,6 +310,13 @@ impl CresoWorkspace {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select_agent_session(local_id, window, cx);
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_agent_session_context_menu(local_id, event.position, window, cx);
+                }),
+            )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             .child(provider_icon(session.state.provider))
             .child(

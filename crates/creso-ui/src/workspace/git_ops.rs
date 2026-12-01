@@ -207,6 +207,7 @@ impl CresoWorkspace {
                     ws.git_history = history;
                     ws.git_stashes = stashes;
                     ws.refresh_all_editor_gutters(window, cx);
+                    ws.refresh_all_editor_blames(window, cx);
                 }
                 cx.notify();
             });
@@ -257,6 +258,7 @@ impl CresoWorkspace {
                     ws.git_history = result.4;
                     ws.git_stashes = result.5;
                     ws.refresh_all_editor_gutters(window, cx);
+                    ws.refresh_all_editor_blames(window, cx);
                     cx.notify();
                 }
                 ws.finish_git_queue_step(window, cx);
@@ -307,6 +309,7 @@ impl CresoWorkspace {
                     ws.git_history = result.3;
                     ws.git_stashes = result.4;
                     ws.refresh_all_editor_gutters(window, cx);
+                    ws.refresh_all_editor_blames(window, cx);
                     cx.notify();
                 }
                 ws.finish_git_queue_step(window, cx);
