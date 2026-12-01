@@ -59,6 +59,15 @@ pub(super) enum WorktreeReport {
     Panel(String),
 }
 
+/// How [`CresoWorkspace::run_worktree_action_queued`] handles open tabs with unsaved edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DirtyBufferPolicy {
+    /// Block the Git operation until unsaved edits in affected tabs are saved (checkout, discard, merge).
+    BlockDirty,
+    /// Allow the Git operation to proceed and only reload clean tabs (Cursor / VS Code pull & sync).
+    SkipDirtyReload,
+}
+
 type OpenFiles = Vec<(DocumentId, PathBuf)>;
 type ReloadedFiles = Vec<(DocumentId, PathBuf, Result<Document, CoreError>)>;
 
@@ -123,19 +132,22 @@ impl CresoWorkspace {
     pub(crate) fn run_branch_checkout(
         &mut self,
         success: String,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
         checkout: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
     ) {
         if let Some(id) = self.branch_modal_id() {
-            self.run_worktree_action(
-                "Switching branches…",
-                WorktreeReport::Branch(id, success),
-                None,
-                checkout,
-                window,
-                cx,
-            );
+            self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+                ws.run_worktree_action_queued(
+                    "Switching branches…",
+                    WorktreeReport::Branch(id, success),
+                    None,
+                    DirtyBufferPolicy::BlockDirty,
+                    checkout,
+                    window,
+                    cx,
+                );
+            });
         }
     }
 
@@ -143,17 +155,20 @@ impl CresoWorkspace {
         &mut self,
         success: String,
         operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.run_worktree_action(
-            "Updating working tree…",
-            WorktreeReport::Panel(success),
-            None,
-            operation,
-            window,
-            cx,
-        );
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            ws.run_worktree_action_queued(
+                "Updating working tree…",
+                WorktreeReport::Panel(success),
+                None,
+                DirtyBufferPolicy::BlockDirty,
+                operation,
+                window,
+                cx,
+            );
+        });
     }
 
     pub(super) fn run_git_discard_operation(
@@ -161,29 +176,43 @@ impl CresoWorkspace {
         success: String,
         paths: &[String],
         operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.run_worktree_action(
-            "Discarding changes…",
-            WorktreeReport::Panel(success),
-            Some(paths),
-            operation,
-            window,
-            cx,
-        );
+        let paths = paths.to_vec();
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            ws.run_worktree_action_queued(
+                "Discarding changes…",
+                WorktreeReport::Panel(success),
+                Some(&paths),
+                DirtyBufferPolicy::BlockDirty,
+                operation,
+                window,
+                cx,
+            );
+        });
     }
 
-    pub(super) fn run_worktree_action(
+    /// Runs a worktree-mutating Git action while the caller already holds the `git_queue` User slot.
+    ///
+    /// Always calls [`Self::finish_git_queue_step`] on completion or early failure so the queue
+    /// never stalls.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Internal helper forwarding progress, report target, paths, dirty policy, and closure"
+    )]
+    pub(super) fn run_worktree_action_queued(
         &mut self,
         progress: &'static str,
         report: WorktreeReport,
         paths: Option<&[String]>,
+        dirty_policy: DirtyBufferPolicy,
         operation: impl FnOnce(GitRepo) -> Result<(), GitError> + Send + 'static,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(repo) = self.git_repo.clone() else {
+            self.finish_git_queue_step(window, cx);
             return;
         };
         if cx.global::<AppState>().git_worktree_root.is_some() {
@@ -192,14 +221,16 @@ impl CresoWorkspace {
                 "Wait for the current Git operation to finish.".to_owned(),
                 cx,
             );
+            self.finish_git_queue_step(window, cx);
             return;
         }
 
         let root = repo.root().to_path_buf();
-        let (peers, files) = match self.snapshot_worktree_buffers(&root, paths, cx) {
+        let (peers, files) = match self.snapshot_worktree_buffers(&root, paths, dirty_policy, cx) {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.report_worktree_error(&report, error, cx);
+                self.finish_git_queue_step(window, cx);
                 return;
             }
         };
@@ -262,9 +293,16 @@ impl CresoWorkspace {
             }
             match result {
                 Ok(()) => self.report_worktree_success(report, window, cx),
-                Err(error) => self.report_worktree_error(&report, error.to_string(), cx),
+                Err(error) => {
+                    let text = error.to_string();
+                    self.report_worktree_error(&report, text, cx);
+                    if matches!(report, WorktreeReport::Panel(_)) {
+                        self.present_git_error(&error, cx);
+                    }
+                }
             }
         }
+        self.finish_git_queue_step(window, cx);
         cx.notify();
     }
 
@@ -283,9 +321,10 @@ impl CresoWorkspace {
         &mut self,
         root: &Path,
         paths: Option<&[String]>,
+        dirty_policy: DirtyBufferPolicy,
         cx: &mut Context<'_, Self>,
     ) -> Result<(Vec<WorktreeWindow>, Vec<OpenFiles>), String> {
-        let origin_files = self.worktree_open_files(root, paths, cx)?;
+        let origin_files = self.worktree_open_files(root, paths, dirty_policy, cx)?;
         let mut files = Vec::new();
         let mut peers = Vec::new();
         let windows = cx
@@ -300,7 +339,7 @@ impl CresoWorkspace {
             .collect::<Vec<_>>();
         for peer in windows {
             if let Ok(open) = peer.workspace.update(cx, |ws, cx| {
-                let open = ws.worktree_open_files(root, paths, cx)?;
+                let open = ws.worktree_open_files(root, paths, dirty_policy, cx)?;
                 if !open.is_empty() || ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root)
                 {
                     ws.git_worktree.reload_epoch = ws.git_worktree.reload_epoch.wrapping_add(1);
@@ -338,6 +377,7 @@ impl CresoWorkspace {
         &mut self,
         root: &Path,
         paths: Option<&[String]>,
+        dirty_policy: DirtyBufferPolicy,
         cx: &Context<'_, Self>,
     ) -> Result<OpenFiles, String> {
         if matches!(
@@ -353,7 +393,7 @@ impl CresoWorkspace {
         if !self.saving_docs.is_empty() {
             return Err("Wait for pending saves to finish, then try again.".to_owned());
         }
-        let files: Vec<_> = self
+        let candidates: Vec<_> = self
             .tabs
             .documents()
             .iter()
@@ -362,20 +402,31 @@ impl CresoWorkspace {
                 Some((doc.id(), path.to_path_buf()))
             })
             .collect();
-        for (id, _) in &files {
-            self.sync_editor_to_document(*id, cx);
+        let mut reload_files = Vec::with_capacity(candidates.len());
+        for (id, path) in candidates {
+            self.sync_editor_to_document(id, cx);
             if let Some(doc) = self
                 .tabs
-                .document(*id)
+                .document(id)
                 .filter(|doc| protected_buffer(doc, &self.saving_docs))
             {
-                return Err(format!(
-                    "Save your changes to “{}” before continuing.",
-                    doc.display_name()
-                ));
+                match dirty_policy {
+                    DirtyBufferPolicy::BlockDirty => {
+                        return Err(format!(
+                            "Save your changes to “{}” before continuing.",
+                            doc.display_name()
+                        ));
+                    }
+                    DirtyBufferPolicy::SkipDirtyReload => {
+                        // Cursor / VS Code parity: unsaved tabs do not block pull/sync;
+                        // leave the dirty buffer untouched instead of reloading over it.
+                        continue;
+                    }
+                }
             }
+            reload_files.push((id, path));
         }
-        Ok(files)
+        Ok(reload_files)
     }
 
     fn report_worktree_error(

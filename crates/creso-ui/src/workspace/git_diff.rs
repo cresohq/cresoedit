@@ -215,7 +215,7 @@ impl CresoWorkspace {
         &mut self,
         rel_path: String,
         content: String,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Resolved conflict: {rel_path}");
@@ -229,7 +229,7 @@ impl CresoWorkspace {
     pub(crate) fn git_checkout_ours_async(
         &mut self,
         rel_path: String,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Took ours: {rel_path}");
@@ -238,7 +238,7 @@ impl CresoWorkspace {
     pub(crate) fn git_checkout_theirs_async(
         &mut self,
         rel_path: String,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Took theirs: {rel_path}");
@@ -250,7 +250,7 @@ impl CresoWorkspace {
         &mut self,
         unstage: bool,
         discard: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(diff) = &self.active_diff else {

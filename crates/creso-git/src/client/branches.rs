@@ -144,7 +144,11 @@ impl GitRepo {
     }
 
     /// Configured remote names (`git remote`), one per line.
-    fn list_remotes(&self) -> Result<Vec<String>, GitError> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git remote` fails.
+    pub fn list_remotes(&self) -> Result<Vec<String>, GitError> {
         let stdout = self.run_git(&["remote"])?;
         Ok(String::from_utf8_lossy(&stdout)
             .lines()

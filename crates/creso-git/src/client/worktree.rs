@@ -227,6 +227,17 @@ impl GitRepo {
         Ok(())
     }
 
+    /// Discards all unstaged working-tree edits and removes untracked files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if restoring tracked files or cleaning untracked files fails.
+    pub fn discard_all(&self) -> Result<(), GitError> {
+        self.run_git(&["restore", "--worktree", "--", "."])?;
+        self.run_git(&["clean", "-fd"])?;
+        Ok(())
+    }
+
     /// Parses hunks from a unified `patch` for `rel_path` (file headers are ignored).
     pub fn parse_diff_hunks(patch: &str) -> Vec<DiffHunk> {
         parse_unified_hunks(patch)

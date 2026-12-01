@@ -9,6 +9,7 @@ pub mod document;
 pub mod file_kind;
 pub mod font;
 pub mod formatter;
+pub mod git_settings;
 pub mod icon_pack;
 pub mod image_size;
 pub mod language;
@@ -36,6 +37,7 @@ pub use config::{
 };
 pub use document::{Document, DocumentId, LineEnding, atomic_write};
 pub use file_kind::FileKind;
+pub use git_settings::{GitSettings, PostCommitCommand};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use language::{ALL_LANGUAGES, LanguageId};
 pub use layout::{

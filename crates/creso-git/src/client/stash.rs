@@ -1,18 +1,52 @@
 use super::GitRepo;
-use crate::{GitError, StashEntry};
+use crate::{GitError, GitErrorCode, StashEntry, StashOptions};
 
 impl GitRepo {
-    /// Stashes current working-tree and staged changes.
+    /// Stashes current working-tree and staged changes (including untracked files).
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if `git stash push` fails.
     pub fn stash_push(&self, message: Option<&str>) -> Result<(), GitError> {
-        if let Some(msg) = message.filter(|m| !m.trim().is_empty()) {
-            self.run_git(&["stash", "push", "-u", "-m", msg])?;
-        } else {
-            self.run_git(&["stash", "push", "-u"])?;
+        self.stash_push_with(&StashOptions {
+            message: message.map(str::to_owned),
+            include_untracked: true,
+            staged_only: false,
+        })
+    }
+
+    /// Stashes changes using explicit [`StashOptions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git stash push` fails.
+    pub fn stash_push_with(&self, options: &StashOptions) -> Result<(), GitError> {
+        let mut args: Vec<&str> = vec!["stash", "push"];
+        if options.staged_only {
+            args.push("-S");
+        } else if options.include_untracked {
+            args.push("-u");
         }
+        if let Some(msg) = options
+            .message
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+        {
+            args.push("-m");
+            args.push(msg);
+        }
+        self.run_git(&args)?;
+        Ok(())
+    }
+
+    /// Drops all saved stashes (`git stash clear`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git stash clear` fails.
+    pub fn stash_drop_all(&self) -> Result<(), GitError> {
+        self.run_git(&["stash", "clear"])?;
         Ok(())
     }
 
@@ -91,10 +125,11 @@ impl GitRepo {
             .iter()
             .any(|current| current.index == entry.index && current.oid == entry.oid)
         {
-            return Err(GitError::CommandFailed {
-                subcommand: "stash drop".to_owned(),
-                stderr: "The stash list changed. Review the entry and try again.".to_owned(),
-            });
+            return Err(GitError::custom(
+                "stash drop",
+                "The stash list changed. Review the entry and try again.",
+                GitErrorCode::Unknown,
+            ));
         }
         self.stash_drop(entry.index)
     }

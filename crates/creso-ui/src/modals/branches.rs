@@ -230,7 +230,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    fn submit_create_branch(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+    fn submit_create_branch(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ActiveModal::CreateBranch(form)) = &self.active_modal else {
             return;
         };

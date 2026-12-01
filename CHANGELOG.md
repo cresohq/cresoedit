@@ -25,6 +25,22 @@ new version heading.
   marked. Switching tabs syncs the Explorer selection to the active file so a
   leftover selection cannot leave a second file highlighted.
 
+### Git
+
+- Git Sync, Pull, Push, and Commit now match VS Code / Cursor behavior: Sync
+  runs `git pull` cleanly (respecting Git config, optional Auto-Stash and Rebase
+  when Sync), skips pushing when already up to date, auto-publishes branches
+  without an upstream, retries transient Git locks, and queues operations so
+  background auto-fetch never collides with user actions.
+- Added VS Code / Cursor-style error and confirmation modals (with expandable
+  full Git command output, Smart Commit, Confirm Sync, and rebased-branch
+  warnings), and unsaved editor tabs no longer block Pull or Sync.
+- Added a clickable Sync / Publish button with incoming/outgoing arrows
+  (`↻ ↓N ↑M` / `☁↑`) beside the branch name in the bottom status bar.
+- Cleaned up the Git sidebar header into a `···` More Actions menu and a
+  context-sensitive primary action button (Commit / Publish Branch / Sync
+  Changes / Continue), keeping AI commit generation and Submodules intact.
+
 ## 1.1.3
 
 ### Git

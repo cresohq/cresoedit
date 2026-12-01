@@ -1,7 +1,5 @@
 //! Workspace render helpers, status bar, welcome screen, and action attachment.
 
-use std::fmt::Write as _;
-
 use creso_core::{DocumentId, ImageToolbarPosition, LineEnding, SidebarPosition};
 use gpui_kit::InteractiveElement;
 use gpui_kit::component::input::Search;
@@ -486,58 +484,6 @@ impl CresoWorkspace {
         );
 
         row.child(self.render_status_right_toggles(cx))
-    }
-
-    pub(super) fn render_status_git_badges(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let summary = self.git_summary.as_ref()?;
-        let theme = cx.theme();
-        let active_text = theme.foreground;
-        let hover_surface = theme.secondary_hover;
-        let warning_color = theme.warning;
-
-        let mut branch_label = format!("⎇ {}", summary.branch);
-        if summary.ahead > 0 {
-            let _ = write!(branch_label, " ↑{}", summary.ahead);
-        }
-        if summary.behind > 0 {
-            let _ = write!(branch_label, " ↓{}", summary.behind);
-        }
-        let change_count = summary.total_changes();
-
-        let mut row = div().flex().flex_row().items_center().gap_2().child(
-            div()
-                .id("status-git-branch")
-                .px_1p5()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_color(active_text)
-                .hover(move |s| s.bg(hover_surface))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_branch_switcher(window, cx);
-                }))
-                .child(branch_label),
-        );
-
-        if change_count > 0 {
-            row = row.child(
-                div()
-                    .id("status-git-changes")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_color(warning_color)
-                    .hover(move |s| s.bg(hover_surface))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.config.sidebar_visible = true;
-                        this.sidebar_tab = SidebarTab::Git;
-                        this.refresh_git_async(window, cx);
-                        cx.notify();
-                    }))
-                    .child(format!("±{change_count}")),
-            );
-        }
-
-        Some(row)
     }
 
     pub(super) fn render_status_bar(&self, cx: &Context<'_, Self>) -> impl IntoElement {

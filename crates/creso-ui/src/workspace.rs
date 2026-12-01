@@ -11,6 +11,8 @@ mod formatting;
 mod git_diff;
 mod git_ops;
 mod git_profiles;
+mod git_queue;
+mod git_remote;
 mod git_selection;
 mod git_worktree;
 mod image_viewer;
@@ -39,7 +41,7 @@ use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, Stash
 use creso_projects::{ExplorerTree, FsSnapshot, ProjectFile, ProjectWatcher, TextSearchResult};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::input::{EditorState, InputEvent, InputState, Redo, Undo};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, EntityInputHandler as _, FocusHandle,
@@ -49,12 +51,12 @@ use gpui_kit::{
 use tracing::warn;
 
 use crate::actions::{
-    CloseTab, DismissModal, DuplicateLineDown, DuplicateLineUp, FocusProjectSearch,
-    ImageToolbarBottom, ImageToolbarTop, MoveLineDown, MoveLineUp, NewTab, NextTab,
-    OpenBranchSwitcher, OpenSettings, PrevTab, QuickOpen, SHORTCUT_SPECS, SaveFile, SaveFileAs,
-    ToggleGitPanel, TogglePreviewTabs, ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition,
-    ToggleSoftWrap, ToggleSplitEditor, ToggleTabCloseButton, ToggleTabIcons, ToggleTerminal,
-    ToggleTheme, ZoomIn, ZoomOut, ZoomReset, format_shortcut_display,
+    CloseTab, DismissModal, FocusProjectSearch, ImageToolbarBottom, ImageToolbarTop, MoveLineDown,
+    MoveLineUp, NewTab, NextTab, OpenBranchSwitcher, OpenSettings, PrevTab, QuickOpen,
+    SHORTCUT_SPECS, SaveFile, SaveFileAs, ToggleGitPanel, TogglePreviewTabs, ToggleProjectManager,
+    ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTabCloseButton,
+    ToggleTabIcons, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
+    format_shortcut_display,
 };
 use crate::agent_panel::AgentPanelState;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
@@ -169,6 +171,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) git_summary: Option<RepoSummary>,
     pub(crate) git_branches: Vec<BranchInfo>,
     pub(crate) git_worktree: git_worktree::GitWorktreeState,
+    pub(crate) git_queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
     pub(crate) git_operation_status: Option<GitOperationStatus>,
     pub(crate) git_identity: Option<GitIdentity>,
     pub(crate) git_history: Vec<CommitNode>,
@@ -336,6 +339,7 @@ impl CresoWorkspace {
             git_summary: None,
             git_branches: Vec::new(),
             git_worktree: git_worktree::GitWorktreeState::default(),
+            git_queue: git_queue::GitOpQueue::default(),
             git_operation_status: None,
             git_identity: None,
             git_history: Vec::new(),
@@ -1413,44 +1417,6 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.move_active_editor_lines(MoveDirection::Down, window, cx);
-    }
-
-    fn on_duplicate_line_up(
-        &mut self,
-        _: &DuplicateLineUp,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.duplicate_active_editor_lines(MoveDirection::Up, window, cx);
-    }
-
-    fn on_duplicate_line_down(
-        &mut self,
-        _: &DuplicateLineDown,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.duplicate_active_editor_lines(MoveDirection::Down, window, cx);
-    }
-
-    fn on_workspace_undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(doc_id) = self.active_focused_doc_id()
-            && let Some(slot) = self.editors.get(&doc_id)
-            && !slot.state.read(cx).focus_handle(cx).is_focused(window)
-        {
-            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-            window.dispatch_action(Box::new(Undo), cx);
-        }
-    }
-
-    fn on_workspace_redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(doc_id) = self.active_focused_doc_id()
-            && let Some(slot) = self.editors.get(&doc_id)
-            && !slot.state.read(cx).focus_handle(cx).is_focused(window)
-        {
-            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-            window.dispatch_action(Box::new(Redo), cx);
-        }
     }
 }
 

@@ -1,0 +1,495 @@
+//! Cursor / VS Code-compatible remote & commit flows: Sync, Pull, Push, Smart Commit,
+//! Confirm Sync, Rebase Warning, Post-Commit commands, Amend, and Undo Commit.
+
+use creso_core::PostCommitCommand;
+use creso_git::{CommitOptions, ForcePushMode, GitRepo};
+use gpui_kit::{Context, Window};
+
+use super::CresoWorkspace;
+use super::git_worktree::{DirtyBufferPolicy, WorktreeReport};
+use crate::git_panel::{GitOperationStatus, GitRemoteOperation};
+use crate::modals::git_dialog::{
+    confirm_sync_dialog, empty_commit_dialog, rebased_branch_dialog, smart_commit_dialog,
+};
+
+impl CresoWorkspace {
+    /// Entry point for Cursor / VS Code-compatible Sync (from Git panel or bottom status bar).
+    ///
+    /// - Without upstream: publishes the branch immediately (`git push -u`).
+    /// - With `confirm_sync` enabled (and `!skip_confirm`): opens the Confirm Sync modal.
+    /// - Otherwise runs the rebased-branch check and executes Sync via the serialized queue.
+    pub(crate) fn trigger_git_sync(
+        &mut self,
+        rebase_override: Option<bool>,
+        skip_confirm: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(summary) = self.git_summary.clone() else {
+            return;
+        };
+        if summary.detached {
+            self.set_error("Cannot sync a detached HEAD. Switch to a branch first.");
+            cx.notify();
+            return;
+        }
+        let Some(upstream) = summary.upstream.clone() else {
+            // VS Code / Cursor parity: Sync on an unpublished branch publishes it directly.
+            self.run_git_remote_confirmed(GitRemoteOperation::Publish, window, cx);
+            return;
+        };
+
+        let effective_rebase = rebase_override.unwrap_or(self.config.git.rebase_when_sync);
+        if self.config.git.confirm_sync && !skip_confirm {
+            self.open_git_dialog(confirm_sync_dialog(&upstream, effective_rebase), cx);
+            return;
+        }
+
+        self.check_rebased_and_run_remote(
+            GitRemoteOperation::Sync { rebase_override },
+            summary.branch,
+            window,
+            cx,
+        );
+    }
+
+    /// Entry point for Cursor / VS Code-compatible Pull (`rebase: None` respects Git config).
+    pub(crate) fn trigger_git_pull(
+        &mut self,
+        rebase: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(summary) = self.git_summary.clone() else {
+            return;
+        };
+        if summary.detached || summary.upstream.is_none() {
+            self.run_git_remote_confirmed(GitRemoteOperation::Pull { rebase }, window, cx);
+            return;
+        }
+        self.check_rebased_and_run_remote(
+            GitRemoteOperation::Pull { rebase },
+            summary.branch,
+            window,
+            cx,
+        );
+    }
+
+    /// Checks `check_if_maybe_rebased` before running Pull or Sync (when warning is enabled).
+    fn check_rebased_and_run_remote(
+        &mut self,
+        operation: GitRemoteOperation,
+        branch: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.git.ignore_rebase_warning {
+            self.run_git_remote_confirmed(operation, window, cx);
+            return;
+        }
+        let Some(repo) = self.git_repo.clone() else {
+            return;
+        };
+        let root = repo.root().to_path_buf();
+        let branch_check = branch.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let maybe_rebased = cx
+                .background_executor()
+                .spawn(async move { repo.check_if_maybe_rebased(&branch_check).unwrap_or(false) })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.git_repo.as_ref().is_none_or(|r| r.root() != root) {
+                    return;
+                }
+                if maybe_rebased {
+                    let (is_sync, rebase) = match operation {
+                        GitRemoteOperation::Sync { rebase_override } => (true, rebase_override),
+                        GitRemoteOperation::Pull { rebase } => (false, rebase),
+                        _ => (false, None),
+                    };
+                    ws.open_git_dialog(rebased_branch_dialog(&branch, is_sync, rebase), cx);
+                } else {
+                    ws.run_git_remote_confirmed(operation, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Executes a remote operation through the serialized queue (after any confirmation dialogs).
+    pub(crate) fn run_git_remote_confirmed(
+        &mut self,
+        operation: GitRemoteOperation,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(
+            operation,
+            GitRemoteOperation::Pull { .. } | GitRemoteOperation::Sync { .. }
+        ) {
+            self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+                let settings = ws.config.git.clone();
+                let branch = match operation {
+                    GitRemoteOperation::Sync { .. } => ws
+                        .git_summary
+                        .as_ref()
+                        .map(|summary| summary.branch.clone()),
+                    _ => None,
+                };
+                ws.run_worktree_action_queued(
+                    operation.progress(),
+                    WorktreeReport::Panel(operation.success().to_owned()),
+                    None,
+                    DirtyBufferPolicy::SkipDirtyReload,
+                    move |repo| operation.run(&repo, &settings, branch.as_deref()),
+                    window,
+                    cx,
+                );
+            });
+            return;
+        }
+
+        let settings = self.config.git.clone();
+        self.run_git_panel_operation(
+            operation.progress(),
+            operation.success().to_owned(),
+            move |repo| operation.run(&repo, &settings, None),
+            window,
+            cx,
+        );
+    }
+
+    /// Dispatches any [`GitRemoteOperation`] with appropriate confirmation dialogs.
+    pub(crate) fn run_git_remote_async(
+        &mut self,
+        operation: GitRemoteOperation,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match operation {
+            GitRemoteOperation::Sync { rebase_override } => {
+                self.trigger_git_sync(rebase_override, false, window, cx);
+            }
+            GitRemoteOperation::Pull { rebase } => {
+                self.trigger_git_pull(rebase, window, cx);
+            }
+            GitRemoteOperation::Fetch { .. }
+            | GitRemoteOperation::Push { .. }
+            | GitRemoteOperation::Publish => {
+                self.run_git_remote_confirmed(operation, window, cx);
+            }
+        }
+    }
+
+    pub(super) fn run_git_panel_operation(
+        &mut self,
+        progress: &'static str,
+        success: String,
+        operation: impl FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let Some(repo) = ws.git_repo.clone() else {
+                ws.finish_git_queue_step(window, cx);
+                return;
+            };
+            if ws.git_repo_is_busy(cx) {
+                ws.finish_git_queue_step(window, cx);
+                return;
+            }
+            ws.git_operation_status = Some(GitOperationStatus::Running(progress));
+            ws.set_info(progress);
+            cx.notify();
+
+            let root = repo.root().to_path_buf();
+            cx.spawn_in(window, async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { operation(repo) })
+                    .await;
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                        let notice = match result {
+                            Ok(()) => {
+                                ws.set_info(success.clone());
+                                Ok(success)
+                            }
+                            Err(error) => {
+                                let text = error.to_string();
+                                ws.present_git_error(&error, cx);
+                                Err(text)
+                            }
+                        };
+                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        ws.refresh_git_async(window, cx);
+                        cx.notify();
+                    }
+                    ws.finish_git_queue_step(window, cx);
+                });
+            })
+            .detach();
+        });
+    }
+
+    /// Cursor / VS Code-compatible Commit flow:
+    ///
+    /// - During rebase/merge (with no conflicts): continues the rebase or merge.
+    /// - When nothing is staged but working-tree changes exist: applies Smart Commit or opens
+    ///   the Smart Commit confirmation modal (`Yes` / `Always` / `Never` / `Cancel`).
+    /// - When there are zero changes: offers to create an empty commit.
+    /// - Optionally runs `Push` or `Sync` immediately after a successful commit.
+    pub(crate) fn git_commit_with_post_async(
+        &mut self,
+        post: PostCommitCommand,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(summary) = self.git_summary.clone() else {
+            return;
+        };
+        if summary.in_rebase && summary.conflicted.is_empty() {
+            self.git_continue_rebase_async(window, cx);
+            return;
+        }
+        if summary.in_merge && summary.conflicted.is_empty() {
+            self.git_continue_merge_async(window, cx);
+            return;
+        }
+
+        let message = self.git_commit_input.read(cx).value().to_string();
+        if message.trim().is_empty() {
+            self.set_error("Enter a commit message first.");
+            cx.notify();
+            return;
+        }
+
+        let no_staged = summary.staged.is_empty();
+        let has_unstaged = !summary.unstaged.is_empty() || !summary.untracked.is_empty();
+
+        if no_staged && !has_unstaged {
+            self.open_git_dialog(empty_commit_dialog(message, post), cx);
+            return;
+        }
+
+        if no_staged && has_unstaged {
+            if self.config.git.enable_smart_commit {
+                self.execute_git_commit_options(
+                    CommitOptions {
+                        message,
+                        all: true,
+                        ..Default::default()
+                    },
+                    post,
+                    window,
+                    cx,
+                );
+            } else if self.config.git.suggest_smart_commit {
+                self.open_git_dialog(smart_commit_dialog(message, post), cx);
+            } else {
+                self.set_error("There are no staged changes to commit.");
+                cx.notify();
+            }
+            return;
+        }
+
+        self.execute_git_commit_options(
+            CommitOptions {
+                message,
+                ..Default::default()
+            },
+            post,
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn execute_git_commit_options(
+        &mut self,
+        options: CommitOptions,
+        post: PostCommitCommand,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let Some(repo) = ws.git_repo.clone() else {
+                ws.finish_git_queue_step(window, cx);
+                return;
+            };
+            ws.git_operation_status = Some(GitOperationStatus::Running("Creating commit…"));
+            let root = repo.root().to_path_buf();
+            cx.notify();
+
+            cx.spawn_in(window, async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { repo.commit_with_options(&options) })
+                    .await;
+
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    let mut run_post = None;
+                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                        let notice = match result {
+                            Ok(_) => {
+                                ws.git_commit_input
+                                    .update(cx, |input, cx| input.set_value("", window, cx));
+                                ws.active_diff = None;
+                                ws.set_info("Commit created locally");
+                                ws.refresh_git_async(window, cx);
+                                run_post = Some(post);
+                                Ok("Commit created locally".to_owned())
+                            }
+                            Err(err) => {
+                                let text = format!("Commit failed: {err}");
+                                ws.present_git_error(&err, cx);
+                                Err(text)
+                            }
+                        };
+                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        cx.notify();
+                    }
+                    ws.finish_git_queue_step(window, cx);
+                    match run_post {
+                        Some(PostCommitCommand::Push) => {
+                            ws.run_git_remote_confirmed(
+                                GitRemoteOperation::Push {
+                                    force: ForcePushMode::None,
+                                },
+                                window,
+                                cx,
+                            );
+                        }
+                        Some(PostCommitCommand::Sync) => {
+                            ws.trigger_git_sync(None, true, window, cx);
+                        }
+                        Some(PostCommitCommand::None) | None => {}
+                    }
+                });
+            })
+            .detach();
+        });
+    }
+
+    pub(crate) fn git_undo_last_commit_async(
+        &mut self,
+        allow_if_pushed: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !allow_if_pushed
+            && self
+                .git_summary
+                .as_ref()
+                .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
+        {
+            self.set_error(
+                "Last commit is already pushed. Force undo is not enabled from the panel yet.",
+            );
+            cx.notify();
+            return;
+        }
+
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let Some(repo) = ws.git_repo.clone() else {
+                ws.finish_git_queue_step(window, cx);
+                return;
+            };
+            ws.git_operation_status = Some(GitOperationStatus::Running("Undoing local commit…"));
+            let root = repo.root().to_path_buf();
+            cx.notify();
+
+            cx.spawn_in(window, async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { repo.undo_last_commit(allow_if_pushed) })
+                    .await;
+
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                        let notice = match result {
+                            Ok(message) => {
+                                ws.git_commit_input
+                                    .update(cx, |input, cx| input.set_value(&message, window, cx));
+                                ws.active_diff = None;
+                                ws.set_info("Undid last commit (changes kept staged)");
+                                ws.refresh_git_async(window, cx);
+                                Ok("Undid last commit (changes kept staged)".to_owned())
+                            }
+                            Err(err) => {
+                                let text = format!("Undo failed: {err}");
+                                ws.present_git_error(&err, cx);
+                                Err(text)
+                            }
+                        };
+                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        cx.notify();
+                    }
+                    ws.finish_git_queue_step(window, cx);
+                });
+            })
+            .detach();
+        });
+    }
+
+    pub(crate) fn git_amend_async(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self
+            .git_summary
+            .as_ref()
+            .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
+        {
+            self.set_error("Cannot amend: last commit is already pushed.");
+            cx.notify();
+            return;
+        }
+
+        let message = self.git_commit_input.read(cx).value().to_string();
+        let message_opt = {
+            let trimmed = message.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(message)
+            }
+        };
+
+        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let Some(repo) = ws.git_repo.clone() else {
+                ws.finish_git_queue_step(window, cx);
+                return;
+            };
+            let root = repo.root().to_path_buf();
+            ws.git_operation_status = Some(GitOperationStatus::Running("Amending commit…"));
+            cx.notify();
+
+            cx.spawn_in(window, async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { repo.amend(message_opt.as_deref(), false) })
+                    .await;
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                        let notice = match result {
+                            Ok(_) => {
+                                ws.git_commit_input
+                                    .update(cx, |input, cx| input.set_value("", window, cx));
+                                ws.active_diff = None;
+                                ws.set_info("Amended last commit");
+                                ws.refresh_git_async(window, cx);
+                                Ok("Amended last commit".to_owned())
+                            }
+                            Err(err) => {
+                                let text = format!("Amend failed: {err}");
+                                ws.present_git_error(&err, cx);
+                                Err(text)
+                            }
+                        };
+                        ws.git_operation_status = Some(GitOperationStatus::Finished(notice));
+                        cx.notify();
+                    }
+                    ws.finish_git_queue_step(window, cx);
+                });
+            })
+            .detach();
+        });
+    }
+}

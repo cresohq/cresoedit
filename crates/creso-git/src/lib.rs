@@ -10,7 +10,7 @@ pub mod parser;
 pub mod types;
 
 pub use client::GitRepo;
-pub use error::GitError;
+pub use error::{GitError, GitErrorCode, classify_git_error};
 pub use hunks::{
     DiffHunk, HunkApplyMode, build_single_hunk_patch, find_hunk_for_line, parse_unified_hunks,
 };
@@ -18,6 +18,7 @@ pub use parser::{
     build_untracked_unified_patch, compute_gutter_marks, parse_log_graph, parse_porcelain_v2_z,
 };
 pub use types::{
-    BranchInfo, CommitNode, FileChangeKind, GitIdentity, GutterChangeKind, GutterMark, PullMode,
-    RepoSummary, StashEntry, StatusEntry,
+    BranchInfo, CommitNode, CommitOptions, FetchOptions, FileChangeKind, ForcePushMode,
+    GitIdentity, GutterChangeKind, GutterMark, PullMode, PullOptions, PushOptions, RepoSummary,
+    StashEntry, StashOptions, StatusEntry, SyncOptions,
 };
