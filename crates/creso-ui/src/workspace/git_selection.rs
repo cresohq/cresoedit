@@ -16,11 +16,24 @@ use crate::git_panel::{ChangeBucket, GitChangeKey, PendingDiscard};
 
 /// Flatten a repo summary into the Changes-list display order.
 ///
-/// Regular files keep their bucket sections first; submodule entries are
-/// appended last so the Changes tab always shows them at the bottom.
+/// Conflicts and staged entries (including staged submodules) appear in their
+/// top buckets so staging a submodule visibly moves it into `STAGED CHANGES`.
+/// Unstaged and untracked submodule entries are grouped under `SUBMODULES` at
+/// the bottom.
 pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
     let mut keys = Vec::new();
-    let mut push_bucket = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+    let mut push_all = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+        for entry in entries {
+            keys.push(GitChangeKey {
+                path: entry.path.clone(),
+                bucket,
+            });
+        }
+    };
+    push_all(&summary.conflicted, ChangeBucket::Conflicted);
+    push_all(&summary.staged, ChangeBucket::Staged);
+
+    let mut push_regular = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
         for entry in entries.iter().filter(|entry| !entry.is_submodule) {
             keys.push(GitChangeKey {
                 path: entry.path.clone(),
@@ -28,10 +41,8 @@ pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
             });
         }
     };
-    push_bucket(&summary.conflicted, ChangeBucket::Conflicted);
-    push_bucket(&summary.staged, ChangeBucket::Staged);
-    push_bucket(&summary.unstaged, ChangeBucket::Unstaged);
-    push_bucket(&summary.untracked, ChangeBucket::Untracked);
+    push_regular(&summary.unstaged, ChangeBucket::Unstaged);
+    push_regular(&summary.untracked, ChangeBucket::Untracked);
 
     let mut push_submodules = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
         for entry in entries.iter().filter(|entry| entry.is_submodule) {
@@ -41,8 +52,6 @@ pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
             });
         }
     };
-    push_submodules(&summary.conflicted, ChangeBucket::Conflicted);
-    push_submodules(&summary.staged, ChangeBucket::Staged);
     push_submodules(&summary.unstaged, ChangeBucket::Unstaged);
     push_submodules(&summary.untracked, ChangeBucket::Untracked);
     keys
@@ -596,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn ordered_keys_append_submodules_after_regular_files() {
+    fn ordered_keys_keep_staged_submodules_in_staged_and_append_unstaged_submodules() {
         let mut summary = empty_summary();
         summary.staged = vec![
             submodule("vendor/lib", FileChangeKind::Modified),
@@ -610,9 +619,9 @@ mod tests {
         assert_eq!(
             keys,
             vec![
+                key("vendor/lib", ChangeBucket::Staged),
                 key("app.rs", ChangeBucket::Staged),
                 key("main.rs", ChangeBucket::Unstaged),
-                key("vendor/lib", ChangeBucket::Staged),
                 key("deps/tool", ChangeBucket::Unstaged),
             ]
         );
