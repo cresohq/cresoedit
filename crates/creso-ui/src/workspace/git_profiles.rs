@@ -148,7 +148,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         };
-        let Some(provider) = self.resolve_commit_message_provider() else {
+        let Some(provider) = self.resolve_commit_message_provider(cx) else {
             self.set_error(
                 "No agent available for commit messages — install one in Settings → Agents, \
                  or pick a Commit message agent there.",

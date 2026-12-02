@@ -169,16 +169,10 @@ impl RemoteBridge {
             let Ok(mut guard) = self.inner.workspaces.write() else {
                 return;
             };
-            let prev_overviews: Vec<WorkspaceOverviewDto> = guard
-                .values()
-                .filter_map(|ws| ws.overview.clone())
-                .collect();
+            let prev_overviews = sorted_overviews(&guard);
             let events = diff_workspace_snapshots(&guard, &next);
             *guard = next;
-            let next_overviews: Vec<WorkspaceOverviewDto> = guard
-                .values()
-                .filter_map(|ws| ws.overview.clone())
-                .collect();
+            let next_overviews = sorted_overviews(&guard);
             let overviews_changed = prev_overviews != next_overviews;
             (overviews_changed, next_overviews, events)
         };
@@ -197,16 +191,13 @@ impl RemoteBridge {
         }
     }
 
-    /// Returns overviews for all currently open workspaces.
+    /// Returns overviews for all currently open and pinned workspaces (open windows first).
     #[must_use]
     pub fn list_workspaces(&self) -> Vec<WorkspaceOverviewDto> {
         let Ok(guard) = self.inner.workspaces.read() else {
             return Vec::new();
         };
-        guard
-            .values()
-            .filter_map(|ws| ws.overview.clone())
-            .collect()
+        sorted_overviews(&guard)
     }
 
     /// Returns overview, active/archived chat summaries, and provider options for one workspace.
@@ -333,6 +324,21 @@ impl RemoteBridge {
         let mut guard = self.inner.auth.write().ok()?;
         guard.verify_token(token)
     }
+}
+
+fn sorted_overviews(workspaces: &BTreeMap<String, WorkspaceSnapshot>) -> Vec<WorkspaceOverviewDto> {
+    let mut overviews: Vec<WorkspaceOverviewDto> = workspaces
+        .values()
+        .filter_map(|ws| ws.overview.clone())
+        .collect();
+    overviews.sort_by(|a, b| {
+        (!a.window_open, a.name.to_ascii_lowercase(), &a.id).cmp(&(
+            !b.window_open,
+            b.name.to_ascii_lowercase(),
+            &b.id,
+        ))
+    });
+    overviews
 }
 
 fn diff_workspace_snapshots(
@@ -532,6 +538,8 @@ mod tests {
                     error_count: 0,
                     git_branch: Some(String::from("main")),
                     git_dirty_count: 0,
+                    window_open: true,
+                    pinned: false,
                 }),
                 root_path: PathBuf::from("/tmp/cresoedit"),
                 active_chats: Vec::new(),

@@ -18,7 +18,7 @@ use creso_agents::{
 
 use super::state::{AgentSessionState, PlanHandoff};
 
-enum Effect {
+pub(crate) enum Effect {
     None,
     Connected,
     TitleChanged,
@@ -37,13 +37,13 @@ enum Effect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TurnOutcome {
+pub(crate) enum TurnOutcome {
     Finished,
     WaitingForPlan,
     CloseEphemeral,
 }
 
-const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionId> {
+pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionId> {
     match *event {
         AgentEvent::Connected { local_id, .. }
         | AgentEvent::TitleUpdated { local_id, .. }
@@ -65,7 +65,7 @@ const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionId> {
     }
 }
 
-fn reduce_agent_event(
+pub(crate) fn reduce_agent_event(
     session: Option<&mut AgentSessionState>,
     event: AgentEvent,
     approval_mode: ApprovalMode,

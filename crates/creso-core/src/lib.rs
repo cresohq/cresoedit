@@ -60,6 +60,7 @@ pub use paths::{
 };
 pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
+    canonicalize_project_path,
 };
 pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,

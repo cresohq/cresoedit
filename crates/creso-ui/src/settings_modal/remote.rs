@@ -141,6 +141,7 @@ impl CresoWorkspace {
             server.finish(muted),
             pairing.finish(muted),
             paired.finish(muted),
+            self.render_remote_pinned_projects_section(query, cx),
             self.render_remote_network_section(settings, query, cx),
         ])
     }

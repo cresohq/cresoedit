@@ -1,6 +1,10 @@
 //! Native GPUI Multi-Agent UI: mirrored Agent Dock, Fullscreen AI Workspace, parallel sessions,
 //! workspace-scoped chat persistence & archive, searchable model picker, voice dictation,
 //! drag-and-drop file context, auto-approve mode, and live working timer.
+//!
+//! Domain state (`AgentHub`, `WorkspaceChatStore`, live `AgentSessionState`s, and CLI cache)
+//! lives in the global [`crate::agent_registry::AgentRegistry`] and
+//! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 mod cli;
 mod conversation;
@@ -11,7 +15,6 @@ mod input;
 mod linked_paths;
 mod option_picker;
 mod profiles;
-mod remote;
 mod rewind;
 mod sessions;
 mod settings_view;
@@ -22,52 +25,47 @@ mod view;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentHub, AgentProfilesConfig, AgentRunState, CliStatus, CliTaskEvent,
-    ContextAttachment, LocalSessionId, ProviderId, WorkspaceChatStore,
+    ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId, StoredChat,
 };
 use gpui_kit::component::input::{InputContent, InputState, TextareaState};
 use gpui_kit::component::speech::SpeechState;
-use gpui_kit::{AppContext, Context, Entity, SharedString, Subscription, Task, Window};
+use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
+use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use dock::provider_icon;
+pub(crate) use events::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
 use input::CapturedEditorCopy;
+pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
-pub(crate) use state::CliTaskProgress;
+pub(crate) use state::{AgentSessionState, CliTaskProgress};
+pub(crate) use view::{AgentSessionRef, SessionViewUi};
 
 pub(crate) use dock::AgentDockResizeDrag;
-pub(crate) use view::AgentSessionUi;
 
 use cli::CliUiState;
 use state::SpeechCancelMode;
 
-/// Workspace-owned multi-agent state coordinating parallel sessions, local chat archive,
-/// voice dictation, searchable model picker, and CLI lifecycle.
+/// Window-local multi-agent UI state (composer, selection, scroll timelines, voice dictation,
+/// option picker, and profile input boxes).
 pub(crate) struct AgentPanelState {
-    pub(crate) hub: AgentHub,
     pub(crate) profiles: AgentProfilesConfig,
-    pub(crate) chat_store: WorkspaceChatStore,
-    pub(crate) loaded_store_cwd: Option<PathBuf>,
-    chat_save_revision: u64,
-    saved_chat_revisions: Arc<Mutex<HashMap<PathBuf, u64>>>,
-    chat_seq: u64,
+    /// Canonical workspace path currently attached in [`AgentRegistry`] for this window.
+    pub(crate) attached_cwd: Option<PathBuf>,
+    /// Stable chat ID (`StoredChat::id`) currently selected in this window's Agent Dock / Fullscreen.
+    pub(crate) active_chat_id: Option<String>,
+    /// Per-chat window-local UI state (timelines, expanded cards, inline edits, opened plan docs).
+    pub(crate) ui_by_chat: HashMap<String, SessionViewUi>,
     image_paste_seq: u64,
     inline_attachment_seq: u64,
-    dormant_seq: u64,
     last_editor_copy: Option<CapturedEditorCopy>,
     /// Inline attachments keyed by the `InlineToken` IDs currently referenced in `prompt_input`.
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
-    pub(crate) cli_statuses: BTreeMap<ProviderId, CliStatus>,
-    pub(crate) cli_tasks: BTreeMap<ProviderId, CliTaskProgress>,
     cli: CliUiState,
-    pub(crate) sessions: Vec<AgentSessionUi>,
-    pub(crate) active_session: Option<LocalSessionId>,
     pub(crate) fullscreen_open: bool,
     pub(crate) show_archive_drawer: bool,
     pub(crate) archive_filter: Option<ProviderId>,
@@ -92,10 +90,6 @@ pub(crate) struct AgentPanelState {
     /// After Local Whisper finishes transcribing, send this session's prompt.
     speech_send_after_final: Option<LocalSessionId>,
     pub(crate) new_profile_inputs: BTreeMap<ProviderId, Entity<InputState>>,
-    cli_task_tx: async_channel::Sender<CliTaskEvent>,
-    cli_task_rx: async_channel::Receiver<CliTaskEvent>,
-    pump_tasks: Vec<Task<()>>,
-    timer_task: Option<Task<()>>,
 }
 
 impl AgentPanelState {
@@ -130,26 +124,16 @@ impl AgentPanelState {
             }
         }
 
-        let (cli_task_tx, cli_task_rx) = async_channel::unbounded();
-
         Self {
-            hub: AgentHub::new(),
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
-            chat_store: WorkspaceChatStore::default(),
-            loaded_store_cwd: None,
-            chat_save_revision: 0,
-            saved_chat_revisions: Arc::default(),
-            chat_seq: 1,
+            attached_cwd: None,
+            active_chat_id: None,
+            ui_by_chat: HashMap::new(),
             image_paste_seq: 0,
             inline_attachment_seq: 0,
-            dormant_seq: 1_000_000,
             last_editor_copy: None,
             inline_attachments: HashMap::new(),
-            cli_statuses: BTreeMap::new(),
-            cli_tasks: BTreeMap::new(),
             cli: CliUiState::default(),
-            sessions: Vec::new(),
-            active_session: None,
             fullscreen_open: false,
             show_archive_drawer: false,
             archive_filter: None,
@@ -171,141 +155,152 @@ impl AgentPanelState {
             speech_cancel_mode: SpeechCancelMode::RestorePrompt,
             speech_send_after_final: None,
             new_profile_inputs,
-            cli_task_tx,
-            cli_task_rx,
-            pump_tasks: Vec::new(),
-            timer_task: None,
         }
     }
 
-    pub(crate) fn status_counts(&self) -> (usize, usize) {
-        let mut working = 0_usize;
-        let mut approvals = 0_usize;
-        // Include ephemeral sessions so background commit-message turns keep the timer alive.
-        for session in &self.sessions {
-            if !session.state.ephemeral
-                && !self.profiles.is_provider_enabled(session.state.provider)
-            {
-                continue;
-            }
-            match session.state.run_state {
-                AgentRunState::Working | AgentRunState::Connecting => {
-                    working = working.saturating_add(1);
-                }
-                AgentRunState::WaitingForApproval => {
-                    approvals = approvals.saturating_add(1);
-                }
-                AgentRunState::Idle | AgentRunState::Error => {}
-            }
-        }
-        (working, approvals)
-    }
-
-    pub(crate) fn visible_sessions(&self) -> impl DoubleEndedIterator<Item = &AgentSessionUi> {
-        let workspace = self.loaded_store_cwd.as_deref();
-        self.sessions.iter().filter(move |session| {
-            sessions::is_visible_workspace_session(
-                session.state.ephemeral,
-                self.profiles.is_provider_enabled(session.state.provider),
-                session.state.cwd.as_path(),
-                workspace,
-            )
-        })
-    }
-
-    pub(crate) fn session(&self, id: LocalSessionId) -> Option<&AgentSessionUi> {
-        self.sessions.iter().find(|s| s.state.local_id == id)
-    }
-
-    pub(crate) fn session_mut(&mut self, id: LocalSessionId) -> Option<&mut AgentSessionUi> {
-        self.sessions.iter_mut().find(|s| s.state.local_id == id)
+    pub(crate) fn ui_for_chat_mut(&mut self, chat_id: &str) -> &mut SessionViewUi {
+        self.ui_by_chat.entry(chat_id.to_owned()).or_default()
     }
 }
 
 impl CresoWorkspace {
-    /// Starts background GPUI event pumps, loads this workspace's chat archive, and probes CLIs.
-    pub(crate) fn init_agents_background(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        let agent_rx = self.agents.hub.event_receiver();
-        let agent_pump = cx.spawn(async move |weak, cx| {
-            while let Ok(event) = agent_rx.recv().await {
-                let updated = weak.update(cx, |this, cx| {
-                    this.apply_agent_event(event, cx);
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
-        });
-
-        let cli_rx = self.agents.cli_task_rx.clone();
-        let cli_pump = cx.spawn(async move |weak, cx| {
-            while let Ok(event) = cli_rx.recv().await {
-                let updated = weak.update(cx, |this, cx| {
-                    this.apply_cli_task_event(event, cx);
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
-        });
-
-        self.agents.pump_tasks = vec![agent_pump, cli_pump];
+    /// Attaches this window's active workspace to the global [`AgentRegistry`].
+    pub(crate) fn init_agents_background(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.sync_workspace_chat_store(window, cx);
-        self.refresh_cli_statuses_async(cx);
-        Self::schedule_periodic_cli_refresh(cx);
     }
 
-    /// Re-probes CLI versions every few hours so long-running sessions still see updates.
-    fn schedule_periodic_cli_refresh(cx: &Context<'_, Self>) {
-        const CLI_REFRESH_INTERVAL: Duration = Duration::from_hours(4);
-        cx.spawn(async move |weak, cx| {
-            loop {
-                cx.background_executor().timer(CLI_REFRESH_INTERVAL).await;
-                let Ok(()) = weak.update(cx, |this, cx| {
-                    this.refresh_cli_statuses_async(cx);
-                }) else {
-                    break;
-                };
-            }
-        })
-        .detach();
-    }
-
-    fn ensure_working_timer_running(&mut self, cx: &Context<'_, Self>) {
-        let (working, approvals) = self.agents.status_counts();
-        if working == 0 && approvals == 0 {
-            self.agents.timer_task = None;
-            return;
+    /// Detaches this window from its current workspace in [`AgentRegistry`] without tearing down
+    /// pinned remote workspaces or other windows' active turns.
+    pub(crate) fn detach_workspace_agents(&mut self, cx: &mut App) {
+        if let Some(cwd) = self.agents.attached_cwd.take() {
+            AgentRegistry::detach_window(&cwd, self.window_id, cx);
         }
-        if self.agents.timer_task.is_some() {
-            return;
-        }
-        self.agents.timer_task = Some(cx.spawn(async move |weak, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                let keep_going = weak
-                    .update(cx, |this, cx| {
-                        let (w, a) = this.agents.status_counts();
-                        if w == 0 && a == 0 {
-                            this.agents.timer_task = None;
-                            false
-                        } else {
-                            cx.notify();
-                            true
-                        }
-                    })
-                    .unwrap_or(false);
-                if !keep_going {
-                    break;
-                }
-            }
-        }));
     }
 
-    pub(crate) fn shutdown_all_agents(&mut self) {
-        self.flush_live_agent_sessions_sync();
-        self.agents.pump_tasks.clear();
-        self.agents.timer_task = None;
-        self.agents.hub.shutdown_all();
+    /// Canonical path currently bound to the global [`AgentRegistry`] for this window.
+    pub(crate) fn bound_agent_cwd(&self) -> PathBuf {
+        self.agents
+            .attached_cwd
+            .clone()
+            .unwrap_or_else(|| normalize_workspace_path(&self.active_agent_cwd()))
+    }
+
+    /// Read-only handle to this window's workspace runtime inside [`AgentRegistry`].
+    pub(crate) fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
+        let cwd = self.bound_agent_cwd();
+        cx.try_global::<AgentRegistry>()?.workspace(&cwd)
+    }
+
+    /// All non-ephemeral sessions for enabled providers in this window's workspace.
+    pub(crate) fn visible_agent_sessions<'a>(&self, cx: &'a App) -> Vec<&'a AgentSessionState> {
+        let Some(rt) = self.agent_runtime(cx) else {
+            return Vec::new();
+        };
+        rt.sessions
+            .iter()
+            .filter(|s| !s.ephemeral && self.agents.profiles.is_provider_enabled(s.provider))
+            .collect()
+    }
+
+    /// All archived chats for enabled providers in this window's workspace.
+    pub(crate) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a StoredChat> {
+        let Some(rt) = self.agent_runtime(cx) else {
+            return Vec::new();
+        };
+        rt.chat_store
+            .archived_chats()
+            .into_iter()
+            .filter(|chat| self.agents.profiles.is_provider_enabled(chat.provider))
+            .collect()
+    }
+
+    /// Looks up a single session state in this window's workspace by `local_id`.
+    pub(crate) fn agent_session<'a>(
+        &self,
+        local_id: LocalSessionId,
+        cx: &'a App,
+    ) -> Option<&'a AgentSessionState> {
+        self.agent_runtime(cx)?.session(local_id)
+    }
+
+    /// Returns the currently selected session's live `LocalSessionId`, if any.
+    pub(crate) fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+        let chat_id = self.agents.active_chat_id.as_deref()?;
+        self.agent_runtime(cx)?
+            .session_by_chat_id(chat_id)
+            .filter(|s| self.agents.profiles.is_provider_enabled(s.provider))
+            .map(|s| s.local_id)
+    }
+
+    /// Combines the global [`AgentSessionState`] with this window's [`SessionViewUi`].
+    pub(crate) fn agent_session_ref<'a>(
+        &'a self,
+        local_id: LocalSessionId,
+        cx: &'a App,
+    ) -> Option<AgentSessionRef<'a>> {
+        let state = self.agent_session(local_id, cx)?;
+        let ui = self.agents.ui_by_chat.get(&state.chat_id)?;
+        Some(AgentSessionRef { state, ui })
+    }
+
+    /// Mutable access to this window's UI state for `local_id`.
+    pub(crate) fn agent_ui_mut(
+        &mut self,
+        local_id: LocalSessionId,
+        cx: &App,
+    ) -> Option<&mut SessionViewUi> {
+        let chat_id = self.agent_session(local_id, cx)?.chat_id.clone();
+        Some(self.agents.ui_for_chat_mut(&chat_id))
+    }
+
+    /// Returns `(working_or_connecting, waiting_for_approval)` counts for this window's workspace.
+    pub(crate) fn agent_status_counts(&self, cx: &App) -> (usize, usize) {
+        self.agent_runtime(cx)
+            .map_or((0, 0), |rt| rt.status_counts(&self.agents.profiles))
+    }
+
+    /// Ensures every visible chat in the attached workspace has a window-local [`SessionViewUi`]
+    /// entry and keeps `active_chat_id` valid before rendering.
+    pub(crate) fn ensure_agent_ui_entries(&mut self, cx: &App) {
+        let visible_ids: Vec<String> = self
+            .visible_agent_sessions(cx)
+            .into_iter()
+            .map(|s| s.chat_id.clone())
+            .collect();
+        for chat_id in &visible_ids {
+            self.agents.ui_by_chat.entry(chat_id.clone()).or_default();
+        }
+        let still_valid = self
+            .agents
+            .active_chat_id
+            .as_ref()
+            .is_some_and(|id| visible_ids.contains(id));
+        if !still_valid {
+            self.agents.active_chat_id = visible_ids.last().cloned();
+        }
+    }
+
+    /// Syncs `active_chat_id` after async store hydration finishes.
+    pub(crate) fn reconcile_active_chat_selection(
+        &mut self,
+        visible_chat_ids: &[String],
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        for chat_id in visible_chat_ids {
+            self.agents.ui_by_chat.entry(chat_id.clone()).or_default();
+        }
+        let still_valid = self
+            .agents
+            .active_chat_id
+            .as_ref()
+            .is_some_and(|id| visible_chat_ids.contains(id));
+        if !still_valid {
+            self.agents.active_chat_id = visible_chat_ids.last().cloned();
+        }
+        if self.config.agent_dock_visible || self.agents.fullscreen_open {
+            self.focus_agent_prompt_if_visible(window, cx);
+        }
+        cx.notify();
     }
 }

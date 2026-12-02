@@ -168,6 +168,8 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     crate::tts_models::TtsModels::init(cx);
     crate::tts_player::TtsPlayer::init(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
+    crate::agent_registry::SharedCliState::init(cx);
+    crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     #[cfg(target_os = "macos")]
     crate::updater::register(cx);
@@ -626,6 +628,7 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
                 .collect()
         });
     crate::remote_bridge::RemoteService::shutdown(cx);
+    crate::agent_registry::AgentRegistry::shutdown_all(cx);
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
         Vec::with_capacity(tracked_handles.len());
@@ -640,9 +643,9 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
         let updated = handle.update(cx, |_, window, cx| {
             let geometry = capture_window_geometry(window, cx);
             let ws_state = weak_ws.upgrade().map(|entity| {
-                entity.update(cx, |ws, _| {
-                    // Persist agent chats, then tear down subprocesses before quit continues.
-                    ws.shutdown_runtime_resources();
+                entity.update(cx, |ws, cx| {
+                    // Detach window-local resources; global AgentRegistry is already shut down above.
+                    ws.shutdown_runtime_resources(cx);
                 });
                 let ws = entity.read(cx);
                 let mut session = ws.snapshot_window_session(window, cx);

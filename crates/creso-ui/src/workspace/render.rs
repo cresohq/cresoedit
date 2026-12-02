@@ -477,8 +477,8 @@ impl CresoWorkspace {
             );
         }
 
-        let (working_agents, pending_approvals) = self.agents.status_counts();
-        let visible_chat_count = self.agents.visible_sessions().count();
+        let (working_agents, pending_approvals) = self.agent_status_counts(cx);
+        let visible_chat_count = self.visible_agent_sessions(cx).len();
         let ai_status_label = if pending_approvals > 0 {
             format!("✦ AI ({pending_approvals}!)")
         } else if working_agents > 0 {

@@ -1,6 +1,6 @@
 use super::attachments::{inline_token_icons, render_inline_token};
 use super::formatting::format_queue_preview;
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::input::QueuedPromptEdit;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{AgentRunState, QueuedPrompt};
@@ -14,7 +14,7 @@ use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
 impl CresoWorkspace {
     pub(super) fn render_prompt_queue_strip(
         &self,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -79,7 +79,7 @@ impl CresoWorkspace {
 
     fn render_queued_prompt_row(
         &self,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         item: &QueuedPrompt,
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -91,7 +91,7 @@ impl CresoWorkspace {
             .py_0p5()
             .rounded_sm()
             .bg(theme.background.opacity(0.65));
-        if let Some(edit) = session.queue_edit.as_ref().filter(|edit| edit.id == id) {
+        if let Some(edit) = session.ui.queue_edit.as_ref().filter(|edit| edit.id == id) {
             return self.render_queued_prompt_edit_row(row, local_id, id, edit, cx);
         }
 
@@ -141,7 +141,7 @@ impl CresoWorkspace {
                 .xsmall()
                 .ghost()
                 .label("Edit")
-                .disabled(session.queue_edit.is_some() || session.state.send_now == Some(id))
+                .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.edit_queued_prompt(local_id, id, window, cx);
                 })),

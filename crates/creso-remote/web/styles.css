@@ -398,6 +398,7 @@ button {
 .badge-approval { background: var(--warn-soft); color: var(--warn); }
 .badge-error { background: var(--danger-soft); color: var(--danger); }
 .badge-muted { background: var(--surface-hover); color: var(--text-muted); }
+.badge-bg { background: var(--surface-hover); color: var(--text-muted); font-size: 10px; font-weight: 600; }
 
 /* App-Style Bottom Navigation */
 .bottom-nav {

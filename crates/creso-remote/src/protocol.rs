@@ -1,7 +1,7 @@
 //! Versioned `/api/v1` REST and WebSocket protocol types shared by the mobile PWA and any future
 //! native companion apps.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_agents::{
     AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, PromptQueue,
@@ -78,6 +78,33 @@ pub struct WorkspaceOverviewDto {
     pub git_branch: Option<String>,
     /// Total count of uncommitted Git entries (staged + unstaged + untracked + conflicted).
     pub git_dirty_count: usize,
+    /// Whether this project currently has an open desktop CresoEdit window.
+    #[serde(default)]
+    pub window_open: bool,
+    /// Whether this project is pinned as always-available for Remote Companion.
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+/// Computes a deterministic, stable workspace identifier for a project root path.
+///
+/// Uses an FNV-1a 64-bit hash over the canonicalized path (falling back to the raw path if the
+/// directory does not currently exist on disk), so remote clients keep a stable ID across
+/// window open/close cycles.
+#[must_use]
+pub fn workspace_id_for_path(path: &Path) -> String {
+    let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let hash = fnv1a_64(canonical.to_string_lossy().as_bytes());
+    format!("ws-{hash:016x}")
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
 }
 
 /// Lifecycle state serialized over `/api/v1`.
@@ -639,4 +666,44 @@ pub fn git_overview_from_summary(summary: &creso_git::RepoSummary) -> GitOvervie
 #[must_use]
 pub const fn git_dirty_count(git: &GitOverviewDto) -> usize {
     git.staged.len() + git.unstaged.len() + git.untracked.len() + git.conflicted.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{WorkspaceOverviewDto, workspace_id_for_path};
+
+    #[test]
+    fn workspace_id_for_path_is_deterministic_and_distinct() {
+        let a1 = workspace_id_for_path(Path::new("/tmp/creso-a"));
+        let a2 = workspace_id_for_path(Path::new("/tmp/creso-a"));
+        let b = workspace_id_for_path(Path::new("/tmp/creso-b"));
+
+        assert_eq!(a1, a2);
+        assert_ne!(a1, b);
+        assert!(a1.starts_with("ws-"));
+        assert_eq!(a1.len(), 3 + 16);
+    }
+
+    #[test]
+    fn overview_deserializes_legacy_json_without_window_open_or_pinned()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let raw = r#"{
+            "id": "ws-0123456789abcdef",
+            "name": "cresoedit",
+            "path": "/tmp/cresoedit",
+            "active_chat_count": 1,
+            "archived_chat_count": 2,
+            "working_count": 0,
+            "approval_count": 0,
+            "error_count": 0,
+            "git_branch": "main",
+            "git_dirty_count": 0
+        }"#;
+        let dto: WorkspaceOverviewDto = serde_json::from_str(raw)?;
+        assert!(!dto.window_open);
+        assert!(!dto.pinned);
+        Ok(())
+    }
 }

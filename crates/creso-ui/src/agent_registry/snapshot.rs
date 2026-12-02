@@ -1,0 +1,347 @@
+//! Pure-Rust Remote Companion snapshot generation from [`WorkspaceAgentRuntime`].
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use creso_agents::{
+    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, CliStatus, ProviderId, StoredChat,
+    resolve_binary,
+};
+use creso_remote::{
+    ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
+    RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
+    git_overview_from_summary,
+};
+
+use super::runtime::WorkspaceAgentRuntime;
+use crate::agent_panel::AgentSessionState;
+
+/// Builds a complete remote-serializable snapshot for a single workspace runtime.
+///
+/// Prefers `live_git` (from an open desktop window) when present and falls back to the
+/// runtime's cached headless Git overview.
+#[must_use]
+pub(crate) fn build_workspace_snapshot(
+    runtime: &WorkspaceAgentRuntime,
+    profiles: &AgentProfilesConfig,
+    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+    live_git: Option<&creso_git::RepoSummary>,
+) -> WorkspaceSnapshot {
+    let workspace_id = &runtime.workspace_id;
+    let root_path = runtime.root_path.clone();
+    let name = workspace_display_name(&root_path);
+
+    let mut indexed_active: Vec<(usize, ChatDetailDto)> = Vec::new();
+    let mut working_count = 0_usize;
+    let mut approval_count = 0_usize;
+    let mut error_count = 0_usize;
+
+    for (idx, session) in runtime.visible_sessions(profiles).enumerate() {
+        match session.run_state {
+            AgentRunState::Connecting | AgentRunState::Working => {
+                working_count = working_count.saturating_add(1);
+            }
+            AgentRunState::WaitingForApproval => {
+                approval_count = approval_count.saturating_add(1);
+            }
+            AgentRunState::Error => {
+                error_count = error_count.saturating_add(1);
+            }
+            AgentRunState::Idle => {}
+        }
+        let persisted_ts = runtime
+            .chat_store
+            .chats
+            .iter()
+            .find(|stored| stored.id == session.chat_id)
+            .map_or(0, |stored| stored.updated_at_secs);
+        indexed_active.push((
+            idx,
+            session_to_chat_detail(workspace_id, session, persisted_ts),
+        ));
+    }
+
+    let active_chats = sort_active_chats_newest_first(indexed_active);
+
+    let archived_chats: Vec<ChatDetailDto> = runtime
+        .visible_archived_chats(profiles)
+        .map(|stored| stored_chat_to_detail(workspace_id, stored))
+        .collect();
+
+    let git = live_git
+        .map(git_overview_from_summary)
+        .or_else(|| runtime.git_cache.clone());
+    let git_branch = git
+        .as_ref()
+        .filter(|g| g.is_repo && !g.branch.is_empty())
+        .map(|g| g.branch.clone());
+    let git_dirty = git.as_ref().map_or(0, git_dirty_count);
+
+    let providers = remote_provider_options(&root_path, profiles, cli_statuses);
+
+    let overview = WorkspaceOverviewDto {
+        id: workspace_id.clone(),
+        name,
+        path: root_path.display().to_string(),
+        active_chat_count: active_chats.len(),
+        archived_chat_count: archived_chats.len(),
+        working_count,
+        approval_count,
+        error_count,
+        git_branch,
+        git_dirty_count: git_dirty,
+        window_open: runtime.is_window_open(),
+        pinned: runtime.pinned_for_remote,
+    };
+
+    WorkspaceSnapshot {
+        overview: Some(overview),
+        root_path,
+        active_chats,
+        archived_chats,
+        git,
+        providers,
+    }
+}
+
+/// Resolves a provider CLI binary path using cached CLI detection statuses with PATH fallback.
+#[must_use]
+pub(crate) fn resolve_provider_binary_from_cache(
+    provider: ProviderId,
+    profiles: &AgentProfilesConfig,
+    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+) -> Option<PathBuf> {
+    let custom = profiles.custom_binaries.get(&provider).cloned();
+    cli_statuses
+        .get(&provider)
+        .and_then(|s| s.binary_path.clone())
+        .or_else(|| resolve_binary(provider, custom.as_deref()))
+}
+
+fn remote_provider_options(
+    cwd: &Path,
+    profiles: &AgentProfilesConfig,
+    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+) -> Vec<ProviderOptionDto> {
+    ALL_PROVIDERS
+        .iter()
+        .copied()
+        .filter(|&provider| profiles.is_provider_enabled(provider))
+        .map(|provider| {
+            let installed =
+                resolve_provider_binary_from_cache(provider, profiles, cli_statuses).is_some();
+            let mut profile_opts: Vec<ProfileOptionDto> = profiles
+                .profiles_for(provider)
+                .into_iter()
+                .map(|p| ProfileOptionDto {
+                    id: Some(p.id.clone()),
+                    label: p.label.clone(),
+                })
+                .collect();
+            if profile_opts.is_empty() {
+                profile_opts.push(ProfileOptionDto {
+                    id: None,
+                    label: String::from("Default"),
+                });
+            }
+            ProviderOptionDto {
+                provider,
+                display_name: provider.display_name().to_owned(),
+                installed,
+                profiles: profile_opts,
+                default_model: profiles
+                    .preferred_model_for_workspace(cwd, provider)
+                    .map(ToOwned::to_owned),
+            }
+        })
+        .collect()
+}
+
+fn session_to_chat_detail(
+    workspace_id: &str,
+    st: &AgentSessionState,
+    updated_at_secs: u64,
+) -> ChatDetailDto {
+    let summary = ChatSummaryDto {
+        chat_id: st.chat_id.clone(),
+        workspace_id: workspace_id.to_owned(),
+        provider: st.provider,
+        provider_label: st.provider.display_name().to_owned(),
+        profile_label: st.profile_label.clone(),
+        title: st.title.clone(),
+        selected_model: st.selected_model.clone(),
+        run_state: RemoteRunState::from(st.run_state),
+        has_pending_permission: st.pending_permission.is_some(),
+        has_pending_plan: st.pending_plan.is_some(),
+        archived: false,
+        message_count: st.messages.len(),
+        updated_at_secs,
+        last_error: st.last_error.clone(),
+    };
+
+    ChatDetailDto {
+        summary,
+        messages: st.messages.iter().map(|m| (**m).clone()).collect(),
+        models: st.models.clone(),
+        config_options: st.config_options.clone(),
+        pending_permission: st.pending_permission.clone(),
+        pending_plan: st.pending_plan.clone(),
+        queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
+        queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
+        usage: st.usage.clone(),
+    }
+}
+
+fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailDto {
+    let summary = ChatSummaryDto {
+        chat_id: stored.id.clone(),
+        workspace_id: workspace_id.to_owned(),
+        provider: stored.provider,
+        provider_label: stored.provider.display_name().to_owned(),
+        profile_label: stored.profile_label.clone(),
+        title: stored.title.clone(),
+        selected_model: stored.model_id.clone(),
+        run_state: RemoteRunState::Idle,
+        has_pending_permission: false,
+        has_pending_plan: false,
+        archived: true,
+        message_count: stored.messages.len(),
+        updated_at_secs: stored.updated_at_secs,
+        last_error: None,
+    };
+
+    ChatDetailDto {
+        summary,
+        messages: stored.messages.iter().map(|m| (**m).clone()).collect(),
+        models: Vec::new(),
+        config_options: Vec::new(),
+        pending_permission: None,
+        pending_plan: None,
+        queued_prompts: Vec::new(),
+        queue_items: Vec::new(),
+        usage: stored.usage.clone(),
+    }
+}
+
+/// Orders active chats with the most recently updated / newest chats at the top for mobile lists.
+///
+/// Brand-new sessions not yet persisted (`updated_at_secs == 0`) sort above older idle sessions
+/// using their creation order (higher index first).
+fn sort_active_chats_newest_first(mut indexed: Vec<(usize, ChatDetailDto)>) -> Vec<ChatDetailDto> {
+    indexed.sort_by(|(idx_a, a), (idx_b, b)| {
+        let key_a = (
+            a.summary.updated_at_secs == 0,
+            a.summary.updated_at_secs,
+            *idx_a,
+        );
+        let key_b = (
+            b.summary.updated_at_secs == 0,
+            b.summary.updated_at_secs,
+            *idx_b,
+        );
+        key_b.cmp(&key_a)
+    });
+    indexed.into_iter().map(|(_, chat)| chat).collect()
+}
+
+/// Extracts a short readable project name from a workspace root path.
+#[must_use]
+pub(crate) fn workspace_display_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+
+    use creso_agents::{AgentProfilesConfig, ProviderId, UsageSnapshot};
+    use creso_remote::{ChatDetailDto, ChatSummaryDto, GitOverviewDto, RemoteRunState};
+
+    use super::{build_workspace_snapshot, sort_active_chats_newest_first, workspace_display_name};
+    use crate::agent_registry::runtime::WorkspaceAgentRuntime;
+
+    fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
+        ChatDetailDto {
+            summary: ChatSummaryDto {
+                chat_id: id.to_owned(),
+                workspace_id: String::from("ws-1"),
+                provider: ProviderId::Codex,
+                provider_label: String::from("Codex"),
+                profile_label: String::from("Default"),
+                title: id.to_owned(),
+                selected_model: None,
+                run_state: RemoteRunState::Idle,
+                has_pending_permission: false,
+                has_pending_plan: false,
+                archived: false,
+                message_count: 1,
+                updated_at_secs,
+                last_error: None,
+            },
+            messages: Vec::new(),
+            models: Vec::new(),
+            config_options: Vec::new(),
+            pending_permission: None,
+            pending_plan: None,
+            queued_prompts: Vec::new(),
+            queue_items: Vec::new(),
+            usage: UsageSnapshot::default(),
+        }
+    }
+
+    #[test]
+    fn workspace_display_name_prefers_folder_basename() {
+        assert_eq!(
+            workspace_display_name(Path::new("/Users/dev/cresoedit")),
+            "cresoedit"
+        );
+        assert_eq!(workspace_display_name(Path::new("/")), "/");
+    }
+
+    #[test]
+    fn active_chats_sort_most_recent_and_brand_new_first() {
+        let sorted = sort_active_chats_newest_first(vec![
+            (0, dummy_chat("oldest", 100)),
+            (1, dummy_chat("recent", 500)),
+            (2, dummy_chat("mid", 300)),
+            (3, dummy_chat("brand-new", 0)),
+        ]);
+        let ids: Vec<&str> = sorted.iter().map(|c| c.summary.chat_id.as_str()).collect();
+        assert_eq!(ids, vec!["brand-new", "recent", "mid", "oldest"]);
+    }
+
+    #[test]
+    fn snapshot_reflects_headless_pinned_and_cached_git_state() {
+        let mut rt = WorkspaceAgentRuntime::new(Path::new("/nonexistent/alpha"), true);
+        rt.git_cache = Some(GitOverviewDto {
+            is_repo: true,
+            branch: String::from("main"),
+            detached: false,
+            upstream: Some(String::from("origin/main")),
+            ahead: 0,
+            behind: 0,
+            in_merge: false,
+            in_rebase: false,
+            staged: Vec::new(),
+            unstaged: Vec::new(),
+            untracked: Vec::new(),
+            conflicted: Vec::new(),
+        });
+
+        let profiles = AgentProfilesConfig::default();
+        let cli_statuses = BTreeMap::new();
+        let snap = build_workspace_snapshot(&rt, &profiles, &cli_statuses, None);
+        let overview = snap.overview;
+        assert!(overview.is_some());
+        if let Some(ov) = overview {
+            assert_eq!(ov.name, "alpha");
+            assert!(!ov.window_open);
+            assert!(ov.pinned);
+            assert_eq!(ov.git_branch.as_deref(), Some("main"));
+        }
+    }
+}

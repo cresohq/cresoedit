@@ -11,6 +11,7 @@ mod icons;
 mod keybindings;
 mod languages;
 mod remote;
+mod remote_projects;
 pub(crate) mod section;
 mod sidebar;
 mod skills;

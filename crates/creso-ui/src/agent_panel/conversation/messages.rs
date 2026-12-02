@@ -1,6 +1,6 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::markdown::{agent_markdown_view, linkify_markdown_urls};
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
@@ -18,7 +18,7 @@ use gpui_kit::{
 
 impl CresoWorkspace {
     pub(super) fn render_chat_message(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -80,6 +80,7 @@ impl CresoWorkspace {
         }
 
         if let Some(edit) = session
+            .ui
             .rewind_edit
             .as_ref()
             .filter(|edit| edit.id == msg_id)
@@ -104,7 +105,7 @@ impl CresoWorkspace {
                                     .xsmall()
                                     .ghost()
                                     .label("Cancel")
-                                    .disabled(session.rewinding)
+                                    .disabled(session.state.rewinding)
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.cancel_sent_prompt_edit(local_id, window, cx);
                                     })),
@@ -114,7 +115,8 @@ impl CresoWorkspace {
                                     .xsmall()
                                     .label("Rewind and Send")
                                     .disabled(
-                                        session.rewinding || session.state.run_state.is_busy(),
+                                        session.state.rewinding
+                                            || session.state.run_state.is_busy(),
                                     )
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.rewind_agent_prompt(
@@ -190,7 +192,7 @@ impl CresoWorkspace {
     }
 
     fn render_chat_message_header(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -198,7 +200,7 @@ impl CresoWorkspace {
         let local_id = session.state.local_id;
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
-        let copied = session.copied_message_id == Some(msg_id);
+        let copied = session.ui.copied_message_id == Some(msg_id);
 
         let role_label = match msg.role {
             ChatMessageRole::User => "You",
@@ -207,10 +209,10 @@ impl CresoWorkspace {
         };
 
         let mut header_right = div().flex().flex_row().items_center().gap_1();
-        if session.can_rewind(msg) {
-            let disabled = session.rewinding
+        if session.state.can_rewind(msg) {
+            let disabled = session.state.rewinding
                 || session.state.run_state.is_busy()
-                || session.rewind_edit.is_some();
+                || session.ui.rewind_edit.is_some();
             header_right = header_right
                 .child(
                     Button::new(("rewind-msg", (local_id << 20) ^ msg_id))
@@ -268,7 +270,7 @@ impl CresoWorkspace {
 
     fn append_message_text_actions(
         mut header_right: Div,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         copied: bool,
         cx: &Context<'_, Self>,
@@ -330,7 +332,7 @@ impl CresoWorkspace {
     }
 
     fn render_thinking_block(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -338,7 +340,7 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
         let msg_id = msg.id;
-        let expanded = session.expanded_thoughts.contains(&msg_id);
+        let expanded = session.ui.expanded_thoughts.contains(&msg_id);
 
         let mut box_div = div().flex().flex_col().gap_1().child(
             div()
@@ -352,10 +354,10 @@ impl CresoWorkspace {
                 .text_color(muted)
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(s) = this.agents.session_mut(local_id)
-                        && !s.expanded_thoughts.remove(&msg_id)
+                    if let Some(ui) = this.agent_ui_mut(local_id, cx)
+                        && !ui.expanded_thoughts.remove(&msg_id)
                     {
-                        s.expanded_thoughts.insert(msg_id);
+                        ui.expanded_thoughts.insert(msg_id);
                     }
                     cx.notify();
                 }))

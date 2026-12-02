@@ -106,14 +106,17 @@ impl CresoWorkspace {
         index: usize,
         root_path: &Path,
         pinned: bool,
+        remote_pinned: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let muted_text = theme.muted_foreground;
         let primary_text = theme.foreground;
+        let remote_active_color = theme.primary;
         let star_color = theme.warning;
         let danger_color = theme.danger;
         let path_new_window = root_path.to_path_buf();
+        let path_remote = root_path.to_path_buf();
         let path_pin = root_path.to_path_buf();
         let path_remove = root_path.to_path_buf();
 
@@ -123,6 +126,26 @@ impl CresoWorkspace {
             .items_center()
             .flex_shrink_0()
             .gap_0p5()
+            .child(
+                Button::new(("sidebar-pm-remote", index))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Globe).xsmall())
+                    .text_color(if remote_pinned {
+                        remote_active_color
+                    } else {
+                        muted_text
+                    })
+                    .tooltip(if remote_pinned {
+                        "Always available via Remote Companion (click to remove)"
+                    } else {
+                        "Keep available via Remote Companion"
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_remote_pinned_project(&path_remote, cx);
+                    })),
+            )
             .child(
                 div()
                     .id(("sidebar-pm-new-window", index))
@@ -184,7 +207,7 @@ impl CresoWorkspace {
         let muted_text = theme.muted_foreground;
         let active_dot = theme.success;
         let danger_color = theme.danger;
-        let _ = self;
+        let remote_pinned = self.config.remote.is_project_pinned(&entry.root_path);
 
         let path_open: PathBuf = entry.root_path.clone();
         let exists = entry.exists_on_disk();
@@ -259,6 +282,7 @@ impl CresoWorkspace {
                 index,
                 &entry.root_path,
                 entry.pinned,
+                remote_pinned,
                 cx,
             ))
     }

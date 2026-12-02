@@ -1,6 +1,6 @@
 //! Searchable, scrollable overlay picker for large agent config option lists (e.g. 30+ Cursor models).
 
-use creso_agents::{ConfigOptionChoice, LocalSessionId, ProviderId};
+use creso_agents::{ConfigOptionChoice, LocalSessionId};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::AgentPanelState;
+use crate::agent_registry::AgentRegistry;
 use crate::modals::modal_backdrop;
 use crate::workspace::CresoWorkspace;
 
@@ -102,12 +103,9 @@ impl CresoWorkspace {
 
         let query = self.agents.option_picker_input.read(cx).value();
 
-        let option_opt = self.agents.session(picker.local_id).and_then(|s| {
-            s.state
-                .config_options
-                .iter()
-                .find(|o| o.id == picker.option_id)
-        });
+        let option_opt = self
+            .agent_session(picker.local_id, cx)
+            .and_then(|s| s.config_options.iter().find(|o| o.id == picker.option_id));
 
         let current_value = option_opt.map_or_default(|o| o.current_value.clone());
         let filtered: Vec<(String, String)> = option_opt.map_or_default(|o| {
@@ -279,14 +277,8 @@ impl CresoWorkspace {
         };
         let query = self.agents.option_picker_input.read(cx).value();
         let chosen = self
-            .agents
-            .session(picker.local_id)
-            .and_then(|s| {
-                s.state
-                    .config_options
-                    .iter()
-                    .find(|o| o.id == picker.option_id)
-            })
+            .agent_session(picker.local_id, cx)
+            .and_then(|s| s.config_options.iter().find(|o| o.id == picker.option_id))
             .and_then(|o| matching_choices(&o.choices, query.as_ref()).next())
             .map(|c| c.value.clone());
         if let Some(val) = chosen {
@@ -307,57 +299,11 @@ impl CresoWorkspace {
         value: String,
         cx: &mut Context<'_, Self>,
     ) {
-        let mut preference_to_persist: Option<(ProviderId, bool, bool)> = None;
-        if let Some(session) = self.agents.session_mut(local_id) {
-            let (is_model, is_thought) = if let Some(opt) = session
-                .state
-                .config_options
-                .iter_mut()
-                .find(|opt| opt.id == option_id)
-            {
-                opt.current_value.clone_from(&value);
-                (opt.is_model_option(), opt.is_thought_option())
-            } else {
-                (
-                    option_id == "model",
-                    matches!(
-                        option_id.as_str(),
-                        "reasoning_effort" | "thought_level" | "thinking" | "effort"
-                    ),
-                )
-            };
-            if is_model {
-                session.state.selected_model = Some(value.clone());
-            }
-            if is_model || is_thought {
-                preference_to_persist = Some((session.state.provider, is_model, is_thought));
-            }
-        }
-        if let Some((provider, is_model, is_thought)) = preference_to_persist {
-            let cwd = self.agents.session(local_id).map_or_else(
-                || self.active_agent_cwd(),
-                |session| session.state.cwd.clone(),
-            );
-            if is_model {
-                self.agents
-                    .profiles
-                    .set_preferred_model_for_workspace(&cwd, provider, &value);
-            }
-            if is_thought {
-                self.agents
-                    .profiles
-                    .set_preferred_config_for_workspace(&cwd, provider, &option_id, &value);
-            }
-            self.persist_agent_profiles_async(cx);
-            self.persist_live_session(local_id, cx);
-        }
-        if let Err(err) = self
-            .agents
-            .hub
-            .set_config_option(local_id, option_id, value)
-        {
+        let cwd = self.bound_agent_cwd();
+        if let Err(err) = AgentRegistry::set_config_option(&cwd, local_id, option_id, value, cx) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }
+        self.sync_shared_agent_profiles(cx);
         cx.notify();
     }
 }

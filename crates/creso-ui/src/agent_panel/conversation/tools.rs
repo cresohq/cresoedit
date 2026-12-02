@@ -1,5 +1,5 @@
 use super::formatting::{describe_tool_call, summarize_tool_calls};
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ToolCallInfo, ToolCallStatus};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -15,14 +15,14 @@ use gpui_kit::{
 
 impl CresoWorkspace {
     pub(super) fn render_tool_calls_group(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let local_id = session.state.local_id;
         let msg_id = msg.id;
-        let expanded = session.expanded_tools.contains(&msg_id);
+        let expanded = session.ui.expanded_tools.contains(&msg_id);
         let grouped = msg.tool_calls.len() > 2;
         let mut group = div()
             .id(("tool-calls", msg_id))
@@ -47,10 +47,10 @@ impl CresoWorkspace {
                     .aria_expanded(expanded)
                     .accessibility_label(format!("{label}, {summary}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(session) = this.agents.session_mut(local_id)
-                            && !session.expanded_tools.remove(&msg_id)
+                        if let Some(ui) = this.agent_ui_mut(local_id, cx)
+                            && !ui.expanded_tools.remove(&msg_id)
                         {
-                            session.expanded_tools.insert(msg_id);
+                            ui.expanded_tools.insert(msg_id);
                         }
                         cx.notify();
                     }))
@@ -99,7 +99,7 @@ impl CresoWorkspace {
     }
 
     fn render_tool_call_row(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         msg_id: u64,
         index: usize,
         call: &ToolCallInfo,
@@ -115,7 +115,7 @@ impl CresoWorkspace {
             .as_deref()
             .filter(|text| !text.trim().is_empty());
         let has_details = output.is_some() || !call.touched_files.is_empty();
-        let expanded = has_details && session.expanded_tool_calls.contains(&key);
+        let expanded = has_details && session.ui.expanded_tool_calls.contains(&key);
         let mut row = div().id(("tool-call", index)).flex().flex_col().min_w_0();
         let header = div()
             .flex()
@@ -155,10 +155,10 @@ impl CresoWorkspace {
                 .accessibility_label(format!("{title}, {status}"))
                 .tooltip(title)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(session) = this.agents.session_mut(local_id)
-                        && !session.expanded_tool_calls.remove(&key)
+                    if let Some(ui) = this.agent_ui_mut(local_id, cx)
+                        && !ui.expanded_tool_calls.remove(&key)
                     {
-                        session.expanded_tool_calls.insert(key);
+                        ui.expanded_tool_calls.insert(key);
                     }
                     cx.notify();
                 }))

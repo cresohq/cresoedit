@@ -3,11 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use creso_agents::{
-    AgentRunState, AttachedImage, ChatMessageRole, ContextAttachment, LocalSessionId,
-    MAX_CLIPBOARD_IMAGE_BYTES,
+    AgentRunState, AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES,
 };
 use creso_core::{DocumentId, copy_line};
 use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, InputEvent, TextareaState};
@@ -18,7 +16,8 @@ use super::inline_attachments::{
     inline_insert_padding, inline_token_for_attachment, large_paste_attachment,
     next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
-use super::{AgentPanelState, AgentSessionUi};
+use super::{AgentPanelState, SessionViewUi};
+use crate::agent_registry::AgentRegistry;
 use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
 
@@ -63,7 +62,7 @@ impl AgentPanelState {
                         secondary: false,
                         shift: false,
                     }
-                ) && let Some(active_id) = this.agents.active_session
+                ) && let Some(active_id) = this.active_agent_session_id(cx)
                 {
                     this.send_agent_prompt(active_id, window, cx);
                 }
@@ -91,8 +90,8 @@ impl CresoWorkspace {
         if paths.is_empty() {
             return;
         }
-        if self.agents.active_session.is_none()
-            && let Some(provider) = self.agents.default_chat_provider()
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
         {
             self.spawn_agent_session(provider, window, cx);
         }
@@ -244,10 +243,13 @@ impl CresoWorkspace {
             }
             return self.try_paste_large_text_as_attachment(item, window, cx);
         };
-        let Some(session) = self.agents.session(local_id) else {
+        let Some((supports_images, chat_id)) = self
+            .agent_session(local_id, cx)
+            .map(|s| (s.supports_images, s.chat_id.clone()))
+        else {
             return false;
         };
-        if session.state.supports_images == Some(false) {
+        if supports_images == Some(false) {
             self.set_error("This agent does not accept image attachments.");
             cx.notify();
             return true;
@@ -257,12 +259,12 @@ impl CresoWorkspace {
             cx.notify();
             return true;
         }
-        let chat_id = session.state.chat_id.clone();
         let paste_id = self.agents.image_paste_seq;
         self.agents.image_paste_seq += 1;
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session.state.pending_image_pastes.insert(paste_id);
-        }
+        let cwd = self.bound_agent_cwd();
+        AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
+            s.pending_image_pastes.insert(paste_id);
+        });
         let image = image.bytes.clone();
         cx.spawn(async move |workspace, cx| {
             let decoded = cx
@@ -270,37 +272,41 @@ impl CresoWorkspace {
                 .spawn(async move { AttachedImage::from_bytes(&image) })
                 .await;
             let _ = workspace.update(cx, |this, cx| {
-                let Some(session) = this
-                    .agents
-                    .sessions
-                    .iter_mut()
-                    .find(|s| s.state.chat_id == chat_id)
+                let Some(target_id) = this
+                    .agent_runtime(cx)
+                    .and_then(|rt| rt.session_by_chat_id(&chat_id))
+                    .map(|s| s.local_id)
                 else {
                     return;
                 };
-                if !session.state.pending_image_pastes.remove(&paste_id) {
-                    return;
-                }
-                match decoded {
-                    Ok(image) => {
-                        let next = session
-                            .state
-                            .attachments
-                            .iter()
-                            .filter(|chip| chip.image.is_some())
-                            .count()
-                            + 1;
-                        session.state.attachments.push(ContextAttachment {
-                            label: format!("Screenshot {next}"),
-                            path: PathBuf::new(),
-                            line_range: None,
-                            snippet: None,
-                            image: Some(image),
-                            prompt_skill: false,
-                            inline_range: None,
-                        });
+                let mut err_to_report = None;
+                AgentRegistry::with_session_mut(&cwd, target_id, true, cx, |s| {
+                    if !s.pending_image_pastes.remove(&paste_id) {
+                        return;
                     }
-                    Err(err) => this.report_error(crate::user_error::ErrorDomain::Agent, &err),
+                    match decoded {
+                        Ok(image) => {
+                            let next = s
+                                .attachments
+                                .iter()
+                                .filter(|chip| chip.image.is_some())
+                                .count()
+                                + 1;
+                            s.attachments.push(ContextAttachment {
+                                label: format!("Screenshot {next}"),
+                                path: PathBuf::new(),
+                                line_range: None,
+                                snippet: None,
+                                image: Some(image),
+                                prompt_skill: false,
+                                inline_range: None,
+                            });
+                        }
+                        Err(err) => err_to_report = Some(err),
+                    }
+                });
+                if let Some(err) = err_to_report {
+                    this.report_error(crate::user_error::ErrorDomain::Agent, &err);
                 }
                 cx.notify();
             });
@@ -331,12 +337,12 @@ impl CresoWorkspace {
         if normalize_newlines(&pasted) != normalize_newlines(&captured.text) {
             return false;
         }
-        if self.agents.active_session.is_none()
-            && let Some(provider) = self.agents.default_chat_provider()
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
         {
             self.spawn_agent_session(provider, window, cx);
         }
-        if self.agents.active_session.is_some() {
+        if self.active_agent_session_id(cx).is_some() {
             let label = captured.attachment.label.clone();
             self.insert_inline_attachment(captured.attachment, window, cx);
             self.set_info(format!("Attached {label} to agent prompt."));
@@ -376,8 +382,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self
-            .agents
-            .session(local_id)
+            .agent_session(local_id, cx)
             .is_some_and(|session| session.rewinding)
         {
             return;
@@ -387,14 +392,14 @@ impl CresoWorkspace {
         }
         let input_entity = self.agents.prompt_input.clone();
         let content = input_entity.read(cx).content();
-        let Some((prompt, attachments)) = self.agents.session(local_id).and_then(|session| {
-            if !session.state.pending_image_pastes.is_empty() {
+        let Some((prompt, attachments)) = self.agent_session(local_id, cx).and_then(|session| {
+            if !session.pending_image_pastes.is_empty() {
                 return None;
             }
             let (prompt, attachments) = extract_prompt_with_inline_attachments(
                 &content,
                 &self.agents.inline_attachments,
-                &session.state.attachments,
+                &session.attachments,
             );
             if prompt.is_empty() && attachments.is_empty() {
                 None
@@ -407,9 +412,8 @@ impl CresoWorkspace {
 
         let local_id = self.ensure_agent_session_connected(local_id, cx);
         if self
-            .agents
-            .session(local_id)
-            .is_none_or(|session| !session.state.hub_connected)
+            .agent_session(local_id, cx)
+            .is_none_or(|session| !session.hub_connected)
         {
             cx.notify();
             return;
@@ -418,32 +422,37 @@ impl CresoWorkspace {
         // A pending Cursor plan keeps `WaitingForApproval` (busy). Without dismissing it first,
         // Enter only enqueues the prompt and `dispatch_next_queued_prompt` never runs.
         if self
-            .agents
-            .session(local_id)
-            .is_some_and(|session| session.state.pending_plan.is_some())
+            .agent_session(local_id, cx)
+            .is_some_and(|session| session.pending_plan.is_some())
         {
             self.respond_agent_plan(local_id, false, cx);
         }
 
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let Some((hub_connected, is_busy)) = self
+            .agent_session(local_id, cx)
+            .map(|s| (s.hub_connected, s.run_state.is_busy()))
+        else {
             return;
         };
-        if !session.state.hub_connected {
+        if !hub_connected {
             cx.notify();
             return;
         }
 
-        if session.state.run_state.is_busy() {
-            session.state.attachments.clear();
-            session.state.prompt_queue.enqueue(prompt, attachments);
+        let cwd = self.bound_agent_cwd();
+        if is_busy {
+            AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                s.attachments.clear();
+                s.prompt_queue.enqueue(prompt, attachments);
+            });
         } else {
             if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
                 cx.notify();
                 return;
             }
-            if let Some(session) = self.agents.session_mut(local_id) {
-                session.state.attachments.clear();
-            }
+            AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
+                s.attachments.clear();
+            });
         }
 
         self.agents.inline_attachments.clear();
@@ -455,51 +464,14 @@ impl CresoWorkspace {
     }
 
     pub(super) fn dispatch_agent_prompt(
-        &mut self,
+        &self,
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) -> bool {
-        if let Some(session) = self.agents.session_mut(local_id)
-            && session.state.supports_images == Some(false)
-            && attachments
-                .iter()
-                .any(|attachment| attachment.image.is_some())
-        {
-            session.state.last_error = Some("This agent does not accept image attachments.".into());
-            return false;
-        }
-        let result = self
-            .agents
-            .hub
-            .send_prompt(local_id, prompt.to_owned(), attachments.to_vec());
-        let Some(session) = self.agents.session_mut(local_id) else {
-            return false;
-        };
-        if let Err(err) = result {
-            session.state.run_state = AgentRunState::Error;
-            session.state.turn_started_at = None;
-            session.state.last_error = Some(err.to_string());
-            return false;
-        }
-
-        session.state.push_message(
-            ChatMessageRole::User,
-            prompt.to_owned(),
-            attachments.to_vec(),
-            false,
-        );
-        session.state.run_state = AgentRunState::Working;
-        session.state.turn_started_at = Some(Instant::now());
-        session.state.last_turn_duration = None;
-        session.state.text_needs_break = false;
-        session.state.last_error = None;
-        session.pin_timeline_to_bottom();
-
-        self.persist_live_session(local_id, cx);
-        self.ensure_working_timer_running(cx);
-        true
+        let cwd = self.bound_agent_cwd();
+        AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, cx)
     }
 
     /// Cancels an active agent turn.
@@ -508,7 +480,8 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Err(err) = self.agents.hub.cancel_turn(local_id) {
+        let cwd = self.bound_agent_cwd();
+        if let Err(err) = AgentRegistry::cancel_turn(&cwd, local_id, cx) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }
         cx.notify();
@@ -599,8 +572,8 @@ impl CresoWorkspace {
             self.config.agent_dock_visible = true;
             self.persist_config_async(cx);
         }
-        if self.agents.active_session.is_none()
-            && let Some(provider) = self.agents.default_chat_provider()
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
         {
             self.spawn_agent_session(provider, window, cx);
         }
@@ -659,25 +632,26 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.ensure_agent_composer_ready(window, cx);
-        if let Some(active_id) = self.agents.active_session
-            && let Some(session) = self.agents.session_mut(active_id)
-        {
-            session.state.attachments.push(chip);
+        if let Some(active_id) = self.active_agent_session_id(cx) {
+            let cwd = self.bound_agent_cwd();
+            AgentRegistry::with_session_mut(&cwd, active_id, true, cx, |s| {
+                s.attachments.push(chip);
+            });
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
 }
 
-pub(super) struct QueuedPromptEdit {
-    pub(super) id: u64,
+pub(crate) struct QueuedPromptEdit {
+    pub(crate) id: u64,
     pub(super) input: Entity<TextareaState>,
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
-    resume_queue: bool,
+    pub(crate) resume_queue: bool,
 }
 
-impl AgentSessionUi {
+impl SessionViewUi {
     fn discard_queue_edit(&mut self, id: u64) -> bool {
         self.queue_edit
             .take_if(|edit| edit.id == id)
@@ -693,8 +667,8 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(item) = self.agents.session(local_id).and_then(|session| {
-            if session.queue_edit.is_some() || session.state.send_now == Some(id) {
+        let Some(item) = self.agent_session_ref(local_id, cx).and_then(|session| {
+            if session.ui.queue_edit.is_some() || session.state.send_now == Some(id) {
                 return None;
             }
             session
@@ -717,8 +691,8 @@ impl CresoWorkspace {
             state.set_value(content, window, cx);
             state.focus(window, cx);
         });
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session.queue_edit = Some(QueuedPromptEdit {
+        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
+            ui.queue_edit = Some(QueuedPromptEdit {
                 id,
                 input,
                 inline_attachments,
@@ -737,27 +711,44 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let extracted = self.agent_session_ref(local_id, cx).and_then(|session| {
+            let edit = session
+                .ui
+                .queue_edit
+                .as_ref()
+                .filter(|edit| edit.id == id)?;
+            if save {
+                let content = edit.input.read(cx).content();
+                let (text, attachments) = extract_prompt_with_inline_attachments(
+                    &content,
+                    &edit.inline_attachments,
+                    &edit.header_attachments,
+                );
+                Some(Some((text, attachments)))
+            } else {
+                Some(None)
+            }
+        });
+        let Some(maybe_save) = extracted else {
             return;
         };
-        let Some(edit) = session.queue_edit.as_ref().filter(|edit| edit.id == id) else {
-            return;
-        };
-        if save {
-            let content = edit.input.read(cx).content();
-            let (text, attachments) = extract_prompt_with_inline_attachments(
-                &content,
-                &edit.inline_attachments,
-                &edit.header_attachments,
-            );
-            if !session.state.prompt_queue.edit(id, &text, attachments) {
+        let cwd = self.bound_agent_cwd();
+        if let Some((text, attachments)) = maybe_save {
+            let saved = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                s.prompt_queue.edit(id, &text, attachments)
+            })
+            .unwrap_or(false);
+            if !saved {
                 self.set_error("Add a message or keep a file attachment before saving.");
                 cx.notify();
                 return;
             }
         }
-        if session.discard_queue_edit(id) {
-            self.dispatch_next_queued_prompt(local_id, cx);
+        let resume = self
+            .agent_ui_mut(local_id, cx)
+            .is_some_and(|ui| ui.discard_queue_edit(id));
+        if resume {
+            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -770,14 +761,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session.state.prompt_queue.remove(id);
-            if session.state.send_now == Some(id) {
-                session.state.send_now = None;
+        let cwd = self.bound_agent_cwd();
+        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+            s.prompt_queue.remove(id);
+            if s.send_now == Some(id) {
+                s.send_now = None;
             }
-            if session.discard_queue_edit(id) {
-                self.dispatch_next_queued_prompt(local_id, cx);
-            }
+        });
+        let resume = self
+            .agent_ui_mut(local_id, cx)
+            .is_some_and(|ui| ui.discard_queue_edit(id));
+        if resume {
+            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -789,10 +784,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session.state.prompt_queue.clear();
-            session.queue_edit = None;
-            session.state.send_now = None;
+        let cwd = self.bound_agent_cwd();
+        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+            s.prompt_queue.clear();
+            s.send_now = None;
+        });
+        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
+            ui.queue_edit = None;
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -804,93 +802,20 @@ impl CresoWorkspace {
         id: u64,
         cx: &mut Context<'_, Self>,
     ) {
-        let local_id = self.ensure_agent_session_connected(local_id, cx);
-        if let Some(session) = self.agents.session_mut(local_id)
-            && session.state.hub_connected
-            && !session.rewinding
-            && session.state.send_now.is_none()
-            && session.queue_edit.as_ref().is_none_or(|edit| edit.id != id)
-            && session.state.prompt_queue.iter().any(|item| item.id == id)
-        {
-            // Rejecting a finished plan can dispatch the queue immediately.
-            session.state.send_now = Some(id);
-            if session.state.pending_plan.is_some() {
-                self.respond_agent_plan(local_id, false, cx);
-            }
-            let Some(session) = self
-                .agents
-                .session(local_id)
-                .filter(|session| session.state.send_now == Some(id))
-            else {
-                return;
-            };
-            let still_busy = matches!(
-                session.state.run_state,
-                AgentRunState::Working | AgentRunState::WaitingForApproval
-            );
-            if still_busy && let Err(err) = self.agents.hub.cancel_turn(local_id) {
-                if let Some(session) = self.agents.session_mut(local_id) {
-                    session.state.send_now = None;
-                }
-                self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-                cx.notify();
-                return;
-            }
-            self.dispatch_next_queued_prompt(local_id, cx);
+        if self.agent_session_ref(local_id, cx).is_some_and(|session| {
+            session
+                .ui
+                .queue_edit
+                .as_ref()
+                .is_some_and(|edit| edit.id == id)
+        }) {
+            return;
+        }
+        let cwd = self.bound_agent_cwd();
+        if let Err(err) = AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, cx) {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }
         cx.notify();
-    }
-
-    pub(super) fn continue_prompt_queue(
-        &mut self,
-        local_id: u64,
-        stop_reason: Option<&str>,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
-            return;
-        };
-        match queue_action(
-            session.state.run_state,
-            session.state.send_now.is_some(),
-            stop_reason,
-        ) {
-            QueueAction::ClearSendNow => session.state.send_now = None,
-            QueueAction::Dispatch => self.dispatch_next_queued_prompt(local_id, cx),
-            QueueAction::Pause => {}
-        }
-    }
-
-    pub(super) fn dispatch_next_queued_prompt(&mut self, local_id: u64, cx: &Context<'_, Self>) {
-        let Some(session) = self.agents.session_mut(local_id) else {
-            return;
-        };
-        if session.state.run_state.is_busy() || !session.state.hub_connected || session.rewinding {
-            return;
-        }
-        let selected = session.state.send_now.take();
-        let Some(item) = session
-            .state
-            .prompt_queue
-            .iter()
-            .find(|item| selected.is_none_or(|id| id == item.id))
-        else {
-            return;
-        };
-        if let Some(edit) = session
-            .queue_edit
-            .as_mut()
-            .filter(|edit| edit.id == item.id)
-        {
-            edit.resume_queue = true;
-            return;
-        }
-        let item = item.clone();
-        if self.dispatch_agent_prompt(local_id, &item.text, &item.attachments, cx)
-            && let Some(session) = self.agents.session_mut(local_id)
-        {
-            session.state.prompt_queue.remove(item.id);
-        }
     }
 }
 
@@ -912,13 +837,17 @@ fn line_number(prefix: &str) -> usize {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum QueueAction {
+pub(crate) enum QueueAction {
     ClearSendNow,
     Dispatch,
     Pause,
 }
 
-fn queue_action(state: AgentRunState, send_now: bool, stop_reason: Option<&str>) -> QueueAction {
+pub(crate) fn queue_action(
+    state: AgentRunState,
+    send_now: bool,
+    stop_reason: Option<&str>,
+) -> QueueAction {
     let reason = stop_reason.map(str::to_ascii_lowercase);
     if state == AgentRunState::Error || matches!(reason.as_deref(), Some("error" | "failed")) {
         QueueAction::ClearSendNow

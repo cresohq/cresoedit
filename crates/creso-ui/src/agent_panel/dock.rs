@@ -14,7 +14,8 @@ use gpui_kit::{
     rems,
 };
 
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionState;
+use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
@@ -80,7 +81,8 @@ impl CresoWorkspace {
         }
 
         container = container.child(self.render_dock_header(cx));
-        if self.agents.visible_sessions().next().is_some() {
+        let visible_sessions = self.visible_agent_sessions(cx);
+        if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));
         }
 
@@ -88,14 +90,12 @@ impl CresoWorkspace {
             return container.child(self.render_workspace_archive_list("dock", cx));
         }
 
-        if !self.agents.any_enabled_cli_installed()
-            && self.agents.visible_sessions().next().is_none()
-        {
+        if !self.any_enabled_cli_installed(cx) && visible_sessions.is_empty() {
             return container.child(self.render_agent_onboarding_card(cx));
         }
 
-        if let Some(active_id) = self.agents.active_session
-            && let Some(session) = self.agents.session(active_id)
+        if let Some(active_id) = self.active_agent_session_id(cx)
+            && let Some(session) = self.agent_session_ref(active_id, cx)
         {
             container.child(self.render_agent_conversation(session, true, cx))
         } else {
@@ -137,7 +137,7 @@ impl CresoWorkspace {
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child(format!("{}", self.agents.visible_sessions().count())),
+                            .child(format!("{}", self.visible_agent_sessions(cx).len())),
                     )
                     .child(self.render_new_agent_buttons(cx)),
             )
@@ -149,11 +149,7 @@ impl CresoWorkspace {
         let mut row = div().flex().flex_row().items_center().gap_0p5();
 
         for provider in self.agents.profiles.enabled_providers() {
-            let installed = self
-                .agents
-                .cli_statuses
-                .get(&provider)
-                .is_some_and(CliStatus::is_installed);
+            let installed = self.is_cli_installed(provider, cx);
             let fg = theme.foreground;
             let muted = theme.muted_foreground;
             row = row.child(
@@ -180,7 +176,7 @@ impl CresoWorkspace {
     }
 
     fn render_dock_header_actions(&self, cx: &Context<'_, Self>) -> Div {
-        let archived_count = self.agents.visible_archived_chats().count();
+        let archived_count = self.visible_archived_chats(cx).len();
         let archive_tooltip = if archived_count > 0 {
             format!("Archive ({archived_count})")
         } else {
@@ -252,7 +248,7 @@ impl CresoWorkspace {
             .border_b_1()
             .border_color(theme.border);
 
-        for session in self.agents.visible_sessions() {
+        for session in self.visible_agent_sessions(cx) {
             strip = strip.child(self.render_agent_session_tab(session, false, cx));
         }
 
@@ -261,24 +257,24 @@ impl CresoWorkspace {
 
     pub(super) fn render_agent_session_tab(
         &self,
-        session: &AgentSessionUi,
+        session: &AgentSessionState,
         full_width: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let local_id = session.state.local_id;
-        let is_active = self.agents.active_session == Some(local_id);
-        let dot_color = run_state_color(session.state.run_state, cx);
+        let local_id = session.local_id;
+        let is_active = self.agents.active_chat_id.as_deref() == Some(session.chat_id.as_str());
+        let dot_color = run_state_color(session.run_state, cx);
         let tab_id = if full_width {
             "full-rail-session"
         } else {
             "dock-session-tab"
         };
-        let provider = session.state.provider.display_name();
+        let provider = session.provider.display_name();
         let tooltip = format!(
             "{provider} · {} · {} · Right-click to rename",
-            session.state.title,
-            session.state.activity_label()
+            session.title,
+            session.activity_label()
         );
         let bg = if is_active {
             theme.primary.opacity(0.28)
@@ -320,7 +316,7 @@ impl CresoWorkspace {
                 }),
             )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-            .child(provider_icon(session.state.provider))
+            .child(provider_icon(session.provider))
             .child(
                 div()
                     .min_w_0()
@@ -335,7 +331,7 @@ impl CresoWorkspace {
                         gpui_kit::FontWeight::NORMAL
                     })
                     .text_color(theme.foreground)
-                    .child(session.state.title.clone()),
+                    .child(session.title.clone()),
             )
             .child(
                 div()
@@ -372,7 +368,9 @@ impl CresoWorkspace {
         );
 
         for provider in self.agents.profiles.enabled_providers() {
-            let status = self.agents.cli_statuses.get(&provider);
+            let status = cx
+                .try_global::<SharedCliState>()
+                .and_then(|cli| cli.cli_statuses.get(&provider));
             let installed = status.is_some_and(CliStatus::is_installed);
             let version_text = status
                 .and_then(|s| s.version.as_deref())
@@ -477,7 +475,7 @@ impl CresoWorkspace {
             );
 
         for provider in self.agents.profiles.enabled_providers() {
-            card = card.child(self.render_onboarding_provider_row(provider, cx));
+            card = card.child(Self::render_onboarding_provider_row(provider, cx));
         }
 
         card.child(
@@ -491,11 +489,13 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_onboarding_provider_row(&self, provider: ProviderId, cx: &Context<'_, Self>) -> Div {
+    fn render_onboarding_provider_row(provider: ProviderId, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
-        let task = self.agents.cli_tasks.get(&provider);
+        let task = cx
+            .try_global::<SharedCliState>()
+            .and_then(|cli| cli.cli_tasks.get(&provider));
         let running = task.is_some_and(|t| t.running);
         let status_line = task.map_or_else(
             || provider.protocol_label().to_owned(),
@@ -601,8 +601,8 @@ impl CresoWorkspace {
             .gap_1();
 
         let filtered: Vec<_> = self
-            .agents
-            .visible_archived_chats()
+            .visible_archived_chats(cx)
+            .into_iter()
             .filter(|item| {
                 self.agents
                     .archive_filter

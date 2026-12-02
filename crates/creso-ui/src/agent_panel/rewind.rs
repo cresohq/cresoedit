@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use creso_agents::{
-    ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, ProviderId, RewindConflict,
-    RewindPlan, RewindResult,
+    ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan,
+    RewindResult,
 };
 use creso_core::{CoreError, Document, DocumentId};
 use gpui_kit::component::input::TextareaState;
@@ -14,10 +14,10 @@ use gpui_kit::{
     AppContext, AsyncWindowContext, Context, Entity, Focusable, PromptLevel, WeakEntity, Window,
 };
 
-use super::AgentSessionUi;
 use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
+use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
 
 pub(super) struct RewindEdit {
@@ -25,23 +25,6 @@ pub(super) struct RewindEdit {
     pub(super) input: Entity<TextareaState>,
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
-}
-
-impl AgentSessionUi {
-    pub(super) fn can_rewind(&self, message: &ChatMessage) -> bool {
-        self.state.provider == ProviderId::Codex
-            && message.role == ChatMessageRole::User
-            && self
-                .state
-                .remote_session_id
-                .as_deref()
-                .is_some_and(|thread| {
-                    message
-                        .checkpoint
-                        .as_ref()
-                        .is_some_and(|checkpoint| checkpoint.belongs_to(thread))
-                })
-    }
 }
 
 impl CresoWorkspace {
@@ -52,10 +35,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some((index, text, chips)) = self.agents.session(local_id).and_then(|session| {
-            if session.rewinding
+        let Some((index, text, chips)) = self.agent_session_ref(local_id, cx).and_then(|session| {
+            if session.state.rewinding
                 || session.state.run_state.is_busy()
-                || session.rewind_edit.is_some()
+                || session.ui.rewind_edit.is_some()
             {
                 return None;
             }
@@ -64,7 +47,7 @@ impl CresoWorkspace {
                 .messages
                 .iter()
                 .enumerate()
-                .find(|(_, msg)| msg.id == msg_id && session.can_rewind(msg))
+                .find(|(_, msg)| msg.id == msg_id && session.state.can_rewind(msg))
                 .map(|(index, msg)| (index, msg.text.clone(), msg.context_chips.clone()))
         }) else {
             return;
@@ -80,11 +63,10 @@ impl CresoWorkspace {
             state.set_value(content, window, cx);
             state.focus(window, cx);
         });
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session
-                .timeline
+        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
+            ui.timeline
                 .set_edit_focus(index, Some(input.focus_handle(cx)));
-            session.rewind_edit = Some(RewindEdit {
+            ui.rewind_edit = Some(RewindEdit {
                 id: msg_id,
                 input,
                 inline_attachments,
@@ -100,21 +82,28 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(session) = self.agents.session_mut(local_id)
-            && !session.rewinding
+        if self
+            .agent_session(local_id, cx)
+            .is_none_or(|session| session.rewinding)
         {
-            if let Some(edit) = session.rewind_edit.take()
-                && let Some(index) = session
-                    .state
-                    .messages
-                    .iter()
-                    .position(|msg| msg.id == edit.id)
-            {
-                session.timeline.set_edit_focus(index, None);
-            }
-            self.focus_agent_prompt_input(window, cx);
-            cx.notify();
+            return;
         }
+        let edit_id = self
+            .agent_ui_mut(local_id, cx)
+            .and_then(|ui| ui.rewind_edit.take())
+            .map(|edit| edit.id);
+        if let Some(edit_id) = edit_id {
+            let msg_idx = self
+                .agent_session(local_id, cx)
+                .and_then(|s| s.messages.iter().position(|msg| msg.id == edit_id));
+            if let Some(index) = msg_idx
+                && let Some(ui) = self.agent_ui_mut(local_id, cx)
+            {
+                ui.timeline.set_edit_focus(index, None);
+            }
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
     }
 
     pub(super) fn rewind_agent_prompt(
@@ -126,46 +115,61 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let local_id = self.ensure_agent_session_connected(local_id, cx);
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let Some((rewinding, is_busy, hub_connected, cwd)) =
+            self.agent_session(local_id, cx).map(|s| {
+                (
+                    s.rewinding,
+                    s.run_state.is_busy(),
+                    s.hub_connected,
+                    s.cwd.clone(),
+                )
+            })
+        else {
             return;
         };
-        if session.rewinding || session.state.run_state.is_busy() || !session.state.hub_connected {
-            if session.state.hub_connected && session.state.run_state.is_busy() {
+        if rewinding || is_busy || !hub_connected {
+            if hub_connected && is_busy {
                 self.set_info("Wait for this chat to be ready, then try again.");
                 cx.notify();
             }
             return;
         }
-        let Some(start) = session
-            .state
-            .messages
-            .iter()
-            .position(|msg| msg.id == msg_id && session.can_rewind(msg))
-        else {
-            return;
-        };
-        let Some(mut prompt) = session
-            .state
-            .messages
-            .get(start)
-            .map(|message| (**message).clone())
+        let Some((mut prompt, checkpoints)) =
+            self.agent_session(local_id, cx).and_then(|session| {
+                let start = session
+                    .messages
+                    .iter()
+                    .position(|msg| msg.id == msg_id && session.can_rewind(msg))?;
+                let prompt = (**session.messages.get(start)?).clone();
+                let checkpoints = session
+                    .messages
+                    .iter()
+                    .skip(start)
+                    .filter(|msg| msg.role == ChatMessageRole::User)
+                    .map(|msg| msg.checkpoint.clone())
+                    .collect::<Option<Vec<_>>>();
+                Some((prompt, checkpoints))
+            })
         else {
             return;
         };
         if edit {
-            let Some(edit) = session
-                .rewind_edit
-                .as_ref()
-                .filter(|edit| edit.id == msg_id)
-            else {
+            let edited = self.agent_session_ref(local_id, cx).and_then(|session| {
+                let edit = session
+                    .ui
+                    .rewind_edit
+                    .as_ref()
+                    .filter(|edit| edit.id == msg_id)?;
+                let content = edit.input.read(cx).content();
+                Some(extract_prompt_with_inline_attachments(
+                    &content,
+                    &edit.inline_attachments,
+                    &edit.header_attachments,
+                ))
+            });
+            let Some((text, attachments)) = edited else {
                 return;
             };
-            let content = edit.input.read(cx).content();
-            let (text, attachments) = extract_prompt_with_inline_attachments(
-                &content,
-                &edit.inline_attachments,
-                &edit.header_attachments,
-            );
             prompt.text = text;
             prompt.context_chips = attachments;
             if prompt.text.is_empty() && prompt.context_chips.is_empty() {
@@ -174,21 +178,15 @@ impl CresoWorkspace {
                 return;
             }
         }
-        let Some(checkpoints) = session
-            .state
-            .messages
-            .iter()
-            .skip(start)
-            .filter(|msg| msg.role == ChatMessageRole::User)
-            .map(|msg| msg.checkpoint.clone())
-            .collect::<Option<Vec<_>>>()
-        else {
+        let Some(checkpoints) = checkpoints else {
             self.set_error("A later message is missing its Codex checkpoint.");
             cx.notify();
             return;
         };
-        session.rewinding = true;
-        let cwd = session.state.cwd.clone();
+        let bound_cwd = self.bound_agent_cwd();
+        AgentRegistry::with_session_mut(&bound_cwd, local_id, true, cx, |s| {
+            s.rewinding = true;
+        });
         let protected = self.rewind_protected_paths();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -225,10 +223,14 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let cwd = self.bound_agent_cwd();
+        let existed = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+            s.rewinding = false;
+        })
+        .is_some();
+        if !existed {
             return;
-        };
-        session.rewinding = false;
+        }
         cx.notify();
         let result = match outcome {
             Ok(Some(result)) => result,
@@ -238,16 +240,18 @@ impl CresoWorkspace {
                 return;
             }
         };
-        session.state.messages.retain(|msg| msg.id < prompt.id);
-        session
-            .timeline
-            .sync_message_count(session.state.messages.len());
-        session.rewind_edit = None;
-        session.state.last_error = None;
-        session.pin_timeline_to_bottom();
-        let stored = session.state.to_stored_chat(false);
-        self.agents.chat_store.upsert(stored);
-        self.persist_workspace_chat_store_async(cx);
+        let new_len = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+            s.messages.retain(|msg| msg.id < prompt.id);
+            s.last_error = None;
+            s.messages.len()
+        })
+        .unwrap_or(0);
+        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
+            ui.timeline.sync_message_count(new_len);
+            ui.rewind_edit = None;
+            ui.pin_timeline_to_bottom();
+        }
+        self.persist_live_session(local_id, cx);
         if !result.restored.is_empty() {
             self.refresh_git_async(window, cx);
             self.refresh_active_project(window, cx);
@@ -278,11 +282,10 @@ impl CresoWorkspace {
             })
             .detach();
         }
-        let can_restore_into_composer = self.agents.active_session == Some(local_id)
+        let can_restore_into_composer = self.active_agent_session_id(cx) == Some(local_id)
             && self.agents.prompt_input.read(cx).value().is_empty()
-            && self.agents.session(local_id).is_some_and(|session| {
-                session.state.attachments.is_empty()
-                    && session.state.pending_image_pastes.is_empty()
+            && self.agent_session(local_id, cx).is_some_and(|session| {
+                session.attachments.is_empty() && session.pending_image_pastes.is_empty()
             });
         if can_restore_into_composer {
             let (content, inline_attachments, header_attachments) =
@@ -291,22 +294,27 @@ impl CresoWorkspace {
                     &prompt.context_chips,
                     &mut self.agents.inline_attachment_seq,
                 );
-            if let Some(session) = self.agents.session_mut(local_id) {
-                session.state.attachments = header_attachments;
-            }
+            AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                s.attachments = header_attachments;
+            });
             self.agents.inline_attachments = inline_attachments;
             self.agents
                 .prompt_input
                 .update(cx, |input, cx| input.set_value(content, window, cx));
             self.focus_agent_prompt_input(window, cx);
-        } else if edit && let Some(session) = self.agents.session_mut(local_id) {
-            session.state.push_message(
-                ChatMessageRole::System,
-                format!("Unsent replacement prompt\n\n{}", prompt.text),
-                prompt.context_chips,
-                false,
-            );
-            self.persist_live_session(local_id, cx);
+        } else if edit {
+            let pushed = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                s.push_message(
+                    ChatMessageRole::System,
+                    format!("Unsent replacement prompt\n\n{}", prompt.text),
+                    prompt.context_chips,
+                    false,
+                );
+            })
+            .is_some();
+            if pushed {
+                self.persist_live_session(local_id, cx);
+            }
         }
     }
 }
@@ -379,9 +387,8 @@ async fn confirm_and_rewind(
         if !answer.await {
             return Ok(None);
         }
-        let Ok(Some(protected)) = this.update_in(cx, |ws, _, _| {
-            ws.agents
-                .session(local_id)
+        let Ok(Some(protected)) = this.update_in(cx, |ws, _, cx| {
+            ws.agent_session(local_id, cx)
                 .filter(|session| session.rewinding)
                 .map(|_| ws.rewind_protected_paths())
         }) else {
@@ -399,8 +406,9 @@ async fn confirm_and_rewind(
         if changed {
             continue;
         }
-        let Ok(request) = this.update_in(cx, |ws, _, _| ws.agents.hub.rewind(local_id, plan))
-        else {
+        let Ok(request) = this.update_in(cx, |_, _, cx| {
+            AgentRegistry::rewind_session(local_id, plan, cx)
+        }) else {
             return Ok(None);
         };
         let reply = request.map_err(|err| err.to_string())?;

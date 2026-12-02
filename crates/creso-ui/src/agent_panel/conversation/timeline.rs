@@ -4,7 +4,7 @@ use gpui_kit::{
     ParentElement, Styled, div, list, px,
 };
 
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::workspace::CresoWorkspace;
 
 pub(in crate::agent_panel) struct Timeline(ListState);
@@ -37,12 +37,12 @@ impl Timeline {
 
 impl CresoWorkspace {
     pub(super) fn render_session_timeline(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let local_id = session.state.local_id;
         let message_count = session.state.messages.len();
-        session.timeline.sync_message_count(message_count);
+        session.ui.timeline.sync_message_count(message_count);
         let timeline = div()
             .id(("agent-timeline-scroll", local_id))
             .flex()
@@ -66,10 +66,10 @@ impl CresoWorkspace {
 
         let workspace = cx.weak_entity();
         timeline.child(
-            list(session.timeline.0.clone(), move |index, _, cx| {
+            list(session.ui.timeline.0.clone(), move |index, _, cx| {
                 workspace
                     .update(cx, |this, cx| {
-                        let session = this.agents.session(local_id)?;
+                        let session = this.agent_session_ref(local_id, cx)?;
                         let msg = session.state.messages.get(index)?;
                         Some(
                             div()

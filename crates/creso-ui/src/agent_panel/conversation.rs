@@ -16,7 +16,7 @@ pub(super) use timeline::Timeline;
 
 use self::formatting::chat_profile_chip_label;
 use self::markdown::agent_markdown_view;
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::dock::run_state_color;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::workspace::CresoWorkspace;
@@ -35,7 +35,7 @@ impl CresoWorkspace {
     /// Renders one complete interactive agent conversation with drag-and-drop file attachment.
     pub(crate) fn render_agent_conversation(
         &self,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         compact: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -93,7 +93,11 @@ impl CresoWorkspace {
         root
     }
 
-    fn render_session_meta_strip(&self, session: &AgentSessionUi, cx: &Context<'_, Self>) -> Div {
+    fn render_session_meta_strip(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
@@ -154,7 +158,7 @@ impl CresoWorkspace {
 
     fn render_session_account_control(
         &self,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let provider = session.state.provider;
@@ -232,7 +236,7 @@ impl CresoWorkspace {
 
     /// Compact, unobtrusive 1-line limits & token footer rendered directly beneath the composer.
     fn render_usage_footer(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         compact: bool,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
@@ -316,8 +320,8 @@ impl CresoWorkspace {
                     .ghost()
                     .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                     .tooltip("Refresh usage & limits")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let _ = this.agents.hub.refresh_usage(local_id);
+                    .on_click(cx.listener(move |_this, _, _, cx| {
+                        crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
                         cx.notify();
                     })),
             );
@@ -327,7 +331,7 @@ impl CresoWorkspace {
     }
 
     fn render_session_error_banner(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         error_msg: &str,
         cx: &Context<'_, Self>,
     ) -> Div {

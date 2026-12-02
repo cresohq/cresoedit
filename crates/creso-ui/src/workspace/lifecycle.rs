@@ -101,15 +101,16 @@ impl CresoWorkspace {
     }
 
     pub(super) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.shutdown_runtime_resources();
+        self.shutdown_runtime_resources(cx);
         self.save_active_project_session(cx);
         let snapshot = self.snapshot_window_session(window, cx);
         app_state::record_window_closing(self.window_id, snapshot, cx);
     }
 
-    /// Stops agents, the project watcher, and PTY sessions so no child processes outlive the window.
-    pub(crate) fn shutdown_runtime_resources(&mut self) {
-        self.shutdown_all_agents();
+    /// Detaches this window's agents and stops the project watcher and PTY sessions so no
+    /// window-local child processes outlive the window.
+    pub(crate) fn shutdown_runtime_resources(&mut self, cx: &mut Context<'_, Self>) {
+        self.detach_workspace_agents(cx);
         self.watcher = None;
         drop(self.watcher_task.take());
         self.terminal.tabs.clear();
