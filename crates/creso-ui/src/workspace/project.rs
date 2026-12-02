@@ -7,7 +7,7 @@ use std::time::Duration;
 use creso_core::{Document, DocumentId, SplitTree};
 use creso_projects::{
     DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession,
-    ProjectWatcher, read_explorer_directory, scan_project_files,
+    ProjectWatcher, open_paths_outside_root, read_explorer_directory, scan_project_files,
 };
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
@@ -275,6 +275,7 @@ impl CresoWorkspace {
         self.expanded_dirs = restored_expanded;
         self.quick_open_files.clear();
         self.quick_open_index_task.take();
+        self.symbols = crate::symbol_navigation::SymbolIndexState::default();
         self.selected_tree_paths.clear();
         self.selection_anchor = None;
         self.focused_tree_path = None;
@@ -290,6 +291,7 @@ impl CresoWorkspace {
             self.refresh_explorer(None, cx);
         }
         self.queue_quick_open_index(cx);
+        self.queue_symbol_index(cx);
         self.restore_project_search_session(restored_search, window, cx);
         self.run_project_search_async(window, cx);
         self.install_project_watcher(watcher, root_path, window, cx);
@@ -309,6 +311,7 @@ impl CresoWorkspace {
     pub(crate) fn refresh_active_project(&mut self, window: &Window, cx: &Context<'_, Self>) {
         self.refresh_explorer(None, cx);
         self.queue_quick_open_index(cx);
+        self.queue_symbol_index(cx);
         self.refresh_git_async(window, cx);
     }
 
@@ -316,6 +319,7 @@ impl CresoWorkspace {
         self.refresh_explorer(None, cx);
         self.quick_open_index_task.take();
         self.queue_quick_open_index(cx);
+        self.queue_symbol_index(cx);
     }
 
     fn queue_quick_open_index(&mut self, cx: &Context<'_, Self>) {
@@ -343,6 +347,34 @@ impl CresoWorkspace {
                 ws.quick_open_files = files;
                 if ws.quick_open_index_dirty {
                     ws.queue_quick_open_index(cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(crate) fn queue_symbol_index(&mut self, cx: &Context<'_, Self>) {
+        let Some(root) = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone())
+        else {
+            return;
+        };
+        self.symbols.dirty = self.symbols.task.is_some();
+        if self.symbols.dirty {
+            return;
+        }
+        self.symbols.task = Some(cx.spawn(async move |this, cx| {
+            let index = cx
+                .background_executor()
+                .spawn(async move { creso_projects::SymbolIndex::build_for_project(&root) })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                ws.symbols.task.take();
+                ws.symbols.index = std::sync::Arc::new(index);
+                if ws.symbols.dirty {
+                    ws.queue_symbol_index(cx);
                 }
                 cx.notify();
             });
@@ -405,6 +437,7 @@ impl CresoWorkspace {
     ) {
         self.watcher = None;
         drop(self.watcher_task.take());
+        self.external_open_probe.clear();
 
         let watcher = match watcher {
             Ok(watcher) => watcher,
@@ -431,12 +464,16 @@ impl CresoWorkspace {
                     };
                     let dirty = watcher.take_dirty();
                     let changes = watcher.take_explorer_changes();
+                    // Open tabs outside the project tree are not covered by the recursive
+                    // project watch — probe mtime/size for those few paths only.
+                    let external_dirty = ws.poll_external_open_documents();
+                    let docs_dirty = dirty || external_dirty;
                     // `git init` / `git clone` touch `.git` (skipped by the dirty flag).
                     // Only rediscover when we still have no repo — never while one is live
                     // or a discovery is already in flight (that cleared `git_repo` briefly).
                     let needs_git_rediscovery = ws.git_discover_epoch == 0
                         && changes.needs_git_rediscovery(ws.git_repo.is_some());
-                    if dirty {
+                    if docs_dirty {
                         ws.reload_open_documents_from_disk(window, cx);
                         ws.refresh_active_diff_async(window, cx);
                     }
@@ -447,10 +484,14 @@ impl CresoWorkspace {
                             ws.discover_and_refresh_git(&root, window, cx);
                         }
                     } else if dirty {
+                        // Explorer/index/git refresh stay tied to in-project FS events.
                         ws.refresh_git_async(window, cx);
                     }
                     if changes.affects_quick_open() {
                         ws.queue_quick_open_index(cx);
+                    }
+                    if dirty || changes.affects_quick_open() {
+                        ws.queue_symbol_index(cx);
                     }
                     if !changes.is_empty() {
                         ws.refresh_explorer(Some(&changes), cx);
@@ -463,6 +504,24 @@ impl CresoWorkspace {
             }
         });
         self.watcher_task = Some(task);
+    }
+
+    /// Syncs and polls mtime/size for open tabs that live outside the project root.
+    fn poll_external_open_documents(&mut self) -> bool {
+        let Some(root) = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone())
+        else {
+            self.external_open_probe.clear();
+            return false;
+        };
+        let outside = open_paths_outside_root(
+            &root,
+            self.tabs.documents().iter().filter_map(|doc| doc.path()),
+        );
+        self.external_open_probe.set_paths(outside);
+        self.external_open_probe.poll_changed()
     }
 }
 

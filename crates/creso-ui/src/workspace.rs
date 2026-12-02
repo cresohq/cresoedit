@@ -2,7 +2,7 @@
 mod actions;
 mod autosave;
 mod config;
-mod documents;
+pub(crate) mod documents;
 mod editor;
 pub(crate) use editor::EditorSlot;
 mod explorer;
@@ -10,6 +10,7 @@ mod extensions;
 mod formatting;
 mod git_commit_history;
 mod git_diff;
+mod git_image_diff;
 mod git_ops;
 mod git_profiles;
 mod git_queue;
@@ -43,7 +44,9 @@ use creso_core::{
     duplicate_lines, language_addons::AddonSpec, move_lines,
 };
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
-use creso_projects::{ExplorerTree, FsSnapshot, ProjectFile, ProjectWatcher, TextSearchResult};
+use creso_projects::{
+    ExplorerTree, FsSnapshot, PathStampProbe, ProjectFile, ProjectWatcher, TextSearchResult,
+};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::DiffMode;
 use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaState};
@@ -156,6 +159,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) quick_open_files: Vec<ProjectFile>,
     quick_open_index_task: Option<Task<()>>,
     quick_open_index_dirty: bool,
+    pub(crate) symbols: crate::symbol_navigation::SymbolIndexState,
     pub(crate) expanded_dirs: HashSet<PathBuf>,
     pub(crate) selected_tree_paths: HashSet<PathBuf>,
     pub(crate) selection_anchor: Option<PathBuf>,
@@ -165,6 +169,8 @@ pub(crate) struct CresoWorkspace {
     sidebar_redo_stack: Vec<SidebarUndoOp>,
     watcher: Option<ProjectWatcher>,
     watcher_task: Option<Task<()>>,
+    /// mtime/size probe for open tabs outside the project tree (see [`PathStampProbe`]).
+    external_open_probe: PathStampProbe,
     pub(crate) sidebar_tab: SidebarTab,
     extensions: extensions::ExtensionSidebar,
     pub(crate) project_search_inputs: ProjectSearchInputs,
@@ -333,6 +339,7 @@ impl CresoWorkspace {
             quick_open_files: Vec::new(),
             quick_open_index_task: None,
             quick_open_index_dirty: false,
+            symbols: crate::symbol_navigation::SymbolIndexState::default(),
             expanded_dirs: HashSet::new(),
             selected_tree_paths: HashSet::new(),
             selection_anchor: None,
@@ -342,6 +349,7 @@ impl CresoWorkspace {
             sidebar_redo_stack: Vec::new(),
             watcher: None,
             watcher_task: None,
+            external_open_probe: PathStampProbe::new(),
             sidebar_tab: initial_sidebar_tab,
             extensions: extensions::ExtensionSidebar::new(window, cx),
             project_search_inputs,
@@ -1221,6 +1229,7 @@ impl CresoWorkspace {
         self.drop_inactive_preview_in_pane(focused);
         self.pending_close = None;
         self.active_diff = None;
+        self.scroll_active_tab_into_view(focused);
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
@@ -1239,6 +1248,7 @@ impl CresoWorkspace {
         self.drop_inactive_preview_in_pane(focused);
         self.pending_close = None;
         self.active_diff = None;
+        self.scroll_active_tab_into_view(focused);
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
@@ -1418,12 +1428,7 @@ impl CresoWorkspace {
         }
     }
 
-    fn on_escape_key_down(
-        &mut self,
-        event: &KeyDownEvent,
-        _: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn on_escape_key_down(&self, event: &KeyDownEvent, _: &Window, cx: &mut Context<'_, Self>) {
         let no_mods = !event.keystroke.modifiers.control
             && !event.keystroke.modifiers.alt
             && !event.keystroke.modifiers.platform;

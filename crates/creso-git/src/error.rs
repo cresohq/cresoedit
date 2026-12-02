@@ -47,6 +47,9 @@ pub enum GitErrorCode {
     CantLockRef,
     /// Rebase failed because multiple branches were targeted.
     CantRebaseMultipleBranches,
+    /// Remote has refs that only differ in casing; the local case-insensitive
+    /// filesystem (typical on macOS) cannot store all of them with the `files` ref backend.
+    CaseInsensitiveRefConflict,
     /// Commit aborted because the message was empty.
     EmptyCommitMessage,
     /// Any other Git failure.
@@ -69,21 +72,8 @@ impl GitErrorCode {
 pub fn classify_git_error(subcommand: &str, stdout: &str, stderr: &str) -> GitErrorCode {
     let combined_lower = format!("{stdout}\n{stderr}").to_lowercase();
 
-    if stderr.contains("index.lock")
-        || combined_lower.contains("another git process seems to be running")
-        || (combined_lower.contains("unable to create '") && combined_lower.contains(".lock'"))
-    {
-        return GitErrorCode::RepositoryIsLocked;
-    }
-
-    if combined_lower.contains("cannot lock ref")
-        || combined_lower.contains("unable to update local ref")
-    {
-        return GitErrorCode::CantLockRef;
-    }
-
-    if combined_lower.contains("cannot rebase onto multiple branches") {
-        return GitErrorCode::CantRebaseMultipleBranches;
+    if let Some(code) = classify_case_or_lock_error(stderr, &combined_lower) {
+        return code;
     }
 
     if stdout.lines().any(|line| line.starts_with("CONFLICT ("))
@@ -182,6 +172,34 @@ pub fn classify_git_error(subcommand: &str, stdout: &str, stderr: &str) -> GitEr
     }
 
     GitErrorCode::Unknown
+}
+
+/// Prefers case-folding conflicts over secondary lock noise they often leave behind.
+fn classify_case_or_lock_error(stderr: &str, combined_lower: &str) -> Option<GitErrorCode> {
+    if combined_lower.contains("case-insensitive filesystem")
+        || combined_lower.contains("references that only differ in casing")
+    {
+        return Some(GitErrorCode::CaseInsensitiveRefConflict);
+    }
+
+    if stderr.contains("index.lock")
+        || combined_lower.contains("another git process seems to be running")
+        || (combined_lower.contains("unable to create '") && combined_lower.contains(".lock'"))
+    {
+        return Some(GitErrorCode::RepositoryIsLocked);
+    }
+
+    if combined_lower.contains("cannot lock ref")
+        || combined_lower.contains("unable to update local ref")
+    {
+        return Some(GitErrorCode::CantLockRef);
+    }
+
+    if combined_lower.contains("cannot rebase onto multiple branches") {
+        return Some(GitErrorCode::CantRebaseMultipleBranches);
+    }
+
+    None
 }
 
 /// Errors returned by Git repository discovery, inspection, or mutation operations.
@@ -417,6 +435,18 @@ mod tests {
             ),
             GitErrorCode::NoUpstreamBranch
         );
+        assert_eq!(
+            classify_git_error(
+                "fetch",
+                "",
+                "error: You're on a case-insensitive filesystem, and the remote you are\n\
+                 trying to fetch from has references that only differ in casing.\n\
+                 error: cannot lock ref 'refs/remotes/origin/hotfix/x': Unable to create \
+                 '/repo/.git/refs/remotes/origin/hotfix/x.lock': File exists.\n\n\
+                 Another git process seems to be running in this repository, or the lock file may be stale"
+            ),
+            GitErrorCode::CaseInsensitiveRefConflict
+        );
     }
 
     #[test]
@@ -440,5 +470,6 @@ mod tests {
         assert!(GitErrorCode::CantRebaseMultipleBranches.is_retryable_lock());
         assert!(!GitErrorCode::Conflict.is_retryable_lock());
         assert!(!GitErrorCode::PushRejected.is_retryable_lock());
+        assert!(!GitErrorCode::CaseInsensitiveRefConflict.is_retryable_lock());
     }
 }

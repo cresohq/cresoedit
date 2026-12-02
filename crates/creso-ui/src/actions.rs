@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui_kit::component::input::{
-    Paste, Redo, Search, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
-    SelectToStartOfLine, ShowCompletions, Undo,
+    GoToDefinition, Paste, Redo, Search, SelectToEndOfLine, SelectToNextWordEnd,
+    SelectToPreviousWordStart, SelectToStartOfLine, ShowCompletions, Undo,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, NoAction};
 use tracing::warn;
@@ -38,6 +38,8 @@ gpui_kit::actions!(
         SaveFileAs,
         #[derive(Eq)]
         CloseTab,
+        #[derive(Eq)]
+        ReopenClosedTab,
         #[derive(Eq)]
         NextTab,
         #[derive(Eq)]
@@ -116,6 +118,8 @@ gpui_kit::actions!(
         DuplicateLineUp,
         #[derive(Eq)]
         DuplicateLineDown,
+        #[derive(Eq)]
+        ToggleLineComment,
         #[derive(Eq)]
         SidebarNewFile,
         #[derive(Eq)]
@@ -362,10 +366,18 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(CloseTab),
     },
     ShortcutSpec {
+        id: "reopen_closed_tab",
+        category: "Files & Tabs",
+        label: "Reopen Closed Tab",
+        default_key: "cmd-shift-w",
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(ReopenClosedTab),
+    },
+    ShortcutSpec {
         id: "close_window",
         category: "Files & Tabs",
         label: "Close Window",
-        default_key: "cmd-shift-w",
+        default_key: "cmd-alt-w",
         contexts: CTX_GLOBAL,
         build_action: || Box::new(CloseWindow),
     },
@@ -401,6 +413,22 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_key: "alt-shift-f",
         contexts: CTX_EDITOR,
         build_action: || Box::new(FormatDocument),
+    },
+    ShortcutSpec {
+        id: "toggle_line_comment",
+        category: "Editor",
+        label: "Toggle Line Comment",
+        default_key: "cmd-/",
+        contexts: CTX_EDITOR,
+        build_action: || Box::new(ToggleLineComment),
+    },
+    ShortcutSpec {
+        id: "go_to_definition",
+        category: "Editor",
+        label: "Go to Definition",
+        default_key: "f12",
+        contexts: CTX_EDITOR,
+        build_action: || Box::new(GoToDefinition),
     },
     ShortcutSpec {
         id: "edit_color_at_cursor",
@@ -805,6 +833,20 @@ fn fixed_key_bindings() -> Vec<KeyBinding> {
         // Zoom keyboard layout aliases (US & German QWERTZ)
         KeyBinding::new("cmd-=", ZoomIn, None),
         KeyBinding::new("cmd-shift-=", ZoomIn, None),
+        // Standard macOS Option+Cmd+Left/Right tab cycling aliases alongside Ctrl+Tab
+        KeyBinding::new("cmd-alt-right", NextTab, None),
+        KeyBinding::new("cmd-alt-left", PrevTab, None),
+        // Toggle Line Comment keyboard layout aliases (German QWERTZ Shift+7 = `/`)
+        KeyBinding::new(
+            "cmd-shift-/",
+            ToggleLineComment,
+            Some("Input && mode == editor"),
+        ),
+        KeyBinding::new(
+            "cmd-shift-7",
+            ToggleLineComment,
+            Some("Input && mode == editor"),
+        ),
         // Reinforced macOS editor selection/history bindings
         KeyBinding::new(
             "shift-alt-left",

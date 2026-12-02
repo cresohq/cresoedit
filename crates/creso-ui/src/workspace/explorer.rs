@@ -64,10 +64,19 @@ impl CresoWorkspace {
         }
     }
 
+    /// Keeps arrow-key selection in view without jumping (edge-aligned when needed).
     pub(super) fn scroll_explorer_to_row(&mut self, index: usize) {
+        self.scroll_explorer_with(index, ScrollStrategy::Nearest);
+    }
+
+    /// Centers a revealed file when it is off-screen; no-ops when already fully visible.
+    pub(super) fn reveal_explorer_row(&mut self, index: usize) {
+        self.scroll_explorer_with(index, ScrollStrategy::Center);
+    }
+
+    fn scroll_explorer_with(&mut self, index: usize, strategy: ScrollStrategy) {
         self.explorer.reveal = None;
-        self.sidebar_scroll
-            .scroll_to_item(index, ScrollStrategy::Nearest);
+        self.sidebar_scroll.scroll_to_item(index, strategy);
     }
 
     pub(super) fn scroll_explorer_to_prompt(&mut self, index: usize) {
@@ -115,7 +124,7 @@ impl CresoWorkspace {
 
         if let Some(path) = &self.explorer.reveal {
             if let Some(index) = self.explorer.scroll_to_path(path) {
-                self.scroll_explorer_to_row(index);
+                self.reveal_explorer_row(index);
             } else if requested.is_empty() && self.explorer.loading.is_empty() {
                 self.explorer.reveal = None;
             }

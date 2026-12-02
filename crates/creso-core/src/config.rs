@@ -2,6 +2,10 @@
 //!
 //! Format version [`SCHEMA_VERSION`] is written on every save. There is no migration chain yet;
 //! an unsupported or corrupt file is backed up and replaced with defaults.
+//!
+//! Saves use annotated TOML ([`AppConfig::render_toml`]): a contiguous `# share` block
+//! (nested prefs as inline tables) then a `# don't share` block for identities, paths,
+//! and window layout.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -580,7 +584,7 @@ impl AppConfig {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         normalized.clamp_values();
-        let serialized = toml::to_string_pretty(&normalized)?;
+        let serialized = normalized.render_toml()?;
         atomic_write(path, serialized.as_bytes())?;
         Ok(())
     }

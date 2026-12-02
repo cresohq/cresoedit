@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 use tracing::warn;
 
+use super::git_ops::GitRemoteFetchScope;
 use super::{CresoWorkspace, ExplorerPromptKind};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
@@ -15,9 +16,24 @@ use crate::modals::{ActiveModal, QuickOpenItem};
 
 impl CresoWorkspace {
     pub(crate) fn open_quick_open(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.open_quick_open_with_prefix("", window, cx);
+    }
+
+    pub(crate) fn open_quick_open_with_prefix(
+        &mut self,
+        initial_prefix: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let prefix = initial_prefix.to_owned();
         let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Switch tabs, find files, or type > for commands…")
+            let state = InputState::new(window, cx)
+                .placeholder("Files, :line, @symbol, #project symbol, or >command…");
+            if prefix.is_empty() {
+                state
+            } else {
+                state.default_value(prefix)
+            }
         });
         input.update(cx, |state, cx| state.focus(window, cx));
 
@@ -39,32 +55,7 @@ impl CresoWorkspace {
                 }
                 InputEvent::PressEnter { .. } => {
                     let query = state.read(cx).value().to_string();
-                    let selected_idx = match &this.active_modal {
-                        Some(ActiveModal::QuickOpen { selected_index, .. }) => *selected_index,
-                        _ => 0,
-                    };
-                    let mut items = this.quick_open_items(&query);
-                    if items.is_empty() {
-                        return;
-                    }
-                    let clamped = selected_idx.min(items.len().saturating_sub(1));
-                    match items.swap_remove(clamped) {
-                        QuickOpenItem::OpenTab(tab) => {
-                            this.dismiss_modal(window, cx);
-                            this.activate_open_tab(tab.doc_id, window, cx);
-                        }
-                        QuickOpenItem::ProjectFile(matched) => {
-                            this.dismiss_modal(window, cx);
-                            this.active_diff = None;
-                            this.preview_file(matched.full_path, true, None, window, cx);
-                        }
-                        QuickOpenItem::Command(command) => command.run(this, window, cx),
-                        QuickOpenItem::AddonCommand {
-                            addon_id, command, ..
-                        } => {
-                            this.run_addon_command(&addon_id, command, window, cx);
-                        }
-                    }
+                    this.confirm_quick_open_selection(&query, window, cx);
                 }
                 InputEvent::Focus | InputEvent::Blur => {}
             },
@@ -80,6 +71,69 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    fn confirm_quick_open_selection(
+        &mut self,
+        query: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let selected_idx = match &self.active_modal {
+            Some(ActiveModal::QuickOpen { selected_index, .. }) => *selected_index,
+            _ => 0,
+        };
+        let mut items = self.quick_open_items(query);
+        if items.is_empty() {
+            return;
+        }
+        let clamped = selected_idx.min(items.len().saturating_sub(1));
+        match items.swap_remove(clamped) {
+            QuickOpenItem::OpenTab(tab) => {
+                self.dismiss_modal(window, cx);
+                self.activate_open_tab(tab.doc_id, window, cx);
+            }
+            QuickOpenItem::ProjectFile {
+                matched,
+                line,
+                column,
+            } => {
+                self.dismiss_modal(window, cx);
+                self.active_diff = None;
+                if let Some(target_line) = line {
+                    self.open_file_at_location(
+                        matched.full_path,
+                        target_line,
+                        column.unwrap_or(1),
+                        window,
+                        cx,
+                    );
+                } else {
+                    self.preview_file(matched.full_path, true, None, window, cx);
+                }
+            }
+            QuickOpenItem::GoToLine { line, column, .. } => {
+                self.dismiss_modal(window, cx);
+                self.jump_to_line_in_active_editor(line, column, window, cx);
+            }
+            QuickOpenItem::Symbol {
+                symbol,
+                in_current_file,
+            } => {
+                self.dismiss_modal(window, cx);
+                if in_current_file {
+                    self.jump_to_line_in_active_editor(symbol.line, symbol.column, window, cx);
+                } else {
+                    self.open_file_at_location(symbol.path, symbol.line, symbol.column, window, cx);
+                }
+            }
+            QuickOpenItem::Command(command) => command.run(self, window, cx),
+            QuickOpenItem::AddonCommand {
+                addon_id, command, ..
+            } => {
+                self.run_addon_command(&addon_id, command, window, cx);
+            }
+        }
+    }
+
     pub(crate) fn open_project_manager(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Projects;
@@ -92,11 +146,11 @@ impl CresoWorkspace {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Git;
         self.sidebar_focus_handle.focus(window, cx);
-        self.refresh_git_with_remote_async(window, cx);
+        self.refresh_git_with_remote_async(GitRemoteFetchScope::Upstream, window, cx);
         cx.notify();
     }
 
-    pub(super) fn move_modal_selection(
+    pub(crate) fn move_modal_selection(
         &mut self,
         delta: isize,
         window: &mut Window,
@@ -110,6 +164,7 @@ impl CresoWorkspace {
             Some(ActiveModal::BranchSwitcher { input, .. }) => {
                 self.filtered_branches(&input.read(cx).value()).count()
             }
+            Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
             Some(ActiveModal::ThemePicker { .. }) => {
                 self.move_theme_selection(delta, window, cx);
                 return;
@@ -155,11 +210,18 @@ impl CresoWorkspace {
                 scroll.scroll_to_item(*selected_index);
                 cx.notify();
             }
-            Some(ActiveModal::BranchSwitcher {
-                selected_index,
-                scroll,
-                ..
-            }) => {
+            Some(
+                ActiveModal::BranchSwitcher {
+                    selected_index,
+                    scroll,
+                    ..
+                }
+                | ActiveModal::DefinitionPicker {
+                    selected_index,
+                    scroll,
+                    ..
+                },
+            ) => {
                 *selected_index = (*selected_index).min(last);
                 apply(selected_index);
                 scroll.scroll_to_item(*selected_index);

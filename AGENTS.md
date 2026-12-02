@@ -83,6 +83,7 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 - Reuse that same `CARGO_TARGET_DIR` for successive builds/tests. If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
+- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after packaging work).
 
 ## Git
 The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.

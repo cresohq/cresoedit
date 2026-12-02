@@ -5,19 +5,47 @@ new version heading.
 
 ## Unreleased
 
+## 1.3.0
+
+### Settings
+
+- `config.toml` is saved as one contiguous `# share` block (nested prefs inline) then `# don't share` (identities, paths, layout). Settings → Application can copy shareable settings or the full file to the clipboard.
+
 ### Help
 
-- Report a bug from Help or Quick Open and review optional app diagnostics before sharing. After a crash, open the report directly from the recovery notice.
+- Report a bug from Help, Quick Open, or Settings → Application and review optional app diagnostics before sharing. After a crash, open the report directly from the recovery notice.
 
 ### Agents
 
 - Paste files copied in Finder or screenshots from the macOS clipboard into the agent prompt with ⌘V or Ctrl+V.
 - Type `/` in agent chat to find saved skills or create one. Press Enter to add a compact skill chip or Shift+Enter to insert editable text.
 - Open Skills settings from Quick Open with `⌘T` → `>Skills`.
+- All agent provider logos share the same 64×64 frame and padding, so OpenCode/Pi no longer look oversized.
 
 ### Explorer
 
 - Paste Finder files or folders and clipboard screenshots into the selected Explorer folder with ⌘V.
+- Switching to a tab whose file is off-screen in the sidebar scrolls that file to the middle of the tree (instead of only to the edge).
+
+### Git
+
+- Background auto-fetch now refreshes the current branch’s upstream often, and runs a full `fetch --all` only about every 5 minutes (and when opening the branch picker). That keeps ahead/behind on other branches useful without spamming “Automatic git fetch failed” on remotes with case-colliding branch names (common on macOS).
+- Clicking a changed image in the Git sidebar shows a before/after preview instead of a binary-file stub. New or deleted images open a single-side preview.
+- Repository/submodule reorder arrows (`↑`/`↓`) only appear when you hover the section header, with “Move section up/down” tooltips, so they are less easy to mistake for sync ahead/behind markers.
+- The collapsible **SUBMODULES** list under the root repository always shows every initialized submodule (with **Open**), even when clean; full submodule Git sections still appear only when that submodule has changes or other activity.
+- The Git branch switcher and create-branch modals now open centered in the window like every other modal.
+- The commit-actions dropdown caret (`▾`) is slightly larger so it reads more clearly next to the commit button.
+
+### Editor
+
+- Open tabs whose files live outside the project folder also reload when those files change on disk (same automatic refresh as in-project tabs).
+- Cmd-click or press `F12` on classes, traits, interfaces, functions, methods, or imports/paths to jump straight to their definition across the project without a language server (with full PHP `namespace`, `use`, and `composer.json` PSR-4 support alongside Rust, TypeScript/JavaScript, Python, Go, and more), plus hover signature previews and a picker when multiple definitions match.
+- Jump to `:line`, `file:line`, `@symbol` (current file), or `#symbol` (whole project) directly from Quick Open (`⌘T`).
+- A compact breadcrumb bar above the editor shows the current file path and enclosing class/method; click a folder to reveal it in the Explorer or click a symbol to jump within the file.
+- Toggle line comments on the current line or selection with `⌘/` (including `⇧⌘7` on German keyboards).
+- Reopen recently closed tabs with `⌘⇧W` (`Close Window` moves to `⌥⌘W`), switch tabs with `⌥⌘←` / `⌥⌘→`, scroll overflowing tab bars with `‹` / `›` arrows or the open-tabs menu (`▾`), and keep the active tab scrolled into view. The redundant `✦ AI` button in the tab bar has been removed.
+- Cmd-click `file:line` paths (including PHP stack traces) in the integrated terminal to jump straight to that file and line in the editor.
+- Replacing an image file on disk (same path) refreshes the preview after reload or reopen, instead of keeping the old cached pixels until restart.
 
 ## 1.2.2
 

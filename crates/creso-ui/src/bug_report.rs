@@ -17,19 +17,24 @@ use crate::app_state::{AppState, open_new_empty_window};
 const NEW_ISSUE_URL: &str = "https://github.com/cresohq/cresoedit/issues/new";
 
 pub(crate) fn register(cx: &mut App) {
+    // Fallback when no editor window is focused (e.g. menu with zero windows).
+    // Prefer the workspace `ReportBug` handler: menu dispatch already holds the
+    // active window update, so a nested `window.update` here fails silently.
     cx.on_action(|_: &ReportBug, cx| {
         if cx.global::<AppState>().windows.is_empty() {
             open_new_empty_window(cx);
         }
-        let window = cx.active_window().or_else(|| {
-            cx.global::<AppState>()
-                .windows
-                .last()
-                .map(|window| window.handle)
+        cx.defer(|cx| {
+            let window = cx.active_window().or_else(|| {
+                cx.global::<AppState>()
+                    .windows
+                    .last()
+                    .map(|window| window.handle)
+            });
+            if let Some(window) = window {
+                let _ = window.update(cx, |_, window, cx| open(false, window, cx));
+            }
         });
-        if let Some(window) = window {
-            let _ = window.update(cx, |_, window, cx| open(false, window, cx));
-        }
     });
 }
 

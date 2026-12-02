@@ -222,6 +222,11 @@ const fn static_error_copy(
             "Git: Empty Commit Message",
             "Commit operation was cancelled due to an empty commit message.",
         ),
+        GitErrorCode::CaseInsensitiveRefConflict => (
+            Warning,
+            "Git: Conflicting Branch Names",
+            "The remote has branches that differ only by letter casing. On this case-insensitive disk, Git cannot store all of them. Rename or delete the duplicate remote branches, or migrate the repository to the reftable ref format.",
+        ),
         GitErrorCode::RepositoryIsLocked
         | GitErrorCode::CantLockRef
         | GitErrorCode::CantRebaseMultipleBranches

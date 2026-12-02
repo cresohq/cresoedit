@@ -349,6 +349,33 @@ impl GitIdentity {
     }
 }
 
+/// Old/new raw bytes for a Git image change (working tree, index, or `HEAD`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ImageDiffBytes {
+    /// Previous side (`HEAD` / index). `None` when the image was added.
+    pub old: Option<Vec<u8>>,
+    /// New side (index / working tree). `None` when the image was deleted.
+    pub new: Option<Vec<u8>>,
+}
+
+impl ImageDiffBytes {
+    /// Returns `true` when neither side has bytes.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.old.is_none() && self.new.is_none()
+    }
+
+    /// Returns `true` when both sides are present and identical, or both missing.
+    #[must_use]
+    pub fn sides_equal(&self) -> bool {
+        match (&self.old, &self.new) {
+            (Some(old), Some(new)) => old == new,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
 /// One commit row for the History / Graph panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitNode {
@@ -368,4 +395,36 @@ pub struct CommitNode {
     pub timestamp: i64,
     /// ASCII graph column fragment from `git log --graph` (may be empty).
     pub graph: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ImageDiffBytes;
+
+    #[test]
+    fn image_diff_bytes_empty_and_equal_helpers() {
+        assert!(ImageDiffBytes::default().is_empty());
+        assert!(ImageDiffBytes::default().sides_equal());
+        assert!(
+            !ImageDiffBytes {
+                old: None,
+                new: Some(vec![1]),
+            }
+            .sides_equal()
+        );
+        assert!(
+            ImageDiffBytes {
+                old: Some(vec![1, 2]),
+                new: Some(vec![1, 2]),
+            }
+            .sides_equal()
+        );
+        assert!(
+            !ImageDiffBytes {
+                old: Some(vec![1]),
+                new: Some(vec![2]),
+            }
+            .sides_equal()
+        );
+    }
 }

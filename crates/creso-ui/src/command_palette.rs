@@ -92,6 +92,11 @@ const COMMANDS: &[PaletteCommand] = &[
         keywords: "pane layout",
         execute: CresoWorkspace::toggle_split_editor,
     },
+    PaletteCommand {
+        label: "Tabs: Reopen Closed Tab",
+        keywords: "undo restore file recently closed",
+        execute: CresoWorkspace::reopen_closed_tab,
+    },
 ];
 
 impl PaletteCommand {

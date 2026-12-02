@@ -19,6 +19,11 @@ use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Sty
 /// Wide enough that the AI loading spinner is not clipped (spinner + padding ≈ 14–16px).
 const COMMIT_SIDE_BUTTON_WIDTH: f32 = 40.0;
 
+/// Larger caret for the commit-actions dropdown (default small-button `text_sm` makes `▾` too faint).
+fn commit_menu_caret() -> Div {
+    div().text_base().child("▾")
+}
+
 /// Context-sensitive primary action shown in the Git commit box (Cursor / VS Code `ActionButton`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PrimaryGitAction {
@@ -302,9 +307,10 @@ impl CresoWorkspace {
             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
             .flex_shrink_0()
             .secondary()
-            .label("▾")
+            .accessibility_label("Commit Actions")
             .tooltip("Commit Actions")
             .disabled(flags.remote_running)
+            .child(commit_menu_caret())
             .dropdown_menu(move |menu, _, _| {
                 let mut menu = append_commit_post_items(menu, &workspace, &repo_root);
                 if flags.can_publish {

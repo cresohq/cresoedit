@@ -9,15 +9,17 @@ pub(crate) mod status_sync;
 pub(crate) mod submodules;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_core::GitSettings;
 use creso_git::{
     DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions, SyncOptions,
 };
-use gpui_kit::component::{ActiveTheme, diff::DiffState};
+use gpui_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
+    AppContext as _, Context, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use self::submodules::{DraggedGitRepoSection, GitRepoView};
@@ -63,6 +65,15 @@ pub(crate) enum SidebarTab {
     Extension,
 }
 
+/// Before/after raster images shown instead of a textual unified diff.
+#[derive(Clone)]
+pub(crate) struct ActiveImageDiff {
+    /// Previous revision (`HEAD` / index). Absent when the image was added.
+    pub(crate) old: Option<Arc<Image>>,
+    /// New revision (index / working tree). Absent when the image was deleted.
+    pub(crate) new: Option<Arc<Image>>,
+}
+
 /// Active native diff viewer opened in the center workspace pane.
 pub(crate) struct ActiveDiffView {
     /// Canonical root of the repository (primary or submodule) this diff belongs to.
@@ -74,11 +85,14 @@ pub(crate) struct ActiveDiffView {
     pub(crate) is_conflict: bool,
     /// When set, this pane shows a historical commit (`git show`) rather than WT/index.
     pub(crate) commit_rev: Option<String>,
-    /// Fingerprint of the patch or conflict file text currently shown (for live refresh).
+    /// Fingerprint of the patch, conflict text, or image bytes currently shown (for live refresh).
     pub(crate) content_fingerprint: u64,
-    /// Parsed unified-diff hunks for stage/unstage/discard (empty for conflicts/commits).
+    /// Parsed unified-diff hunks for stage/unstage/discard (empty for conflicts/commits/images).
     pub(crate) hunks: Vec<DiffHunk>,
-    pub(crate) state: Entity<DiffState>,
+    /// Text / conflict diff state. Absent when [`Self::image`] is set.
+    pub(crate) state: Option<Entity<DiffState>>,
+    /// Raster image comparison pane (added / modified / deleted).
+    pub(crate) image: Option<ActiveImageDiff>,
     /// Keeps conflict-resolution subscription alive while the view is open.
     pub(crate) _subscription: Option<Subscription>,
 }
@@ -355,6 +369,7 @@ impl CresoWorkspace {
         let slot = view.ui_slot;
         let root_toggle = view.root();
         let key_drop = view.repo_key.clone();
+        let hover_group: SharedString = format!("git-repo-section-{slot}").into();
         let drag_payload = DraggedGitRepoSection {
             repo_key: view.repo_key.clone(),
             label: view.title.clone(),
@@ -362,6 +377,7 @@ impl CresoWorkspace {
 
         let title_bar = div()
             .id(("git-repo-section-toggle", slot))
+            .group(hover_group.clone())
             .flex()
             .flex_row()
             .items_center()
@@ -400,7 +416,11 @@ impl CresoWorkspace {
                     ),
             )
             .child(Self::render_git_repo_section_controls(
-                view, index, total, cx,
+                view,
+                index,
+                total,
+                hover_group,
+                cx,
             ));
 
         let mut section = div()
@@ -432,6 +452,7 @@ impl CresoWorkspace {
         view: &GitRepoView<'_>,
         index: usize,
         total: usize,
+        hover_group: SharedString,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -442,6 +463,8 @@ impl CresoWorkspace {
         let root_open = view.root();
         let key_up = view.repo_key.clone();
         let key_down = view.repo_key.clone();
+        let group_up = hover_group.clone();
+        let group_down = hover_group;
 
         let mut right = div()
             .flex()
@@ -454,12 +477,15 @@ impl CresoWorkspace {
             right = right.child(
                 div()
                     .id(("git-repo-move-up", slot))
+                    .invisible()
+                    .group_hover(group_up, Styled::visible)
                     .px_0p5()
                     .rounded_sm()
                     .text_xs()
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
+                    .tooltip(|window, cx| Tooltip::new("Move section up").build(window, cx))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.move_git_repo_section(&key_up, -1, cx);
@@ -472,12 +498,15 @@ impl CresoWorkspace {
             right = right.child(
                 div()
                     .id(("git-repo-move-down", slot))
+                    .invisible()
+                    .group_hover(group_down, Styled::visible)
                     .px_0p5()
                     .rounded_sm()
                     .text_xs()
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
+                    .tooltip(|window, cx| Tooltip::new("Move section down").build(window, cx))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.move_git_repo_section(&key_down, 1, cx);

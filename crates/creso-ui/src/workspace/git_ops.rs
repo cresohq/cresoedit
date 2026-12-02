@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
+use creso_git::{GitErrorCode, GitRepo, RepoSummary, StashEntry, StashOptions};
 use gpui_kit::{Context, Window};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::CresoWorkspace;
 use super::git_queue::QueueDispatch;
@@ -23,12 +23,33 @@ const GIT_STATUS_REFRESH_FOCUSED: Duration = Duration::from_secs(2);
 const GIT_STATUS_REFRESH_VISIBLE: Duration = Duration::from_secs(8);
 const GIT_FETCH_REFRESH_FOCUSED: Duration = Duration::from_secs(20);
 const GIT_FETCH_REFRESH_VISIBLE: Duration = Duration::from_secs(60);
+/// Infrequent `fetch --all` so the branch picker can show ahead/behind for non-current branches
+/// without the previous every-20s full-remote hammering.
+const GIT_FULL_FETCH_REFRESH: Duration = Duration::from_secs(5 * 60);
 const GIT_BACKGROUND_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+const GIT_BACKGROUND_FULL_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How much of the remotes a background refresh should pull.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GitRemoteFetchScope {
+    /// Current branch upstream only (cheap, frequent).
+    Upstream,
+    /// All remotes with prune (branch-list freshness).
+    All,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct GitAutoRefreshPolicy {
     status_interval: Duration,
     fetch_interval: Option<Duration>,
+}
+
+fn log_automatic_fetch_failure(err: &creso_git::GitError) {
+    if err.code() == GitErrorCode::CaseInsensitiveRefConflict {
+        debug!(?err, "Automatic git fetch hit case-conflicting remote refs");
+    } else {
+        warn!(?err, "Automatic git fetch failed");
+    }
 }
 
 fn git_auto_refresh_policy(
@@ -107,6 +128,10 @@ impl CresoWorkspace {
             let mut last_status_refresh =
                 now.checked_sub(GIT_STATUS_REFRESH_VISIBLE).unwrap_or(now);
             let mut last_fetch_refresh = now.checked_sub(GIT_FETCH_REFRESH_VISIBLE).unwrap_or(now);
+            // Start eligible for a full fetch shortly after open so the branch list is not stuck
+            // on a cold cache until the first 5-minute tick.
+            let mut last_full_fetch_refresh =
+                now.checked_sub(GIT_FULL_FETCH_REFRESH).unwrap_or(now);
             let mut was_focused = false;
 
             loop {
@@ -122,34 +147,45 @@ impl CresoWorkspace {
                         || ws.any_git_operation_running();
 
                     if busy {
-                        return (git_focused, false, false);
+                        return (git_focused, false, false, false);
                     }
 
                     let Some(policy) = policy else {
-                        return (git_focused, false, false);
+                        return (git_focused, false, false, false);
                     };
 
                     let focus_refresh = git_focused && !was_focused;
                     // Focus gain triggers a fast local status refresh only; periodic network fetch
                     // runs strictly on `fetch_interval` when an upstream exists so clicking in the
                     // Git sidebar never stalls interactive actions on a network fetch.
-                    let should_fetch = policy
-                        .fetch_interval
-                        .is_some_and(|interval| last_fetch_refresh.elapsed() >= interval);
+                    let should_full_fetch =
+                        last_full_fetch_refresh.elapsed() >= GIT_FULL_FETCH_REFRESH;
+                    let should_upstream_fetch = !should_full_fetch
+                        && policy
+                            .fetch_interval
+                            .is_some_and(|interval| last_fetch_refresh.elapsed() >= interval);
+                    let should_fetch = should_full_fetch || should_upstream_fetch;
                     let should_refresh = should_fetch
                         || focus_refresh
                         || last_status_refresh.elapsed() >= policy.status_interval;
 
-                    if should_fetch {
-                        ws.refresh_git_with_remote_async(window, cx);
+                    if should_full_fetch {
+                        ws.refresh_git_with_remote_async(GitRemoteFetchScope::All, window, cx);
+                    } else if should_upstream_fetch {
+                        ws.refresh_git_with_remote_async(GitRemoteFetchScope::Upstream, window, cx);
                     } else if should_refresh {
                         ws.refresh_git_async(window, cx);
                     }
 
-                    (git_focused, should_refresh, should_fetch)
+                    (
+                        git_focused,
+                        should_refresh,
+                        should_upstream_fetch || should_full_fetch,
+                        should_full_fetch,
+                    )
                 });
 
-                let Ok((is_focused, refreshed, fetched)) = state else {
+                let Ok((is_focused, refreshed, fetched, full_fetched)) = state else {
                     break;
                 };
                 was_focused = is_focused;
@@ -158,6 +194,9 @@ impl CresoWorkspace {
                 }
                 if fetched {
                     last_fetch_refresh = Instant::now();
+                }
+                if full_fetched {
+                    last_full_fetch_refresh = Instant::now();
                 }
             }
         })
@@ -257,6 +296,7 @@ impl CresoWorkspace {
 
     pub(crate) fn refresh_git_with_remote_async(
         &mut self,
+        scope: GitRemoteFetchScope,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
@@ -276,10 +316,14 @@ impl CresoWorkspace {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let fetch = if root_has_upstream {
-                        repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
-                    } else {
-                        Ok(())
+                    let fetch = match scope {
+                        GitRemoteFetchScope::All => {
+                            repo.fetch_all_background(GIT_BACKGROUND_FULL_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream if root_has_upstream => {
+                            repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream => Ok(()),
                     };
                     let summary = repo.status();
                     let branches = repo.branches().unwrap_or_default();
@@ -302,7 +346,7 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
                     if let Err(err) = &result.0 {
-                        warn!(?err, "Automatic git fetch failed");
+                        log_automatic_fetch_failure(err);
                     }
                     if let Ok(summary) = result.1 {
                         let valid: HashSet<GitChangeKey> =
@@ -317,6 +361,86 @@ impl CresoWorkspace {
                     ws.apply_submodule_snapshots(result.6, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
+                    cx.notify();
+                }
+                ws.finish_git_queue_step(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Full remote refresh for the branch picker (root or submodule).
+    pub(crate) fn refresh_repo_remotes_for_branch_picker_async(
+        &mut self,
+        repo_root: PathBuf,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        self.refresh_repo_remotes_async(repo_root, GitRemoteFetchScope::All, window, cx);
+    }
+
+    /// Fetches remotes for one repository (root or submodule) and refreshes its branch list.
+    ///
+    /// Used when opening the branch picker so ahead/behind markers are current without waiting for
+    /// the infrequent full-fetch timer.
+    fn refresh_repo_remotes_async(
+        &mut self,
+        repo_root: PathBuf,
+        scope: GitRemoteFetchScope,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(repo) = self.git_repo_for_root(&repo_root) else {
+            return;
+        };
+        if !self.git_queue.try_start_background() {
+            return;
+        }
+
+        let has_upstream = self
+            .git_summary_for_root(&repo_root)
+            .is_some_and(|summary| summary.upstream.is_some());
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let fetch = match scope {
+                        GitRemoteFetchScope::All => {
+                            repo.fetch_all_background(GIT_BACKGROUND_FULL_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream if has_upstream => {
+                            repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream => Ok(()),
+                    };
+                    let summary = repo.status();
+                    let branches = repo.branches().unwrap_or_default();
+                    (fetch, summary, branches)
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.has_git_repo(&repo_root) {
+                    if let Err(err) = &result.0 {
+                        log_automatic_fetch_failure(err);
+                    }
+                    if let Ok(summary) = result.1 {
+                        if ws.is_root_git_repo(&repo_root) {
+                            let valid: HashSet<GitChangeKey> =
+                                ordered_git_keys(&summary).into_iter().collect();
+                            ws.git_selected.retain(|key| valid.contains(key));
+                        }
+                        ws.set_git_summary_for_root(&repo_root, summary);
+                    }
+                    if ws.is_root_git_repo(&repo_root) {
+                        ws.git_branches = result.2;
+                    } else if let Some(sub) = ws
+                        .git_submodules
+                        .iter_mut()
+                        .find(|sub| sub.repo.root() == repo_root)
+                    {
+                        sub.branches = result.2;
+                    }
                     cx.notify();
                 }
                 ws.finish_git_queue_step(window, cx);
@@ -825,9 +949,15 @@ impl CresoWorkspace {
 #[cfg(test)]
 mod tests {
     use super::{
-        GIT_FETCH_REFRESH_FOCUSED, GIT_FETCH_REFRESH_VISIBLE, GIT_STATUS_REFRESH_FOCUSED,
-        GIT_STATUS_REFRESH_VISIBLE, git_auto_refresh_policy,
+        GIT_FETCH_REFRESH_FOCUSED, GIT_FETCH_REFRESH_VISIBLE, GIT_FULL_FETCH_REFRESH,
+        GIT_STATUS_REFRESH_FOCUSED, GIT_STATUS_REFRESH_VISIBLE, git_auto_refresh_policy,
     };
+
+    #[test]
+    fn full_fetch_refresh_is_much_slower_than_upstream_fetch() {
+        assert!(GIT_FULL_FETCH_REFRESH > GIT_FETCH_REFRESH_FOCUSED);
+        assert!(GIT_FULL_FETCH_REFRESH >= std::time::Duration::from_secs(5 * 60));
+    }
 
     #[test]
     fn auto_refresh_policy_prefers_fastest_cadence_when_git_is_focused() {

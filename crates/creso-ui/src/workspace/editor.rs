@@ -24,6 +24,7 @@ pub(crate) struct EditorSlot {
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
+    pub(crate) cached_symbols: Vec<creso_projects::SymbolDef>,
     pub(crate) revision: u64,
     pending_change: PendingEditorChange,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
@@ -55,6 +56,13 @@ impl CresoWorkspace {
         }
         let syntax_key = self.editor_syntax_key(doc.language());
         let initial_text = doc.text();
+        let initial_symbols = creso_projects::extract_file_symbols(
+            doc.path()
+                .unwrap_or_else(|| std::path::Path::new("<buffer>")),
+            &doc.display_name(),
+            doc.language(),
+            &initial_text,
+        );
         let soft_wrap = self.config.effective_soft_wrap(doc.path(), doc.language());
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
@@ -122,6 +130,7 @@ impl CresoWorkspace {
                 git_blame: None,
                 color_previews: Vec::new(),
                 color_preview_task: None,
+                cached_symbols: initial_symbols,
                 revision: 0,
                 pending_change: PendingEditorChange::default(),
                 completion_dismiss: dismiss_guard,
@@ -150,8 +159,16 @@ impl CresoWorkspace {
         }
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
+        let updated_text = editor_state.read(cx).text().to_string();
         if let Some(doc) = self.tabs.document_mut(doc_id) {
-            doc.sync_content(&editor_state.read(cx).text().to_string());
+            doc.sync_content(&updated_text);
+            slot.cached_symbols = creso_projects::extract_file_symbols(
+                doc.path()
+                    .unwrap_or_else(|| std::path::Path::new("<buffer>")),
+                &doc.display_name(),
+                doc.language(),
+                &updated_text,
+            );
             if doc.is_dirty() {
                 self.pin_edited_preview(doc_id, cx);
             }
@@ -176,9 +193,10 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> Entity<EditorState> {
         let workspace = cx.weak_entity();
+        let workspace_for_completion = workspace.clone();
         let provider =
             crate::completion::BufferWordProvider::with_open_tabs(dismiss_guard, move |app| {
-                let Some(entity) = workspace.upgrade() else {
+                let Some(entity) = workspace_for_completion.upgrade() else {
                     return Vec::new();
                 };
                 crate::completion::BufferWordProvider::collect_tab_texts(
@@ -186,7 +204,9 @@ impl CresoWorkspace {
                     Some(doc_id),
                 )
             });
-        let url_provider = crate::editor_urls::BufferUrlProvider::shared();
+        let nav_provider =
+            crate::symbol_navigation::EditorNavigationProvider::new(doc_id, workspace.clone());
+        let show_doc = crate::symbol_navigation::show_document_handler(workspace);
         cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
                 .language(syntax_key)
@@ -196,8 +216,9 @@ impl CresoWorkspace {
                 .smart_indent(true)
                 .default_value(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
-            editor.lsp_mut().definition_provider = Some(url_provider.clone());
-            editor.lsp_mut().hover_provider = Some(url_provider);
+            editor.lsp_mut().definition_provider = Some(nav_provider.clone());
+            editor.lsp_mut().hover_provider = Some(nav_provider);
+            editor.lsp_mut().show_document = Some(show_doc);
             editor
         })
     }

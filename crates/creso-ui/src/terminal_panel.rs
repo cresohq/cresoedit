@@ -515,14 +515,33 @@ impl CresoWorkspace {
         let Some(cell) = self.terminal_cell_at_pointer(event.position, &snapshot) else {
             return;
         };
-        // Cmd/Ctrl-click opens immediately (same as the editor).
+        // Cmd/Ctrl-click opens URLs or `file:line[:col]` paths immediately.
         if event.modifiers.secondary(cx)
             && !event.modifiers.alt
             && event.click_count == 1
-            && let Some(url) = urls::url_at_cell(&snapshot, cell)
+            && let Some(target) = urls::link_at_cell(&snapshot, cell)
         {
-            tracing::debug!(%url, "opening terminal URL");
-            cx.open_url(&url);
+            match target {
+                urls::TerminalLinkTarget::Url(url) => {
+                    tracing::debug!(%url, "opening terminal URL");
+                    cx.open_url(&url);
+                }
+                urls::TerminalLinkTarget::File {
+                    raw_path,
+                    line,
+                    column,
+                } => {
+                    let project_root = self
+                        .project_tree
+                        .as_ref()
+                        .map(|tree| tree.root_path.as_path());
+                    let resolved = urls::resolve_terminal_file_path(&raw_path, project_root);
+                    if resolved.is_file() {
+                        tracing::debug!(?resolved, line, column, "opening terminal file link");
+                        self.open_file_at_location(resolved, line, column, window, cx);
+                    }
+                }
+            }
             self.terminal.clear_selection();
             cx.stop_propagation();
             cx.notify();
@@ -594,7 +613,7 @@ impl CresoWorkspace {
             self.terminal.selection = None;
             // A click without drag on a URL opens it (no modifier required).
             if let (Some(snap), Some(cell)) = (snapshot.as_ref(), click_cell)
-                && let Some(url) = urls::url_at_cell(snap, cell)
+                && let Some(urls::TerminalLinkTarget::Url(url)) = urls::link_at_cell(snap, cell)
             {
                 tracing::debug!(%url, "opening terminal URL");
                 cx.open_url(&url);

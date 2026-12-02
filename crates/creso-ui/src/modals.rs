@@ -27,9 +27,11 @@ use crate::workspace::CresoWorkspace;
 
 mod branches;
 pub(crate) mod git_dialog;
+pub(crate) mod shell;
 
 pub(crate) use branches::{BranchCreation, BranchPickerMode};
 pub(crate) use git_dialog::GitDialogState;
+pub(crate) use shell::modal_card;
 
 /// Maximum number of results displayed in the Spotlight Quick Open palette.
 pub(crate) const QUICK_OPEN_LIMIT: usize = 14;
@@ -38,8 +40,23 @@ pub(crate) const QUICK_OPEN_LIMIT: usize = 14;
 pub(crate) enum QuickOpenItem {
     /// Currently open editor tab (shown immediately when the search box is empty).
     OpenTab(QuickOpenTab),
-    /// File matched from the active project index.
-    ProjectFile(QuickOpenMatch),
+    /// File matched from the active project index, optionally with a `:line[:col]` suffix.
+    ProjectFile {
+        matched: QuickOpenMatch,
+        line: Option<usize>,
+        column: Option<usize>,
+    },
+    /// Jump to a 1-based line/column in the currently active editor (`:42` or `:42:10`).
+    GoToLine {
+        line: usize,
+        column: usize,
+        max_lines: usize,
+    },
+    /// Symbol in the current file (`@symbol`) or across the project (`#symbol`).
+    Symbol {
+        symbol: creso_projects::SymbolDef,
+        in_current_file: bool,
+    },
     /// Workspace command matched in `>` mode.
     Command(&'static PaletteCommand),
     /// Command contributed by an enabled add-on.
@@ -117,35 +134,38 @@ pub(crate) enum ActiveModal {
         theme_scroll: ScrollHandle,
         focus_handle: FocusHandle,
     },
+    /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
+    DefinitionPicker {
+        symbol: String,
+        targets: Vec<creso_projects::DefinitionTarget>,
+        selected_index: usize,
+        scroll: ScrollHandle,
+        focus_handle: FocusHandle,
+    },
 }
 
 /// Builds the canonical full-window modal backdrop shared by every floating overlay in CresoEdit.
 ///
-/// Guarantees `.occlude()` plus scroll-wheel and mouse-down propagation blocking so hovering or
-/// scrolling anywhere inside an overlay can never bleed through to background editors or sidebars.
+/// Guarantees `.occlude()`, vertical/horizontal centering, plus scroll-wheel and mouse-down
+/// propagation blocking so hovering or scrolling anywhere inside an overlay can never bleed
+/// through to background editors or sidebars.
 pub(crate) fn modal_backdrop(
     id: impl Into<ElementId>,
-    centered: bool,
     on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let backdrop = div()
+    div()
         .id(id)
         .occlude()
         .absolute()
         .inset_0()
         .flex()
+        .items_center()
         .justify_center()
         .bg(rgba(0x0000_0088))
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_click(on_dismiss);
-
-    if centered {
-        backdrop.items_center()
-    } else {
-        backdrop.items_start().pt(px(72.0))
-    }
+        .on_click(on_dismiss)
 }
 
 impl CresoWorkspace {
@@ -170,6 +190,53 @@ impl CresoWorkspace {
 
         let trimmed = query.trim();
         let active_id = self.active_focused_doc_id();
+
+        match crate::quick_open_query::parse_quick_open_mode(trimmed) {
+            crate::quick_open_query::QuickOpenMode::GoToLine { line, column } => {
+                let max_lines = active_id
+                    .and_then(|id| self.tabs.document(id))
+                    .map_or(1, |doc| doc.text().lines().count().max(1));
+                let target_line = line.unwrap_or(1).clamp(1, max_lines);
+                vec![QuickOpenItem::GoToLine {
+                    line: target_line,
+                    column: column.unwrap_or(1),
+                    max_lines,
+                }]
+            }
+            crate::quick_open_query::QuickOpenMode::FileSymbols(filter) => self
+                .active_document_symbols(Some(filter))
+                .into_iter()
+                .map(|symbol| QuickOpenItem::Symbol {
+                    symbol,
+                    in_current_file: true,
+                })
+                .collect(),
+            crate::quick_open_query::QuickOpenMode::ProjectSymbols(filter) => self
+                .symbols
+                .index
+                .search_symbols(filter, QUICK_OPEN_LIMIT)
+                .into_iter()
+                .cloned()
+                .map(|symbol| QuickOpenItem::Symbol {
+                    symbol,
+                    in_current_file: false,
+                })
+                .collect(),
+            crate::quick_open_query::QuickOpenMode::File {
+                query: file_query,
+                line,
+                column,
+            } => self.quick_open_file_items(active_id, file_query, line, column),
+        }
+    }
+
+    fn quick_open_file_items(
+        &self,
+        active_id: Option<DocumentId>,
+        file_query: &str,
+        line: Option<usize>,
+        column: Option<usize>,
+    ) -> Vec<QuickOpenItem> {
         let project_root = self
             .project_tree
             .as_ref()
@@ -201,7 +268,7 @@ impl CresoWorkspace {
             })
         };
 
-        if trimmed.is_empty() {
+        if file_query.is_empty() && line.is_none() {
             let recent = self.tabs.recent_documents();
             if !recent.is_empty() {
                 let mut others = Vec::with_capacity(recent.len());
@@ -222,13 +289,17 @@ impl CresoWorkspace {
         }
 
         if self.project_tree.is_some() {
-            return fuzzy_search_files(&self.quick_open_files, query, QUICK_OPEN_LIMIT)
+            return fuzzy_search_files(&self.quick_open_files, file_query, QUICK_OPEN_LIMIT)
                 .into_iter()
-                .map(QuickOpenItem::ProjectFile)
+                .map(|matched| QuickOpenItem::ProjectFile {
+                    matched,
+                    line,
+                    column,
+                })
                 .collect();
         }
 
-        let needle = trimmed.to_ascii_lowercase();
+        let needle = file_query.to_ascii_lowercase();
         self.tabs
             .recent_documents()
             .into_iter()
@@ -261,7 +332,7 @@ impl CresoWorkspace {
                 let card = self
                     .render_spotlight_quick_open_card(input, *selected_index, scroll, cx)
                     .into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::BranchSwitcher {
                 input,
@@ -281,15 +352,15 @@ impl CresoWorkspace {
                         cx,
                     )
                     .into_any_element();
-                Some(Self::wrap_modal_backdrop(false, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::CreateBranch(form) => {
                 let card = self.render_create_branch_card(form, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(false, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::RenameAgentChat { input, .. } => {
                 let card = Self::render_rename_agent_chat_card(input, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::GitProfilePicker {
                 label_input,
@@ -299,7 +370,7 @@ impl CresoWorkspace {
                 let card = self
                     .render_git_profile_picker_card(label_input, name_input, email_input, cx)
                     .into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::ThemePicker {
                 input,
@@ -309,27 +380,44 @@ impl CresoWorkspace {
             } => {
                 let card = Self::render_theme_picker(input, selected.as_deref(), scroll, cx)
                     .into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::Settings(settings) => {
                 let card = self.render_settings_card(settings, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::GitDialog(dialog) => {
                 let card = Self::render_git_dialog_card(dialog, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::Onboarding { .. } => {
                 let card = self.render_onboarding_modal(cx);
-                Some(Self::wrap_modal_backdrop(true, card, cx))
+                Some(Self::wrap_modal_backdrop(card, cx))
+            }
+            ActiveModal::DefinitionPicker {
+                symbol,
+                targets,
+                selected_index,
+                scroll,
+                focus_handle,
+            } => {
+                let card = Self::render_definition_picker_card(
+                    symbol,
+                    targets,
+                    *selected_index,
+                    scroll,
+                    focus_handle,
+                    cx,
+                )
+                .into_any_element();
+                Some(Self::wrap_modal_backdrop(card, cx))
             }
         }
     }
 
-    fn wrap_modal_backdrop(centered: bool, card: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+    fn wrap_modal_backdrop(card: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
         modal_backdrop(
             "modal-backdrop",
-            centered,
             cx.listener(|this, _, window, cx| {
                 this.dismiss_modal(window, cx);
             }),
@@ -451,9 +539,33 @@ impl CresoWorkspace {
             QuickOpenItem::OpenTab(tab) => self
                 .render_quick_open_tab_row(index, tab, is_selected, cx)
                 .into_any_element(),
-            QuickOpenItem::ProjectFile(matched) => self
-                .render_quick_open_file_row(index, matched, is_selected, cx)
+            QuickOpenItem::ProjectFile {
+                matched,
+                line,
+                column,
+            } => self
+                .render_quick_open_file_row(index, matched, *line, *column, is_selected, cx)
                 .into_any_element(),
+            QuickOpenItem::GoToLine {
+                line,
+                column,
+                max_lines,
+            } => Self::render_quick_open_go_to_line_row(
+                index,
+                *line,
+                *column,
+                *max_lines,
+                is_selected,
+                cx,
+            )
+            .into_any_element(),
+            QuickOpenItem::Symbol {
+                symbol,
+                in_current_file,
+            } => {
+                Self::render_quick_open_symbol_row(index, symbol, *in_current_file, is_selected, cx)
+                    .into_any_element()
+            }
             QuickOpenItem::Command(command) => {
                 let command = *command;
                 Self::render_quick_open_command_row(
@@ -611,6 +723,8 @@ impl CresoWorkspace {
         &self,
         index: usize,
         item: &QuickOpenMatch,
+        line: Option<usize>,
+        column: Option<usize>,
         is_selected: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -633,7 +747,11 @@ impl CresoWorkspace {
             .filter(|p| !p.is_empty())
             .unwrap_or("")
             .to_owned();
-        let lang_name = item.language.display_name();
+        let lang_name = match (line, column) {
+            (Some(l), Some(c)) => format!(":{l}:{c} · {}", item.language.display_name()),
+            (Some(l), None) => format!(":{l} · {}", item.language.display_name()),
+            (None, _) => item.language.display_name().to_owned(),
+        };
 
         div()
             .id(("quick-open-row", index))
@@ -659,7 +777,17 @@ impl CresoWorkspace {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
                 this.active_diff = None;
-                this.preview_file(full_path.clone(), true, None, window, cx);
+                if let Some(target_line) = line {
+                    this.open_file_at_location(
+                        full_path.clone(),
+                        target_line,
+                        column.unwrap_or(1),
+                        window,
+                        cx,
+                    );
+                } else {
+                    this.preview_file(full_path.clone(), true, None, window, cx);
+                }
             }))
             .child(
                 div()

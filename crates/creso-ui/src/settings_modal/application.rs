@@ -1,8 +1,8 @@
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
 use creso_core::LogLevel;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
+use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_application(
@@ -10,18 +10,112 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut diagnostics = SettingsSection::new("Diagnostics", query, &[]);
+        let mut diagnostics = SettingsSection::new(
+            "Diagnostics",
+            query,
+            &["bug", "report", "issue", "feedback", "crash", "logs"],
+        );
         diagnostics.row(
             "Log level",
             &["logging", "debug", "trace", "verbosity"],
             |label| self.render_log_level_row(label, cx),
         );
+        diagnostics.row(
+            "Report a bug",
+            &["github", "issue", "feedback", "crash", "help"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Write a report, optionally add local diagnostics, then paste it into GitHub.",
+                    Button::new("settings-report-bug")
+                        .small()
+                        .label("Report a Bug…")
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            crate::bug_report::open(false, window, cx);
+                        })),
+                    cx,
+                )
+            },
+        );
 
         settings_page([
             #[cfg(target_os = "macos")]
             self.render_settings_updates_section(query, cx),
+            self.render_settings_config_share_section(query, cx),
             diagnostics.finish(cx.theme().muted_foreground),
         ])
+    }
+
+    fn render_settings_config_share_section(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let mut section = SettingsSection::new(
+            "Config",
+            query,
+            &[
+                "share",
+                "copy",
+                "toml",
+                "settings",
+                "export",
+                "clipboard",
+                "config",
+            ],
+        );
+        section.row(
+            "Copy settings",
+            &["shareable", "all", "don't share", "paste"],
+            |label| {
+                let actions = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(Self::render_step_button(
+                        "settings-copy-shareable-config",
+                        "Copy shareable",
+                        cx,
+                        |this, _, cx| this.copy_shareable_config(cx),
+                    ))
+                    .child(Self::render_step_button(
+                        "settings-copy-all-config",
+                        "Copy all",
+                        cx,
+                        |this, _, cx| this.copy_all_config(cx),
+                    ));
+                self.render_setting_row(
+                    label,
+                    "Shareable omits Git identities, absolute paths, remote, and window layout.",
+                    actions,
+                    cx,
+                )
+            },
+        );
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    fn copy_shareable_config(&mut self, cx: &mut Context<'_, Self>) {
+        match self.config.render_shareable_toml() {
+            Ok(toml) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(toml));
+                self.set_info("Copied shareable settings to clipboard.");
+            }
+            Err(err) => self.set_error(format!("Could not copy shareable settings: {err}")),
+        }
+        cx.notify();
+    }
+
+    fn copy_all_config(&mut self, cx: &mut Context<'_, Self>) {
+        match self.config.render_toml() {
+            Ok(toml) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(toml));
+                self.set_info("Copied all settings to clipboard.");
+            }
+            Err(err) => self.set_error(format!("Could not copy settings: {err}")),
+        }
+        cx.notify();
     }
 
     fn render_log_level_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {

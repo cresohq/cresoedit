@@ -1533,7 +1533,7 @@ dependencies = [
 
 [[package]]
 name = "creso-agents"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -1552,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "creso-app"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "creso-core",
@@ -1572,7 +1572,7 @@ dependencies = [
 
 [[package]]
 name = "creso-core"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "dirs 6.0.0",
  "image",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extension-api"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extensions"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "creso-extension-api",
  "dirs 6.0.0",
@@ -1619,7 +1619,7 @@ dependencies = [
 
 [[package]]
 name = "creso-git"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "similar",
  "tempfile",
@@ -1654,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "creso-projects"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "creso-core",
  "dirs 6.0.0",
@@ -1665,6 +1665,7 @@ dependencies = [
  "nucleo-matcher",
  "proptest",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "toml 0.8.23",
@@ -1673,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "creso-remote"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "async-channel",
  "axum",
@@ -1698,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "creso-speech"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "dirs 6.0.0",
  "piper-rs",
@@ -1712,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "creso-terminal"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "portable-pty",
  "thiserror 2.0.21",
@@ -1722,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -1734,6 +1735,7 @@ dependencies = [
  "creso-speech",
  "creso-terminal",
  "gpui-kit",
+ "image",
  "lsp-types",
  "notify",
  "num-traits",
