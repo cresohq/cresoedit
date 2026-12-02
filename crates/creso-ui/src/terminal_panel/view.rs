@@ -1,5 +1,8 @@
+use std::rc::Rc;
+
 use super::TerminalView;
-use super::urls::{TerminalUrlHit, urls_in_row};
+use super::frames::TerminalFrame;
+use super::urls::TerminalUrlHit;
 use crate::actions::TERMINAL_CONTEXT;
 use crate::split_view::{EmptyDragView, TerminalResizeDrag};
 use creso_core::theme::{DEFAULT_DARK, TerminalAnsiPalette};
@@ -7,8 +10,8 @@ use creso_terminal::{TerminalColor, TerminalSnapshot, TerminalSpan};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
-    AppContext, Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Render, StatefulInteractiveElement, Styled, Window, div, px, rems, rgb,
+    AppContext, Context, Div, FontFeatures, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div, px, rems, rgb,
 };
 
 struct TerminalRowStyle<'a> {
@@ -79,7 +82,8 @@ impl TerminalView {
         let border_color = theme.border;
         let accent_color = theme.primary;
         let height_px = px(self.layout.terminal_height * self.layout.ui_scale);
-        let snapshot = self.active_session().map(|sess| sess.snapshot());
+        let frame = self.active_frame();
+        let snapshot = frame.map(|frame| &frame.snapshot);
 
         // In-flow 6px interactive drag seam so dragging never drifts out of flex bounds.
         let top_handle = div()
@@ -104,8 +108,8 @@ impl TerminalView {
             .flex_shrink_0()
             .bg(panel_bg)
             .child(top_handle)
-            .child(self.render_terminal_header(snapshot.as_ref(), cx))
-            .child(self.render_terminal_grid(snapshot.as_ref(), cx))
+            .child(self.render_terminal_header(snapshot, cx))
+            .child(self.render_terminal_grid(frame, cx))
     }
 
     fn render_terminal_header(
@@ -245,7 +249,7 @@ impl TerminalView {
 
     fn render_terminal_grid(
         &self,
-        snapshot: Option<&TerminalSnapshot>,
+        frame: Option<&TerminalFrame>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -272,7 +276,7 @@ impl TerminalView {
             palette,
         };
         let selection = self.selection.filter(|sel| !sel.is_empty());
-        let view = cx.weak_entity();
+        let canvas_bounds = Rc::clone(&self.canvas_bounds);
 
         let outer = div()
             .flex()
@@ -296,12 +300,11 @@ impl TerminalView {
             .size_full()
             .overflow_hidden()
             .font_family(theme.mono_font_family.clone())
+            .font_features(FontFeatures::disable_ligatures())
             .text_size(px(metrics.font_px))
             .line_height(px(metrics.line_h))
-            .on_prepaint(move |bounds, _, app| {
-                let _ = view.update(app, |this, _cx| {
-                    this.canvas_bounds = Some(bounds);
-                });
+            .on_prepaint(move |bounds, _, _| {
+                canvas_bounds.set(Some(bounds));
             })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
             .on_mouse_move(cx.listener(Self::handle_mouse_move))
@@ -317,7 +320,8 @@ impl TerminalView {
                     .text_color(danger_text)
                     .child(err_msg.clone()),
             );
-        } else if let Some(snap) = snapshot {
+        } else if let Some(frame) = frame {
+            let snap = &frame.snapshot;
             for (row_idx, row) in snap.rows.iter().enumerate() {
                 let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
                 let cursor_col = if snap.cursor_visible
@@ -330,12 +334,11 @@ impl TerminalView {
                 };
                 let selected_cols =
                     selection.and_then(|sel| sel.columns_for_row(row_u16, snap.num_cols));
-                let url_hits = urls_in_row(&row.plain_text());
                 grid = grid.child(Self::render_terminal_row(
                     &row.spans,
                     cursor_col,
                     selected_cols,
-                    &url_hits,
+                    frame.links_on_row(row_idx),
                     &style,
                 ));
             }
@@ -384,6 +387,21 @@ impl TerminalView {
                 (fg_raw, bg_raw)
             };
 
+            if can_batch_span(&span.text, col_offset, cursor_col, selected_cols, url_hits) {
+                let cols = u16::try_from(span.text.len()).unwrap_or(u16::MAX);
+                row_div = row_div.child(terminal_text(
+                    char_w * f32::from(cols),
+                    fg,
+                    bg,
+                    span.text.clone(),
+                    span.text_style.bold,
+                    span.text_style.underline,
+                    false,
+                ));
+                col_offset += usize::from(cols);
+                continue;
+            }
+
             for ch in span.text.chars() {
                 let is_cursor = cursor_col == Some(col_offset);
                 let is_selected = cell_is_selected(col_offset, sel_start, sel_end);
@@ -397,11 +415,11 @@ impl TerminalView {
                 } else {
                     (base_fg, bg)
                 };
-                row_div = row_div.child(terminal_cell(
+                row_div = row_div.child(terminal_text(
                     char_w,
                     glyph_color,
                     fill_color,
-                    ch,
+                    ch.to_string(),
                     span.text_style.bold,
                     is_url || span.text_style.underline,
                     is_url,
@@ -426,6 +444,27 @@ impl TerminalView {
     }
 }
 
+/// Draw plain monospace runs as a single text element. Keep individual cells for
+/// Unicode and spans that need cursor, selection, or link styling.
+fn can_batch_span(
+    text: &str,
+    start: usize,
+    cursor: Option<usize>,
+    selection: Option<(u16, u16)>,
+    links: &[TerminalUrlHit],
+) -> bool {
+    let columns = start..start + text.len();
+    text.len() > 1
+        && text.is_ascii()
+        && cursor.is_none_or(|cursor| !columns.contains(&cursor))
+        && selection.is_none_or(|(first, last)| {
+            usize::from(last) < columns.start || usize::from(first) >= columns.end
+        })
+        && links.iter().all(|link| {
+            usize::from(link.end_col) < columns.start || usize::from(link.start_col) >= columns.end
+        })
+}
+
 const fn cell_is_selected(col: usize, sel_start: Option<usize>, sel_end: Option<usize>) -> bool {
     match (sel_start, sel_end) {
         (Some(start), Some(end)) => col >= start && col <= end,
@@ -433,17 +472,17 @@ const fn cell_is_selected(col: usize, sel_start: Option<usize>, sel_end: Option<
     }
 }
 
-fn terminal_cell(
-    char_w: Pixels,
+fn terminal_text(
+    width: Pixels,
     fg: Hsla,
     bg: Hsla,
-    ch: char,
+    text: String,
     bold: bool,
     underline: bool,
     clickable: bool,
 ) -> Div {
     let mut cell = div()
-        .w(char_w)
+        .w(width)
         .flex_shrink_0()
         .overflow_hidden()
         .text_color(fg)
@@ -457,7 +496,7 @@ fn terminal_cell(
     if clickable {
         cell = cell.cursor_pointer();
     }
-    cell.child(ch.to_string())
+    cell.child(text)
 }
 
 fn empty_terminal_cell(char_w: Pixels, bg: Hsla, fg: Option<Hsla>) -> Div {
@@ -534,4 +573,27 @@ fn append_trailing_selection(
             .overflow_hidden()
             .bg(style.selection_surface),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terminal_panel::urls::TerminalLinkTarget;
+
+    #[test]
+    fn batches_plain_output_but_preserves_cell_overlays() {
+        let text = "1000000000000";
+        assert!(can_batch_span(text, 0, Some(text.len()), None, &[]));
+        assert!(!can_batch_span(text, 0, Some(4), None, &[]));
+        assert!(!can_batch_span(text, 5, None, Some((3, 5)), &[]));
+        assert!(can_batch_span(text, 6, None, Some((3, 5)), &[]));
+        assert!(!can_batch_span("序列", 0, None, None, &[]));
+
+        let link = TerminalUrlHit {
+            start_col: 4,
+            end_col: 8,
+            target: TerminalLinkTarget::Url(String::from("https://example.com")),
+        };
+        assert!(!can_batch_span(text, 0, None, None, &[link]));
+    }
 }
