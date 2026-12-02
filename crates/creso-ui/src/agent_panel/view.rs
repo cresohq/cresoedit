@@ -36,6 +36,7 @@ pub(crate) struct AgentSessionUi {
     pub(super) rewinding: bool,
     pub(crate) expanded_thoughts: HashSet<u64>,
     pub(crate) expanded_tools: HashSet<u64>,
+    pub(crate) expanded_tool_calls: HashSet<(u64, usize)>,
     pub(crate) copied_message_id: Option<u64>,
     pub(super) timeline: Timeline,
 }
@@ -82,6 +83,7 @@ impl AgentSessionUi {
             rewinding: false,
             expanded_thoughts: HashSet::new(),
             expanded_tools: HashSet::new(),
+            expanded_tool_calls: HashSet::new(),
             copied_message_id: None,
             timeline: Timeline::new(),
         }
