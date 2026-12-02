@@ -21,6 +21,7 @@ mod settings_view;
 mod skills;
 mod speech;
 mod state;
+mod surface;
 mod view;
 
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +44,9 @@ use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
+pub(crate) use surface::{
+    AgentSurfaces, create_agent_surfaces, should_notify_workspace_for_agent_update,
+};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
 
 pub(crate) use dock::AgentDockResizeDrag;
@@ -92,6 +96,10 @@ pub(crate) struct AgentPanelState {
     /// After Local Whisper finishes transcribing, send this session's prompt.
     speech_send_after_final: Option<LocalSessionId>,
     pub(crate) new_profile_inputs: BTreeMap<ProviderId, Entity<InputState>>,
+    /// Render-isolated GPUI surfaces for the side Agent Dock and Fullscreen AI Workspace.
+    pub(crate) surfaces: AgentSurfaces,
+    /// Last `(working, approvals)` badge counts painted into the workspace status bar.
+    pub(crate) last_notified_status_counts: (usize, usize),
 }
 
 impl AgentPanelState {
@@ -126,6 +134,8 @@ impl AgentPanelState {
             }
         }
 
+        let surfaces = create_agent_surfaces(cx);
+
         Self {
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
@@ -158,6 +168,8 @@ impl AgentPanelState {
             speech_cancel_mode: SpeechCancelMode::RestorePrompt,
             speech_send_after_final: None,
             new_profile_inputs,
+            surfaces,
+            last_notified_status_counts: (0, 0),
         }
     }
 
