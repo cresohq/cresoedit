@@ -1,4 +1,5 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
+use crate::actions::AGENT_COMPOSER_CONTEXT;
 use crate::agent_panel::AgentSessionUi;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ApprovalMode, ConfigOption};
@@ -8,7 +9,7 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
-    input::{Textarea, TextareaState},
+    input::{Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
     speech::{SpeechState, SpeechStatus, SpeechWaveform},
 };
@@ -81,7 +82,6 @@ impl CresoWorkspace {
             );
         }
 
-        let ws_paste = cx.weak_entity();
         let token_icons = inline_token_icons(&self.agents.inline_attachments);
         let has_inline_tokens = !self.agents.prompt_input.read(cx).tokens().is_empty();
         div()
@@ -99,15 +99,15 @@ impl CresoWorkspace {
                 cx,
             ))
             .child(
-                self.agent_textarea(&self.agents.prompt_input)
-                    .token(move |token, _, _| render_inline_token(token, &token_icons))
-                    .on_paste(move |item, window, cx| {
-                        ws_paste
-                            .update(cx, |this, cx| {
-                                this.paste_agent_clipboard(local_id, item, window, cx)
-                            })
-                            .unwrap_or(false)
-                    }),
+                div()
+                    .key_context(AGENT_COMPOSER_CONTEXT)
+                    .capture_action(cx.listener(move |this, _: &Paste, window, cx| {
+                        this.paste_agent_clipboard(local_id, window, cx);
+                    }))
+                    .child(
+                        self.agent_textarea(&self.agents.prompt_input)
+                            .token(move |token, _, _| render_inline_token(token, &token_icons)),
+                    ),
             )
             .children(self.agents.skill_command_error.as_ref().map(|message| {
                 div()

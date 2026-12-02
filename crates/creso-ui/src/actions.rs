@@ -209,6 +209,7 @@ pub(crate) const MODAL_LIST_CONTEXT: &str = "ModalList";
 pub(crate) const PROJECT_SEARCH_CONTEXT: &str = "ProjectSearch";
 /// Key context string attached to the active code editor (`gpui-kit` Input in editor mode).
 pub(crate) const EDITOR_CONTEXT: &str = "Input";
+pub(crate) const AGENT_COMPOSER_CONTEXT: &str = "AgentComposer";
 /// Key context string attached to the interactive PTY terminal canvas.
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 
@@ -813,7 +814,9 @@ fn fixed_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-cmd-right", SelectToEndOfLine, Some(EDITOR_CONTEXT)),
         KeyBinding::new("cmd-z", Undo, Some(EDITOR_CONTEXT)),
         KeyBinding::new("cmd-shift-z", Redo, Some(EDITOR_CONTEXT)),
-        // Plain-text paste (agent composer skips snippet/image attachments when Shift is held)
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("ctrl-v", Paste, Some("AgentComposer > Input")),
+        // Plain-text paste (agent composer skips attachments when Shift is held)
         KeyBinding::new("cmd-shift-v", Paste, Some(EDITOR_CONTEXT)),
         KeyBinding::new("ctrl-shift-v", Paste, Some(EDITOR_CONTEXT)),
         // Sidebar navigation & history bindings
@@ -878,6 +881,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn ctrl_v_pastes_in_the_agent_composer() -> Result<(), Box<dyn std::error::Error>> {
+        use super::{AGENT_COMPOSER_CONTEXT, EDITOR_CONTEXT, Paste};
+        use gpui_kit::{KeyContext, Keymap};
+
+        let keymap = Keymap::new(fixed_key_bindings());
+        let context = [
+            KeyContext::parse(AGENT_COMPOSER_CONTEXT)?,
+            KeyContext::parse(EDITOR_CONTEXT)?,
+        ];
+        let keys = [Keystroke::parse("ctrl-v")?];
+        let (bindings, _) = keymap.bindings_for_input(&keys, &context);
+        assert!(
+            bindings
+                .iter()
+                .any(|binding| binding.action().partial_eq(&Paste))
+        );
+        let (bindings, _) = keymap.bindings_for_input(&keys, &[KeyContext::parse(EDITOR_CONTEXT)?]);
+        assert!(bindings.is_empty());
+        Ok(())
     }
 
     #[test]
