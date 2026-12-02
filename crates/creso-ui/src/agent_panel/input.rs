@@ -544,10 +544,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if !(self.terminal_open && self.terminal.focus_handle.is_focused(window)) {
-            return false;
-        }
-        let Some(text) = self.terminal.selected_text() else {
+        let Some(text) = (self.terminal_open && self.terminal.read(cx).is_focused(window))
+            .then(|| self.terminal.read(cx).selected_text())
+            .flatten()
+        else {
             return false;
         };
         let line_count = text.lines().count().max(1);

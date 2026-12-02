@@ -1,14 +1,14 @@
+use super::TerminalView;
 use super::urls::{TerminalUrlHit, urls_in_row};
 use crate::actions::TERMINAL_CONTEXT;
 use crate::split_view::{EmptyDragView, TerminalResizeDrag};
-use crate::workspace::CresoWorkspace;
 use creso_core::theme::{DEFAULT_DARK, TerminalAnsiPalette};
 use creso_terminal::{TerminalColor, TerminalSnapshot, TerminalSpan};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
     AppContext, Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, StatefulInteractiveElement, Styled, div, px, rems, rgb,
+    Pixels, Render, StatefulInteractiveElement, Styled, Window, div, px, rems, rgb,
 };
 
 struct TerminalRowStyle<'a> {
@@ -65,15 +65,21 @@ fn indexed_ansi_color(idx: u8, palette: &TerminalAnsiPalette) -> Hsla {
     rgb(packed).into()
 }
 
-impl CresoWorkspace {
+impl Render for TerminalView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.render_terminal_panel(cx)
+    }
+}
+
+impl TerminalView {
     /// Renders the docked bottom terminal panel with top resize seam, session tabs, and VT100 grid.
-    pub(crate) fn render_terminal_panel(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_terminal_panel(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let panel_bg = theme.sidebar;
         let border_color = theme.border;
         let accent_color = theme.primary;
-        let height_px = px(self.config.terminal_height * self.config.ui_scale);
-        let snapshot = self.terminal.active_session().map(|sess| sess.snapshot());
+        let height_px = px(self.layout.terminal_height * self.layout.ui_scale);
+        let snapshot = self.active_session().map(|sess| sess.snapshot());
 
         // In-flow 6px interactive drag seam so dragging never drifts out of flex bounds.
         let top_handle = div()
@@ -114,7 +120,7 @@ impl CresoWorkspace {
         let muted_text = theme.muted_foreground;
         let hover_surface = theme.secondary_hover;
         let active_surface = theme.background;
-        let active_id = self.terminal.active_tab_id;
+        let active_id = self.active_tab_id;
 
         let mut tab_strip = div()
             .flex()
@@ -124,7 +130,7 @@ impl CresoWorkspace {
             .overflow_hidden()
             .gap_1();
 
-        for tab in &self.terminal.tabs {
+        for tab in &self.tabs {
             let tab_id = tab.id;
             let is_active = active_id == Some(tab_id);
             let label = tab.label.clone();
@@ -151,7 +157,7 @@ impl CresoWorkspace {
                         })
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_terminal_tab(tab_id, window, cx);
+                        this.select_tab(tab_id, window, cx);
                     }))
                     .child(Icon::new(IconName::SquareTerminal).xsmall())
                     .child(label)
@@ -165,7 +171,7 @@ impl CresoWorkspace {
                             .hover(move |s| s.bg(hover_surface).text_color(default_text))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.kill_terminal_tab(tab_id, window, cx);
+                                this.kill_tab(tab_id, window, cx);
                             }))
                             .child("×"),
                     ),
@@ -183,12 +189,12 @@ impl CresoWorkspace {
                 .text_color(muted_text)
                 .hover(move |s| s.bg(hover_surface).text_color(default_text))
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.spawn_new_terminal_tab(window, cx);
+                    this.spawn_new_tab(window, cx);
                 }))
                 .child("+"),
         );
 
-        let status_hint = match (snapshot, &self.terminal.error) {
+        let status_hint = match (snapshot, &self.error) {
             (_, Some(_)) => "Error",
             (Some(snap), None) if !snap.is_alive => "Exited (press Enter to restart)",
             _ => "",
@@ -230,8 +236,8 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(muted_text)
                 .hover(move |s| s.bg(hover_surface).text_color(default_text))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.toggle_terminal(window, cx);
+                .on_click(cx.listener(|this, _, _window, cx| {
+                    this.request_hide(cx);
                 }))
                 .child("×"),
         )
@@ -244,7 +250,7 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let palette = crate::app_state::themes(cx)
-            .get(self.active_theme_id())
+            .get(self.layout.theme_id.as_str())
             .map_or(&DEFAULT_DARK.ansi, |s| &s.ansi);
         let panel_bg = theme.sidebar;
         let default_text = theme.foreground;
@@ -253,7 +259,7 @@ impl CresoWorkspace {
         let selection_surface = theme.primary.opacity(0.35);
         let link_text = theme.link;
         let danger_text = theme.danger;
-        let metrics = self.terminal_grid_metrics();
+        let metrics = self.grid_metrics();
         let style = TerminalRowStyle {
             default_text,
             default_surface: panel_bg,
@@ -265,8 +271,8 @@ impl CresoWorkspace {
             char_w: px(metrics.char_w),
             palette,
         };
-        let selection = self.terminal.selection.filter(|sel| !sel.is_empty());
-        let workspace = cx.weak_entity();
+        let selection = self.selection.filter(|sel| !sel.is_empty());
+        let view = cx.weak_entity();
 
         let outer = div()
             .flex()
@@ -281,10 +287,10 @@ impl CresoWorkspace {
 
         let mut grid = div()
             .id("terminal-canvas")
-            .track_focus(&self.terminal.focus_handle)
+            .track_focus(&self.focus_handle)
             .key_context(TERMINAL_CONTEXT)
-            .on_action(cx.listener(Self::on_terminal_send_tab))
-            .on_action(cx.listener(Self::on_terminal_send_back_tab))
+            .on_action(cx.listener(Self::on_send_tab))
+            .on_action(cx.listener(Self::on_send_back_tab))
             .flex()
             .flex_col()
             .size_full()
@@ -293,27 +299,18 @@ impl CresoWorkspace {
             .text_size(px(metrics.font_px))
             .line_height(px(metrics.line_h))
             .on_prepaint(move |bounds, _, app| {
-                let _ = workspace.update(app, |this, _cx| {
-                    this.terminal.canvas_bounds = Some(bounds);
+                let _ = view.update(app, |this, _cx| {
+                    this.canvas_bounds = Some(bounds);
                 });
             })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(Self::handle_terminal_mouse_down),
-            )
-            .on_mouse_move(cx.listener(Self::handle_terminal_mouse_move))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(Self::handle_terminal_mouse_up),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(Self::handle_terminal_mouse_up),
-            )
-            .on_key_down(cx.listener(Self::handle_terminal_key_down))
-            .on_scroll(cx.listener(Self::handle_terminal_scroll));
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
+            .on_mouse_move(cx.listener(Self::handle_mouse_move))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::handle_mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::handle_mouse_up))
+            .on_key_down(cx.listener(Self::handle_key_down))
+            .on_scroll(cx.listener(Self::handle_scroll));
 
-        if let Some(err_msg) = &self.terminal.error {
+        if let Some(err_msg) = &self.error {
             grid = grid.child(
                 div()
                     .text_xs()
