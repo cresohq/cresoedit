@@ -487,6 +487,26 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &App,
     ) {
+        self.persist_live_session_snapshot(canonical_cwd, local_id, false, cx);
+    }
+
+    /// Upserts the live chat and schedules a throttled disk checkpoint for crash recovery.
+    pub(super) fn persist_live_session_throttled(
+        &mut self,
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &App,
+    ) {
+        self.persist_live_session_snapshot(canonical_cwd, local_id, true, cx);
+    }
+
+    fn persist_live_session_snapshot(
+        &mut self,
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        throttle: bool,
+        cx: &App,
+    ) {
         let Some(rt) = self.workspaces.get_mut(canonical_cwd) else {
             return;
         };
@@ -499,8 +519,13 @@ impl AgentRegistry {
         let stored = s.to_stored_chat(false);
         rt.chat_store.upsert(stored);
         let snapshot = rt.chat_store.clone();
-        self.persistence
-            .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
+        if throttle {
+            self.persistence
+                .persist_async_throttled(canonical_cwd.to_path_buf(), snapshot, cx);
+        } else {
+            self.persistence
+                .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
+        }
     }
 
     /// Starts the 1-second elapsed timer if any attached workspace has working/approval turns.
@@ -566,6 +591,12 @@ impl AgentRegistry {
     }
 
     /// Notifies all desktop windows currently viewing `canonical_cwd`.
+    ///
+    /// **Must stay deferred** (`cx.defer` in [`Self::notify_workspace_windows_inner`]):
+    /// calling `workspace.update` inline panics with "cannot update … while it is
+    /// already being updated" when paste, streaming checkpoints, or git-stat
+    /// refreshes nest into an existing [`CresoWorkspace`](crate::workspace::CresoWorkspace)
+    /// lease. Do not "simplify" this back to a synchronous update.
     pub(crate) fn notify_workspace_windows(canonical_cwd: &Path, cx: &mut App) {
         Self::notify_workspace_windows_inner(canonical_cwd, false, cx);
     }
@@ -595,20 +626,22 @@ impl AgentRegistry {
             .filter(|w| attached.contains(&w.window_id.as_u64()))
             .map(|w| (w.handle, w.workspace.clone()))
             .collect();
-        for (handle, weak_ws) in targets {
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |ws, cx| {
-                        if bump_git_stats {
-                            ws.bump_chat_changed_files_stats(window, cx);
-                        } else {
-                            ws.refresh_active_chat_changed_files_stats(false, window, cx);
-                        }
-                        cx.notify();
-                    });
-                }
-            });
-        }
+        cx.defer(move |cx| {
+            for (handle, weak_ws) in targets {
+                let _ = handle.update(cx, |_, window, cx| {
+                    if let Some(ws) = weak_ws.upgrade() {
+                        ws.update(cx, |ws, cx| {
+                            if bump_git_stats {
+                                ws.bump_chat_changed_files_stats(window, cx);
+                            } else {
+                                ws.refresh_active_chat_changed_files_stats(false, window, cx);
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
+            }
+        });
     }
 
     fn reconcile_attached_window_selections(canonical_cwd: &Path, cx: &mut App) {
@@ -638,15 +671,19 @@ impl AgentRegistry {
             .filter(|w| attached.contains(&w.window_id.as_u64()))
             .map(|w| (w.handle, w.workspace.clone()))
             .collect();
-        for (handle, weak_ws) in targets {
-            let visible = visible_chat_ids.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |this, cx| {
-                        this.reconcile_active_chat_selection(&visible, window, cx);
-                    });
-                }
-            });
-        }
+        // Same deferral as [`Self::notify_workspace_windows`]: avoid nested
+        // `CresoWorkspace` updates if this runs during an existing lease.
+        cx.defer(move |cx| {
+            for (handle, weak_ws) in targets {
+                let visible = visible_chat_ids.clone();
+                let _ = handle.update(cx, |_, window, cx| {
+                    if let Some(ws) = weak_ws.upgrade() {
+                        ws.update(cx, |this, cx| {
+                            this.reconcile_active_chat_selection(&visible, window, cx);
+                        });
+                    }
+                });
+            }
+        });
     }
 }

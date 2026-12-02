@@ -3,7 +3,10 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use crate::ContextAttachment;
+use crate::{ChatMessage, ChatMessageRole, ContextAttachment};
+
+/// Soft cap (UTF-8 bytes) for prior conversation text injected after an account switch.
+pub const ACCOUNT_SWITCH_HANDOFF_BUDGET: usize = 48_000;
 
 /// Formats a user prompt together with attached context chips into a clean prompt string.
 ///
@@ -217,6 +220,101 @@ fn code_fence_for(snippet: &str) -> String {
         }
     }
     "`".repeat(max_run.max(2).saturating_add(1))
+}
+
+/// Builds the wire prompt for the first turn after switching accounts mid-chat.
+///
+/// Remote session IDs are account-scoped, so the new CLI thread starts empty. This prepends a
+/// truncated User/Assistant transcript so a short follow-up like "continue" still has context.
+/// Returns `user_prompt` unchanged when there is no prior transcript to hand off.
+pub fn format_account_switch_handoff<'a>(
+    messages: impl IntoIterator<Item = &'a ChatMessage>,
+    user_prompt: &str,
+) -> String {
+    let turns = collect_handoff_turns(messages);
+    if turns.is_empty() {
+        return user_prompt.to_owned();
+    }
+
+    let (selected, truncated) = select_recent_turns(&turns, ACCOUNT_SWITCH_HANDOFF_BUDGET);
+    let mut out = String::from(
+        "The chat account was switched. The CLI session is new and has no prior context. \
+         Below is the conversation so far from the previous account. Continue from it and \
+         follow the user's latest message at the end.\n\n",
+    );
+    if truncated {
+        out.push_str(
+            "(Earlier turns were omitted to fit context limits; newest messages are kept.)\n\n",
+        );
+    }
+    out.push_str("--- prior conversation ---\n\n");
+    for (role, text) in selected {
+        let _ = write!(out, "### {role}\n{text}\n\n");
+    }
+    out.push_str("--- end prior conversation ---\n\n");
+    out.push_str("### User\n");
+    out.push_str(user_prompt);
+    out
+}
+
+fn collect_handoff_turns<'a>(
+    messages: impl IntoIterator<Item = &'a ChatMessage>,
+) -> Vec<(&'static str, &'a str)> {
+    let mut turns = Vec::new();
+    for message in messages {
+        let role = match message.role {
+            ChatMessageRole::User => "User",
+            ChatMessageRole::Assistant => "Assistant",
+            ChatMessageRole::System => continue,
+        };
+        let text = message.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        turns.push((role, text));
+    }
+    turns
+}
+
+fn select_recent_turns<'a>(
+    turns: &[(&'static str, &'a str)],
+    budget: usize,
+) -> (Vec<(&'static str, &'a str)>, bool) {
+    let mut selected_rev: Vec<(&'static str, &'a str)> = Vec::new();
+    let mut used = 0_usize;
+    let mut truncated = false;
+
+    for &(role, text) in turns.iter().rev() {
+        let cost = role.len().saturating_add(text.len()).saturating_add(8);
+        if !selected_rev.is_empty() && used.saturating_add(cost) > budget {
+            truncated = true;
+            break;
+        }
+        if selected_rev.is_empty() && cost > budget {
+            // Keep a suffix of the newest turn rather than dropping everything.
+            let keep = text
+                .char_indices()
+                .rev()
+                .find_map(|(idx, _)| {
+                    let suffix = text.get(idx..)?;
+                    let suffix_cost = role.len().saturating_add(suffix.len()).saturating_add(8);
+                    (suffix_cost <= budget).then_some(suffix)
+                })
+                .unwrap_or("");
+            if keep.is_empty() {
+                truncated = true;
+                break;
+            }
+            selected_rev.push((role, keep));
+            truncated = keep.len() < text.len();
+            break;
+        }
+        selected_rev.push((role, text));
+        used = used.saturating_add(cost);
+    }
+
+    selected_rev.reverse();
+    (selected_rev, truncated)
 }
 
 #[cfg(test)]
@@ -441,5 +539,65 @@ mod tests {
                 prop_assert!(formatted.contains("body"));
             }
         }
+    }
+
+    fn chat_message(id: u64, role: ChatMessageRole, text: &str) -> ChatMessage {
+        ChatMessage {
+            id,
+            role,
+            text: text.to_owned(),
+            thinking: String::new(),
+            tool_calls: Vec::new(),
+            context_chips: Vec::new(),
+            checkpoint: None,
+            plan: None,
+            is_streaming: false,
+        }
+    }
+
+    #[test]
+    fn account_switch_handoff_returns_prompt_when_no_transcript() {
+        let system = chat_message(1, ChatMessageRole::System, "notice");
+        let empty = chat_message(2, ChatMessageRole::Assistant, "   ");
+        assert_eq!(
+            format_account_switch_handoff([&system, &empty], "continue"),
+            "continue"
+        );
+    }
+
+    #[test]
+    fn account_switch_handoff_skips_system_and_keeps_user_prompt_last() {
+        let messages = [
+            chat_message(1, ChatMessageRole::System, "switched"),
+            chat_message(2, ChatMessageRole::User, "Fix the parser"),
+            chat_message(3, ChatMessageRole::Assistant, "Updated parse.rs"),
+        ];
+        let wire = format_account_switch_handoff(&messages, "continue");
+        assert!(wire.contains("account was switched"));
+        assert!(wire.contains("### User\nFix the parser"));
+        assert!(wire.contains("### Assistant\nUpdated parse.rs"));
+        assert!(!wire.contains("### System"));
+        assert!(wire.ends_with("### User\ncontinue"));
+        assert!(!wire.contains("omitted to fit"));
+    }
+
+    #[test]
+    fn account_switch_handoff_keeps_newest_turns_within_budget() {
+        let old = "x".repeat(40_000);
+        let recent_user = "newest user turn";
+        let recent_assistant = "newest assistant turn";
+        let messages = [
+            chat_message(1, ChatMessageRole::User, &old),
+            chat_message(2, ChatMessageRole::Assistant, &old),
+            chat_message(3, ChatMessageRole::User, recent_user),
+            chat_message(4, ChatMessageRole::Assistant, recent_assistant),
+        ];
+        let wire = format_account_switch_handoff(&messages, "continue");
+        assert!(wire.contains("omitted to fit"));
+        assert!(wire.contains(recent_user));
+        assert!(wire.contains(recent_assistant));
+        assert!(wire.ends_with("### User\ncontinue"));
+        // Oldest bulk turns should be dropped first.
+        assert!(!wire.contains(&format!("### User\n{old}")));
     }
 }

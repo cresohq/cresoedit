@@ -530,13 +530,18 @@ impl CresoWorkspace {
                 })
                 .await;
 
-            let _ = this.update(cx, |ws, cx| {
-                let ui = ws.agents.ui_for_chat_mut(&chat_id);
-                ui.changed_files_stats.in_flight = false;
-                ui.changed_files_stats.fingerprint = fingerprint;
-                ui.changed_files_stats.git_epoch = git_epoch;
-                ui.changed_files_stats.stats = computed;
-                cx.notify();
+            // Defer so this cannot nest into an in-flight workspace update (e.g. ⌘V paste).
+            let _ = cx.update(|_, app_cx| {
+                app_cx.defer(move |app_cx| {
+                    let _ = this.update(app_cx, |ws, cx| {
+                        let ui = ws.agents.ui_for_chat_mut(&chat_id);
+                        ui.changed_files_stats.in_flight = false;
+                        ui.changed_files_stats.fingerprint = fingerprint;
+                        ui.changed_files_stats.git_epoch = git_epoch;
+                        ui.changed_files_stats.stats = computed;
+                        cx.notify();
+                    });
+                });
             });
         })
         .detach();

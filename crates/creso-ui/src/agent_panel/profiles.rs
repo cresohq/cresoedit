@@ -182,7 +182,7 @@ impl CresoWorkspace {
             Ok(live_id) => {
                 self.remap_session_id_refs(local_id, live_id);
                 self.set_info(format!(
-                    "Switched this chat to “{label}” — conversation kept, new CLI session."
+                    "Switched this chat to “{label}” — conversation kept; prior context will be sent with your next message."
                 ));
                 info!(
                     old_id = local_id,

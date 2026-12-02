@@ -10,7 +10,7 @@ use std::time::Instant;
 use creso_agents::{
     AccountProfile, AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment,
     LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title,
-    oneshot_low_effort_config,
+    format_account_switch_handoff, oneshot_low_effort_config,
 };
 use gpui_kit::{App, BorrowAppContext, WindowId};
 use tracing::info;
@@ -382,18 +382,25 @@ impl AgentRegistry {
             let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return (false, None);
             };
-            if let Some(s) = rt.session_mut(local_id)
-                && s.supports_images == Some(false)
-                && attachments.iter().any(|a| a.image.is_some())
-            {
+            let Some(s) = rt.session_mut(local_id) else {
+                return (false, None);
+            };
+            if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
                 s.last_error = Some(String::from(
                     "This agent does not accept image attachments.",
                 ));
                 return (false, None);
             }
+            // Seed the new CLI thread after an account switch; keep the UI timeline on the short
+            // user prompt so the handoff blob is not duplicated in chat history.
+            let wire_prompt = if s.needs_history_handoff {
+                format_account_switch_handoff(s.messages.iter().map(AsRef::as_ref), prompt)
+            } else {
+                prompt.to_owned()
+            };
             let send_res = reg
                 .hub
-                .send_prompt(local_id, prompt.to_owned(), attachments.to_vec());
+                .send_prompt(local_id, wire_prompt, attachments.to_vec());
             let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return (false, None);
             };
@@ -406,6 +413,7 @@ impl AgentRegistry {
                 s.last_error = Some(err.to_string());
                 return (false, None);
             }
+            s.needs_history_handoff = false;
             s.push_message(
                 ChatMessageRole::User,
                 prompt.to_owned(),
