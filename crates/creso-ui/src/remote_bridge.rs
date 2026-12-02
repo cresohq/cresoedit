@@ -1,18 +1,20 @@
 //! Process-wide GPUI service managing the optional CresoEdit Remote Companion server and
-//! synchronizing all open workspace windows with connected mobile clients.
+//! synchronizing all open and pinned workspace runtimes with connected mobile clients.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_core::RemoteAccessConfig;
 use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerHandle, RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
+    RemoteServerHandle, RemoteServerStatus, build_pairing_url,
 };
-use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Global, Task, WeakEntity, WindowId};
+use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Global, Task, WeakEntity};
 use tracing::{info, warn};
 
-use crate::app_state::{AppState, SharedAgentProfiles};
+use crate::agent_registry::AgentRegistry;
+use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
 
 /// Snapshot sync cadence while remote server is running and at least one client is connected.
@@ -64,8 +66,10 @@ impl RemoteService {
         Self::start_or_stop_server(&cfg, true, cx);
     }
 
-    /// Reconciles the running server with `config` (start, stop, or restart if bind/port/url
-    /// changed).
+    /// Reconciles the running server and pinned remote projects with `config`.
+    ///
+    /// Changing `pinned_projects` updates [`AgentRegistry`] and broadcasts workspace snapshots
+    /// without restarting the HTTP/WebSocket server or dropping connected mobile clients.
     pub(crate) fn apply_config(config: &RemoteAccessConfig, cx: &mut App) {
         if !cx.has_global::<Self>() {
             return;
@@ -73,26 +77,29 @@ impl RemoteService {
         let mut normalized = config.clone();
         normalized.sanitize();
 
-        let (needs_restart, prev_enabled) = cx.update_global::<Self, _>(|svc, _| {
+        let (needs_restart, pins_changed, prev_enabled) = cx.update_global::<Self, _>(|svc, _| {
             svc.bridge.set_allow_approvals(normalized.allow_approvals);
             let server_changed = svc.active_config.enabled != normalized.enabled
                 || svc.active_config.bind_mode != normalized.bind_mode
                 || svc.active_config.port != normalized.port
                 || svc.active_config.public_url != normalized.public_url;
+            let pins_changed = svc.active_config.pinned_projects != normalized.pinned_projects;
             let prev_enabled = svc.active_config.enabled;
             svc.active_config = normalized.clone();
-            (server_changed, prev_enabled)
+            (server_changed, pins_changed, prev_enabled)
         });
 
-        if !needs_restart {
-            return;
-        }
+        AgentRegistry::set_pinned_projects(&normalized.pinned_projects, cx);
 
-        Self::start_or_stop_server(&normalized, prev_enabled, cx);
+        if needs_restart {
+            Self::start_or_stop_server(&normalized, prev_enabled, cx);
+        } else if pins_changed {
+            sync_all_workspaces_now(cx);
+            Self::notify_all_windows(cx);
+        }
     }
 
     fn start_or_stop_server(normalized: &RemoteAccessConfig, prev_enabled: bool, cx: &mut App) {
-        // Stop existing server & tasks first so the port is released cleanly before rebinding.
         Self::stop_server(cx);
 
         if !normalized.enabled {
@@ -304,11 +311,6 @@ fn spawn_bind_retry(server_cfg: RemoteServerConfig, bridge: RemoteBridge, cx: &A
     })
 }
 
-/// Deterministic workspace identifier for an open CresoEdit window.
-pub(crate) fn workspace_id_for_window(window_id: WindowId) -> String {
-    format!("w-{}", window_id.as_u64())
-}
-
 fn spawn_sync_loop(cx: &App) -> Task<()> {
     cx.spawn(async move |cx| {
         loop {
@@ -352,35 +354,38 @@ fn spawn_command_loop(bridge: &RemoteBridge, cx: &App) -> Task<()> {
 }
 
 fn sync_all_workspaces_now(cx: &mut App) {
-    if !cx.has_global::<AppState>() || !cx.has_global::<RemoteService>() {
+    if !cx.has_global::<RemoteService>() || !cx.has_global::<AgentRegistry>() {
         return;
     }
-    let tracked: Vec<(WindowId, AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .map(|w| (w.window_id, w.handle, w.workspace.clone()))
-        .collect();
 
-    let shared_profiles = cx
-        .try_global::<SharedAgentProfiles>()
-        .map(|g| g.config.clone());
-    let mut snapshots: BTreeMap<String, WorkspaceSnapshot> = BTreeMap::new();
-    for (window_id, handle, weak_ws) in tracked {
-        let ws_id = workspace_id_for_window(window_id);
-        let profiles_ref = shared_profiles.as_ref();
-        let captured = handle
-            .update(cx, |_, _, cx| {
-                weak_ws
-                    .upgrade()
-                    .map(|entity| entity.read(cx).snapshot_for_remote(&ws_id, profiles_ref))
-            })
-            .ok()
-            .flatten();
-        if let Some(snapshot) = captured {
-            snapshots.insert(ws_id, snapshot);
+    let mut open_window_git: HashMap<PathBuf, creso_git::RepoSummary> = HashMap::new();
+    if cx.has_global::<AppState>() {
+        let tracked: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
+            .global::<AppState>()
+            .windows
+            .iter()
+            .map(|w| (w.handle, w.workspace.clone()))
+            .collect();
+        for (handle, weak_ws) in tracked {
+            let entry = handle
+                .update(cx, |_, _, cx| {
+                    weak_ws.upgrade().and_then(|entity| {
+                        let ws = entity.read(cx);
+                        ws.git_summary
+                            .as_ref()
+                            .map(|summary| (ws.bound_agent_cwd(), summary.clone()))
+                    })
+                })
+                .ok()
+                .flatten();
+            if let Some((cwd, summary)) = entry {
+                open_window_git.insert(cwd, summary);
+            }
         }
     }
+
+    let has_clients = cx.global::<RemoteService>().bridge.connected_clients() > 0;
+    let snapshots = AgentRegistry::build_remote_snapshots(&open_window_git, has_clients, cx);
 
     cx.global::<RemoteService>()
         .bridge
@@ -388,42 +393,5 @@ fn sync_all_workspaces_now(cx: &mut App) {
 }
 
 fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
-    if !cx.has_global::<AppState>() {
-        return;
-    }
-    let target_ws_id = remote_command_workspace_id(&cmd).to_owned();
-    let target = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .find(|w| workspace_id_for_window(w.window_id) == target_ws_id)
-        .map(|w| (w.handle, w.workspace.clone()));
-
-    let Some((handle, weak_ws)) = target else {
-        warn!(workspace_id = %target_ws_id, "Remote command targeted unknown workspace");
-        return;
-    };
-
-    let _ = handle.update(cx, |_, window, cx| {
-        if let Some(entity) = weak_ws.upgrade() {
-            entity.update(cx, |ws, cx| {
-                ws.handle_remote_command(cmd, window, cx);
-            });
-        }
-    });
-}
-
-fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
-    match cmd {
-        RemoteCommand::SendPrompt { workspace_id, .. }
-        | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
-        | RemoteCommand::CancelTurn { workspace_id, .. }
-        | RemoteCommand::RespondPermission { workspace_id, .. }
-        | RemoteCommand::RespondPlan { workspace_id, .. }
-        | RemoteCommand::SetConfigOption { workspace_id, .. }
-        | RemoteCommand::CreateChat { workspace_id, .. }
-        | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
-        | RemoteCommand::ArchiveChat { workspace_id, .. }
-        | RemoteCommand::RefreshGit { workspace_id } => workspace_id,
-    }
+    AgentRegistry::handle_remote_command(cmd, cx);
 }

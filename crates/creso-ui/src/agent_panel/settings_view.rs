@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::agent_panel::CliTaskProgress;
 use crate::agent_panel::provider_icon;
+use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
@@ -63,12 +64,10 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let hover_bg = theme.secondary_hover;
 
-        let updates_pending = self
-            .agents
-            .cli_statuses
-            .values()
-            .filter(|status| status.can_update_in_app() && status.needs_update())
-            .count();
+        let updates_pending = self.outdated_updatable_clis(cx).len();
+        let detecting = cx
+            .try_global::<SharedCliState>()
+            .is_some_and(|cli| cli.detecting);
         let update_all_label = if updates_pending > 0 {
             format!("Update All ({updates_pending})")
         } else {
@@ -122,11 +121,7 @@ impl CresoWorkspace {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.refresh_cli_statuses_async(cx);
                             }))
-                            .child(if self.agents.cli.detecting {
-                                "Checking…"
-                            } else {
-                                "Re-check"
-                            }),
+                            .child(if detecting { "Checking…" } else { "Re-check" }),
                     )
                     .child(
                         div()
@@ -150,11 +145,15 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
-        let status = self.agents.cli_statuses.get(&provider);
+        let status = cx
+            .try_global::<SharedCliState>()
+            .and_then(|cli| cli.cli_statuses.get(&provider));
         let installed = status.is_some_and(CliStatus::is_installed);
         let needs_update = status.is_some_and(CliStatus::needs_update);
         let can_update = status.is_some_and(CliStatus::can_update_in_app);
-        let task = self.agents.cli_tasks.get(&provider);
+        let task = cx
+            .try_global::<SharedCliState>()
+            .and_then(|cli| cli.cli_tasks.get(&provider));
         let running = task.is_some_and(|t| t.running);
 
         let status_badge = format_cli_status_badge(status, task, running);
@@ -699,32 +698,11 @@ impl CresoWorkspace {
     }
 
     /// Corner toast when installed agent CLIs have known newer versions.
-    pub(crate) fn render_cli_update_toast(
-        &self,
-        cx: &Context<'_, Self>,
-    ) -> Option<impl IntoElement> {
-        if self.agents.cli.update_toast_dismissed || self.agents.cli.detecting {
-            return None;
-        }
-        let outdated = self.outdated_updatable_clis();
-        if outdated.is_empty() {
-            return None;
-        }
-        let theme = cx.theme();
-        let fg = theme.popover_foreground;
-        let muted = theme.muted_foreground;
-        let hover = theme.secondary_hover;
-        let names: Vec<&str> = outdated
-            .iter()
-            .map(|provider| provider.display_name())
-            .collect();
-        let title = if outdated.len() == 1 {
-            String::from("CLI update available")
-        } else {
-            format!("{} CLI updates available", outdated.len())
-        };
-        let detail = if let (Some(provider), 1) = (outdated.first(), outdated.len()) {
-            let status = self.agents.cli_statuses.get(provider);
+    fn cli_update_toast_detail(outdated: &[ProviderId], cx: &Context<'_, Self>) -> String {
+        if let (Some(provider), 1) = (outdated.first(), outdated.len()) {
+            let status = cx
+                .try_global::<SharedCliState>()
+                .and_then(|cli| cli.cli_statuses.get(provider));
             match (
                 status.and_then(|s| s.version.as_deref()),
                 status.and_then(|s| s.latest_version.as_deref()),
@@ -735,8 +713,39 @@ impl CresoWorkspace {
                 _ => format!("{} has a newer release.", provider.display_name()),
             }
         } else {
+            let names: Vec<&str> = outdated
+                .iter()
+                .map(|provider| provider.display_name())
+                .collect();
             format!("{}.", names.join(", "))
+        }
+    }
+
+    pub(crate) fn render_cli_update_toast(
+        &self,
+        cx: &Context<'_, Self>,
+    ) -> Option<impl IntoElement> {
+        if self.agents.cli.update_toast_dismissed
+            || cx
+                .try_global::<SharedCliState>()
+                .is_some_and(|cli| cli.detecting)
+        {
+            return None;
+        }
+        let outdated = self.outdated_updatable_clis(cx);
+        if outdated.is_empty() {
+            return None;
+        }
+        let theme = cx.theme();
+        let fg = theme.popover_foreground;
+        let muted = theme.muted_foreground;
+        let hover = theme.secondary_hover;
+        let title = if outdated.len() == 1 {
+            String::from("CLI update available")
+        } else {
+            format!("{} CLI updates available", outdated.len())
         };
+        let detail = Self::cli_update_toast_detail(&outdated, cx);
 
         Some(
             div()

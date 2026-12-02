@@ -91,7 +91,7 @@ impl CresoWorkspace {
     ) -> Div {
         let current = self.config.commit_message_agent.as_str();
         let auto_active = current.is_empty();
-        let resolved = self.resolve_commit_message_provider();
+        let resolved = self.resolve_commit_message_provider(cx);
 
         let theme = cx.theme();
         let active_surface = theme.primary;
@@ -146,11 +146,7 @@ impl CresoWorkspace {
             if !self.agents.profiles.is_provider_enabled(provider) {
                 continue;
             }
-            let installed = self
-                .agents
-                .cli_statuses
-                .get(&provider)
-                .is_some_and(creso_agents::CliStatus::is_installed);
+            let installed = self.is_cli_installed(provider, cx);
             if !installed {
                 continue;
             }

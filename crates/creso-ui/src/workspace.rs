@@ -1458,6 +1458,7 @@ impl Render for CresoWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         // Root syncs rem_size from the shared Theme each frame; restore this window's zoom.
         self.apply_window_ui_scale(window);
+        self.ensure_agent_ui_entries(cx);
         self.sync_terminal_grid_size(window, cx);
         self.flush_pending_ai_commit_message(window, cx);
         if !cx.has_active_drag() && self.drag_hover.is_some() {

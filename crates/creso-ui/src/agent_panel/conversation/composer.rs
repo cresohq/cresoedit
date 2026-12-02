@@ -1,6 +1,6 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use crate::actions::AGENT_COMPOSER_CONTEXT;
-use crate::agent_panel::AgentSessionUi;
+use crate::agent_panel::AgentSessionRef;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ApprovalMode, ConfigOption, LocalSessionId};
 use creso_core::SpeechEngine;
@@ -24,7 +24,7 @@ const SEARCHABLE_PICKER_THRESHOLD: usize = 6;
 impl CresoWorkspace {
     pub(super) fn render_session_composer(
         &self,
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -53,7 +53,9 @@ impl CresoWorkspace {
                 Button::new(("agent-send-queue-btn", local_id))
                     .xsmall()
                     .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
-                    .disabled(session.rewinding || !session.state.pending_image_pastes.is_empty())
+                    .disabled(
+                        session.state.rewinding || !session.state.pending_image_pastes.is_empty(),
+                    )
                     .tooltip({
                         let dictating = self.agents.speech_state.read(cx).status().is_active()
                             && self.config.speech_engine == SpeechEngine::Local;
@@ -363,7 +365,7 @@ impl CresoWorkspace {
     }
 
     fn render_context_chips_row(
-        session: &AgentSessionUi,
+        session: AgentSessionRef<'_>,
         has_inline_tokens: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -398,11 +400,18 @@ impl CresoWorkspace {
                     .id(("remove-chip-btn", (local_id << 8) ^ (idx as u64)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(s) = this.agents.session_mut(local_id)
-                            && idx < s.state.attachments.len()
-                        {
-                            s.state.attachments.remove(idx);
-                        }
+                        let cwd = this.bound_agent_cwd();
+                        crate::agent_registry::AgentRegistry::with_session_mut(
+                            &cwd,
+                            local_id,
+                            true,
+                            cx,
+                            |s| {
+                                if idx < s.attachments.len() {
+                                    s.attachments.remove(idx);
+                                }
+                            },
+                        );
                         cx.notify();
                     }))
                     .child(render_attachment_chip(chip, theme.secondary, fg, true)),

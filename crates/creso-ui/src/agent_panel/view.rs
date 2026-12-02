@@ -1,15 +1,9 @@
-//! Fullscreen AI Workspace rendering and panel chrome.
-//!
-//! Displays a sleek workspace-scoped session rail on the left (active parallel agents + Archive)
-//! and a spacious single-agent conversation stage on the right.
+//! Fullscreen AI Workspace rendering, window-local session UI state, and plan preview chrome.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::time::Duration;
 
-use creso_agents::{
-    AccountProfile, AgentPlan, CliStatus, LocalSessionId, PlanTodo, ProviderId, StoredChat,
-};
+use creso_agents::{AgentPlan, LocalSessionId, PlanTodo};
 use creso_core::DocumentId;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -23,17 +17,16 @@ use super::{
     conversation::Timeline, dock::provider_icon, input::QueuedPromptEdit, rewind::RewindEdit,
     state::AgentSessionState,
 };
+use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
 use crate::workspace::CresoWorkspace;
 
-/// Session data and the GPUI state for its open tab.
-pub(crate) struct AgentSessionUi {
-    pub(super) state: AgentSessionState,
+/// Window-local GPUI state for one chat tab (scroll timeline, expanded cards, inline edits).
+pub(crate) struct SessionViewUi {
     /// Scratch editor tabs opened for plan review (`request_id` → doc).
     pub(crate) opened_plan_docs: HashMap<String, DocumentId>,
-    pub(super) queue_edit: Option<QueuedPromptEdit>,
+    pub(crate) queue_edit: Option<QueuedPromptEdit>,
     pub(super) rewind_edit: Option<RewindEdit>,
-    pub(super) rewinding: bool,
     pub(crate) expanded_thoughts: HashSet<u64>,
     pub(crate) expanded_tools: HashSet<u64>,
     pub(crate) expanded_tool_calls: HashSet<(u64, usize)>,
@@ -41,46 +34,18 @@ pub(crate) struct AgentSessionUi {
     pub(super) timeline: Timeline,
 }
 
-impl AgentSessionUi {
-    pub(super) fn new(
-        local_id: LocalSessionId,
-        chat_id: String,
-        cwd: PathBuf,
-        provider: ProviderId,
-        profile: Option<&AccountProfile>,
-        initial_model: Option<String>,
-        title: String,
-    ) -> Self {
-        Self::with_state(AgentSessionState::new(
-            local_id,
-            chat_id,
-            cwd,
-            provider,
-            profile,
-            initial_model,
-            title,
-        ))
+impl Default for SessionViewUi {
+    fn default() -> Self {
+        Self::new()
     }
+}
 
-    pub(super) fn from_stored(
-        local_id: LocalSessionId,
-        stored: StoredChat,
-        hub_connected: bool,
-    ) -> Self {
-        Self::with_state(AgentSessionState::from_stored(
-            local_id,
-            stored,
-            hub_connected,
-        ))
-    }
-
-    fn with_state(state: AgentSessionState) -> Self {
+impl SessionViewUi {
+    pub(crate) fn new() -> Self {
         Self {
-            state,
             opened_plan_docs: HashMap::new(),
             queue_edit: None,
             rewind_edit: None,
-            rewinding: false,
             expanded_thoughts: HashSet::new(),
             expanded_tools: HashSet::new(),
             expanded_tool_calls: HashSet::new(),
@@ -93,6 +58,13 @@ impl AgentSessionUi {
     pub(crate) fn pin_timeline_to_bottom(&self) {
         self.timeline.pin_to_bottom();
     }
+}
+
+/// Borrowed view combining a global [`AgentSessionState`] with this window's [`SessionViewUi`].
+#[derive(Clone, Copy)]
+pub(crate) struct AgentSessionRef<'a> {
+    pub(crate) state: &'a AgentSessionState,
+    pub(crate) ui: &'a SessionViewUi,
 }
 
 impl CresoWorkspace {
@@ -157,11 +129,9 @@ impl CresoWorkspace {
             );
 
         for provider in self.agents.profiles.enabled_providers() {
-            let installed = self
-                .agents
-                .cli_statuses
-                .get(&provider)
-                .is_some_and(CliStatus::is_installed);
+            let installed = cx
+                .try_global::<SharedCliState>()
+                .is_some_and(|cli| cli.is_installed(provider));
             left = left.child(
                 Button::new(("ai-full-spawn", provider as usize))
                     .small()
@@ -218,20 +188,18 @@ impl CresoWorkspace {
     fn render_fullscreen_rail(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let archived_count = self.agents.visible_archived_chats().count();
+        let visible = self.visible_agent_sessions(cx);
+        let archived_count = self.visible_archived_chats(cx).len();
 
         let mut active_list = div().flex().flex_col().gap_1().child(
             div()
                 .text_xs()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(muted)
-                .child(format!(
-                    "ACTIVE ({})",
-                    self.agents.visible_sessions().count()
-                )),
+                .child(format!("ACTIVE ({})", visible.len())),
         );
 
-        if self.agents.visible_sessions().next().is_none() {
+        if visible.is_empty() {
             active_list = active_list.child(
                 div()
                     .py_1()
@@ -240,8 +208,8 @@ impl CresoWorkspace {
                     .child("Start an agent above to begin."),
             );
         } else {
-            for session in self.agents.visible_sessions() {
-                active_list = active_list.child(self.render_agent_session_tab(session, true, cx));
+            for state in visible {
+                active_list = active_list.child(self.render_agent_session_tab(state, true, cx));
             }
         }
 
@@ -287,9 +255,7 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
-        if !self.agents.any_enabled_cli_installed()
-            && self.agents.visible_sessions().next().is_none()
-        {
+        if !self.any_enabled_cli_installed(cx) && self.visible_agent_sessions(cx).is_empty() {
             return div()
                 .flex()
                 .flex_1()
@@ -299,9 +265,8 @@ impl CresoWorkspace {
         }
 
         let Some(active_session) = self
-            .agents
-            .active_session
-            .and_then(|id| self.agents.session(id))
+            .active_agent_session_id(cx)
+            .and_then(|id| self.agent_session_ref(id, cx))
         else {
             return div()
                 .flex()
@@ -334,7 +299,7 @@ impl CresoWorkspace {
         let chat_visible = (self.config.agent_dock_visible && !self.agents.show_archive_drawer)
             || self.agents.fullscreen_open;
         if chat_visible
-            && self.agents.active_session.is_some()
+            && self.active_agent_session_id(cx).is_some()
             && self.active_modal.is_none()
             && self.agents.option_picker.is_none()
         {
@@ -349,24 +314,24 @@ impl CresoWorkspace {
         msg_id: u64,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(session) = self.agents.session_mut(local_id) else {
+        let Some((chat_id, text)) = self.agent_session(local_id, cx).and_then(|s| {
+            s.message_text(msg_id)
+                .map(|t| (s.chat_id.clone(), t.to_owned()))
+        }) else {
             return;
         };
-        let Some(text) = session.state.message_text(msg_id) else {
-            return;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
-        session.copied_message_id = Some(msg_id);
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.agents.ui_for_chat_mut(&chat_id).copied_message_id = Some(msg_id);
         self.set_info("Copied message to clipboard.");
         cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1400))
                 .await;
             let _ = weak.update(cx, |this, cx| {
-                if let Some(session) = this.agents.session_mut(local_id)
-                    && session.copied_message_id == Some(msg_id)
+                if let Some(ui) = this.agents.ui_by_chat.get_mut(&chat_id)
+                    && ui.copied_message_id == Some(msg_id)
                 {
-                    session.copied_message_id = None;
+                    ui.copied_message_id = None;
                     cx.notify();
                 }
             });
@@ -384,13 +349,12 @@ impl CresoWorkspace {
         self.sync_workspace_chat_store(window, cx);
         if self.config.agent_dock_visible {
             self.agents.show_archive_drawer = false;
-            self.park_idle_agent_subprocesses(None);
-            if self.agents.active_session.is_some() {
+            AgentRegistry::park_idle_subprocesses(None, cx);
+            if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
         } else if !self.agents.fullscreen_open {
-            // Hide dock without fullscreen → drop idle CLIs so editing does not keep ~200MiB/agent.
-            self.park_idle_agent_subprocesses(None);
+            AgentRegistry::park_idle_subprocesses(None, cx);
             self.focus_active_editor(window, cx);
         }
         self.persist_config_async(cx);
@@ -407,17 +371,17 @@ impl CresoWorkspace {
         if self.agents.fullscreen_open {
             self.sync_workspace_chat_store(window, cx);
         }
-        self.park_idle_agent_subprocesses(None);
+        AgentRegistry::park_idle_subprocesses(None, cx);
 
         if self.agents.fullscreen_open {
-            if self.agents.active_session.is_some() {
+            if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             } else {
                 self.focus_handle(cx).focus(window, cx);
             }
         } else if self.config.agent_dock_visible
             && !self.agents.show_archive_drawer
-            && self.agents.active_session.is_some()
+            && self.active_agent_session_id(cx).is_some()
         {
             self.focus_agent_prompt_input(window, cx);
         } else if let Some(diff) = &self.active_diff
@@ -444,18 +408,19 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(plan) = self
-            .agents
-            .session(local_id)
-            .and_then(|session| session.state.find_plan(request_id).cloned())
-        else {
+        let Some((chat_id, plan)) = self.agent_session(local_id, cx).and_then(|s| {
+            s.find_plan(request_id)
+                .cloned()
+                .map(|p| (s.chat_id.clone(), p))
+        }) else {
             return;
         };
 
         if let Some(doc_id) = self
             .agents
-            .session(local_id)
-            .and_then(|s| s.opened_plan_docs.get(request_id).copied())
+            .ui_by_chat
+            .get(&chat_id)
+            .and_then(|ui| ui.opened_plan_docs.get(request_id).copied())
             .filter(|id| self.tabs.document(*id).is_some())
         {
             self.agents.fullscreen_open = false;
@@ -467,11 +432,10 @@ impl CresoWorkspace {
         let content = format_agent_plan_markdown(&plan);
         self.agents.fullscreen_open = false;
         let doc_id = self.open_markdown_preview(tab_name, &content, window, cx);
-        if let Some(session) = self.agents.session_mut(local_id) {
-            session
-                .opened_plan_docs
-                .insert(plan.request_id.clone(), doc_id);
-        }
+        self.agents
+            .ui_for_chat_mut(&chat_id)
+            .opened_plan_docs
+            .insert(plan.request_id.clone(), doc_id);
         self.set_info(format!(
             "Opened plan preview “{}”",
             plan_display_title(&plan)

@@ -81,7 +81,7 @@ impl CresoWorkspace {
     ) {
         let input = input.read(cx);
         let draft = input.value();
-        let query = if self.expanded_skill_draft_is_current(&draft) {
+        let query = if self.expanded_skill_draft_is_current(&draft, cx) {
             None
         } else {
             SkillQuery::at(&draft, input.selected_range())
@@ -95,13 +95,12 @@ impl CresoWorkspace {
         }
     }
 
-    fn expanded_skill_draft_is_current(&self, draft: &str) -> bool {
+    fn expanded_skill_draft_is_current(&self, draft: &str, cx: &Context<'_, Self>) -> bool {
+        let active_id = self.active_agent_session_id(cx);
         self.agents
             .expanded_skill_draft
             .as_ref()
-            .is_some_and(|(id, expanded)| {
-                Some(*id) == self.agents.active_session && expanded.as_ref() == draft
-            })
+            .is_some_and(|(id, expanded)| Some(*id) == active_id && expanded.as_ref() == draft)
     }
 
     pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
@@ -213,7 +212,7 @@ impl CresoWorkspace {
         }
         let state = self.agents.prompt_input.read(cx);
         let draft = state.value();
-        if self.agents.skill_picker.dismissed || self.expanded_skill_draft_is_current(&draft) {
+        if self.agents.skill_picker.dismissed || self.expanded_skill_draft_is_current(&draft, cx) {
             return false;
         }
         match PromptSkillCommand::parse(&draft) {
@@ -272,7 +271,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(local_id) = self.agents.active_session else {
+        let Some(local_id) = self.active_agent_session_id(cx) else {
             return false;
         };
         let input = self.agents.prompt_input.clone();

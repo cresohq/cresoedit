@@ -805,6 +805,8 @@ mod tests {
                     error_count: 0,
                     git_branch: Some(String::from("main")),
                     git_dirty_count: 2,
+                    window_open: true,
+                    pinned: false,
                 }),
                 root_path: PathBuf::from("/tmp/cresoedit"),
                 active_chats: Vec::new(),

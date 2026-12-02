@@ -352,6 +352,11 @@ function fillDesktopSidebar(sidebar) {
         `ws-pill${ws.id === state.selectedWorkspaceId ? " active" : ""}`,
       );
       pill.append(el("span", "", ws.name));
+      if (!ws.window_open) {
+        const bgBadge = el("span", "badge badge-bg", "BG");
+        bgBadge.title = "Available in background (no desktop window open)";
+        pill.append(bgBadge);
+      }
       if (ws.approval_count > 0) {
         pill.append(el("span", "badge badge-approval", `${ws.approval_count}!`));
       }
@@ -414,7 +419,7 @@ function fillDesktopSidebar(sidebar) {
 
   const list = el("div", "main-scroll");
   if (!state.selectedWorkspaceId) {
-    list.append(el("div", "empty-state", "No open CresoEdit project windows found."));
+    list.append(el("div", "empty-state", "No open or pinned CresoEdit projects found."));
   } else if (state.activeTab === "chats") {
     renderChatList(list, wsData.active, false);
   } else if (state.activeTab === "archive") {
@@ -598,6 +603,11 @@ function renderHomeScreen() {
         `ws-pill${ws.id === state.selectedWorkspaceId ? " active" : ""}`,
       );
       pill.append(el("span", "", ws.name));
+      if (!ws.window_open) {
+        const bgBadge = el("span", "badge badge-bg", "BG");
+        bgBadge.title = "Available in background (no desktop window open)";
+        pill.append(bgBadge);
+      }
       if (ws.approval_count > 0) {
         pill.append(el("span", "badge badge-approval", `${ws.approval_count}!`));
       }
@@ -625,7 +635,7 @@ function renderHomeScreen() {
 
   const main = el("main", "main-scroll");
   if (!state.selectedWorkspaceId) {
-    main.append(el("div", "empty-state", "No open CresoEdit project windows found."));
+    main.append(el("div", "empty-state", "No open or pinned CresoEdit projects found."));
   } else if (state.activeTab === "chats") {
     renderChatList(main, wsData.active, false);
     const fab = el("button", "fab");

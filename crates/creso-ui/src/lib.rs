@@ -2,6 +2,7 @@
 
 mod actions;
 mod agent_panel;
+mod agent_registry;
 mod app_state;
 mod assets;
 mod breadcrumbs;

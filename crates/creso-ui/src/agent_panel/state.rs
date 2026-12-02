@@ -13,7 +13,7 @@ use creso_agents::{
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum PlanHandoff {
+pub(crate) enum PlanHandoff {
     None,
     TurnEndedWhilePending,
     ContinueAfterAccept,
@@ -24,45 +24,49 @@ pub(super) enum PlanHandoff {
     clippy::struct_excessive_bools,
     reason = "session flags are independent lifecycle bits, not a packed mode enum"
 )]
-pub(super) struct AgentSessionState {
-    pub(super) local_id: LocalSessionId,
-    pub(super) chat_id: String,
-    pub(super) cwd: PathBuf,
-    pub(super) provider: ProviderId,
-    pub(super) profile_id: Option<String>,
-    pub(super) profile_label: String,
-    pub(super) account_label: Option<String>,
-    pub(super) remote_session_id: Option<String>,
-    pub(super) hub_connected: bool,
-    pub(super) title: String,
+pub(crate) struct AgentSessionState {
+    pub(crate) local_id: LocalSessionId,
+    pub(crate) chat_id: String,
+    pub(crate) cwd: PathBuf,
+    pub(crate) provider: ProviderId,
+    pub(crate) profile_id: Option<String>,
+    pub(crate) profile_label: String,
+    pub(crate) account_label: Option<String>,
+    pub(crate) remote_session_id: Option<String>,
+    pub(crate) hub_connected: bool,
+    pub(crate) title: String,
     /// User renamed this chat; ignore subsequent provider title updates.
-    pub(super) title_locked: bool,
-    pub(super) run_state: AgentRunState,
-    pub(super) selected_model: Option<String>,
-    pub(super) models: Vec<ModelInfo>,
-    pub(super) config_options: Vec<ConfigOption>,
-    pub(super) usage: UsageSnapshot,
-    pub(super) messages: Vec<Arc<ChatMessage>>,
+    pub(crate) title_locked: bool,
+    pub(crate) run_state: AgentRunState,
+    pub(crate) selected_model: Option<String>,
+    pub(crate) models: Vec<ModelInfo>,
+    pub(crate) config_options: Vec<ConfigOption>,
+    pub(crate) usage: UsageSnapshot,
+    pub(crate) messages: Vec<Arc<ChatMessage>>,
     next_message_id: u64,
-    pub(super) pending_permission: Option<PermissionRequest>,
+    pub(crate) pending_permission: Option<PermissionRequest>,
     /// Blocking Cursor plan awaiting accept / reject (`cursor/create_plan`).
-    pub(super) pending_plan: Option<AgentPlan>,
-    pub(super) plan_handoff: PlanHandoff,
-    pub(super) attachments: Vec<ContextAttachment>,
-    pub(super) pending_image_pastes: HashSet<u64>,
-    pub(super) supports_images: Option<bool>,
-    pub(super) prompt_queue: PromptQueue,
-    pub(super) send_now: Option<u64>,
-    pub(super) text_needs_break: bool,
-    pub(super) turn_started_at: Option<Instant>,
-    pub(super) last_turn_duration: Option<Duration>,
-    pub(super) last_error: Option<String>,
+    pub(crate) pending_plan: Option<AgentPlan>,
+    pub(crate) plan_handoff: PlanHandoff,
+    pub(crate) attachments: Vec<ContextAttachment>,
+    pub(crate) pending_image_pastes: HashSet<u64>,
+    pub(crate) supports_images: Option<bool>,
+    pub(crate) prompt_queue: PromptQueue,
+    pub(crate) send_now: Option<u64>,
+    pub(crate) text_needs_break: bool,
+    pub(crate) turn_started_at: Option<Instant>,
+    pub(crate) last_turn_duration: Option<Duration>,
+    pub(crate) last_error: Option<String>,
     /// Hidden one-shot session (e.g. AI commit message) — not shown in the dock/archive.
-    pub(super) ephemeral: bool,
+    pub(crate) ephemeral: bool,
+    /// Owning window ID (`WindowId::as_u64()`) for ephemeral sessions like AI commit generation.
+    pub(crate) owner_window_id: Option<u64>,
+    /// True while a Codex rewind RPC + file restore is actively in flight.
+    pub(crate) rewinding: bool,
 }
 
 impl AgentSessionState {
-    pub(super) fn new(
+    pub(crate) fn new(
         local_id: LocalSessionId,
         chat_id: String,
         cwd: PathBuf,
@@ -103,10 +107,12 @@ impl AgentSessionState {
             last_turn_duration: None,
             last_error: None,
             ephemeral: false,
+            owner_window_id: None,
+            rewinding: false,
         }
     }
 
-    pub(super) fn from_stored(
+    pub(crate) fn from_stored(
         local_id: LocalSessionId,
         stored: StoredChat,
         hub_connected: bool,
@@ -157,10 +163,12 @@ impl AgentSessionState {
             last_turn_duration: None,
             last_error: None,
             ephemeral: false,
+            owner_window_id: None,
+            rewinding: false,
         }
     }
 
-    pub(super) fn apply_profile(&mut self, profile: Option<&AccountProfile>) {
+    pub(crate) fn apply_profile(&mut self, profile: Option<&AccountProfile>) {
         let profile_id = profile.map(|p| p.id.clone());
         if self.profile_id != profile_id {
             self.account_label = profile.and_then(|p| p.account_hint.clone());
@@ -173,7 +181,7 @@ impl AgentSessionState {
     }
 
     /// Rebinds this chat UI to a freshly spawned hub session under a different account.
-    pub(super) fn adopt_switched_account(
+    pub(crate) fn adopt_switched_account(
         &mut self,
         live_id: LocalSessionId,
         profile: &AccountProfile,
@@ -197,7 +205,7 @@ impl AgentSessionState {
     }
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
-    pub(super) fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
+    pub(crate) fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
         self.apply_profile(Some(profile));
         self.remote_session_id = None;
         self.hub_connected = false;
@@ -208,7 +216,7 @@ impl AgentSessionState {
         self.run_state = AgentRunState::Error;
     }
 
-    pub(super) fn finish_plan_review(
+    pub(crate) fn finish_plan_review(
         &mut self,
         request_id: &str,
         decision: PlanDecision,
@@ -242,7 +250,7 @@ impl AgentSessionState {
         accepted && turn_ended
     }
 
-    pub(super) fn take_plan_continue(&mut self) -> bool {
+    pub(crate) fn take_plan_continue(&mut self) -> bool {
         if self.plan_handoff != PlanHandoff::ContinueAfterAccept
             || self.run_state.is_busy()
             || !self.hub_connected
@@ -267,7 +275,7 @@ impl AgentSessionState {
             .find_map(|msg| msg.plan.as_ref().filter(|p| p.request_id == request_id))
     }
 
-    pub(super) fn to_stored_chat(&self, archived: bool) -> StoredChat {
+    pub(crate) fn to_stored_chat(&self, archived: bool) -> StoredChat {
         let messages = self
             .messages
             .iter()
@@ -306,7 +314,7 @@ impl AgentSessionState {
     }
 
     /// Thought/effort values currently active on this chat (keeps reconnect from resetting them).
-    pub(super) fn thought_config_overrides(&self) -> BTreeMap<String, String> {
+    pub(crate) fn thought_config_overrides(&self) -> BTreeMap<String, String> {
         self.config_options
             .iter()
             .filter(|opt| opt.is_thought_option())
@@ -316,7 +324,7 @@ impl AgentSessionState {
     }
 
     /// True when the session has no conversation content yet (misclick / abandoned empty tab).
-    pub(super) fn is_unused(&self) -> bool {
+    pub(crate) fn is_unused(&self) -> bool {
         self.messages.is_empty()
             && self.attachments.is_empty()
             && self.prompt_queue.is_empty()
@@ -327,13 +335,35 @@ impl AgentSessionState {
 
     /// Idle connected sessions can drop their CLI subprocess without losing chat history.
     ///
-    /// Busy turns keep the process so parallel agents and approvals stay alive.
-    pub(super) const fn can_park_subprocess(&self) -> bool {
-        self.hub_connected && !self.run_state.is_busy()
+    /// Busy turns and active rewinds keep the process so parallel agents and approvals stay alive.
+    pub(crate) const fn can_park_subprocess(&self) -> bool {
+        self.hub_connected && !self.run_state.is_busy() && !self.rewinding
+    }
+
+    /// True when a finished turn can be automatically parked with zero data loss on resume.
+    pub(crate) fn can_auto_park_after_turn(&self) -> bool {
+        self.can_park_subprocess()
+            && !self.ephemeral
+            && self.pending_permission.is_none()
+            && self.pending_plan.is_none()
+            && self.prompt_queue.is_empty()
+            && self.remote_session_id.is_some()
+    }
+
+    /// True when a user message in this Codex session has a valid checkpoint for rewinding.
+    pub(crate) fn can_rewind(&self, message: &ChatMessage) -> bool {
+        self.provider == ProviderId::Codex
+            && message.role == ChatMessageRole::User
+            && self.remote_session_id.as_deref().is_some_and(|thread| {
+                message
+                    .checkpoint
+                    .as_ref()
+                    .is_some_and(|checkpoint| checkpoint.belongs_to(thread))
+            })
     }
 
     /// Marks the UI session as dormant after its hub subprocess has been closed.
-    pub(super) fn mark_parked(&mut self) {
+    pub(crate) fn mark_parked(&mut self) {
         self.hub_connected = false;
         self.turn_started_at = None;
         if self.run_state != AgentRunState::Error {
@@ -341,7 +371,7 @@ impl AgentSessionState {
         }
     }
 
-    pub(super) fn push_message(
+    pub(crate) fn push_message(
         &mut self,
         role: ChatMessageRole,
         text: String,
@@ -475,7 +505,7 @@ pub(crate) struct CliTaskProgress {
     pub(crate) action_label: String,
     pub(crate) logs: Vec<String>,
     pub(crate) last_result: Option<(bool, String)>,
-    pub(super) login_profile_id: Option<String>,
+    pub(crate) login_profile_id: Option<String>,
 }
 
 /// Controls side effects of `SpeechEvent::Cancelled`.

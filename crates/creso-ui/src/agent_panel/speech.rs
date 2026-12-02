@@ -237,9 +237,8 @@ impl CresoWorkspace {
         }
 
         let Some(text) = self
-            .agents
-            .session(local_id)
-            .and_then(|session| session.state.message_text(msg_id))
+            .agent_session(local_id, cx)
+            .and_then(|session| session.message_text(msg_id))
             .map(ToOwned::to_owned)
         else {
             return;

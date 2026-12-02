@@ -1,5 +1,8 @@
 //! Persistent Remote Companion settings (`[remote]` section in `config.toml`).
 
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
 
 /// Default TCP port for the local remote companion server.
@@ -56,6 +59,9 @@ pub struct RemoteAccessConfig {
     pub public_url: String,
     /// Whether paired mobile clients may approve or reject agent permission and plan requests.
     pub allow_approvals: bool,
+    /// Project root directories kept reachable in Remote Companion even without an open window.
+    #[serde(default)]
+    pub pinned_projects: Vec<PathBuf>,
 }
 
 impl Default for RemoteAccessConfig {
@@ -66,8 +72,15 @@ impl Default for RemoteAccessConfig {
             port: DEFAULT_REMOTE_PORT,
             public_url: String::new(),
             allow_approvals: true,
+            pinned_projects: Vec::new(),
         }
     }
+}
+
+/// Normalizes a project root path for stable deduplication and lookup.
+#[must_use]
+pub fn canonicalize_project_path(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 impl RemoteAccessConfig {
@@ -82,17 +95,63 @@ impl RemoteAccessConfig {
         }
     }
 
-    /// Clamps invalid port numbers and normalizes whitespace in `public_url`.
+    /// Returns `true` if `path` is currently pinned for always-available remote access.
+    #[must_use]
+    pub fn is_project_pinned(&self, path: &Path) -> bool {
+        let target = canonicalize_project_path(path);
+        self.pinned_projects
+            .iter()
+            .any(|existing| canonicalize_project_path(existing) == target)
+    }
+
+    /// Pins `path` for always-available remote access. Returns `true` if it was newly added.
+    pub fn add_pinned_project(&mut self, path: &Path) -> bool {
+        if path.as_os_str().is_empty() {
+            return false;
+        }
+        let canonical = canonicalize_project_path(path);
+        if self.is_project_pinned(&canonical) {
+            return false;
+        }
+        self.pinned_projects.push(canonical);
+        true
+    }
+
+    /// Removes `path` from always-available remote access. Returns `true` if an entry was removed.
+    pub fn remove_pinned_project(&mut self, path: &Path) -> bool {
+        let target = canonicalize_project_path(path);
+        let before = self.pinned_projects.len();
+        self.pinned_projects
+            .retain(|existing| canonicalize_project_path(existing) != target);
+        self.pinned_projects.len() != before
+    }
+
+    /// Clamps invalid port numbers, normalizes `public_url`, and deduplicates `pinned_projects`.
     pub fn sanitize(&mut self) {
         if self.port < MIN_REMOTE_PORT {
             self.port = DEFAULT_REMOTE_PORT;
         }
         self.public_url = self.public_url.trim().to_owned();
+
+        let mut seen = HashSet::new();
+        let mut deduped = Vec::with_capacity(self.pinned_projects.len());
+        for raw in std::mem::take(&mut self.pinned_projects) {
+            if raw.as_os_str().is_empty() {
+                continue;
+            }
+            let key = canonicalize_project_path(&raw);
+            if seen.insert(key.clone()) {
+                deduped.push(key);
+            }
+        }
+        self.pinned_projects = deduped;
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::{DEFAULT_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode};
 
     #[test]
@@ -104,6 +163,7 @@ mod tests {
         assert_eq!(cfg.port, DEFAULT_REMOTE_PORT);
         assert!(cfg.allow_approvals);
         assert_eq!(cfg.normalized_public_url(), None);
+        assert_eq!(cfg.pinned_projects, Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -133,10 +193,71 @@ mod tests {
             port: 5123,
             public_url: String::from("https://creso.example.com"),
             allow_approvals: false,
+            pinned_projects: vec![
+                PathBuf::from("/tmp/project-alpha"),
+                PathBuf::from("/tmp/project-beta"),
+            ],
         };
         let encoded = toml::to_string(&cfg)?;
         let decoded: RemoteAccessConfig = toml::from_str(&encoded)?;
         assert_eq!(decoded, cfg);
         Ok(())
+    }
+
+    #[test]
+    fn legacy_toml_without_pinned_projects_defaults_empty() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let raw = r#"
+enabled = true
+bind_mode = "lan"
+port = 4789
+public_url = ""
+allow_approvals = true
+"#;
+        let decoded: RemoteAccessConfig = toml::from_str(raw)?;
+        assert!(decoded.enabled);
+        assert_eq!(decoded.pinned_projects, Vec::<PathBuf>::new());
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_project_helpers_deduplicate_and_remove() {
+        let mut cfg = RemoteAccessConfig::default();
+        let p1 = PathBuf::from("/nonexistent/creso-alpha");
+        let p2 = PathBuf::from("/nonexistent/creso-beta");
+
+        assert!(!cfg.add_pinned_project(&PathBuf::new()));
+        assert!(cfg.add_pinned_project(&p1));
+        assert!(!cfg.add_pinned_project(&p1));
+        assert!(cfg.add_pinned_project(&p2));
+        assert!(cfg.is_project_pinned(&p1));
+        assert!(cfg.is_project_pinned(&p2));
+        assert_eq!(cfg.pinned_projects, vec![p1.clone(), p2.clone()]);
+
+        assert!(cfg.remove_pinned_project(&p1));
+        assert!(!cfg.remove_pinned_project(&p1));
+        assert!(!cfg.is_project_pinned(&p1));
+        assert_eq!(cfg.pinned_projects, vec![p2]);
+    }
+
+    #[test]
+    fn sanitize_drops_empty_and_duplicate_pinned_projects() {
+        let mut cfg = RemoteAccessConfig {
+            pinned_projects: vec![
+                PathBuf::new(),
+                PathBuf::from("/nonexistent/a"),
+                PathBuf::from("/nonexistent/b"),
+                PathBuf::from("/nonexistent/a"),
+            ],
+            ..RemoteAccessConfig::default()
+        };
+        cfg.sanitize();
+        assert_eq!(
+            cfg.pinned_projects,
+            vec![
+                PathBuf::from("/nonexistent/a"),
+                PathBuf::from("/nonexistent/b"),
+            ]
+        );
     }
 }
