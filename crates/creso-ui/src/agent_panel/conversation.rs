@@ -209,6 +209,15 @@ impl CresoWorkspace {
                         ))
                 })
                 .into_any_element()
+        } else if provider.terminal_login_hint().is_some() {
+            Button::new(("session-provider-settings", local_id))
+                .xsmall()
+                .ghost()
+                .label("Provider Setup…")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_agent_settings(window, cx);
+                }))
+                .into_any_element()
         } else {
             Button::new(("session-agy-switch-account", local_id))
                 .xsmall()
@@ -324,6 +333,7 @@ impl CresoWorkspace {
     ) -> Div {
         let theme = cx.theme();
         let provider = session.state.provider;
+        let terminal_login = provider.terminal_login_hint().is_some();
         let profile_id = session.state.profile_id.clone();
         let ws = cx.weak_entity();
         div()
@@ -357,13 +367,15 @@ impl CresoWorkspace {
                     .child(
                         Button::new(("session-err-login-btn", session.state.local_id))
                             .xsmall()
-                            .label(if provider.supports_isolated_profiles() {
+                            .label(if terminal_login {
+                                "Provider Setup…"
+                            } else if provider.supports_isolated_profiles() {
                                 "Manage Accounts…"
                             } else {
                                 "Sign In"
                             })
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                if provider.supports_isolated_profiles() {
+                                if terminal_login || provider.supports_isolated_profiles() {
                                     this.open_agent_settings(window, cx);
                                 } else {
                                     this.trigger_agent_account_login(

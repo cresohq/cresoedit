@@ -38,7 +38,9 @@ impl CresoWorkspace {
             ));
         }
 
-        controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id, cx));
+        if session.state.provider.supports_tool_approval() {
+            controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id, cx));
+        }
 
         let mut controls_right = div()
             .flex()

@@ -19,9 +19,26 @@ pub(super) fn spawn(
 
 const fn acp_launch_args(provider: ProviderId) -> &'static [&'static str] {
     match provider {
-        ProviderId::Claude => &[],
+        ProviderId::Claude | ProviderId::Pi => &[],
         _ => &["acp"],
     }
+}
+
+pub(crate) fn probe_acp_version(
+    provider: ProviderId,
+    binary: &Path,
+    timeout: Duration,
+) -> Result<Option<String>, AgentError> {
+    let cwd = std::env::current_dir()?;
+    let (rpc, _rx) = spawn(provider, binary, &cwd, None)?;
+    let result = initialize(&rpc, &json!({}), timeout);
+    rpc.shutdown();
+    result.map(|response| {
+        response
+            .pointer("/agentInfo/version")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+    })
 }
 
 pub(super) fn initialize(

@@ -50,6 +50,35 @@ fn binary_disappearing_after_discovery_is_reported_as_launch_failure() -> std::i
 
 #[cfg(unix)]
 #[test]
+fn pi_adapter_reports_version_via_acp() -> Result<(), Box<dyn std::error::Error>> {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::probe_cli_version;
+
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("pi-acp");
+    fs::write(
+        &binary,
+        r#"#!/bin/sh
+[ "$#" -eq 0 ] || exit 1
+IFS= read -r request || exit 1
+case "$request" in
+    *'"method":"initialize"'*) printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"version":"0.0.35"}}}' ;;
+    *) exit 1 ;;
+esac
+"#,
+    )?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    assert_eq!(
+        probe_cli_version(ProviderId::Pi, &binary)?.as_deref(),
+        Some("0.0.35")
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
 fn probe_distinguishes_outdated_current_and_unavailable_versions() -> std::io::Result<()> {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;

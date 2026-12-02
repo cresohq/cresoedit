@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Start OpenCode and Pi chats from CresoEdit and install their CLIs in Settings → Agents.
+
 ### Git
 
 - After `git init` / `git clone` in the open folder, the repository (and any bound

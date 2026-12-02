@@ -50,19 +50,21 @@ pub(super) fn initialize_acp_session(
     let session_val = match session_result {
         Ok(val) => val,
         Err(err) => {
-            let auth_hint = if init_res
+            let mut message = format!("Failed to create ACP session: {err}");
+            if init_res
                 .get("authMethods")
                 .and_then(Value::as_array)
-                .is_none_or(Vec::is_empty)
+                .is_some_and(|methods| !methods.is_empty())
             {
-                ""
-            } else {
-                " (Try signing in via Settings → Agents)"
-            };
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!("Failed to create ACP session: {err}{auth_hint}"),
-            });
+                message.push_str(" (");
+                message.push_str(
+                    spec.provider
+                        .terminal_login_hint()
+                        .unwrap_or("Try signing in via Settings → Agents"),
+                );
+                message.push(')');
+            }
+            let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
             return None;
         }
     };
