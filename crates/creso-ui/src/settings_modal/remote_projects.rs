@@ -114,19 +114,17 @@ impl CresoWorkspace {
                 .collect()
         });
 
-        let mut container =
-            div().flex().flex_col().gap_1p5().child(
+        let mut container = div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(div().text_xs().text_color(muted).child(
-                        "Reach these projects from paired devices even without an open window.",
-                    ))
-                    .child(self.render_remote_pinned_projects_actions(cx)),
-            );
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Reach these projects from paired devices even without an open window."),
+            )
+            .child(self.render_remote_pinned_projects_actions(cx));
 
         if self.config.remote.pinned_projects.is_empty() {
             return container.child(
