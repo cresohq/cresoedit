@@ -19,6 +19,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_settings_modal,
     },
     PaletteCommand {
+        label: "Skills: Open Settings",
+        keywords: "chat snippets saved prompts",
+        execute: CresoWorkspace::open_skills_settings,
+    },
+    PaletteCommand {
         label: "Projects: Show Sidebar",
         keywords: "project manager",
         execute: CresoWorkspace::open_project_manager,
@@ -128,6 +133,8 @@ mod tests {
     fn navigation_commands_match_names_and_aliases() {
         for (query, first_label) in [
             (">SETTINGS", "Settings: Open"),
+            (">Skills", "Skills: Open Settings"),
+            (">saved prompts", "Skills: Open Settings"),
             (">project", "Projects: Show Sidebar"),
             (">git", "Git: Show Sidebar"),
             (">search", "Search: Find in Project"),
