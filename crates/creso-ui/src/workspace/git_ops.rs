@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use creso_git::{GitRepo, StashEntry, StashOptions};
+use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
 use gpui_kit::{Context, Window};
 use tracing::warn;
 
@@ -386,7 +386,7 @@ impl CresoWorkspace {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "Internal mutation runner forwarding target repo, message, refresh flags, and Git closure"
+        reason = "Internal mutation runner forwarding target repo, message, refresh flags, rollback summary, and Git closure"
     )]
     pub(super) fn run_git_mutation<F>(
         &mut self,
@@ -394,6 +394,7 @@ impl CresoWorkspace {
         success_msg: String,
         clear_diff: bool,
         reload_tree: bool,
+        rollback_summary: Option<RepoSummary>,
         op: F,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -402,10 +403,18 @@ impl CresoWorkspace {
     {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
+                if let Some(summary) = rollback_summary {
+                    ws.set_git_summary_for_root(&repo_root, summary);
+                    cx.notify();
+                }
                 ws.finish_git_queue_step(window, cx);
                 return;
             };
             if ws.git_repo_is_busy(cx) {
+                if let Some(summary) = rollback_summary {
+                    ws.set_git_summary_for_root(&repo_root, summary);
+                    cx.notify();
+                }
                 ws.finish_git_queue_step(window, cx);
                 return;
             }
@@ -430,6 +439,9 @@ impl CresoWorkspace {
                             }
                         }
                         Err(err) => {
+                            if let Some(summary) = rollback_summary {
+                                ws.set_git_summary_for_root(&repo_root, summary);
+                            }
                             ws.present_git_error_for_repo(&err, Some(repo_root.clone()), cx);
                             ws.refresh_git_async(window, cx);
                         }
@@ -450,11 +462,14 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Staged: {rel_path}");
+        let paths = vec![rel_path.clone()];
+        let rollback = self.apply_optimistic_stage(&repo_root, &paths, cx);
         self.run_git_mutation(
             repo_root,
             msg,
             true,
             false,
+            rollback,
             move |repo| repo.stage_file(&rel_path),
             window,
             cx,
@@ -469,11 +484,14 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let msg = format!("Unstaged: {rel_path}");
+        let paths = vec![rel_path.clone()];
+        let rollback = self.apply_optimistic_unstage(&repo_root, &paths, cx);
         self.run_git_mutation(
             repo_root,
             msg,
             true,
             false,
+            rollback,
             move |repo| repo.unstage_file(&rel_path),
             window,
             cx,
@@ -486,11 +504,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let rollback = self.apply_optimistic_stage_all(&repo_root, cx);
         self.run_git_mutation(
             repo_root,
             String::from("Staged all changes"),
             true,
             false,
+            rollback,
             |repo| repo.stage_all(),
             window,
             cx,
@@ -503,11 +523,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let rollback = self.apply_optimistic_unstage_all(&repo_root, cx);
         self.run_git_mutation(
             repo_root,
             String::from("Unstaged all changes"),
             true,
             false,
+            rollback,
             |repo| repo.unstage_all(),
             window,
             cx,
@@ -560,6 +582,7 @@ impl CresoWorkspace {
             msg,
             true,
             true,
+            None,
             move |repo| repo.delete_branch(&branch, false),
             window,
             cx,
@@ -579,6 +602,7 @@ impl CresoWorkspace {
             msg,
             true,
             true,
+            None,
             move |repo| repo.delete_remote_branch(&remote_branch),
             window,
             cx,

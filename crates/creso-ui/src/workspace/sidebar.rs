@@ -42,6 +42,15 @@ fn rename_stem_byte_len(name: &str, is_dir: bool) -> usize {
     }
 }
 
+/// Clears every expanded Explorer folder path. Returns `true` when anything was collapsed.
+pub(crate) fn clear_expanded_explorer_dirs(expanded_dirs: &mut HashSet<PathBuf>) -> bool {
+    if expanded_dirs.is_empty() {
+        return false;
+    }
+    expanded_dirs.clear();
+    true
+}
+
 /// Resolves the destination directory for a sidebar drop onto `path`.
 ///
 /// Directories receive drops into themselves; files receive drops into their parent folder
@@ -610,6 +619,28 @@ impl CresoWorkspace {
         }
         self.update_explorer(cx);
         self.save_active_project_session(cx);
+        cx.notify();
+    }
+
+    /// Collapses every expanded folder in the Explorer tree for the open project.
+    pub(crate) fn collapse_all_explorer_folders(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.project_tree.is_none() {
+            return;
+        }
+        self.config.sidebar_visible = true;
+        self.sidebar_tab = SidebarTab::Files;
+        if !clear_expanded_explorer_dirs(&mut self.expanded_dirs) {
+            self.sidebar_focus_handle.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        self.update_explorer(cx);
+        self.save_active_project_session(cx);
+        self.sidebar_focus_handle.focus(window, cx);
         cx.notify();
     }
 
@@ -1269,7 +1300,19 @@ mod tests {
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
-    use super::{rename_stem_byte_len, select_sidebar_path_range, sidebar_drop_destination};
+    use super::{
+        clear_expanded_explorer_dirs, rename_stem_byte_len, select_sidebar_path_range,
+        sidebar_drop_destination,
+    };
+
+    #[test]
+    fn collapse_all_clears_expanded_dirs_once() {
+        let mut expanded =
+            HashSet::from([PathBuf::from("/proj/src"), PathBuf::from("/proj/crates")]);
+        assert!(clear_expanded_explorer_dirs(&mut expanded));
+        assert!(expanded.is_empty());
+        assert!(!clear_expanded_explorer_dirs(&mut expanded));
+    }
 
     #[test]
     fn rename_selects_stem_and_keeps_extension() {

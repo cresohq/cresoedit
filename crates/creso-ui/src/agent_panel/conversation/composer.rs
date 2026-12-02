@@ -291,7 +291,10 @@ impl CresoWorkspace {
         local_id: u64,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        let current = self.agents.profiles.approval_mode;
+        let current = self
+            .agents
+            .profiles
+            .approval_mode_for_workspace(&self.active_agent_cwd());
         let workspace = cx.weak_entity();
         Button::new(("agent-approval-mode", local_id))
             .xsmall()

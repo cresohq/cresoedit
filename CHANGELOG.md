@@ -9,9 +9,14 @@ new version heading.
 
 - Start OpenCode and Pi chats from CresoEdit and install their CLIs in Settings → Agents.
 - OpenCode and Pi show their logos alongside the other agent providers, with clearer model setup instructions.
+- Last-used model, thinking/effort, and approval mode (Ask / Auto / Full Auto) are
+  remembered per project (and still per provider), so private and work workspaces
+  can keep different defaults.
 
 ### Git
 
+- Staging or unstaging a file (`+` / `−`) moves it in the Changes list immediately;
+  if the Git command fails, the list rolls back.
 - After `git init` / `git clone` in the open folder, the repository (and any bound
   Git profile) is picked up automatically — no workspace switch required. Ongoing
   Git status refreshes no longer tear down and rebuild the Git UI.
@@ -31,6 +36,9 @@ new version heading.
 - Dragging files or folders from Finder onto the sidebar copies them into the
   hovered project folder (or the parent of a hovered file) instead of only
   opening them in the editor.
+- The Explorer toolbar has a Collapse All Folders button (also available as
+  Files: Collapse All Folders in the command palette) that folds every open
+  directory in the current project.
 
 ## 1.2.1
 

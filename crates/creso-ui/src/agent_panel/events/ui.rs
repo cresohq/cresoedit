@@ -19,7 +19,13 @@ impl CresoWorkspace {
             let fallback_cwd = (matches!(event, AgentEvent::PermissionRequested { .. })
                 && self.agents.session(local_id).is_none())
             .then(|| self.active_agent_cwd());
-            let mode = self.agents.profiles.approval_mode;
+            let mode_cwd = self
+                .agents
+                .session(local_id)
+                .map(|session| session.state.cwd.clone())
+                .or_else(|| fallback_cwd.clone())
+                .unwrap_or_else(|| self.active_agent_cwd());
+            let mode = self.agents.profiles.approval_mode_for_workspace(&mode_cwd);
             let session = self.agents.session_mut(local_id).map(|ui| &mut ui.state);
             let effect = reduce_agent_event(
                 session,

@@ -299,8 +299,8 @@ impl CresoWorkspace {
     }
 
     /// Updates a dynamic runtime option (model, reasoning effort, mode) on a live session.
-    /// Model and thinking changes are persisted per provider so future new chats inherit them,
-    /// while other existing chats keep their own values untouched.
+    /// Model and thinking changes are persisted per provider for this workspace so future new
+    /// chats there inherit them, while other existing chats keep their own values untouched.
     pub(crate) fn set_agent_config_option(
         &mut self,
         local_id: LocalSessionId,
@@ -335,13 +335,20 @@ impl CresoWorkspace {
             }
         }
         if let Some((provider, is_model, is_thought)) = preference_to_persist {
+            let cwd = self
+                .agents
+                .session(local_id)
+                .map(|session| session.state.cwd.clone())
+                .unwrap_or_else(|| self.active_agent_cwd());
             if is_model {
-                self.agents.profiles.set_preferred_model(provider, &value);
+                self.agents
+                    .profiles
+                    .set_preferred_model_for_workspace(&cwd, provider, &value);
             }
             if is_thought {
                 self.agents
                     .profiles
-                    .set_preferred_config(provider, &option_id, &value);
+                    .set_preferred_config_for_workspace(&cwd, provider, &option_id, &value);
             }
             self.persist_agent_profiles_async(cx);
             self.persist_live_session(local_id, cx);
