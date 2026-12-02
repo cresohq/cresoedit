@@ -11,6 +11,7 @@ new version heading.
 
 ### Remote Companion
 
+- Keep the newest chats at the top of the mobile chat list after restarting CresoEdit.
 - Pin projects as always-available in Settings → Remote (or via the globe toggle in the Projects sidebar) so you can start chats, send prompts, approve plans/permissions, and inspect Git status from your phone even when no desktop window is open for that project — with seamless live handover when opening or closing desktop windows.
 - Send any queued message immediately from the phone, stopping the current agent turn if needed.
 - See every waiting message in the mobile queue and edit it before it sends.

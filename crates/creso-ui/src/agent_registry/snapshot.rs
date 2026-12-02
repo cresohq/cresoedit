@@ -1,11 +1,12 @@
 //! Pure-Rust Remote Companion snapshot generation from [`WorkspaceAgentRuntime`].
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, CliStatus, ProviderId, StoredChat,
-    resolve_binary,
+    WorkspaceChatStore, resolve_binary,
 };
 use creso_remote::{
     ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
@@ -224,22 +225,16 @@ fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailD
 }
 
 /// Orders active chats with the most recently updated / newest chats at the top for mobile lists.
-///
-/// Brand-new sessions not yet persisted (`updated_at_secs == 0`) sort above older idle sessions
-/// using their creation order (higher index first).
+/// Unsaved chats sort first. Creation order breaks timestamp ties, including older stores whose
+/// active chats received the same timestamp during shutdown.
 fn sort_active_chats_newest_first(mut indexed: Vec<(usize, ChatDetailDto)>) -> Vec<ChatDetailDto> {
-    indexed.sort_by(|(idx_a, a), (idx_b, b)| {
-        let key_a = (
-            a.summary.updated_at_secs == 0,
-            a.summary.updated_at_secs,
-            *idx_a,
-        );
-        let key_b = (
-            b.summary.updated_at_secs == 0,
-            b.summary.updated_at_secs,
-            *idx_b,
-        );
-        key_b.cmp(&key_a)
+    indexed.sort_by_cached_key(|(index, chat)| {
+        Reverse((
+            chat.summary.updated_at_secs == 0,
+            chat.summary.updated_at_secs,
+            WorkspaceChatStore::chat_creation_order(&chat.summary.chat_id),
+            *index,
+        ))
     });
     indexed.into_iter().map(|(_, chat)| chat).collect()
 }
@@ -312,6 +307,23 @@ mod tests {
         ]);
         let ids: Vec<&str> = sorted.iter().map(|c| c.summary.chat_id.as_str()).collect();
         assert_eq!(ids, vec!["brand-new", "recent", "mid", "oldest"]);
+    }
+
+    #[test]
+    fn active_chats_with_the_same_saved_time_keep_newest_creation_first() {
+        let oldest = "codex-1700000000-20";
+        let middle = "antigravity-1700000099-2";
+        let newest = "codex-1700000099-10";
+        let sorted = sort_active_chats_newest_first(vec![
+            (0, dummy_chat(newest, 500)),
+            (1, dummy_chat(middle, 500)),
+            (2, dummy_chat(oldest, 500)),
+        ]);
+        let ids: Vec<_> = sorted
+            .iter()
+            .map(|chat| chat.summary.chat_id.as_str())
+            .collect();
+        assert_eq!(ids, vec![newest, middle, oldest]);
     }
 
     #[test]

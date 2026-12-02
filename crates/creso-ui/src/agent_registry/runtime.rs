@@ -222,7 +222,7 @@ impl WorkspaceAgentRuntime {
         changed
     }
 
-    /// Upserts all non-ephemeral sessions with messages into `chat_store`.
+    /// Saves all non-ephemeral sessions with messages without refreshing their activity times.
     /// Returns `true` if any session was written into `chat_store`.
     pub(crate) fn flush_sessions_into_store(&mut self) -> bool {
         let mut dirty = false;
@@ -231,7 +231,7 @@ impl WorkspaceAgentRuntime {
                 continue;
             }
             let stored = session.to_stored_chat(false);
-            self.chat_store.upsert(stored);
+            self.chat_store.upsert_preserving_timestamp(stored);
             dirty = true;
         }
         dirty
@@ -367,6 +367,57 @@ mod tests {
         // Stored-only session hydrated as dormant.
         let hydrated = rt.session_by_chat_id("codex-old");
         assert!(hydrated.is_some_and(|s| s.local_id == 1_000_000 && !s.hub_connected));
+    }
+
+    #[test]
+    fn flushing_live_chats_preserves_their_recorded_activity_order()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let cwd = project.path();
+        let store_dir = cwd.join("store");
+        let mut runtime = WorkspaceAgentRuntime::new(cwd, true);
+        let mut store = WorkspaceChatStore::default();
+
+        for (local_id, chat_id, updated_at_secs) in [(1, "recent", 200), (2, "older", 100)] {
+            let mut session = make_session(local_id, chat_id, cwd);
+            session.push_message(
+                ChatMessageRole::User,
+                String::from("Hello"),
+                Vec::new(),
+                false,
+            );
+            let mut chat = session.to_stored_chat(false);
+            chat.updated_at_secs = updated_at_secs;
+            store.chats.push(chat);
+        }
+
+        let mut next_id = 100;
+        runtime.hydrate_from_store(store, || {
+            next_id += 1;
+            next_id
+        });
+        let older = runtime
+            .sessions
+            .iter_mut()
+            .find(|session| session.chat_id == "older")
+            .ok_or("older chat missing")?;
+        older.push_message(
+            ChatMessageRole::Assistant,
+            String::from("Saved reply"),
+            Vec::new(),
+            false,
+        );
+
+        assert!(runtime.flush_sessions_into_store());
+        runtime.chat_store.save_to(&store_dir, cwd)?;
+        let reloaded = WorkspaceChatStore::load_from(&store_dir, cwd);
+        let activity: Vec<_> = reloaded
+            .active_chats()
+            .into_iter()
+            .map(|chat| (chat.id.as_str(), chat.updated_at_secs, chat.messages.len()))
+            .collect();
+        assert_eq!(activity, [("recent", 200, 1), ("older", 100, 2)]);
+        Ok(())
     }
 
     #[test]
