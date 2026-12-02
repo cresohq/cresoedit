@@ -626,7 +626,7 @@ impl AgentRegistry {
                         false
                     } else {
                         for path in active_paths {
-                            Self::notify_workspace_windows(&path, cx);
+                            Self::notify_workspace_agent_surface(&path, cx);
                         }
                         true
                     }
@@ -649,24 +649,42 @@ impl AgentRegistry {
     /// refreshes nest into an existing [`CresoWorkspace`](crate::workspace::CresoWorkspace)
     /// lease. Do not "simplify" this back to a synchronous update.
     pub(crate) fn notify_workspace_windows(canonical_cwd: &Path, cx: &mut App) {
-        Self::notify_workspace_windows_inner(canonical_cwd, false, cx);
+        Self::notify_workspace_windows_inner(canonical_cwd, false, true, cx);
+    }
+
+    /// Notifies only the render-isolated agent surfaces of windows viewing `canonical_cwd`
+    /// (used for streaming deltas and the 1-second elapsed timer), escalating to a full
+    /// workspace notify only when status-bar badge counts `(working, approvals)` actually changed.
+    pub(crate) fn notify_workspace_agent_surface(canonical_cwd: &Path, cx: &mut App) {
+        Self::notify_workspace_windows_inner(canonical_cwd, false, false, cx);
     }
 
     /// Notifies all desktop windows viewing `canonical_cwd` and forces a refresh of active chat
     /// changed-file Git stats (for example after an agent turn finishes).
     pub(crate) fn notify_workspace_windows_after_turn(canonical_cwd: &Path, cx: &mut App) {
-        Self::notify_workspace_windows_inner(canonical_cwd, true, cx);
+        Self::notify_workspace_windows_inner(canonical_cwd, true, true, cx);
     }
 
-    fn notify_workspace_windows_inner(canonical_cwd: &Path, bump_git_stats: bool, cx: &mut App) {
+    fn notify_workspace_windows_inner(
+        canonical_cwd: &Path,
+        bump_git_stats: bool,
+        force_workspace: bool,
+        cx: &mut App,
+    ) {
         if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
             return;
         }
-        let attached = cx
+        let profiles = cx
+            .try_global::<SharedAgentProfiles>()
+            .map_or_default(|g| g.config.clone());
+        let (attached, status_counts) = cx
             .global::<Self>()
             .workspaces
             .get(canonical_cwd)
-            .map_or_default(|rt| rt.attached_windows.clone());
+            .map_or_else(
+                || (HashSet::new(), (0, 0)),
+                |rt| (rt.attached_windows.clone(), rt.status_counts(&profiles)),
+            );
         if attached.is_empty() {
             return;
         }
@@ -687,7 +705,23 @@ impl AgentRegistry {
                             } else {
                                 ws.refresh_active_chat_changed_files_stats(false, window, cx);
                             }
-                            cx.notify();
+                            let notify_ws =
+                                crate::agent_panel::should_notify_workspace_for_agent_update(
+                                    ws.agents.last_notified_status_counts,
+                                    status_counts,
+                                    force_workspace,
+                                );
+                            ws.agents.last_notified_status_counts = status_counts;
+                            if notify_ws {
+                                cx.notify();
+                            } else if ws.agents.fullscreen_open {
+                                ws.agents
+                                    .surfaces
+                                    .fullscreen
+                                    .update(cx, |_, cx| cx.notify());
+                            } else if ws.config.agent_dock_visible {
+                                ws.agents.surfaces.dock.update(cx, |_, cx| cx.notify());
+                            }
                         });
                     }
                 });

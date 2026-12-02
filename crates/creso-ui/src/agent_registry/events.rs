@@ -51,9 +51,12 @@ impl AgentRegistry {
         });
 
         let turn_completed = matches!(effect, Effect::TurnCompleted { .. });
+        let is_stream_delta = matches!(effect, Effect::None);
         Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
         if turn_completed {
             Self::notify_workspace_windows_after_turn(&canonical_cwd, cx);
+        } else if is_stream_delta {
+            Self::notify_workspace_agent_surface(&canonical_cwd, cx);
         } else {
             Self::notify_workspace_windows(&canonical_cwd, cx);
         }

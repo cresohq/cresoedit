@@ -636,7 +636,7 @@ impl CresoWorkspace {
 
         if self.agents.fullscreen_open {
             center_column =
-                center_column.child(self.render_agent_fullscreen_view(reserve_traffic_lights, cx));
+                center_column.child(self.mount_agent_fullscreen(reserve_traffic_lights));
         } else if let Some(diff_view) = &self.active_diff {
             center_column = center_column.child(Self::render_diff_pane(diff_view, cx));
         } else {
@@ -731,14 +731,14 @@ impl CresoWorkspace {
                     accent_color,
                 ));
         } else if show_agent_dock && agent_dock_side == SidebarPosition::Left {
-            main_row = main_row
-                .child(self.render_agent_dock(is_fullscreen, cx))
-                .child(Self::render_dock_resizer(
+            main_row = main_row.child(self.mount_agent_dock(is_fullscreen)).child(
+                Self::render_dock_resizer(
                     "agent-dock-resize-handle",
                     AgentDockResizeDrag,
                     border_color,
                     accent_color,
-                ));
+                ),
+            );
         }
 
         main_row = main_row.child(center_column);
@@ -761,7 +761,7 @@ impl CresoWorkspace {
                     border_color,
                     accent_color,
                 ))
-                .child(self.render_agent_dock(is_fullscreen, cx));
+                .child(self.mount_agent_dock(is_fullscreen));
         }
 
         main_row
