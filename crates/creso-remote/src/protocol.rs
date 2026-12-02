@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use creso_agents::{
-    AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, ProviderId,
-    UsageSnapshot,
+    AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, PromptQueue,
+    ProviderId, UsageSnapshot,
 };
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +142,35 @@ pub struct ChatSummaryDto {
     pub last_error: Option<String>,
 }
 
+/// A waiting prompt with its stable queue identifier and send state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedPromptDto {
+    /// Queue identifier scoped to the chat.
+    pub id: u64,
+    /// Message text, possibly empty for an attachment-only prompt.
+    pub text: String,
+    /// Number of attachments stored with the message on the host.
+    pub attachment_count: usize,
+    /// Whether this message has been selected to send when the active turn stops.
+    pub sending: bool,
+}
+
+impl QueuedPromptDto {
+    /// Returns waiting prompts in FIFO order without copying attachment contents.
+    #[must_use]
+    pub fn from_queue(queue: &PromptQueue, send_now: Option<u64>) -> Vec<Self> {
+        queue
+            .iter()
+            .map(|prompt| Self {
+                id: prompt.id,
+                text: prompt.text.clone(),
+                attachment_count: prompt.attachments.len(),
+                sending: send_now == Some(prompt.id),
+            })
+            .collect()
+    }
+}
+
 /// Full detail payload for a single chat (active or archived).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatDetailDto {
@@ -159,6 +188,9 @@ pub struct ChatDetailDto {
     pub pending_plan: Option<AgentPlan>,
     /// Queued user prompts waiting to dispatch when the active turn completes.
     pub queued_prompts: Vec<String>,
+    /// Queued prompts with identifiers for actions from the companion.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue_items: Vec<QueuedPromptDto>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }
@@ -484,6 +516,17 @@ pub enum RemoteCommand {
         chat_id: String,
         /// Prompt text.
         prompt: String,
+    },
+    /// Stops the active turn if needed and dispatches a selected queued prompt.
+    SendQueuedPromptNow {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable queued prompt ID.
+        prompt_id: u64,
+        /// Whether the device may dismiss a pending plan to send the prompt.
+        allow_plan_rejection: bool,
     },
     /// Cancel the active turn in the target chat.
     CancelTurn {

@@ -805,31 +805,36 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let local_id = self.ensure_agent_session_connected(local_id, cx);
-        if let Some(session) = self.agents.session(local_id)
+        if let Some(session) = self.agents.session_mut(local_id)
             && session.state.hub_connected
             && !session.rewinding
             && session.state.send_now.is_none()
             && session.queue_edit.as_ref().is_none_or(|edit| edit.id != id)
             && session.state.prompt_queue.iter().any(|item| item.id == id)
         {
-            // Answer `cursor/create_plan` before cancel/dispatch; otherwise the session stays
-            // `WaitingForApproval` and the queued prompt never leaves the strip.
+            // Rejecting a finished plan can dispatch the queue immediately.
+            session.state.send_now = Some(id);
             if session.state.pending_plan.is_some() {
                 self.respond_agent_plan(local_id, false, cx);
             }
-            let still_busy = self.agents.session(local_id).is_some_and(|session| {
-                matches!(
-                    session.state.run_state,
-                    AgentRunState::Working | AgentRunState::WaitingForApproval
-                )
-            });
+            let Some(session) = self
+                .agents
+                .session(local_id)
+                .filter(|session| session.state.send_now == Some(id))
+            else {
+                return;
+            };
+            let still_busy = matches!(
+                session.state.run_state,
+                AgentRunState::Working | AgentRunState::WaitingForApproval
+            );
             if still_busy && let Err(err) = self.agents.hub.cancel_turn(local_id) {
+                if let Some(session) = self.agents.session_mut(local_id) {
+                    session.state.send_now = None;
+                }
                 self.report_error(crate::user_error::ErrorDomain::Agent, &err);
                 cx.notify();
                 return;
-            }
-            if let Some(session) = self.agents.session_mut(local_id) {
-                session.state.send_now = Some(id);
             }
             self.dispatch_next_queued_prompt(local_id, cx);
         }
