@@ -190,26 +190,49 @@ impl ProjectStore {
         self.active_project.as_deref()
     }
 
-    /// Returns remembered messages (newest last) for a canonical Git repository root.
+    /// Returns remembered messages (newest last) for a Git repository root.
+    ///
+    /// Lookup accepts either the canonical path or the raw path used when the
+    /// message was stored (symlink / non-canonical roots).
     #[must_use]
     pub fn commit_messages(&self, repo_root: &Path) -> &[String] {
+        let canonical = canonicalize_or_owned(repo_root);
         self.commit_messages
-            .get(repo_root)
+            .get(&canonical)
+            .or_else(|| {
+                if canonical == repo_root {
+                    None
+                } else {
+                    self.commit_messages.get(repo_root)
+                }
+            })
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Records a successful commit message for a canonical Git repository root.
+    /// Records a successful commit message for a Git repository root.
     ///
+    /// Keys are canonicalized so later ↑/↓ lookup matches after project reopen.
     /// Returns whether history changed. Reusing an older message moves it to the end.
     pub fn remember_commit_message(&mut self, repo_root: &Path, message: &str) -> bool {
         let message = message.trim_end();
         if message.is_empty() {
             return false;
         }
-        let entries = self
-            .commit_messages
-            .entry(repo_root.to_path_buf())
-            .or_default();
+        let key = canonicalize_or_owned(repo_root);
+        // Migrate any non-canonical duplicate key into the canonical slot.
+        if key != repo_root
+            && let Some(mut previous) = self.commit_messages.remove(repo_root)
+        {
+            let entries = self.commit_messages.entry(key.clone()).or_default();
+            for entry in previous.drain(..) {
+                if entries.last().is_some_and(|last| last == &entry) {
+                    continue;
+                }
+                entries.retain(|existing| existing != &entry);
+                entries.push(entry);
+            }
+        }
+        let entries = self.commit_messages.entry(key).or_default();
         if entries.last().is_some_and(|last| last == message) {
             return false;
         }

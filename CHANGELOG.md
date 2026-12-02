@@ -5,6 +5,28 @@ new version heading.
 
 ## Unreleased
 
+### Git
+
+- After `git init` / `git clone` in the open folder, the repository (and any bound
+  Git profile) is picked up automatically — no workspace switch required. Ongoing
+  Git status refreshes no longer tear down and rebuild the Git UI.
+- The AI commit-message button is wider so its loading spinner is no longer clipped.
+- ↑/↓ in the commit message field recalls recent messages for that repository from
+  saved history and, when needed, from the repo’s own git log — not from other
+  projects.
+
+### Editor
+
+- The empty-editor welcome actions (`Open Project Folder`, `Project Manager`) stay
+  inside the editor column and wrap when space is tight, so they no longer draw
+  over the agent dock.
+
+### Explorer
+
+- Dragging files or folders from Finder onto the sidebar copies them into the
+  hovered project folder (or the parent of a hovered file) instead of only
+  opening them in the editor.
+
 ## 1.2.1
 
 ### Quick Open

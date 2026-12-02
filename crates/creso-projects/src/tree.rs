@@ -320,6 +320,64 @@ pub fn copy_entry_into_dir(
     Ok(target)
 }
 
+/// Copies a file or directory from anywhere into `target_dir` inside `project_root`,
+/// allocating a unique filename (`name copy`, `name copy 2`, …) if a collision exists.
+///
+/// Unlike [`copy_entry_into_dir`], the source may live outside the project (Finder /
+/// external drops into the explorer). The destination must still resolve inside
+/// `project_root`.
+///
+/// # Errors
+///
+/// Returns [`ProjectError::OutsideProjectRoot`] if `target_dir` resolves outside
+/// `project_root`, [`ProjectError::InvalidDirectory`] if `target_dir` is not a directory,
+/// the source is the project root, or a directory would be copied into itself, or
+/// [`ProjectError::Io`] on filesystem failure.
+pub fn import_entry_into_dir(
+    source: &Path,
+    target_dir: &Path,
+    project_root: &Path,
+) -> Result<PathBuf, ProjectError> {
+    let canonical_root = project_root
+        .canonicalize()
+        .unwrap_or_else(|_| project_root.to_path_buf());
+    let canonical_source = source.canonicalize()?;
+    let canonical_target_dir = target_dir.canonicalize()?;
+
+    if !canonical_target_dir.starts_with(&canonical_root) {
+        return Err(ProjectError::OutsideProjectRoot(canonical_target_dir));
+    }
+    if !canonical_target_dir.is_dir() {
+        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
+    }
+    if canonical_source == canonical_root {
+        return Err(ProjectError::InvalidDirectory(canonical_source));
+    }
+    if canonical_source.is_dir() && canonical_target_dir.starts_with(&canonical_source) {
+        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
+    }
+
+    let source_name = canonical_source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| ProjectError::InvalidEntryName(canonical_source.display().to_string()))?;
+    let is_dir = canonical_source.is_dir();
+
+    let direct_target = canonical_target_dir.join(source_name);
+    let target = if direct_target.exists() {
+        next_duplicate_path(&canonical_target_dir, source_name, is_dir)?
+    } else {
+        direct_target
+    };
+
+    if is_dir {
+        copy_dir_recursive(&canonical_source, &target)?;
+    } else {
+        fs::copy(&canonical_source, &target)?;
+    }
+    Ok(target)
+}
+
 /// Moves a file or directory `source` into `target_dir` strictly inside `project_root`.
 ///
 /// Returns `Ok(canonical_source)` unchanged when `source` is already a direct child of
@@ -580,8 +638,8 @@ mod tests {
 
     use super::{
         copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
-        flatten_visible_rows, move_entry_exact, move_entry_into_dir, relative_display_path,
-        rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
+        flatten_visible_rows, import_entry_into_dir, move_entry_exact, move_entry_into_dir,
+        relative_display_path, rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
     };
 
     #[test]
@@ -766,6 +824,41 @@ mod tests {
         assert!(copy_entry_into_dir(&folder, &folder.join("sub"), &root).is_err());
         assert!(copy_entry_into_dir(&outside, &dest, &root).is_err());
         assert!(copy_entry_into_dir(&source, temp.path(), &root).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn import_entry_into_dir_accepts_external_sources() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let root = temp.path().join("repo");
+        let dest = root.join("src");
+        fs::create_dir_all(&dest)?;
+
+        let outside_file = temp.path().join("notes.txt");
+        fs::write(&outside_file, "from finder\n")?;
+        let imported = import_entry_into_dir(&outside_file, &dest, &root)?;
+        assert_eq!(
+            imported.file_name().and_then(|n| n.to_str()),
+            Some("notes.txt")
+        );
+        assert_eq!(fs::read_to_string(&imported)?, "from finder\n");
+
+        // Collision gets a unique `copy` suffix.
+        let again = import_entry_into_dir(&outside_file, &dest, &root)?;
+        assert_eq!(
+            again.file_name().and_then(|n| n.to_str()),
+            Some("notes copy.txt")
+        );
+
+        let outside_dir = temp.path().join("assets");
+        fs::create_dir_all(outside_dir.join("img"))?;
+        fs::write(outside_dir.join("img/logo.png"), [1, 2, 3])?;
+        let imported_dir = import_entry_into_dir(&outside_dir, &dest, &root)?;
+        assert!(imported_dir.join("img/logo.png").is_file());
+
+        // Destination must stay inside the project; project root itself is rejected.
+        assert!(import_entry_into_dir(&outside_file, temp.path(), &root).is_err());
+        assert!(import_entry_into_dir(&root, &dest, &root).is_err());
         Ok(())
     }
 

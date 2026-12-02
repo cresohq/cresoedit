@@ -8,7 +8,8 @@ use std::rc::Rc;
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId, SidebarPosition};
 use creso_projects::{
     FsSnapshot, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
-    move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot, snapshot_entry,
+    import_entry_into_dir, move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot,
+    snapshot_entry,
 };
 use gpui_kit::component::input::{InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -348,6 +349,59 @@ impl CresoWorkspace {
             self.sidebar_undo_stack.remove(0);
         }
         self.sidebar_redo_stack.clear();
+    }
+
+    /// Copies Finder / external drops into `target_dir` inside the open project.
+    pub(crate) fn import_external_paths_into_dir(
+        &self,
+        sources: Vec<PathBuf>,
+        target_dir: PathBuf,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        if sources.is_empty() {
+            return;
+        }
+        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
+            return;
+        };
+
+        let target_for_ui = target_dir.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut created = Vec::new();
+                    for src in sources {
+                        if src.exists() {
+                            created.push(import_entry_into_dir(&src, &target_dir, &root)?);
+                        }
+                    }
+                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| match result {
+                Ok(created) if !created.is_empty() => {
+                    let count = created.len();
+                    ws.push_sidebar_undo(SidebarUndoOp::Created(created));
+                    ws.expanded_dirs.insert(target_for_ui);
+                    ws.refresh_active_project(window, cx);
+                    ws.set_info(if count == 1 {
+                        String::from("Imported 1 item")
+                    } else {
+                        format!("Imported {count} items")
+                    });
+                    cx.notify();
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    ws.set_error(format!("Import failed: {err}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Moves dragged sidebar files or folders into `target_dir` off the UI thread, rebinding any

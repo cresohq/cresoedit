@@ -117,26 +117,29 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let heading_text = theme.foreground;
         let muted_text = theme.muted_foreground;
-        let cta_surface = theme.primary;
-        let cta_text = theme.primary_foreground;
-        let alt_surface = theme.secondary;
-        let alt_hover = theme.secondary_hover;
-        let alt_text = theme.secondary_foreground;
 
+        // Keep welcome chrome inside the editor column so CTAs cannot paint over the
+        // agent dock when the center pane is squeezed narrow.
         div()
             .flex()
             .flex_col()
             .flex_1()
             .size_full()
+            .min_w(px(0.0))
+            .overflow_hidden()
             .items_center()
             .justify_center()
             .gap_4()
+            .px_4()
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap_1()
+                    .w_full()
+                    .max_w(rems(28.0))
+                    .min_w(px(0.0))
                     .child(img(APP_ICON_PATH).size(rems(5.0)).flex_shrink_0())
                     .child(
                         div()
@@ -148,46 +151,72 @@ impl CresoWorkspace {
                         "Drag a folder into the window to open it, or drag a sidebar file to an edge to split the editor",
                     )),
             )
+            .child(Self::render_welcome_actions(cx))
             .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .gap_2()
+                    .w_full()
+                    .max_w(rems(28.0))
+                    .min_w(px(0.0))
+                    .px_2()
+                    .text_xs()
+                    .text_color(muted_text)
                     .child(
-                        div()
-                            .id("welcome-open-folder")
-                            .px_4()
-                            .py_2()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .bg(cta_surface)
-                            .text_sm()
-                            .text_color(cta_text)
-                            .on_click(cx.listener(|_this, _, window, cx| {
-                                Self::open_folder_dialog(window, cx);
-                            }))
-                            .child("Open Project Folder (⌘⇧O)"),
-                    )
-                    .child(
-                        div()
-                            .id("welcome-project-manager")
-                            .px_4()
-                            .py_2()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .bg(alt_surface)
-                            .text_sm()
-                            .text_color(alt_text)
-                            .hover(move |s| s.bg(alt_hover))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_project_manager(window, cx);
-                            }))
-                            .child("Project Manager (⌘⇧P)"),
+                        "⌘T Find File · ⌘Y Terminal · ⌘B Sidebar · ⌥↑/↓ Move Line · ⌘+/⌘- Zoom · ⌘, Settings",
                     ),
             )
-            .child(div().text_xs().text_color(muted_text).child(
-                "⌘T Find File · ⌘Y Terminal · ⌘B Sidebar · ⌥↑/↓ Move Line · ⌘+/⌘- Zoom · ⌘, Settings",
-            ))
+    }
+
+    fn render_welcome_actions(cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let cta_surface = theme.primary;
+        let cta_text = theme.primary_foreground;
+        let alt_surface = theme.secondary;
+        let alt_hover = theme.secondary_hover;
+        let alt_text = theme.secondary_foreground;
+
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .w_full()
+            .max_w(rems(28.0))
+            .min_w(px(0.0))
+            .child(
+                div()
+                    .id("welcome-open-folder")
+                    .flex_shrink_0()
+                    .px_4()
+                    .py_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(cta_surface)
+                    .text_sm()
+                    .text_color(cta_text)
+                    .on_click(cx.listener(|_this, _, window, cx| {
+                        Self::open_folder_dialog(window, cx);
+                    }))
+                    .child("Open Project Folder (⌘⇧O)"),
+            )
+            .child(
+                div()
+                    .id("welcome-project-manager")
+                    .flex_shrink_0()
+                    .px_4()
+                    .py_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(alt_surface)
+                    .text_sm()
+                    .text_color(alt_text)
+                    .hover(move |s| s.bg(alt_hover))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_project_manager(window, cx);
+                    }))
+                    .child("Project Manager (⌘⇧P)"),
+            )
     }
 
     pub(super) fn open_status_bar_context_menu(
@@ -582,6 +611,7 @@ impl CresoWorkspace {
             .flex_1()
             .min_w(px(0.0))
             .h_full()
+            .overflow_hidden()
             .on_drag_move::<TerminalResizeDrag>(cx.listener(
                 |this, event: &DragMoveEvent<TerminalResizeDrag>, window, cx| {
                     let scale = this.config.ui_scale.max(0.5);

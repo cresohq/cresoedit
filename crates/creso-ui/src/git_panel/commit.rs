@@ -15,7 +15,9 @@ use gpui_kit::component::{
 use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 
 /// Shared width for the compact auxiliary buttons (`✦` AI and `▾`) aligned right of Commit.
-const COMMIT_SIDE_BUTTON_WIDTH: f32 = 32.0;
+///
+/// Wide enough that the AI loading spinner is not clipped (spinner + padding ≈ 14–16px).
+const COMMIT_SIDE_BUTTON_WIDTH: f32 = 40.0;
 
 /// Context-sensitive primary action shown in the Git commit box (Cursor / VS Code `ActionButton`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,14 +199,15 @@ impl CresoWorkspace {
                                     .aria_label("Commit message. Use Up and Down at the text boundaries to browse history."),
                             ),
                     )
-                    .child(
-                        Button::new(("git-ai-commit", slot))
+                    .child({
+                        // While loading, omit the `✦` label so only the spinner is shown —
+                        // otherwise spinner + label overflow the fixed width and clip on the left.
+                        let ai_button = Button::new(("git-ai-commit", slot))
                             .small()
                             .compact()
                             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
                             .flex_shrink_0()
                             .secondary()
-                            .label("✦")
                             .tooltip("Generate commit message with the configured agent")
                             .loading(ai_loading_here)
                             .disabled(ai_busy)
@@ -216,8 +219,13 @@ impl CresoWorkspace {
                                         cx,
                                     );
                                 });
-                            }),
-                    ),
+                            });
+                        if ai_loading_here {
+                            ai_button
+                        } else {
+                            ai_button.label("✦")
+                        }
+                    }),
             )
             .child(Self::render_commit_actions(
                 slot, repo_root, primary, flags, cx,

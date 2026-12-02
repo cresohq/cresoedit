@@ -177,6 +177,8 @@ pub(crate) struct CresoWorkspace {
     /// Replacement text confirmation for Project Search → Replace All.
     pub(crate) pending_project_replace: Option<String>,
     pub(crate) git_repo: Option<GitRepo>,
+    /// Monotonic id for the in-flight [`Self::discover_and_refresh_git`] task (0 = idle).
+    pub(crate) git_discover_epoch: u64,
     pub(crate) git_summary: Option<RepoSummary>,
     pub(crate) git_branches: Vec<BranchInfo>,
     pub(crate) git_submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
@@ -354,6 +356,7 @@ impl CresoWorkspace {
             selected_search_hit: None,
             pending_project_replace: None,
             git_repo: None,
+            git_discover_epoch: 0,
             git_summary: None,
             git_branches: Vec::new(),
             git_submodules: Vec::new(),

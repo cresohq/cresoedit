@@ -39,11 +39,13 @@ impl CresoWorkspace {
 
         let mut container = div()
             .id("agent-dock-panel")
+            .occlude()
             .flex()
             .flex_col()
             .flex_shrink_0()
             .w(scaled_width)
             .h_full()
+            .overflow_hidden()
             .bg(theme.sidebar)
             .border_color(theme.border)
             .px_2p5()
