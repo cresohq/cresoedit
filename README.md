@@ -24,6 +24,10 @@
 
 <p align="center">macOS 13+ · Apple Silicon · MIT</p>
 
+<p align="center">
+  <a href="https://github.com/jaywcjlove/awesome-mac#ides"><img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Mac"></a>
+</p>
+
 https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 ## A workspace for the whole change
