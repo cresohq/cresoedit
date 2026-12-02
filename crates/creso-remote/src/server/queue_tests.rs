@@ -1,0 +1,121 @@
+use std::collections::BTreeMap;
+
+use creso_agents::{PromptQueue, ProviderId, UsageSnapshot};
+
+use super::tests::{http_request, pair_device};
+use crate::{
+    ChatDetailDto, ChatSummaryDto, QueuedPromptDto, RemoteBridge, RemoteCommand, RemoteRunState,
+    RemoteServerConfig, RemoteServerHandle, WorkspaceSnapshot,
+};
+
+fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, has_plan: bool) {
+    let chat = ChatDetailDto {
+        summary: ChatSummaryDto {
+            chat_id: String::from("chat-1"),
+            workspace_id: String::from("ws-1"),
+            provider: ProviderId::Codex,
+            provider_label: String::from("Codex"),
+            profile_label: String::new(),
+            title: String::from("Test queue"),
+            selected_model: None,
+            run_state: RemoteRunState::Working,
+            has_pending_permission: false,
+            has_pending_plan: has_plan,
+            archived: false,
+            message_count: 0,
+            updated_at_secs: 0,
+            last_error: None,
+        },
+        messages: Vec::new(),
+        models: Vec::new(),
+        config_options: Vec::new(),
+        pending_permission: None,
+        pending_plan: None,
+        queued_prompts: queue.iter().map(|item| item.text.clone()).collect(),
+        queue_items: QueuedPromptDto::from_queue(queue, sending),
+        usage: UsageSnapshot::default(),
+    };
+    bridge.sync_workspaces(BTreeMap::from([(
+        String::from("ws-1"),
+        WorkspaceSnapshot {
+            active_chats: vec![chat],
+            ..WorkspaceSnapshot::default()
+        },
+    )]));
+}
+
+fn send_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    format!(
+        "POST /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id}/send HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+#[test]
+fn sends_the_selected_queued_prompt_and_rejects_unavailable_actions()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    let mut queue = PromptQueue::default();
+    let first = queue.enqueue(String::from("Same text"), Vec::new());
+    let selected = queue.enqueue(String::from("Same text"), Vec::new());
+    seed_queue(&bridge, &queue, None, false);
+    let handle = RemoteServerHandle::start(
+        &RemoteServerConfig {
+            bind_addr: String::from("127.0.0.1"),
+            port: 0,
+            public_url: None,
+        },
+        bridge.clone(),
+    )?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        assert!(
+            http_request(addr, &send_request(selected, None))
+                .await?
+                .starts_with("HTTP/1.1 401")
+        );
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let auth = Some(token.as_str());
+        assert!(
+            http_request(addr, &send_request(selected + 1, auth))
+                .await?
+                .starts_with("HTTP/1.1 404")
+        );
+        assert!(
+            http_request(addr, &send_request(selected, auth))
+                .await?
+                .starts_with("HTTP/1.1 202")
+        );
+        assert_eq!(
+            bridge.command_receiver().try_recv()?,
+            RemoteCommand::SendQueuedPromptNow {
+                workspace_id: String::from("ws-1"),
+                chat_id: String::from("chat-1"),
+                prompt_id: selected,
+                allow_plan_rejection: false,
+            }
+        );
+        seed_queue(&bridge, &queue, Some(selected), false);
+        assert!(
+            http_request(addr, &send_request(first, auth))
+                .await?
+                .starts_with("HTTP/1.1 409")
+        );
+        seed_queue(&bridge, &queue, None, true);
+        assert!(
+            http_request(addr, &send_request(first, auth))
+                .await?
+                .starts_with("HTTP/1.1 403")
+        );
+        assert!(bridge.command_receiver().is_empty());
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}

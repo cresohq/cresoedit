@@ -69,6 +69,12 @@ export const api = {
       { method: "POST", body: { prompt } },
     );
   },
+  sendQueuedPromptNow(workspaceId, chatId, promptId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(promptId)}/send`,
+      { method: "POST" },
+    );
+  },
   cancelTurn(workspaceId, chatId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/cancel`,

@@ -29,6 +29,8 @@ const state = {
   alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
 };
 
+const queueRenderKeys = new WeakMap();
+
 const appRoot = document.getElementById("app");
 const toastRoot = document.getElementById("toast-root");
 const sheetRoot = document.getElementById("sheet-root");
@@ -1518,10 +1520,57 @@ function fillApprovalSlot(container, workspaceId, chatId, detail) {
 }
 
 function fillQueueSlot(container, detail) {
-  container.replaceChildren();
+  const chat = state.openChat;
+  const items = detail.queue_items || [];
   const queued = detail.queued_prompts || [];
-  if (queued.length === 0) return;
-  container.append(el("div", "queue-strip", `Queued (${queued.length}): ${queued[0]}`));
+  const planBlocked = Boolean(detail.pending_plan && state.me?.allow_approvals === false);
+  const action = isBusyState(detail.summary.run_state) ? "Stop & Send" : "Send Now";
+  const key = JSON.stringify([items.length > 0 ? items : queued, chat.sendingQueuedPrompt, planBlocked, action]);
+  if (queueRenderKeys.get(container) === key) return;
+  queueRenderKeys.set(container, key);
+
+  const scrollTop = container.firstElementChild?.scrollTop || 0;
+  container.replaceChildren();
+  if (items.length === 0) {
+    if (queued.length > 0) {
+      container.append(el("div", "queue-strip", `Queued (${queued.length}): ${queued[0]}`));
+    }
+    return;
+  }
+
+  const sending = chat.sendingQueuedPrompt != null || items.some((item) => item.sending);
+  const strip = el("div", "queue-strip queue-strip-actions");
+  strip.append(el("div", "queue-count", `Queued (${items.length})`));
+  for (const [index, item] of items.entries()) {
+    const row = el("div", "queue-row");
+    const attachments = item.attachment_count === 1 ? "1 attachment" : `${item.attachment_count} attachments`;
+    const preview = item.text || attachments;
+    const label = item.sending || chat.sendingQueuedPrompt === item.id ? "Sending…" : action;
+    const button = el("button", "btn btn-sm btn-secondary queue-action", label);
+    button.type = "button";
+    button.disabled = sending || planBlocked;
+    button.setAttribute("aria-label", `${label} queued message ${index + 1}`);
+    button.addEventListener("click", async () => {
+      if (state.openChat !== chat || chat.sendingQueuedPrompt != null) return;
+      chat.sendingQueuedPrompt = item.id;
+      fillQueueSlot(container, chat.detail);
+      try {
+        await api.sendQueuedPromptNow(chat.workspaceId, chat.chatId, item.id);
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        chat.sendingQueuedPrompt = null;
+        if (state.openChat === chat) {
+          const slot = document.getElementById("chat-queue-slot");
+          if (slot) fillQueueSlot(slot, chat.detail);
+        }
+      }
+    });
+    row.append(el("div", "queue-preview", preview), button);
+    strip.append(row);
+  }
+  container.append(strip);
+  strip.scrollTop = scrollTop;
 }
 
 function buildComposer(workspaceId, chatId, detail) {

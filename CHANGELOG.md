@@ -11,6 +11,7 @@ new version heading.
 
 ### Remote Companion
 
+- Send any queued message immediately from the phone, stopping the current agent turn if needed.
 - Agent replies display local file references with compact filenames and line ranges on mobile.
 - Numbered and nested checklists show their checkboxes and hierarchy on mobile.
 - The mobile chat stays responsive while streaming code blocks with extra formatting information.

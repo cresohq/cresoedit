@@ -6,8 +6,8 @@ use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ProviderId, SessionLaunchSpec, StoredChat,
 };
 use creso_remote::{
-    ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto, RemoteCommand,
-    RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
+    ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
+    RemoteCommand, RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
     git_overview_from_summary,
 };
 use gpui_kit::{Context, Window};
@@ -114,6 +114,20 @@ impl CresoWorkspace {
             RemoteCommand::SendPrompt {
                 chat_id, prompt, ..
             } => self.remote_send_prompt(&chat_id, &prompt, cx),
+            RemoteCommand::SendQueuedPromptNow {
+                chat_id,
+                prompt_id,
+                allow_plan_rejection,
+                ..
+            } => {
+                if let Some(local_id) = self.find_local_id_by_chat_id(&chat_id)
+                    && self.agents.session(local_id).is_some_and(|session| {
+                        allow_plan_rejection || session.state.pending_plan.is_none()
+                    })
+                {
+                    self.send_queued_prompt_now(local_id, prompt_id, cx);
+                }
+            }
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 if let Some(local_id) = self.find_local_id_by_chat_id(&chat_id) {
                     self.cancel_agent_turn(local_id, cx);
@@ -358,6 +372,7 @@ fn session_to_chat_detail(
         pending_permission: st.pending_permission.clone(),
         pending_plan: st.pending_plan.clone(),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
+        queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
         usage: st.usage.clone(),
     }
 }
@@ -388,6 +403,7 @@ fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailD
         pending_permission: None,
         pending_plan: None,
         queued_prompts: Vec::new(),
+        queue_items: Vec::new(),
         usage: stored.usage.clone(),
     }
 }
@@ -454,6 +470,7 @@ mod tests {
             pending_permission: None,
             pending_plan: None,
             queued_prompts: Vec::new(),
+            queue_items: Vec::new(),
             usage: UsageSnapshot::default(),
         }
     }

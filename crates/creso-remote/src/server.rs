@@ -264,6 +264,10 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_send_prompt),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}/send",
+            post(handle_send_queued_prompt_now),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/cancel",
             post(handle_cancel_turn),
         )
@@ -449,6 +453,42 @@ async fn handle_send_prompt(
             workspace_id,
             chat_id,
             prompt: req.prompt,
+        },
+    )
+}
+
+async fn handle_send_queued_prompt_now(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let Some(detail) = state.bridge.chat_detail(&workspace_id, &chat_id) else {
+        return not_found_response("Chat not found");
+    };
+    if detail.summary.archived || !detail.queue_items.iter().any(|item| item.id == prompt_id) {
+        return not_found_response("Message is no longer queued");
+    }
+    let allow_plan_rejection = state.bridge.allow_approvals();
+    if detail.summary.has_pending_plan && !allow_plan_rejection {
+        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    }
+    if detail.queue_items.iter().any(|item| item.sending) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "A queued message is already being sent" })),
+        )
+            .into_response();
+    }
+    dispatch_command(
+        &state.bridge,
+        RemoteCommand::SendQueuedPromptNow {
+            workspace_id,
+            chat_id,
+            prompt_id,
+            allow_plan_rejection,
         },
     )
 }
@@ -721,6 +761,9 @@ fn not_found_response(msg: &str) -> Response {
 }
 
 #[cfg(test)]
+mod queue_tests;
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::net::SocketAddr;
@@ -734,7 +777,7 @@ mod tests {
     };
     use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
 
-    async fn http_request(
+    pub(super) async fn http_request(
         addr: SocketAddr,
         raw_request: &str,
     ) -> Result<String, Box<dyn std::error::Error>> {
@@ -773,7 +816,7 @@ mod tests {
         bridge.sync_workspaces(workspaces);
     }
 
-    async fn pair_device(
+    pub(super) async fn pair_device(
         addr: SocketAddr,
         bridge: &RemoteBridge,
         extra_headers: &str,

@@ -416,6 +416,7 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
 fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
     match cmd {
         RemoteCommand::SendPrompt { workspace_id, .. }
+        | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }

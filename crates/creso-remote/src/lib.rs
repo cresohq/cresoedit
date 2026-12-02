@@ -22,7 +22,7 @@ pub use error::RemoteError;
 pub use protocol::{
     API_VERSION, ChatDetailDto, ChatSummaryDto, ClientWsCommand, CreateChatRequest, GitFileDto,
     GitOverviewDto, MeResponse, PairRequest, PairResponse, ProfileOptionDto, ProviderOptionDto,
-    RemoteCommand, RemoteRunState, RemoteServerStatus, RespondPermissionRequest,
+    QueuedPromptDto, RemoteCommand, RemoteRunState, RemoteServerStatus, RespondPermissionRequest,
     RespondPlanRequest, SendPromptRequest, ServerEvent, SetConfigOptionRequest,
     WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
     git_overview_from_summary,
