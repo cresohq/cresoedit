@@ -133,6 +133,11 @@ pub(super) fn resolve_definition(
     byte_offset: usize,
     language: LanguageId,
 ) -> Option<(Range<usize>, Vec<DefinitionTarget>)> {
+    // Only resolve code symbols inside source-code files (never prose/docs like Markdown or TXT).
+    if !super::is_symbol_indexable_language(language) {
+        return None;
+    }
+
     let offset = clamp_offset(source, byte_offset);
     let (line_no, line_start, line_text) = line_at_offset(source, offset)?;
 
@@ -183,6 +188,9 @@ pub(super) fn resolve_definition(
 
     if let Some(indexed) = index.by_name.get(&token.text) {
         for sym in indexed {
+            if !same_language_family(sym.language, language) {
+                continue;
+            }
             if current_file.is_some_and(|cur| paths_equal(&sym.path, cur)) {
                 continue;
             }

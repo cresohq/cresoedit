@@ -12,6 +12,8 @@ new version heading.
 ### Agents
 
 - Desktop agent chats now show a collapsible “Changed files” bar above the composer listing files edited in that chat with live Git `+added / -removed` counts; click a file to open its Git diff in the center viewer (or open the file directly in the editor).
+- After switching Codex/Cursor/Claude accounts mid-chat, the next message (e.g. “continue”) includes the prior conversation so the new CLI session still has context.
+- Agent chats keep recent in-progress replies across app crashes by checkpointing while a turn is still streaming.
 - Desktop tool-call groups use less indentation. Expand a row to read the full command, and scroll its details independently of the chat.
 - In desktop chats, short sequences of tool calls appear directly and longer ones show a compact progress summary. Expand a call to see its output and open affected files.
 

@@ -362,7 +362,9 @@ impl Drop for AgentHub {
     }
 }
 
-pub use crate::prompt_format::format_prompt_with_attachments;
+pub use crate::prompt_format::{
+    ACCOUNT_SWITCH_HANDOFF_BUDGET, format_account_switch_handoff, format_prompt_with_attachments,
+};
 
 #[cfg(test)]
 mod tests {

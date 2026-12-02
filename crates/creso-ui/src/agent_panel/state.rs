@@ -63,6 +63,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) owner_window_id: Option<u64>,
     /// True while a Codex rewind RPC + file restore is actively in flight.
     pub(crate) rewinding: bool,
+    /// Next outbound prompt should seed the new CLI session with the local transcript.
+    pub(crate) needs_history_handoff: bool,
 }
 
 impl AgentSessionState {
@@ -109,6 +111,7 @@ impl AgentSessionState {
             ephemeral: false,
             owner_window_id: None,
             rewinding: false,
+            needs_history_handoff: false,
         }
     }
 
@@ -165,6 +168,7 @@ impl AgentSessionState {
             ephemeral: false,
             owner_window_id: None,
             rewinding: false,
+            needs_history_handoff: stored.needs_history_handoff,
         }
     }
 
@@ -205,6 +209,12 @@ impl AgentSessionState {
         self.run_state = AgentRunState::Connecting;
         self.turn_started_at = Some(Instant::now());
         self.last_error = None;
+        self.needs_history_handoff = self.messages.iter().any(|message| {
+            matches!(
+                message.role,
+                ChatMessageRole::User | ChatMessageRole::Assistant
+            ) && !message.text.trim().is_empty()
+        });
         if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {
             Arc::make_mut(last).is_streaming = false;
         }
@@ -215,6 +225,12 @@ impl AgentSessionState {
         self.apply_profile(Some(profile));
         self.remote_session_id = None;
         self.hub_connected = false;
+        self.needs_history_handoff = self.messages.iter().any(|message| {
+            matches!(
+                message.role,
+                ChatMessageRole::User | ChatMessageRole::Assistant
+            ) && !message.text.trim().is_empty()
+        });
         self.last_error = Some(format!(
             "Failed to reconnect under “{}”: {err}",
             profile.label
@@ -307,6 +323,7 @@ impl AgentSessionState {
             messages,
             usage: self.usage.clone(),
             archived,
+            needs_history_handoff: self.needs_history_handoff,
             updated_at_secs: 0,
         }
     }
@@ -632,5 +649,43 @@ mod tests {
         assert_eq!(session.run_state, AgentRunState::Idle);
         assert_eq!(session.message_text(1), Some("keep me"));
         assert!(!session.can_park_subprocess());
+    }
+
+    #[test]
+    fn account_switch_marks_history_handoff_and_round_trips_through_store() {
+        let mut session = AgentSessionState::new(
+            3,
+            "chat".into(),
+            PathBuf::from("workspace"),
+            ProviderId::Codex,
+            None,
+            None,
+            "Example".into(),
+        );
+        session.push_message(
+            ChatMessageRole::User,
+            "Fix the parser".into(),
+            Vec::new(),
+            false,
+        );
+        session.remote_session_id = Some("old-thread".into());
+        let profile = AccountProfile {
+            id: String::from("codex-work"),
+            provider: ProviderId::Codex,
+            label: String::from("Work"),
+            account_hint: None,
+            config_dir: None,
+            is_default: false,
+        };
+        session.adopt_switched_account(9, &profile);
+        assert_eq!(session.local_id, 9);
+        assert!(session.needs_history_handoff);
+        assert_eq!(session.remote_session_id, None);
+        assert_eq!(session.profile_id.as_deref(), Some("codex-work"));
+
+        let stored = session.to_stored_chat(false);
+        assert!(stored.needs_history_handoff);
+        let restored = AgentSessionState::from_stored(11, stored, false);
+        assert!(restored.needs_history_handoff);
     }
 }

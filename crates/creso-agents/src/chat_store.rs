@@ -65,6 +65,10 @@ pub struct StoredChat {
     pub usage: UsageSnapshot,
     /// Whether this chat has been moved to the workspace archive.
     pub archived: bool,
+    /// When true, the next outbound prompt should include a local transcript handoff because the
+    /// CLI session was recreated under a different account (remote IDs are account-scoped).
+    #[serde(default)]
+    pub needs_history_handoff: bool,
     /// Last modification timestamp in seconds since UNIX epoch.
     pub updated_at_secs: u64,
 }
@@ -396,6 +400,7 @@ mod tests {
             })],
             usage: UsageSnapshot::default(),
             archived: false,
+            needs_history_handoff: false,
             updated_at_secs: 0,
         };
         store_a.upsert(StoredChat {
@@ -511,6 +516,7 @@ mod tests {
             })],
             usage: UsageSnapshot::default(),
             archived: false,
+            needs_history_handoff: false,
             updated_at_secs: 0,
         });
 

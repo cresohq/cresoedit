@@ -326,7 +326,7 @@ impl SymbolIndex {
     }
 }
 
-const fn is_symbol_indexable_language(language: LanguageId) -> bool {
+pub(super) const fn is_symbol_indexable_language(language: LanguageId) -> bool {
     matches!(
         language,
         LanguageId::Php
@@ -535,6 +535,39 @@ mod tests {
         assert!(
             index
                 .resolve_definition(Some(&app_file), app_src, untyped_off + 2, LanguageId::Php)
+                .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn markdown_and_cross_language_words_do_not_resolve_code_symbols() -> Result<(), Box<dyn Error>>
+    {
+        let dir = tempdir()?;
+        let php_file = dir.path().join("Language.php");
+        let md_file = dir.path().join("FEATURES.md");
+        let ts_file = dir.path().join("app.ts");
+        fs::write(&php_file, "<?php\nclass Language {}\n")?;
+        let md_src = "# Features\n\nLanguage support works out of the box.\n";
+        fs::write(&md_file, md_src)?;
+        let ts_src = "const label = Language;\n";
+        fs::write(&ts_file, ts_src)?;
+
+        let index = SymbolIndex::build_for_project(dir.path());
+
+        // Markdown prose must never link words like "Language" to code symbols.
+        let md_off = md_src.find("Language").ok_or("missing Language in md")?;
+        assert!(
+            index
+                .resolve_definition(Some(&md_file), md_src, md_off + 2, LanguageId::Markdown)
+                .is_none()
+        );
+
+        // TypeScript must not jump to an unrelated PHP class of the same name.
+        let ts_off = ts_src.find("Language").ok_or("missing Language in ts")?;
+        assert!(
+            index
+                .resolve_definition(Some(&ts_file), ts_src, ts_off + 2, LanguageId::TypeScript)
                 .is_none()
         );
         Ok(())

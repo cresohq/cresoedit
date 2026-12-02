@@ -66,7 +66,22 @@ impl AgentRegistry {
         cx: &mut App,
     ) {
         match effect {
-            Effect::None => {}
+            Effect::None => {
+                // Streaming deltas and tool updates otherwise never hit disk until the turn ends.
+                let should_checkpoint = cx
+                    .global::<Self>()
+                    .workspaces
+                    .get(canonical_cwd)
+                    .and_then(|rt| rt.session(local_id))
+                    .is_some_and(|session| {
+                        session.run_state.is_busy() && !session.messages.is_empty()
+                    });
+                if should_checkpoint {
+                    cx.update_global::<Self, _>(|reg, cx| {
+                        reg.persist_live_session_throttled(canonical_cwd, local_id, cx);
+                    });
+                }
+            }
             Effect::Connected => {
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
@@ -86,6 +101,9 @@ impl AgentRegistry {
                 }
             }
             Effect::WaitForApproval => {
+                cx.update_global::<Self, _>(|reg, cx| {
+                    reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+                });
                 Self::ensure_working_timer_running(cx);
             }
             Effect::Approve {
@@ -118,6 +136,9 @@ impl AgentRegistry {
                 Self::evict_if_unused(canonical_cwd, cx);
             }
             Effect::Exited => {
+                cx.update_global::<Self, _>(|reg, cx| {
+                    reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+                });
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,

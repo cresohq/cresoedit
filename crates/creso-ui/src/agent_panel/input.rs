@@ -280,7 +280,9 @@ impl CresoWorkspace {
                     return;
                 };
                 let mut err_to_report = None;
-                AgentRegistry::with_session_mut(&cwd, target_id, true, cx, |s| {
+                // Already inside `workspace.update`; notify via `cx.notify` below
+                // instead of `with_session_mut(..., notify: true)`.
+                AgentRegistry::with_session_mut(&cwd, target_id, false, cx, |s| {
                     if !s.pending_image_pastes.remove(&paste_id) {
                         return;
                     }
@@ -634,7 +636,9 @@ impl CresoWorkspace {
         self.ensure_agent_composer_ready(window, cx);
         if let Some(active_id) = self.active_agent_session_id(cx) {
             let cwd = self.bound_agent_cwd();
-            AgentRegistry::with_session_mut(&cwd, active_id, true, cx, |s| {
+            // Already inside a `CresoWorkspace` update (e.g. ⌘V paste); skip the
+            // registry window notify and refresh via `cx.notify` below.
+            AgentRegistry::with_session_mut(&cwd, active_id, false, cx, |s| {
                 s.attachments.push(chip);
             });
         }
