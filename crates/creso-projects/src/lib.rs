@@ -39,4 +39,4 @@ pub use tree::{
     move_entry_into_dir, read_explorer_directory, relative_display_path, rename_entry,
     restore_snapshot, scan_project_files, scan_project_tree, snapshot_entry,
 };
-pub use watcher::{ExplorerChanges, ProjectWatcher};
+pub use watcher::{ChangedPaths, ExplorerChanges, ProjectWatcher};

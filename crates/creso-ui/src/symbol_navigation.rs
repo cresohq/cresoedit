@@ -1,10 +1,11 @@
 //! Lightweight Go-to-Definition (`Cmd+Click` / `F12`), hover preview, and multi-target picker.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::str::FromStr as _;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use creso_core::{DocumentId, LanguageId};
 use creso_projects::{DefinitionTarget, SymbolIndex};
@@ -33,9 +34,10 @@ const UNAMBIGUOUS_SCORE_GAP: i32 = 200;
 /// Background project symbol index and pending ambiguous Go-to-Definition state.
 #[derive(Default)]
 pub(crate) struct SymbolIndexState {
-    pub(crate) index: Arc<SymbolIndex>,
+    pub(crate) index: Arc<RwLock<SymbolIndex>>,
     pub(crate) task: Option<Task<()>>,
     pub(crate) dirty: bool,
+    pub(crate) pending_paths: HashSet<PathBuf>,
     pub(crate) pending_pick: Option<(String, Vec<DefinitionTarget>)>,
 }
 
@@ -62,7 +64,7 @@ impl EditorNavigationProvider {
     fn snapshot_context(
         &self,
         cx: &App,
-    ) -> Option<(Arc<SymbolIndex>, Option<PathBuf>, LanguageId)> {
+    ) -> Option<(Arc<RwLock<SymbolIndex>>, Option<PathBuf>, LanguageId)> {
         let entity = self.workspace.upgrade()?;
         let ws = entity.read(cx);
         let doc = ws.tabs.document(self.doc_id)?;
@@ -98,7 +100,8 @@ impl DefinitionProvider for EditorNavigationProvider {
             let resolved = cx
                 .background_executor()
                 .spawn(async move {
-                    index.resolve_definition(current_file.as_deref(), &source, offset, language)
+                    let guard = index.read().ok()?;
+                    guard.resolve_definition(current_file.as_deref(), &source, offset, language)
                 })
                 .await;
 
@@ -171,7 +174,8 @@ impl HoverProvider for EditorNavigationProvider {
             let resolved = cx
                 .background_executor()
                 .spawn(async move {
-                    index.resolve_definition(current_file.as_deref(), &source, offset, language)
+                    let guard = index.read().ok()?;
+                    guard.resolve_definition(current_file.as_deref(), &source, offset, language)
                 })
                 .await;
 

@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use creso_core::{Document, DocumentId, SplitTree};
 use creso_projects::{
-    DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession,
-    ProjectWatcher, open_paths_outside_root, read_explorer_directory, scan_project_files,
+    ChangedPaths, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError,
+    ProjectSearchSession, ProjectWatcher, open_paths_outside_root, read_explorer_directory,
+    scan_project_files,
 };
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
@@ -17,6 +18,10 @@ use crate::app_state;
 use crate::git_panel::SidebarTab;
 
 const WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(800);
+
+/// Maximum number of changed paths applied incrementally to [`creso_projects::SymbolIndex`]
+/// before falling back to a full background project walk.
+const MAX_INCREMENTAL_SYMBOL_UPDATES: usize = 64;
 
 fn choose_restored_files(entry_files: Vec<PathBuf>, override_files: Vec<PathBuf>) -> Vec<PathBuf> {
     if override_files.is_empty() {
@@ -47,6 +52,30 @@ fn should_replace_editor_tabs_on_project_open(
     next_root: &Path,
 ) -> bool {
     previous_root.is_none_or(|prev| prev != next_root)
+}
+
+/// Selects only those open documents whose on-disk file may actually have changed since the
+/// previous watcher poll, avoiding re-reading every open tab on every unrelated workspace edit.
+fn filter_open_documents_for_reload(
+    open_files: Vec<(DocumentId, PathBuf)>,
+    project_root: Option<&Path>,
+    changed_paths: &ChangedPaths,
+    project_dirty: bool,
+    external_dirty: bool,
+) -> Vec<(DocumentId, PathBuf)> {
+    let full_project_reload =
+        changed_paths.needs_rescan() || (project_dirty && changed_paths.is_empty());
+    open_files
+        .into_iter()
+        .filter(|(_, path)| {
+            let inside_project = project_root.is_some_and(|root| path.starts_with(root));
+            if inside_project {
+                full_project_reload || changed_paths.affects_path(path)
+            } else {
+                external_dirty || changed_paths.affects_path(path)
+            }
+        })
+        .collect()
 }
 
 /// Whether opening a project should reveal the file explorer.
@@ -361,10 +390,13 @@ impl CresoWorkspace {
         else {
             return;
         };
-        self.symbols.dirty = self.symbols.task.is_some();
-        if self.symbols.dirty {
+        self.symbols.pending_paths.clear();
+        if self.symbols.task.is_some() {
+            self.symbols.dirty = true;
             return;
         }
+        self.symbols.dirty = false;
+        let shared = std::sync::Arc::clone(&self.symbols.index);
         self.symbols.task = Some(cx.spawn(async move |this, cx| {
             let index = cx
                 .background_executor()
@@ -372,16 +404,95 @@ impl CresoWorkspace {
                 .await;
             let _ = this.update(cx, |ws, cx| {
                 ws.symbols.task.take();
-                ws.symbols.index = std::sync::Arc::new(index);
-                if ws.symbols.dirty {
-                    ws.queue_symbol_index(cx);
+                if let Ok(mut guard) = shared.write() {
+                    *guard = index;
                 }
+                ws.flush_pending_symbol_updates(cx);
                 cx.notify();
             });
         }));
     }
 
-    fn reload_open_documents_from_disk(&self, window: &Window, cx: &Context<'_, Self>) {
+    /// Applies incremental symbol index updates for a bounded set of changed file paths, falling
+    /// back to a full project rebuild on rescans, root mismatches, or large multi-file bursts.
+    pub(crate) fn queue_symbol_index_changes(
+        &mut self,
+        changed: &ChangedPaths,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(root) = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone())
+        else {
+            return;
+        };
+        let index_matches_root = self
+            .symbols
+            .index
+            .read()
+            .is_ok_and(|guard| guard.root() == root.as_path());
+        if !index_matches_root
+            || changed.needs_rescan()
+            || changed.paths().len() > MAX_INCREMENTAL_SYMBOL_UPDATES
+        {
+            self.queue_symbol_index(cx);
+            return;
+        }
+        if changed.paths().is_empty() {
+            return;
+        }
+        self.symbols
+            .pending_paths
+            .extend(changed.paths().iter().cloned());
+        if self.symbols.pending_paths.len() > MAX_INCREMENTAL_SYMBOL_UPDATES {
+            self.queue_symbol_index(cx);
+            return;
+        }
+        if self.symbols.task.is_some() {
+            return;
+        }
+        self.start_incremental_symbol_update(cx);
+    }
+
+    fn flush_pending_symbol_updates(&mut self, cx: &Context<'_, Self>) {
+        if self.symbols.dirty {
+            self.symbols.dirty = false;
+            self.queue_symbol_index(cx);
+        } else if !self.symbols.pending_paths.is_empty() {
+            self.start_incremental_symbol_update(cx);
+        }
+    }
+
+    fn start_incremental_symbol_update(&mut self, cx: &Context<'_, Self>) {
+        let paths: Vec<PathBuf> = self.symbols.pending_paths.drain().collect();
+        if paths.is_empty() {
+            return;
+        }
+        let shared = std::sync::Arc::clone(&self.symbols.index);
+        self.symbols.task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .spawn(async move {
+                    if let Ok(mut guard) = shared.write() {
+                        guard.update_files(&paths);
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                ws.symbols.task.take();
+                ws.flush_pending_symbol_updates(cx);
+            });
+        }));
+    }
+
+    fn reload_open_documents_from_disk(
+        &self,
+        changed_paths: &ChangedPaths,
+        project_dirty: bool,
+        external_dirty: bool,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         if self.git_repo_is_busy(cx) {
             return;
         }
@@ -391,6 +502,17 @@ impl CresoWorkspace {
             .iter()
             .filter_map(|doc| doc.path().map(|path| (doc.id(), path.to_path_buf())))
             .collect();
+        let project_root = self
+            .project_tree
+            .as_ref()
+            .map(|tree| tree.root_path.as_path());
+        let open_files = filter_open_documents_for_reload(
+            open_files,
+            project_root,
+            changed_paths,
+            project_dirty,
+            external_dirty,
+        );
         if open_files.is_empty() {
             return;
         }
@@ -464,6 +586,7 @@ impl CresoWorkspace {
                     };
                     let dirty = watcher.take_dirty();
                     let changes = watcher.take_explorer_changes();
+                    let changed_paths = watcher.take_changed_paths();
                     // Open tabs outside the project tree are not covered by the recursive
                     // project watch — probe mtime/size for those few paths only.
                     let external_dirty = ws.poll_external_open_documents();
@@ -474,7 +597,13 @@ impl CresoWorkspace {
                     let needs_git_rediscovery = ws.git_discover_epoch == 0
                         && changes.needs_git_rediscovery(ws.git_repo.is_some());
                     if docs_dirty {
-                        ws.reload_open_documents_from_disk(window, cx);
+                        ws.reload_open_documents_from_disk(
+                            &changed_paths,
+                            dirty,
+                            external_dirty,
+                            window,
+                            cx,
+                        );
                         ws.refresh_active_diff_async(window, cx);
                     }
                     if needs_git_rediscovery {
@@ -490,7 +619,9 @@ impl CresoWorkspace {
                     if changes.affects_quick_open() {
                         ws.queue_quick_open_index(cx);
                     }
-                    if dirty || changes.affects_quick_open() {
+                    if !changed_paths.is_empty() {
+                        ws.queue_symbol_index_changes(&changed_paths, cx);
+                    } else if dirty || changes.affects_quick_open() {
                         ws.queue_symbol_index(cx);
                     }
                     if !changes.is_empty() {
@@ -622,5 +753,45 @@ mod tests {
 
         fs::remove_dir_all(base)?;
         Ok(())
+    }
+
+    #[test]
+    fn targeted_disk_reload_only_reads_changed_open_documents() {
+        use super::filter_open_documents_for_reload;
+        use creso_core::DocumentId;
+        use creso_projects::ChangedPaths;
+
+        let root = PathBuf::from("/repo");
+        let a = (DocumentId::new(1), PathBuf::from("/repo/src/a.rs"));
+        let b = (DocumentId::new(2), PathBuf::from("/repo/src/b.rs"));
+        let external = (DocumentId::new(3), PathBuf::from("/other/notes.md"));
+        let all = vec![a.clone(), b.clone(), external.clone()];
+
+        // When only `/repo/src/a.rs` changed, do not reload `b.rs` or `external`.
+        let only_a = ChangedPaths::from_paths([PathBuf::from("/repo/src/a.rs")]);
+        assert_eq!(
+            filter_open_documents_for_reload(all.clone(), Some(&root), &only_a, true, false),
+            vec![a.clone()]
+        );
+
+        // When an unrelated project file changed, reload nothing.
+        let unrelated = ChangedPaths::from_paths([PathBuf::from("/repo/src/unrelated.rs")]);
+        assert_eq!(
+            filter_open_documents_for_reload(all.clone(), Some(&root), &unrelated, true, false),
+            Vec::new()
+        );
+
+        // External dirty reloads only files outside project root.
+        let empty = ChangedPaths::default();
+        assert_eq!(
+            filter_open_documents_for_reload(all.clone(), Some(&root), &empty, false, true),
+            vec![external]
+        );
+
+        // Project dirty with empty concrete paths (fallback) reloads in-project tabs only.
+        assert_eq!(
+            filter_open_documents_for_reload(all, Some(&root), &empty, true, false),
+            vec![a, b]
+        );
     }
 }

@@ -119,12 +119,24 @@ pub struct DefinitionTarget {
     pub score: i32,
 }
 
+/// Compact reference to a single [`SymbolDef`] stored inside [`SymbolIndex::files`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SymbolRef {
+    file_id: u32,
+    symbol_idx: u32,
+}
+
 /// In-memory project symbol index built asynchronously on a background thread.
+///
+/// Each [`SymbolDef`] is stored once per indexed file; the name lookup table holds compact 8-byte
+/// `(file_id, symbol_idx)` references instead of duplicating symbol records and heap strings.
 #[derive(Debug, Default, Clone)]
 pub struct SymbolIndex {
     pub(crate) root: PathBuf,
-    pub(crate) by_name: HashMap<String, Vec<SymbolDef>>,
-    pub(crate) by_file: HashMap<PathBuf, Vec<SymbolDef>>,
+    files: Vec<Option<Vec<SymbolDef>>>,
+    file_ids: HashMap<PathBuf, u32>,
+    free_file_ids: Vec<u32>,
+    by_name: HashMap<String, Vec<SymbolRef>>,
     /// PHP Composer PSR-4 and classmap autoloading (`composer.json` + `vendor/composer/autoload_*.php`).
     pub(crate) composer: ComposerAutoload,
 }
@@ -192,17 +204,34 @@ impl SymbolIndex {
 
         let mut index = Self {
             root: root.to_path_buf(),
+            files: Vec::new(),
+            file_ids: HashMap::new(),
+            free_file_ids: Vec::new(),
             by_name: HashMap::new(),
-            by_file: HashMap::new(),
             composer,
         };
 
         if let Ok(entries) = collected.into_inner() {
+            index.files.reserve(entries.len());
+            index.file_ids.reserve(entries.len());
             for (path, symbols) in entries {
                 index.insert_file_symbols(path, symbols);
             }
         }
         index
+    }
+
+    /// Project root directory this index was built for.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Re-indexes a batch of changed paths incrementally from disk (removing deleted ones).
+    pub fn update_files(&mut self, paths: &[PathBuf]) {
+        for path in paths {
+            self.update_file(path);
+        }
     }
 
     /// Re-indexes a single file from disk (or removes it if deleted/unreadable).
@@ -221,7 +250,7 @@ impl SymbolIndex {
         let Ok(meta) = fs::metadata(path) else {
             return;
         };
-        if meta.len() > MAX_SYMBOL_FILE_BYTES {
+        if !meta.is_file() || meta.len() > MAX_SYMBOL_FILE_BYTES {
             return;
         }
         let Ok(source) = fs::read_to_string(path) else {
@@ -236,12 +265,19 @@ impl SymbolIndex {
 
     /// Removes all indexed symbols belonging to `path`.
     pub fn remove_file(&mut self, path: &Path) {
-        let Some(old) = self.by_file.remove(path) else {
+        let Some(file_id) = self.file_ids.remove(path) else {
             return;
         };
+        let Some(slot) = self.files.get_mut(file_id as usize) else {
+            return;
+        };
+        let Some(old) = slot.take() else {
+            return;
+        };
+        self.free_file_ids.push(file_id);
         for sym in old {
             if let Some(bucket) = self.by_name.get_mut(&sym.name) {
-                bucket.retain(|entry| entry.path != path);
+                bucket.retain(|entry| entry.file_id != file_id);
                 if bucket.is_empty() {
                     self.by_name.remove(&sym.name);
                 }
@@ -251,14 +287,28 @@ impl SymbolIndex {
 
     /// Returns the total number of indexed symbol definitions across the project.
     pub fn total_symbols(&self) -> usize {
-        self.by_file.values().map(Vec::len).sum()
+        self.files.iter().flatten().map(Vec::len).sum()
+    }
+
+    /// Iterates over all indexed symbol definitions matching exact short `name`.
+    pub(crate) fn symbols_by_name(&self, name: &str) -> impl Iterator<Item = &SymbolDef> {
+        self.by_name
+            .get(name)
+            .into_iter()
+            .flat_map(|refs| refs.iter())
+            .filter_map(|sym_ref| {
+                self.files
+                    .get(sym_ref.file_id as usize)
+                    .and_then(Option::as_ref)
+                    .and_then(|symbols| symbols.get(sym_ref.symbol_idx as usize))
+            })
     }
 
     /// Searches project symbols matching `query` (case-insensitive substring/prefix ranking).
     pub fn search_symbols(&self, query: &str, limit: usize) -> Vec<&SymbolDef> {
         let needle = query.trim().to_ascii_lowercase();
         let mut scored: Vec<(i32, &SymbolDef)> = Vec::new();
-        for symbols in self.by_file.values() {
+        for symbols in self.files.iter().flatten() {
             for sym in symbols {
                 let lower_name = sym.name.to_ascii_lowercase();
                 let score = if needle.is_empty() {
@@ -316,13 +366,34 @@ impl SymbolIndex {
     }
 
     fn insert_file_symbols(&mut self, path: PathBuf, symbols: Vec<SymbolDef>) {
-        for sym in &symbols {
+        if self.file_ids.contains_key(&path) {
+            self.remove_file(&path);
+        }
+        let file_id = if let Some(reused) = self.free_file_ids.pop() {
+            reused
+        } else {
+            let Ok(next) = u32::try_from(self.files.len()) else {
+                return;
+            };
+            self.files.push(None);
+            next
+        };
+        for (idx, sym) in symbols.iter().enumerate() {
+            let Ok(symbol_idx) = u32::try_from(idx) else {
+                break;
+            };
             self.by_name
                 .entry(sym.name.clone())
                 .or_default()
-                .push(sym.clone());
+                .push(SymbolRef {
+                    file_id,
+                    symbol_idx,
+                });
         }
-        self.by_file.insert(path, symbols);
+        self.file_ids.insert(path, file_id);
+        if let Some(slot) = self.files.get_mut(file_id as usize) {
+            *slot = Some(symbols);
+        }
     }
 }
 
@@ -570,6 +641,43 @@ mod tests {
                 .resolve_definition(Some(&ts_file), ts_src, ts_off + 2, LanguageId::TypeScript)
                 .is_none()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn incremental_update_file_adds_replaces_and_removes_symbols_reusing_slots()
+    -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let a = dir.path().join("alpha.rs");
+        let b = dir.path().join("beta.rs");
+        fs::write(&a, "pub fn first_fn() {}\n")?;
+        fs::write(&b, "pub fn second_fn() {}\n")?;
+
+        let mut index = SymbolIndex::build_for_project(dir.path());
+        assert_eq!(index.total_symbols(), 2);
+        assert_eq!(index.symbols_by_name("first_fn").count(), 1);
+
+        // Modify alpha.rs: old symbol disappears, new symbol appears.
+        fs::write(&a, "pub fn renamed_fn() {}\npub struct AlphaData;\n")?;
+        index.update_file(&a);
+        assert_eq!(index.total_symbols(), 3);
+        assert_eq!(index.symbols_by_name("first_fn").count(), 0);
+        assert_eq!(index.symbols_by_name("renamed_fn").count(), 1);
+        assert_eq!(index.symbols_by_name("AlphaData").count(), 1);
+
+        // Delete beta.rs: its slot is freed and symbols removed.
+        fs::remove_file(&b)?;
+        index.update_file(&b);
+        assert_eq!(index.total_symbols(), 2);
+        assert_eq!(index.symbols_by_name("second_fn").count(), 0);
+
+        // Add gamma.rs: reuses the freed file slot without unbounded growth.
+        let slots_before = index.files.len();
+        let c = dir.path().join("gamma.rs");
+        fs::write(&c, "pub fn third_fn() {}\n")?;
+        index.update_files(&[c]);
+        assert_eq!(index.files.len(), slots_before);
+        assert_eq!(index.symbols_by_name("third_fn").count(), 1);
         Ok(())
     }
 }

@@ -862,7 +862,7 @@ mod tests {
                 }),
                 root_path: PathBuf::from("/tmp/cresoedit"),
                 active_chats: Vec::new(),
-                archived_chats: Vec::new(),
+                archived_chats: std::sync::Arc::default(),
                 git: None,
                 providers: Vec::new(),
             },

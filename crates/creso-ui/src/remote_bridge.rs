@@ -34,6 +34,7 @@ pub(crate) struct RemoteService {
     bridge: RemoteBridge,
     server: Option<RemoteServerHandle>,
     active_config: RemoteAccessConfig,
+    last_sync_fingerprint: Option<u64>,
     sync_task: Option<Task<()>>,
     command_task: Option<Task<()>>,
     retry_task: Option<Task<()>>,
@@ -50,6 +51,7 @@ impl RemoteService {
             bridge,
             server: None,
             active_config: RemoteAccessConfig::default(),
+            last_sync_fingerprint: None,
             sync_task: None,
             command_task: None,
             retry_task: None,
@@ -140,11 +142,12 @@ impl RemoteService {
         let command_task = spawn_command_loop(bridge, cx);
         cx.update_global::<Self, _>(|svc, _| {
             svc.server = Some(handle);
+            svc.last_sync_fingerprint = None;
             svc.sync_task = Some(sync_task);
             svc.command_task = Some(command_task);
             svc.retry_task = None;
         });
-        sync_all_workspaces_now(cx);
+        sync_all_workspaces_if_needed(true, cx);
         Ok(())
     }
 
@@ -187,6 +190,7 @@ impl RemoteService {
         let pairing = bridge.start_pairing().map_err(|err| err.to_string())?;
         let pairing_url = build_pairing_url(&access_url, &pairing.code);
         let qr = QrMatrix::encode(&pairing_url).map_err(|err| err.to_string())?;
+        sync_all_workspaces_if_needed(true, cx);
         Self::notify_all_windows(cx);
         Ok((pairing, pairing_url, qr))
     }
@@ -237,6 +241,8 @@ impl RemoteService {
         let (server, sync_task, command_task, retry_task) =
             cx.update_global::<Self, _>(|svc, _| {
                 svc.bridge.cancel_pairing();
+                svc.bridge.clear_workspaces();
+                svc.last_sync_fingerprint = None;
                 (
                     svc.server.take(),
                     svc.sync_task.take(),
@@ -318,11 +324,23 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                 if !cx.has_global::<RemoteService>() {
                     return None;
                 }
-                let svc = cx.global::<RemoteService>();
-                svc.server.as_ref()?;
-                let clients = svc.bridge.connected_clients();
-                let has_pairing = svc.bridge.active_pairing().is_some();
-                sync_all_workspaces_now(cx);
+                let (clients, has_pairing, has_devices) = {
+                    let svc = cx.global::<RemoteService>();
+                    svc.server.as_ref()?;
+                    (
+                        svc.bridge.connected_clients(),
+                        svc.bridge.active_pairing().is_some(),
+                        svc.bridge.has_paired_devices(),
+                    )
+                };
+                if clients == 0 && !has_pairing && !has_devices {
+                    cx.update_global::<RemoteService, _>(|svc, _| {
+                        svc.bridge.clear_workspaces();
+                        svc.last_sync_fingerprint = None;
+                    });
+                    return Some(IDLE_SYNC_INTERVAL);
+                }
+                sync_all_workspaces_if_needed(false, cx);
                 if has_pairing {
                     RemoteService::notify_all_windows(cx);
                 }
@@ -347,17 +365,17 @@ fn spawn_command_loop(bridge: &RemoteBridge, cx: &App) -> Task<()> {
         while let Ok(cmd) = rx.recv().await {
             cx.update(|cx| {
                 dispatch_remote_command(cmd, cx);
-                sync_all_workspaces_now(cx);
+                sync_all_workspaces_if_needed(true, cx);
             });
         }
     })
 }
 
 fn sync_all_workspaces_now(cx: &mut App) {
-    if !cx.has_global::<RemoteService>() || !cx.has_global::<AgentRegistry>() {
-        return;
-    }
+    sync_all_workspaces_if_needed(true, cx);
+}
 
+fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, creso_git::RepoSummary> {
     let mut open_window_git: HashMap<PathBuf, creso_git::RepoSummary> = HashMap::new();
     if cx.has_global::<AppState>() {
         let tracked: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
@@ -383,13 +401,44 @@ fn sync_all_workspaces_now(cx: &mut App) {
             }
         }
     }
+    open_window_git
+}
 
-    let has_clients = cx.global::<RemoteService>().bridge.connected_clients() > 0;
+fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
+    if !cx.has_global::<RemoteService>() || !cx.has_global::<AgentRegistry>() {
+        return;
+    }
+
+    let (has_clients, has_pairing, has_devices, prev_fp) = {
+        let svc = cx.global::<RemoteService>();
+        (
+            svc.bridge.connected_clients() > 0,
+            svc.bridge.active_pairing().is_some(),
+            svc.bridge.has_paired_devices(),
+            svc.last_sync_fingerprint,
+        )
+    };
+
+    if !has_clients && !has_pairing && !has_devices {
+        cx.update_global::<RemoteService, _>(|svc, _| {
+            svc.bridge.clear_workspaces();
+            svc.last_sync_fingerprint = None;
+        });
+        return;
+    }
+
+    let open_window_git = collect_open_window_git(cx);
+    let next_fp = AgentRegistry::remote_sync_fingerprint(&open_window_git, has_clients, cx);
+    if !force && prev_fp == Some(next_fp) {
+        return;
+    }
+
     let snapshots = AgentRegistry::build_remote_snapshots(&open_window_git, has_clients, cx);
 
-    cx.global::<RemoteService>()
-        .bridge
-        .sync_workspaces(snapshots);
+    cx.update_global::<RemoteService, _>(|svc, _| {
+        svc.last_sync_fingerprint = Some(next_fp);
+        svc.bridge.sync_workspaces(snapshots);
+    });
 }
 
 fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {

@@ -1,5 +1,7 @@
 //! Versioned editor command ABI for WebAssembly add-ons.
 
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
@@ -70,10 +72,8 @@ impl EditorPlugin {
     /// # Errors
     /// Returns an error for an invalid module, imports or an incompatible ABI.
     pub fn compile(bytes: &[u8]) -> Result<Self, CommandError> {
-        let mut config = Config::new();
-        config.consume_fuel(true);
-        let engine = Engine::new(&config).map_err(runtime_error)?;
-        let module = Module::new(&engine, bytes).map_err(runtime_error)?;
+        let engine = shared_engine()?;
+        let module = Module::new(engine, bytes).map_err(runtime_error)?;
         if module.imports().next().is_some() {
             return Err(CommandError::Imports);
         }
@@ -146,6 +146,18 @@ impl EditorPlugin {
         let instance = Instance::new(&mut store, &self.module, &[]).map_err(runtime_error)?;
         Ok((store, instance))
     }
+}
+
+fn shared_engine() -> Result<&'static Engine, CommandError> {
+    static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
+    ENGINE
+        .get_or_init(|| {
+            let mut config = Config::new();
+            config.consume_fuel(true);
+            Engine::new(&config).map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|err| CommandError::Runtime(err.clone()))
 }
 
 fn runtime_error(error: impl std::fmt::Display) -> CommandError {
@@ -236,6 +248,17 @@ mod tests {
                 selection: None,
             }),
             Err(CommandError::Runtime(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn shares_wasmtime_engine_across_compiled_plugins() -> Result<(), CommandError> {
+        let first = EditorPlugin::compile(&plugin_bytes(false, false))?;
+        let second = EditorPlugin::compile(&plugin_bytes(false, false))?;
+        assert!(wasmtime::Engine::same(
+            first.module.engine(),
+            second.module.engine()
         ));
         Ok(())
     }

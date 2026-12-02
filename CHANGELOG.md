@@ -5,6 +5,12 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Significantly reduced startup RAM and launch time by loading installed Tree-sitter language grammars lazily on first use, sharing the WebAssembly engine across editor add-ons, and slimming embedded branding assets (~40 MB smaller binary).
+- Made typing in large files smoother by debouncing symbol extraction, Git gutter/blame diffs, and URL link scanning onto a background thread using a single shared text snapshot, and avoiding redundant full-window re-renders.
+- Made project symbol indexing more compact and incremental on file edits, targeted automatic disk reloads to only modified open tabs, and eliminated idle Remote Companion snapshot polling and archive re-cloning.
+
 ### Extensions
 
 - The sidebar shows a flush-left Languages heading and compact rows with file types, installed versions, and Remove in the row menu.

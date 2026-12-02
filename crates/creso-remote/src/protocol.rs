@@ -2,6 +2,7 @@
 //! native companion apps.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_agents::{
     AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, PromptQueue,
@@ -277,8 +278,9 @@ pub struct WorkspaceSnapshot {
     pub root_path: PathBuf,
     /// Active chats keyed in display order.
     pub active_chats: Vec<ChatDetailDto>,
-    /// Archived chats in display order.
-    pub archived_chats: Vec<ChatDetailDto>,
+    /// Archived chats in display order (shared via [`Arc`] so streaming syncs avoid deep-cloning
+    /// immutable archive histories).
+    pub archived_chats: Arc<Vec<ChatDetailDto>>,
     /// Lightweight Git status snapshot, if available.
     pub git: Option<GitOverviewDto>,
     /// Providers available for starting a new chat.

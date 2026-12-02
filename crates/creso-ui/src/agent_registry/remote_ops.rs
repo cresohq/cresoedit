@@ -249,7 +249,7 @@ impl AgentRegistry {
             let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                 return false;
             };
-            if rt.git_refreshing || !rt.root_path.is_dir() {
+            if rt.git_refreshing || !rt.root_dir_exists {
                 return false;
             }
             rt.git_refreshing = true;
@@ -261,9 +261,13 @@ impl AgentRegistry {
 
         let probe_path = canonical_cwd.clone();
         cx.spawn(async move |cx| {
-            let overview = cx
+            let (dir_exists, overview) = cx
                 .background_executor()
-                .spawn(async move { probe_git_overview(&probe_path) })
+                .spawn(async move {
+                    let exists = probe_path.is_dir();
+                    let overview = exists.then(|| probe_git_overview(&probe_path)).flatten();
+                    (exists, overview)
+                })
                 .await;
 
             cx.update(|cx| {
@@ -273,6 +277,7 @@ impl AgentRegistry {
                 cx.update_global::<Self, _>(|reg, _| {
                     if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
                         rt.git_refreshing = false;
+                        rt.root_dir_exists = dir_exists;
                         if let Some(dto) = overview {
                             rt.git_cache = Some(dto);
                         }

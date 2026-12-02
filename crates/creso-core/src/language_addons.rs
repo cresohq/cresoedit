@@ -171,6 +171,28 @@ pub struct AddonGrammar {
     pub locals: String,
 }
 
+/// Lightweight grammar metadata loaded at startup without decompressing or compiling WASM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddonGrammarMetadata {
+    /// Language registry key and WASM module name.
+    pub key: &'static str,
+    /// Syntax color captures.
+    pub highlights: String,
+    /// Embedded language queries.
+    pub injections: String,
+    /// Local variable scopes.
+    pub locals: String,
+}
+
+/// Installed language package metadata used to register lazy on-demand WASM parsers at startup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanguageAddonMetadata {
+    /// Version shown for the installed language.
+    pub version: String,
+    /// Query metadata for the package and its variants.
+    pub grammars: Vec<AddonGrammarMetadata>,
+}
+
 impl LanguageAddon {
     /// Parses a downloaded archive and checks it against the trusted release version.
     ///
@@ -206,6 +228,64 @@ impl LanguageAddon {
         Self::parse(spec, read_limited(file, MAX_ARCHIVE_BYTES)?).map(Some)
     }
 
+    /// Loads only the manifest and Tree-sitter query files of an installed language package,
+    /// deferring `.wasm` extraction and JIT compilation until a file of that language is opened.
+    ///
+    /// # Errors
+    /// Returns an error if the archive exists but its manifest, grammar entry, or queries are invalid.
+    pub fn load_metadata(
+        spec: &AddonSpec,
+        directory: &Path,
+    ) -> Result<Option<LanguageAddonMetadata>, AddonError> {
+        let file = match File::open(directory.join(format!("{}.zip", spec.id))) {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let file_len = file.metadata()?.len();
+        if file_len > MAX_ARCHIVE_BYTES as u64 {
+            return Err(AddonError::TooLarge);
+        }
+        let mut zip = ZipArchive::new(file)?;
+        let manifest = read_validated_manifest(&mut zip, spec)?;
+        let grammars = spec
+            .keys
+            .iter()
+            .map(|&key| read_grammar_metadata(&mut zip, key))
+            .collect::<Result<_, _>>()?;
+        Ok(Some(LanguageAddonMetadata {
+            version: manifest.version,
+            grammars,
+        }))
+    }
+
+    /// Extracts only the compiled `.wasm` binary for `key` from an installed language archive.
+    ///
+    /// # Errors
+    /// Returns an error if the archive or grammar entry is missing, oversized, or not valid WASM.
+    pub fn load_grammar_wasm(
+        spec: &AddonSpec,
+        key: &'static str,
+        directory: &Path,
+    ) -> Result<Vec<u8>, AddonError> {
+        if !spec.keys.contains(&key) {
+            return Err(AddonError::Invalid("unknown grammar key for language pack"));
+        }
+        let file = File::open(directory.join(format!("{}.zip", spec.id)))?;
+        let file_len = file.metadata()?.len();
+        if file_len > MAX_ARCHIVE_BYTES as u64 {
+            return Err(AddonError::TooLarge);
+        }
+        let mut zip = ZipArchive::new(file)?;
+        let _manifest = read_validated_manifest(&mut zip, spec)?;
+        let (binary, _) = grammar_entry_names(key);
+        let wasm = read_limited(zip.by_name(&binary)?, MAX_GRAMMAR_BYTES)?;
+        if !wasm.starts_with(b"\0asm") {
+            return Err(AddonError::Invalid("the grammar is not WebAssembly"));
+        }
+        Ok(wasm)
+    }
+
     /// Saves a verified package atomically after the caller has compiled its grammar.
     ///
     /// # Errors
@@ -230,12 +310,7 @@ impl LanguageAddon {
 
     fn parse(spec: &AddonSpec, archive: Vec<u8>) -> Result<Self, AddonError> {
         let mut zip = ZipArchive::new(Cursor::new(&archive))?;
-        let manifest = read_limited(zip.by_name("manifest.json")?, MAX_MANIFEST_BYTES)?;
-        let manifest: Manifest = serde_json::from_slice(&manifest)?;
-        if manifest.schema != SCHEMA || manifest.id != spec.id || manifest.version.trim().is_empty()
-        {
-            return Err(AddonError::Invalid("the manifest is unsupported"));
-        }
+        let manifest = read_validated_manifest(&mut zip, spec)?;
         let grammars = spec
             .keys
             .iter()
@@ -249,32 +324,83 @@ impl LanguageAddon {
     }
 }
 
-fn read_grammar(
-    zip: &mut ZipArchive<Cursor<&Vec<u8>>>,
-    key: &'static str,
-) -> Result<AddonGrammar, AddonError> {
+fn read_validated_manifest<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    spec: &AddonSpec,
+) -> Result<Manifest, AddonError> {
+    let manifest = read_limited(zip.by_name("manifest.json")?, MAX_MANIFEST_BYTES)?;
+    let manifest: Manifest = serde_json::from_slice(&manifest)?;
+    if manifest.schema != SCHEMA || manifest.id != spec.id || manifest.version.trim().is_empty() {
+        return Err(AddonError::Invalid("the manifest is unsupported"));
+    }
+    Ok(manifest)
+}
+
+fn grammar_entry_names(key: &'static str) -> (String, String) {
     // Keep the Go pilot archive readable after upgrading CresoEdit.
-    let (binary, query_prefix) = if key == "go" {
+    if key == "go" {
         ("grammar.wasm".to_owned(), String::new())
     } else {
         (format!("{key}.wasm"), format!("{key}."))
-    };
-    let wasm = read_limited(zip.by_name(&binary)?, MAX_GRAMMAR_BYTES)?;
-    if !wasm.starts_with(b"\0asm") {
-        return Err(AddonError::Invalid("the grammar is not WebAssembly"));
     }
+}
+
+fn read_queries<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    query_prefix: &str,
+) -> Result<(String, String, String), AddonError> {
     let mut query =
         |kind: &str, required: bool| match zip.by_name(&format!("{query_prefix}{kind}.scm")) {
             Ok(file) => Ok(String::from_utf8(read_limited(file, MAX_QUERY_BYTES)?)?),
             Err(zip::result::ZipError::FileNotFound) if !required => Ok(String::new()),
             Err(err) => Err(AddonError::from(err)),
         };
+    Ok((
+        query("highlights", true)?,
+        query("injections", false)?,
+        query("locals", false)?,
+    ))
+}
+
+fn read_grammar_metadata<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    key: &'static str,
+) -> Result<AddonGrammarMetadata, AddonError> {
+    let (binary, query_prefix) = grammar_entry_names(key);
+    {
+        let entry = zip.by_name(&binary)?;
+        if entry.size() > MAX_GRAMMAR_BYTES as u64 {
+            return Err(AddonError::TooLarge);
+        }
+        if entry.size() < 4 {
+            return Err(AddonError::Invalid("the grammar is not WebAssembly"));
+        }
+    }
+    let (highlights, injections, locals) = read_queries(zip, &query_prefix)?;
+    Ok(AddonGrammarMetadata {
+        key,
+        highlights,
+        injections,
+        locals,
+    })
+}
+
+fn read_grammar<R: io::Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    key: &'static str,
+) -> Result<AddonGrammar, AddonError> {
+    let (binary, query_prefix) = grammar_entry_names(key);
+    let wasm = read_limited(zip.by_name(&binary)?, MAX_GRAMMAR_BYTES)?;
+    if !wasm.starts_with(b"\0asm") {
+        return Err(AddonError::Invalid("the grammar is not WebAssembly"));
+    }
+    let (highlights, injections, locals) = read_queries(zip, &query_prefix)?;
     Ok(AddonGrammar {
         key,
         wasm,
-        highlights: query("highlights", true)?,
-        injections: query("injections", false)?,
-        locals: query("locals", false)?,
+        highlights,
+        injections,
+        locals,
     })
 }
 
@@ -324,12 +450,26 @@ mod tests {
                 .as_deref(),
             Some("1.0.0")
         );
+        let metadata = LanguageAddon::load_metadata(spec, directory.path())?
+            .ok_or(AddonError::Invalid("missing metadata"))?;
+        assert_eq!(metadata.version, "1.0.0");
+        assert_eq!(metadata.grammars.len(), 1);
+        assert_eq!(
+            metadata.grammars.first().map(|g| g.highlights.as_str()),
+            Some("(identifier) @variable")
+        );
+        assert_eq!(
+            LanguageAddon::load_grammar_wasm(spec, "go", directory.path())?,
+            b"\0asm\x01\0\0\0"
+        );
+        assert!(LanguageAddon::load_grammar_wasm(spec, "rust", directory.path()).is_err());
         assert!(matches!(
             LanguageAddon::parse(spec, fixture("rust")?),
             Err(AddonError::Invalid(_))
         ));
         LanguageAddon::remove(spec, directory.path())?;
         assert!(LanguageAddon::load(spec, directory.path())?.is_none());
+        assert!(LanguageAddon::load_metadata(spec, directory.path())?.is_none());
         LanguageAddon::remove(spec, directory.path())?;
         Ok(())
     }

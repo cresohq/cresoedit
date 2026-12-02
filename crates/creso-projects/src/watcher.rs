@@ -121,6 +121,105 @@ const fn is_listing_event(kind: EventKind) -> bool {
     )
 }
 
+/// Coalesced non-ignored file paths reported by the project watcher since the last poll.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ChangedPaths {
+    paths: HashSet<PathBuf>,
+    rescan: bool,
+}
+
+impl ChangedPaths {
+    /// Builds a concrete batch of changed paths (useful in tests and synthetic reloads).
+    #[must_use]
+    pub fn from_paths(paths: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            paths: paths.into_iter().collect(),
+            rescan: false,
+        }
+    }
+
+    /// Whether no relevant file changes were observed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.rescan && self.paths.is_empty()
+    }
+
+    /// Whether the watcher overflowed or received an imprecise rescan event and callers must
+    /// fall back to a full scan instead of processing individual paths.
+    #[must_use]
+    pub const fn needs_rescan(&self) -> bool {
+        self.rescan
+    }
+
+    /// Concrete changed paths collected when [`Self::needs_rescan`] is `false`.
+    #[must_use]
+    pub const fn paths(&self) -> &HashSet<PathBuf> {
+        &self.paths
+    }
+
+    /// Returns `true` if `path` (or any ancestor directory) was touched, or if a rescan is needed.
+    #[must_use]
+    pub fn affects_path(&self, path: &Path) -> bool {
+        self.rescan
+            || self.paths.contains(path)
+            || self
+                .paths
+                .iter()
+                .any(|changed| path.starts_with(changed) || changed.starts_with(path))
+    }
+
+    /// Consumes the batch into a sorted-free `Vec<PathBuf>`, or `None` when a full rescan is
+    /// required.
+    #[must_use]
+    pub fn into_paths(self) -> Option<Vec<PathBuf>> {
+        if self.rescan {
+            None
+        } else {
+            Some(self.paths.into_iter().collect())
+        }
+    }
+
+    fn record(&mut self, event: &Event) {
+        if self.rescan {
+            return;
+        }
+        if event.need_rescan() {
+            self.require_rescan();
+            return;
+        }
+        let relevant_kind = matches!(
+            event.kind,
+            EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
+        );
+        if !relevant_kind {
+            return;
+        }
+        if event.paths.is_empty() {
+            self.require_rescan();
+            return;
+        }
+        for path in &event.paths {
+            if is_ignored_watch_path(path) {
+                continue;
+            }
+            if affects_ignore_rules(path) {
+                self.require_rescan();
+                return;
+            }
+            self.paths.insert(path.clone());
+            if self.paths.len() > MAX_PENDING_PATHS {
+                self.require_rescan();
+                return;
+            }
+        }
+    }
+
+    fn require_rescan(&mut self) {
+        self.paths.clear();
+        self.rescan = true;
+    }
+}
+
 /// Watches a project directory tree and flips an atomic dirty flag when relevant files change.
 ///
 /// Using an atomic flag coalesces bursts of events (e.g. `cargo build` or `npm install`)
@@ -129,6 +228,7 @@ pub struct ProjectWatcher {
     _watcher: RecommendedWatcher,
     dirty: Arc<AtomicBool>,
     explorer_changes: Arc<Mutex<ExplorerChanges>>,
+    changed_paths: Arc<Mutex<ChangedPaths>>,
 }
 
 impl std::fmt::Debug for ProjectWatcher {
@@ -152,20 +252,26 @@ impl ProjectWatcher {
 
         let explorer_changes = Arc::new(Mutex::new(ExplorerChanges::default()));
         let pending = Arc::clone(&explorer_changes);
+        let changed_paths = Arc::new(Mutex::new(ChangedPaths::default()));
+        let pending_paths = Arc::clone(&changed_paths);
         let mut watcher =
             notify::recommended_watcher(move |event: Result<Event, notify::Error>| {
                 let mut changes = pending
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                match event {
-                    Ok(event) => {
-                        changes.record(&event);
-                        if is_relevant_tree_event(&event) {
-                            debug!(kind = ?event.kind, "Project filesystem change detected");
-                            flag.store(true, Ordering::Release);
-                        }
+                let mut file_changes = pending_paths
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Ok(event) = event {
+                    changes.record(&event);
+                    file_changes.record(&event);
+                    if is_relevant_tree_event(&event) {
+                        debug!(kind = ?event.kind, "Project filesystem change detected");
+                        flag.store(true, Ordering::Release);
                     }
-                    Err(_) => changes.require_rescan(),
+                } else {
+                    changes.require_rescan();
+                    file_changes.require_rescan();
                 }
             })?;
 
@@ -175,6 +281,7 @@ impl ProjectWatcher {
             _watcher: watcher,
             dirty,
             explorer_changes,
+            changed_paths,
         })
     }
 
@@ -182,6 +289,15 @@ impl ProjectWatcher {
     pub fn take_explorer_changes(&self) -> ExplorerChanges {
         let mut pending = self
             .explorer_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::mem::take(&mut *pending)
+    }
+
+    /// Takes the accumulated non-ignored file paths changed since the last poll.
+    pub fn take_changed_paths(&self) -> ChangedPaths {
+        let mut pending = self
+            .changed_paths
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         std::mem::take(&mut *pending)
@@ -357,5 +473,43 @@ mod tests {
         changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
         assert!(changes.needs_git_rediscovery(false));
         assert!(!changes.needs_git_rediscovery(true));
+    }
+
+    #[test]
+    fn changed_paths_tracks_concrete_files_and_filters_ignored_paths() {
+        let mut changes = super::ChangedPaths::default();
+        changes.record(
+            &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+                .add_path(PathBuf::from("/repo/src/main.rs")),
+        );
+        changes.record(
+            &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+                .add_path(PathBuf::from("/repo/target/debug/cresoedit")),
+        );
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::File))
+                .add_path(PathBuf::from("/repo/src/.main.rs.creso-tmp-1-2")),
+        );
+        assert!(!changes.is_empty());
+        assert!(!changes.needs_rescan());
+        assert!(changes.affects_path(Path::new("/repo/src/main.rs")));
+        assert!(!changes.affects_path(Path::new("/repo/src/other.rs")));
+        assert_eq!(changes.paths().len(), 1);
+    }
+
+    #[test]
+    fn changed_paths_escalates_to_rescan_on_gitignore_or_rescan_flag() {
+        let mut ignore_change = super::ChangedPaths::default();
+        ignore_change.record(
+            &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+                .add_path(PathBuf::from("/repo/.gitignore")),
+        );
+        assert!(ignore_change.needs_rescan());
+        assert!(ignore_change.affects_path(Path::new("/repo/any/file.rs")));
+        assert!(ignore_change.into_paths().is_none());
+
+        let mut rescan_flag = super::ChangedPaths::default();
+        rescan_flag.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+        assert!(rescan_flag.needs_rescan());
     }
 }

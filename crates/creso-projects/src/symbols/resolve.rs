@@ -186,16 +186,14 @@ pub(super) fn resolve_definition(
         }
     }
 
-    if let Some(indexed) = index.by_name.get(&token.text) {
-        for sym in indexed {
-            if !same_language_family(sym.language, language) {
-                continue;
-            }
-            if current_file.is_some_and(|cur| paths_equal(&sym.path, cur)) {
-                continue;
-            }
-            candidates.push(sym.clone());
+    for sym in index.symbols_by_name(&token.text) {
+        if !same_language_family(sym.language, language) {
+            continue;
         }
+        if current_file.is_some_and(|cur| paths_equal(&sym.path, cur)) {
+            continue;
+        }
+        candidates.push(sym.clone());
     }
 
     if candidates.is_empty() {
@@ -340,10 +338,8 @@ fn find_by_fqn(
     current_line: usize,
 ) -> Vec<DefinitionTarget> {
     let short = fqn.rsplit('\\').next().unwrap_or(fqn);
-    let Some(list) = index.by_name.get(short) else {
-        return Vec::new();
-    };
-    list.iter()
+    index
+        .symbols_by_name(short)
         .filter(|sym| {
             sym.qualified_name
                 .as_deref()
@@ -465,13 +461,11 @@ fn resolve_import_or_path_link(
         && let Some((range, fqn)) = php_use_target_at(line_text, line_start, col_byte)
     {
         let short = fqn.rsplit('\\').next().unwrap_or(&fqn);
-        if let Some(list) = index.by_name.get(short)
-            && let Some(sym) = list.iter().find(|s| {
-                s.qualified_name
-                    .as_deref()
-                    .is_some_and(|q| q.eq_ignore_ascii_case(&fqn))
-            })
-        {
+        if let Some(sym) = index.symbols_by_name(short).find(|s| {
+            s.qualified_name
+                .as_deref()
+                .is_some_and(|q| q.eq_ignore_ascii_case(&fqn))
+        }) {
             return Some((
                 range,
                 DefinitionTarget {

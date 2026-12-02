@@ -213,7 +213,12 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let name = workspace_display_name(path);
         let display_path = compact_home_path(path);
-        let status = classify_pinned_project(path, open_paths, path.is_dir());
+        let exists = open_paths.contains(path)
+            || cx
+                .try_global::<crate::agent_registry::AgentRegistry>()
+                .and_then(|reg| reg.workspace(path))
+                .is_none_or(|rt| rt.root_dir_exists);
+        let status = classify_pinned_project(path, open_paths, exists);
         let (dot_color, status_color) = match status {
             PinnedProjectStatus::WindowOpen => (theme.success, theme.success),
             PinnedProjectStatus::Background => (theme.primary, theme.primary),

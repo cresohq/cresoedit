@@ -1,6 +1,7 @@
 //! Inline Git blame annotations shown at the end of the active cursor line.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_core::{Document, DocumentId, PaneId};
@@ -36,7 +37,7 @@ const SECONDS_PER_YEAR: i64 = 365 * SECONDS_PER_DAY;
 pub(crate) struct EditorBlameCache {
     repo_root: PathBuf,
     rel_path: String,
-    head_text: String,
+    head_text: Arc<str>,
     head_blame: FileBlame,
     mapped: FileBlame,
 }
@@ -46,10 +47,11 @@ impl EditorBlameCache {
     pub(crate) fn new(
         repo_root: PathBuf,
         rel_path: String,
-        head_text: String,
+        head_text: impl Into<Arc<str>>,
         head_blame: FileBlame,
         current_text: &str,
     ) -> Self {
+        let head_text: Arc<str> = head_text.into();
         let mapped = head_blame.remap_to_text(&head_text, current_text);
         Self {
             repo_root,
@@ -61,8 +63,24 @@ impl EditorBlameCache {
     }
 
     /// Recomputes the working-buffer line mapping after an in-memory edit.
+    #[cfg(test)]
     pub(crate) fn remap(&mut self, current_text: &str) {
         self.mapped = self.head_blame.remap_to_text(&self.head_text, current_text);
+    }
+
+    /// Returns shared `HEAD` text and `HEAD` blame snapshot for background remapping.
+    pub(crate) fn head_snapshot(&self) -> (Arc<str>, FileBlame) {
+        (Arc::clone(&self.head_text), self.head_blame.clone())
+    }
+
+    /// Applies a line-remapped [`FileBlame`] computed on a background thread.
+    pub(crate) fn apply_remapped(&mut self, mapped: FileBlame) {
+        self.mapped = mapped;
+    }
+
+    /// Shared `HEAD` text allocation backing this cache.
+    pub(crate) const fn head_text(&self) -> &Arc<str> {
+        &self.head_text
     }
 
     /// Returns `true` when this cache belongs to `repo_root` and `rel_path`.
@@ -292,10 +310,22 @@ impl CresoWorkspace {
                     (ws.editors.get_mut(&doc_id), current_text)
                 {
                     slot.git_blame = fetched.map(|(head_text, head_blame)| {
+                        let shared_head: Arc<str> = match slot.head_text.as_ref() {
+                            Some(existing) if existing.as_ref() == head_text => {
+                                Arc::clone(existing)
+                            }
+                            _ => {
+                                let arc = Arc::<str>::from(head_text);
+                                if slot.head_text.is_none() {
+                                    slot.head_text = Some(Arc::clone(&arc));
+                                }
+                                arc
+                            }
+                        };
                         EditorBlameCache::new(
                             repo_root,
                             rel_path,
-                            head_text,
+                            shared_head,
                             head_blame,
                             &current_text,
                         )
@@ -305,28 +335,6 @@ impl CresoWorkspace {
             });
         })
         .detach();
-    }
-
-    /// Recomputes the working-buffer blame projection after an in-memory edit.
-    pub(crate) fn recompute_editor_blame_in_memory(
-        &mut self,
-        doc_id: DocumentId,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(current_text) = self.editors.get(&doc_id).and_then(|slot| {
-            slot.git_blame
-                .as_ref()
-                .map(|_| slot.state.read(cx).value().to_string())
-        }) else {
-            return;
-        };
-        if let Some(blame) = self
-            .editors
-            .get_mut(&doc_id)
-            .and_then(|slot| slot.git_blame.as_mut())
-        {
-            blame.remap(&current_text);
-        }
     }
 
     /// Renders the dimmed inline Git blame label at the end of the active cursor line.
