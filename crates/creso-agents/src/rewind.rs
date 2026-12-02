@@ -88,6 +88,8 @@ pub struct RewindResult {
     pub restored: Vec<PathBuf>,
     /// Files excluded in the confirmed preview.
     pub skipped: usize,
+    /// Whether tools ran that could have made additional, unrecorded file changes.
+    pub has_untracked_tools: bool,
     /// Additional file conflicts discovered after restoring the conversation.
     pub late_conflicts: Vec<RewindConflict>,
 }
@@ -213,6 +215,7 @@ impl RewindPlan {
         let _write_guard = REWIND_WRITES.lock().unwrap_or_else(PoisonError::into_inner);
         let mut result = RewindResult {
             skipped: self.conflicts.len(),
+            has_untracked_tools: self.untracked_tools,
             ..RewindResult::default()
         };
         for file in self.files {

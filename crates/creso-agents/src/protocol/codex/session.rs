@@ -25,6 +25,7 @@ use crate::{
 };
 
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
+const REWIND_INSTRUCTIONS: &str = "Prefer apply_patch for direct changes to workspace files, including simple appends. CresoEdit uses the resulting file edit records to restore files when rewinding a message. Use shell commands when the task calls for them, such as running a formatter or generator.";
 
 struct CodexSessionState {
     thread_id: String,
@@ -313,7 +314,26 @@ fn open_or_resume_codex_thread(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
 ) -> (Result<Value, AgentError>, Option<String>) {
-    let start_params = codex_thread_start_params(&spec.cwd, spec.oneshot_text);
+    let mut start_params = codex_thread_start_params(&spec.cwd, spec.oneshot_text);
+    if !spec.oneshot_text
+        && let Ok(effective) = rpc.call(
+            "config/read",
+            &json!({ "cwd": spec.cwd, "includeLayers": false }),
+            Duration::from_secs(3),
+        )
+        && let Some(config) = effective.get("config").and_then(Value::as_object)
+        && let Some(params) = start_params.as_object_mut()
+    {
+        let instructions = config
+            .get("developer_instructions")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map_or_else(
+                || REWIND_INSTRUCTIONS.to_owned(),
+                |configured| format!("{configured}\n\n{REWIND_INSTRUCTIONS}"),
+            );
+        params.insert(String::from("developerInstructions"), json!(instructions));
+    }
     let resume_id = spec
         .resume_remote_id
         .as_deref()
