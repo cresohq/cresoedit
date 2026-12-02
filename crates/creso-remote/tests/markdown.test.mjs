@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderMarkdown } from "../web/markdown.js";
+
+globalThis.document = {
+  createElement(tag) {
+    return {
+      tag,
+      children: [],
+      appendChild(child) {
+        this.children.push(child);
+      },
+    };
+  },
+  createTextNode(text) {
+    return text;
+  },
+};
+
+function renderLine(markdown) {
+  const [paragraph] = renderMarkdown(markdown).children;
+  assert.equal(paragraph.tag, "p");
+  return paragraph.children;
+}
+
+const fileUri = "file:///Users/dev/cresoedit/crates/creso-projects/src/symbols/resolve.rs#L129-L198";
+
+test("bare local references keep surrounding punctuation and show the line range", () => {
+  const [before, reference, after] = renderLine(`See (${fileUri}).`);
+  assert.equal(before, "See (");
+  assert.equal(reference.tag, "code");
+  assert.equal(reference.textContent, "resolve.rs:129–198");
+  assert.equal(reference.title, fileUri);
+  assert.equal(after, ").");
+
+  const [bareReference, punctuation] = renderLine(`${fileUri},`);
+  assert.equal(bareReference.textContent, "resolve.rs:129–198");
+  assert.equal(punctuation, ",");
+});
+
+test("Markdown file references keep labels and show line ranges with filename labels", () => {
+  const [strong] = renderLine(`**[\`resolve.rs\`](${fileUri})**`);
+  assert.equal(strong.tag, "strong");
+  assert.equal(strong.children[0].textContent, "resolve.rs:129–198");
+
+  const [reference] = renderLine(`[See the implementation](${fileUri})`);
+  assert.equal(reference.textContent, "See the implementation");
+  assert.equal(reference.title, fileUri);
+});
+
+test("local references support escaped filenames and angle-bracket destinations", () => {
+  const [autolink] = renderLine("<file:///work/project%20notes.md#L7>");
+  assert.equal(autolink.textContent, "project notes.md:7");
+  const [labeled] = renderLine("[project notes.md](<file:///work/project notes.md#L7>)");
+  assert.equal(labeled.textContent, "project notes.md:7");
+  const [malformed] = renderLine("file:///work/%FF.md");
+  assert.equal(malformed.textContent, "%FF.md");
+});
+
+test("web links and literal inline code retain their rendering", () => {
+  const [link, , plainLink, , code] = renderLine(
+    `[Docs](https://example.com/docs) http://example.com \`${fileUri}\``,
+  );
+  assert.equal(link.tag, "a");
+  assert.equal(link.textContent, "Docs");
+  assert.equal(link.href, "https://example.com/docs");
+  assert.equal(link.rel, "noopener noreferrer");
+  assert.equal(plainLink.tag, "a");
+  assert.equal(plainLink.href, "http://example.com");
+  assert.equal(code.tag, "code");
+  assert.equal(code.textContent, fileUri);
+  assert.equal(code.title, undefined);
+});
