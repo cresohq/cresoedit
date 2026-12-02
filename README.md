@@ -22,9 +22,11 @@
   · <a href="#build-from-source">Build from source</a>
 </p>
 
-<p align="center">macOS 13+ · Apple Silicon · MIT</p>
-
 <p align="center">
+  <a href="https://github.com/cresohq/cresoedit/releases/latest"><img src="https://img.shields.io/github/v/release/cresohq/cresoedit?label=release&amp;color=1f6feb" alt="Latest CresoEdit release"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
+  <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6e7781" alt="MIT License"></a>
   <a href="https://github.com/jaywcjlove/awesome-mac#ides"><img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Mac"></a>
 </p>
 
