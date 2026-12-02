@@ -3,6 +3,11 @@
  * Never uses innerHTML with untrusted content; builds real DOM nodes to prevent XSS.
  */
 
+const FENCE_START = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const HEADING = /^(#{1,4})\s+(.+)$/;
+const THEMATIC_BREAK = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+const LIST_ITEM = /^([ \t]*)(?:[-*+]|(\d{1,9})[.)])[ \t]+(.*)$/;
+
 export function renderMarkdown(markdownText) {
   const root = document.createElement("div");
   root.className = "md-body";
@@ -17,13 +22,14 @@ export function renderMarkdown(markdownText) {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Fenced code block ```lang
-    const fenceMatch = line.match(/^```([\w.+-]*)\s*$/);
+    const fenceMatch = line.match(FENCE_START);
     if (fenceMatch) {
-      const lang = fenceMatch[1] || "code";
+      const [, marker, info] = fenceMatch;
+      const lang = info.trim().split(/\s+/, 1)[0] || "code";
+      const fenceEnd = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*$`);
       const codeLines = [];
       i += 1;
-      while (i < lines.length && !lines[i].startsWith("```")) {
+      while (i < lines.length && !fenceEnd.test(lines[i])) {
         codeLines.push(lines[i]);
         i += 1;
       }
@@ -39,14 +45,14 @@ export function renderMarkdown(markdownText) {
     }
 
     // Horizontal rule
-    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) {
+    if (THEMATIC_BREAK.test(line)) {
       root.appendChild(document.createElement("hr"));
       i += 1;
       continue;
     }
 
     // Heading (# through ####)
-    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    const headingMatch = line.match(HEADING);
     if (headingMatch) {
       const level = headingMatch[1].length;
       const h = document.createElement(`h${level}`);
@@ -88,53 +94,23 @@ export function renderMarkdown(markdownText) {
       continue;
     }
 
-    // Unordered list (including task list items - [x] / - [ ])
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const ul = document.createElement("ul");
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        const rawItem = lines[i].replace(/^\s*[-*+]\s+/, "");
-        const li = document.createElement("li");
-        const taskMatch = rawItem.match(/^\[( |x|X)\]\s+(.*)$/);
-        if (taskMatch) {
-          li.className = "md-task-item";
-          const mark = document.createElement("span");
-          mark.textContent = taskMatch[1].toLowerCase() === "x" ? "☑ " : "☐ ";
-          li.appendChild(mark);
-          appendInline(li, taskMatch[2]);
-        } else {
-          appendInline(li, rawItem);
-        }
-        ul.appendChild(li);
-        i += 1;
-      }
-      root.appendChild(ul);
-      continue;
-    }
-
-    // Ordered list
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const ol = document.createElement("ol");
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        const li = document.createElement("li");
-        appendInline(li, lines[i].replace(/^\s*\d+\.\s+/, ""));
-        ol.appendChild(li);
-        i += 1;
-      }
-      root.appendChild(ol);
+    const listItem = readListItem(line);
+    if (listItem) {
+      i = appendList(root, lines, i, listItem);
       continue;
     }
 
     // Paragraph
-    const paraLines = [];
+    const paraLines = [line];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !lines[i].startsWith("```") &&
-      !/^(#{1,4})\s+/.test(lines[i]) &&
-      !/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(lines[i]) &&
+      !FENCE_START.test(lines[i]) &&
+      !HEADING.test(lines[i]) &&
+      !THEMATIC_BREAK.test(lines[i]) &&
       !lines[i].startsWith(">") &&
-      !/^\s*[-*+]\s+/.test(lines[i]) &&
-      !/^\s*\d+\.\s+/.test(lines[i])
+      !LIST_ITEM.test(lines[i])
     ) {
       paraLines.push(lines[i]);
       i += 1;
@@ -148,6 +124,79 @@ export function renderMarkdown(markdownText) {
   }
 
   return root;
+}
+
+function indentation(line) {
+  return line.match(/^[ \t]*/)[0].replaceAll("\t", "    ").length;
+}
+
+function readListItem(line = "") {
+  const match = line.match(LIST_ITEM);
+  if (!match || THEMATIC_BREAK.test(line)) return null;
+  const [, leadingSpace, number, text] = match;
+  return { indent: indentation(leadingSpace), number, text };
+}
+
+function appendList(parent, lines, index, firstItem) {
+  const { indent, number } = firstItem;
+  const ordered = number !== undefined;
+  const list = document.createElement(ordered ? "ol" : "ul");
+  if (ordered) list.start = Number(number);
+  parent.appendChild(list);
+
+  let marker = firstItem;
+  while (marker?.indent === indent && (marker.number !== undefined) === ordered) {
+    const item = document.createElement("li");
+    const content = appendListItemContent(item, marker.text);
+    list.appendChild(item);
+    index += 1;
+
+    while (index < lines.length) {
+      index = skipListGap(lines, index, indent);
+      const line = lines[index];
+      const nested = readListItem(line);
+      if (nested) {
+        if (nested.indent <= indent) break;
+        index = appendList(item, lines, index, nested);
+      } else {
+        if (!line.trim() || indentation(line) <= indent || THEMATIC_BREAK.test(line)) break;
+        content.appendChild(document.createElement("br"));
+        appendInline(content, line.trim());
+        index += 1;
+      }
+    }
+
+    marker = readListItem(lines[index]);
+  }
+  return index;
+}
+
+function skipListGap(lines, index, minIndent) {
+  let next = index;
+  while (lines[next]?.trim() === "") next += 1;
+  return readListItem(lines[next])?.indent >= minIndent ? next : index;
+}
+
+function appendListItemContent(item, text) {
+  const task = text.match(/^\[([ xX])\](?:[ \t]+(.*)|$)/);
+  if (!task) {
+    appendInline(item, text);
+    return item;
+  }
+
+  item.className = "md-task-item";
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.className = "md-task-checkbox";
+  checkbox.checked = task[1].toLowerCase() === "x";
+  checkbox.disabled = true;
+  checkbox.setAttribute("aria-label", "Task status");
+  item.appendChild(checkbox);
+
+  const content = document.createElement("span");
+  appendInline(content, task[2] || "");
+  item.appendChild(content);
+  return content;
 }
 
 function splitTableRow(row) {

@@ -10,6 +10,10 @@ globalThis.document = {
       appendChild(child) {
         this.children.push(child);
       },
+      setAttribute(name, value) {
+        this[name] = value;
+      },
+      addEventListener() {},
     };
   },
   createTextNode(text) {
@@ -70,4 +74,51 @@ test("web links and literal inline code retain their rendering", () => {
   assert.equal(code.tag, "code");
   assert.equal(code.textContent, fileUri);
   assert.equal(code.title, undefined);
+});
+
+test("numbered task lists render agent-controlled checked and unchecked states", () => {
+  const [list] = renderMarkdown("3) Setup\n4) [X] **Implement**\n5) [ ] Verify").children;
+  assert.equal(list.tag, "ol");
+  assert.equal(list.start, 3);
+  const [setup, completed, pending] = list.children;
+  assert.deepEqual(setup.children, ["Setup"]);
+  const [checked, completedText] = completed.children;
+  assert.equal(checked.type, "checkbox");
+  assert.equal(checked.disabled, true);
+  assert.equal(checked.checked, true);
+  assert.equal(completedText.children[0].tag, "strong");
+  const [unchecked, pendingText] = pending.children;
+  assert.equal(unchecked.disabled, true);
+  assert.equal(unchecked.checked, false);
+  assert.deepEqual(pendingText.children, ["Verify"]);
+});
+
+test("nested tasks and their continuation lines stay under their parent item", () => {
+  const [list, after] = renderMarkdown(
+    "- [x] Parent\n\n  - [ ] Child\n    More detail\n- [ ] Next sibling\n\nAfter",
+  ).children;
+  const [parent, sibling] = list.children;
+  const [, parentText, nested] = parent.children;
+  assert.deepEqual(parentText.children, ["Parent"]);
+  assert.equal(nested.tag, "ul");
+  const [checkbox, childText] = nested.children[0].children;
+  assert.equal(checkbox.checked, false);
+  assert.equal(childText.children[0], "Child");
+  assert.equal(childText.children[1].tag, "br");
+  assert.equal(childText.children[2], "More detail");
+  assert.deepEqual(sibling.children[1].children, ["Next sibling"]);
+  assert.deepEqual(after.children, ["After"]);
+});
+
+test("incomplete Markdown and fenced code with an info string keep rendering", () => {
+  const [headingDraft] = renderMarkdown("# ").children;
+  assert.deepEqual(headingDraft.children, ["# "]);
+
+  const [streamed] = renderMarkdown("```rust title=main.rs\nfn main()").children;
+  assert.equal(streamed.children[0].children[0].textContent, "rust");
+  assert.equal(streamed.children[1].children[0].textContent, "fn main()");
+
+  const [block, list] = renderMarkdown("````md\n```\n- [x] Literal\n````\n- [ ] Task").children;
+  assert.equal(block.children[1].children[0].textContent, "```\n- [x] Literal");
+  assert.equal(list.children[0].children[0].checked, false);
 });
