@@ -50,9 +50,7 @@ impl CresoWorkspace {
             .gap_1p5()
             .border_b_1()
             .border_color(theme.border)
-            .px_1()
-            .py_1()
-            .child(Icon::new(IconName::Code).xsmall().text_color(theme.primary))
+            .pb_0p5()
             .child(
                 div()
                     .flex_1()
@@ -74,7 +72,6 @@ impl CresoWorkspace {
             div()
                 .flex()
                 .flex_col()
-                .mt_1()
                 .child(header)
                 .children(matches.map(|spec| self.render_language_extension(spec, cx))),
         )
