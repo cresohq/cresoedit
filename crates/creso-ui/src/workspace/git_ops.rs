@@ -25,7 +25,7 @@ const GIT_FETCH_REFRESH_FOCUSED: Duration = Duration::from_secs(20);
 const GIT_FETCH_REFRESH_VISIBLE: Duration = Duration::from_secs(60);
 /// Infrequent `fetch --all` so the branch picker can show ahead/behind for non-current branches
 /// without the previous every-20s full-remote hammering.
-const GIT_FULL_FETCH_REFRESH: Duration = Duration::from_secs(5 * 60);
+const GIT_FULL_FETCH_REFRESH: Duration = Duration::from_mins(5);
 const GIT_BACKGROUND_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const GIT_BACKGROUND_FULL_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -956,7 +956,7 @@ mod tests {
     #[test]
     fn full_fetch_refresh_is_much_slower_than_upstream_fetch() {
         assert!(GIT_FULL_FETCH_REFRESH > GIT_FETCH_REFRESH_FOCUSED);
-        assert!(GIT_FULL_FETCH_REFRESH >= std::time::Duration::from_secs(5 * 60));
+        assert!(GIT_FULL_FETCH_REFRESH >= std::time::Duration::from_mins(5));
     }
 
     #[test]
