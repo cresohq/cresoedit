@@ -13,6 +13,7 @@ use creso_core::{DocumentId, copy_line};
 use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, InputEvent, TextareaState};
 use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Subscription, Window};
 
+use super::clipboard::{clipboard_paths, read_agent_clipboard};
 use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
     inline_insert_padding, inline_token_for_attachment, large_paste_attachment,
@@ -207,14 +208,31 @@ impl CresoWorkspace {
     pub(super) fn paste_agent_clipboard(
         &mut self,
         local_id: LocalSessionId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // The textarea handles plain text, including ⌘⇧V and Ctrl+⇧V, as a normal paste.
+        if !prefers_plain_text_paste(window.modifiers().shift)
+            && let Some(item) = read_agent_clipboard(cx)
+            && self.try_paste_agent_attachment(local_id, &item, window, cx)
+        {
+            cx.stop_propagation();
+        }
+    }
+
+    fn try_paste_agent_attachment(
+        &mut self,
+        local_id: LocalSessionId,
         item: &ClipboardItem,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        // ⌘⇧V / Ctrl+⇧V: paste clipboard text only (skip snippet/image attachments).
-        if prefers_plain_text_paste(window.modifiers().shift) {
-            return false;
+        let paths = clipboard_paths(item).cloned().collect::<Vec<_>>();
+        if !paths.is_empty() {
+            self.attach_dropped_paths_to_agent(paths, window, cx);
+            return true;
         }
+
         let Some(image) = item.entries().iter().find_map(|entry| match entry {
             ClipboardEntry::Image(image) => Some(image),
             _ => None,

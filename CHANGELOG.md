@@ -7,6 +7,7 @@ new version heading.
 
 ### Agents
 
+- Paste files copied in Finder or screenshots from the macOS clipboard into the agent prompt with ⌘V or Ctrl+V.
 - Save reusable chat text in Settings → Skills or with `/skill create NAME`. Enter `/skill NAME` to insert it into your draft.
 - Open Skills settings from Quick Open with `⌘T` → `>Skills`.
 
