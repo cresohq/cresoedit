@@ -12,7 +12,7 @@ use tokio::sync::broadcast;
 use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
 use crate::protocol::{
-    ChatDetailDto, ChatSummaryDto, GitOverviewDto, RemoteCommand, RemoteServerStatus, ServerEvent,
+    ChatDetailDto, GitOverviewDto, RemoteCommand, RemoteServerStatus, ServerEvent,
     WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
 };
 
@@ -164,7 +164,17 @@ impl RemoteBridge {
     }
 
     /// Replaces the complete map of open workspaces and emits delta events for connected clients.
+    ///
+    /// When no WebSocket clients are connected, snapshots are stored without computing overview
+    /// diffs or delta events.
     pub fn sync_workspaces(&self, next: BTreeMap<String, WorkspaceSnapshot>) {
+        if self.connected_clients() == 0 {
+            if let Ok(mut guard) = self.inner.workspaces.write() {
+                *guard = next;
+            }
+            return;
+        }
+
         let (overviews_changed, overviews, events) = {
             let Ok(mut guard) = self.inner.workspaces.write() else {
                 return;
@@ -177,10 +187,6 @@ impl RemoteBridge {
             (overviews_changed, next_overviews, events)
         };
 
-        if self.connected_clients() == 0 {
-            return;
-        }
-
         for event in events {
             self.broadcast(event);
         }
@@ -188,6 +194,16 @@ impl RemoteBridge {
             self.broadcast(ServerEvent::WorkspacesUpdated {
                 workspaces: overviews,
             });
+        }
+    }
+
+    /// Drops all cached workspace snapshots from memory when no paired remote devices can access
+    /// them.
+    pub fn clear_workspaces(&self) {
+        if let Ok(mut guard) = self.inner.workspaces.write()
+            && !guard.is_empty()
+        {
+            guard.clear();
         }
     }
 
@@ -293,6 +309,15 @@ impl RemoteBridge {
             .map_or_else(|_| Vec::new(), |guard| guard.list_devices())
     }
 
+    /// Returns `true` when at least one mobile device is currently paired.
+    #[must_use]
+    pub fn has_paired_devices(&self) -> bool {
+        self.inner
+            .auth
+            .read()
+            .is_ok_and(|guard| !guard.list_devices().is_empty())
+    }
+
     /// Revokes a single paired device by ID.
     pub fn revoke_device(&self, device_id: &str) -> bool {
         self.inner
@@ -374,30 +399,40 @@ fn diff_workspace_chat_lists(
     next_ws: &WorkspaceSnapshot,
     events: &mut Vec<ServerEvent>,
 ) {
-    let prev_active: Vec<ChatSummaryDto> = prev_ws.map_or_else(Vec::new, |ws| {
-        ws.active_chats.iter().map(|c| c.summary.clone()).collect()
-    });
-    let next_active: Vec<ChatSummaryDto> = next_ws
-        .active_chats
-        .iter()
-        .map(|c| c.summary.clone())
-        .collect();
-    let prev_archived: Vec<ChatSummaryDto> = prev_ws.map_or_else(Vec::new, |ws| {
-        ws.archived_chats
+    let prev_active = prev_ws.map_or(&[][..], |ws| ws.active_chats.as_slice());
+    let active_changed = prev_active.len() != next_ws.active_chats.len()
+        || prev_active
             .iter()
-            .map(|c| c.summary.clone())
-            .collect()
-    });
-    let next_archived: Vec<ChatSummaryDto> = next_ws
-        .archived_chats
-        .iter()
-        .map(|c| c.summary.clone())
-        .collect();
+            .zip(next_ws.active_chats.iter())
+            .any(|(a, b)| a.summary != b.summary);
+
+    let archived_changed = match prev_ws {
+        Some(ws) if Arc::ptr_eq(&ws.archived_chats, &next_ws.archived_chats) => false,
+        Some(ws) => {
+            ws.archived_chats.len() != next_ws.archived_chats.len()
+                || ws
+                    .archived_chats
+                    .iter()
+                    .zip(next_ws.archived_chats.iter())
+                    .any(|(a, b)| a.summary != b.summary)
+        }
+        None => !next_ws.archived_chats.is_empty(),
+    };
 
     let prev_providers = prev_ws.map_or(&[][..], |ws| ws.providers.as_slice());
     let providers_changed = prev_providers != next_ws.providers.as_slice();
 
-    if prev_active != next_active || prev_archived != next_archived || providers_changed {
+    if active_changed || archived_changed || providers_changed {
+        let next_active = next_ws
+            .active_chats
+            .iter()
+            .map(|c| c.summary.clone())
+            .collect();
+        let next_archived = next_ws
+            .archived_chats
+            .iter()
+            .map(|c| c.summary.clone())
+            .collect();
         events.push(ServerEvent::WorkspaceChatsChanged {
             workspace_id: ws_id.to_owned(),
             active: next_active,
@@ -543,7 +578,7 @@ mod tests {
                 }),
                 root_path: PathBuf::from("/tmp/cresoedit"),
                 active_chats: Vec::new(),
-                archived_chats: Vec::new(),
+                archived_chats: std::sync::Arc::default(),
                 git: None,
                 providers: Vec::new(),
             },
@@ -556,6 +591,10 @@ mod tests {
         // Second identical sync must emit nothing so clients don't lose scroll position.
         bridge.sync_workspaces(snap);
         assert!(rx.try_recv().is_err());
+
+        bridge.clear_workspaces();
+        assert_eq!(bridge.list_workspaces().len(), 0);
+        assert!(!bridge.has_paired_devices());
         Ok(())
     }
 }

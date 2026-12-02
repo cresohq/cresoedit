@@ -1,9 +1,14 @@
 //! Editor entities, document synchronization, and editor interactions.
 
 use std::cell::RefCell;
+use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
-use creso_core::DocumentId;
+use creso_core::{DocumentId, LanguageId};
+use creso_git::{FileBlame, GutterMark, compute_gutter_marks};
 use gpui_kit::component::input::{
     EditorState, GutterDecorationCollection, InputEvent, TextDecorationCollection,
 };
@@ -11,6 +16,17 @@ use gpui_kit::{AppContext, Context, Entity, IntoElement as _, Subscription, Wind
 
 use super::CresoWorkspace;
 use super::selection_occurrences::SelectionOccurrences;
+
+/// Debounce window before running off-thread editor analysis (symbols, Git gutter/blame diffs,
+/// and URL link scanning) after a keystroke so rapid typing stays zero-jank on the UI thread.
+const EDITOR_ANALYSIS_DEBOUNCE: Duration = Duration::from_millis(100);
+
+struct EditorAnalysisOutput {
+    symbols: Vec<creso_projects::SymbolDef>,
+    gutter_marks: Option<Vec<GutterMark>>,
+    remapped_blame: Option<FileBlame>,
+    url_ranges: Vec<Range<usize>>,
+}
 
 /// GPUI editor entity, cached Git HEAD snapshot, and live gutter collection for one document.
 pub(crate) struct EditorSlot {
@@ -20,12 +36,14 @@ pub(crate) struct EditorSlot {
     pub(super) git_gutter: GutterDecorationCollection,
     pub(super) url_links: TextDecorationCollection,
     pub(super) selection_occurrences: SelectionOccurrences,
-    pub(super) head_text: Option<String>,
+    pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
+    pub(super) analysis_task: Option<gpui_kit::Task<()>>,
     pub(crate) cached_symbols: Vec<creso_projects::SymbolDef>,
     pub(crate) revision: u64,
+    last_observed_selection: Option<Range<usize>>,
     pending_change: PendingEditorChange,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
     _subscription: Subscription,
@@ -56,13 +74,7 @@ impl CresoWorkspace {
         }
         let syntax_key = self.editor_syntax_key(doc.language());
         let initial_text = doc.text();
-        let initial_symbols = creso_projects::extract_file_symbols(
-            doc.path()
-                .unwrap_or_else(|| std::path::Path::new("<buffer>")),
-            &doc.display_name(),
-            doc.language(),
-            &initial_text,
-        );
+        let initial_shared: Arc<str> = Arc::from(initial_text.as_str());
         let soft_wrap = self.config.effective_soft_wrap(doc.path(), doc.language());
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
@@ -80,8 +92,7 @@ impl CresoWorkspace {
             editor.create_gutter_decorations_collection(Vec::new(), cx)
         });
         let url_links = state.update(cx, |editor, cx| {
-            let decorations = crate::editor_urls::url_text_decorations(editor.value().as_ref(), cx);
-            editor.create_decorations_collection(decorations, cx)
+            editor.create_decorations_collection(Vec::new(), cx)
         });
 
         let selection_occurrences = state.update(cx, SelectionOccurrences::new);
@@ -105,10 +116,22 @@ impl CresoWorkspace {
             },
         );
 
-        // Keep selection highlights and the status-bar color chip in sync with caret movement.
-        let selection_observe = cx.observe(&state, move |this, _, cx| {
-            this.refresh_selection_occurrences(doc_id, cx);
-            cx.notify();
+        // Keep selection highlights, breadcrumbs, and the status-bar cursor/color chip in sync
+        // with caret movement without re-rendering the whole workspace on unrelated editor notifies.
+        let selection_observe = cx.observe(&state, move |this, editor_state, cx| {
+            let current_selection = editor_state.read(cx).selected_range();
+            let changed = this.editors.get_mut(&doc_id).is_some_and(|slot| {
+                if slot.last_observed_selection.as_ref() == Some(&current_selection) {
+                    false
+                } else {
+                    slot.last_observed_selection = Some(current_selection);
+                    true
+                }
+            });
+            if changed {
+                this.refresh_selection_occurrences(doc_id, cx);
+                cx.notify();
+            }
         });
         let completion_dismiss_observe =
             Self::observe_completion_dismiss(&state, dismiss_guard.clone(), cx);
@@ -130,8 +153,10 @@ impl CresoWorkspace {
                 git_blame: None,
                 color_previews: Vec::new(),
                 color_preview_task: None,
-                cached_symbols: initial_symbols,
+                analysis_task: None,
+                cached_symbols: Vec::new(),
                 revision: 0,
+                last_observed_selection: None,
                 pending_change: PendingEditorChange::default(),
                 completion_dismiss: dismiss_guard,
                 _subscription: subscription,
@@ -139,6 +164,7 @@ impl CresoWorkspace {
                 _completion_dismiss_observe: completion_dismiss_observe,
             },
         );
+        self.schedule_editor_analysis(doc_id, initial_shared, Duration::ZERO, window, cx);
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
@@ -159,28 +185,103 @@ impl CresoWorkspace {
         }
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
-        let updated_text = editor_state.read(cx).text().to_string();
+        let updated_text: Arc<str> = Arc::from(editor_state.read(cx).text().to_string());
         if let Some(doc) = self.tabs.document_mut(doc_id) {
             doc.sync_content(&updated_text);
-            slot.cached_symbols = creso_projects::extract_file_symbols(
-                doc.path()
-                    .unwrap_or_else(|| std::path::Path::new("<buffer>")),
-                &doc.display_name(),
-                doc.language(),
-                &updated_text,
-            );
             if doc.is_dirty() {
                 self.pin_edited_preview(doc_id, cx);
             }
         }
-        self.recompute_editor_gutter_in_memory(doc_id, cx);
-        self.recompute_editor_blame_in_memory(doc_id, cx);
+        self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
-        self.refresh_editor_url_links(doc_id, cx);
         self.refresh_color_previews(doc_id, window, cx);
         self.schedule_autosave(doc_id, window, cx);
         self.update_window_title(window, cx);
         cx.notify();
+    }
+
+    /// Runs symbol extraction, Git gutter/blame diffs, and URL link scanning off the UI thread
+    /// using one shared `Arc<str>` buffer snapshot, discarding stale results if further edits land.
+    fn schedule_editor_analysis(
+        &mut self,
+        doc_id: DocumentId,
+        text: Arc<str>,
+        delay: Duration,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        let path: PathBuf = doc
+            .path()
+            .map_or_else(|| PathBuf::from("<buffer>"), std::path::Path::to_path_buf);
+        let display_name = doc.display_name();
+        let language: LanguageId = doc.language();
+
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        let target_revision = slot.revision;
+        let head_text = slot.head_text.clone();
+        let blame_snapshot = slot
+            .git_blame
+            .as_ref()
+            .map(crate::git_blame::EditorBlameCache::head_snapshot);
+
+        slot.analysis_task = Some(cx.spawn_in(window, async move |this, cx| {
+            if !delay.is_zero() {
+                cx.background_executor().timer(delay).await;
+            }
+            let output = cx
+                .background_executor()
+                .spawn(async move {
+                    let symbols =
+                        creso_projects::extract_file_symbols(&path, &display_name, language, &text);
+                    let gutter_marks = head_text
+                        .as_deref()
+                        .map(|head| compute_gutter_marks(head, &text));
+                    let remapped_blame = blame_snapshot.map(|(blame_head, head_blame)| {
+                        head_blame.remap_to_text(&blame_head, &text)
+                    });
+                    let url_ranges = creso_core::find_urls(&text)
+                        .into_iter()
+                        .map(|url| url.range)
+                        .collect();
+                    EditorAnalysisOutput {
+                        symbols,
+                        gutter_marks,
+                        remapped_blame,
+                        url_ranges,
+                    }
+                })
+                .await;
+
+            let _ = this.update(cx, |ws, cx| {
+                let Some(slot) = ws.editors.get_mut(&doc_id) else {
+                    return;
+                };
+                if slot.revision != target_revision {
+                    return;
+                }
+                slot.analysis_task = None;
+                slot.cached_symbols = output.symbols;
+                if let Some(remapped) = output.remapped_blame
+                    && let Some(blame) = slot.git_blame.as_mut()
+                {
+                    blame.apply_remapped(remapped);
+                }
+                let url_decorations =
+                    crate::editor_urls::url_decorations_from_ranges(output.url_ranges, cx);
+                if let Some(slot) = ws.editors.get(&doc_id) {
+                    slot.url_links.set(url_decorations, cx);
+                    if let Some(marks) = output.gutter_marks {
+                        Self::apply_editor_gutter_marks(slot, marks, cx);
+                    }
+                }
+                cx.notify();
+            });
+        }));
     }
 
     pub(super) fn new_editor_state(

@@ -668,7 +668,7 @@ impl CresoWorkspace {
         match kind {
             ExplorerPromptKind::NewFile | ExplorerPromptKind::NewDirectory => {
                 Some(match self.focused_tree_path.as_ref() {
-                    Some(sel) if sel.is_dir() => sel.clone(),
+                    Some(sel) if self.explorer_path_is_dir(sel) => sel.clone(),
                     Some(sel) => sel.parent().map_or_else(|| sel.clone(), Path::to_path_buf),
                     None => root_path.to_path_buf(),
                 })
@@ -1014,7 +1014,7 @@ impl CresoWorkspace {
         };
 
         let mut menu = NativeMenu::new();
-        if count == 1 && path.is_dir() {
+        if count == 1 && self.explorer_path_is_dir(path) {
             menu = menu
                 .menu("New File", Box::new(SidebarNewFile))
                 .menu("New Folder", Box::new(SidebarNewFolder))

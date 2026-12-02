@@ -3,6 +3,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_core::{Document, DocumentId};
 use creso_git::{
@@ -128,29 +129,23 @@ impl CresoWorkspace {
 
             let _ = this.update(cx, |ws, cx| {
                 if let Some(slot) = ws.editors.get_mut(&doc_id) {
-                    slot.head_text = head_text;
+                    slot.head_text = head_text.map(|text| match slot.git_blame.as_ref() {
+                        Some(blame) if blame.head_text().as_ref() == text => {
+                            Arc::clone(blame.head_text())
+                        }
+                        _ => Arc::<str>::from(text),
+                    });
                 }
                 ws.recompute_editor_gutter_in_memory(doc_id, cx);
             });
         })
         .detach();
     }
-    pub(super) fn recompute_editor_gutter_in_memory(
-        &self,
-        doc_id: DocumentId,
+    pub(super) fn apply_editor_gutter_marks(
+        slot: &super::editor::EditorSlot,
+        marks: Vec<creso_git::GutterMark>,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-        let Some(head_text) = slot.head_text.as_deref() else {
-            slot.git_gutter.clear(cx);
-            return;
-        };
-
-        let current_text = slot.state.read(cx).value().to_string();
-        let marks = compute_gutter_marks(head_text, &current_text);
-
         let theme = cx.theme();
         let added_color = theme.success;
         let modified_color = theme.info;
@@ -169,6 +164,24 @@ impl CresoWorkspace {
             .collect();
 
         slot.git_gutter.set(decorations, cx);
+    }
+
+    pub(super) fn recompute_editor_gutter_in_memory(
+        &self,
+        doc_id: DocumentId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        let Some(head_text) = slot.head_text.as_deref() else {
+            slot.git_gutter.clear(cx);
+            return;
+        };
+
+        let current_text = slot.state.read(cx).value().to_string();
+        let marks = compute_gutter_marks(head_text, &current_text);
+        Self::apply_editor_gutter_marks(slot, marks, cx);
     }
     pub(crate) fn git_open_diff_async(
         &self,

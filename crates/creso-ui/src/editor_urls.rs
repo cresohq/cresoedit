@@ -84,9 +84,12 @@ pub(crate) fn url_under_editor_cursor(editor: &EditorState) -> Option<String> {
     url_at_offset(editor.value().as_ref(), editor.cursor()).map(|detected| detected.open_url)
 }
 
-/// Builds underline decorations for every detected URL in `text`.
+/// Builds underline decorations for pre-scanned URL byte ranges (computed off the UI thread).
 #[must_use]
-pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> {
+pub(crate) fn url_decorations_from_ranges(
+    ranges: Vec<Range<usize>>,
+    cx: &App,
+) -> Vec<TextDecoration> {
     let style = HighlightStyle {
         color: Some(cx.theme().link),
         underline: Some(UnderlineStyle {
@@ -95,10 +98,17 @@ pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> 
         }),
         ..HighlightStyle::default()
     };
-    find_urls(text)
+    ranges
         .into_iter()
-        .map(|url| TextDecoration::new(url.range, style))
+        .map(|range| TextDecoration::new(range, style))
         .collect()
+}
+
+/// Builds underline decorations for every detected URL in `text`.
+#[must_use]
+pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> {
+    let ranges = find_urls(text).into_iter().map(|url| url.range).collect();
+    url_decorations_from_ranges(ranges, cx)
 }
 
 /// While Cmd/Ctrl is held, turns the pointer into a hand over each URL range.

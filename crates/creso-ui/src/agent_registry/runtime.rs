@@ -6,12 +6,13 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_agents::{
     AgentProfilesConfig, AgentRunState, LocalSessionId, ProviderId, StoredChat, WorkspaceChatStore,
 };
 use creso_core::canonicalize_project_path;
-use creso_remote::{GitOverviewDto, workspace_id_for_path};
+use creso_remote::{ChatDetailDto, GitOverviewDto, workspace_id_for_path};
 
 use crate::agent_panel::AgentSessionState;
 
@@ -40,6 +41,10 @@ pub(crate) struct WorkspaceAgentRuntime {
     pub(crate) git_cache: Option<GitOverviewDto>,
     /// True while a background Git refresh for this headless workspace is in flight.
     pub(crate) git_refreshing: bool,
+    /// Cached directory existence probed off the UI thread (avoids synchronous `is_dir()` on sync ticks).
+    pub(crate) root_dir_exists: bool,
+    /// Memoized Remote Companion DTOs for archived chats keyed by a zero-alloc archive fingerprint.
+    pub(crate) archived_dto_cache: Option<(u64, Arc<Vec<ChatDetailDto>>)>,
 }
 
 impl WorkspaceAgentRuntime {
@@ -59,6 +64,8 @@ impl WorkspaceAgentRuntime {
             pinned_for_remote,
             git_cache: None,
             git_refreshing: false,
+            root_dir_exists: true,
+            archived_dto_cache: None,
         }
     }
 

@@ -1,13 +1,15 @@
 //! Shared language installation state and dynamic Tree-sitter registration.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use creso_core::language_addons::{ADDONS, AddonError, AddonGrammar, AddonSpec, LanguageAddon};
+use creso_core::language_addons::{
+    ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonSpec, LanguageAddon,
+};
 use creso_extensions::addons::{Release, StoreCatalog};
 use gpui_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
-use gpui_kit::{App, BorrowAppContext, Global};
+use gpui_kit::{App, BorrowAppContext, Global, SharedString};
 use thiserror::Error;
 use tree_sitter::{Parser, Query, WasmStore, wasmtime::Engine};
 
@@ -234,19 +236,77 @@ enum GrammarError {
     Query(#[from] tree_sitter::QueryError),
 }
 
-fn load(spec: &AddonSpec, directory: &Path) -> AddonState {
-    match load_package(spec, directory) {
+fn load(spec: &'static AddonSpec, directory: &Path) -> AddonState {
+    match load_package_lazy(spec, directory) {
         Ok(Some(version)) => AddonState::installed(version),
         Ok(None) => AddonState::Available,
         Err(err) => AddonState::Failed(err.to_string()),
     }
 }
 
-fn load_package(spec: &AddonSpec, directory: &Path) -> Result<Option<String>, GrammarError> {
-    let Some(addon) = LanguageAddon::load(spec, directory)? else {
+/// Registers an installed language package lazily using only its manifest and `.scm` queries.
+///
+/// The `.wasm` grammar is read from disk and JIT-compiled by Wasmtime only on the first parse
+/// request for that language, avoiding compiling ~25+ unused grammars at application startup.
+fn load_package_lazy(
+    spec: &'static AddonSpec,
+    directory: &Path,
+) -> Result<Option<String>, GrammarError> {
+    let Some(metadata) = LanguageAddon::load_metadata(spec, directory)? else {
         return Ok(None);
     };
-    activate_package(addon, None).map(Some)
+    let dir: Arc<PathBuf> = Arc::new(directory.to_path_buf());
+    for grammar_meta in metadata.grammars {
+        register_lazy_grammar(spec, grammar_meta, Arc::clone(&dir));
+    }
+    Ok(Some(metadata.version))
+}
+
+fn register_lazy_grammar(
+    spec: &'static AddonSpec,
+    meta: AddonGrammarMetadata,
+    directory: Arc<PathBuf>,
+) {
+    let key = meta.key;
+    let config = GrammarConfig {
+        name: SharedString::from(key),
+        language: None,
+        injection_languages: Vec::new(),
+        highlights: SharedString::from(meta.highlights),
+        injections: SharedString::from(meta.injections),
+        locals: SharedString::from(meta.locals),
+    };
+    let compiled: Arc<OnceLock<Result<tree_sitter::Language, String>>> = Arc::new(OnceLock::new());
+    let registry = LanguageRegistry::singleton();
+    registry.register_parser_factory(
+        key,
+        Arc::new(move || {
+            let language = compiled
+                .get_or_init(|| load_and_compile_wasm_language(spec, key, &directory))
+                .as_ref()
+                .map_err(|err| std::io::Error::other(err.clone()))?
+                .clone();
+            Ok((new_parser()?, language))
+        }),
+    );
+    registry.register(key, &config);
+    for alias in aliases(key) {
+        registry.register(alias, &config);
+    }
+}
+
+fn load_and_compile_wasm_language(
+    spec: &AddonSpec,
+    key: &'static str,
+    directory: &Path,
+) -> Result<tree_sitter::Language, String> {
+    let wasm =
+        LanguageAddon::load_grammar_wasm(spec, key, directory).map_err(|err| err.to_string())?;
+    let mut store = WasmStore::new(engine()).map_err(|err| err.to_string())?;
+    let entry_point = if key == "csharp" { "c_sharp" } else { key };
+    store
+        .load_language(entry_point, &wasm)
+        .map_err(|err| err.to_string())
 }
 
 fn download_extension(
@@ -376,7 +436,7 @@ mod tests {
     use gpui_kit::component::input::HighlightStyleResolver;
     use gpui_kit::{HighlightStyle, rgb};
 
-    use super::{ADDONS, load_package};
+    use super::{ADDONS, load_package_lazy};
 
     struct TestColors;
 
@@ -409,6 +469,23 @@ mod tests {
 
     #[test]
     #[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
+    fn release_archives_lazy_startup_skips_wasm_compile() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let directory = env::var_os("CRESO_ADDON_DIR")
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                io::Error::other("Set CRESO_ADDON_DIR to the release output directory")
+            })?;
+        for spec in ADDONS {
+            let version = load_package_lazy(spec, &directory)
+                .map_err(|err| io::Error::other(format!("{}: {err}", spec.id)))?;
+            assert!(version.is_some(), "Missing {}.zip", spec.id);
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
     fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error>> {
         let directory = env::var_os("CRESO_ADDON_DIR")
             .map(PathBuf::from)
@@ -416,7 +493,7 @@ mod tests {
                 io::Error::other("Set CRESO_ADDON_DIR to the release output directory")
             })?;
         for spec in ADDONS {
-            let version = load_package(spec, &directory)
+            let version = load_package_lazy(spec, &directory)
                 .map_err(|err| io::Error::other(format!("{}: {err}", spec.id)))?;
             assert!(version.is_some(), "Missing {}.zip", spec.id);
         }

@@ -2,7 +2,10 @@
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, CliStatus, ProviderId, StoredChat,
@@ -20,15 +23,16 @@ use crate::agent_panel::AgentSessionState;
 /// Builds a complete remote-serializable snapshot for a single workspace runtime.
 ///
 /// Prefers `live_git` (from an open desktop window) when present and falls back to the
-/// runtime's cached headless Git overview.
+/// runtime's cached headless Git overview. Reuses cached archived chat DTOs via [`Arc`]
+/// whenever the workspace's archive fingerprint is unchanged.
 #[must_use]
 pub(crate) fn build_workspace_snapshot(
-    runtime: &WorkspaceAgentRuntime,
+    runtime: &mut WorkspaceAgentRuntime,
     profiles: &AgentProfilesConfig,
     cli_statuses: &BTreeMap<ProviderId, CliStatus>,
     live_git: Option<&creso_git::RepoSummary>,
 ) -> WorkspaceSnapshot {
-    let workspace_id = &runtime.workspace_id;
+    let workspace_id = runtime.workspace_id.clone();
     let root_path = runtime.root_path.clone();
     let name = workspace_display_name(&root_path);
 
@@ -58,16 +62,12 @@ pub(crate) fn build_workspace_snapshot(
             .map_or(0, |stored| stored.updated_at_secs);
         indexed_active.push((
             idx,
-            session_to_chat_detail(workspace_id, session, persisted_ts),
+            session_to_chat_detail(&workspace_id, session, persisted_ts),
         ));
     }
 
     let active_chats = sort_active_chats_newest_first(indexed_active);
-
-    let archived_chats: Vec<ChatDetailDto> = runtime
-        .visible_archived_chats(profiles)
-        .map(|stored| stored_chat_to_detail(workspace_id, stored))
-        .collect();
+    let archived_chats = cached_archived_chat_dtos(runtime, profiles);
 
     let git = live_git
         .map(git_overview_from_summary)
@@ -81,7 +81,7 @@ pub(crate) fn build_workspace_snapshot(
     let providers = remote_provider_options(&root_path, profiles, cli_statuses);
 
     let overview = WorkspaceOverviewDto {
-        id: workspace_id.clone(),
+        id: workspace_id,
         name,
         path: root_path.display().to_string(),
         active_chat_count: active_chats.len(),
@@ -103,6 +103,222 @@ pub(crate) fn build_workspace_snapshot(
         git,
         providers,
     }
+}
+
+fn archived_chats_fingerprint(
+    runtime: &WorkspaceAgentRuntime,
+    profiles: &AgentProfilesConfig,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for provider in ALL_PROVIDERS {
+        profiles.is_provider_enabled(provider).hash(&mut hasher);
+    }
+    for stored in runtime.visible_archived_chats(profiles) {
+        stored.id.hash(&mut hasher);
+        stored.provider.hash(&mut hasher);
+        stored.profile_label.hash(&mut hasher);
+        stored.title.hash(&mut hasher);
+        stored.model_id.hash(&mut hasher);
+        stored.updated_at_secs.hash(&mut hasher);
+        stored.messages.len().hash(&mut hasher);
+        if let Some(last) = stored.messages.last() {
+            last.id.hash(&mut hasher);
+            last.text.len().hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
+fn cached_archived_chat_dtos(
+    runtime: &mut WorkspaceAgentRuntime,
+    profiles: &AgentProfilesConfig,
+) -> Arc<Vec<ChatDetailDto>> {
+    let fp = archived_chats_fingerprint(runtime, profiles);
+    if let Some((cached_fp, cached)) = &runtime.archived_dto_cache
+        && *cached_fp == fp
+    {
+        return Arc::clone(cached);
+    }
+    let workspace_id = &runtime.workspace_id;
+    let built: Arc<Vec<ChatDetailDto>> = Arc::new(
+        runtime
+            .visible_archived_chats(profiles)
+            .map(|stored| stored_chat_to_detail(workspace_id, stored))
+            .collect(),
+    );
+    runtime.archived_dto_cache = Some((fp, Arc::clone(&built)));
+    built
+}
+
+/// Zero-allocation fingerprint of a single workspace's Remote Companion state so periodic sync
+/// ticks skip rebuilding and cloning snapshots whenever nothing changed.
+pub(crate) fn hash_workspace_remote_state(
+    runtime: &WorkspaceAgentRuntime,
+    profiles: &AgentProfilesConfig,
+    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+    live_git: Option<&creso_git::RepoSummary>,
+    hasher: &mut DefaultHasher,
+) {
+    runtime.workspace_id.hash(hasher);
+    runtime.is_window_open().hash(hasher);
+    runtime.pinned_for_remote.hash(hasher);
+    (runtime.load_state as u8).hash(hasher);
+    archived_chats_fingerprint(runtime, profiles).hash(hasher);
+
+    for provider in ALL_PROVIDERS {
+        let enabled = profiles.is_provider_enabled(provider);
+        enabled.hash(hasher);
+        if !enabled {
+            continue;
+        }
+        cli_statuses
+            .get(&provider)
+            .and_then(|s| s.binary_path.as_ref())
+            .is_some()
+            .hash(hasher);
+        profiles
+            .preferred_model_for_workspace(&runtime.root_path, provider)
+            .hash(hasher);
+        for prof in profiles.profiles_for(provider) {
+            prof.id.hash(hasher);
+            prof.label.hash(hasher);
+        }
+    }
+
+    hash_git_remote_state(live_git, runtime.git_cache.as_ref(), hasher);
+    for session in runtime.visible_sessions(profiles) {
+        hash_session_remote_state(session, hasher);
+    }
+}
+
+fn hash_git_remote_state(
+    live_git: Option<&creso_git::RepoSummary>,
+    cached_git: Option<&creso_remote::GitOverviewDto>,
+    hasher: &mut DefaultHasher,
+) {
+    if let Some(summary) = live_git {
+        1_u8.hash(hasher);
+        summary.branch.hash(hasher);
+        summary.detached.hash(hasher);
+        summary.upstream.hash(hasher);
+        summary.ahead.hash(hasher);
+        summary.behind.hash(hasher);
+        summary.in_merge.hash(hasher);
+        summary.in_rebase.hash(hasher);
+        summary.staged.len().hash(hasher);
+        summary.unstaged.len().hash(hasher);
+        summary.untracked.len().hash(hasher);
+        summary.conflicted.len().hash(hasher);
+        for f in &summary.staged {
+            f.path.hash(hasher);
+            std::mem::discriminant(&f.kind).hash(hasher);
+            f.is_submodule.hash(hasher);
+        }
+        for f in &summary.unstaged {
+            f.path.hash(hasher);
+            std::mem::discriminant(&f.kind).hash(hasher);
+            f.is_submodule.hash(hasher);
+        }
+        for f in &summary.untracked {
+            f.path.hash(hasher);
+        }
+        for f in &summary.conflicted {
+            f.path.hash(hasher);
+        }
+    } else if let Some(git) = cached_git {
+        2_u8.hash(hasher);
+        git.is_repo.hash(hasher);
+        git.branch.hash(hasher);
+        git.detached.hash(hasher);
+        git.upstream.hash(hasher);
+        git.ahead.hash(hasher);
+        git.behind.hash(hasher);
+        git.in_merge.hash(hasher);
+        git.in_rebase.hash(hasher);
+        git.staged.len().hash(hasher);
+        git.unstaged.len().hash(hasher);
+        git.untracked.len().hash(hasher);
+        git.conflicted.len().hash(hasher);
+        for f in &git.staged {
+            f.path.hash(hasher);
+            f.badge.hash(hasher);
+            f.is_submodule.hash(hasher);
+        }
+        for f in &git.unstaged {
+            f.path.hash(hasher);
+            f.badge.hash(hasher);
+            f.is_submodule.hash(hasher);
+        }
+        for f in &git.untracked {
+            f.path.hash(hasher);
+        }
+        for f in &git.conflicted {
+            f.path.hash(hasher);
+        }
+    } else {
+        0_u8.hash(hasher);
+    }
+}
+
+fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHasher) {
+    session.chat_id.hash(hasher);
+    session.provider.hash(hasher);
+    session.profile_label.hash(hasher);
+    session.title.hash(hasher);
+    session.selected_model.hash(hasher);
+    std::mem::discriminant(&session.run_state).hash(hasher);
+    session.last_error.hash(hasher);
+    session.send_now.hash(hasher);
+    session.messages.len().hash(hasher);
+    for msg in &session.messages {
+        msg.id.hash(hasher);
+        std::mem::discriminant(&msg.role).hash(hasher);
+        msg.text.hash(hasher);
+        msg.thinking.hash(hasher);
+        msg.tool_calls.len().hash(hasher);
+        for tc in &msg.tool_calls {
+            tc.call_id.hash(hasher);
+            tc.name.hash(hasher);
+            std::mem::discriminant(&tc.status).hash(hasher);
+            tc.summary.hash(hasher);
+            tc.output.hash(hasher);
+            tc.touched_files.len().hash(hasher);
+        }
+        if let Some(plan) = &msg.plan {
+            plan.request_id.hash(hasher);
+            plan.tool_call_id.hash(hasher);
+            std::mem::discriminant(&plan.decision).hash(hasher);
+            plan.name.hash(hasher);
+            plan.plan_markdown.len().hash(hasher);
+        }
+    }
+    if let Some(perm) = &session.pending_permission {
+        perm.request_id.hash(hasher);
+        perm.title.hash(hasher);
+    }
+    if let Some(plan) = &session.pending_plan {
+        plan.request_id.hash(hasher);
+        plan.tool_call_id.hash(hasher);
+        std::mem::discriminant(&plan.decision).hash(hasher);
+        plan.plan_markdown.len().hash(hasher);
+    }
+    session.prompt_queue.len().hash(hasher);
+    for item in session.prompt_queue.iter() {
+        item.id.hash(hasher);
+        item.text.hash(hasher);
+    }
+    session.models.len().hash(hasher);
+    session.config_options.len().hash(hasher);
+    for opt in &session.config_options {
+        opt.id.hash(hasher);
+        opt.current_value.hash(hasher);
+    }
+    session.usage.input_tokens.hash(hasher);
+    session.usage.output_tokens.hash(hasher);
+    session.usage.cached_input_tokens.hash(hasher);
+    session.usage.context_used_tokens.hash(hasher);
+    session.usage.context_window_tokens.hash(hasher);
+    session.usage.total_tokens().hash(hasher);
 }
 
 /// Resolves a provider CLI binary path using cached CLI detection statuses with PATH fallback.
@@ -346,7 +562,7 @@ mod tests {
 
         let profiles = AgentProfilesConfig::default();
         let cli_statuses = BTreeMap::new();
-        let snap = build_workspace_snapshot(&rt, &profiles, &cli_statuses, None);
+        let snap = build_workspace_snapshot(&mut rt, &profiles, &cli_statuses, None);
         let overview = snap.overview;
         assert!(overview.is_some());
         if let Some(ov) = overview {
@@ -355,5 +571,48 @@ mod tests {
             assert!(ov.pinned);
             assert_eq!(ov.git_branch.as_deref(), Some("main"));
         }
+
+        // Second snapshot reuses the exact same `Arc` allocation for archived chats.
+        let snap2 = build_workspace_snapshot(&mut rt, &profiles, &cli_statuses, None);
+        assert!(std::sync::Arc::ptr_eq(
+            &snap.archived_chats,
+            &snap2.archived_chats
+        ));
+    }
+
+    #[test]
+    fn remote_sync_fingerprint_is_stable_when_idle_and_changes_on_mutations() {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::Hasher;
+
+        let fp = |rt: &WorkspaceAgentRuntime, profiles: &AgentProfilesConfig| {
+            let mut h = DefaultHasher::new();
+            super::hash_workspace_remote_state(rt, profiles, &BTreeMap::new(), None, &mut h);
+            h.finish()
+        };
+
+        let mut rt = WorkspaceAgentRuntime::new(Path::new("/nonexistent/beta"), true);
+        let profiles = AgentProfilesConfig::default();
+
+        let idle_a = fp(&rt, &profiles);
+        let idle_b = fp(&rt, &profiles);
+        assert_eq!(idle_a, idle_b);
+
+        rt.git_cache = Some(GitOverviewDto {
+            is_repo: true,
+            branch: String::from("feat/perf"),
+            detached: false,
+            upstream: None,
+            ahead: 1,
+            behind: 0,
+            in_merge: false,
+            in_rebase: false,
+            staged: Vec::new(),
+            unstaged: Vec::new(),
+            untracked: Vec::new(),
+            conflicted: Vec::new(),
+        });
+        let after_git = fp(&rt, &profiles);
+        assert_ne!(idle_a, after_git);
     }
 }

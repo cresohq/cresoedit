@@ -28,7 +28,7 @@ pub(crate) use cli_cache::SharedCliState;
 pub(crate) use events::sanitize_ai_commit_message;
 pub(crate) use persistence::ChatPersistenceTracker;
 pub(crate) use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
-pub(crate) use snapshot::build_workspace_snapshot;
+pub(crate) use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 
 /// Process-wide singleton managing all open and headless workspace agent runtimes.
 pub(crate) struct AgentRegistry {
@@ -264,7 +264,7 @@ impl AgentRegistry {
             for path in &canonical_set {
                 let rt = reg.ensure_workspace_mut(path, true);
                 rt.pinned_for_remote = true;
-                if rt.load_state == StoreLoadState::Unloaded && path.is_dir() {
+                if rt.load_state == StoreLoadState::Unloaded {
                     to_load.push(path.clone());
                 }
             }
@@ -300,9 +300,17 @@ impl AgentRegistry {
 
         let load_cwd = canonical_cwd.clone();
         cx.spawn(async move |cx| {
-            let loaded = cx
+            let (dir_exists, loaded) = cx
                 .background_executor()
-                .spawn(async move { WorkspaceChatStore::load_for_workspace(&load_cwd) })
+                .spawn(async move {
+                    let exists = load_cwd.is_dir();
+                    let store = if exists {
+                        WorkspaceChatStore::load_for_workspace(&load_cwd)
+                    } else {
+                        WorkspaceChatStore::default()
+                    };
+                    (exists, store)
+                })
                 .await;
 
             cx.update(|cx| {
@@ -316,6 +324,7 @@ impl AgentRegistry {
                         let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
                             return;
                         };
+                        rt.root_dir_exists = dir_exists;
                         let before_len = rt.sessions.len();
                         let changed = rt.hydrate_from_store(loaded, || {
                             let id = next_dormant;
@@ -344,6 +353,49 @@ impl AgentRegistry {
         .detach();
     }
 
+    /// Computes a zero-allocation fingerprint of all Remote Companion-visible workspace state so
+    /// periodic sync ticks skip building and cloning snapshots whenever nothing changed.
+    pub(crate) fn remote_sync_fingerprint(
+        open_window_git: &HashMap<PathBuf, creso_git::RepoSummary>,
+        has_connected_clients: bool,
+        cx: &App,
+    ) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let mut hasher = DefaultHasher::new();
+        has_connected_clients.hash(&mut hasher);
+        if !cx.has_global::<Self>() {
+            return hasher.finish();
+        }
+        let default_profiles = creso_agents::AgentProfilesConfig::default();
+        let profiles = cx
+            .try_global::<SharedAgentProfiles>()
+            .map_or(&default_profiles, |g| &g.config);
+        let default_cli = BTreeMap::new();
+        let cli_statuses = cx
+            .try_global::<SharedCliState>()
+            .map_or(&default_cli, |g| &g.cli_statuses);
+
+        let reg = cx.global::<Self>();
+        for (path, rt) in &reg.workspaces {
+            if !rt.is_window_open() && !rt.root_dir_exists {
+                continue;
+            }
+            if !rt.is_window_open() && !rt.pinned_for_remote && !rt.has_active_work() {
+                continue;
+            }
+            hash_workspace_remote_state(
+                rt,
+                profiles,
+                cli_statuses,
+                open_window_git.get(path),
+                &mut hasher,
+            );
+        }
+        hasher.finish()
+    }
+
     /// Builds Remote Companion snapshots for all open, pinned, or busy workspaces.
     ///
     /// Also triggers on-demand headless Git probes for workspaces without an open window when
@@ -363,13 +415,12 @@ impl AgentRegistry {
             .try_global::<SharedCliState>()
             .map_or_default(|g| g.cli_statuses.clone());
 
-        let (snapshots, headless_git_needed) = {
-            let reg = cx.global::<Self>();
+        let (snapshots, headless_git_needed) = cx.update_global::<Self, _>(|reg, _| {
             let mut snapshots = BTreeMap::new();
             let mut headless_git_needed = Vec::new();
 
-            for (path, rt) in &reg.workspaces {
-                if !rt.is_window_open() && !path.is_dir() {
+            for (path, rt) in &mut reg.workspaces {
+                if !rt.is_window_open() && !rt.root_dir_exists {
                     continue;
                 }
                 if !rt.is_window_open() && !rt.pinned_for_remote && !rt.has_active_work() {
@@ -388,7 +439,7 @@ impl AgentRegistry {
                 snapshots.insert(rt.workspace_id.clone(), snap);
             }
             (snapshots, headless_git_needed)
-        };
+        });
 
         for path in headless_git_needed {
             Self::refresh_headless_git_async(path, cx);

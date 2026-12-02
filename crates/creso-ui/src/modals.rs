@@ -211,17 +211,19 @@ impl CresoWorkspace {
                     in_current_file: true,
                 })
                 .collect(),
-            crate::quick_open_query::QuickOpenMode::ProjectSymbols(filter) => self
-                .symbols
-                .index
-                .search_symbols(filter, QUICK_OPEN_LIMIT)
-                .into_iter()
-                .cloned()
-                .map(|symbol| QuickOpenItem::Symbol {
-                    symbol,
-                    in_current_file: false,
+            crate::quick_open_query::QuickOpenMode::ProjectSymbols(filter) => {
+                self.symbols.index.read().map_or_default(|index| {
+                    index
+                        .search_symbols(filter, QUICK_OPEN_LIMIT)
+                        .into_iter()
+                        .cloned()
+                        .map(|symbol| QuickOpenItem::Symbol {
+                            symbol,
+                            in_current_file: false,
+                        })
+                        .collect()
                 })
-                .collect(),
+            }
             crate::quick_open_query::QuickOpenMode::File {
                 query: file_query,
                 line,
