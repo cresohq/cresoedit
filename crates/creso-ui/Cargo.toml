@@ -36,4 +36,5 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPa
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString", "NSURL"] }
 
 [dev-dependencies]
+image.workspace = true
 tempfile.workspace = true

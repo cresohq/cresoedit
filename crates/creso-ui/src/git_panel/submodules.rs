@@ -1,15 +1,99 @@
 //! Multi-repository submodule state, visibility predicates, and scoped GPUI ID helpers.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
+use creso_git::{
+    BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry, StatusEntry,
+};
 use gpui_kit::Entity;
 use gpui_kit::component::input::TextareaState;
 
 use super::{
-    GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
+    ChangeBucket, GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection,
+    PendingDiscard,
 };
+
+/// One row in the collapsible `SUBMODULES` catalog under a parent repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubmoduleGroupItem {
+    /// Initialized submodule with no unstaged/untracked parent gitlink change.
+    Clean {
+        /// Forward-slash path relative to the parent repository.
+        path: String,
+    },
+    /// Parent gitlink appears in unstaged or untracked changes (stage/discard apply).
+    Changed {
+        bucket: ChangeBucket,
+        entry: StatusEntry,
+    },
+}
+
+/// Builds the root repo `SUBMODULES` catalog: every discovered submodule, overlaying unstaged /
+/// untracked parent gitlink status when present so clean modules stay visible for Open.
+#[must_use]
+pub(crate) fn root_submodule_group_items(
+    discovered_rel_paths: &[String],
+    summary: &RepoSummary,
+) -> Vec<SubmoduleGroupItem> {
+    let mut status_by_path: HashMap<String, (ChangeBucket, StatusEntry)> = HashMap::new();
+    for entry in &summary.unstaged {
+        if entry.is_submodule {
+            status_by_path.insert(entry.path.clone(), (ChangeBucket::Unstaged, entry.clone()));
+        }
+    }
+    for entry in &summary.untracked {
+        if entry.is_submodule {
+            status_by_path
+                .entry(entry.path.clone())
+                .or_insert_with(|| (ChangeBucket::Untracked, entry.clone()));
+        }
+    }
+
+    let mut paths = Vec::with_capacity(discovered_rel_paths.len().max(status_by_path.len()));
+    let mut seen = HashSet::new();
+    for path in discovered_rel_paths {
+        if seen.insert(path.clone()) {
+            paths.push(path.clone());
+        }
+    }
+    for path in status_by_path.keys() {
+        if seen.insert(path.clone()) {
+            paths.push(path.clone());
+        }
+    }
+
+    paths
+        .into_iter()
+        .map(|path| match status_by_path.remove(&path) {
+            Some((bucket, entry)) => SubmoduleGroupItem::Changed { bucket, entry },
+            None => SubmoduleGroupItem::Clean { path },
+        })
+        .collect()
+}
+
+/// Unstaged/untracked submodule gitlinks for nested (non-root) repo sections.
+#[must_use]
+pub(crate) fn status_submodule_group_items(summary: &RepoSummary) -> Vec<SubmoduleGroupItem> {
+    let mut items = Vec::new();
+    for entry in &summary.unstaged {
+        if entry.is_submodule {
+            items.push(SubmoduleGroupItem::Changed {
+                bucket: ChangeBucket::Unstaged,
+                entry: entry.clone(),
+            });
+        }
+    }
+    for entry in &summary.untracked {
+        if entry.is_submodule {
+            items.push(SubmoduleGroupItem::Changed {
+                bucket: ChangeBucket::Untracked,
+                entry: entry.clone(),
+            });
+        }
+    }
+    items
+}
 
 /// Per-submodule Git state preserved across refreshes inside [`crate::workspace::CresoWorkspace`].
 pub(crate) struct SubmoduleGitState {
@@ -191,9 +275,11 @@ mod tests {
     use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
     use super::{
-        collect_submodule_paths_from_summary, pick_repo_root_for_file, scoped_row_id,
+        SubmoduleGroupItem, collect_submodule_paths_from_summary, pick_repo_root_for_file,
+        root_submodule_group_items, scoped_row_id, status_submodule_group_items,
         submodule_has_panel_activity, total_workspace_git_changes,
     };
+    use crate::git_panel::ChangeBucket;
 
     fn base_summary() -> RepoSummary {
         RepoSummary {
@@ -348,5 +434,63 @@ mod tests {
     fn scoped_row_id_separates_slots_and_indices() {
         assert_ne!(scoped_row_id(0, 0), scoped_row_id(1, 0));
         assert_ne!(scoped_row_id(1, 0), scoped_row_id(1, 1));
+    }
+
+    #[test]
+    fn root_submodule_catalog_lists_clean_and_overlays_unstaged_status() {
+        let discovered = vec![
+            String::from("packages/clean"),
+            String::from("packages/dirty"),
+            String::from("vendor/tool"),
+        ];
+        let summary = RepoSummary {
+            unstaged: vec![entry("packages/dirty", true)],
+            untracked: vec![entry("orphan-sub", true)],
+            ..base_summary()
+        };
+
+        let items = root_submodule_group_items(&discovered, &summary);
+        assert_eq!(
+            items,
+            vec![
+                SubmoduleGroupItem::Clean {
+                    path: String::from("packages/clean"),
+                },
+                SubmoduleGroupItem::Changed {
+                    bucket: ChangeBucket::Unstaged,
+                    entry: entry("packages/dirty", true),
+                },
+                SubmoduleGroupItem::Clean {
+                    path: String::from("vendor/tool"),
+                },
+                SubmoduleGroupItem::Changed {
+                    bucket: ChangeBucket::Untracked,
+                    entry: entry("orphan-sub", true),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn status_submodule_group_keeps_only_unstaged_and_untracked() {
+        let summary = RepoSummary {
+            staged: vec![entry("libs/staged", true)],
+            unstaged: vec![entry("libs/a", true)],
+            untracked: vec![entry("libs/b", true)],
+            ..base_summary()
+        };
+        assert_eq!(
+            status_submodule_group_items(&summary),
+            vec![
+                SubmoduleGroupItem::Changed {
+                    bucket: ChangeBucket::Unstaged,
+                    entry: entry("libs/a", true),
+                },
+                SubmoduleGroupItem::Changed {
+                    bucket: ChangeBucket::Untracked,
+                    entry: entry("libs/b", true),
+                },
+            ]
+        );
     }
 }

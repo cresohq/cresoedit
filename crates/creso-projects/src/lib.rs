@@ -4,10 +4,12 @@
 //! Zero UI dependencies: all logic here runs off the GPUI UI thread and is unit-tested directly.
 
 pub mod content_search;
+pub mod disk_probe;
 pub mod error;
 pub mod search;
 pub mod skip;
 pub mod store;
+pub mod symbols;
 pub mod tree;
 pub mod watcher;
 
@@ -17,6 +19,7 @@ pub use content_search::{
     search_project_text_filtered, search_project_text_with_filters,
     search_project_text_with_progress,
 };
+pub use disk_probe::{PathStampProbe, open_paths_outside_root};
 pub use error::ProjectError;
 pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{
@@ -24,6 +27,10 @@ pub use skip::{
     path_has_always_skipped_component,
 };
 pub use store::{ProjectEntry, ProjectSearchSession, ProjectStore};
+pub use symbols::{
+    CursorToken, DefinitionTarget, SymbolDef, SymbolIndex, SymbolKind, active_symbols_at_line,
+    extract_file_symbols,
+};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,
     ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex, TreeNode,

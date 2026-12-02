@@ -4,8 +4,10 @@
 //! editor logic remains fast, modular, and exhaustively unit-testable.
 
 pub mod bug_report;
+pub mod comment;
 pub mod completion;
 pub mod config;
+mod config_share;
 pub mod document;
 pub mod file_kind;
 pub mod font;
@@ -26,6 +28,7 @@ pub mod session;
 pub mod tabs;
 pub mod urls;
 
+pub use comment::{CommentSyntax, comment_syntax_for_language, toggle_line_comment};
 pub use completion::{
     CompletionDismissAction, CompletionDismissState, MAX_BUFFER_COMPLETIONS, MIN_AUTO_PREFIX_CHARS,
     MIN_INVOKED_PREFIX_CHARS, identifier_prefix, is_word_char, iter_words, suggest_buffer_words,
@@ -62,7 +65,7 @@ pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
-pub use tabs::{OpenOutcome, TabManager};
+pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};
 pub use urls::{DetectedUrl, find_urls, url_at_offset, url_at_offset_in_line};
 
 use thiserror::Error;

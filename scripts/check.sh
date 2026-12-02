@@ -86,4 +86,7 @@ case "${1:-all}" in
         ;;
 esac
 
+echo "==> Pruning oversized build caches"
+./scripts/prune-build-artifacts.sh --quiet
+
 echo "CHECKS PASSED."

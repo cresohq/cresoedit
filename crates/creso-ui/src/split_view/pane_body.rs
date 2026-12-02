@@ -83,6 +83,7 @@ impl CresoWorkspace {
                             this.open_file_find(doc_id, window, cx);
                         },
                     ))
+                    .children(self.render_editor_breadcrumbs(doc_id, cx))
                     .children(self.render_file_find(doc_id, cx))
                     .flex_1()
                     .min_h(px(0.0))

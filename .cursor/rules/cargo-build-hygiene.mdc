@@ -12,3 +12,4 @@ Full `target/` trees are multi‑GB. Duplicate trees (extra `CARGO_TARGET_DIR`, 
 - If a git worktree is unavoidable, set `CARGO_TARGET_DIR` to the **main checkout’s** `target/` so artefacts are not duplicated.
 - Temporary build dirs only when isolation is required. Delete every directory **you** created after the run (including on failure), but only after confirming no other `cargo`/`rustc` is using it.
 - Remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees.
+- Run `./scripts/prune-build-artifacts.sh` when disk is tight or after heavy build/check runs (add `--release` after packaging). Caps `debug/incremental`, clears Sparkle appcast caches / `target/doc`, and drops stale `target/release`. `check.sh` and the Cursor `stop` hook already invoke it — do not skip pruning and wait for the user to ask.

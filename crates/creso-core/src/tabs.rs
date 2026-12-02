@@ -13,12 +13,29 @@ pub enum OpenOutcome {
     FocusedExisting(DocumentId),
 }
 
+/// Maximum number of recently closed tabs remembered for "Reopen Closed Tab".
+const MAX_CLOSED_TAB_HISTORY: usize = 30;
+
+/// Snapshot of a closed tab so it can be restored via "Reopen Closed Tab" (`Cmd+Shift+W`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClosedTabEntry {
+    /// On-disk path for file-backed tabs, or `None` for untitled/scratch buffers.
+    pub path: Option<PathBuf>,
+    /// Display title preserved for untitled/scratch buffers.
+    pub title: String,
+    /// Detected language of the closed buffer.
+    pub language: LanguageId,
+    /// Saved text content when reopening an unsaved untitled/scratch tab.
+    pub content: Option<String>,
+}
+
 /// Manages the ordered list of open [`Document`] tabs and the active selection.
 #[derive(Debug, Default)]
 pub struct TabManager {
     documents: Vec<Document>,
     active_index: Option<usize>,
     mru: Vec<DocumentId>,
+    closed_history: Vec<ClosedTabEntry>,
     next_id: u64,
     next_untitled: usize,
 }
@@ -30,6 +47,7 @@ impl TabManager {
             documents: Vec::new(),
             active_index: None,
             mru: Vec::new(),
+            closed_history: Vec::new(),
             next_id: 1,
             next_untitled: 1,
         }
@@ -259,6 +277,52 @@ impl TabManager {
         Some(removed)
     }
 
+    /// Records a closed document onto the reopen stack (ignoring empty untitled buffers).
+    pub fn record_closed_tab(&mut self, doc: &Document) {
+        let entry = if let Some(path) = doc.path() {
+            let normalized = normalize_path(path);
+            self.closed_history.retain(|existing| {
+                existing
+                    .path
+                    .as_deref()
+                    .is_none_or(|p| normalize_path(p) != normalized)
+            });
+            ClosedTabEntry {
+                path: Some(path.to_path_buf()),
+                title: doc.display_name(),
+                language: doc.language(),
+                content: None,
+            }
+        } else {
+            let text = doc.text();
+            if text.is_empty() {
+                return;
+            }
+            ClosedTabEntry {
+                path: None,
+                title: doc.display_name(),
+                language: doc.language(),
+                content: Some(text),
+            }
+        };
+
+        self.closed_history.push(entry);
+        if self.closed_history.len() > MAX_CLOSED_TAB_HISTORY {
+            let overflow = self.closed_history.len() - MAX_CLOSED_TAB_HISTORY;
+            self.closed_history.drain(0..overflow);
+        }
+    }
+
+    /// Pops the most recently closed tab entry, if any.
+    pub fn pop_closed_tab(&mut self) -> Option<ClosedTabEntry> {
+        self.closed_history.pop()
+    }
+
+    /// Returns how many recently closed tabs can be reopened.
+    pub const fn closed_tab_count(&self) -> usize {
+        self.closed_history.len()
+    }
+
     /// Drops every open document and active selection.
     ///
     /// Keeps id / untitled counters so later tabs stay unique across workspace switches.
@@ -266,6 +330,7 @@ impl TabManager {
         self.documents.clear();
         self.active_index = None;
         self.mru.clear();
+        self.closed_history.clear();
     }
 
     /// Returns `true` if any open document has unsaved edits.
@@ -475,5 +540,53 @@ mod tests {
 
         assert!(tabs.close_by_id(id3).is_some());
         assert_eq!(ids(&tabs), vec![id1, id2]);
+    }
+
+    #[test]
+    fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let a = dir.path().join("a.php");
+        let b = dir.path().join("b.rs");
+        fs::write(&a, "<?php\n")?;
+        fs::write(&b, "fn main() {}\n")?;
+
+        let mut tabs = TabManager::new();
+        let OpenOutcome::Opened(id_a) = tabs.open_file(a.clone())? else {
+            return Err("expected Opened for a.php".into());
+        };
+        let OpenOutcome::Opened(id_b) = tabs.open_file(b.clone())? else {
+            return Err("expected Opened for b.rs".into());
+        };
+        let empty_untitled = tabs.new_untitled(LanguageId::PlainText);
+        let filled_untitled = tabs.new_untitled(LanguageId::Php);
+        if let Some(doc) = tabs.document_mut(filled_untitled) {
+            doc.sync_content("<?php echo 1;");
+        }
+
+        for id in [id_a, empty_untitled, id_b, filled_untitled] {
+            if let Some(doc) = tabs.close_by_id(id) {
+                tabs.record_closed_tab(&doc);
+            }
+        }
+        // Re-recording the same file deduplicates and moves it to the top.
+        let OpenOutcome::Opened(id_a2) = tabs.open_file(a.clone())? else {
+            return Err("expected Opened for a.php retry".into());
+        };
+        if let Some(doc) = tabs.close_by_id(id_a2) {
+            tabs.record_closed_tab(&doc);
+        }
+
+        // Empty untitled was ignored; a.php was deduplicated to the top.
+        assert_eq!(tabs.closed_tab_count(), 3);
+        let top = tabs.pop_closed_tab().ok_or("missing top entry")?;
+        assert_eq!(top.path.as_deref(), Some(a.as_path()));
+        let second = tabs.pop_closed_tab().ok_or("missing second entry")?;
+        assert_eq!(second.path, None);
+        assert_eq!(second.content.as_deref(), Some("<?php echo 1;"));
+        assert_eq!(second.language, LanguageId::Php);
+        let third = tabs.pop_closed_tab().ok_or("missing third entry")?;
+        assert_eq!(third.path.as_deref(), Some(b.as_path()));
+        assert!(tabs.pop_closed_tab().is_none());
+        Ok(())
     }
 }

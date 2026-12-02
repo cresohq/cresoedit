@@ -9,8 +9,9 @@ use gpui_kit::{
 use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat, ToggleAgentDock,
-    ToggleAgentFullscreen, ToggleFullscreen, ZoomWindow,
+    MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat, ReopenClosedTab,
+    ReportBug, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment,
+    ZoomWindow,
 };
 
 impl CresoWorkspace {
@@ -18,8 +19,13 @@ impl CresoWorkspace {
         div()
             .relative()
             .track_focus(&self.focus_handle)
-            // Capture Escape before the completion list can swallow it as Cancel.
-            .capture_key_down(cx.listener(Self::on_escape_key_down))
+            // Capture modal navigation and Escape before editors or completion menus swallow them.
+            .capture_key_down(cx.listener(|this, event, window, cx| {
+                if this.handle_definition_picker_key_down(event, window, cx) {
+                    return;
+                }
+                this.on_escape_key_down(event, window, cx);
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.handle_external_drop(paths, window, cx);
             }))
@@ -33,6 +39,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_save_file))
             .on_action(cx.listener(Self::on_save_file_as))
             .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_reopen_closed_tab))
             .on_action(cx.listener(Self::on_next_tab))
             .on_action(cx.listener(Self::on_prev_tab))
             .on_action(cx.listener(Self::on_toggle_theme))
@@ -79,6 +86,9 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_zoom_out))
             .on_action(cx.listener(Self::on_zoom_reset))
             .on_action(cx.listener(Self::on_open_settings))
+            .on_action(cx.listener(|_this, _: &ReportBug, window, cx| {
+                crate::bug_report::open(false, window, cx);
+            }))
             .on_action(cx.listener(Self::on_quick_open))
             .on_action(cx.listener(Self::on_search_in_file))
             .on_action(cx.listener(Self::on_focus_project_search))
@@ -96,6 +106,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_move_line_down))
             .on_action(cx.listener(Self::on_duplicate_line_up))
             .on_action(cx.listener(Self::on_duplicate_line_down))
+            .on_action(cx.listener(Self::on_toggle_line_comment))
             .on_action(cx.listener(Self::on_workspace_undo))
             .on_action(cx.listener(Self::on_workspace_redo))
     }
@@ -116,6 +127,70 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.duplicate_active_editor_lines(MoveDirection::Down, window, cx);
+    }
+
+    pub(super) fn on_reopen_closed_tab(
+        &mut self,
+        _: &ReopenClosedTab,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.reopen_closed_tab(window, cx);
+    }
+
+    pub(super) fn on_toggle_line_comment(
+        &mut self,
+        _: &ToggleLineComment,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc_id) = self.active_focused_doc_id() else {
+            return;
+        };
+        let Some(language) = self
+            .tabs
+            .document(doc_id)
+            .map(creso_core::Document::language)
+        else {
+            return;
+        };
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+
+        slot.state.update(cx, |editor, cx| {
+            let old_text = editor.value().to_string();
+            let sel = editor.selected_range();
+            let reversed = editor.is_selection_reversed();
+            let (sel_start, sel_end) = if reversed {
+                (sel.end, sel.start)
+            } else {
+                (sel.start, sel.end)
+            };
+
+            let Some(updated) =
+                creso_core::toggle_line_comment(&old_text, sel_start, sel_end, language)
+            else {
+                return;
+            };
+
+            let new_reversed = updated.selection_start > updated.selection_end;
+            let (lo, hi) = if new_reversed {
+                (updated.selection_end, updated.selection_start)
+            } else {
+                (updated.selection_start, updated.selection_end)
+            };
+            Self::apply_line_edit_preserving_scroll(
+                editor,
+                &old_text,
+                &updated.text,
+                lo..hi,
+                new_reversed,
+                window,
+                cx,
+            );
+        });
+        cx.notify();
     }
 
     pub(super) fn on_workspace_undo(

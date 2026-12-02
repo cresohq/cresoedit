@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
 use creso_git::{
-    GitRepo, GutterChangeKind, HunkApplyMode, compute_gutter_marks, find_hunk_for_line,
+    GitRepo, GutterChangeKind, HunkApplyMode, ImageDiffBytes, compute_gutter_marks,
+    find_hunk_for_line,
 };
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::diff::{DiffEvent, DiffFile, DiffMode, DiffSide, DiffState};
@@ -14,6 +15,9 @@ use gpui_kit::component::input::GutterDecoration;
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::CresoWorkspace;
+use super::git_image_diff::{
+    image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,
+};
 use crate::git_panel::ActiveDiffView;
 
 /// Fingerprint of the patch or conflict text shown in the live diff pane.
@@ -34,6 +38,8 @@ pub(crate) enum LiveDiffRecompute {
     Patch(String),
     /// Fresh conflicted working-tree file text.
     Conflict(String),
+    /// Fresh before/after raster image bytes.
+    Image(ImageDiffBytes),
 }
 
 /// How the open live diff should react to a recompute.
@@ -54,6 +60,15 @@ pub(crate) fn live_diff_apply_decision(
         LiveDiffRecompute::Gone => LiveDiffApply::Close,
         LiveDiffRecompute::Patch(content) | LiveDiffRecompute::Conflict(content) => {
             if live_diff_content_fingerprint(content) == current_fingerprint {
+                LiveDiffApply::Keep
+            } else {
+                LiveDiffApply::Replace
+            }
+        }
+        LiveDiffRecompute::Image(bytes) => {
+            if bytes.is_empty() || bytes.sides_equal() {
+                LiveDiffApply::Close
+            } else if image_diff_content_fingerprint(bytes) == current_fingerprint {
                 LiveDiffApply::Keep
             } else {
                 LiveDiffApply::Replace
@@ -169,8 +184,47 @@ impl CresoWorkspace {
         };
         let diff_mode = self.diff_mode;
         let rel_for_git = rel_path.clone();
+        let open_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
 
         cx.spawn_in(window, async move |this, cx| {
+            if open_as_image {
+                let image_result = cx
+                    .background_executor()
+                    .spawn(async move { repo.image_diff_bytes(&rel_for_git, staged, untracked) })
+                    .await;
+                let _ = this.update(cx, |ws, cx| match image_result {
+                    Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
+                        ws.set_info(format!("No differences for {rel_path}"));
+                        cx.notify();
+                    }
+                    Ok(bytes) => {
+                        if let Some(image) = images_from_diff_bytes(&rel_path, bytes.clone()) {
+                            ws.present_active_diff(ActiveDiffView {
+                                repo_root,
+                                rel_path,
+                                staged,
+                                untracked,
+                                is_conflict: false,
+                                commit_rev: None,
+                                content_fingerprint: image_diff_content_fingerprint(&bytes),
+                                hunks: Vec::new(),
+                                state: None,
+                                image: Some(image),
+                                _subscription: None,
+                            });
+                        } else {
+                            ws.set_error(format!("Could not decode image diff for {rel_path}"));
+                        }
+                        cx.notify();
+                    }
+                    Err(err) => {
+                        ws.set_error(format!("Git image diff failed: {err}"));
+                        cx.notify();
+                    }
+                });
+                return;
+            }
+
             let patch_result = cx
                 .background_executor()
                 .spawn(async move { repo.diff_file(&rel_for_git, staged, untracked) })
@@ -195,7 +249,8 @@ impl CresoWorkspace {
                             commit_rev: None,
                             content_fingerprint,
                             hunks,
-                            state,
+                            state: Some(state),
+                            image: None,
                             _subscription: None,
                         });
                         cx.notify();
@@ -252,7 +307,8 @@ impl CresoWorkspace {
                             commit_rev: None,
                             content_fingerprint,
                             hunks: Vec::new(),
-                            state,
+                            state: Some(state),
+                            image: None,
                             _subscription: Some(subscription),
                         });
                         cx.notify();
@@ -293,6 +349,8 @@ impl CresoWorkspace {
         let is_conflict = diff.is_conflict;
         let rel_for_git = rel_path.clone();
 
+        let refresh_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
+
         cx.spawn_in(window, async move |this, cx| {
             let recomputed = cx
                 .background_executor()
@@ -301,6 +359,14 @@ impl CresoWorkspace {
                         let full = repo.root().join(&rel_for_git);
                         std::fs::read_to_string(full)
                             .map_or(LiveDiffRecompute::Gone, LiveDiffRecompute::Conflict)
+                    } else if refresh_as_image {
+                        match repo.image_diff_bytes(&rel_for_git, staged, untracked) {
+                            Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
+                                LiveDiffRecompute::Gone
+                            }
+                            Ok(bytes) => LiveDiffRecompute::Image(bytes),
+                            Err(_) => LiveDiffRecompute::Unavailable,
+                        }
                     } else {
                         match repo.diff_file(&rel_for_git, staged, untracked) {
                             Ok(patch) if patch.trim().is_empty() => LiveDiffRecompute::Gone,
@@ -354,6 +420,9 @@ impl CresoWorkspace {
                 LiveDiffRecompute::Conflict(text) => {
                     self.replace_live_conflict_text(target.rel_path, text, cx);
                 }
+                LiveDiffRecompute::Image(bytes) => {
+                    self.replace_live_image_diff(target.rel_path, bytes.clone(), cx);
+                }
                 LiveDiffRecompute::Unavailable | LiveDiffRecompute::Gone => {}
             },
         }
@@ -367,8 +436,9 @@ impl CresoWorkspace {
                 if let Some(diff) = &mut self.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = hunks;
-                    let state = diff.state.clone();
-                    state.update(cx, |state, cx| state.set_files(files, cx));
+                    if let Some(state) = diff.state.clone() {
+                        state.update(cx, |state, cx| state.set_files(files, cx));
+                    }
                 }
                 cx.notify();
             }
@@ -396,8 +466,9 @@ impl CresoWorkspace {
                 if let Some(diff) = &mut self.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = Vec::new();
-                    let state = diff.state.clone();
-                    state.update(cx, |state, cx| state.set_files(vec![file], cx));
+                    if let Some(state) = diff.state.clone() {
+                        state.update(cx, |state, cx| state.set_files(vec![file], cx));
+                    }
                 }
                 cx.notify();
             }
@@ -407,6 +478,26 @@ impl CresoWorkspace {
                 cx.notify();
             }
         }
+    }
+
+    fn replace_live_image_diff(
+        &mut self,
+        rel_path: &str,
+        bytes: ImageDiffBytes,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let fingerprint = image_diff_content_fingerprint(&bytes);
+        if let Some(image) = images_from_diff_bytes(rel_path, bytes) {
+            if let Some(diff) = &mut self.active_diff {
+                diff.content_fingerprint = fingerprint;
+                diff.hunks = Vec::new();
+                diff.state = None;
+                diff.image = Some(image);
+            }
+        } else {
+            self.set_error(format!("Could not decode image diff for {rel_path}"));
+        }
+        cx.notify();
     }
     pub(super) fn subscribe_conflict_diff(
         state: &Entity<DiffState>,
@@ -496,13 +587,18 @@ impl CresoWorkspace {
         let Some(diff) = &self.active_diff else {
             return;
         };
-        if diff.is_conflict || diff.untracked || diff.hunks.is_empty() {
+        if diff.is_conflict || diff.untracked || diff.hunks.is_empty() || diff.image.is_some() {
             self.set_error(String::from("No hunk available for this view"));
             cx.notify();
             return;
         }
 
-        let selected = diff.state.read(cx).selected_lines();
+        let Some(state) = diff.state.as_ref() else {
+            self.set_error(String::from("No hunk available for this view"));
+            cx.notify();
+            return;
+        };
+        let selected = state.read(cx).selected_lines();
         let hunk = selected.map_or_else(
             || diff.hunks.first().cloned(),
             |range| {
@@ -564,8 +660,10 @@ impl CresoWorkspace {
             _ => DiffMode::Split,
         };
         let next = self.diff_mode;
-        if let Some(diff) = &self.active_diff {
-            diff.state.update(cx, |state, cx| state.set_mode(next, cx));
+        if let Some(diff) = &self.active_diff
+            && let Some(state) = &diff.state
+        {
+            state.update(cx, |state, cx| state.set_mode(next, cx));
         }
         cx.notify();
     }
@@ -628,7 +726,8 @@ impl CresoWorkspace {
                             commit_rev: Some(rev),
                             content_fingerprint: live_diff_content_fingerprint(&patch),
                             hunks: Vec::new(),
-                            state,
+                            state: Some(state),
+                            image: None,
                             _subscription: None,
                         });
                         cx.notify();
@@ -657,6 +756,9 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
+    use creso_git::ImageDiffBytes;
+
+    use super::super::git_image_diff::image_diff_content_fingerprint;
     use super::{
         LiveDiffApply, LiveDiffRecompute, live_diff_apply_decision, live_diff_content_fingerprint,
     };
@@ -708,6 +810,39 @@ mod tests {
                 &LiveDiffRecompute::Conflict(String::from("new conflict text"))
             ),
             LiveDiffApply::Replace
+        );
+    }
+
+    #[test]
+    fn live_image_diff_keeps_closes_and_replaces() {
+        let bytes = ImageDiffBytes {
+            old: Some(vec![1, 2, 3]),
+            new: Some(vec![4, 5, 6]),
+        };
+        let fingerprint = image_diff_content_fingerprint(&bytes);
+        assert_eq!(
+            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Image(bytes)),
+            LiveDiffApply::Keep
+        );
+        assert_eq!(
+            live_diff_apply_decision(
+                fingerprint,
+                &LiveDiffRecompute::Image(ImageDiffBytes {
+                    old: Some(vec![1, 2, 3]),
+                    new: Some(vec![7, 8, 9]),
+                })
+            ),
+            LiveDiffApply::Replace
+        );
+        assert_eq!(
+            live_diff_apply_decision(
+                fingerprint,
+                &LiveDiffRecompute::Image(ImageDiffBytes {
+                    old: Some(vec![1]),
+                    new: Some(vec![1]),
+                })
+            ),
+            LiveDiffApply::Close
         );
     }
 }

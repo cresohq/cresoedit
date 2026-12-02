@@ -282,7 +282,7 @@ impl CresoWorkspace {
     }
 
     /// Expands all parent folders of the currently active document in the sidebar file tree and
-    /// scrolls the tree so the file is visible.
+    /// scrolls the tree so the file is centered when it was off-screen.
     pub(super) fn reveal_active_document_in_sidebar(&mut self, cx: &Context<'_, Self>) {
         let Some(path) = self
             .active_focused_document()
@@ -333,7 +333,7 @@ impl CresoWorkspace {
             return;
         };
         if let Some(index) = self.explorer.scroll_to_path(&resolved) {
-            self.scroll_explorer_to_row(index);
+            self.reveal_explorer_row(index);
             return;
         }
         let Some(index) = &self.project_tree else {

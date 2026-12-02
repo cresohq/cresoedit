@@ -118,7 +118,9 @@ impl CresoWorkspace {
             return;
         }
         self.git_worktree.error = None;
-        self.refresh_git_async(window, cx);
+        // Pull all remotes when opening the picker so ahead/behind on other branches is current
+        // without depending on the infrequent background full-fetch timer.
+        self.refresh_repo_remotes_for_branch_picker_async(repo_root.clone(), window, cx);
         let placeholder = match mode {
             BranchPickerMode::Switch => "Search branches…",
             BranchPickerMode::Merge { .. } => "Search for the branch to merge…",

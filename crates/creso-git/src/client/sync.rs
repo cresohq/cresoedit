@@ -16,15 +16,38 @@ impl GitRepo {
         self.fetch_with_options(&FetchOptions::default())
     }
 
-    /// Fetches updates from all configured remotes with pruning, aborting if `timeout` elapses.
+    /// Fetches the current branch's upstream tip, aborting if `timeout` elapses.
     ///
-    /// Intended for periodic background refreshes so a stalled remote cannot block interactive Git
-    /// actions.
+    /// Intended for frequent periodic background refreshes so a stalled remote cannot block
+    /// interactive Git actions. Uses a narrow upstream fetch (not `fetch --all`) so remotes that
+    /// publish sibling refs differing only by casing do not fail ahead/behind updates on
+    /// case-insensitive filesystems (typical on macOS).
+    ///
+    /// When the current branch has no upstream, this is a no-op success.
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if `git fetch` fails or exceeds `timeout`.
     pub fn fetch_background(&self, timeout: Duration) -> Result<(), GitError> {
+        let Some((remote, merge_ref)) = self.current_branch_upstream_parts()? else {
+            return Ok(());
+        };
+        let branch = merge_ref
+            .strip_prefix("refs/heads/")
+            .unwrap_or(merge_ref.as_str());
+        self.run_git_with_timeout(&["fetch", remote.as_str(), branch], timeout)?;
+        Ok(())
+    }
+
+    /// Fetches all remotes with pruning, aborting if `timeout` elapses.
+    ///
+    /// Used for infrequent background refreshes and when opening the branch picker so ahead/behind
+    /// markers for non-current branches stay reasonably fresh without hammering `fetch --all`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git fetch` fails or exceeds `timeout`.
+    pub fn fetch_all_background(&self, timeout: Duration) -> Result<(), GitError> {
         self.run_git_with_timeout(&["fetch", "--all", "--prune"], timeout)?;
         Ok(())
     }

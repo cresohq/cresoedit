@@ -1,5 +1,9 @@
 //! Image / SVG preview zoom and preview-vs-source mode.
 
+use std::path::Path;
+
+use gpui_kit::{App, ImageSource};
+
 use super::image_tools::ImageEdit;
 
 /// Whether an image/SVG tab shows the visual preview or editable source.
@@ -8,6 +12,14 @@ pub(crate) enum ImageViewMode {
     #[default]
     Preview,
     Code,
+}
+
+/// Drops GPUI's path-keyed decoded image so the next `img(path)` reads fresh bytes.
+///
+/// `img(path)` caches by path only. Replacing a file on disk (same path) otherwise keeps showing
+/// the old pixels until the process restarts.
+pub(crate) fn invalidate_path_image_cache(path: &Path, cx: &mut App) {
+    ImageSource::from(path.to_path_buf()).remove_asset(cx);
 }
 
 /// Per-document zoom / mode state for the image preview pane.

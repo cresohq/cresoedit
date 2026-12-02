@@ -8,10 +8,10 @@ use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     FocusProjectSearch, FormatDocument, MinimizeWindow, MoveLineDown, MoveLineUp, NewTab,
     NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
-    QuickOpen, Quit, ReportBug, SaveFile, SaveFileAs, ToggleAgentDock, ToggleAgentFullscreen,
-    ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleProjectManager, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
-    ZoomOut, ZoomReset, ZoomWindow,
+    QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, ToggleAgentDock,
+    ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment,
+    ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
+    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -45,6 +45,7 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::action("Save As…", SaveFileAs),
             MenuItem::separator(),
             MenuItem::action("Close Tab", CloseTab),
+            MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
             MenuItem::action("Close Window", CloseWindow),
         ]),
         Menu::new("Edit").items(vec![
@@ -60,6 +61,7 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::action("Move Line Down", MoveLineDown),
             MenuItem::action("Duplicate Line Up", DuplicateLineUp),
             MenuItem::action("Duplicate Line Down", DuplicateLineDown),
+            MenuItem::action("Toggle Line Comment", ToggleLineComment),
             MenuItem::action("Format Document", FormatDocument),
             MenuItem::separator(),
             MenuItem::action("Find in File…", Search),

@@ -154,6 +154,7 @@ impl CresoWorkspace {
         // Opening from Explorer/quick-open must reset tab multi-select so the
         // newly focused tab is the shift-click anchor (not a stale previous tab).
         self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
+        self.scroll_active_tab_into_view(self.layout.focused_pane());
         self.reveal_active_document_in_sidebar(cx);
 
         let should_focus = focus_editor || caret.is_some();
@@ -169,7 +170,7 @@ impl CresoWorkspace {
         .detach();
     }
 
-    fn apply_preview_cursor(
+    pub(crate) fn apply_preview_cursor(
         &self,
         id: DocumentId,
         caret: Option<PreviewCaret>,
@@ -263,6 +264,7 @@ impl CresoWorkspace {
         // cannot leave a second file marked beside the active one.
         self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
+        self.scroll_active_tab_into_view(pane_id);
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -383,6 +385,7 @@ impl CresoWorkspace {
         self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
         self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
+        self.scroll_active_tab_into_view(self.layout.focused_pane());
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
@@ -395,6 +398,12 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> DocumentId {
+        // GPUI caches decoded images by path; drop any stale asset before the first paint.
+        if doc.is_image()
+            && let Some(path) = doc.path().map(PathBuf::from)
+        {
+            super::image_viewer::invalidate_path_image_cache(&path, cx);
+        }
         let id = match self.tabs.register_loaded_document(doc) {
             OpenOutcome::Opened(id) => {
                 self.attach_editor_for_document(id, focus_editor, window, cx);
@@ -459,6 +468,8 @@ impl CresoWorkspace {
         self.set_single_tab_selection(self.layout.focused_pane(), id);
         self.sync_sidebar_selection_to_active_document();
         self.reveal_active_document_in_sidebar(cx);
+        let focused = self.layout.focused_pane();
+        self.scroll_active_tab_into_view(focused);
         id
     }
 
@@ -918,9 +929,22 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if let Some(path) = self
+            .tabs
+            .document(doc_id)
+            .filter(|doc| doc.is_image())
+            .and_then(|doc| doc.path().map(PathBuf::from))
+        {
+            super::image_viewer::invalidate_path_image_cache(&path, cx);
+        }
+        let is_markdown_preview = self.markdown_previews.contains_key(&doc_id);
         self.close_markdown_preview_for_tab(doc_id);
         self.layout.remove_doc_everywhere(doc_id);
-        self.tabs.close_by_id(doc_id);
+        if let Some(closed_doc) = self.tabs.close_by_id(doc_id)
+            && !is_markdown_preview
+        {
+            self.tabs.record_closed_tab(&closed_doc);
+        }
         self.extensions.forget_document(doc_id);
         self.editors.remove(&doc_id);
         self.image_viewers.remove(&doc_id);
@@ -940,6 +964,35 @@ impl CresoWorkspace {
         cx.notify();
         if self.pending_close.is_none() {
             self.drain_pending_close_queue(window, cx);
+        }
+    }
+
+    /// Reopens the most recently closed file or non-empty untitled tab (`Cmd+Shift+W`).
+    pub(crate) fn reopen_closed_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        while let Some(entry) = self.tabs.pop_closed_tab() {
+            if let Some(path) = entry.path {
+                if !path.exists() {
+                    continue;
+                }
+                self.open_paths_async(vec![path], window, cx);
+                return;
+            }
+
+            if let Some(content) = entry.content {
+                let id = self
+                    .tabs
+                    .open_scratch(entry.title, entry.language, &content);
+                self.attach_editor_for_document(id, true, window, cx);
+                self.layout.open_in_focused(id);
+                let focused = self.layout.focused_pane();
+                self.set_single_tab_selection(focused, id);
+                self.scroll_active_tab_into_view(focused);
+                self.active_diff = None;
+                self.agents.fullscreen_open = false;
+                self.update_window_title(window, cx);
+                cx.notify();
+                return;
+            }
         }
     }
 }

@@ -1,61 +1,17 @@
 //! Detected buffer URLs: underlined, hover tip with shortcut, Cmd/Ctrl-clickable.
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use creso_core::{DetectedUrl, find_urls, url_at_offset, url_at_offset_in_line};
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{
-    DefinitionProvider, EditorState, HoverProvider, Rope, RopeExt as _, TextDecoration,
-};
+use gpui_kit::component::input::{EditorState, Rope, RopeExt as _, TextDecoration};
 use gpui_kit::{
-    App, Bounds, CursorStyle, HighlightStyle, HitboxBehavior, Pixels, Result, Task, UnderlineStyle,
-    Window, px,
+    App, Bounds, CursorStyle, HighlightStyle, HitboxBehavior, Pixels, UnderlineStyle, Window, px,
 };
 use lsp_types::{
     Hover, HoverContents, LocationLink, MarkupContent, MarkupKind, Position, Range as LspRange,
 };
 use tracing::debug;
-
-/// LSP definition + hover for buffer URLs (underline already comes from text decorations).
-#[derive(Debug, Default)]
-pub(crate) struct BufferUrlProvider;
-
-impl BufferUrlProvider {
-    /// Shared provider installed on every text editor.
-    pub(crate) fn shared() -> Rc<Self> {
-        Rc::new(Self)
-    }
-}
-
-impl DefinitionProvider for BufferUrlProvider {
-    fn definitions(
-        &self,
-        text: &Rope,
-        offset: usize,
-        _: &mut Window,
-        _: &mut App,
-    ) -> Task<Result<Vec<LocationLink>>> {
-        Task::ready(Ok(detected_url_at(text, offset)
-            .map_or_else(Vec::new, |detected| {
-                definitions_for_detected(text, &detected)
-            })))
-    }
-}
-
-impl HoverProvider for BufferUrlProvider {
-    fn hover(
-        &self,
-        text: &Rope,
-        offset: usize,
-        _: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<Option<Hover>>> {
-        Task::ready(Ok(detected_url_at(text, offset).map(|detected| {
-            hover_for_detected(text, &detected, open_link_shortcut_label(cx))
-        })))
-    }
-}
 
 /// Platform label for the modifier-click that opens a link.
 #[must_use]
@@ -105,6 +61,21 @@ fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Ho
         }),
         range: Some(lsp_range_for_bytes(text, &detected.range)),
     }
+}
+
+/// Returns URL definition links at `offset`, or an empty list if no URL is there.
+#[must_use]
+pub(crate) fn url_definitions_at(text: &Rope, offset: usize) -> Vec<LocationLink> {
+    detected_url_at(text, offset).map_or_else(Vec::new, |detected| {
+        definitions_for_detected(text, &detected)
+    })
+}
+
+/// Returns URL hover tooltip at `offset`, if a URL is under the pointer.
+#[must_use]
+pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover> {
+    detected_url_at(text, offset)
+        .map(|detected| hover_for_detected(text, &detected, open_link_shortcut_label(cx)))
 }
 
 /// Returns the normalized URL under the editor caret, if one is detected.

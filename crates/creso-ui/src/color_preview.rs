@@ -688,7 +688,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let workspace = cx.weak_entity();
-        modal_backdrop("color-picker-backdrop", true, {
+        modal_backdrop("color-picker-backdrop", {
             let workspace = workspace.clone();
             move |_, window, cx| {
                 let _ = workspace.update(cx, |this, cx| {

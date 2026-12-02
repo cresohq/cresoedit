@@ -418,8 +418,10 @@ impl CresoWorkspace {
             && self.agents.active_session.is_some()
         {
             self.focus_agent_prompt_input(window, cx);
-        } else if let Some(diff) = &self.active_diff {
-            diff.state.read(cx).focus_handle(cx).focus(window, cx);
+        } else if let Some(diff) = &self.active_diff
+            && let Some(state) = &diff.state
+        {
+            state.read(cx).focus_handle(cx).focus(window, cx);
         } else {
             self.focus_active_editor(window, cx);
         }

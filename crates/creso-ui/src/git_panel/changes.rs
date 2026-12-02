@@ -1,9 +1,12 @@
 use std::path::Path;
 
-use super::submodules::{GitRepoView, scoped_row_id};
+use super::submodules::{
+    GitRepoView, SubmoduleGroupItem, root_submodule_group_items, scoped_row_id,
+    status_submodule_group_items,
+};
 use super::{ChangeBucket, GitChangeKey};
 use crate::workspace::CresoWorkspace;
-use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
+use creso_git::{FileChangeKind, StatusEntry};
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -323,6 +326,17 @@ impl CresoWorkspace {
         let muted_color = cx.theme().muted_foreground;
         let summary = view.summary;
 
+        let submodule_items = if view.is_submodule {
+            status_submodule_group_items(summary)
+        } else {
+            let discovered: Vec<String> = self
+                .git_submodules
+                .iter()
+                .map(|sub| sub.rel_path.clone())
+                .collect();
+            root_submodule_group_items(&discovered, summary)
+        };
+
         let mut content = div().flex().flex_col().gap_3();
 
         if summary.total_changes() == 0 {
@@ -339,7 +353,6 @@ impl CresoWorkspace {
             let staged: Vec<&StatusEntry> = summary.staged.iter().collect();
             let unstaged = non_submodule_entries(&summary.unstaged);
             let untracked = non_submodule_entries(&summary.untracked);
-            let submodules = unstaged_submodule_entries(summary);
 
             if !conflicted.is_empty() {
                 content = content.child(self.render_change_group(
@@ -377,9 +390,10 @@ impl CresoWorkspace {
                     cx,
                 ));
             }
-            if !submodules.is_empty() {
-                content = content.child(self.render_submodule_group(view, &submodules, cx));
-            }
+        }
+
+        if !submodule_items.is_empty() {
+            content = content.child(self.render_submodule_group(view, &submodule_items, cx));
         }
 
         if multi_repo {
@@ -400,7 +414,7 @@ impl CresoWorkspace {
     fn render_submodule_group(
         &self,
         view: &GitRepoView<'_>,
-        entries: &[(ChangeBucket, &StatusEntry)],
+        entries: &[SubmoduleGroupItem],
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -432,10 +446,87 @@ impl CresoWorkspace {
             return group;
         }
 
-        for (idx, (bucket, entry)) in entries.iter().enumerate() {
-            group = group.child(self.render_git_entry_row(view, *bucket, idx, entry, true, cx));
+        for (idx, item) in entries.iter().enumerate() {
+            group = match item {
+                SubmoduleGroupItem::Changed { bucket, entry } => {
+                    group.child(self.render_git_entry_row(view, *bucket, idx, entry, true, cx))
+                }
+                SubmoduleGroupItem::Clean { path } => {
+                    group.child(self.render_clean_submodule_row(view, idx, path, cx))
+                }
+            };
         }
         group
+    }
+
+    fn render_clean_submodule_row(
+        &self,
+        view: &GitRepoView<'_>,
+        index: usize,
+        rel_path: &str,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let sidebar_surface = theme.sidebar;
+        let selected_surface = theme.sidebar_accent;
+        let default_text = theme.foreground;
+        let muted_text = theme.muted_foreground;
+        let repo_root = view.root();
+        let row_id = scoped_row_id(view.ui_slot, index);
+        let ids = ChangeRowIds::for_bucket(ChangeBucket::Unstaged, true);
+        let rel_open = rel_path.to_owned();
+        let root_open = repo_root.clone();
+        let rel_click = rel_path.to_owned();
+        let root_click = repo_root;
+
+        div()
+            .id((ids.row, row_id))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px_2()
+            .py_0p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .bg(sidebar_surface)
+            .text_color(default_text)
+            .hover(move |s| s.bg(selected_surface))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_git_file_in_editor(&root_click, &rel_click, window, cx);
+            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1p5()
+                    .overflow_hidden()
+                    .child(div().text_xs().text_color(muted_text).child("·"))
+                    .child(self.folder_icon(Path::new(rel_path), false, 16., cx))
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(self.config.file_display.format_path(rel_path).to_owned()),
+                    ),
+            )
+            .child(
+                div().flex().flex_row().items_center().gap_1().child(
+                    div()
+                        .id((ids.open, row_id))
+                        .px_1()
+                        .rounded_sm()
+                        .text_xs()
+                        .text_color(muted_text)
+                        .hover(move |s| s.text_color(default_text))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.open_git_file_in_editor(&root_open, &rel_open, window, cx);
+                        }))
+                        .child("Open"),
+                ),
+            )
     }
 
     fn render_change_group(
@@ -519,21 +610,6 @@ impl CresoWorkspace {
 
 fn non_submodule_entries(entries: &[StatusEntry]) -> Vec<&StatusEntry> {
     entries.iter().filter(|entry| !entry.is_submodule).collect()
-}
-
-fn unstaged_submodule_entries(summary: &RepoSummary) -> Vec<(ChangeBucket, &StatusEntry)> {
-    let mut entries = Vec::new();
-    for entry in &summary.unstaged {
-        if entry.is_submodule {
-            entries.push((ChangeBucket::Unstaged, entry));
-        }
-    }
-    for entry in &summary.untracked {
-        if entry.is_submodule {
-            entries.push((ChangeBucket::Untracked, entry));
-        }
-    }
-    entries
 }
 
 impl CresoWorkspace {

@@ -2,15 +2,35 @@ use super::{DragBadgeView, DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
 use crate::workspace::CresoWorkspace;
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::InteractiveElementExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableMask;
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
     AnyElement, AppContext, ClickEvent, Context, Div, DragMoveEvent, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollHandle, Stateful,
-    StatefulInteractiveElement, Styled, div, px, relative, rems,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
 use std::collections::HashSet;
+
+/// Horizontal scroll step (logical pixels) when clicking the tab-bar `‹` / `›` buttons.
+const TAB_SCROLL_STEP_PX: f32 = 180.0;
+
+/// Computes the next clamped horizontal scroll offset (`[-max_x, 0.0]`) after adding `delta_x`.
+///
+/// Positive `delta_x` scrolls toward the left (earlier tabs); negative `delta_x` scrolls right.
+fn step_horizontal_scroll(current_x: f32, max_x: f32, delta_x: f32) -> f32 {
+    if !max_x.is_finite() || max_x <= 0.0 {
+        return 0.0;
+    }
+    let current = if current_x.is_finite() {
+        current_x
+    } else {
+        0.0
+    };
+    (current + delta_x).clamp(-max_x, 0.0)
+}
 
 /// Background / border emphasis for a tab in the strip.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -181,8 +201,12 @@ impl CresoWorkspace {
         if reserve_top_left_traffic_lights {
             bar = bar.child(traffic_light_drag_spacer());
         }
-        bar.child(tab_strip)
-            .child(self.render_pane_header_actions(pane_id, multi_pane, cx))
+        bar.child(tab_strip).child(self.render_pane_header_actions(
+            pane,
+            multi_pane,
+            &scroll_handle,
+            cx,
+        ))
     }
 
     fn render_scrollable_tab_strip(
@@ -276,66 +300,73 @@ impl CresoWorkspace {
         ))
     }
 
+    /// Scrolls `pane_id`'s tab bar horizontally by `delta_x` pixels (positive = left, negative = right).
+    pub(crate) fn scroll_tab_bar_by(&self, pane_id: PaneId, delta_x: f32) {
+        let handle = self
+            .tab_bar
+            .scrolls
+            .borrow_mut()
+            .entry(pane_id)
+            .or_default()
+            .clone();
+        let current = handle.offset();
+        let max_x = f32::from(handle.max_offset().x);
+        let next_x = step_horizontal_scroll(f32::from(current.x), max_x, delta_x);
+        handle.set_offset(Point::new(px(next_x), current.y));
+    }
+
+    /// Ensures the active tab inside `pane_id` is scrolled into view inside its tab strip.
+    pub(crate) fn scroll_active_tab_into_view(&self, pane_id: PaneId) {
+        let Some(pane) = self.layout.pane(pane_id) else {
+            return;
+        };
+        let Some(active_id) = pane.active_doc else {
+            return;
+        };
+        let Some(index) = pane.visible_tabs().position(|id| id == active_id) else {
+            return;
+        };
+        let handle = self
+            .tab_bar
+            .scrolls
+            .borrow_mut()
+            .entry(pane_id)
+            .or_default()
+            .clone();
+        handle.scroll_to_item(index);
+    }
+
     fn render_pane_header_actions(
         &self,
-        pane_id: PaneId,
+        pane: &EditorPane,
         multi_pane: bool,
+        scroll_handle: &ScrollHandle,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
         let inactive_text = theme.muted_foreground;
         let hover_surface = theme.secondary_hover;
-        let (working_count, approval_count) = self.agents.status_counts();
-        let show_ai_button = !multi_pane || self.layout.focused_pane() == pane_id;
+        let pane_id = pane.id;
+        let cur_x = f32::from(scroll_handle.offset().x);
+        let max_x = f32::from(scroll_handle.max_offset().x);
+        let has_overflow = max_x > 1.0;
 
-        let mut actions = div().flex().flex_row().items_center().gap_1().pr_1p5();
+        let mut actions = div().flex().flex_row().items_center().gap_0p5().pr_1p5();
 
-        if show_ai_button {
-            let dot_color = if approval_count > 0 {
-                Some(theme.warning)
-            } else if working_count > 0 {
-                Some(theme.primary)
-            } else {
-                None
-            };
-            let mut ai_btn = div()
-                .id(("pane-ai-fullscreen-btn", pane_id.raw()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .px_2()
-                .py_0p5()
-                .rounded_sm()
-                .cursor_pointer()
-                .bg(if self.agents.fullscreen_open {
-                    theme.primary
-                } else {
-                    theme.secondary
-                })
-                .border_1()
-                .border_color(if approval_count > 0 {
-                    theme.warning
-                } else {
-                    theme.border
-                })
-                .text_xs()
-                .text_color(if self.agents.fullscreen_open {
-                    theme.primary_foreground
-                } else {
-                    active_text
-                })
-                .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.toggle_agent_fullscreen(window, cx);
-                }));
-            if let Some(dot) = dot_color {
-                ai_btn = ai_btn.child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(dot));
-            }
-            ai_btn = ai_btn.child("✦ AI");
-            actions = actions.child(ai_btn);
+        if has_overflow {
+            actions = actions
+                .child(Self::render_tab_scroll_btn(pane_id, true, cur_x < -1.0, cx))
+                .child(Self::render_tab_scroll_btn(
+                    pane_id,
+                    false,
+                    -cur_x < max_x - 1.0,
+                    cx,
+                ));
+        }
+
+        if let Some(dropdown) = self.render_open_tabs_dropdown(pane, has_overflow, cx) {
+            actions = actions.child(dropdown);
         }
 
         if multi_pane {
@@ -358,6 +389,100 @@ impl CresoWorkspace {
         }
 
         actions
+    }
+
+    fn render_tab_scroll_btn(
+        pane_id: PaneId,
+        scroll_left: bool,
+        enabled: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        let inactive_text = theme.muted_foreground;
+        let disabled_text = theme.muted_foreground.opacity(0.35);
+        let hover_surface = theme.secondary_hover;
+        let id = if scroll_left {
+            ("pane-tabs-scroll-left", pane_id.raw())
+        } else {
+            ("pane-tabs-scroll-right", pane_id.raw())
+        };
+        let delta = if scroll_left {
+            TAB_SCROLL_STEP_PX
+        } else {
+            -TAB_SCROLL_STEP_PX
+        };
+        div()
+            .id(id)
+            .px_1()
+            .py_0p5()
+            .rounded_sm()
+            .text_xs()
+            .text_color(if enabled {
+                inactive_text
+            } else {
+                disabled_text
+            })
+            .when(enabled, |el| {
+                el.cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.scroll_tab_bar_by(pane_id, delta);
+                        cx.notify();
+                    }))
+            })
+            .child(if scroll_left { "‹" } else { "›" })
+    }
+
+    fn render_open_tabs_dropdown(
+        &self,
+        pane: &EditorPane,
+        has_overflow: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<impl IntoElement> {
+        let pane_id = pane.id;
+        let open_tabs: Vec<(DocumentId, String, bool)> = pane
+            .visible_tabs()
+            .filter_map(|doc_id| {
+                let doc = self.tabs.document(doc_id)?;
+                let mut label = doc.display_name();
+                if doc.is_dirty() {
+                    label.push_str(" •");
+                }
+                let is_active = self.active_diff.is_none() && pane.active_doc == Some(doc_id);
+                Some((doc_id, label, is_active))
+            })
+            .collect();
+
+        if open_tabs.len() <= 1 && !has_overflow {
+            return None;
+        }
+        let workspace = cx.weak_entity();
+        Some(
+            Button::new(("pane-tabs-list-menu", pane_id.raw()))
+                .ghost()
+                .xsmall()
+                .compact()
+                .label("▾")
+                .dropdown_menu(move |mut menu, _, _| {
+                    for (doc_id, label, is_active) in &open_tabs {
+                        let ws = workspace.clone();
+                        let doc_id = *doc_id;
+                        menu = menu.item(
+                            PopupMenuItem::new(label.clone())
+                                .checked(*is_active)
+                                .on_click(move |_, window, cx| {
+                                    let _ = ws.update(cx, |this, cx| {
+                                        this.set_single_tab_selection(pane_id, doc_id);
+                                        this.activate_tab_in_pane(pane_id, doc_id, window, cx);
+                                    });
+                                }),
+                        );
+                    }
+                    menu
+                }),
+        )
     }
 
     fn render_draggable_tab(
@@ -553,5 +678,22 @@ impl CresoWorkspace {
         };
 
         overlay
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::step_horizontal_scroll;
+
+    #[test]
+    fn step_horizontal_scroll_clamps_to_valid_range() {
+        // No overflow -> always 0.
+        assert!((step_horizontal_scroll(0.0, 0.0, -180.0) - 0.0).abs() < f32::EPSILON);
+        // Scroll right from 0 by 180px with 300px overflow -> -180.
+        assert!((step_horizontal_scroll(0.0, 300.0, -180.0) - (-180.0)).abs() < f32::EPSILON);
+        // Scroll right past max -> clamped to -300.
+        assert!((step_horizontal_scroll(-180.0, 300.0, -180.0) - (-300.0)).abs() < f32::EPSILON);
+        // Scroll back left past 0 -> clamped to 0.
+        assert!((step_horizontal_scroll(-100.0, 300.0, 180.0) - 0.0).abs() < f32::EPSILON);
     }
 }

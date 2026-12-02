@@ -36,7 +36,6 @@ impl CresoWorkspace {
 
         modal_backdrop(
             "agent-option-picker-backdrop",
-            true,
             cx.listener(|this, _, window, cx| {
                 this.agents.option_picker = None;
                 this.focus_agent_prompt_input(window, cx);

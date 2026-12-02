@@ -9,6 +9,7 @@ use crate::hunks::{
     DiffHunk, HunkApplyMode, build_single_hunk_patch, ensure_hunk_body, parse_unified_hunks,
 };
 use crate::parser::build_untracked_unified_patch;
+use crate::types::ImageDiffBytes;
 
 fn utf8_lossy_owned(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
@@ -144,18 +145,70 @@ impl GitRepo {
     ///
     /// Returns [`GitError::Io`] if invoking `git` fails.
     pub fn head_file_content(&self, rel_path: &str) -> Result<Option<String>, GitError> {
-        let spec = format!("HEAD:{rel_path}");
+        Ok(self
+            .show_blob_bytes(&format!("HEAD:{rel_path}"))?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    /// Reads raw blob bytes for a Git object spec such as `HEAD:path` or `:path` (index).
+    ///
+    /// Returns `Ok(None)` when the path is missing from that revision / the index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError::Io`] if invoking `git` fails at the OS level.
+    pub fn show_blob_bytes(&self, spec: &str) -> Result<Option<Vec<u8>>, GitError> {
         let output = Command::new("git")
             .arg("-C")
             .arg(&self.root)
-            .args(["show", &spec])
+            .args(["show", spec])
             .output()?;
 
         if !output.status.success() {
             return Ok(None);
         }
 
-        Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()))
+        Ok(Some(output.stdout))
+    }
+
+    /// Loads old/new image bytes for a Git change (working tree, index, or `HEAD`).
+    ///
+    /// - Untracked: working-tree bytes only (`old` is `None`).
+    /// - Staged: `HEAD` vs index (`:` path).
+    /// - Unstaged: index (falling back to `HEAD`) vs working tree.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] when reading the working-tree file fails.
+    pub fn image_diff_bytes(
+        &self,
+        rel_path: &str,
+        staged: bool,
+        untracked: bool,
+    ) -> Result<ImageDiffBytes, GitError> {
+        if untracked {
+            let full = self.root.join(rel_path);
+            let new = fs::read(&full).ok();
+            return Ok(ImageDiffBytes { old: None, new });
+        }
+
+        if staged {
+            let old = self.show_blob_bytes(&format!("HEAD:{rel_path}"))?;
+            let new = self.show_blob_bytes(&format!(":{rel_path}"))?;
+            return Ok(ImageDiffBytes { old, new });
+        }
+
+        let old = match self.show_blob_bytes(&format!(":{rel_path}"))? {
+            Some(bytes) => Some(bytes),
+            None => self.show_blob_bytes(&format!("HEAD:{rel_path}"))?,
+        };
+        let full = self.root.join(rel_path);
+        let new = if full.is_file() {
+            Some(fs::read(&full)?)
+        } else {
+            None
+        };
+        Ok(ImageDiffBytes { old, new })
     }
 
     /// Stages a single file path.

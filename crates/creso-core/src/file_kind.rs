@@ -46,6 +46,11 @@ impl FileKind {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
     }
 
+    /// Returns `true` for non-SVG image paths (typically binary in Git diffs).
+    pub fn is_raster_image_path(path: &Path) -> bool {
+        Self::from_path(path).is_image() && !Self::is_svg_path(path)
+    }
+
     /// Formats a byte length for status / preview footers (e.g. `1.2 KB`).
     pub fn format_byte_size(bytes: u64) -> String {
         const KIB: u64 = 1024;
@@ -106,6 +111,9 @@ mod tests {
     fn detects_svg_paths_and_formats_sizes() {
         assert!(FileKind::is_svg_path(Path::new("icon.SVG")));
         assert!(!FileKind::is_svg_path(Path::new("icon.png")));
+        assert!(FileKind::is_raster_image_path(Path::new("shot.PNG")));
+        assert!(!FileKind::is_raster_image_path(Path::new("icon.svg")));
+        assert!(!FileKind::is_raster_image_path(Path::new("main.rs")));
         assert_eq!(FileKind::format_byte_size(512), "512 B");
         assert_eq!(FileKind::format_byte_size(1536), "1.5 KB");
         assert_eq!(FileKind::format_byte_size(2 * 1024 * 1024), "2.0 MB");

@@ -505,6 +505,9 @@ impl CresoWorkspace {
             return;
         };
 
+        // Capture before `loaded` moves into reconcile — raster previews keep an empty rope, so
+        // `text_changed` is often false even when pixels changed.
+        let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
@@ -525,6 +528,9 @@ impl CresoWorkspace {
                     }
                     self.refresh_editor_url_links(id, cx);
                     self.refresh_color_previews(id, window, cx);
+                }
+                if drop_image_cache {
+                    super::image_viewer::invalidate_path_image_cache(path, cx);
                 }
             }
             Reload::Close => {

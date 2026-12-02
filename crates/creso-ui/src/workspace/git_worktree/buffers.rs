@@ -82,6 +82,7 @@ pub(super) fn reconcile_reload(
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::fs;
     use std::io::{Error, ErrorKind};
     use std::path::Path;
 
@@ -91,6 +92,16 @@ mod tests {
         Reload, accept_open_doc_reload, affected_path, protected_buffer, reconcile_reload,
         save_block,
     };
+
+    /// Minimal valid 1×1 PNG.
+    #[rustfmt::skip]
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
+        0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0xF8,
+        0xFF, 0xFF, 0x3F, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
 
     fn document(path: &str, content: &str) -> Document {
         let mut doc =
@@ -214,5 +225,32 @@ mod tests {
             ),
             Reload::Close,
         );
+    }
+
+    #[test]
+    fn raster_image_reload_updates_size_without_text_change()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("preview.png");
+        fs::write(&path, TINY_PNG)?;
+        let mut doc = Document::from_image_file(DocumentId::new(1), path.clone())?;
+        let first_size = doc.byte_size();
+
+        // Append a comment chunk so bytes change while pixels stay 1×1.
+        let mut replaced = TINY_PNG.to_vec();
+        replaced.extend_from_slice(b"tEXtComment\0cache-bust");
+        fs::write(&path, &replaced)?;
+        let loaded = Document::from_image_file(doc.id(), path.clone())?;
+        assert_ne!(loaded.byte_size(), first_size);
+
+        assert_eq!(
+            reconcile_reload(&mut doc, &path, Ok(loaded)),
+            Reload::Updated {
+                text_changed: false
+            },
+        );
+        assert_eq!(doc.byte_size(), u64::try_from(replaced.len())?);
+        assert!(doc.is_image());
+        Ok(())
     }
 }
