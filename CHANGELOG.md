@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 1.2.2
+
 ### Agents
 
 - Start OpenCode and Pi chats from CresoEdit and install their CLIs in Settings → Agents.

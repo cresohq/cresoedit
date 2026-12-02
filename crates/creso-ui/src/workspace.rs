@@ -276,6 +276,10 @@ impl CresoWorkspace {
 
     /// Creates a fresh workspace shell, applies shared settings & scale, and restores any
     /// initial project or open files specified by `initial_session`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Workspace bootstrap still wires many independent fields in one place"
+    )]
     pub(crate) fn new(
         initial_session: Option<&WindowSession>,
         window: &mut Window,
@@ -297,7 +301,6 @@ impl CresoWorkspace {
         } else {
             SidebarTab::Files
         };
-
         let onboarding_completed = config.onboarding_completed;
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
