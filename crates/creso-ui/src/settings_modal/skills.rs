@@ -27,6 +27,11 @@ struct SkillEditor {
 }
 
 impl CresoWorkspace {
+    pub(crate) fn open_skills_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.open_settings_modal(window, cx);
+        self.set_settings_category(SettingsCategory::Skills, window, cx);
+    }
+
     pub(crate) fn create_skill_from_chat(
         &mut self,
         name: &str,

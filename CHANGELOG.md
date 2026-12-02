@@ -8,6 +8,7 @@ new version heading.
 ### Agents
 
 - Save reusable chat text in Settings → Skills or with `/skill create NAME`. Enter `/skill NAME` to insert it into your draft.
+- Open Skills settings from Quick Open with `⌘T` → `>Skills`.
 
 ## 1.2.2
 
