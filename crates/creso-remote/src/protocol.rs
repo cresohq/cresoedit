@@ -34,7 +34,7 @@ pub enum RemoteServerStatus {
 /// Summary of an installed/enabled provider profile offered when creating a new chat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderOptionDto {
-    /// Provider identifier (`claude`, `codex`, `cursor`, `antigravity`).
+    /// Stable agent provider identifier.
     pub provider: ProviderId,
     /// Human-readable provider name.
     pub display_name: String,

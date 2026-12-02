@@ -8,7 +8,7 @@
 
 <p align="center">
   A GPU-rendered code editor built in Rust. Edit in splits, work with Git,
-  run your terminal, and talk to Codex, Antigravity, Cursor, or Claude Code
+  run your terminal, and talk to Codex, Antigravity, Cursor, Claude Code, OpenCode, or Pi
   in the same workspace.
 </p>
 
@@ -61,8 +61,14 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 | Google Antigravity | `agy` |
 | Cursor Agent | `agent` or `cursor-agent` |
 | Claude Code | `claude-agent-acp` via `@agentclientprotocol/claude-agent-acp` |
+| OpenCode | `opencode acp` |
+| Pi | `pi-acp` with `pi` from `@earendil-works/pi-coding-agent` |
 
-Installing the Claude adapter from CresoEdit requires Node.js and `npm`. Available models, permissions, and account features depend on the provider.
+Installing the Claude adapter or Pi from CresoEdit requires Node.js and `npm` (Node.js 22.19 or newer for Pi).
+To connect an OpenCode model provider, run `opencode auth login` in a terminal.
+For Pi, launch `pi` in a terminal and use `/login`. Pi runs tools through its own CLI permissions.
+If you installed the CLIs from CresoEdit, their binaries are at `~/.opencode/bin/opencode` and `~/.npm-global/bin/pi`.
+Available models, permissions, and account features depend on the provider.
 
 ## Remote Companion
 

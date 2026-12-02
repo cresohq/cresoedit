@@ -1,4 +1,4 @@
-//! Multi-session coordinator (`AgentHub`) allowing parallel agents across all 3 providers.
+//! Multi-session coordinator (`AgentHub`) allowing parallel agents across providers.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -144,7 +144,11 @@ impl AgentHub {
         thread::Builder::new()
             .name(format!("creso-agent-{}-{local_id}", provider.as_str()))
             .spawn(move || match provider {
-                ProviderId::Antigravity | ProviderId::Cursor | ProviderId::Claude => {
+                ProviderId::Antigravity
+                | ProviderId::Cursor
+                | ProviderId::Claude
+                | ProviderId::OpenCode
+                | ProviderId::Pi => {
                     run_acp_session(local_id, &spec, &cmd_rx, &event_tx);
                 }
                 ProviderId::Codex => {
@@ -285,7 +289,11 @@ impl AgentHub {
             .name(format!("creso-list-{}", provider.as_str()))
             .spawn(move || {
                 let result = match provider {
-                    ProviderId::Antigravity | ProviderId::Cursor | ProviderId::Claude => {
+                    ProviderId::Antigravity
+                    | ProviderId::Cursor
+                    | ProviderId::Claude
+                    | ProviderId::OpenCode
+                    | ProviderId::Pi => {
                         list_acp_sessions_once(provider, &binary, profile.as_ref(), &cwd)
                     }
                     ProviderId::Codex => list_codex_threads_once(&binary, profile.as_ref(), &cwd),
@@ -431,8 +439,9 @@ mod tests {
             &acp_script,
             r#"#!/usr/bin/env python3
 import json, os, sys
-claude = sys.argv[1:] == []
-assert claude or sys.argv[1:] == ["acp"]
+provider = os.path.basename(sys.argv[0])
+claude = provider == "mock-acp" and sys.argv[1:] == []
+assert sys.argv[1:] == ([] if claude or provider == "pi-acp" else ["acp"])
 if claude:
     assert os.environ["CLAUDE_CONFIG_DIR"] == os.getcwd()
 current_model = "gemini-pro"
@@ -443,7 +452,7 @@ for raw in sys.stdin:
     msg = json.loads(raw)
     m, rid = msg.get("method"), msg.get("id")
     if m == "initialize":
-        print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": 1, "agentCapabilities": {"promptCapabilities": {"image": True}}}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": 1, "agentInfo": {"version": "0.0.35"}, "agentCapabilities": {"promptCapabilities": {"image": True}}}}), flush=True)
     elif m == "session/new":
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": "acp-1", "configOptions": [{"id": "model", "category": "model", "name": "Model", "currentValue": current_model, "options": [{"value": "gemini-pro", "name": "Gemini Pro"}, {"value": "gemini-ultra", "name": "Gemini Ultra"}]}]}}), flush=True)
     elif m == "session/set_config_option":
@@ -456,13 +465,19 @@ for raw in sys.stdin:
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {}}), flush=True)
     elif m == "session/list":
         sessions = [{"sessionId": "claude-existing", "title": "Claude session", "cwd": os.getcwd()}] if claude else []
+        if provider in ("opencode", "pi-acp"):
+            sessions = [{"sessionId": "existing", "title": provider, "cwd": os.getcwd()}]
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"sessions": sessions}}), flush=True)
     elif m == "session/prompt":
         prompt = msg["params"]["prompt"]
         if prompt == [{"type": "text", "text": "Wait for cancellation"}]:
             pending_prompt = rid
             continue
-        assert len(prompt) == 1 and prompt[0]["type"] == "image" and prompt[0]["mimeType"] == "image/png" and prompt[0]["data"], prompt
+        if provider in ("opencode", "pi-acp"):
+            assert current_model == "gemini-ultra"
+            assert prompt == [{"type": "text", "text": "Hello"}], prompt
+        else:
+            assert len(prompt) == 1 and prompt[0]["type"] == "image" and prompt[0]["mimeType"] == "image/png" and prompt[0]["data"], prompt
         if claude:
             print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "claude-existing", "update": {"sessionUpdate": "plan", "entries": [{"content": "Review changes", "priority": "high", "status": "in_progress"}]}}}), flush=True)
         print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Hello from ACP"}}}}), flush=True)
@@ -759,6 +774,81 @@ for raw in sys.stdin:
             fs::read_to_string(temp.path().join("shared.txt"))?,
             "before\n"
         );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let cwd = temp.path().canonicalize()?;
+        let mut hub = AgentHub::new();
+        let rx = hub.event_receiver();
+
+        for (provider, executable) in [
+            (ProviderId::OpenCode, "opencode"),
+            (ProviderId::Pi, "pi-acp"),
+        ] {
+            let binary = cwd.join(executable);
+            fs::rename(write_mock_acp(&cwd)?, &binary)?;
+            hub.query_sessions_async(provider, binary.clone(), None, cwd.clone());
+            let local_id = hub.spawn_session(SessionLaunchSpec {
+                provider,
+                binary,
+                profile: None,
+                cwd: cwd.clone(),
+                resume_remote_id: None,
+                initial_model: Some(String::from("gemini-ultra")),
+                initial_config: BTreeMap::new(),
+                approval_mode: ApprovalMode::Ask,
+                codex_network_access: true,
+                oneshot_text: false,
+            })?;
+
+            let (mut listed, mut streamed, mut completed) = (false, false, false);
+            let deadline = Instant::now() + Duration::from_secs(8);
+            while Instant::now() < deadline && !(listed && streamed && completed) {
+                match rx.try_recv() {
+                    Ok(AgentEvent::SessionsListed {
+                        provider: actual,
+                        sessions,
+                        ..
+                    }) => {
+                        assert_eq!(actual, provider);
+                        assert_eq!(
+                            sessions.first().map(|session| session.session_id.as_str()),
+                            Some("existing")
+                        );
+                        listed = true;
+                    }
+                    Ok(AgentEvent::Connected { config_options, .. }) => {
+                        assert_eq!(
+                            config_options
+                                .first()
+                                .map(|option| option.current_value.as_str()),
+                            Some("gemini-ultra")
+                        );
+                        hub.send_prompt(local_id, String::from("Hello"), Vec::new())?;
+                    }
+                    Ok(AgentEvent::TextDelta { delta, .. }) => {
+                        streamed |= delta == "Hello from ACP";
+                    }
+                    Ok(AgentEvent::TurnCompleted { stop_reason, .. }) => {
+                        assert_eq!(stop_reason.as_deref(), Some("end_turn"));
+                        completed = true;
+                    }
+                    Ok(AgentEvent::Error { message, .. }) => return Err(message.into()),
+                    Ok(_) => {}
+                    Err(_) => thread::sleep(Duration::from_millis(15)),
+                }
+            }
+            assert!(
+                listed && streamed && completed,
+                "{provider}: listed={listed}, streamed={streamed}, completed={completed}"
+            );
+            hub.close_session(local_id);
+        }
         Ok(())
     }
 

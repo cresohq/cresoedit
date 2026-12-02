@@ -14,8 +14,8 @@ use tracing::{debug, warn};
 use wait_timeout::ChildExt;
 
 use crate::{
-    ALL_PROVIDERS, AccountProfile, AgentProfilesConfig, CliStatus, CliTaskEvent, InstallMethod,
-    ModelInfo, ProviderId,
+    ALL_PROVIDERS, AccountProfile, AgentError, AgentProfilesConfig, CliStatus, CliTaskEvent,
+    InstallMethod, ModelInfo, ProviderId,
 };
 
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
@@ -34,6 +34,7 @@ const CODEX_LATEST_CHANNEL_URL: &str = "https://releases.openai.com/codex/channe
 /// Latest stable npm release of the Claude Code ACP adapter.
 const CLAUDE_ACP_LATEST_URL: &str =
     "https://registry.npmjs.org/@agentclientprotocol%2fclaude-agent-acp/latest";
+const PI_ACP_LATEST_URL: &str = "https://registry.npmjs.org/pi-acp/latest";
 
 /// Builds a PATH string enriched with standard macOS / Unix CLI install locations so GUI-launched
 /// CresoEdit reliably discovers `~/.local/bin`, Homebrew, npm global bins, and Cargo bins.
@@ -47,6 +48,7 @@ pub fn enriched_path_env() -> String {
             ".bun/bin",
             ".cargo/bin",
             ".antigravity/bin",
+            ".opencode/bin",
             "bin",
         ] {
             let candidate = home.join(rel);
@@ -156,15 +158,8 @@ fn probe_detected_cli(
     };
 
     let install_method = Some(infer_install_method(&binary_path, custom_matched));
-    let (version, healthy, detail) = match run_probe_command(&binary_path, &["--version"], &[]) {
-        Ok(output) => {
-            let first_line = output
-                .lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .map(ToOwned::to_owned);
-            (first_line, true, None)
-        }
+    let (version, healthy, detail) = match probe_cli_version(provider, &binary_path) {
+        Ok(version) => (version, true, None),
         Err(err) => (None, false, Some(err)),
     };
 
@@ -184,8 +179,26 @@ fn probe_detected_cli(
     status
 }
 
+fn probe_cli_version(provider: ProviderId, binary: &Path) -> Result<Option<String>, String> {
+    if provider == ProviderId::Pi {
+        // pi-acp starts its stdio server even when passed --version.
+        return crate::protocol::acp::probe_acp_version(provider, binary, PROBE_TIMEOUT)
+            .map_err(|err| err.to_string());
+    }
+
+    let output = run_probe_command(binary, &["--version"], &[])?;
+    Ok(output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(ToOwned::to_owned))
+}
+
 #[cfg(test)]
 mod detection_tests;
+mod update_command;
+
+pub use update_command::update_shell_command;
 
 /// Probes all built-in CLI providers in order.
 pub fn detect_all_clis(custom_binaries: &BTreeMap<ProviderId, PathBuf>) -> Vec<CliStatus> {
@@ -198,43 +211,6 @@ pub fn detect_all_clis(custom_binaries: &BTreeMap<ProviderId, PathBuf>) -> Vec<C
             )
         })
         .collect()
-}
-
-/// Returns the shell command that will be executed to update `provider` given its current status.
-pub fn update_shell_command(provider: ProviderId, status: Option<&CliStatus>) -> String {
-    match provider {
-        ProviderId::Antigravity | ProviderId::Cursor => {
-            status.and_then(|s| s.binary_path.as_ref()).map_or_else(
-                || provider.install_shell_command().to_owned(),
-                |bin| format!("{} update", shell_quote(&bin.display().to_string())),
-            )
-        }
-        ProviderId::Claude => status
-            .filter(|s| s.install_method == Some(InstallMethod::Npm))
-            .and_then(|s| s.binary_path.as_deref())
-            .and_then(Path::parent)
-            .filter(|bin| bin.ends_with("bin"))
-            .and_then(Path::parent)
-            .map_or_else(
-                || provider.install_shell_command().to_owned(),
-                |prefix| {
-                    format!(
-                        "npm install -g --prefix {} @agentclientprotocol/claude-agent-acp",
-                        shell_quote(&prefix.display().to_string())
-                    )
-                },
-            ),
-        ProviderId::Codex => match status.and_then(|s| s.install_method) {
-            Some(InstallMethod::Homebrew) => String::from("brew upgrade --cask codex"),
-            Some(InstallMethod::Npm) => String::from("npm update -g @openai/codex"),
-            Some(InstallMethod::Standalone | InstallMethod::Custom) | None => {
-                status.and_then(|s| s.binary_path.as_ref()).map_or_else(
-                    || provider.install_shell_command().to_owned(),
-                    |bin| format!("{} update", shell_quote(&bin.display().to_string())),
-                )
-            }
-        },
-    }
 }
 
 /// Spawns an asynchronous background thread that installs `provider` via its official standalone
@@ -277,19 +253,31 @@ pub fn spawn_update_cli(
 
 /// Spawns the provider's native account login / account switch flow in the background (which opens
 /// the system browser for OAuth authentication).
+///
+/// # Errors
+///
+/// Returns an error when the provider requires an interactive terminal for sign-in.
 pub fn spawn_account_login(
     provider: ProviderId,
     binary_path: &Path,
     profile: Option<&AccountProfile>,
     custom_override: Option<PathBuf>,
     tx: Sender<CliTaskEvent>,
-) {
+) -> Result<(), AgentError> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
     let quoted = shell_quote(&binary_path.display().to_string());
     let command = match provider {
         ProviderId::Antigravity => format!("{quoted} acp --login"),
         ProviderId::Claude => format!("{quoted} --cli auth login"),
         ProviderId::Codex | ProviderId::Cursor => format!("{quoted} login"),
+        ProviderId::OpenCode | ProviderId::Pi => {
+            return Err(AgentError::Unsupported(
+                provider
+                    .terminal_login_hint()
+                    .unwrap_or_default()
+                    .to_owned(),
+            ));
+        }
     };
     spawn_streaming_shell_task(
         provider,
@@ -300,6 +288,7 @@ pub fn spawn_account_login(
         "Account authentication failed",
         tx,
     );
+    Ok(())
 }
 
 /// Probes the signed-in account identity for a provider and profile.
@@ -329,7 +318,7 @@ pub fn probe_account_hint(
                 run_probe_with_exit(binary_path, &["--cli", "auth", "status"], &env, Some(1))?;
             parse_claude_account_hint(&output)
         }
-        ProviderId::Antigravity => Ok(None),
+        ProviderId::Antigravity | ProviderId::OpenCode | ProviderId::Pi => Ok(None),
     }
 }
 
@@ -603,7 +592,11 @@ fn enrich_update_availability(status: &mut CliStatus) {
         ProviderId::Cursor => probe_cursor_update(binary),
         ProviderId::Antigravity => probe_antigravity_update(status.version.as_deref()),
         ProviderId::Codex => probe_codex_update(status.version.as_deref()),
-        ProviderId::Claude => probe_claude_update(status.version.as_deref()),
+        ProviderId::Claude => {
+            probe_npm_adapter_update(CLAUDE_ACP_LATEST_URL, status.version.as_deref())
+        }
+        ProviderId::Pi => probe_npm_adapter_update(PI_ACP_LATEST_URL, status.version.as_deref()),
+        ProviderId::OpenCode => return,
     };
     match outcome {
         Ok(check) => {
@@ -697,10 +690,13 @@ fn probe_codex_update(current_version: Option<&str>) -> Result<UpdateCheck, Stri
     Ok(finish_remote_update_check(current_version, latest))
 }
 
-fn probe_claude_update(current_version: Option<&str>) -> Result<UpdateCheck, String> {
-    let body = http_get_text(CLAUDE_ACP_LATEST_URL)?;
+fn probe_npm_adapter_update(
+    url: &str,
+    current_version: Option<&str>,
+) -> Result<UpdateCheck, String> {
+    let body = http_get_text(url)?;
     let manifest: VersionManifest =
-        serde_json::from_str(&body).map_err(|err| format!("Claude ACP manifest: {err}"))?;
+        serde_json::from_str(&body).map_err(|err| format!("npm ACP adapter manifest: {err}"))?;
     Ok(finish_remote_update_check(
         current_version,
         manifest.version,

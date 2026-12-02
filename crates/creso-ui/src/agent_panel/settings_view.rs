@@ -422,6 +422,16 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let fg = theme.foreground;
 
+        if let Some(hint) = provider.terminal_login_hint() {
+            return div()
+                .pt_2()
+                .border_t_1()
+                .border_color(theme.border)
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(hint);
+        }
+
         if !provider.supports_isolated_profiles() {
             return self.render_single_account_switch_block(provider, installed, cx);
         }

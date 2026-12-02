@@ -15,14 +15,20 @@ pub enum ProviderId {
     Cursor,
     /// Claude Code through the Claude Agent SDK ACP adapter.
     Claude,
+    /// `OpenCode` CLI (`opencode acp`).
+    OpenCode,
+    /// Pi coding agent through the `pi-acp` adapter.
+    Pi,
 }
 
 /// Ordered list of all built-in CLI providers shown in setup and switchers.
-pub const ALL_PROVIDERS: [ProviderId; 4] = [
+pub const ALL_PROVIDERS: [ProviderId; 6] = [
     ProviderId::Antigravity,
     ProviderId::Codex,
     ProviderId::Cursor,
     ProviderId::Claude,
+    ProviderId::OpenCode,
+    ProviderId::Pi,
 ];
 
 impl ProviderId {
@@ -33,6 +39,8 @@ impl ProviderId {
             Self::Codex => "codex",
             Self::Cursor => "cursor",
             Self::Claude => "claude",
+            Self::OpenCode => "opencode",
+            Self::Pi => "pi",
         }
     }
 
@@ -43,6 +51,8 @@ impl ProviderId {
             Self::Codex => "Codex",
             Self::Cursor => "Cursor",
             Self::Claude => "Claude Code",
+            Self::OpenCode => "OpenCode",
+            Self::Pi => "Pi",
         }
     }
 
@@ -53,6 +63,8 @@ impl ProviderId {
             Self::Codex => "CDX",
             Self::Cursor => "CUR",
             Self::Claude => "CLD",
+            Self::OpenCode => "OC",
+            Self::Pi => "PI",
         }
     }
 
@@ -63,6 +75,8 @@ impl ProviderId {
             Self::Codex => &["codex"],
             Self::Cursor => &["agent", "cursor-agent"],
             Self::Claude => &["claude-agent-acp"],
+            Self::OpenCode => &["opencode"],
+            Self::Pi => &["pi-acp"],
         }
     }
 
@@ -73,6 +87,8 @@ impl ProviderId {
             Self::Codex => "CODEX_BIN",
             Self::Cursor => "CURSOR_AGENT_BIN",
             Self::Claude => "CLAUDE_AGENT_ACP_BIN",
+            Self::OpenCode => "OPENCODE_BIN",
+            Self::Pi => "PI_ACP_BIN",
         }
     }
 
@@ -85,13 +101,21 @@ impl ProviderId {
             Self::Claude => {
                 r#"npm install -g --prefix "$HOME/.npm-global" @agentclientprotocol/claude-agent-acp"#
             }
+            Self::OpenCode => {
+                "bash -o pipefail -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'"
+            }
+            Self::Pi => {
+                r#"npm install -g --prefix "$HOME/.npm-global" @earendil-works/pi-coding-agent pi-acp"#
+            }
         }
     }
 
     /// Human-readable description of the underlying protocol used to drive this CLI.
     pub const fn protocol_label(self) -> &'static str {
         match self {
-            Self::Antigravity | Self::Cursor | Self::Claude => "ACP (JSON-RPC 2.0)",
+            Self::Antigravity | Self::Cursor | Self::Claude | Self::OpenCode | Self::Pi => {
+                "ACP (JSON-RPC 2.0)"
+            }
             Self::Codex => "App Server (JSON-RPC 2.0)",
         }
     }
@@ -104,11 +128,29 @@ impl ProviderId {
     /// Environment variable used to isolate account state per profile, if supported.
     pub const fn profile_env_var(self) -> Option<&'static str> {
         match self {
-            Self::Antigravity => None,
+            Self::Antigravity | Self::OpenCode | Self::Pi => None,
             Self::Codex => Some("CODEX_HOME"),
             Self::Cursor => Some("CURSOR_CONFIG_DIR"),
             Self::Claude => Some("CLAUDE_CONFIG_DIR"),
         }
+    }
+
+    /// Setup instructions for CLIs that require an interactive terminal for sign-in.
+    pub const fn terminal_login_hint(self) -> Option<&'static str> {
+        match self {
+            Self::OpenCode => Some(
+                "Run opencode auth login in a terminal. For an in-app install, use ~/.opencode/bin/opencode auth login.",
+            ),
+            Self::Pi => Some(
+                "Run pi in a terminal and use /login. For an in-app install, launch ~/.npm-global/bin/pi.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// Whether CresoEdit can handle tool approval requests from this provider.
+    pub const fn supports_tool_approval(self) -> bool {
+        !matches!(self, Self::Pi)
     }
 
     /// Whether the CLI exposes live account quota/rate-limit windows natively over its protocol.
@@ -123,6 +165,8 @@ impl ProviderId {
             Self::Codex => "https://chatgpt.com/codex/settings/usage",
             Self::Cursor => "https://cursor.com/dashboard?tab=usage",
             Self::Claude => "https://claude.ai/settings/usage",
+            Self::OpenCode => "https://opencode.ai/docs/cli/providers/",
+            Self::Pi => "https://pi.dev/",
         }
     }
 
@@ -133,6 +177,8 @@ impl ProviderId {
             "codex" => Some(Self::Codex),
             "cursor" => Some(Self::Cursor),
             "claude" | "claude-code" => Some(Self::Claude),
+            "opencode" | "open-code" => Some(Self::OpenCode),
+            "pi" | "pi-acp" => Some(Self::Pi),
             _ => None,
         }
     }
@@ -200,12 +246,33 @@ impl CliStatus {
     /// Whether this installation can be updated from the app.
     pub fn can_update_in_app(&self) -> bool {
         self.is_installed()
-            && (self.provider != ProviderId::Claude
-                || self.install_method == Some(InstallMethod::Npm))
+            && match self.provider {
+                ProviderId::Claude | ProviderId::Pi => {
+                    self.install_method == Some(InstallMethod::Npm)
+                }
+                ProviderId::OpenCode => self.install_method != Some(InstallMethod::Custom),
+                _ => true,
+            }
     }
 
     /// Returns `true` when a newer CLI version is known to be available.
     pub const fn needs_update(&self) -> bool {
         matches!(self.update_available, Some(true))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_ids_round_trip_in_settings() -> serde_json::Result<()> {
+        for provider in ALL_PROVIDERS {
+            let encoded = serde_json::to_string(&provider)?;
+            assert_eq!(encoded, format!("\"{}\"", provider.as_str()));
+            assert_eq!(serde_json::from_str::<ProviderId>(&encoded)?, provider);
+            assert_eq!(ProviderId::parse(provider.as_str()), Some(provider));
+        }
+        Ok(())
     }
 }

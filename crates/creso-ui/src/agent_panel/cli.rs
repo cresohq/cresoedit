@@ -229,13 +229,17 @@ impl CresoWorkspace {
         if entry.running {
             return;
         }
+        let tx = self.agents.cli_task_tx.clone();
+        if let Err(err) = spawn_account_login(provider, &binary, profile.as_ref(), custom, tx) {
+            self.set_error(err.to_string());
+            cx.notify();
+            return;
+        }
         entry.running = true;
         entry.action_label = format!("Signing into {}…", provider.display_name());
         entry.login_profile_id = profile.as_ref().map(|p| p.id.clone());
         entry.logs.clear();
         entry.last_result = None;
-        let tx = self.agents.cli_task_tx.clone();
-        spawn_account_login(provider, &binary, profile.as_ref(), custom, tx);
         self.set_info(format!(
             "Opening {} login flow in your browser…",
             provider.display_name()
