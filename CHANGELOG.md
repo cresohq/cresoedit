@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Extensions
+
+- Language extensions now take up less space in the sidebar, with file types and installed versions at a glance and Remove in the row menu.
+
 ### Agents
 
 - Desktop agent chats now show a collapsible “Changed files” bar above the composer listing files edited in that chat with live Git `+added / -removed` counts; click a file to open its Git diff in the center viewer (or open the file directly in the editor).
