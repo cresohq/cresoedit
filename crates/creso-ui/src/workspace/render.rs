@@ -570,9 +570,12 @@ impl CresoWorkspace {
         {
             let color = match notice.level {
                 StatusLevel::Info => muted_text,
-                StatusLevel::Error => error_text,
+                StatusLevel::Error | StatusLevel::Crash => error_text,
             };
             left = left.child(div().text_color(color).child(notice.message.clone()));
+            if notice.level == StatusLevel::Crash {
+                left = left.child(crate::bug_report::crash_link(active_text, cx));
+            }
         }
 
         div()

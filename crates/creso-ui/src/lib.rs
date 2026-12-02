@@ -4,6 +4,7 @@ mod actions;
 mod agent_panel;
 mod app_state;
 mod assets;
+mod bug_report;
 mod clipboard;
 mod color_preview;
 mod command_palette;

@@ -8,10 +8,10 @@ use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     FocusProjectSearch, FormatDocument, MinimizeWindow, MoveLineDown, MoveLineUp, NewTab,
     NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
-    QuickOpen, Quit, SaveFile, SaveFileAs, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave,
-    ToggleFullscreen, ToggleGitPanel, ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition,
-    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
-    ZoomWindow,
+    QuickOpen, Quit, ReportBug, SaveFile, SaveFileAs, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleProjectManager, ToggleSidebar,
+    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
+    ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -93,6 +93,7 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::separator(),
             MenuItem::action("Toggle Full Screen", ToggleFullscreen),
         ]),
+        Menu::new("Help").items(vec![MenuItem::action("Report a Bug…", ReportBug)]),
     ]);
 }
 

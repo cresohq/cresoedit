@@ -83,6 +83,7 @@ const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
 enum StatusLevel {
     Info,
     Error,
+    Crash,
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.
@@ -276,10 +277,6 @@ impl CresoWorkspace {
 
     /// Creates a fresh workspace shell, applies shared settings & scale, and restores any
     /// initial project or open files specified by `initial_session`.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Workspace bootstrap still wires many independent fields in one place"
-    )]
     pub(crate) fn new(
         initial_session: Option<&WindowSession>,
         window: &mut Window,
@@ -324,10 +321,7 @@ impl CresoWorkspace {
             drag_hover: None,
             terminal_open: false,
             terminal: TerminalPanelState::new(cx.focus_handle()),
-            status: crash_notice.map(|message| StatusNotice {
-                level: StatusLevel::Error,
-                message,
-            }),
+            status: crash_notice.map(|_| StatusNotice::crash()),
             pending_close: None,
             tab_bar: TabBarUiState::default(),
             pending_project_path,

@@ -8,6 +8,15 @@ use gpui_kit::{Context, Subscription, Window};
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 
+impl StatusNotice {
+    pub(super) fn crash() -> Self {
+        Self {
+            level: StatusLevel::Crash,
+            message: String::from("CresoEdit recovered from a crash."),
+        }
+    }
+}
+
 impl CresoWorkspace {
     pub(super) fn register_window_lifecycle_hooks(
         window: &mut Window,

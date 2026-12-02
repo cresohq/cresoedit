@@ -85,6 +85,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         OpenSettings,
         #[derive(Eq)]
+        ReportBug,
+        #[derive(Eq)]
         QuickOpen,
         #[derive(Eq)]
         FocusProjectSearch,

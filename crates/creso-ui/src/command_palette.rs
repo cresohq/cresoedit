@@ -19,6 +19,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_settings_modal,
     },
     PaletteCommand {
+        label: "Help: Report a Bug",
+        keywords: "issue feedback diagnostics logs",
+        execute: |_, window, cx| crate::bug_report::open(false, window, cx),
+    },
+    PaletteCommand {
         label: "Skills: Open Settings",
         keywords: "chat snippets saved prompts",
         execute: CresoWorkspace::open_skills_settings,
