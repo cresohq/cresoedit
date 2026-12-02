@@ -814,7 +814,23 @@ button {
 .md-body h4 { margin: 10px 0 4px; font-size: 14px; color: var(--text-muted); }
 .md-body hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
 .md-body ul, .md-body ol { margin: 4px 0 8px; padding-left: 20px; }
-.md-task-item { list-style: none; margin-left: -16px; }
+.md-task-item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 7px;
+  list-style: none;
+}
+.md-task-item > :not(.md-task-checkbox) {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.md-task-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0.25em 0 0;
+  accent-color: var(--accent);
+  opacity: 1;
+}
 .md-table-wrap { overflow-x: auto; margin: 8px 0; }
 .md-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .md-table th, .md-table td {

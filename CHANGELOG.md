@@ -8,6 +8,8 @@ new version heading.
 ### Remote Companion
 
 - Agent replies display local file references with compact filenames and line ranges on mobile.
+- Numbered and nested checklists show their checkboxes and hierarchy on mobile.
+- The mobile chat stays responsive while streaming code blocks with extra formatting information.
 
 ## 1.3.0
 
