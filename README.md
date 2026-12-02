@@ -71,8 +71,8 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 | Pi | `pi-acp` with `pi` from `@earendil-works/pi-coding-agent` |
 
 Installing the Claude adapter or Pi from CresoEdit requires Node.js and `npm` (Node.js 22.19 or newer for Pi).
-To connect an OpenCode model provider, run `opencode auth login` in a terminal.
-For Pi, launch `pi` in a terminal and use `/login`. Pi runs tools through its own CLI permissions.
+OpenCode can use available free models without an account. Run `opencode auth login` in a terminal to connect another model provider.
+Pi needs a configured model. Connect a [local model](https://docs.pi.dev/latest/models) without an account or launch `pi` and use `/login` to connect a model provider. Pi runs tools through its own CLI permissions.
 If you installed the CLIs from CresoEdit, their binaries are at `~/.opencode/bin/opencode` and `~/.npm-global/bin/pi`.
 Available models, permissions, and account features depend on the provider.
 

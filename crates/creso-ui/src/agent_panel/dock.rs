@@ -740,23 +740,11 @@ impl CresoWorkspace {
 }
 
 pub(crate) fn provider_icon(provider: ProviderId) -> Div {
-    let icon = div().size(rems(1.5)).flex_shrink_0();
-    let path = match provider {
-        ProviderId::Antigravity => "agents/antigravity.png",
-        ProviderId::Codex => "agents/codex.png",
-        ProviderId::Cursor => "agents/cursor.png",
-        ProviderId::Claude => "agents/claude.png",
-        ProviderId::OpenCode | ProviderId::Pi => {
-            return icon
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_xs()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .child(provider.short_badge());
-        }
-    };
-    icon.child(img(path).size_full())
+    let path = format!("agents/{}.png", provider.as_str());
+    div()
+        .size(rems(1.5))
+        .flex_shrink_0()
+        .child(img(path).size_full())
 }
 
 pub(crate) fn run_state_color(

@@ -83,12 +83,16 @@ mod tests {
     }
 
     #[test]
-    fn claude_icon_is_embedded() -> gpui_kit::Result<()> {
-        assert!(
-            CresoAssets
-                .load("agents/claude.png")?
-                .is_some_and(|data| data.starts_with(b"\x89PNG\r\n\x1a\n"))
-        );
+    fn agent_provider_icons_are_embedded() -> gpui_kit::Result<()> {
+        for provider in creso_agents::ALL_PROVIDERS {
+            let path = format!("agents/{}.png", provider.as_str());
+            assert!(
+                CresoAssets
+                    .load(&path)?
+                    .is_some_and(|data| data.starts_with(b"\x89PNG\r\n\x1a\n")),
+                "missing PNG icon for {provider}"
+            );
+        }
         Ok(())
     }
 

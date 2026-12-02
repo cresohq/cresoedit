@@ -8,6 +8,7 @@ new version heading.
 ### Agents
 
 - Start OpenCode and Pi chats from CresoEdit and install their CLIs in Settings → Agents.
+- OpenCode and Pi show their logos alongside the other agent providers, with clearer model setup instructions.
 
 ### Git
 
