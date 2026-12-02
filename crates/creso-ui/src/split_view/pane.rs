@@ -230,7 +230,8 @@ impl CresoWorkspace {
 
         for doc_id in pane.visible_tabs() {
             if let Some(doc) = self.tabs.document(doc_id) {
-                let highlight = if self.active_diff.is_none() && pane.active_doc == Some(doc_id) {
+                let highlight = if self.git.active_diff.is_none() && pane.active_doc == Some(doc_id)
+                {
                     TabHighlight::Active
                 } else if self.tab_bar.selected_pane == Some(pane_id)
                     && self.tab_bar.selected.contains(&doc_id)
@@ -450,7 +451,7 @@ impl CresoWorkspace {
                 if doc.is_dirty() {
                     label.push_str(" •");
                 }
-                let is_active = self.active_diff.is_none() && pane.active_doc == Some(doc_id);
+                let is_active = self.git.active_diff.is_none() && pane.active_doc == Some(doc_id);
                 Some((doc_id, label, is_active))
             })
             .collect();

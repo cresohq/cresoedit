@@ -1,10 +1,12 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use crate::actions::AGENT_COMPOSER_CONTEXT;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
+use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ApprovalMode, ConfigOption, LocalSessionId};
 use creso_core::SpeechEngine;
-use creso_speech::{SPEECH_MODELS, model_installed};
+use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -15,13 +17,13 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, WeakEntity, div, px,
 };
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
 const SEARCHABLE_PICKER_THRESHOLD: usize = 6;
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_session_composer(
         &self,
         session: AgentSessionRef<'_>,
@@ -34,13 +36,12 @@ impl CresoWorkspace {
         let mut controls_left = div().flex().flex_row().flex_wrap().items_center().gap_1();
 
         for (opt_idx, opt) in session.state.config_options.iter().enumerate() {
-            controls_left = controls_left.child(Self::render_config_option_control(
-                local_id, opt_idx, opt, cx,
-            ));
+            controls_left =
+                controls_left.child(self.render_config_option_control(local_id, opt_idx, opt));
         }
 
         if session.state.provider.supports_tool_approval() {
-            controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id, cx));
+            controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id));
         }
 
         let mut controls_right = div()
@@ -57,8 +58,8 @@ impl CresoWorkspace {
                         session.state.rewinding || !session.state.pending_image_pastes.is_empty(),
                     )
                     .tooltip({
-                        let dictating = self.agents.speech_state.read(cx).status().is_active()
-                            && self.config.speech_engine == SpeechEngine::Local;
+                        let dictating = self.state.speech_state.read(cx).status().is_active()
+                            && self.config(cx).speech_engine == SpeechEngine::Local;
                         if dictating {
                             "Stop, transcribe, and send"
                         } else if is_busy {
@@ -67,7 +68,7 @@ impl CresoWorkspace {
                             "Send prompt (Enter)"
                         }
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         if !this.handle_skill_enter(false, window, cx) {
                             this.send_agent_prompt(local_id, window, cx);
                         }
@@ -80,13 +81,13 @@ impl CresoWorkspace {
                     .xsmall()
                     .icon(Icon::new(LucideIcon::Square).xsmall())
                     .tooltip("Stop turn")
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.cancel_agent_turn(local_id, cx);
                     })),
             );
         }
 
-        let has_inline_tokens = !self.agents.prompt_input.read(cx).tokens().is_empty();
+        let has_inline_tokens = !self.state.prompt_input.read(cx).tokens().is_empty();
         div()
             .flex()
             .flex_col()
@@ -96,14 +97,10 @@ impl CresoWorkspace {
             .bg(theme.tab_bar)
             .border_1()
             .border_color(theme.border)
-            .child(Self::render_context_chips_row(
-                session,
-                has_inline_tokens,
-                cx,
-            ))
+            .child(self.render_context_chips_row(session, has_inline_tokens, cx))
             .children(self.render_skill_picker(cx))
             .child(self.render_prompt_field(local_id, cx))
-            .children(self.agents.skill_command_error.as_ref().map(|message| {
+            .children(self.state.skill_command_error.as_ref().map(|message| {
                 div()
                     .text_xs()
                     .text_color(theme.danger)
@@ -123,10 +120,10 @@ impl CresoWorkspace {
     }
 
     fn render_prompt_field(&self, local_id: LocalSessionId, cx: &Context<'_, Self>) -> Div {
-        let token_icons = inline_token_icons(&self.agents.inline_attachments);
+        let token_icons = inline_token_icons(&self.state.inline_attachments);
         div()
             .key_context(AGENT_COMPOSER_CONTEXT)
-            .capture_action(cx.listener(|this, enter: &Enter, window, cx| {
+            .capture_action(self.workspace_listener(|this, enter: &Enter, window, cx| {
                 if !enter.secondary && this.handle_skill_enter(enter.shift, window, cx) {
                     cx.stop_propagation();
                 } else {
@@ -142,26 +139,38 @@ impl CresoWorkspace {
             .capture_action(cx.listener(|this, _: &Escape, _, cx| {
                 this.dismiss_skill_picker(cx);
             }))
-            .capture_action(cx.listener(move |this, _: &Paste, window, cx| {
+            .capture_action(self.workspace_listener(move |this, _: &Paste, window, cx| {
                 this.paste_agent_clipboard(local_id, window, cx);
             }))
             .child(
-                self.agent_textarea(&self.agents.prompt_input)
+                self.agent_textarea(&self.state.prompt_input, cx)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
     }
 
-    pub(super) fn agent_textarea(&self, state: &Entity<TextareaState>) -> Textarea {
-        let font_size = px(self.config.agent_input_font_size * self.config.ui_scale);
+    pub(super) fn agent_textarea(
+        &self,
+        state: &Entity<TextareaState>,
+        cx: &Context<'_, Self>,
+    ) -> Textarea {
+        let font_size = {
+            let config = self.config(cx);
+            px(config.agent_input_font_size * config.ui_scale)
+        };
         Textarea::new(state)
             .text_size(font_size)
             .line_height(font_size * 1.4)
     }
 
     fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
-        let local_engine = self.config.speech_engine == SpeechEngine::Local;
-        let needs_model = local_engine && !model_installed(&self.config.speech_model);
-        let state = self.agents.speech_state.read(cx);
+        let local_engine = self.config(cx).speech_engine == SpeechEngine::Local;
+        let needs_model = local_engine
+            && !matches!(
+                cx.global::<SpeechModels>()
+                    .status(&self.config(cx).speech_model),
+                SpeechModelState::Installed
+            );
+        let state = self.state.speech_state.read(cx);
         let status = state.status();
         let capturing = status.is_capturing();
         let available = status.is_active() || state.is_available(cx);
@@ -183,7 +192,7 @@ impl CresoWorkspace {
         } else {
             (LucideIcon::Mic, "Start dictation")
         };
-        let speech = self.agents.speech_state.clone();
+        let speech = self.state.speech_state.clone();
         let mut controls = div().flex().items_center().gap_1().child(
             Button::new("agent-dictation-record")
                 .xsmall()
@@ -194,7 +203,7 @@ impl CresoWorkspace {
                 .loading(status == SpeechStatus::Stopping)
                 .disabled(!needs_model && !available)
                 .on_click({
-                    let workspace = cx.weak_entity();
+                    let workspace = self.workspace.clone();
                     move |_, window, cx| {
                         if needs_model {
                             let _ = workspace.update(cx, |this, cx| {
@@ -208,14 +217,14 @@ impl CresoWorkspace {
         );
         if capturing && local_engine {
             controls = controls.child(
-                SpeechWaveform::new(&self.agents.speech_state)
+                SpeechWaveform::new(&self.state.speech_state)
                     .liquid()
                     .xsmall()
                     .w(px(120.)),
             );
         }
         if status.is_active() {
-            let speech = self.agents.speech_state.clone();
+            let speech = self.state.speech_state.clone();
             controls = controls.child(
                 Button::new("agent-dictation-cancel")
                     .xsmall()
@@ -228,14 +237,14 @@ impl CresoWorkspace {
         } else if local_engine {
             controls = controls.child(self.render_dictation_model_menu(cx));
         } else {
-            controls = controls.child(self.render_dictation_language_menu(true, cx));
+            controls = controls.child(self.render_dictation_language_menu());
         }
         controls
     }
 
     fn render_dictation_model_menu(&self, cx: &Context<'_, Self>) -> impl IntoElement {
-        let workspace = cx.weak_entity();
-        let active_model = self.config.speech_model.clone();
+        let workspace = self.workspace.clone();
+        let active_model = self.config(cx).speech_model.clone();
         let model_label = SPEECH_MODELS
             .iter()
             .find(|spec| spec.id == active_model)
@@ -245,10 +254,13 @@ impl CresoWorkspace {
             .ghost()
             .label(model_label)
             .tooltip("Choose Whisper model")
-            .dropdown_menu(move |mut menu, _, _| {
+            .dropdown_menu(move |mut menu, _, cx| {
                 for spec in SPEECH_MODELS {
                     let workspace = workspace.clone();
-                    let installed = model_installed(spec.id);
+                    let installed = matches!(
+                        cx.global::<SpeechModels>().status(spec.id),
+                        SpeechModelState::Installed
+                    );
                     let checked = spec.id == active_model;
                     let label = if installed {
                         format!("{} · {}", spec.label, spec.size_label())
@@ -271,60 +283,19 @@ impl CresoWorkspace {
             })
     }
 
-    pub(crate) fn render_dictation_language_menu(
-        &self,
-        compact: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        const LANGUAGES: [(Option<&str>, &str, &str); 3] = [
-            (None, "System", "System language"),
-            (Some("de-DE"), "DE", "German"),
-            (Some("en-US"), "EN", "English"),
-        ];
-        let workspace = cx.weak_entity();
-        let current = self.agents.speech_locale;
-        let language = LANGUAGES
-            .iter()
-            .find(|(locale, _, _)| *locale == current)
-            .map_or(
-                "System language",
-                |(_, short, full)| if compact { *short } else { *full },
-            );
-        let button = if compact {
-            Button::new("agent-dictation-language").xsmall().ghost()
-        } else {
-            Button::new("settings-dictation-language").small()
-        };
-        button
-            .label(language)
-            .tooltip("Choose dictation language")
-            .dropdown_menu(move |mut menu, _, _| {
-                for (locale, _, label) in LANGUAGES {
-                    let workspace = workspace.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .checked(locale == current)
-                            .on_click(move |_, window, cx| {
-                                let _ = workspace.update(cx, |this, cx| {
-                                    this.set_agent_speech_locale(locale, window, cx);
-                                });
-                            }),
-                    );
-                }
-                menu
-            })
+    fn render_dictation_language_menu(&self) -> impl IntoElement {
+        dictation_language_menu(self.workspace.clone(), self.state.speech_locale, true)
     }
 
-    fn render_approval_mode_dropdown(
-        &self,
-        local_id: u64,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    fn render_approval_mode_dropdown(&self, local_id: u64) -> impl IntoElement {
         let current = self
-            .agents
-            .profiles
-            .approval_mode_for_workspace(&self.active_agent_cwd());
-        let workspace = cx.weak_entity();
+            .state
+            .attached_cwd
+            .as_deref()
+            .map_or_else(ApprovalMode::default, |cwd| {
+                self.state.profiles.approval_mode_for_workspace(cwd)
+            });
+        let workspace = self.workspace.clone();
         Button::new(("agent-approval-mode", local_id))
             .xsmall()
             .ghost()
@@ -365,6 +336,7 @@ impl CresoWorkspace {
     }
 
     fn render_context_chips_row(
+        &self,
         session: AgentSessionRef<'_>,
         has_inline_tokens: bool,
         cx: &Context<'_, Self>,
@@ -389,8 +361,8 @@ impl CresoWorkspace {
                     .tooltip(
                         "Attach file, editor, or terminal selection (⌘⇧L) — or drag & drop files/tabs here",
                     )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.attach_active_editor_context_to_agent(window, cx);
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(AgentPanelEvent::RequestAttachActiveTab);
                     })),
             );
 
@@ -399,8 +371,8 @@ impl CresoWorkspace {
                 div()
                     .id(("remove-chip-btn", (local_id << 8) ^ (idx as u64)))
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let cwd = this.bound_agent_cwd();
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
+                        let cwd = this.bound_agent_cwd(cx);
                         crate::agent_registry::AgentRegistry::with_session_mut(
                             &cwd,
                             local_id,
@@ -435,10 +407,10 @@ impl CresoWorkspace {
     /// Uses the searchable & scrollable overlay picker for large lists (e.g. Cursor models),
     /// and a native popup dropdown menu for compact lists (Effort, Mode).
     fn render_config_option_control(
+        &self,
         local_id: u64,
         opt_idx: usize,
         opt: &ConfigOption,
-        cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let current_value = opt.current_value.clone();
         let current_label = opt
@@ -456,7 +428,7 @@ impl CresoWorkspace {
                 .ghost()
                 .label(button_label)
                 .tooltip(format!("Choose {} (searchable)", opt.label))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.open_agent_option_picker(
                         local_id,
                         option_id.clone(),
@@ -473,7 +445,7 @@ impl CresoWorkspace {
             .iter()
             .map(|c| (c.value.clone(), c.label.clone()))
             .collect();
-        let workspace = cx.weak_entity();
+        let workspace = self.workspace.clone();
 
         Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
             .xsmall()
@@ -504,4 +476,55 @@ impl CresoWorkspace {
             })
             .into_any_element()
     }
+}
+
+impl CresoWorkspace {
+    pub(crate) fn render_dictation_language_menu(
+        &self,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        dictation_language_menu(cx.weak_entity(), self.agent_state(cx).speech_locale, false)
+    }
+}
+
+fn dictation_language_menu(
+    workspace: WeakEntity<CresoWorkspace>,
+    current: Option<&'static str>,
+    compact: bool,
+) -> impl IntoElement {
+    const LANGUAGES: [(Option<&str>, &str, &str); 3] = [
+        (None, "System", "System language"),
+        (Some("de-DE"), "DE", "German"),
+        (Some("en-US"), "EN", "English"),
+    ];
+    let language = LANGUAGES
+        .iter()
+        .find(|(locale, _, _)| *locale == current)
+        .map_or(
+            "System language",
+            |(_, short, full)| if compact { *short } else { *full },
+        );
+    let button = if compact {
+        Button::new("agent-dictation-language").xsmall().ghost()
+    } else {
+        Button::new("settings-dictation-language").small()
+    };
+    button
+        .label(language)
+        .tooltip("Choose dictation language")
+        .dropdown_menu(move |mut menu, _, _| {
+            for (locale, _, label) in LANGUAGES {
+                let workspace = workspace.clone();
+                menu = menu.item(
+                    PopupMenuItem::new(label)
+                        .checked(locale == current)
+                        .on_click(move |_, window, cx| {
+                            let _ = workspace.update(cx, |this, cx| {
+                                this.set_agent_speech_locale(locale, window, cx);
+                            });
+                        }),
+                );
+            }
+            menu
+        })
 }

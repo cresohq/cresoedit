@@ -96,7 +96,7 @@ impl CresoWorkspace {
     pub(crate) fn active_theme_id(&self) -> &str {
         if let Some(ActiveModal::ThemePicker {
             selected: Some(id), ..
-        }) = &self.active_modal
+        }) = &self.modal.active
         {
             return id;
         }

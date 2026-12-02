@@ -19,7 +19,7 @@ use crate::workspace::CresoWorkspace;
 impl CresoWorkspace {
     /// Selects an open agent tab in this window and pins its timeline to the bottom.
     pub(crate) fn select_agent_session(
-        &mut self,
+        &self,
         local_id: LocalSessionId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -32,11 +32,11 @@ impl CresoWorkspace {
         else {
             return;
         };
-        self.agents.active_chat_id = Some(chat_id.clone());
-        self.agents.show_archive_drawer = false;
-        self.agents
-            .ui_for_chat_mut(&chat_id)
-            .pin_timeline_to_bottom();
+        self.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id.clone()));
+        self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+        self.update_agent_state(cx, |agents| {
+            agents.ui_for_chat_mut(&chat_id).pin_timeline_to_bottom();
+        });
         self.refresh_active_chat_changed_files_stats(false, window, cx);
         AgentRegistry::park_idle_subprocesses(None, cx);
         self.focus_agent_prompt_input(window, cx);
@@ -50,7 +50,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) -> LocalSessionId {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::ensure_session_connected(&cwd, local_id, cx)
     }
 
@@ -62,20 +62,21 @@ impl CresoWorkspace {
     ) {
         let _ = window;
         let cwd = normalize_workspace_path(&self.active_agent_cwd());
-        if self.agents.attached_cwd.as_deref() == Some(cwd.as_path()) {
+        if self.agent_state(cx).attached_cwd.as_deref() == Some(cwd.as_path()) {
             return;
         }
-        if let Some(previous_cwd) = self.agents.attached_cwd.take() {
+        if let Some(previous_cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take())
+        {
             AgentRegistry::detach_window(&previous_cwd, self.window_id, cx);
-            if self.ai_commit_gen.is_busy() {
-                self.ai_commit_gen = AiCommitGenState::Idle;
-                self.ai_commit_gen_repo = None;
+            if self.git.ai_commit_gen.is_busy() {
+                self.git.ai_commit_gen = AiCommitGenState::Idle;
+                self.git.ai_commit_gen_repo = None;
             }
         }
-        self.agents.show_archive_drawer = false;
-        self.agents.active_chat_id = None;
-        self.agents.attached_cwd = Some(cwd.clone());
-        AgentRegistry::attach_window(&cwd, self.window_id, cx);
+        self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+        self.update_agent_state(cx, |agents| agents.active_chat_id = None);
+        self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
+        AgentRegistry::attach_window(&cwd, self.window_id, self.agent_panel.downgrade(), cx);
         self.ensure_agent_ui_entries(cx);
     }
 
@@ -85,7 +86,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::persist_live_session(&cwd, local_id, cx);
     }
 
@@ -95,7 +96,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<ProviderId> {
         let configured = ProviderId::parse(&self.config.commit_message_agent).filter(|provider| {
-            self.agents.profiles.is_provider_enabled(*provider)
+            self.agent_state(cx).profiles.is_provider_enabled(*provider)
                 && self.is_cli_installed(*provider, cx)
         });
         if let Some(provider) = configured {
@@ -103,7 +104,7 @@ impl CresoWorkspace {
         }
 
         let installed: Vec<ProviderId> = self
-            .agents
+            .agent_state(cx)
             .profiles
             .enabled_providers()
             .filter(|provider| self.is_cli_installed(*provider, cx))
@@ -111,7 +112,7 @@ impl CresoWorkspace {
         if installed.len() == 1 {
             return installed.first().copied();
         }
-        let preferred = self.agents.profiles.default_provider;
+        let preferred = self.agent_state(cx).profiles.default_provider;
         if installed.contains(&preferred) {
             return Some(preferred);
         }
@@ -125,7 +126,7 @@ impl CresoWorkspace {
         prompt: String,
         cx: &mut Context<'_, Self>,
     ) -> Option<LocalSessionId> {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::spawn_ephemeral_session(&cwd, self.window_id, provider, prompt, cx) {
             Ok(local_id) => Some(local_id),
             Err(err) => {
@@ -145,7 +146,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.agents.profiles.is_provider_enabled(provider) {
+        if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
             return;
         }
         if self.resolve_provider_binary(provider, cx).is_none() {
@@ -162,14 +163,16 @@ impl CresoWorkspace {
             self.agent_session(previous_id, cx)
                 .and_then(|s| s.is_unused().then(|| s.title.clone()))
         });
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
 
         match AgentRegistry::create_chat(&cwd, provider, None, None, None, reuse_title, cx) {
             Ok(created) => {
-                self.agents.ui_for_chat_mut(&created.chat_id);
-                self.agents.active_chat_id = Some(created.chat_id);
-                self.agents.show_archive_drawer = false;
-                if !self.agents.fullscreen_open && !self.config.agent_dock_visible {
+                self.update_agent_state(cx, |agents| {
+                    agents.ui_for_chat_mut(&created.chat_id);
+                });
+                self.update_agent_state(cx, |agents| agents.active_chat_id = Some(created.chat_id));
+                self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+                if !self.agent_fullscreen_open && !self.config.agent_dock_visible {
                     self.config.agent_dock_visible = true;
                     self.persist_config_async(cx);
                 }
@@ -192,7 +195,7 @@ impl CresoWorkspace {
 
     /// Opens the native context menu for an agent chat tab (Rename / Archive).
     pub(crate) fn open_agent_session_context_menu(
-        &mut self,
+        &self,
         local_id: LocalSessionId,
         position: Point<Pixels>,
         window: &mut Window,
@@ -201,7 +204,7 @@ impl CresoWorkspace {
         if self.agent_session(local_id, cx).is_none() {
             return;
         }
-        self.agents.context_menu_session = Some(local_id);
+        self.update_agent_state(cx, |agents| agents.context_menu_session = Some(local_id));
         self.select_agent_session(local_id, window, cx);
         self.focus_handle(cx).focus(window, cx);
         NativeMenu::new()
@@ -218,9 +221,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let local_id = self
-            .agents
-            .context_menu_session
-            .take()
+            .update_agent_state(cx, |agents| agents.context_menu_session.take())
             .or_else(|| self.active_agent_session_id(cx));
         let Some(local_id) = local_id else {
             return;
@@ -251,7 +252,7 @@ impl CresoWorkspace {
 
         self.cancel_theme_preview(window, cx);
         input.update(cx, |state, cx| state.focus(window, cx));
-        self.active_modal = Some(ActiveModal::RenameAgentChat {
+        self.modal.active = Some(ActiveModal::RenameAgentChat {
             local_id,
             input,
             _subscription: subscription,
@@ -267,7 +268,7 @@ impl CresoWorkspace {
     ) {
         let Some(ActiveModal::RenameAgentChat {
             local_id, input, ..
-        }) = &self.active_modal
+        }) = &self.modal.active
         else {
             return;
         };
@@ -277,7 +278,7 @@ impl CresoWorkspace {
             return;
         }
 
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if AgentRegistry::rename_chat(&cwd, local_id, &title, cx) {
             self.set_info("Chat renamed.");
         }
@@ -289,9 +290,7 @@ impl CresoWorkspace {
     /// Archives the chat targeted by the context menu (or the active chat).
     pub(crate) fn archive_context_menu_agent_chat(&mut self, cx: &mut Context<'_, Self>) {
         let local_id = self
-            .agents
-            .context_menu_session
-            .take()
+            .update_agent_state(cx, |agents| agents.context_menu_session.take())
             .or_else(|| self.active_agent_session_id(cx));
         if let Some(local_id) = local_id {
             self.archive_agent_session(local_id, cx);
@@ -306,17 +305,18 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let archived_chat_id = self.agent_session(local_id, cx).map(|s| s.chat_id.clone());
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if let Some(title) = AgentRegistry::archive_session(&cwd, local_id, cx) {
             self.set_info(format!("Archived chat “{title}”."));
         }
         if let Some(chat_id) = archived_chat_id {
-            self.agents.ui_by_chat.remove(&chat_id);
-            if self.agents.active_chat_id.as_deref() == Some(chat_id.as_str()) {
-                self.agents.active_chat_id = self
+            self.update_agent_state(cx, |agents| agents.ui_by_chat.remove(&chat_id));
+            if self.agent_state(cx).active_chat_id.as_deref() == Some(chat_id.as_str()) {
+                let next_chat = self
                     .visible_agent_sessions(cx)
                     .last()
                     .map(|s| s.chat_id.clone());
+                self.update_agent_state(cx, |agents| agents.active_chat_id = next_chat);
             }
         }
         cx.notify();
@@ -329,13 +329,17 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::restore_archived_chat(&cwd, chat_id, cx) {
             Ok((_, restored_chat_id)) => {
-                self.agents.ui_for_chat_mut(&restored_chat_id);
-                self.agents.active_chat_id = Some(restored_chat_id);
-                self.agents.show_archive_drawer = false;
-                if !self.agents.fullscreen_open && !self.config.agent_dock_visible {
+                self.update_agent_state(cx, |agents| {
+                    agents.ui_for_chat_mut(&restored_chat_id);
+                });
+                self.update_agent_state(cx, |agents| {
+                    agents.active_chat_id = Some(restored_chat_id);
+                });
+                self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+                if !self.agent_fullscreen_open && !self.config.agent_dock_visible {
                     self.config.agent_dock_visible = true;
                     self.persist_config_async(cx);
                 }
@@ -353,7 +357,7 @@ impl CresoWorkspace {
 
     /// Permanently deletes an archived chat from the workspace store.
     pub(crate) fn delete_archived_chat(&mut self, chat_id: &str, cx: &mut Context<'_, Self>) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if AgentRegistry::delete_archived_chat(&cwd, chat_id, cx) {
             self.set_info("Deleted archived chat.");
         }
@@ -361,7 +365,8 @@ impl CresoWorkspace {
     }
 
     pub(super) fn active_agent_cwd(&self) -> PathBuf {
-        self.project_tree
+        self.explorer
+            .tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| {

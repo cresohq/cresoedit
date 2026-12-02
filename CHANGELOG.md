@@ -7,6 +7,7 @@ new version heading.
 
 ### Performance
 
+- Kept terminal output and streaming agent replies responsive by updating their panels independently of the editor and sidebars.
 - Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
 - Reduced app binary size by ~40 MB and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the app bundle and optimizing the embedded app icon.
 - Made typing in large files noticeably smoother by moving symbol updates, Git gutter/blame diffs, and URL link scanning off the UI thread with a single shared buffer snapshot, and cutting unnecessary full-window re-renders.

@@ -116,7 +116,8 @@ impl CresoWorkspace {
                         this.run_project_search_async(window, cx);
                     }
                     InputEvent::Change => {
-                        this.project_search_inputs
+                        this.search
+                            .inputs
                             .history_nav
                             .cursor_mut(field)
                             .abandon_browse();
@@ -151,7 +152,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let inputs = &mut self.project_search_inputs;
+        let inputs = &mut self.search.inputs;
         inputs.query_history = session.query_history;
         inputs.include_history = session.include_history;
         inputs.exclude_history = session.exclude_history;
@@ -169,7 +170,7 @@ impl CresoWorkspace {
 
     /// Snapshot of the current Project Search fields + history for `projects.toml`.
     pub(crate) fn current_project_search_session(&self, cx: &App) -> ProjectSearchSession {
-        let inputs = &self.project_search_inputs;
+        let inputs = &self.search.inputs;
         ProjectSearchSession {
             query: inputs.query.read(cx).value().to_string(),
             include: inputs.include.read(cx).value().to_string(),
@@ -187,23 +188,24 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let value = match field {
-            SearchHistoryField::Query => self.project_search_inputs.query.read(cx).value(),
-            SearchHistoryField::Include => self.project_search_inputs.include.read(cx).value(),
-            SearchHistoryField::Exclude => self.project_search_inputs.exclude.read(cx).value(),
+            SearchHistoryField::Query => self.search.inputs.query.read(cx).value(),
+            SearchHistoryField::Include => self.search.inputs.include.read(cx).value(),
+            SearchHistoryField::Exclude => self.search.inputs.exclude.read(cx).value(),
         }
         .to_string();
 
         let entries = match field {
-            SearchHistoryField::Query => &mut self.project_search_inputs.query_history,
-            SearchHistoryField::Include => &mut self.project_search_inputs.include_history,
-            SearchHistoryField::Exclude => &mut self.project_search_inputs.exclude_history,
+            SearchHistoryField::Query => &mut self.search.inputs.query_history,
+            SearchHistoryField::Include => &mut self.search.inputs.include_history,
+            SearchHistoryField::Exclude => &mut self.search.inputs.exclude_history,
         };
         let _ = remember_search_entry(entries, &value);
-        self.project_search_inputs
+        self.search
+            .inputs
             .history_nav
             .cursor_mut(field)
             .abandon_browse();
-        if self.project_tree.is_some() {
+        if self.explorer.tree.is_some() {
             self.save_active_project_session(cx);
         }
     }
@@ -219,18 +221,18 @@ impl CresoWorkspace {
             return;
         };
         let input = match field {
-            SearchHistoryField::Query => self.project_search_inputs.query.clone(),
-            SearchHistoryField::Include => self.project_search_inputs.include.clone(),
-            SearchHistoryField::Exclude => self.project_search_inputs.exclude.clone(),
+            SearchHistoryField::Query => self.search.inputs.query.clone(),
+            SearchHistoryField::Include => self.search.inputs.include.clone(),
+            SearchHistoryField::Exclude => self.search.inputs.exclude.clone(),
         };
         let current = input.read(cx).value().to_string();
         let entries = match field {
-            SearchHistoryField::Query => self.project_search_inputs.query_history.clone(),
-            SearchHistoryField::Include => self.project_search_inputs.include_history.clone(),
-            SearchHistoryField::Exclude => self.project_search_inputs.exclude_history.clone(),
+            SearchHistoryField::Query => self.search.inputs.query_history.clone(),
+            SearchHistoryField::Include => self.search.inputs.include_history.clone(),
+            SearchHistoryField::Exclude => self.search.inputs.exclude_history.clone(),
         };
         let next = {
-            let cursor = self.project_search_inputs.history_nav.cursor_mut(field);
+            let cursor = self.search.inputs.history_nav.cursor_mut(field);
             if older {
                 cursor.older(&entries, &current)
             } else {
@@ -253,7 +255,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> Option<SearchHistoryField> {
-        let inputs = &self.project_search_inputs;
+        let inputs = &self.search.inputs;
         if inputs.query.read(cx).focus_handle(cx).is_focused(window) {
             Some(SearchHistoryField::Query)
         } else if inputs.include.read(cx).focus_handle(cx).is_focused(window) {
@@ -268,7 +270,8 @@ impl CresoWorkspace {
     pub(crate) fn focus_project_search(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Search;
-        self.project_search_inputs
+        self.search
+            .inputs
             .query
             .update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -279,12 +282,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.search_prefs.case_sensitive = !self.search_prefs.case_sensitive;
+        self.search.prefs.case_sensitive = !self.search.prefs.case_sensitive;
         self.run_project_search_async(window, cx);
     }
 
     pub(crate) fn toggle_search_gitignore(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.search_prefs.respect_gitignore = !self.search_prefs.respect_gitignore;
+        self.search.prefs.respect_gitignore = !self.search.prefs.respect_gitignore;
         self.run_project_search_async(window, cx);
     }
 
@@ -293,14 +296,16 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.search_prefs.replace_mode = !self.search_prefs.replace_mode;
-        self.pending_project_replace = None;
-        if self.search_prefs.replace_mode {
-            self.project_search_inputs
+        self.search.prefs.replace_mode = !self.search.prefs.replace_mode;
+        self.search.pending_replace = None;
+        if self.search.prefs.replace_mode {
+            self.search
+                .inputs
                 .replacement
                 .update(cx, |input, cx| input.focus(window, cx));
         } else {
-            self.project_search_inputs
+            self.search
+                .inputs
                 .query
                 .update(cx, |input, cx| input.focus(window, cx));
         }
@@ -308,26 +313,21 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn request_project_replace_all(&mut self, cx: &mut Context<'_, Self>) {
-        if self.project_search_inputs.replace_in_progress
-            || self.project_search_inputs.in_progress
-            || self.pending_project_replace.is_some()
+        if self.search.inputs.replace_in_progress
+            || self.search.inputs.in_progress
+            || self.search.pending_replace.is_some()
         {
             return;
         }
         let has_matches = matches!(
-            &self.search_results,
+            &self.search.results,
             Some(Ok(result)) if !result.hits.is_empty()
         );
         if !has_matches {
             return;
         }
-        let replacement = self
-            .project_search_inputs
-            .replacement
-            .read(cx)
-            .value()
-            .to_string();
-        self.pending_project_replace = Some(replacement);
+        let replacement = self.search.inputs.replacement.read(cx).value().to_string();
+        self.search.pending_replace = Some(replacement);
         cx.notify();
     }
 
@@ -336,10 +336,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(replacement) = self.pending_project_replace.take() else {
+        let Some(replacement) = self.search.pending_replace.take() else {
             return;
         };
-        if self.project_search_inputs.replace_in_progress {
+        if self.search.inputs.replace_in_progress {
             return;
         }
         let Some(request) = self.project_replace_request(replacement, cx) else {
@@ -347,7 +347,7 @@ impl CresoWorkspace {
         };
 
         let open = self.apply_replace_to_open_buffers(&request, window, cx);
-        self.project_search_inputs.replace_in_progress = true;
+        self.search.inputs.replace_in_progress = true;
         cx.notify();
 
         let open_files_changed = open.files_changed;
@@ -372,7 +372,7 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.project_search_inputs.replace_in_progress = false;
+                ws.search.inputs.replace_in_progress = false;
                 match disk {
                     Ok(summary) => {
                         let files = open_files_changed + summary.files_changed;
@@ -402,13 +402,8 @@ impl CresoWorkspace {
         replacement: String,
         cx: &Context<'_, Self>,
     ) -> Option<ProjectReplaceRequest> {
-        let root = self.project_tree.as_ref()?.root_path.clone();
-        let query = self
-            .project_search_inputs
-            .query
-            .read(cx)
-            .value()
-            .to_string();
+        let root = self.explorer.tree.as_ref()?.root_path.clone();
+        let query = self.search.inputs.query.read(cx).value().to_string();
         if query.trim().is_empty() {
             return None;
         }
@@ -416,20 +411,10 @@ impl CresoWorkspace {
             root,
             query,
             replacement,
-            case_sensitive: self.search_prefs.case_sensitive,
-            respect_gitignore: self.search_prefs.respect_gitignore,
-            include: self
-                .project_search_inputs
-                .include
-                .read(cx)
-                .value()
-                .to_string(),
-            exclude: self
-                .project_search_inputs
-                .exclude
-                .read(cx)
-                .value()
-                .to_string(),
+            case_sensitive: self.search.prefs.case_sensitive,
+            respect_gitignore: self.search.prefs.respect_gitignore,
+            include: self.search.inputs.include.read(cx).value().to_string(),
+            exclude: self.search.inputs.exclude.read(cx).value().to_string(),
         })
     }
 
@@ -500,8 +485,8 @@ impl CresoWorkspace {
     }
 
     fn schedule_project_search(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        self.project_search_task = None;
-        self.project_search_task = Some(cx.spawn_in(window, async move |this, cx| {
+        self.search.task = None;
+        self.search.task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(SEARCH_DEBOUNCE).await;
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.run_project_search_async(window, cx);
@@ -510,11 +495,11 @@ impl CresoWorkspace {
     }
 
     pub(super) fn run_project_search_async(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.project_search_task = None;
-        self.project_search_inputs.in_progress = false;
-        self.search_results = None;
-        self.selected_search_hit = None;
-        self.pending_project_replace = None;
+        self.search.task = None;
+        self.search.inputs.in_progress = false;
+        self.search.results = None;
+        self.search.selected_hit = None;
+        self.search.pending_replace = None;
         cx.notify();
 
         let Some(request) = self.project_search_request(cx) else {
@@ -524,11 +509,11 @@ impl CresoWorkspace {
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
 
-        self.project_search_inputs.in_progress = true;
-        self.search_results = Some(Ok(TextSearchResult::default()));
+        self.search.inputs.in_progress = true;
+        self.search.results = Some(Ok(TextSearchResult::default()));
         cx.notify();
 
-        self.project_search_task = Some(cx.spawn_in(window, async move |this, cx| {
+        self.search.task = Some(cx.spawn_in(window, async move |this, cx| {
             let search_task = cx.background_executor().spawn(async move {
                 run_search_worker(&request, &tx, worker_cancel);
             });
@@ -558,40 +543,25 @@ impl CresoWorkspace {
             cancel.store(true, Ordering::Relaxed);
             search_task.await;
             let _ = this.update(cx, |ws, cx| {
-                ws.project_search_inputs.in_progress = false;
+                ws.search.inputs.in_progress = false;
                 cx.notify();
             });
         }));
     }
 
     fn project_search_request(&self, cx: &Context<'_, Self>) -> Option<ProjectSearchRequest> {
-        let root = self.project_tree.as_ref()?.root_path.clone();
-        let query = self
-            .project_search_inputs
-            .query
-            .read(cx)
-            .value()
-            .to_string();
+        let root = self.explorer.tree.as_ref()?.root_path.clone();
+        let query = self.search.inputs.query.read(cx).value().to_string();
         if query.trim().is_empty() {
             return None;
         }
         Some(ProjectSearchRequest {
             root,
             query,
-            case_sensitive: self.search_prefs.case_sensitive,
-            respect_gitignore: self.search_prefs.respect_gitignore,
-            include: self
-                .project_search_inputs
-                .include
-                .read(cx)
-                .value()
-                .to_string(),
-            exclude: self
-                .project_search_inputs
-                .exclude
-                .read(cx)
-                .value()
-                .to_string(),
+            case_sensitive: self.search.prefs.case_sensitive,
+            respect_gitignore: self.search.prefs.respect_gitignore,
+            include: self.search.inputs.include.read(cx).value().to_string(),
+            exclude: self.search.inputs.exclude.read(cx).value().to_string(),
         })
     }
 }
@@ -632,7 +602,7 @@ fn run_search_worker(
 }
 
 fn append_search_batch(ws: &mut CresoWorkspace, batch: Vec<TextSearchHit>) {
-    match &mut ws.search_results {
+    match &mut ws.search.results {
         Some(Ok(result)) => {
             let remaining = MAX_PROJECT_SEARCH_HITS.saturating_sub(result.hits.len());
             if remaining == 0 {
@@ -645,7 +615,7 @@ fn append_search_batch(ws: &mut CresoWorkspace, batch: Vec<TextSearchHit>) {
             }
         }
         _ => {
-            ws.search_results = Some(Ok(TextSearchResult {
+            ws.search.results = Some(Ok(TextSearchResult {
                 hits: batch,
                 truncated: false,
             }));
@@ -654,12 +624,12 @@ fn append_search_batch(ws: &mut CresoWorkspace, batch: Vec<TextSearchHit>) {
 }
 
 fn finish_search(ws: &mut CresoWorkspace, done: Result<(), String>) {
-    ws.project_search_inputs.in_progress = false;
+    ws.search.inputs.in_progress = false;
     if let Err(err) = done {
-        ws.search_results = Some(Err(err));
+        ws.search.results = Some(Err(err));
         return;
     }
-    if let Some(Ok(result)) = &mut ws.search_results
+    if let Some(Ok(result)) = &mut ws.search.results
         && result.hits.len() >= MAX_PROJECT_SEARCH_HITS
     {
         result.truncated = true;

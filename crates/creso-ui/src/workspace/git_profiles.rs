@@ -32,7 +32,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         };
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git.repo.clone() else {
             self.set_error("No Git repository in this project.");
             cx.notify();
             return;
@@ -105,7 +105,7 @@ impl CresoWorkspace {
         cx.notify();
     }
     pub(crate) fn active_git_profile_label(&self) -> String {
-        if let Some(repo) = self.git_repo.as_ref() {
+        if let Some(repo) = self.git.repo.as_ref() {
             let root_key = repo.root().to_string_lossy().to_string();
             if let Some(profile) = self
                 .config
@@ -116,7 +116,8 @@ impl CresoWorkspace {
                 return profile.label.clone();
             }
         }
-        self.git_identity
+        self.git
+            .identity
             .as_ref()
             .map_or_else(|| String::from("Git profile"), GitIdentity::display_label)
     }
@@ -130,7 +131,7 @@ impl CresoWorkspace {
         let email = cx.new(|cx| InputState::new(window, cx).placeholder("user.email"));
         label.update(cx, |state, cx| state.focus(window, cx));
         self.cancel_theme_preview(window, cx);
-        self.active_modal = Some(ActiveModal::GitProfilePicker {
+        self.modal.active = Some(ActiveModal::GitProfilePicker {
             label_input: label,
             name_input: name,
             email_input: email,
@@ -156,14 +157,14 @@ impl CresoWorkspace {
             cx.notify();
             return;
         };
-        if self.ai_commit_gen.is_busy() {
+        if self.git.ai_commit_gen.is_busy() {
             self.set_info("Commit message generation already running…");
             cx.notify();
             return;
         }
 
-        self.ai_commit_gen = AiCommitGenState::CollectingDiff;
-        self.ai_commit_gen_repo = Some(repo_root);
+        self.git.ai_commit_gen = AiCommitGenState::CollectingDiff;
+        self.git.ai_commit_gen_repo = Some(repo_root);
         self.set_info(format!(
             "Generating commit message with {}…",
             provider.display_name()
@@ -178,8 +179,8 @@ impl CresoWorkspace {
 
             let _ = this.update(cx, |ws, cx| match diff_result {
                 Ok(diff) if diff.trim().is_empty() => {
-                    ws.ai_commit_gen = AiCommitGenState::Idle;
-                    ws.ai_commit_gen_repo = None;
+                    ws.git.ai_commit_gen = AiCommitGenState::Idle;
+                    ws.git.ai_commit_gen_repo = None;
                     ws.set_error("No changes to summarize for a commit message.");
                     cx.notify();
                 }
@@ -191,20 +192,20 @@ impl CresoWorkspace {
                          (optional body), no quotes, no markdown fences, no explanation.\n\n{diff}"
                     );
                     if let Some(local_id) = ws.spawn_ephemeral_agent_session(provider, prompt, cx) {
-                        ws.ai_commit_gen = AiCommitGenState::Running(local_id);
+                        ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
                         ws.set_info(format!(
                             "Generating commit message with {}…",
                             provider.display_name()
                         ));
                     } else {
-                        ws.ai_commit_gen = AiCommitGenState::Idle;
-                        ws.ai_commit_gen_repo = None;
+                        ws.git.ai_commit_gen = AiCommitGenState::Idle;
+                        ws.git.ai_commit_gen_repo = None;
                     }
                     cx.notify();
                 }
                 Err(err) => {
-                    ws.ai_commit_gen = AiCommitGenState::Idle;
-                    ws.ai_commit_gen_repo = None;
+                    ws.git.ai_commit_gen = AiCommitGenState::Idle;
+                    ws.git.ai_commit_gen_repo = None;
                     ws.set_error(format!("Failed to collect diff: {err}"));
                     cx.notify();
                 }

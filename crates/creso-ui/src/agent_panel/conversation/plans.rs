@@ -1,5 +1,5 @@
 use super::formatting::{plan_step_count, truncate_plan_overview};
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use creso_agents::{AgentPlan, PlanDecision};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -8,17 +8,19 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_pending_plan_bar(
+        &self,
         local_id: u64,
         plan: &AgentPlan,
         cx: &Context<'_, Self>,
     ) -> Div {
-        Self::render_plan_card(local_id, plan, true, cx)
+        self.render_plan_card(local_id, plan, true, cx)
     }
 
     /// Compact plan strip: title, short overview, Open / Accept / Reject — full body lives in the editor.
     pub(super) fn render_plan_card(
+        &self,
         local_id: u64,
         plan: &AgentPlan,
         show_actions: bool,
@@ -117,7 +119,7 @@ impl CresoWorkspace {
             );
         }
 
-        card = card.child(Self::render_plan_actions(
+        card = card.child(self.render_plan_actions(
             local_id,
             plan.request_id.as_str(),
             interactive,
@@ -127,6 +129,7 @@ impl CresoWorkspace {
     }
 
     fn render_plan_actions(
+        &self,
         local_id: u64,
         request_id: &str,
         interactive: bool,
@@ -151,8 +154,11 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(theme.foreground)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_agent_plan_preview(local_id, &open_id, window, cx);
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(AgentPanelEvent::OpenPlanDocument {
+                            session: local_id,
+                            request_id: open_id.clone(),
+                        });
                     }))
                     .child("Open Preview"),
             );
@@ -169,7 +175,7 @@ impl CresoWorkspace {
                         .text_xs()
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(self.workspace_listener(move |this, _, _, cx| {
                             this.respond_agent_plan(local_id, true, cx);
                         }))
                         .child("Accept"),
@@ -184,7 +190,7 @@ impl CresoWorkspace {
                         .text_xs()
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(self.workspace_listener(move |this, _, _, cx| {
                             this.respond_agent_plan(local_id, false, cx);
                         }))
                         .child("Reject"),

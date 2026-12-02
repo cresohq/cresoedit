@@ -403,7 +403,7 @@ impl CresoWorkspace {
                             "document.{language}"
                         )));
                         let doc = Document::new_scratch(DocumentId::new(0), title, language, &text);
-                        ws.active_diff = None;
+                        ws.git.active_diff = None;
                         let doc_id = ws.register_doc_in_focused_pane(doc, true, false, window, cx);
                         ws.extensions.documents.insert(doc_id, source);
                         ws.update_window_title(window, cx);

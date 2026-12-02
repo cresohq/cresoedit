@@ -1,3 +1,4 @@
+use crate::agent_panel::AgentPanelView;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     Context, FocusHandle, FollowMode, InteractiveElement, IntoElement, ListAlignment, ListState,
@@ -5,7 +6,6 @@ use gpui_kit::{
 };
 
 use crate::agent_panel::AgentSessionRef;
-use crate::workspace::CresoWorkspace;
 
 pub(in crate::agent_panel) struct Timeline(ListState);
 
@@ -35,7 +35,7 @@ impl Timeline {
     }
 }
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_session_timeline(
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
@@ -64,10 +64,10 @@ impl CresoWorkspace {
             );
         }
 
-        let workspace = cx.weak_entity();
+        let panel = cx.weak_entity();
         timeline.child(
             list(session.ui.timeline.0.clone(), move |index, _, cx| {
-                workspace
+                panel
                     .update(cx, |this, cx| {
                         let session = this.agent_session_ref(local_id, cx)?;
                         let msg = session.state.messages.get(index)?;
@@ -75,7 +75,7 @@ impl CresoWorkspace {
                             div()
                                 .id(("timeline-message", msg.id))
                                 .pb_3()
-                                .child(Self::render_chat_message(session, msg, cx))
+                                .child(this.render_chat_message(session, msg, cx))
                                 .into_any_element(),
                         )
                     })

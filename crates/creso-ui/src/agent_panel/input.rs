@@ -8,15 +8,13 @@ use creso_agents::{
     AgentRunState, AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES,
 };
 use creso_core::{DocumentId, copy_line};
-use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, InputEvent, TextareaState};
-use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Subscription, Window};
+use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, TextareaState};
+use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Entity, Window};
 
 use super::inline_attachments::{
-    build_input_content_from_attachments, extract_prompt_with_inline_attachments,
-    inline_insert_padding, inline_token_for_attachment, large_paste_attachment,
-    next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
+    extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
+    large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
-use super::{AgentPanelState, SessionViewUi};
 use crate::agent_registry::AgentRegistry;
 use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
@@ -28,55 +26,14 @@ pub(super) struct CapturedEditorCopy {
     attachment: ContextAttachment,
 }
 
-impl AgentPanelState {
-    pub(super) fn new_agent_prompt_input(
-        window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
-    ) -> (Entity<TextareaState>, Subscription) {
-        let prompt_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 6)
-                .submit_on_enter(true)
-                .placeholder("Ask the agent… Type / for skills")
-        });
-        let prompt_sub = cx.subscribe_in(
-            &prompt_input,
-            window,
-            |this, input, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    if this
-                        .agents
-                        .expanded_skill_draft
-                        .as_ref()
-                        .is_some_and(|(_, expanded)| *expanded != input.read(cx).value())
-                    {
-                        this.agents.expanded_skill_draft = None;
-                    }
-                    if this.agents.skill_command_error.take().is_some() {
-                        cx.notify();
-                    }
-                }
-                if matches!(
-                    event,
-                    InputEvent::PressEnter {
-                        secondary: false,
-                        shift: false,
-                    }
-                ) && let Some(active_id) = this.active_agent_session_id(cx)
-                {
-                    this.send_agent_prompt(active_id, window, cx);
-                }
-            },
-        );
-        (prompt_input, prompt_sub)
-    }
-}
+mod queue;
 
 impl CresoWorkspace {
     /// Focuses the agent prompt composer immediately so the user can type without an extra click.
     pub(crate) fn focus_agent_prompt_input(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.agents
+        self.agent_state(cx)
             .prompt_input
+            .clone()
             .update(cx, |input, cx| input.focus(window, cx));
     }
 
@@ -153,14 +110,15 @@ impl CresoWorkspace {
     /// When nothing is selected, copies the entire active line onto the clipboard (matching
     /// empty-selection `⌘X`) and stops propagation so `InputState::copy` does not overwrite
     /// the clipboard with an empty string.
-    pub(crate) fn capture_editor_copy(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+    pub(crate) fn capture_editor_copy(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
         let Some(slot) = self.editors.get(&doc_id) else {
             cx.propagate();
             return;
         };
         if !slot.state.read(cx).selected_range().is_empty() {
             cx.propagate();
-            self.agents.last_editor_copy = self.extract_multiline_editor_copy(doc_id, cx);
+            let last_editor_copy = self.extract_multiline_editor_copy(doc_id, cx);
+            self.update_agent_state(cx, |agents| agents.last_editor_copy = last_editor_copy);
             return;
         }
 
@@ -170,7 +128,7 @@ impl CresoWorkspace {
             copy_line(editor.value().as_ref(), cursor)
         };
         if let Some(line) = copied {
-            self.agents.last_editor_copy = None;
+            self.update_agent_state(cx, |agents| agents.last_editor_copy = None);
             cx.write_to_clipboard(ClipboardItem::new_string(line));
             cx.notify();
         }
@@ -259,9 +217,9 @@ impl CresoWorkspace {
             cx.notify();
             return true;
         }
-        let paste_id = self.agents.image_paste_seq;
-        self.agents.image_paste_seq += 1;
-        let cwd = self.bound_agent_cwd();
+        let paste_id = self.agent_state(cx).image_paste_seq;
+        self.update_agent_state(cx, |agents| agents.image_paste_seq += 1);
+        let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
             s.pending_image_pastes.insert(paste_id);
         });
@@ -333,7 +291,7 @@ impl CresoWorkspace {
         let Some(pasted) = item.text() else {
             return false;
         };
-        let Some(captured) = self.agents.last_editor_copy.clone() else {
+        let Some(captured) = self.agent_state(cx).last_editor_copy.clone() else {
             return false;
         };
         if normalize_newlines(&pasted) != normalize_newlines(&captured.text) {
@@ -392,7 +350,7 @@ impl CresoWorkspace {
         if self.defer_send_until_local_transcript(local_id, cx) {
             return;
         }
-        let input_entity = self.agents.prompt_input.clone();
+        let input_entity = self.agent_state(cx).prompt_input.clone();
         let content = input_entity.read(cx).content();
         let Some((prompt, attachments)) = self.agent_session(local_id, cx).and_then(|session| {
             if !session.pending_image_pastes.is_empty() {
@@ -400,7 +358,7 @@ impl CresoWorkspace {
             }
             let (prompt, attachments) = extract_prompt_with_inline_attachments(
                 &content,
-                &self.agents.inline_attachments,
+                &self.agent_state(cx).inline_attachments,
                 &session.attachments,
             );
             if prompt.is_empty() && attachments.is_empty() {
@@ -441,7 +399,7 @@ impl CresoWorkspace {
             return;
         }
 
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if is_busy {
             AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
                 s.attachments.clear();
@@ -457,8 +415,8 @@ impl CresoWorkspace {
             });
         }
 
-        self.agents.inline_attachments.clear();
-        self.agents.expanded_skill_draft = None;
+        self.update_agent_state(cx, |agents| agents.inline_attachments.clear());
+        self.update_agent_state(cx, |agents| agents.expanded_skill_draft = None);
         self.stop_agent_dictation_for_send(cx);
         input_entity.update(cx, |state, cx| state.set_value("", window, cx));
         self.focus_agent_prompt_input(window, cx);
@@ -472,7 +430,7 @@ impl CresoWorkspace {
         attachments: &[ContextAttachment],
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, cx)
     }
 
@@ -482,7 +440,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if let Err(err) = AgentRegistry::cancel_turn(&cwd, local_id, cx) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }
@@ -570,7 +528,7 @@ impl CresoWorkspace {
     }
 
     fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.config.agent_dock_visible && !self.agents.fullscreen_open {
+        if !self.config.agent_dock_visible && !self.agent_fullscreen_open {
             self.config.agent_dock_visible = true;
             self.persist_config_async(cx);
         }
@@ -590,36 +548,44 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.ensure_agent_composer_ready(window, cx);
-        let token_id = next_inline_token_id(&mut self.agents.inline_attachment_seq);
+        let token_id = self.update_agent_state(cx, |agents| {
+            next_inline_token_id(&mut agents.inline_attachment_seq)
+        });
         let token = inline_token_for_attachment(&token_id, &chip);
         let token_id_for_lookup = token_id.clone();
 
-        let inserted = self.agents.prompt_input.update(cx, |input, cx| {
-            let text = input.value();
-            let selection = input.selected_range();
-            let (lead_space, trail_space) = inline_insert_padding(text.as_ref(), selection);
-            input.replace_with_token(token, window, cx)?;
-            if let Some(mut span_range) = input
-                .tokens()
-                .iter()
-                .find(|span| span.token().id().as_ref() == token_id_for_lookup.as_str())
-                .map(InlineTokenSpan::range)
-            {
-                if lead_space {
-                    input.set_selected_range(span_range.start..span_range.start, cx);
-                    input.insert(" ", window, cx);
-                    span_range = (span_range.start + 1)..(span_range.end + 1);
+        let inserted = self
+            .agent_state(cx)
+            .prompt_input
+            .clone()
+            .update(cx, |input, cx| {
+                let text = input.value();
+                let selection = input.selected_range();
+                let (lead_space, trail_space) = inline_insert_padding(text.as_ref(), selection);
+                input.replace_with_token(token, window, cx)?;
+                if let Some(mut span_range) = input
+                    .tokens()
+                    .iter()
+                    .find(|span| span.token().id().as_ref() == token_id_for_lookup.as_str())
+                    .map(InlineTokenSpan::range)
+                {
+                    if lead_space {
+                        input.set_selected_range(span_range.start..span_range.start, cx);
+                        input.insert(" ", window, cx);
+                        span_range = (span_range.start + 1)..(span_range.end + 1);
+                    }
+                    input.set_selected_range(span_range.end..span_range.end, cx);
+                    if trail_space {
+                        input.insert(" ", window, cx);
+                    }
                 }
-                input.set_selected_range(span_range.end..span_range.end, cx);
-                if trail_space {
-                    input.insert(" ", window, cx);
-                }
-            }
-            Ok::<(), InlineTokenError>(())
-        });
+                Ok::<(), InlineTokenError>(())
+            });
 
         if inserted.is_ok() {
-            self.agents.inline_attachments.insert(token_id, chip);
+            self.update_agent_state(cx, |agents| {
+                agents.inline_attachments.insert(token_id, chip)
+            });
             self.focus_agent_prompt_input(window, cx);
             cx.notify();
         } else {
@@ -635,7 +601,7 @@ impl CresoWorkspace {
     ) {
         self.ensure_agent_composer_ready(window, cx);
         if let Some(active_id) = self.active_agent_session_id(cx) {
-            let cwd = self.bound_agent_cwd();
+            let cwd = self.bound_agent_cwd(cx);
             // Already inside a `CresoWorkspace` update (e.g. ⌘V paste); skip the
             // registry window notify and refresh via `cx.notify` below.
             AgentRegistry::with_session_mut(&cwd, active_id, false, cx, |s| {
@@ -653,174 +619,6 @@ pub(crate) struct QueuedPromptEdit {
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
     pub(crate) resume_queue: bool,
-}
-
-impl SessionViewUi {
-    fn discard_queue_edit(&mut self, id: u64) -> bool {
-        self.queue_edit
-            .take_if(|edit| edit.id == id)
-            .is_some_and(|edit| edit.resume_queue)
-    }
-}
-
-impl CresoWorkspace {
-    pub(super) fn edit_queued_prompt(
-        &mut self,
-        local_id: u64,
-        id: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(item) = self.agent_session_ref(local_id, cx).and_then(|session| {
-            if session.ui.queue_edit.is_some() || session.state.send_now == Some(id) {
-                return None;
-            }
-            session
-                .state
-                .prompt_queue
-                .iter()
-                .find(|item| item.id == id)
-                .cloned()
-        }) else {
-            return;
-        };
-        let (content, inline_attachments, header_attachments) =
-            build_input_content_from_attachments(
-                &item.text,
-                &item.attachments,
-                &mut self.agents.inline_attachment_seq,
-            );
-        let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 5));
-        input.update(cx, |state, cx| {
-            state.set_value(content, window, cx);
-            state.focus(window, cx);
-        });
-        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
-            ui.queue_edit = Some(QueuedPromptEdit {
-                id,
-                input,
-                inline_attachments,
-                header_attachments,
-                resume_queue: false,
-            });
-        }
-        cx.notify();
-    }
-
-    pub(super) fn finish_queued_prompt_edit(
-        &mut self,
-        local_id: u64,
-        id: u64,
-        save: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let extracted = self.agent_session_ref(local_id, cx).and_then(|session| {
-            let edit = session
-                .ui
-                .queue_edit
-                .as_ref()
-                .filter(|edit| edit.id == id)?;
-            if save {
-                let content = edit.input.read(cx).content();
-                let (text, attachments) = extract_prompt_with_inline_attachments(
-                    &content,
-                    &edit.inline_attachments,
-                    &edit.header_attachments,
-                );
-                Some(Some((text, attachments)))
-            } else {
-                Some(None)
-            }
-        });
-        let Some(maybe_save) = extracted else {
-            return;
-        };
-        let cwd = self.bound_agent_cwd();
-        if let Some((text, attachments)) = maybe_save {
-            let saved = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                s.prompt_queue.edit(id, &text, attachments)
-            })
-            .unwrap_or(false);
-            if !saved {
-                self.set_error("Add a message or keep a file attachment before saving.");
-                cx.notify();
-                return;
-            }
-        }
-        let resume = self
-            .agent_ui_mut(local_id, cx)
-            .is_some_and(|ui| ui.discard_queue_edit(id));
-        if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
-        }
-        self.focus_agent_prompt_input(window, cx);
-        cx.notify();
-    }
-
-    pub(super) fn remove_queued_prompt(
-        &mut self,
-        local_id: u64,
-        id: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let cwd = self.bound_agent_cwd();
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            s.prompt_queue.remove(id);
-            if s.send_now == Some(id) {
-                s.send_now = None;
-            }
-        });
-        let resume = self
-            .agent_ui_mut(local_id, cx)
-            .is_some_and(|ui| ui.discard_queue_edit(id));
-        if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
-        }
-        self.focus_agent_prompt_input(window, cx);
-        cx.notify();
-    }
-
-    pub(super) fn clear_queued_prompts(
-        &mut self,
-        local_id: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let cwd = self.bound_agent_cwd();
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            s.prompt_queue.clear();
-            s.send_now = None;
-        });
-        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
-            ui.queue_edit = None;
-        }
-        self.focus_agent_prompt_input(window, cx);
-        cx.notify();
-    }
-
-    pub(super) fn send_queued_prompt_now(
-        &mut self,
-        local_id: u64,
-        id: u64,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.agent_session_ref(local_id, cx).is_some_and(|session| {
-            session
-                .ui
-                .queue_edit
-                .as_ref()
-                .is_some_and(|edit| edit.id == id)
-        }) {
-            return;
-        }
-        let cwd = self.bound_agent_cwd();
-        if let Err(err) = AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-        cx.notify();
-    }
 }
 
 type SelectedLines<'a> = ((usize, usize), Option<&'a str>);

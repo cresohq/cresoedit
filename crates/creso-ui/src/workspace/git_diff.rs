@@ -195,7 +195,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
-        let diff_mode = self.diff_mode;
+        let diff_mode = self.git.diff_mode;
         let rel_for_git = rel_path.clone();
         let open_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
 
@@ -291,7 +291,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
-        let diff_mode = self.diff_mode;
+        let diff_mode = self.git.diff_mode;
         let rel_for_read = rel_path.clone();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -345,7 +345,7 @@ impl CresoWorkspace {
     /// Historical commit diffs are left alone. Called from the project watcher alongside
     /// open-editor reloads so agent/background edits update the Git diff pane in place.
     pub(crate) fn refresh_active_diff_async(&self, window: &Window, cx: &Context<'_, Self>) {
-        let Some(diff) = &self.active_diff else {
+        let Some(diff) = &self.git.active_diff else {
             return;
         };
         if diff.commit_rev.is_some() || self.git_repo_is_busy(cx) {
@@ -413,7 +413,7 @@ impl CresoWorkspace {
         recomputed: &LiveDiffRecompute,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(fingerprint) = self.active_diff.as_ref().and_then(|diff| {
+        let Some(fingerprint) = self.git.active_diff.as_ref().and_then(|diff| {
             same_live_diff_target(diff, target).then_some(diff.content_fingerprint)
         }) else {
             return;
@@ -422,7 +422,7 @@ impl CresoWorkspace {
         match live_diff_apply_decision(fingerprint, recomputed) {
             LiveDiffApply::Keep => {}
             LiveDiffApply::Close => {
-                self.active_diff = None;
+                self.git.active_diff = None;
                 self.set_info(format!("No differences for {}", target.rel_path));
                 cx.notify();
             }
@@ -446,7 +446,7 @@ impl CresoWorkspace {
         let hunks = GitRepo::parse_diff_hunks(patch);
         match DiffFile::parse(patch) {
             Ok(files) => {
-                if let Some(diff) = &mut self.active_diff {
+                if let Some(diff) = &mut self.git.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = hunks;
                     if let Some(state) = diff.state.clone() {
@@ -471,12 +471,12 @@ impl CresoWorkspace {
         let fingerprint = live_diff_content_fingerprint(text);
         match DiffFile::parse_conflicts(rel_path.to_owned(), text) {
             Ok(file) if file.conflicts().is_empty() => {
-                self.active_diff = None;
+                self.git.active_diff = None;
                 self.set_info(format!("No differences for {rel_path}"));
                 cx.notify();
             }
             Ok(file) => {
-                if let Some(diff) = &mut self.active_diff {
+                if let Some(diff) = &mut self.git.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = Vec::new();
                     if let Some(state) = diff.state.clone() {
@@ -486,7 +486,7 @@ impl CresoWorkspace {
                 cx.notify();
             }
             Err(_) => {
-                self.active_diff = None;
+                self.git.active_diff = None;
                 self.set_info(format!("No differences for {rel_path}"));
                 cx.notify();
             }
@@ -501,7 +501,7 @@ impl CresoWorkspace {
     ) {
         let fingerprint = image_diff_content_fingerprint(&bytes);
         if let Some(image) = images_from_diff_bytes(rel_path, bytes) {
-            if let Some(diff) = &mut self.active_diff {
+            if let Some(diff) = &mut self.git.active_diff {
                 diff.content_fingerprint = fingerprint;
                 diff.hunks = Vec::new();
                 diff.state = None;
@@ -597,7 +597,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(diff) = &self.active_diff else {
+        let Some(diff) = &self.git.active_diff else {
             return;
         };
         if diff.is_conflict || diff.untracked || diff.hunks.is_empty() || diff.image.is_some() {
@@ -668,12 +668,12 @@ impl CresoWorkspace {
         }
     }
     pub(crate) fn toggle_diff_mode(&mut self, cx: &mut Context<'_, Self>) {
-        self.diff_mode = match self.diff_mode {
+        self.git.diff_mode = match self.git.diff_mode {
             DiffMode::Split => DiffMode::Unified,
             _ => DiffMode::Split,
         };
-        let next = self.diff_mode;
-        if let Some(diff) = &self.active_diff
+        let next = self.git.diff_mode;
+        if let Some(diff) = &self.git.active_diff
             && let Some(state) = &diff.state
         {
             state.update(cx, |state, cx| state.set_mode(next, cx));
@@ -681,7 +681,7 @@ impl CresoWorkspace {
         cx.notify();
     }
     pub(crate) fn close_diff_view(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.active_diff = None;
+        self.git.active_diff = None;
         self.focus_active_editor(window, cx);
         cx.notify();
     }
@@ -699,7 +699,7 @@ impl CresoWorkspace {
             self.reveal_folder_in_explorer(&full, cx);
             return;
         }
-        self.active_diff = None;
+        self.git.active_diff = None;
         self.preview_file(full, true, None, window, cx);
     }
     pub(crate) fn git_open_commit_async(
@@ -713,7 +713,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
-        let diff_mode = self.diff_mode;
+        let diff_mode = self.git.diff_mode;
         let rev_for_git = rev.clone();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -762,8 +762,8 @@ impl CresoWorkspace {
     /// Shows a Git diff/conflict in the center pane, leaving the AI Agents
     /// fullscreen workspace so the diff is visible (same as opening a file).
     fn present_active_diff(&mut self, view: ActiveDiffView) {
-        self.agents.fullscreen_open = false;
-        self.active_diff = Some(view);
+        self.agent_fullscreen_open = false;
+        self.git.active_diff = Some(view);
     }
 }
 

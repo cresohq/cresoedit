@@ -35,6 +35,10 @@ impl AgentRegistry {
             return;
         };
 
+        let edited_files_changed = matches!(
+            event,
+            AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
+        );
         let effect = cx.update_global::<Self, _>(|reg, _| {
             let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
             let session = reg
@@ -56,7 +60,7 @@ impl AgentRegistry {
         if turn_completed {
             Self::notify_workspace_windows_after_turn(&canonical_cwd, cx);
         } else if is_stream_delta {
-            Self::notify_workspace_agent_surface(&canonical_cwd, cx);
+            Self::notify_workspace_agent_surface(&canonical_cwd, edited_files_changed, cx);
         } else {
             Self::notify_workspace_windows(&canonical_cwd, cx);
         }
@@ -458,15 +462,17 @@ impl AgentRegistry {
             let hit = handle
                 .update(cx, |_, _, cx| {
                     weak_ws.upgrade().is_some_and(|ws| {
-                        ws.update(cx, |this, _| {
-                            if let Some(ui) = this.agents.ui_by_chat.get_mut(&chat_id)
-                                && let Some(edit) =
-                                    ui.queue_edit.as_mut().filter(|edit| edit.id == item_id)
-                            {
-                                edit.resume_queue = true;
-                                return true;
-                            }
-                            false
+                        ws.update(cx, |this, cx| {
+                            this.update_agent_state(cx, |agents| {
+                                if let Some(ui) = agents.ui_by_chat.get_mut(&chat_id)
+                                    && let Some(edit) =
+                                        ui.queue_edit.as_mut().filter(|edit| edit.id == item_id)
+                                {
+                                    edit.resume_queue = true;
+                                    return true;
+                                }
+                                false
+                            })
                         })
                     })
                 })

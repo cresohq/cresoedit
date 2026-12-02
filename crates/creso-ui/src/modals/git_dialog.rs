@@ -416,7 +416,7 @@ fn concise_error_summary(err: &GitError) -> String {
 impl CresoWorkspace {
     /// Displays a [`GitDialogState`] modal on top of the workspace.
     pub(crate) fn open_git_dialog(&mut self, dialog: GitDialogState, cx: &mut Context<'_, Self>) {
-        self.active_modal = Some(ActiveModal::GitDialog(dialog));
+        self.modal.active = Some(ActiveModal::GitDialog(dialog));
         cx.notify();
     }
 
@@ -468,7 +468,7 @@ impl CresoWorkspace {
                         "Show Command Output"
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(ActiveModal::GitDialog(state)) = &mut this.active_modal {
+                        if let Some(ActiveModal::GitDialog(state)) = &mut this.modal.active {
                             state.show_output = !state.show_output;
                             cx.notify();
                         }
@@ -549,7 +549,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let repo_root = match &self.active_modal {
+        let repo_root = match &self.modal.active {
             Some(ActiveModal::GitDialog(dialog)) => dialog.repo_root.clone(),
             _ => None,
         }

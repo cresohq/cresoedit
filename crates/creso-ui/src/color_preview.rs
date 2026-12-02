@@ -406,7 +406,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.active_modal.is_some() {
+        if self.modal.active.is_some() {
             return;
         }
         let Some(doc_id) = self.active_focused_doc_id() else {
@@ -515,7 +515,7 @@ impl CresoWorkspace {
             cx.notify();
         });
 
-        self.active_modal = Some(ActiveModal::ColorPicker {
+        self.modal.active = Some(ActiveModal::ColorPicker {
             doc_id,
             range: lit.range,
             original_literal,
@@ -534,7 +534,7 @@ impl CresoWorkspace {
             document_revision,
             picker,
             ..
-        }) = self.active_modal.as_ref()
+        }) = self.modal.active.as_ref()
         else {
             return;
         };

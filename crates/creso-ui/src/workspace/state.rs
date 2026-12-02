@@ -1,0 +1,130 @@
+//! Window-local state for the workspace's Git, search, Explorer, and modal features.
+
+use creso_core::DocumentId;
+use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
+use creso_projects::{ExplorerTree, PathStampProbe, ProjectFile, ProjectWatcher, TextSearchResult};
+use gpui_kit::component::diff::DiffMode;
+use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
+
+use crate::git_panel::{
+    ActiveDiffView, AiCommitGenState, GitChangeKey, GitOperationStatus, GitPanelCollapseState,
+    GitPanelSection, PendingDiscard,
+};
+use crate::modals::ActiveModal;
+
+use super::{
+    ExplorerPrompt, ProjectSearchInputs, SidebarUndoOp, explorer, git_ops, git_queue, git_worktree,
+    input_history, search,
+};
+
+pub(crate) struct GitWorkspaceState {
+    pub(crate) repo: Option<GitRepo>,
+    /// Monotonic id for the in-flight [`super::CresoWorkspace::discover_and_refresh_git`] task (0 = idle).
+    pub(crate) discover_epoch: u64,
+    pub(crate) summary: Option<RepoSummary>,
+    pub(crate) branches: Vec<BranchInfo>,
+    pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
+    pub(crate) worktree: git_worktree::GitWorktreeState,
+    pub(crate) queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
+    pub(crate) operation_status: Option<GitOperationStatus>,
+    pub(crate) identity: Option<GitIdentity>,
+    pub(crate) history: Vec<CommitNode>,
+    pub(crate) stashes: Vec<StashEntry>,
+    pub(crate) section: GitPanelSection,
+    pub(crate) collapse: GitPanelCollapseState,
+    pub(crate) commit_input: Entity<TextareaState>,
+    pub(super) commit_history_nav: HashMap<PathBuf, input_history::FieldHistoryCursor>,
+    /// Tracks the background AI commit-message request (idle / collecting / agent turn).
+    pub(crate) ai_commit_gen: AiCommitGenState,
+    /// Repository root targeted by the in-flight AI commit-message request.
+    pub(crate) ai_commit_gen_repo: Option<PathBuf>,
+    pub(crate) pending_ai_commit_text: Option<(Option<PathBuf>, String)>,
+    pub(crate) active_diff: Option<ActiveDiffView>,
+    pub(crate) pending_discard: Option<PendingDiscard>,
+    pub(crate) selected: HashSet<GitChangeKey>,
+    pub(crate) selection_anchor: Option<GitChangeKey>,
+    /// Repository root targeted by the most recent right-click in the Git Changes list.
+    pub(crate) context_menu_repo: Option<PathBuf>,
+    pub(super) diff_mode: DiffMode,
+}
+
+impl GitWorkspaceState {
+    pub(super) fn new(commit_input: Entity<TextareaState>) -> Self {
+        Self {
+            repo: None,
+            discover_epoch: 0,
+            summary: None,
+            branches: Vec::new(),
+            submodules: Vec::new(),
+            worktree: git_worktree::GitWorktreeState::default(),
+            queue: git_queue::GitOpQueue::default(),
+            operation_status: None,
+            identity: None,
+            history: Vec::new(),
+            stashes: Vec::new(),
+            section: GitPanelSection::default(),
+            collapse: GitPanelCollapseState::default(),
+            commit_input,
+            commit_history_nav: HashMap::new(),
+            ai_commit_gen: AiCommitGenState::Idle,
+            ai_commit_gen_repo: None,
+            pending_ai_commit_text: None,
+            active_diff: None,
+            pending_discard: None,
+            selected: HashSet::new(),
+            selection_anchor: None,
+            context_menu_repo: None,
+            diff_mode: DiffMode::Unified,
+        }
+    }
+}
+
+pub(crate) struct SearchWorkspaceState {
+    pub(crate) inputs: ProjectSearchInputs,
+    pub(super) task: Option<Task<()>>,
+    pub(crate) project_filter_input: Entity<InputState>,
+    pub(super) _project_filter_sub: Subscription,
+    pub(crate) prefs: search::ProjectSearchPrefs,
+    pub(crate) results: Option<Result<TextSearchResult, String>>,
+    /// Index into the current Project Search hit list highlighted after a click.
+    pub(crate) selected_hit: Option<usize>,
+    /// Replacement text confirmation for Project Search → Replace All.
+    pub(crate) pending_replace: Option<String>,
+}
+
+pub(crate) struct ExplorerWorkspaceState {
+    pub(crate) focus_handle: FocusHandle,
+    pub(crate) scroll: UniformListScrollHandle,
+    pub(crate) tree: Option<ExplorerTree>,
+    pub(crate) visible_rows: explorer::ExplorerState,
+    pub(crate) quick_open_files: Vec<ProjectFile>,
+    pub(super) quick_open_index_task: Option<Task<()>>,
+    pub(super) quick_open_index_dirty: bool,
+    pub(crate) expanded_dirs: HashSet<PathBuf>,
+    pub(crate) selected_tree_paths: HashSet<PathBuf>,
+    pub(crate) selection_anchor: Option<PathBuf>,
+    pub(crate) focused_tree_path: Option<PathBuf>,
+    pub(super) file_clipboard: Vec<PathBuf>,
+    pub(super) undo_stack: Vec<SidebarUndoOp>,
+    pub(super) redo_stack: Vec<SidebarUndoOp>,
+    pub(super) watcher: Option<ProjectWatcher>,
+    pub(super) watcher_task: Option<Task<()>>,
+    /// mtime/size probe for open tabs outside the project tree (see [`PathStampProbe`]).
+    pub(super) external_open_probe: PathStampProbe,
+}
+
+pub(crate) struct ModalWorkspaceState {
+    pub(crate) agent_option_picker: Option<crate::agent_panel::ActiveOptionPicker>,
+    pub(crate) agent_option_picker_input: Entity<InputState>,
+    pub(super) _agent_option_picker_sub: Subscription,
+    pub(crate) cli_update_toast_dismissed: bool,
+    pub(super) pending_close: Option<DocumentId>,
+    pub(crate) active: Option<ActiveModal>,
+    pub(crate) explorer_prompt: Option<ExplorerPrompt>,
+    pub(crate) pending_delete: Vec<PathBuf>,
+}

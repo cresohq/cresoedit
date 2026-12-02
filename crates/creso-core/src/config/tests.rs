@@ -1,0 +1,331 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+
+use tempfile::tempdir;
+
+use super::{
+    AppConfig, DEFAULT_FONT_SIZE, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE,
+    ImageToolbarPosition, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE,
+    MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION,
+    SidebarPosition, SpeechEngine, StatusBarItems, UI_SCALE_STEP,
+};
+use crate::{CoreError, LanguageId};
+
+#[test]
+fn defaults_match_expected_layout_and_scale_values() {
+    let cfg = AppConfig::default();
+    assert!(cfg.autosave);
+    assert_eq!(cfg.autosave_delay_ms, 0);
+    assert!(!cfg.soft_wrap);
+    assert_eq!(cfg.soft_wrap_extensions, vec!["md", "txt"]);
+    assert!(cfg.confirm_delete);
+    assert!(cfg.explorer_respect_gitignore);
+    assert!(cfg.keybindings.is_empty());
+    assert_eq!(cfg.sidebar_position, SidebarPosition::Right);
+    assert!((cfg.agent_input_font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
+    assert!((cfg.sidebar_width - DEFAULT_SIDEBAR_WIDTH).abs() < f32::EPSILON);
+    assert!(!cfg.sidebar_visible);
+    assert!((cfg.ui_scale - DEFAULT_UI_SCALE).abs() < f32::EPSILON);
+    assert!((cfg.terminal_height - DEFAULT_TERMINAL_HEIGHT).abs() < f32::EPSILON);
+    assert!(cfg.show_tab_icons);
+    assert!(!cfg.show_tab_close_button);
+    assert!(!cfg.show_tab_bar_new_button);
+    assert!(cfg.preview_tabs);
+    assert_eq!(cfg.image_toolbar_position, ImageToolbarPosition::Top);
+    assert_eq!(cfg.file_display, super::FileDisplay::Path);
+    assert_eq!(cfg.status_bar, StatusBarItems::default());
+    assert!(cfg.status_bar.git_branch);
+    assert!(cfg.status_bar.git_identity);
+    assert!(cfg.status_bar.file_path);
+    assert!(cfg.status_bar.status_message);
+    assert!(cfg.status_bar.settings);
+    assert!(!cfg.status_bar.cursor_position);
+    assert!(!cfg.status_bar.file_display);
+    assert!(!cfg.status_bar.theme);
+    assert!(!cfg.onboarding_completed);
+}
+
+#[test]
+fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(!AppConfig::load(&path)?.onboarding_completed);
+
+    let cfg = AppConfig {
+        onboarding_completed: true,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(AppConfig::load(&path)?.onboarding_completed);
+    Ok(())
+}
+
+#[test]
+fn file_display_formats_path_or_basename() {
+    use super::FileDisplay;
+
+    assert_eq!(
+        FileDisplay::Path.format_path("src/app/main.rs"),
+        "src/app/main.rs"
+    );
+    assert_eq!(FileDisplay::Name.format_path("src/app/main.rs"), "main.rs");
+    assert_eq!(FileDisplay::Name.format_path("README.md"), "README.md");
+    assert_eq!(FileDisplay::Name.format_path(""), "");
+}
+
+#[test]
+fn file_display_loads_legacy_git_file_display_alias() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+    fs::write(
+        &path,
+        format!("schema_version = {SCHEMA_VERSION}\ngit_file_display = \"name\"\n"),
+    )?;
+    let loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded.file_display, super::FileDisplay::Name);
+    Ok(())
+}
+
+#[test]
+fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let mut cfg = AppConfig::default();
+    assert!(cfg.explorer_respect_gitignore);
+    cfg.explorer_respect_gitignore = false;
+    cfg.save_to(&path)?;
+    assert!(!AppConfig::load(&path)?.explorer_respect_gitignore);
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(AppConfig::load(&path)?.explorer_respect_gitignore);
+    Ok(())
+}
+
+#[test]
+fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.soft_wrap);
+    assert!(cfg.effective_soft_wrap(Some(Path::new("README.md")), LanguageId::Markdown));
+    assert!(cfg.effective_soft_wrap(Some(Path::new("notes.TXT")), LanguageId::PlainText));
+    assert!(!cfg.effective_soft_wrap(Some(Path::new("main.rs")), LanguageId::Rust));
+    assert!(cfg.effective_soft_wrap(None, LanguageId::Markdown));
+    assert!(!cfg.effective_soft_wrap(None, LanguageId::Rust));
+
+    cfg.soft_wrap_extensions = AppConfig::parse_soft_wrap_extensions(" .rst, MD ; txt, md ");
+    assert_eq!(cfg.soft_wrap_extensions, vec!["rst", "md", "txt"]);
+    assert_eq!(cfg.format_soft_wrap_extensions(), "rst, md, txt");
+    assert!(cfg.effective_soft_wrap(Some(Path::new("doc.rst")), LanguageId::PlainText));
+
+    cfg.soft_wrap = true;
+    assert!(cfg.effective_soft_wrap(Some(Path::new("main.rs")), LanguageId::Rust));
+}
+
+#[test]
+fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let mut keybindings = BTreeMap::new();
+    keybindings.insert(String::from("quick_open"), String::from("cmd-k"));
+
+    let mut cfg = AppConfig {
+        theme_id: "custom-light".into(),
+        last_dark_theme: "creso-obsidian".into(),
+        last_light_theme: "custom-light".into(),
+        editor_font_family: "Menlo".into(),
+        folder_icon_style: crate::icon_pack::FolderIconStyle::Semantic,
+        icon_pack: "minimal".into(),
+        font_size: 16.0,
+        tab_size: 2,
+        soft_wrap: true,
+        soft_wrap_extensions: vec!["md".into(), "txt".into(), "log".into()],
+        confirm_delete: false,
+        keybindings,
+        find_mode: super::FindMode::FindOnly,
+        autosave: true,
+        autosave_delay_ms: 800,
+        sidebar_position: SidebarPosition::Left,
+        sidebar_width: 320.0,
+        sidebar_visible: false,
+        agent_dock_visible: true,
+        agent_dock_width: 410.0,
+        agent_input_font_size: 19.0,
+        agent_fullscreen_split: true,
+        ui_scale: 1.2,
+        terminal_height: 300.0,
+        show_tab_icons: false,
+        show_tab_close_button: true,
+        show_tab_bar_new_button: true,
+        preview_tabs: false,
+        image_toolbar_position: ImageToolbarPosition::Bottom,
+        status_bar: StatusBarItems {
+            git_branch: false,
+            cursor_position: true,
+            theme: true,
+            ..StatusBarItems::default()
+        },
+        speech_engine: SpeechEngine::Local,
+        speech_model: String::from("small-q5_1"),
+        tts_model: String::from("en-lessac-medium"),
+        speech_locale: Some(String::from("de-DE")),
+        git_profiles: Vec::new(),
+        git_profile_bindings: BTreeMap::new(),
+        git_panel_workspaces: BTreeMap::new(),
+        git: crate::GitSettings::default(),
+        auto_check_updates: false,
+        commit_message_agent: String::from("claude"),
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+
+    let loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded, cfg);
+
+    cfg.adjust_font_size(100.0);
+    assert!((cfg.font_size - MAX_FONT_SIZE).abs() < f32::EPSILON);
+    cfg.adjust_font_size(-100.0);
+    assert!((cfg.font_size - MIN_FONT_SIZE).abs() < f32::EPSILON);
+    cfg.reset_font_size();
+    assert!((cfg.font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
+    Ok(())
+}
+
+#[test]
+fn clamping_and_helpers_handle_bounds_and_non_finite_values() {
+    let mut cfg = AppConfig {
+        font_size: f32::NAN,
+        agent_input_font_size: f32::INFINITY,
+        sidebar_width: f32::INFINITY,
+        ui_scale: f32::NEG_INFINITY,
+        terminal_height: f32::NAN,
+        ..AppConfig::default()
+    };
+    cfg.clamp_values();
+    assert!((cfg.font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
+    assert!((cfg.agent_input_font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
+    cfg.set_agent_input_font_size(MIN_FONT_SIZE - 1.0);
+    assert!((cfg.agent_input_font_size - MIN_FONT_SIZE).abs() < f32::EPSILON);
+    cfg.set_agent_input_font_size(MAX_FONT_SIZE + 1.0);
+    assert!((cfg.agent_input_font_size - MAX_FONT_SIZE).abs() < f32::EPSILON);
+    assert!((cfg.sidebar_width - DEFAULT_SIDEBAR_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.ui_scale - DEFAULT_UI_SCALE).abs() < f32::EPSILON);
+    assert!((cfg.terminal_height - DEFAULT_TERMINAL_HEIGHT).abs() < f32::EPSILON);
+
+    assert!((cfg.set_sidebar_width(50.0) - MIN_SIDEBAR_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_sidebar_width(999.0) - MAX_SIDEBAR_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_sidebar_width(f32::NAN) - DEFAULT_SIDEBAR_WIDTH).abs() < f32::EPSILON);
+
+    assert!((cfg.set_terminal_height(20.0) - MIN_TERMINAL_HEIGHT).abs() < f32::EPSILON);
+    assert!((cfg.set_terminal_height(2000.0) - MAX_TERMINAL_HEIGHT).abs() < f32::EPSILON);
+    assert!(
+        (cfg.set_terminal_height(f32::INFINITY) - DEFAULT_TERMINAL_HEIGHT).abs() < f32::EPSILON
+    );
+
+    assert_eq!(cfg.toggle_sidebar_position(), SidebarPosition::Left);
+    assert_eq!(cfg.toggle_sidebar_position(), SidebarPosition::Right);
+}
+
+#[test]
+fn adjust_ui_scale_avoids_float_drift_and_clamps() {
+    let mut cfg = AppConfig::default();
+
+    assert!((cfg.adjust_ui_scale(UI_SCALE_STEP) - 1.1).abs() < 1e-6);
+    assert!((cfg.adjust_ui_scale(UI_SCALE_STEP) - 1.2).abs() < 1e-6);
+    assert!((cfg.adjust_ui_scale(UI_SCALE_STEP) - 1.3).abs() < 1e-6);
+    assert_eq!(format!("{:.2}", cfg.ui_scale), "1.30");
+
+    assert!((cfg.adjust_ui_scale(5.0) - MAX_UI_SCALE).abs() < f32::EPSILON);
+    assert!((cfg.adjust_ui_scale(-5.0) - MIN_UI_SCALE).abs() < f32::EPSILON);
+    assert!((cfg.reset_ui_scale() - DEFAULT_UI_SCALE).abs() < f32::EPSILON);
+}
+
+#[test]
+fn preserve_window_layout_keeps_panel_state_while_adopting_shared_prefs() {
+    let local = AppConfig {
+        sidebar_visible: false,
+        agent_dock_visible: false,
+        sidebar_position: SidebarPosition::Right,
+        sidebar_width: 280.0,
+        agent_dock_width: 360.0,
+        terminal_height: 220.0,
+        ui_scale: 1.3,
+        theme_id: "local-theme".into(),
+        soft_wrap: false,
+        ..AppConfig::default()
+    };
+    let mut incoming = AppConfig {
+        sidebar_visible: true,
+        agent_dock_visible: true,
+        sidebar_position: SidebarPosition::Left,
+        sidebar_width: 400.0,
+        agent_dock_width: 500.0,
+        terminal_height: 340.0,
+        ui_scale: 0.8,
+        theme_id: "shared-theme".into(),
+        soft_wrap: true,
+        autosave: false,
+        ..AppConfig::default()
+    };
+
+    incoming.preserve_window_layout(&local);
+
+    assert!(!incoming.sidebar_visible);
+    assert!(!incoming.agent_dock_visible);
+    assert_eq!(incoming.sidebar_position, SidebarPosition::Right);
+    assert!((incoming.sidebar_width - 280.0).abs() < f32::EPSILON);
+    assert!((incoming.agent_dock_width - 360.0).abs() < f32::EPSILON);
+    assert!((incoming.terminal_height - 220.0).abs() < f32::EPSILON);
+    assert!((incoming.ui_scale - 1.3).abs() < f32::EPSILON);
+    assert_eq!(incoming.theme_id, "shared-theme");
+    assert!(incoming.soft_wrap);
+    assert!(!incoming.autosave);
+}
+
+#[test]
+fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+    let cfg = AppConfig {
+        font_size: 15.0,
+        tab_size: 2,
+        soft_wrap: true,
+        autosave_delay_ms: 900,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+
+    let loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded.schema_version, SCHEMA_VERSION);
+    assert!((loaded.font_size - 15.0).abs() < f32::EPSILON);
+    assert_eq!(loaded.tab_size, 2);
+    assert!(loaded.soft_wrap);
+    assert_eq!(loaded.autosave_delay_ms, 900);
+
+    fs::write(&path, "schema_version = 9\ntheme_id = \"one-dark\"\n")?;
+    assert!(matches!(
+        AppConfig::load(&path),
+        Err(CoreError::UnsupportedSchema {
+            found: 9,
+            expected: SCHEMA_VERSION
+        })
+    ));
+
+    let recovered = AppConfig::load_or_default(&path);
+    assert_eq!(recovered, AppConfig::default());
+    let backups = fs::read_dir(dir.path())?
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("config-recovery")
+        })
+        .count();
+    assert_eq!(backups, 1);
+    Ok(())
+}

@@ -1,5 +1,6 @@
 //! Fullscreen AI Workspace rendering, window-local session UI state, and plan preview chrome.
 
+use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -74,7 +75,7 @@ pub(crate) struct AgentSessionRef<'a> {
     pub(crate) ui: &'a SessionViewUi,
 }
 
-impl CresoWorkspace {
+impl AgentPanelView {
     /// Renders the Fullscreen AI Workspace inside the center area when toggled from the tab bar.
     pub(crate) fn render_agent_fullscreen_view(
         &self,
@@ -123,8 +124,8 @@ impl CresoWorkspace {
                     .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
                     .label("Files")
                     .tooltip("Back to code editor (⌘I)")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_agent_fullscreen(window, cx);
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
             )
             .child(
@@ -135,7 +136,7 @@ impl CresoWorkspace {
                     .child("AI Workspace"),
             );
 
-        for provider in self.agents.profiles.enabled_providers() {
+        for provider in self.state.profiles.enabled_providers() {
             let installed = cx
                 .try_global::<SharedCliState>()
                 .is_some_and(|cli| cli.is_installed(provider));
@@ -156,7 +157,7 @@ impl CresoWorkspace {
                     } else {
                         format!("Install {} CLI", provider.display_name())
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
                     })),
             );
@@ -167,7 +168,7 @@ impl CresoWorkspace {
             .ghost()
             .icon(Icon::new(LucideIcon::Settings2).xsmall())
             .label("CLIs & Accounts")
-            .on_click(cx.listener(|this, _, window, cx| {
+            .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.open_agent_settings(window, cx);
             }));
 
@@ -303,12 +304,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let chat_visible = (self.config.agent_dock_visible && !self.agents.show_archive_drawer)
-            || self.agents.fullscreen_open;
+        let chat_visible = (self.config.agent_dock_visible
+            && !self.agent_state(cx).show_archive_drawer)
+            || self.agent_fullscreen_open;
         if chat_visible
             && self.active_agent_session_id(cx).is_some()
-            && self.active_modal.is_none()
-            && self.agents.option_picker.is_none()
+            && self.modal.active.is_none()
+            && self.modal.agent_option_picker.is_none()
         {
             self.focus_agent_prompt_input(window, cx);
         }
@@ -328,17 +330,27 @@ impl CresoWorkspace {
             return;
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.agents.ui_for_chat_mut(&chat_id).copied_message_id = Some(msg_id);
+        self.update_agent_state(cx, |agents| {
+            agents.ui_for_chat_mut(&chat_id).copied_message_id = Some(msg_id);
+        });
         self.set_info("Copied message to clipboard.");
         cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1400))
                 .await;
             let _ = weak.update(cx, |this, cx| {
-                if let Some(ui) = this.agents.ui_by_chat.get_mut(&chat_id)
-                    && ui.copied_message_id == Some(msg_id)
-                {
+                let changed = this.update_agent_state(cx, |agents| {
+                    let Some(ui) = agents
+                        .ui_by_chat
+                        .get_mut(&chat_id)
+                        .filter(|ui| ui.copied_message_id == Some(msg_id))
+                    else {
+                        return false;
+                    };
                     ui.copied_message_id = None;
+                    true
+                });
+                if changed {
                     cx.notify();
                 }
             });
@@ -350,17 +362,17 @@ impl CresoWorkspace {
     /// Toggles the mirrored Agent Dock (always opposite the primary sidebar, `⌘L`).
     pub(crate) fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.agent_dock_visible = !self.config.agent_dock_visible;
-        if self.config.agent_dock_visible && self.agents.fullscreen_open {
-            self.agents.fullscreen_open = false;
+        if self.config.agent_dock_visible && self.agent_fullscreen_open {
+            self.agent_fullscreen_open = false;
         }
         self.sync_workspace_chat_store(window, cx);
         if self.config.agent_dock_visible {
-            self.agents.show_archive_drawer = false;
+            self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
             AgentRegistry::park_idle_subprocesses(None, cx);
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
-        } else if !self.agents.fullscreen_open {
+        } else if !self.agent_fullscreen_open {
             AgentRegistry::park_idle_subprocesses(None, cx);
             self.focus_active_editor(window, cx);
         }
@@ -374,24 +386,24 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.agents.fullscreen_open = !self.agents.fullscreen_open;
-        if self.agents.fullscreen_open {
+        self.agent_fullscreen_open = !self.agent_fullscreen_open;
+        if self.agent_fullscreen_open {
             self.sync_workspace_chat_store(window, cx);
         }
         AgentRegistry::park_idle_subprocesses(None, cx);
 
-        if self.agents.fullscreen_open {
+        if self.agent_fullscreen_open {
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             } else {
                 self.focus_handle(cx).focus(window, cx);
             }
         } else if self.config.agent_dock_visible
-            && !self.agents.show_archive_drawer
+            && !self.agent_state(cx).show_archive_drawer
             && self.active_agent_session_id(cx).is_some()
         {
             self.focus_agent_prompt_input(window, cx);
-        } else if let Some(diff) = &self.active_diff
+        } else if let Some(diff) = &self.git.active_diff
             && let Some(state) = &diff.state
         {
             state.read(cx).focus_handle(cx).focus(window, cx);
@@ -424,25 +436,27 @@ impl CresoWorkspace {
         };
 
         if let Some(doc_id) = self
-            .agents
+            .agent_state(cx)
             .ui_by_chat
             .get(&chat_id)
             .and_then(|ui| ui.opened_plan_docs.get(request_id).copied())
             .filter(|id| self.tabs.document(*id).is_some())
         {
-            self.agents.fullscreen_open = false;
+            self.agent_fullscreen_open = false;
             self.activate_open_tab(doc_id, window, cx);
             return;
         }
 
         let tab_name = agent_plan_tab_name(&plan);
         let content = format_agent_plan_markdown(&plan);
-        self.agents.fullscreen_open = false;
+        self.agent_fullscreen_open = false;
         let doc_id = self.open_markdown_preview(tab_name, &content, window, cx);
-        self.agents
-            .ui_for_chat_mut(&chat_id)
-            .opened_plan_docs
-            .insert(plan.request_id.clone(), doc_id);
+        self.update_agent_state(cx, |agents| {
+            agents
+                .ui_for_chat_mut(&chat_id)
+                .opened_plan_docs
+                .insert(plan.request_id.clone(), doc_id)
+        });
         self.set_info(format!(
             "Opened plan preview “{}”",
             plan_display_title(&plan)

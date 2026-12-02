@@ -25,9 +25,11 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let workspace_cwd = self.active_agent_cwd();
-        self.agents
-            .profiles
-            .set_approval_mode_for_workspace(&workspace_cwd, mode);
+        self.update_agent_state(cx, |agents| {
+            agents
+                .profiles
+                .set_approval_mode_for_workspace(&workspace_cwd, mode);
+        });
         self.persist_agent_profiles_async(cx);
         self.set_info(format!("Agent approval mode: {}", mode.display_name()));
 
@@ -56,7 +58,7 @@ impl CresoWorkspace {
 
     /// Enables or disables outbound network for Codex workspace-write sandboxes.
     pub(crate) fn set_codex_network_access(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
-        self.agents.profiles.codex_network_access = enabled;
+        self.update_agent_state(cx, |agents| agents.profiles.codex_network_access = enabled);
         AgentRegistry::set_codex_network_access_all(enabled, cx);
         self.persist_agent_profiles_async(cx);
         self.set_info(if enabled {
@@ -75,18 +77,23 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let label = self
-            .agents
+            .agent_state(cx)
             .new_profile_inputs
             .get(&provider)
             .map_or_default(|input| input.read(cx).value().to_string());
         let root = AgentProfilesConfig::default_profiles_root();
-        match self
-            .agents
-            .profiles
-            .add_isolated_profile(provider, &label, &root)
-        {
+        match self.update_agent_state(cx, |agents| {
+            agents
+                .profiles
+                .add_isolated_profile(provider, &label, &root)
+        }) {
             Ok(profile) => {
-                if let Some(input) = self.agents.new_profile_inputs.get(&provider) {
+                if let Some(input) = self
+                    .agent_state(cx)
+                    .new_profile_inputs
+                    .get(&provider)
+                    .cloned()
+                {
                     input.update(cx, |state, cx| state.set_value("", window, cx));
                 }
                 self.persist_agent_profiles_async(cx);
@@ -110,18 +117,16 @@ impl CresoWorkspace {
         profile_id: &str,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Err(err) = self
-            .agents
-            .profiles
-            .set_active_profile(provider, profile_id)
-        {
+        if let Err(err) = self.update_agent_state(cx, |agents| {
+            agents.profiles.set_active_profile(provider, profile_id)
+        }) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
             cx.notify();
             return;
         }
         self.persist_agent_profiles_async(cx);
         let label = self
-            .agents
+            .agent_state(cx)
             .profiles
             .profile_by_id(profile_id)
             .map_or("profile", |p| p.label.as_str())
@@ -155,8 +160,11 @@ impl CresoWorkspace {
         let label = prep.profile.label.clone();
         let provider = prep.provider;
         let profile = prep.profile;
-        let cwd = self.bound_agent_cwd();
-        let approval_mode = self.agents.profiles.approval_mode_for_workspace(&prep.cwd);
+        let cwd = self.bound_agent_cwd(cx);
+        let approval_mode = self
+            .agent_state(cx)
+            .profiles
+            .approval_mode_for_workspace(&prep.cwd);
         let spec = SessionLaunchSpec {
             provider,
             binary: prep.binary,
@@ -167,7 +175,7 @@ impl CresoWorkspace {
             initial_model: prep.initial_model,
             initial_config: prep.initial_config,
             approval_mode,
-            codex_network_access: self.agents.profiles.codex_network_access,
+            codex_network_access: self.agent_state(cx).profiles.codex_network_access,
             oneshot_text: false,
         };
 
@@ -223,7 +231,7 @@ impl CresoWorkspace {
             self.select_agent_profile(provider, profile_id, cx);
             return None;
         }
-        if !self.agents.profiles.is_provider_enabled(provider) {
+        if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
             self.set_error(format!(
                 "{} is disabled — enable it in Settings → Agents.",
                 provider.display_name()
@@ -232,7 +240,11 @@ impl CresoWorkspace {
             return None;
         }
 
-        let profile = self.agents.profiles.profile_by_id(profile_id).cloned();
+        let profile = self
+            .agent_state(cx)
+            .profiles
+            .profile_by_id(profile_id)
+            .cloned();
         let Some(profile) = profile else {
             self.set_error(format!("Account profile “{profile_id}” was not found."));
             cx.notify();
@@ -257,11 +269,9 @@ impl CresoWorkspace {
             return None;
         };
 
-        if let Err(err) = self
-            .agents
-            .profiles
-            .set_active_profile(provider, profile_id)
-        {
+        if let Err(err) = self.update_agent_state(cx, |agents| {
+            agents.profiles.set_active_profile(provider, profile_id)
+        }) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
             cx.notify();
             return None;
@@ -280,14 +290,14 @@ impl CresoWorkspace {
     }
 
     pub(super) fn remap_session_id_refs(&mut self, old_id: LocalSessionId, new_id: LocalSessionId) {
-        if self.ai_commit_gen.session_id() == Some(old_id) {
-            self.ai_commit_gen = AiCommitGenState::Running(new_id);
+        if self.git.ai_commit_gen.session_id() == Some(old_id) {
+            self.git.ai_commit_gen = AiCommitGenState::Running(new_id);
         }
     }
 
     /// Removes a non-default account profile.
     pub(crate) fn delete_agent_profile(&mut self, profile_id: &str, cx: &mut Context<'_, Self>) {
-        match self.agents.profiles.remove_profile(profile_id) {
+        match self.update_agent_state(cx, |agents| agents.profiles.remove_profile(profile_id)) {
             Ok(_) => {
                 self.persist_agent_profiles_async(cx);
                 self.set_info("Removed account profile.");
@@ -298,7 +308,7 @@ impl CresoWorkspace {
     }
 
     pub(super) fn persist_agent_profiles_async(&self, cx: &mut Context<'_, Self>) {
-        let config = self.agents.profiles.clone();
+        let config = self.agent_state(cx).profiles.clone();
         cx.update_global::<SharedAgentProfiles, _>(|profiles, _| profiles.persist(config));
     }
 
@@ -308,7 +318,9 @@ impl CresoWorkspace {
         enabled: bool,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agents.profiles.set_provider_enabled(provider, enabled) {
+        if self.update_agent_state(cx, |agents| {
+            agents.profiles.set_provider_enabled(provider, enabled)
+        }) {
             self.reconcile_agent_visibility(cx);
             self.persist_agent_profiles_async(cx);
             cx.notify();
@@ -316,47 +328,51 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn sync_shared_agent_profiles(&mut self, cx: &mut Context<'_, Self>) {
-        let profiles = &cx.global::<SharedAgentProfiles>().config;
+        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let visibility_changed = self
-            .agents
+            .agent_state(cx)
             .profiles
             .enabled_providers()
             .ne(profiles.enabled_providers());
-        self.agents.profiles.clone_from(profiles);
+        self.update_agent_state(cx, |agents| agents.profiles = profiles);
         if visibility_changed {
             self.reconcile_agent_visibility(cx);
         }
+        self.agent_badge = self.agent_panel.read(cx).status_badge(cx);
         cx.notify();
     }
 
-    fn reconcile_agent_visibility(&mut self, cx: &Context<'_, Self>) {
+    fn reconcile_agent_visibility(&mut self, cx: &mut Context<'_, Self>) {
         if self
-            .agents
+            .agent_state(cx)
             .archive_filter
-            .is_some_and(|provider| !self.agents.profiles.is_provider_enabled(provider))
+            .is_some_and(|provider| !self.agent_state(cx).profiles.is_provider_enabled(provider))
         {
-            self.agents.archive_filter = None;
+            self.update_agent_state(cx, |agents| agents.archive_filter = None);
         }
-        let active_is_hidden = self
-            .agents
-            .active_chat_id
-            .as_deref()
-            .is_some_and(|chat_id| {
-                self.agent_runtime(cx)
-                    .and_then(|rt| rt.session_by_chat_id(chat_id))
-                    .is_some_and(|session| {
-                        !self.agents.profiles.is_provider_enabled(session.provider)
-                    })
-            });
+        let active_is_hidden =
+            self.agent_state(cx)
+                .active_chat_id
+                .as_deref()
+                .is_some_and(|chat_id| {
+                    self.agent_runtime(cx)
+                        .and_then(|rt| rt.session_by_chat_id(chat_id))
+                        .is_some_and(|session| {
+                            !self
+                                .agent_state(cx)
+                                .profiles
+                                .is_provider_enabled(session.provider)
+                        })
+                });
         if active_is_hidden {
-            self.agents.option_picker = None;
+            self.modal.agent_option_picker = None;
         }
-        if active_is_hidden || self.agents.active_chat_id.is_none() {
+        if active_is_hidden || self.agent_state(cx).active_chat_id.is_none() {
             let last_visible = self
                 .visible_agent_sessions(cx)
                 .last()
                 .map(|s| s.chat_id.clone());
-            self.agents.active_chat_id = last_visible;
+            self.update_agent_state(cx, |agents| agents.active_chat_id = last_visible);
         }
     }
 }

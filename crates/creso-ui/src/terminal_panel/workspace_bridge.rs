@@ -29,10 +29,10 @@ impl CresoWorkspace {
             terminal_height: self.config.terminal_height,
             sidebar_visible: self.config.sidebar_visible,
             sidebar_width: self.config.sidebar_width,
-            show_agent_dock: self.config.agent_dock_visible && !self.agents.fullscreen_open,
+            show_agent_dock: self.config.agent_dock_visible && !self.agent_fullscreen_open,
             agent_dock_width: self.config.agent_dock_width,
             theme_id: self.active_theme_id().to_owned(),
-            project_root: self.project_tree.as_ref().map(|idx| idx.root_path.clone()),
+            project_root: self.explorer.tree.as_ref().map(|idx| idx.root_path.clone()),
         }
     }
 

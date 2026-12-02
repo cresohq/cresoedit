@@ -8,12 +8,6 @@ use gpui_kit::{App, Context};
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;
 
-/// Window-local CLI UI flags (toast dismissal).
-#[derive(Default)]
-pub(super) struct CliUiState {
-    pub(super) update_toast_dismissed: bool,
-}
-
 impl CresoWorkspace {
     pub(crate) fn is_cli_installed(&self, provider: ProviderId, cx: &App) -> bool {
         let _ = self;
@@ -21,14 +15,9 @@ impl CresoWorkspace {
             .is_some_and(|cli| cli.is_installed(provider))
     }
 
-    pub(crate) fn any_enabled_cli_installed(&self, cx: &App) -> bool {
-        cx.try_global::<SharedCliState>()
-            .is_some_and(|cli| cli.any_enabled_installed(&self.agents.profiles))
-    }
-
     pub(crate) fn default_chat_provider(&self, cx: &App) -> Option<ProviderId> {
         cx.try_global::<SharedCliState>()
-            .and_then(|cli| cli.default_chat_provider(&self.agents.profiles))
+            .and_then(|cli| cli.default_chat_provider(&self.agent_state(cx).profiles))
     }
 
     /// Probes all agent CLI binaries and cached account hints off the UI thread.
@@ -85,13 +74,13 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn dismiss_cli_update_toast(&mut self, cx: &mut Context<'_, Self>) {
-        self.agents.cli.update_toast_dismissed = true;
+        self.modal.cli_update_toast_dismissed = true;
         cx.notify();
     }
 
     /// Updates every outdated in-app CLI and hides the corner toast.
     pub(crate) fn update_outdated_clis_from_toast(&mut self, cx: &mut Context<'_, Self>) {
-        self.agents.cli.update_toast_dismissed = true;
+        self.modal.cli_update_toast_dismissed = true;
         let outdated = self.outdated_updatable_clis(cx);
         if outdated.is_empty() {
             cx.notify();
@@ -129,6 +118,6 @@ impl CresoWorkspace {
         provider: ProviderId,
         cx: &App,
     ) -> Option<PathBuf> {
-        SharedCliState::resolve_binary(provider, &self.agents.profiles, cx)
+        SharedCliState::resolve_binary(provider, &self.agent_state(cx).profiles, cx)
     }
 }

@@ -7,6 +7,7 @@
 //! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 mod cli;
+mod cli_toast;
 mod conversation;
 mod dock;
 mod events;
@@ -28,7 +29,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId, StoredChat,
+    ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId,
 };
 use gpui_kit::component::input::{InputContent, InputState, TextareaState};
 use gpui_kit::component::speech::SpeechState;
@@ -44,14 +45,11 @@ use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
-pub(crate) use surface::{
-    AgentSurfaces, create_agent_surfaces, should_notify_workspace_for_agent_update,
-};
+pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
 
 pub(crate) use dock::AgentDockResizeDrag;
 
-use cli::CliUiState;
 use state::SpeechCancelMode;
 
 /// Window-local multi-agent UI state (composer, selection, scroll timelines, voice dictation,
@@ -71,21 +69,14 @@ pub(crate) struct AgentPanelState {
     last_editor_copy: Option<CapturedEditorCopy>,
     /// Inline attachments keyed by the `InlineToken` IDs currently referenced in `prompt_input`.
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
-    cli: CliUiState,
-    pub(crate) fullscreen_open: bool,
     pub(crate) show_archive_drawer: bool,
     pub(crate) archive_filter: Option<ProviderId>,
     /// Session targeted by the latest agent-tab context menu (Rename / Archive).
     pub(crate) context_menu_session: Option<LocalSessionId>,
-    pub(crate) option_picker: Option<ActiveOptionPicker>,
-    pub(crate) option_picker_input: Entity<InputState>,
-    _option_picker_sub: Subscription,
     pub(crate) prompt_input: Entity<TextareaState>,
     expanded_skill_draft: Option<(LocalSessionId, SharedString)>,
     pub(super) skill_command_error: Option<String>,
     skill_picker: skills::SkillPicker,
-    _prompt_sub: Subscription,
-    _prompt_observer: Subscription,
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
     speech_observer: Subscription,
@@ -96,10 +87,6 @@ pub(crate) struct AgentPanelState {
     /// After Local Whisper finishes transcribing, send this session's prompt.
     speech_send_after_final: Option<LocalSessionId>,
     pub(crate) new_profile_inputs: BTreeMap<ProviderId, Entity<InputState>>,
-    /// Render-isolated GPUI surfaces for the side Agent Dock and Fullscreen AI Workspace.
-    pub(crate) surfaces: AgentSurfaces,
-    /// Last `(working, approvals)` badge counts painted into the workspace status bar.
-    pub(crate) last_notified_status_counts: (usize, usize),
 }
 
 impl AgentPanelState {
@@ -108,12 +95,12 @@ impl AgentPanelState {
         window: &mut Window,
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Self {
-        let (prompt_input, prompt_sub) = Self::new_agent_prompt_input(window, cx);
-        let prompt_observer = cx.observe(&prompt_input, |this, input, cx| {
-            this.sync_skill_picker(&input, cx);
+        let prompt_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 6)
+                .submit_on_enter(true)
+                .placeholder("Ask the agent… Type / for skills")
         });
-
-        let (option_picker_input, option_picker_sub) = Self::new_option_picker_input(window, cx);
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
         let (speech_state, speech_sub, speech_observer) = Self::new_speech_state(
@@ -134,8 +121,6 @@ impl AgentPanelState {
             }
         }
 
-        let surfaces = create_agent_surfaces(cx);
-
         Self {
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
@@ -146,20 +131,13 @@ impl AgentPanelState {
             inline_attachment_seq: 0,
             last_editor_copy: None,
             inline_attachments: HashMap::new(),
-            cli: CliUiState::default(),
-            fullscreen_open: false,
             show_archive_drawer: false,
             archive_filter: None,
             context_menu_session: None,
-            option_picker: None,
-            option_picker_input,
-            _option_picker_sub: option_picker_sub,
             prompt_input,
             expanded_skill_draft: None,
             skill_command_error: None,
             skill_picker: skills::SkillPicker::default(),
-            _prompt_sub: prompt_sub,
-            _prompt_observer: prompt_observer,
             speech_state,
             speech_sub,
             speech_observer,
@@ -168,8 +146,22 @@ impl AgentPanelState {
             speech_cancel_mode: SpeechCancelMode::RestorePrompt,
             speech_send_after_final: None,
             new_profile_inputs,
-            surfaces,
-            last_notified_status_counts: (0, 0),
+        }
+    }
+
+    fn reconcile_chats(&mut self, chat_ids: &[&str]) {
+        for chat_id in chat_ids {
+            if !self.ui_by_chat.contains_key(*chat_id) {
+                self.ui_by_chat
+                    .insert((*chat_id).to_owned(), SessionViewUi::default());
+            }
+        }
+        let selection_is_valid = self
+            .active_chat_id
+            .as_deref()
+            .is_some_and(|id| chat_ids.contains(&id));
+        if !selection_is_valid {
+            self.active_chat_id = chat_ids.last().map(|id| (*id).to_owned());
         }
     }
 
@@ -179,6 +171,22 @@ impl AgentPanelState {
 }
 
 impl CresoWorkspace {
+    pub(crate) fn agent_state<'a>(&self, cx: &'a App) -> &'a AgentPanelState {
+        &self.agent_panel.read(cx).state
+    }
+
+    pub(crate) fn update_agent_state<R>(
+        &self,
+        cx: &mut App,
+        update: impl FnOnce(&mut AgentPanelState) -> R,
+    ) -> R {
+        self.agent_panel.update(cx, |panel, cx| {
+            let result = update(&mut panel.state);
+            cx.notify();
+            result
+        })
+    }
+
     /// Attaches this window's active workspace to the global [`AgentRegistry`].
     pub(crate) fn init_agents_background(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.sync_workspace_chat_store(window, cx);
@@ -186,15 +194,15 @@ impl CresoWorkspace {
 
     /// Detaches this window from its current workspace in [`AgentRegistry`] without tearing down
     /// pinned remote workspaces or other windows' active turns.
-    pub(crate) fn detach_workspace_agents(&mut self, cx: &mut App) {
-        if let Some(cwd) = self.agents.attached_cwd.take() {
+    pub(crate) fn detach_workspace_agents(&self, cx: &mut App) {
+        if let Some(cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
             AgentRegistry::detach_window(&cwd, self.window_id, cx);
         }
     }
 
     /// Canonical path currently bound to the global [`AgentRegistry`] for this window.
-    pub(crate) fn bound_agent_cwd(&self) -> PathBuf {
-        self.agents
+    pub(crate) fn bound_agent_cwd(&self, cx: &App) -> PathBuf {
+        self.agent_state(cx)
             .attached_cwd
             .clone()
             .unwrap_or_else(|| normalize_workspace_path(&self.active_agent_cwd()))
@@ -202,7 +210,7 @@ impl CresoWorkspace {
 
     /// Read-only handle to this window's workspace runtime inside [`AgentRegistry`].
     pub(crate) fn agent_runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         cx.try_global::<AgentRegistry>()?.workspace(&cwd)
     }
 
@@ -213,19 +221,13 @@ impl CresoWorkspace {
         };
         rt.sessions
             .iter()
-            .filter(|s| !s.ephemeral && self.agents.profiles.is_provider_enabled(s.provider))
-            .collect()
-    }
-
-    /// All archived chats for enabled providers in this window's workspace.
-    pub(crate) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a StoredChat> {
-        let Some(rt) = self.agent_runtime(cx) else {
-            return Vec::new();
-        };
-        rt.chat_store
-            .archived_chats()
-            .into_iter()
-            .filter(|chat| self.agents.profiles.is_provider_enabled(chat.provider))
+            .filter(|s| {
+                !s.ephemeral
+                    && self
+                        .agent_state(cx)
+                        .profiles
+                        .is_provider_enabled(s.provider)
+            })
             .collect()
     }
 
@@ -240,10 +242,14 @@ impl CresoWorkspace {
 
     /// Returns the currently selected session's live `LocalSessionId`, if any.
     pub(crate) fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
-        let chat_id = self.agents.active_chat_id.as_deref()?;
+        let chat_id = self.agent_state(cx).active_chat_id.as_deref()?;
         self.agent_runtime(cx)?
             .session_by_chat_id(chat_id)
-            .filter(|s| self.agents.profiles.is_provider_enabled(s.provider))
+            .filter(|s| {
+                self.agent_state(cx)
+                    .profiles
+                    .is_provider_enabled(s.provider)
+            })
             .map(|s| s.local_id)
     }
 
@@ -254,68 +260,43 @@ impl CresoWorkspace {
         cx: &'a App,
     ) -> Option<AgentSessionRef<'a>> {
         let state = self.agent_session(local_id, cx)?;
-        let ui = self.agents.ui_by_chat.get(&state.chat_id)?;
+        let ui = self.agent_state(cx).ui_by_chat.get(&state.chat_id)?;
         Some(AgentSessionRef { state, ui })
     }
 
-    /// Mutable access to this window's UI state for `local_id`.
-    pub(crate) fn agent_ui_mut(
-        &mut self,
+    /// Updates window-local UI for a live chat.
+    pub(crate) fn update_agent_ui<R>(
+        &self,
         local_id: LocalSessionId,
-        cx: &App,
-    ) -> Option<&mut SessionViewUi> {
+        cx: &mut App,
+        update: impl FnOnce(&mut SessionViewUi) -> R,
+    ) -> Option<R> {
         let chat_id = self.agent_session(local_id, cx)?.chat_id.clone();
-        Some(self.agents.ui_for_chat_mut(&chat_id))
+        Some(self.update_agent_state(cx, |agents| update(agents.ui_for_chat_mut(&chat_id))))
     }
 
-    /// Returns `(working_or_connecting, waiting_for_approval)` counts for this window's workspace.
-    pub(crate) fn agent_status_counts(&self, cx: &App) -> (usize, usize) {
-        self.agent_runtime(cx)
-            .map_or((0, 0), |rt| rt.status_counts(&self.agents.profiles))
-    }
-
-    /// Ensures every visible chat in the attached workspace has a window-local [`SessionViewUi`]
-    /// entry and keeps `active_chat_id` valid before rendering.
-    pub(crate) fn ensure_agent_ui_entries(&mut self, cx: &App) {
-        let visible_ids: Vec<String> = self
-            .visible_agent_sessions(cx)
-            .into_iter()
-            .map(|s| s.chat_id.clone())
-            .collect();
-        for chat_id in &visible_ids {
-            self.agents.ui_by_chat.entry(chat_id.clone()).or_default();
-        }
-        let still_valid = self
-            .agents
-            .active_chat_id
-            .as_ref()
-            .is_some_and(|id| visible_ids.contains(id));
-        if !still_valid {
-            self.agents.active_chat_id = visible_ids.last().cloned();
-        }
+    pub(crate) fn ensure_agent_ui_entries(&self, cx: &mut App) {
+        self.agent_panel
+            .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
     }
 
     /// Syncs `active_chat_id` after async store hydration finishes.
     pub(crate) fn reconcile_active_chat_selection(
-        &mut self,
+        &self,
         visible_chat_ids: &[String],
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        for chat_id in visible_chat_ids {
-            self.agents.ui_by_chat.entry(chat_id.clone()).or_default();
-        }
-        let still_valid = self
-            .agents
-            .active_chat_id
-            .as_ref()
-            .is_some_and(|id| visible_chat_ids.contains(id));
-        if !still_valid {
-            self.agents.active_chat_id = visible_chat_ids.last().cloned();
-        }
-        if self.config.agent_dock_visible || self.agents.fullscreen_open {
+        self.update_agent_state(cx, |agents| {
+            agents.reconcile_chats(
+                &visible_chat_ids
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+            );
+        });
+        if self.config.agent_dock_visible || self.agent_fullscreen_open {
             self.focus_agent_prompt_if_visible(window, cx);
         }
-        cx.notify();
     }
 }

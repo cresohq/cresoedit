@@ -2,6 +2,8 @@
 //! Shift/Cmd multi-select, open-file accent, `Enter` rename prompt, and draggable
 //! files.
 
+mod delete_confirmation;
+
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, SidebarPosition};
@@ -121,7 +123,7 @@ impl CresoWorkspace {
 
         match self.sidebar_tab {
             SidebarTab::Files => {
-                if self.project_tree.is_some() {
+                if self.explorer.tree.is_some() {
                     container = container.child(self.render_explorer_toolbar(cx));
                 } else {
                     container = container.child(self.render_no_project_actions(cx));
@@ -322,83 +324,10 @@ impl CresoWorkspace {
             )
     }
 
-    fn render_delete_confirm_bar(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        if self.pending_delete.is_empty() {
-            return None;
-        }
-        let theme = cx.theme();
-        let panel_surface = theme.secondary;
-        let danger_surface = theme.danger;
-        let danger_text = theme.danger_foreground;
-        let body_text = theme.foreground;
-        let muted_text = theme.muted_foreground;
-
-        let prompt_label = if self.pending_delete.len() == 1 {
-            let name = self
-                .pending_delete
-                .first()
-                .and_then(|p| p.file_name())
-                .and_then(|n| n.to_str())
-                .unwrap_or("Item");
-            format!("Permanently delete “{name}”?")
-        } else {
-            format!("Permanently delete {} items?", self.pending_delete.len())
-        };
-
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_2()
-                .rounded_md()
-                .bg(panel_surface)
-                .border_1()
-                .border_color(danger_surface)
-                .child(div().text_xs().text_color(body_text).child(prompt_label))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap_2()
-                        .child(
-                            div()
-                                .id("confirm-delete-entry")
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .bg(danger_surface)
-                                .text_xs()
-                                .text_color(danger_text)
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.confirm_delete_entries(window, cx);
-                                }))
-                                .child("Delete"),
-                        )
-                        .child(
-                            div()
-                                .id("cancel-delete-entry")
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(muted_text)
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.pending_delete.clear();
-                                    cx.notify();
-                                }))
-                                .child("Cancel"),
-                        ),
-                ),
-        )
-    }
-
     fn render_file_tree_section(&self, cx: &Context<'_, Self>) -> Div {
         let muted_color = cx.theme().muted_foreground;
 
-        let Some(tree) = &self.project_tree else {
+        let Some(tree) = &self.explorer.tree else {
             return div().flex_1();
         };
         let root_drop_move = tree.root_path.clone();
@@ -406,12 +335,12 @@ impl CresoWorkspace {
         let drop_bg = cx.theme().primary.opacity(0.28);
         let mut inner = div()
             .id("file-tree-scroll-inner")
-            .track_focus(&self.sidebar_focus_handle)
+            .track_focus(&self.explorer.focus_handle)
             .key_context(SIDEBAR_TREE_CONTEXT)
             .on_action(cx.listener(Self::on_sidebar_undo))
             .on_action(cx.listener(Self::on_sidebar_redo))
             .on_action(cx.listener(|this, _: &Paste, window, cx| {
-                if this.sidebar_focus_handle.is_focused(window) {
+                if this.explorer.focus_handle.is_focused(window) {
                     this.on_sidebar_paste(&SidebarPasteFiles, window, cx);
                 } else {
                     cx.propagate();
@@ -445,7 +374,7 @@ impl CresoWorkspace {
                 },
             ));
 
-        let row_count = self.explorer.rows().len();
+        let row_count = self.explorer.visible_rows.rows().len();
         let root_error = tree.listing_error(&tree.root_path);
         if let Some(prompt_list) = self.render_file_tree_inline_prompt_list(cx) {
             inner = inner.child(prompt_list);
@@ -462,7 +391,7 @@ impl CresoWorkspace {
                         let active_path = ws.active_focused_document().and_then(Document::path);
                         range
                             .filter_map(|index| {
-                                let row = ws.explorer.rows().get(index)?;
+                                let row = ws.explorer.visible_rows.rows().get(index)?;
                                 Some(ws.render_tree_row(
                                     index,
                                     row,
@@ -475,7 +404,7 @@ impl CresoWorkspace {
                 )
                 .size_full()
                 .min_h(px(0.0))
-                .track_scroll(&self.sidebar_scroll),
+                .track_scroll(&self.explorer.scroll),
             );
         }
 
@@ -483,14 +412,14 @@ impl CresoWorkspace {
     }
 
     fn render_file_tree_inline_prompt_list(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let prompt = self.explorer_prompt.as_ref()?;
-        let root = &self.project_tree.as_ref()?.root_path;
-        let rows = self.explorer.rows();
+        let prompt = self.modal.explorer_prompt.as_ref()?;
+        let root = &self.explorer.tree.as_ref()?.root_path;
+        let rows = self.explorer.visible_rows.rows();
         let placement = inline_prompt_placement(rows, root, prompt.kind, &prompt.target_path)?;
         let active_path = self.active_focused_document().and_then(Document::path);
 
         // Mount the input in the regular layout and share the virtual list's scroll offset.
-        let scroll = self.sidebar_scroll.0.borrow().base_handle.clone();
+        let scroll = self.explorer.scroll.0.borrow().base_handle.clone();
         let mut list = div()
             .id("file-tree-inline-prompt")
             .flex()
@@ -527,7 +456,7 @@ impl CresoWorkspace {
         row: &FlatTreeRow,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let Some(prompt) = self.explorer_prompt.as_ref() else {
+        let Some(prompt) = self.modal.explorer_prompt.as_ref() else {
             return div().into_any_element();
         };
         let theme = cx.theme();
@@ -578,7 +507,7 @@ impl CresoWorkspace {
         kind: ExplorerPromptKind,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let Some(prompt) = self.explorer_prompt.as_ref() else {
+        let Some(prompt) = self.modal.explorer_prompt.as_ref() else {
             return div().into_any_element();
         };
         let theme = cx.theme();
@@ -631,11 +560,11 @@ impl CresoWorkspace {
         let matches_path = |path: &Path| {
             row.path == path || row.segments.iter().any(|segment| segment.path == path)
         };
-        let selected = self.selected_tree_paths.contains(&row.path)
+        let selected = self.explorer.selected_tree_paths.contains(&row.path)
             || row
                 .segments
                 .iter()
-                .any(|segment| self.selected_tree_paths.contains(&segment.path));
+                .any(|segment| self.explorer.selected_tree_paths.contains(&segment.path));
         let resolved_active = active_path.and_then(|path| self.resolve_sidebar_path(path));
         let is_active_file = resolved_active
             .as_deref()
@@ -643,13 +572,18 @@ impl CresoWorkspace {
         TreeRowState {
             accent: explorer_row_has_accent(selected, is_active_file),
             selected,
-            focused: self.focused_tree_path.as_deref().is_some_and(matches_path),
+            focused: self
+                .explorer
+                .focused_tree_path
+                .as_deref()
+                .is_some_and(matches_path),
         }
     }
 
     fn collect_row_drag_paths(&self, path: &Path, is_selected: bool) -> Vec<PathBuf> {
-        if is_selected && self.selected_tree_paths.len() > 1 {
-            let mut multi: Vec<PathBuf> = self.selected_tree_paths.iter().cloned().collect();
+        if is_selected && self.explorer.selected_tree_paths.len() > 1 {
+            let mut multi: Vec<PathBuf> =
+                self.explorer.selected_tree_paths.iter().cloned().collect();
             multi.sort();
             if !multi.is_empty() {
                 return multi;
@@ -691,6 +625,7 @@ impl CresoWorkspace {
             let leaf_for_click = leaf_path.clone();
             let is_last = seg_idx + 1 == seg_count;
             let is_focused_seg = self
+                .explorer
                 .focused_tree_path
                 .as_deref()
                 .is_some_and(|p| p == segment.path);
@@ -816,7 +751,7 @@ impl CresoWorkspace {
         row: &FlatTreeRow,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let tree = self.project_tree.as_ref().filter(|_| row.is_expanded)?;
+        let tree = self.explorer.tree.as_ref().filter(|_| row.is_expanded)?;
         let status = tree.listing_error(&row.path).map_or_else(
             || (!tree.has_listing(&row.path)).then(|| "Loading…".to_owned()),
             |error| Some(error.to_string()),

@@ -3,6 +3,7 @@
 //! Uses crisp Lucide vector icons (`Inbox` for Archive), clean hairline separators, and supports
 //! dragging files/tabs directly onto the dock to attach them as prompt context.
 
+use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use creso_agents::{AgentRunState, CliStatus, ProviderId};
 use creso_core::SidebarPosition;
 use gpui_kit::assets::IconName as LucideIcon;
@@ -18,13 +19,12 @@ use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::left_panel_drag_strip;
-use crate::workspace::CresoWorkspace;
 
 /// Drag token for horizontally resizing the mirrored AI Agent Dock.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AgentDockResizeDrag;
 
-impl CresoWorkspace {
+impl AgentPanelView {
     /// Renders the collapsible AI Agent Dock opposite the primary sidebar, respecting macOS
     /// traffic lights when the dock is on the left edge.
     pub(crate) fn render_agent_dock(
@@ -33,8 +33,8 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let dock_side = self.config.agent_dock_position();
-        let scaled_width = px(self.config.agent_dock_width * self.config.ui_scale);
+        let dock_side = self.config(cx).agent_dock_position();
+        let scaled_width = px(self.config(cx).agent_dock_width * self.config(cx).ui_scale);
 
         let reserve_left_drag_strip = !is_fullscreen && dock_side == SidebarPosition::Left;
 
@@ -57,19 +57,21 @@ impl CresoWorkspace {
                 px(8.0)
             })
             .gap_2()
-            .on_drop::<DraggedSidebarFiles>(cx.listener(
+            .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
                     this.attach_dropped_paths_to_agent(drag.paths.clone(), window, cx);
                 },
             ))
-            .on_drop::<DraggedEditorTab>(cx.listener(
+            .on_drop::<DraggedEditorTab>(self.workspace_listener(
                 |this, drag: &DraggedEditorTab, window, cx| {
                     this.attach_dropped_tab_to_agent(drag.doc_id, window, cx);
                 },
             ))
-            .on_drop::<ExternalPaths>(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
-            }));
+            .on_drop::<ExternalPaths>(self.workspace_listener(
+                |this, paths: &ExternalPaths, window, cx| {
+                    this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
+                },
+            ));
 
         container = match dock_side {
             SidebarPosition::Left => container.border_r_1(),
@@ -86,7 +88,7 @@ impl CresoWorkspace {
             container = container.child(self.render_dock_session_tabs(cx));
         }
 
-        if self.agents.show_archive_drawer {
+        if self.state.show_archive_drawer {
             return container.child(self.render_workspace_archive_list("dock", cx));
         }
 
@@ -148,8 +150,8 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let mut row = div().flex().flex_row().items_center().gap_0p5();
 
-        for provider in self.agents.profiles.enabled_providers() {
-            let installed = self.is_cli_installed(provider, cx);
+        for provider in self.state.profiles.enabled_providers() {
+            let installed = Self::is_cli_installed(provider, cx);
             let fg = theme.foreground;
             let muted = theme.muted_foreground;
             row = row.child(
@@ -166,7 +168,7 @@ impl CresoWorkspace {
                             .child(provider_icon(provider)),
                     )
                     .tooltip(format!("New {} chat", provider.display_name()))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
                     })),
             );
@@ -194,9 +196,12 @@ impl CresoWorkspace {
                     .ghost()
                     .icon(Icon::new(LucideIcon::Inbox).xsmall())
                     .tooltip(archive_tooltip)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.agents.show_archive_drawer = !this.agents.show_archive_drawer;
-                        if this.agents.show_archive_drawer {
+                    .on_click(self.workspace_listener(|this, _, window, cx| {
+                        let show_archive_drawer = !this.agent_state(cx).show_archive_drawer;
+                        this.update_agent_state(cx, |agents| {
+                            agents.show_archive_drawer = show_archive_drawer;
+                        });
+                        if this.agent_state(cx).show_archive_drawer {
                             this.sync_workspace_chat_store(window, cx);
                         } else {
                             this.focus_agent_prompt_if_visible(window, cx);
@@ -210,8 +215,8 @@ impl CresoWorkspace {
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
                     .tooltip("Open Fullscreen AI Workspace (⌘I)")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_agent_fullscreen(window, cx);
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
             )
             .child(
@@ -220,7 +225,7 @@ impl CresoWorkspace {
                     .ghost()
                     .icon(Icon::new(LucideIcon::Settings2).xsmall())
                     .tooltip("CLIs, Updates & Accounts")
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.open_agent_settings(window, cx);
                     })),
             )
@@ -230,7 +235,7 @@ impl CresoWorkspace {
                     .ghost()
                     .label("×")
                     .tooltip("Hide Agent Dock (⌘L)")
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.toggle_agent_dock(window, cx);
                     })),
             )
@@ -263,7 +268,7 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let local_id = session.local_id;
-        let is_active = self.agents.active_chat_id.as_deref() == Some(session.chat_id.as_str());
+        let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str());
         let dot_color = run_state_color(session.run_state, cx);
         let tab_id = if full_width {
             "full-rail-session"
@@ -305,12 +310,12 @@ impl CresoWorkspace {
             // Slightly under text_xs (0.75rem); still scales with UI zoom.
             .text_size(rems(0.6875))
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_click(self.workspace_listener(move |this, _, window, cx| {
                 this.select_agent_session(local_id, window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                self.workspace_listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     this.open_agent_session_context_menu(local_id, event.position, window, cx);
                 }),
@@ -347,7 +352,7 @@ impl CresoWorkspace {
                     .flex_shrink_0()
                     .icon(Icon::new(LucideIcon::Inbox).xsmall())
                     .tooltip("Archive chat")
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.archive_agent_session(local_id, cx);
                     })),
@@ -367,7 +372,7 @@ impl CresoWorkspace {
                 .child("Start an agent in this workspace:"),
         );
 
-        for provider in self.agents.profiles.enabled_providers() {
+        for provider in self.state.profiles.enabled_providers() {
             let status = cx
                 .try_global::<SharedCliState>()
                 .and_then(|cli| cli.cli_statuses.get(&provider));
@@ -393,7 +398,7 @@ impl CresoWorkspace {
                     .bg(theme.secondary.opacity(0.6))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover_bg))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         if installed {
                             this.spawn_agent_session(provider, window, cx);
                         } else {
@@ -436,7 +441,7 @@ impl CresoWorkspace {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
 
-        if self.agents.profiles.enabled_providers().next().is_none() {
+        if self.state.profiles.enabled_providers().next().is_none() {
             return div()
                 .id("agent-onboarding-disabled")
                 .py_3()
@@ -474,8 +479,8 @@ impl CresoWorkspace {
                     ),
             );
 
-        for provider in self.agents.profiles.enabled_providers() {
-            card = card.child(Self::render_onboarding_provider_row(provider, cx));
+        for provider in self.state.profiles.enabled_providers() {
+            card = card.child(self.render_onboarding_provider_row(provider, cx));
         }
 
         card.child(
@@ -483,13 +488,13 @@ impl CresoWorkspace {
                 .xsmall()
                 .ghost()
                 .label("Open Settings → Agents")
-                .on_click(cx.listener(|this, _, window, cx| {
+                .on_click(self.workspace_listener(|this, _, window, cx| {
                     this.open_agent_settings(window, cx);
                 })),
         )
     }
 
-    fn render_onboarding_provider_row(provider: ProviderId, cx: &Context<'_, Self>) -> Div {
+    fn render_onboarding_provider_row(&self, provider: ProviderId, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
@@ -540,7 +545,7 @@ impl CresoWorkspace {
                         Button::new(("onboard-install-btn", provider as usize))
                             .xsmall()
                             .label(if running { "Installing…" } else { "Install" })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 this.install_agent_cli(provider, cx);
                             })),
                     ),
@@ -604,7 +609,7 @@ impl CresoWorkspace {
             .visible_archived_chats(cx)
             .into_iter()
             .filter(|item| {
-                self.agents
+                self.state
                     .archive_filter
                     .is_none_or(|provider| item.provider == provider)
             })
@@ -639,7 +644,7 @@ impl CresoWorkspace {
                         .bg(theme.secondary.opacity(0.5))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover_bg))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.restore_archived_chat(&chat_id_restore, window, cx);
                         }))
                         .child(
@@ -664,10 +669,12 @@ impl CresoWorkspace {
                                         .ghost()
                                         .label("×")
                                         .tooltip("Delete permanently")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            this.delete_archived_chat(&chat_id_delete, cx);
-                                        })),
+                                        .on_click(self.workspace_listener(
+                                            move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                this.delete_archived_chat(&chat_id_delete, cx);
+                                            },
+                                        )),
                                 ),
                         )
                         .child(div().text_xs().text_color(muted).child(subtitle)),
@@ -688,7 +695,7 @@ impl CresoWorkspace {
     fn render_archive_filter_bar(&self, scope: &'static str, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let all_active = self.agents.archive_filter.is_none();
+        let all_active = self.state.archive_filter.is_none();
 
         let mut filter_pills = div().flex().flex_row().flex_wrap().gap_1().child(
             div()
@@ -708,15 +715,15 @@ impl CresoWorkspace {
                 } else {
                     muted
                 })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.agents.archive_filter = None;
+                .on_click(self.workspace_listener(|this, _, _, cx| {
+                    this.update_agent_state(cx, |agents| agents.archive_filter = None);
                     cx.notify();
                 }))
                 .child("All"),
         );
 
-        for provider in self.agents.profiles.enabled_providers() {
-            let active = self.agents.archive_filter == Some(provider);
+        for provider in self.state.profiles.enabled_providers() {
+            let active = self.state.archive_filter == Some(provider);
             filter_pills = filter_pills.child(
                 Button::new((scope, 901_usize + provider as usize))
                     .small()
@@ -728,8 +735,10 @@ impl CresoWorkspace {
                     })
                     .child(provider_icon(provider))
                     .tooltip(provider.display_name())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.agents.archive_filter = Some(provider);
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
+                        this.update_agent_state(cx, |agents| {
+                            agents.archive_filter = Some(provider);
+                        });
                         cx.notify();
                     })),
             );
@@ -749,7 +758,7 @@ pub(crate) fn provider_icon(provider: ProviderId) -> Div {
 
 pub(crate) fn run_state_color(
     state: AgentRunState,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &Context<'_, AgentPanelView>,
 ) -> gpui_kit::Hsla {
     let theme = cx.theme();
     match state {

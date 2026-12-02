@@ -75,23 +75,35 @@ impl AgentPanelState {
 }
 
 impl CresoWorkspace {
+    fn rebuild_agent_speech_state(&self, window: &Window, cx: &mut Context<'_, Self>) {
+        let speech = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
+        self.update_agent_state(cx, |agents| {
+            (
+                agents.speech_state,
+                agents.speech_sub,
+                agents.speech_observer,
+            ) = speech;
+        });
+    }
+
     pub(crate) fn set_agent_speech_locale(
         &mut self,
         locale: Option<&'static str>,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agents.speech_locale != locale
-            && !self.agents.speech_state.read(cx).status().is_active()
+        if self.agent_state(cx).speech_locale != locale
+            && !self
+                .agent_state(cx)
+                .speech_state
+                .read(cx)
+                .status()
+                .is_active()
         {
             self.config.speech_locale = locale.map(str::to_owned);
             self.persist_config_async(cx);
-            self.agents.speech_locale = locale;
-            (
-                self.agents.speech_state,
-                self.agents.speech_sub,
-                self.agents.speech_observer,
-            ) = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
+            self.update_agent_state(cx, |agents| agents.speech_locale = locale);
+            self.rebuild_agent_speech_state(window, cx);
             cx.notify();
         }
     }
@@ -104,17 +116,18 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.config.speech_engine == engine
-            || self.agents.speech_state.read(cx).status().is_active()
+            || self
+                .agent_state(cx)
+                .speech_state
+                .read(cx)
+                .status()
+                .is_active()
         {
             return;
         }
         self.config.speech_engine = engine;
         self.persist_config_async(cx);
-        (
-            self.agents.speech_state,
-            self.agents.speech_sub,
-            self.agents.speech_observer,
-        ) = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
+        self.rebuild_agent_speech_state(window, cx);
         cx.notify();
     }
 
@@ -126,18 +139,19 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.config.speech_model == model_id
-            || self.agents.speech_state.read(cx).status().is_active()
+            || self
+                .agent_state(cx)
+                .speech_state
+                .read(cx)
+                .status()
+                .is_active()
         {
             return;
         }
         model_id.clone_into(&mut self.config.speech_model);
         self.persist_config_async(cx);
         if self.config.speech_engine == SpeechEngine::Local {
-            (
-                self.agents.speech_state,
-                self.agents.speech_sub,
-                self.agents.speech_observer,
-            ) = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
+            self.rebuild_agent_speech_state(window, cx);
         }
         cx.notify();
     }
@@ -157,7 +171,8 @@ impl CresoWorkspace {
         let local = self.config.speech_engine == SpeechEngine::Local;
         match event {
             SpeechEvent::Started => {
-                self.agents.speech_prefix = self.agents.prompt_input.read(cx).content();
+                let speech_prefix = self.agent_state(cx).prompt_input.read(cx).content();
+                self.update_agent_state(cx, |agents| agents.speech_prefix = speech_prefix);
                 self.set_info(if local {
                     "Recording… stop to transcribe."
                 } else {
@@ -173,25 +188,31 @@ impl CresoWorkspace {
             }
             SpeechEvent::Final(text) => {
                 self.apply_dictation_text(text.as_ref(), true, window, cx);
-                if let Some(session_id) = self.agents.speech_send_after_final.take() {
+                if let Some(session_id) =
+                    self.update_agent_state(cx, |agents| agents.speech_send_after_final.take())
+                {
                     self.send_agent_prompt(session_id, window, cx);
                 }
             }
             SpeechEvent::Cancelled => {
-                self.agents.speech_send_after_final = None;
-                let restore =
-                    std::mem::replace(&mut self.agents.speech_prefix, InputContent::new(""));
-                let mode = std::mem::take(&mut self.agents.speech_cancel_mode);
+                self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
+                let restore = self.update_agent_state(cx, |agents| {
+                    std::mem::replace(&mut agents.speech_prefix, InputContent::new(""))
+                });
+                let mode = self.update_agent_state(cx, |agents| {
+                    std::mem::take(&mut agents.speech_cancel_mode)
+                });
                 if mode == SpeechCancelMode::RestorePrompt {
-                    self.agents
+                    self.agent_state(cx)
                         .prompt_input
+                        .clone()
                         .update(cx, |input, cx| input.set_value(restore, window, cx));
                     self.set_info("Dictation discarded.");
                 }
             }
             SpeechEvent::Error(err) => {
-                self.agents.speech_send_after_final = None;
-                self.agents.speech_prefix = InputContent::new("");
+                self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
+                self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
                 self.set_error(format!("Dictation failed: {err}"));
             }
         }
@@ -205,13 +226,14 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let combined = dictation_text(self.agents.speech_prefix.text().as_ref(), text);
-        let content = with_preserved_tokens(&self.agents.speech_prefix, combined);
-        self.agents
+        let combined = dictation_text(self.agent_state(cx).speech_prefix.text().as_ref(), text);
+        let content = with_preserved_tokens(&self.agent_state(cx).speech_prefix, combined);
+        self.agent_state(cx)
             .prompt_input
+            .clone()
             .update(cx, |input, cx| input.set_value(content, window, cx));
         if is_final {
-            self.agents.speech_prefix = InputContent::new("");
+            self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
             self.set_info("Dictation added.");
         }
     }
@@ -273,13 +295,24 @@ impl CresoWorkspace {
     ///
     /// Send/queue already captured the dictated text; leaving the mic open would
     /// keep recording into a cleared input.
-    pub(super) fn stop_agent_dictation_for_send(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.agents.speech_state.read(cx).status().is_active() {
+    pub(super) fn stop_agent_dictation_for_send(&self, cx: &mut Context<'_, Self>) {
+        if !self
+            .agent_state(cx)
+            .speech_state
+            .read(cx)
+            .status()
+            .is_active()
+        {
             return;
         }
-        self.agents.speech_prefix = InputContent::new("");
-        self.agents.speech_cancel_mode = SpeechCancelMode::KeepForSend;
-        self.agents.speech_state.update(cx, SpeechState::cancel);
+        self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
+        self.update_agent_state(cx, |agents| {
+            agents.speech_cancel_mode = SpeechCancelMode::KeepForSend;
+        });
+        self.agent_state(cx)
+            .speech_state
+            .clone()
+            .update(cx, SpeechState::cancel);
     }
 
     /// While Local Whisper is recording/transcribing, stop first and send once Final arrives.
@@ -291,13 +324,16 @@ impl CresoWorkspace {
         if self.config.speech_engine != SpeechEngine::Local {
             return false;
         }
-        let status = self.agents.speech_state.read(cx).status();
+        let status = self.agent_state(cx).speech_state.read(cx).status();
         if !status.is_active() {
             return false;
         }
-        self.agents.speech_send_after_final = Some(local_id);
+        self.update_agent_state(cx, |agents| agents.speech_send_after_final = Some(local_id));
         if status.is_capturing() {
-            self.agents.speech_state.update(cx, SpeechState::stop);
+            self.agent_state(cx)
+                .speech_state
+                .clone()
+                .update(cx, SpeechState::stop);
         }
         self.set_info("Transcribing, then sending…");
         cx.notify();

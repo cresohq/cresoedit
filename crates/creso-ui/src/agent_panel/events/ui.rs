@@ -15,14 +15,14 @@ impl CresoWorkspace {
         result: Result<Option<String>, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.ai_commit_gen.session_id() != Some(local_id) {
+        if self.git.ai_commit_gen.session_id() != Some(local_id) {
             return;
         }
-        self.ai_commit_gen = AiCommitGenState::Idle;
-        let target_repo = self.ai_commit_gen_repo.take();
+        self.git.ai_commit_gen = AiCommitGenState::Idle;
+        let target_repo = self.git.ai_commit_gen_repo.take();
         match result {
             Ok(Some(message)) if !message.is_empty() => {
-                self.pending_ai_commit_text = Some((target_repo, message));
+                self.git.pending_ai_commit_text = Some((target_repo, message));
                 self.set_info("AI commit message ready");
             }
             Ok(_) => {
@@ -43,7 +43,7 @@ impl CresoWorkspace {
         option_id: String,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if let Err(err) =
             AgentRegistry::respond_permission(&cwd, local_id, request_id, option_id, cx)
         {
@@ -59,7 +59,7 @@ impl CresoWorkspace {
         accepted: bool,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if let Err(err) = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, cx) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }

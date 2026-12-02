@@ -302,14 +302,13 @@ impl CresoWorkspace {
         let content = views.first().map_or_else(
             || {
                 div().flex().flex_col().flex_1().gap_2().child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_color)
-                        .child(if self.project_tree.is_some() {
+                    div().text_xs().text_color(muted_color).child(
+                        if self.explorer.tree.is_some() {
                             "No Git repository in this project folder."
                         } else {
                             "Open a project with ⌘⇧O or drag in a folder to use Git."
-                        }),
+                        },
+                    ),
                 )
             },
             |first| {
@@ -338,7 +337,7 @@ impl CresoWorkspace {
         // (`Discard…`, `Stage`, `Unstage`, `Ours`, `Theirs`, `Open`) always route up to the
         // workspace root instead of dispatching on an unmounted handle.
         div()
-            .track_focus(&self.sidebar_focus_handle)
+            .track_focus(&self.explorer.focus_handle)
             .flex()
             .flex_col()
             .flex_1()

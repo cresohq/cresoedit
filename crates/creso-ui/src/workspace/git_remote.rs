@@ -396,7 +396,7 @@ impl CresoWorkspace {
                                 if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
                                     input.update(cx, |input, cx| input.set_value("", window, cx));
                                 }
-                                ws.active_diff = None;
+                                ws.git.active_diff = None;
                                 ws.set_info("Commit created locally");
                                 ws.refresh_git_async(window, cx);
                                 run_post = Some(post);
@@ -483,7 +483,7 @@ impl CresoWorkspace {
                                         input.set_value(&message, window, cx);
                                     });
                                 }
-                                ws.active_diff = None;
+                                ws.git.active_diff = None;
                                 ws.set_info("Undid last commit (changes kept staged)");
                                 ws.refresh_git_async(window, cx);
                                 Ok("Undid last commit (changes kept staged)".to_owned())
@@ -568,7 +568,7 @@ impl CresoWorkspace {
                                 if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
                                     input.update(cx, |input, cx| input.set_value("", window, cx));
                                 }
-                                ws.active_diff = None;
+                                ws.git.active_diff = None;
                                 ws.set_info("Amended last commit");
                                 ws.refresh_git_async(window, cx);
                                 Ok("Amended last commit".to_owned())

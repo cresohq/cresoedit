@@ -389,9 +389,10 @@ fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, creso_git::RepoSumm
                 .update(cx, |_, _, cx| {
                     weak_ws.upgrade().and_then(|entity| {
                         let ws = entity.read(cx);
-                        ws.git_summary
+                        ws.git
+                            .summary
                             .as_ref()
-                            .map(|summary| (ws.bound_agent_cwd(), summary.clone()))
+                            .map(|summary| (ws.bound_agent_cwd(cx), summary.clone()))
                     })
                 })
                 .ok()

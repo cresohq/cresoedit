@@ -84,7 +84,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
         job: impl FnOnce(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) {
-        match self.git_queue.enqueue_user(Box::new(job)) {
+        match self.git.queue.enqueue_user(Box::new(job)) {
             QueueDispatch::RunUser(job) => {
                 self.clear_queued_git_statuses();
                 job(self, window, cx);
@@ -95,11 +95,12 @@ impl CresoWorkspace {
             }
             QueueDispatch::Idle => {
                 if !self
-                    .git_operation_status
+                    .git
+                    .operation_status
                     .as_ref()
                     .is_some_and(GitOperationStatus::is_busy)
                 {
-                    self.git_operation_status =
+                    self.git.operation_status =
                         Some(GitOperationStatus::Queued("Waiting for Git…"));
                     cx.notify();
                 }
@@ -115,7 +116,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.clear_queued_git_statuses();
-        match self.git_queue.finish_active() {
+        match self.git.queue.finish_active() {
             QueueDispatch::RunUser(job) => job(self, window, cx),
             QueueDispatch::RunRefresh => self.spawn_git_status_refresh(window, cx),
             QueueDispatch::Idle => {}
@@ -139,11 +140,11 @@ impl CresoWorkspace {
                 let state = this.update_in(cx, |ws, window, cx| {
                     let git_visible =
                         ws.config.sidebar_visible && ws.sidebar_tab == SidebarTab::Git;
-                    let git_focused = git_visible && ws.sidebar_focus_handle.is_focused(window);
+                    let git_focused = git_visible && ws.explorer.focus_handle.is_focused(window);
                     let has_upstream = ws.any_git_repo_has_upstream();
                     let policy = git_auto_refresh_policy(git_visible, git_focused, has_upstream);
                     let busy = ws.git_repo_is_busy(cx)
-                        || ws.git_queue.is_busy()
+                        || ws.git.queue.is_busy()
                         || ws.any_git_operation_running();
 
                     if busy {
@@ -209,20 +210,20 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let previous_repo = self.git_repo.take();
-        self.git_discover_epoch = self.git_discover_epoch.wrapping_add(1).max(1);
-        let discover_epoch = self.git_discover_epoch;
-        self.git_summary = None;
-        self.git_branches.clear();
-        self.git_submodules.clear();
-        self.git_commit_history_nav.clear();
-        self.git_context_menu_repo = None;
-        self.git_panel_collapse = crate::git_panel::GitPanelCollapseState::default();
-        self.git_queue.clear();
-        self.git_operation_status = None;
-        self.git_identity = None;
-        self.git_history.clear();
-        self.git_stashes.clear();
+        let previous_repo = self.git.repo.take();
+        self.git.discover_epoch = self.git.discover_epoch.wrapping_add(1).max(1);
+        let discover_epoch = self.git.discover_epoch;
+        self.git.summary = None;
+        self.git.branches.clear();
+        self.git.submodules.clear();
+        self.git.commit_history_nav.clear();
+        self.git.context_menu_repo = None;
+        self.git.collapse = crate::git_panel::GitPanelCollapseState::default();
+        self.git.queue.clear();
+        self.git.operation_status = None;
+        self.git.identity = None;
+        self.git.history.clear();
+        self.git.stashes.clear();
 
         let project_root = root_path.to_path_buf();
         let probe_path = project_root.clone();
@@ -260,12 +261,12 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git_discover_epoch != discover_epoch {
+                if ws.git.discover_epoch != discover_epoch {
                     // A newer discovery replaced this one.
                     return;
                 }
-                ws.git_discover_epoch = 0;
-                if ws.project_tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
+                ws.git.discover_epoch = 0;
+                if ws.explorer.tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
                     return;
                 }
                 if let Some((repo, summary, branches, identity, history, stashes, submodules)) =
@@ -275,14 +276,14 @@ impl CresoWorkspace {
                         .as_ref()
                         .is_none_or(|old| old.root() != repo.root())
                     {
-                        ws.git_commit_input = Self::create_git_commit_input(window, cx);
+                        ws.git.commit_input = Self::create_git_commit_input(window, cx);
                     }
-                    ws.git_repo = Some(repo);
-                    ws.git_summary = summary;
-                    ws.git_branches = branches;
-                    ws.git_identity = identity;
-                    ws.git_history = history;
-                    ws.git_stashes = stashes;
+                    ws.git.repo = Some(repo);
+                    ws.git.summary = summary;
+                    ws.git.branches = branches;
+                    ws.git.identity = identity;
+                    ws.git.history = history;
+                    ws.git.stashes = stashes;
                     ws.restore_root_git_panel_collapse();
                     ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
@@ -301,16 +302,17 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git.repo.clone() else {
             return;
         };
-        if !self.git_queue.try_start_background() {
+        if !self.git.queue.try_start_background() {
             return;
         }
 
         let root = repo.root().to_path_buf();
         let root_has_upstream = self
-            .git_summary
+            .git
+            .summary
             .as_ref()
             .is_some_and(|summary| summary.upstream.is_some());
         cx.spawn_in(window, async move |this, cx| {
@@ -345,20 +347,20 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                if ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root) {
                     if let Err(err) = &result.0 {
                         log_automatic_fetch_failure(err);
                     }
                     if let Ok(summary) = result.1 {
                         let valid: HashSet<GitChangeKey> =
                             ordered_git_keys(&summary).into_iter().collect();
-                        ws.git_selected.retain(|key| valid.contains(key));
-                        ws.git_summary = Some(summary);
+                        ws.git.selected.retain(|key| valid.contains(key));
+                        ws.git.summary = Some(summary);
                     }
-                    ws.git_branches = result.2;
-                    ws.git_identity = result.3;
-                    ws.git_history = result.4;
-                    ws.git_stashes = result.5;
+                    ws.git.branches = result.2;
+                    ws.git.identity = result.3;
+                    ws.git.history = result.4;
+                    ws.git.stashes = result.5;
                     ws.apply_submodule_snapshots(result.6, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
@@ -395,7 +397,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
-        if !self.git_queue.try_start_background() {
+        if !self.git.queue.try_start_background() {
             return;
         }
 
@@ -430,14 +432,15 @@ impl CresoWorkspace {
                         if ws.is_root_git_repo(&repo_root) {
                             let valid: HashSet<GitChangeKey> =
                                 ordered_git_keys(&summary).into_iter().collect();
-                            ws.git_selected.retain(|key| valid.contains(key));
+                            ws.git.selected.retain(|key| valid.contains(key));
                         }
                         ws.set_git_summary_for_root(&repo_root, summary);
                     }
                     if ws.is_root_git_repo(&repo_root) {
-                        ws.git_branches = result.2;
+                        ws.git.branches = result.2;
                     } else if let Some(sub) = ws
-                        .git_submodules
+                        .git
+                        .submodules
                         .iter_mut()
                         .find(|sub| sub.repo.root() == repo_root)
                     {
@@ -452,17 +455,17 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn refresh_git_async(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        if self.git_repo.is_none() {
+        if self.git.repo.is_none() {
             return;
         }
-        if !self.git_queue.request_refresh() {
+        if !self.git.queue.request_refresh() {
             return;
         }
         self.spawn_git_status_refresh(window, cx);
     }
 
     fn spawn_git_status_refresh(&self, window: &Window, cx: &Context<'_, Self>) {
-        let Some(repo) = self.git_repo.clone() else {
+        let Some(repo) = self.git.repo.clone() else {
             return;
         };
 
@@ -488,17 +491,17 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git_repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                if ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root) {
                     if let Ok(summary) = result.0 {
                         let valid: HashSet<GitChangeKey> =
                             ordered_git_keys(&summary).into_iter().collect();
-                        ws.git_selected.retain(|key| valid.contains(key));
-                        ws.git_summary = Some(summary);
+                        ws.git.selected.retain(|key| valid.contains(key));
+                        ws.git.summary = Some(summary);
                     }
-                    ws.git_branches = result.1;
-                    ws.git_identity = result.2;
-                    ws.git_history = result.3;
-                    ws.git_stashes = result.4;
+                    ws.git.branches = result.1;
+                    ws.git.identity = result.2;
+                    ws.git.history = result.3;
+                    ws.git.stashes = result.4;
                     ws.apply_submodule_snapshots(result.5, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
@@ -556,7 +559,7 @@ impl CresoWorkspace {
                     match result {
                         Ok(()) => {
                             if clear_diff {
-                                ws.active_diff = None;
+                                ws.git.active_diff = None;
                             }
                             ws.set_info(success_msg);
                             if reload_tree {
@@ -950,42 +953,4 @@ impl CresoWorkspace {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        GIT_FETCH_REFRESH_FOCUSED, GIT_FETCH_REFRESH_VISIBLE, GIT_FULL_FETCH_REFRESH,
-        GIT_STATUS_REFRESH_FOCUSED, GIT_STATUS_REFRESH_VISIBLE, git_auto_refresh_policy,
-    };
-
-    #[test]
-    fn full_fetch_refresh_is_much_slower_than_upstream_fetch() {
-        assert!(GIT_FULL_FETCH_REFRESH > GIT_FETCH_REFRESH_FOCUSED);
-        assert!(GIT_FULL_FETCH_REFRESH >= std::time::Duration::from_mins(5));
-    }
-
-    #[test]
-    fn auto_refresh_policy_prefers_fastest_cadence_when_git_is_focused() {
-        assert_eq!(
-            git_auto_refresh_policy(true, true, true)
-                .map(|policy| { (policy.status_interval, policy.fetch_interval) }),
-            Some((GIT_STATUS_REFRESH_FOCUSED, Some(GIT_FETCH_REFRESH_FOCUSED)))
-        );
-    }
-
-    #[test]
-    fn auto_refresh_policy_skips_fetch_without_upstream() {
-        assert_eq!(
-            git_auto_refresh_policy(true, false, false)
-                .map(|policy| { (policy.status_interval, policy.fetch_interval) }),
-            Some((GIT_STATUS_REFRESH_VISIBLE, None))
-        );
-    }
-
-    #[test]
-    fn auto_refresh_policy_is_disabled_when_git_tab_is_hidden() {
-        assert_eq!(git_auto_refresh_policy(false, true, true), None);
-        assert_eq!(
-            git_auto_refresh_policy(true, false, true).map(|policy| policy.fetch_interval),
-            Some(Some(GIT_FETCH_REFRESH_VISIBLE))
-        );
-    }
-}
+mod tests;

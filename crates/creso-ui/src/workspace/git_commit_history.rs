@@ -62,9 +62,10 @@ impl CresoWorkspace {
     /// Subjects from the already-loaded git history panel for `repo_root` (newest first).
     fn git_log_subjects_for_root(&self, repo_root: &Path) -> Vec<String> {
         let nodes: &[creso_git::CommitNode] = if self.is_root_git_repo(repo_root) {
-            self.git_history.as_slice()
+            self.git.history.as_slice()
         } else if let Some(sub) = self
-            .git_submodules
+            .git
+            .submodules
             .iter()
             .find(|sub| sub.repo.root() == repo_root)
         {
@@ -118,7 +119,8 @@ impl CresoWorkspace {
         let entries = build_commit_message_history(&stored, &git_subjects, MAX_COMMIT_HISTORY);
         let current = state.value();
         let cursor = self
-            .git_commit_history_nav
+            .git
+            .commit_history_nav
             .entry(repo_root.to_path_buf())
             .or_default();
         cursor.abandon_if_changed(&entries, current.as_ref());

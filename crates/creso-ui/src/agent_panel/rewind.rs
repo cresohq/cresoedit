@@ -29,7 +29,7 @@ pub(super) struct RewindEdit {
 
 impl CresoWorkspace {
     pub(super) fn edit_sent_prompt(
-        &mut self,
+        &self,
         local_id: LocalSessionId,
         msg_id: u64,
         window: &mut Window,
@@ -53,31 +53,33 @@ impl CresoWorkspace {
             return;
         };
         let (content, inline_attachments, header_attachments) =
-            build_input_content_from_attachments(
-                &text,
-                &chips,
-                &mut self.agents.inline_attachment_seq,
-            );
+            self.update_agent_state(cx, |agents| {
+                build_input_content_from_attachments(
+                    &text,
+                    &chips,
+                    &mut agents.inline_attachment_seq,
+                )
+            });
         let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 8));
         input.update(cx, |state, cx| {
             state.set_value(content, window, cx);
             state.focus(window, cx);
         });
-        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
-            ui.timeline
-                .set_edit_focus(index, Some(input.focus_handle(cx)));
+        let focus = input.focus_handle(cx);
+        self.update_agent_ui(local_id, cx, |ui| {
+            ui.timeline.set_edit_focus(index, Some(focus));
             ui.rewind_edit = Some(RewindEdit {
                 id: msg_id,
                 input,
                 inline_attachments,
                 header_attachments,
             });
-        }
+        });
         cx.notify();
     }
 
     pub(super) fn cancel_sent_prompt_edit(
-        &mut self,
+        &self,
         local_id: LocalSessionId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -89,17 +91,15 @@ impl CresoWorkspace {
             return;
         }
         let edit_id = self
-            .agent_ui_mut(local_id, cx)
-            .and_then(|ui| ui.rewind_edit.take())
+            .update_agent_ui(local_id, cx, |ui| ui.rewind_edit.take())
+            .flatten()
             .map(|edit| edit.id);
         if let Some(edit_id) = edit_id {
             let msg_idx = self
                 .agent_session(local_id, cx)
                 .and_then(|s| s.messages.iter().position(|msg| msg.id == edit_id));
-            if let Some(index) = msg_idx
-                && let Some(ui) = self.agent_ui_mut(local_id, cx)
-            {
-                ui.timeline.set_edit_focus(index, None);
+            if let Some(index) = msg_idx {
+                self.update_agent_ui(local_id, cx, |ui| ui.timeline.set_edit_focus(index, None));
             }
         }
         self.focus_agent_prompt_input(window, cx);
@@ -183,7 +183,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         };
-        let bound_cwd = self.bound_agent_cwd();
+        let bound_cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&bound_cwd, local_id, true, cx, |s| {
             s.rewinding = true;
         });
@@ -223,7 +223,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         let existed = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
             s.rewinding = false;
         })
@@ -246,11 +246,11 @@ impl CresoWorkspace {
             s.messages.len()
         })
         .unwrap_or(0);
-        if let Some(ui) = self.agent_ui_mut(local_id, cx) {
+        self.update_agent_ui(local_id, cx, |ui| {
             ui.timeline.sync_message_count(new_len);
             ui.rewind_edit = None;
             ui.pin_timeline_to_bottom();
-        }
+        });
         self.persist_live_session(local_id, cx);
         if !result.restored.is_empty() {
             self.refresh_git_async(window, cx);
@@ -279,23 +279,31 @@ impl CresoWorkspace {
             .detach();
         }
         let can_restore_into_composer = self.active_agent_session_id(cx) == Some(local_id)
-            && self.agents.prompt_input.read(cx).value().is_empty()
+            && self
+                .agent_state(cx)
+                .prompt_input
+                .read(cx)
+                .value()
+                .is_empty()
             && self.agent_session(local_id, cx).is_some_and(|session| {
                 session.attachments.is_empty() && session.pending_image_pastes.is_empty()
             });
         if can_restore_into_composer {
             let (content, inline_attachments, header_attachments) =
-                build_input_content_from_attachments(
-                    &prompt.text,
-                    &prompt.context_chips,
-                    &mut self.agents.inline_attachment_seq,
-                );
+                self.update_agent_state(cx, |agents| {
+                    build_input_content_from_attachments(
+                        &prompt.text,
+                        &prompt.context_chips,
+                        &mut agents.inline_attachment_seq,
+                    )
+                });
             AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
                 s.attachments = header_attachments;
             });
-            self.agents.inline_attachments = inline_attachments;
-            self.agents
+            self.update_agent_state(cx, |agents| agents.inline_attachments = inline_attachments);
+            self.agent_state(cx)
                 .prompt_input
+                .clone()
                 .update(cx, |input, cx| input.set_value(content, window, cx));
             self.focus_agent_prompt_input(window, cx);
         } else if edit {

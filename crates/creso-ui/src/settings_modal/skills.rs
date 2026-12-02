@@ -40,7 +40,7 @@ impl CresoWorkspace {
     ) {
         self.open_settings_modal(window, cx);
         self.open_skill_editor(name, None, window, cx);
-        if let Some(ActiveModal::Settings(settings)) = &mut self.active_modal {
+        if let Some(ActiveModal::Settings(settings)) = &mut self.modal.active {
             settings.skills.return_to_chat = true;
         }
     }
@@ -53,7 +53,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.set_settings_category(SettingsCategory::Skills, window, cx);
-        let Some(ActiveModal::Settings(settings)) = &mut self.active_modal else {
+        let Some(ActiveModal::Settings(settings)) = &mut self.modal.active else {
             return;
         };
         let text = original.as_ref().map_or("", |(_, text)| text.as_str());
@@ -84,7 +84,7 @@ impl CresoWorkspace {
     }
 
     fn finish_skill_edit(&mut self, delete: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ActiveModal::Settings(settings)) = &mut self.active_modal else {
+        let Some(ActiveModal::Settings(settings)) = &mut self.modal.active else {
             return;
         };
         let Some(editor) = &mut settings.skills.editor else {
@@ -269,7 +269,7 @@ impl CresoWorkspace {
             .small()
             .label("Cancel")
             .on_click(cx.listener(|this, _, window, cx| {
-                if let Some(ActiveModal::Settings(settings)) = &mut this.active_modal {
+                if let Some(ActiveModal::Settings(settings)) = &mut this.modal.active {
                     settings.skills.editor = None;
                     settings.focus_handle.focus(window, cx);
                     cx.notify();

@@ -1,3 +1,4 @@
+use crate::agent_panel::AgentPanelView;
 use std::{ops::Range, path::PathBuf};
 
 use creso_agents::ContextAttachment;
@@ -74,131 +75,12 @@ impl SkillPicker {
 }
 
 impl CresoWorkspace {
-    pub(super) fn sync_skill_picker(
-        &mut self,
-        input: &Entity<TextareaState>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let input = input.read(cx);
-        let draft = input.value();
-        let query = if self.expanded_skill_draft_is_current(&draft, cx) {
-            None
-        } else {
-            SkillQuery::at(&draft, input.selected_range())
-        };
-        if self.agents.skill_picker.query != query {
-            self.agents.skill_picker = SkillPicker {
-                query,
-                ..SkillPicker::default()
-            };
-            cx.notify();
-        }
-    }
-
     fn expanded_skill_draft_is_current(&self, draft: &str, cx: &Context<'_, Self>) -> bool {
         let active_id = self.active_agent_session_id(cx);
-        self.agents
+        self.agent_state(cx)
             .expanded_skill_draft
             .as_ref()
             .is_some_and(|(id, expanded)| Some(*id) == active_id && expanded.as_ref() == draft)
-    }
-
-    pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
-        let picker = &mut self.agents.skill_picker;
-        if let Some((_, choices)) = picker.options(&self.config.prompt_skills) {
-            picker.selected = picker
-                .selected
-                .saturating_add_signed(delta)
-                .min(choices.len() - 1);
-            picker.scroll.scroll_to_item(picker.selected);
-            cx.stop_propagation();
-            cx.notify();
-        } else {
-            cx.propagate();
-        }
-    }
-
-    pub(super) fn dismiss_skill_picker(&mut self, cx: &mut Context<'_, Self>) {
-        let picker = &mut self.agents.skill_picker;
-        if picker.options(&self.config.prompt_skills).is_some() {
-            picker.dismissed = true;
-            cx.stop_propagation();
-            cx.notify();
-        } else {
-            cx.propagate();
-        }
-    }
-
-    pub(super) fn render_skill_picker(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let picker = &self.agents.skill_picker;
-        let (_, choices) = picker.options(&self.config.prompt_skills)?;
-        let theme = cx.theme();
-        let show_shortcuts = choices
-            .iter()
-            .any(|choice| matches!(choice, SkillChoice::Insert(_)));
-        let list = div()
-            .id("agent-skill-picker")
-            .track_scroll(&picker.scroll)
-            .overflow_y_scroll()
-            .max_h(px(144.0))
-            .children(choices.into_iter().enumerate().map(|(index, choice)| {
-                let (command, description) = match choice {
-                    SkillChoice::Insert(name) => (
-                        format!("/{name}"),
-                        self.config.prompt_skills.get(name).and_then(|text| {
-                            text.lines().map(str::trim).find(|line| !line.is_empty())
-                        }),
-                    ),
-                    SkillChoice::Create => ("/create".to_owned(), Some("Create skill…")),
-                };
-                let selected = index == picker.selected;
-                let highlight = theme.list_active;
-                div()
-                    .id(("agent-skill", index))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py_1()
-                    .text_sm()
-                    .cursor_pointer()
-                    .bg(if selected { highlight } else { theme.tab_bar })
-                    .hover(move |style| style.bg(highlight))
-                    .child(div().max_w(px(180.0)).truncate().child(command))
-                    .children(description.map(|description| {
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(description.to_owned())
-                    }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.accept_skill_choice(index, false, window, cx);
-                    }))
-            }));
-        Some(
-            div()
-                .rounded_md()
-                .border_1()
-                .border_color(theme.border)
-                .child(list)
-                .children(show_shortcuts.then(|| {
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x_3()
-                        .px_2()
-                        .py_1()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .border_t_1()
-                        .border_color(theme.border)
-                        .child("Enter  Attach skill")
-                        .child("Shift+Enter  Insert text")
-                })),
-        )
     }
 
     pub(super) fn handle_skill_enter(
@@ -207,12 +89,19 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.accept_skill_choice(self.agents.skill_picker.selected, plain, window, cx) {
+        if self.accept_skill_choice(
+            self.agent_state(cx).skill_picker.selected,
+            plain,
+            window,
+            cx,
+        ) {
             return true;
         }
-        let state = self.agents.prompt_input.read(cx);
+        let state = self.agent_state(cx).prompt_input.read(cx);
         let draft = state.value();
-        if self.agents.skill_picker.dismissed || self.expanded_skill_draft_is_current(&draft, cx) {
+        if self.agent_state(cx).skill_picker.dismissed
+            || self.expanded_skill_draft_is_current(&draft, cx)
+        {
             return false;
         }
         match PromptSkillCommand::parse(&draft) {
@@ -223,7 +112,9 @@ impl CresoWorkspace {
                 if state.selected_range().start
                     >= draft.trim_end().rfind('\n').map_or(0, |i| i + 1) =>
             {
-                self.agents.skill_command_error = Some(error.to_string());
+                self.update_agent_state(cx, |agents| {
+                    agents.skill_command_error = Some(error.to_string());
+                });
                 cx.notify();
                 true
             }
@@ -231,18 +122,21 @@ impl CresoWorkspace {
         }
     }
 
-    fn accept_skill_choice(
+    pub(super) fn accept_skill_choice(
         &mut self,
         index: usize,
         plain: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some((query, choices)) = self.agents.skill_picker.options(&self.config.prompt_skills)
+        let Some((query, choices)) = self
+            .agent_state(cx)
+            .skill_picker
+            .options(&self.config.prompt_skills)
         else {
             return false;
         };
-        let state = self.agents.prompt_input.read(cx);
+        let state = self.agent_state(cx).prompt_input.read(cx);
         if SkillQuery::at(&state.value(), state.selected_range()).as_ref() != Some(query) {
             return false;
         }
@@ -274,7 +168,7 @@ impl CresoWorkspace {
         let Some(local_id) = self.active_agent_session_id(cx) else {
             return false;
         };
-        let input = self.agents.prompt_input.clone();
+        let input = self.agent_state(cx).prompt_input.clone();
         if input.read(cx).tokens().iter().any(|token| {
             let token = token.range();
             token.start < range.end && range.start < token.end
@@ -285,8 +179,9 @@ impl CresoWorkspace {
             PromptSkillCommand::Create(_) => String::new(),
             PromptSkillCommand::Insert(name) => {
                 let Some(text) = self.config.prompt_skills.get(name) else {
-                    self.agents.skill_command_error =
-                        Some(format!("Skill ‘{name}’ was not found."));
+                    self.update_agent_state(cx, |agents| {
+                        agents.skill_command_error = Some(format!("Skill ‘{name}’ was not found."));
+                    });
                     cx.notify();
                     return true;
                 };
@@ -294,7 +189,7 @@ impl CresoWorkspace {
             }
         };
         self.stop_agent_dictation_for_send(cx);
-        self.agents.skill_command_error = None;
+        self.update_agent_state(cx, |agents| agents.skill_command_error = None);
         if let PromptSkillCommand::Insert(name) = command
             && !plain
         {
@@ -309,7 +204,9 @@ impl CresoWorkspace {
                 prompt_skill: true,
                 inline_range: None,
             };
-            let id = next_inline_token_id(&mut self.agents.inline_attachment_seq);
+            let id = self.update_agent_state(cx, |agents| {
+                next_inline_token_id(&mut agents.inline_attachment_seq)
+            });
             let token = inline_token_for_attachment(&id, &chip);
             if input
                 .update(cx, |state, cx| {
@@ -317,27 +214,165 @@ impl CresoWorkspace {
                 })
                 .is_err()
             {
-                self.agents.skill_command_error = Some(format!("Could not insert ‘{name}’."));
+                self.update_agent_state(cx, |agents| {
+                    agents.skill_command_error = Some(format!("Could not insert ‘{name}’."));
+                });
                 cx.notify();
                 return true;
             }
-            self.agents.inline_attachments.insert(id, chip);
+            self.update_agent_state(cx, |agents| agents.inline_attachments.insert(id, chip));
         } else {
             input.update(cx, |state, cx| {
                 state.set_selected_range(range, cx);
                 state.replace(text, window, cx);
             });
             if matches!(command, PromptSkillCommand::Insert(_)) {
-                self.agents.expanded_skill_draft = Some((local_id, input.read(cx).value()));
+                let expanded_skill_draft = Some((local_id, input.read(cx).value()));
+                self.update_agent_state(cx, |agents| {
+                    agents.expanded_skill_draft = expanded_skill_draft;
+                });
             }
         }
-        self.agents.skill_picker = SkillPicker::default();
+        self.update_agent_state(cx, |agents| agents.skill_picker = SkillPicker::default());
         match command {
             PromptSkillCommand::Create(name) => self.create_skill_from_chat(name, window, cx),
             PromptSkillCommand::Insert(_) => self.focus_agent_prompt_input(window, cx),
         }
         cx.notify();
         true
+    }
+}
+
+impl AgentPanelView {
+    pub(super) fn sync_skill_picker(
+        &mut self,
+        input: &Entity<TextareaState>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let input = input.read(cx);
+        let draft = input.value();
+        let expanded = self
+            .state
+            .expanded_skill_draft
+            .as_ref()
+            .is_some_and(|(id, expanded)| {
+                Some(*id) == self.active_agent_session_id(cx) && expanded.as_ref() == draft.as_ref()
+            });
+        let query = if expanded {
+            None
+        } else {
+            SkillQuery::at(&draft, input.selected_range())
+        };
+        if self.state.skill_picker.query != query {
+            self.state.skill_picker = SkillPicker {
+                query,
+                ..SkillPicker::default()
+            };
+            cx.notify();
+        }
+    }
+
+    pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
+        let skills = &self.config(cx).prompt_skills;
+        let picker = &mut self.state.skill_picker;
+        if let Some((_, choices)) = picker.options(skills) {
+            picker.selected = picker
+                .selected
+                .saturating_add_signed(delta)
+                .min(choices.len() - 1);
+            picker.scroll.scroll_to_item(picker.selected);
+            cx.stop_propagation();
+            cx.notify();
+        } else {
+            cx.propagate();
+        }
+    }
+
+    pub(super) fn dismiss_skill_picker(&mut self, cx: &mut Context<'_, Self>) {
+        if self
+            .state
+            .skill_picker
+            .options(&self.config(cx).prompt_skills)
+            .is_some()
+        {
+            self.state.skill_picker.dismissed = true;
+            cx.stop_propagation();
+            cx.notify();
+        } else {
+            cx.propagate();
+        }
+    }
+
+    pub(super) fn render_skill_picker(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let picker = &self.state.skill_picker;
+        let (_, choices) = picker.options(&self.config(cx).prompt_skills)?;
+        let theme = cx.theme();
+        let show_shortcuts = choices
+            .iter()
+            .any(|choice| matches!(choice, SkillChoice::Insert(_)));
+        let list = div()
+            .id("agent-skill-picker")
+            .track_scroll(&picker.scroll)
+            .overflow_y_scroll()
+            .max_h(px(144.0))
+            .children(choices.into_iter().enumerate().map(|(index, choice)| {
+                let (command, description) = match choice {
+                    SkillChoice::Insert(name) => (
+                        format!("/{name}"),
+                        self.config(cx).prompt_skills.get(name).and_then(|text| {
+                            text.lines().map(str::trim).find(|line| !line.is_empty())
+                        }),
+                    ),
+                    SkillChoice::Create => ("/create".to_owned(), Some("Create skill…")),
+                };
+                let selected = index == picker.selected;
+                let highlight = theme.list_active;
+                div()
+                    .id(("agent-skill", index))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py_1()
+                    .text_sm()
+                    .cursor_pointer()
+                    .bg(if selected { highlight } else { theme.tab_bar })
+                    .hover(move |style| style.bg(highlight))
+                    .child(div().max_w(px(180.0)).truncate().child(command))
+                    .children(description.map(|description| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(description.to_owned())
+                    }))
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        this.accept_skill_choice(index, false, window, cx);
+                    }))
+            }));
+        Some(
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(theme.border)
+                .child(list)
+                .children(show_shortcuts.then(|| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x_3()
+                        .px_2()
+                        .py_1()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .child("Enter  Attach skill")
+                        .child("Shift+Enter  Insert text")
+                })),
+        )
     }
 }
 
