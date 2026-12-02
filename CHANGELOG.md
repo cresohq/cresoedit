@@ -7,9 +7,10 @@ new version heading.
 
 ### Performance
 
-- Significantly reduced startup RAM and launch time by loading installed Tree-sitter language grammars lazily on first use, sharing the WebAssembly engine across editor add-ons, and slimming embedded branding assets (~40 MB smaller binary).
-- Made typing in large files smoother by debouncing symbol extraction, Git gutter/blame diffs, and URL link scanning onto a background thread using a single shared text snapshot, and avoiding redundant full-window re-renders.
-- Made project symbol indexing more compact and incremental on file edits, targeted automatic disk reloads to only modified open tabs, and eliminated idle Remote Companion snapshot polling and archive re-cloning.
+- Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
+- Reduced app binary size by ~40 MB and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the app bundle and optimizing the embedded app icon.
+- Made typing in large files noticeably smoother by moving symbol updates, Git gutter/blame diffs, and URL link scanning off the UI thread with a single shared buffer snapshot, and cutting unnecessary full-window re-renders.
+- Made project symbol indexing more memory-efficient and incremental on file edits, limited automatic disk reloads to only the open tabs that actually changed, and eliminated idle Remote Companion background cloning and diffing when nothing changed or no device is connected.
 
 ### Extensions
 
