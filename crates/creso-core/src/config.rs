@@ -406,6 +406,9 @@ pub struct AppConfig {
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
     pub commit_message_agent: String,
+    /// Reusable text snippets for the agent composer.
+    #[serde(skip_serializing_if = "crate::prompt_skills::PromptSkills::is_empty")]
+    pub prompt_skills: crate::prompt_skills::PromptSkills,
     /// Default tracing verbosity when `CRESO_LOG` / `RUST_LOG` are unset (applied at launch).
     #[serde(default)]
     pub log_level: LogLevel,
@@ -501,6 +504,7 @@ impl Default for AppConfig {
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
+            prompt_skills: crate::prompt_skills::PromptSkills::default(),
             log_level: LogLevel::default(),
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,

@@ -13,6 +13,7 @@ mod languages;
 mod remote;
 pub(crate) mod section;
 mod sidebar;
+mod skills;
 mod speech;
 #[cfg(target_os = "macos")]
 mod updates;
@@ -27,6 +28,7 @@ use gpui_kit::{
     relative, rems,
 };
 use section::settings_query_matches;
+pub(crate) use skills::SkillSettings;
 
 use crate::workspace::CresoWorkspace;
 
@@ -39,6 +41,7 @@ pub(crate) enum SettingsCategory {
     Files,
     Shortcuts,
     Agents,
+    Skills,
     Remote,
     Speech,
     Application,
@@ -52,6 +55,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) wrap_extensions_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
+    pub(crate) skills: SkillSettings,
     pub(crate) recording_action: Option<&'static str>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
@@ -74,6 +78,7 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "settings-nav-shortcuts",
     ),
     (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
+    (SettingsCategory::Skills, "Skills", "settings-nav-skills"),
     (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
     (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
     (
@@ -313,6 +318,7 @@ impl CresoWorkspace {
             SettingsCategory::Files => self.render_settings_files(query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
             SettingsCategory::Agents => self.render_settings_agents(query, cx),
+            SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
             SettingsCategory::Speech => self.render_settings_speech(query, cx),
             SettingsCategory::Application => self.render_settings_application(query, cx),

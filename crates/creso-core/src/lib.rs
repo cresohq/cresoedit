@@ -16,6 +16,7 @@ pub mod language;
 pub mod language_addons;
 pub mod layout;
 pub mod paths;
+pub mod prompt_skills;
 pub mod remote_settings;
 pub mod theme;
 pub use font::resolve_mono_font;

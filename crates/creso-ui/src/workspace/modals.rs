@@ -192,12 +192,18 @@ impl CresoWorkspace {
             .explorer_prompt
             .as_ref()
             .is_some_and(|p| p.kind == ExplorerPromptKind::Rename);
+        let return_to_chat = matches!(
+            &self.active_modal,
+            Some(ActiveModal::Settings(settings)) if settings.skills.return_to_chat
+        );
         self.active_modal = None;
         self.explorer_prompt = None;
         self.pending_delete.clear();
         self.pending_discard = None;
         if was_inline_rename {
             self.sidebar_focus_handle.focus(window, cx);
+        } else if return_to_chat {
+            self.focus_agent_prompt_input(window, cx);
         } else {
             self.focus_active_editor(window, cx);
         }

@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Save reusable chat text in Settings → Skills or with `/skill create NAME`. Enter `/skill NAME` to insert it into your draft.
+
 ## 1.2.2
 
 ### Agents

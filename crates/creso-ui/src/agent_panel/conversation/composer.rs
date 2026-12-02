@@ -109,6 +109,12 @@ impl CresoWorkspace {
                             .unwrap_or(false)
                     }),
             )
+            .children(self.agents.skill_command_error.as_ref().map(|message| {
+                div()
+                    .text_xs()
+                    .text_color(theme.danger)
+                    .child(message.clone())
+            }))
             .child(
                 div()
                     .flex()
