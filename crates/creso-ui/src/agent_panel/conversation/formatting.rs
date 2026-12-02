@@ -54,6 +54,9 @@ pub(super) fn plan_step_count(plan: &AgentPlan) -> usize {
 pub(super) fn describe_tool_call(tc: &ToolCallInfo) -> String {
     let name = tc.name.trim();
     let summary = tc.summary.trim();
+    if is_command_execution(name) {
+        return command_text(summary).unwrap_or("Command").to_owned();
+    }
     match (name.is_empty(), summary.is_empty()) {
         (false, false) if !summary.eq_ignore_ascii_case(name) => {
             if summary.starts_with(name) {
@@ -71,6 +74,46 @@ pub(super) fn describe_tool_call(tc: &ToolCallInfo) -> String {
             .and_then(|n| n.to_str())
             .map_or_else(|| String::from("Step"), |f| format!("File: {f}")),
     }
+}
+
+fn is_command_execution(name: &str) -> bool {
+    [
+        "commandExecution",
+        "command execution",
+        "command_execution",
+        "command-execution",
+    ]
+    .iter()
+    .any(|kind| name.eq_ignore_ascii_case(kind))
+}
+
+fn command_text(summary: &str) -> Option<&str> {
+    let text = summary
+        .split_once(':')
+        .filter(|(prefix, _)| is_command_execution(prefix.trim()))
+        .map_or(summary, |(_, command)| command.trim());
+    (!text.is_empty() && !is_command_execution(text)).then_some(text)
+}
+
+pub(super) fn tool_call_detail(tc: &ToolCallInfo) -> Option<(&'static str, &str)> {
+    let name = tc.name.trim();
+    let summary = tc.summary.trim();
+    if is_command_execution(name) {
+        command_text(summary).map(|command| ("Command", command))
+    } else {
+        (!summary.is_empty() && !summary.eq_ignore_ascii_case(name)).then_some(("Details", summary))
+    }
+}
+
+pub(super) fn tool_call_preview(description: &str) -> String {
+    const MAX_CHARS: usize = 240;
+    let first_line = description.lines().next().unwrap_or_default();
+    let mut chars = first_line.chars();
+    let mut preview: String = chars.by_ref().take(MAX_CHARS).collect();
+    if chars.next().is_some() || first_line.len() < description.len() {
+        preview.push('…');
+    }
+    preview
 }
 
 /// Short status for a group of tools. Failures stay visible while the group is active.
@@ -99,7 +142,7 @@ mod tests {
 
     use super::{
         chat_profile_chip_label, describe_tool_call, format_queue_preview, plan_step_count,
-        summarize_tool_calls, truncate_plan_overview,
+        summarize_tool_calls, tool_call_detail, tool_call_preview, truncate_plan_overview,
     };
     use creso_agents::{
         AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, ToolCallInfo, ToolCallStatus,
@@ -241,5 +284,41 @@ mod tests {
         assert_eq!(describe_tool_call(&tool), "File: Cargo.toml");
         tool.touched_files.clear();
         assert_eq!(describe_tool_call(&tool), "Step");
+    }
+
+    #[test]
+    fn command_rows_use_the_command_without_a_generic_prefix() {
+        let mut tool = ToolCallInfo {
+            call_id: String::new(),
+            name: String::from("commandExecution"),
+            summary: String::from("cargo check"),
+            output: None,
+            status: ToolCallStatus::Running,
+            touched_files: Vec::new(),
+        };
+        assert_eq!(describe_tool_call(&tool), "cargo check");
+        assert_eq!(tool_call_detail(&tool), Some(("Command", "cargo check")));
+        tool.name = String::from("Command Execution");
+        tool.summary = String::from("Command Execution: cargo check\n cargo test");
+        assert_eq!(describe_tool_call(&tool), "cargo check\n cargo test");
+        assert_eq!(
+            tool_call_detail(&tool),
+            Some(("Command", "cargo check\n cargo test"))
+        );
+
+        tool.summary = String::from("command_execution");
+        assert_eq!(describe_tool_call(&tool), "Command");
+        assert_eq!(tool_call_detail(&tool), None);
+    }
+
+    #[test]
+    fn tool_previews_fit_one_line_and_truncate_at_character_boundaries() {
+        assert_eq!(tool_call_preview("cargo check\ncargo test"), "cargo check…");
+        let limit = "🦀".repeat(240);
+        assert_eq!(tool_call_preview(&limit), limit);
+        assert_eq!(
+            tool_call_preview(&format!("{limit}🦀")),
+            format!("{limit}…")
+        );
     }
 }
