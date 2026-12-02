@@ -139,10 +139,10 @@ impl ProviderId {
     pub const fn terminal_login_hint(self) -> Option<&'static str> {
         match self {
             Self::OpenCode => Some(
-                "Run opencode auth login in a terminal. For an in-app install, use ~/.opencode/bin/opencode auth login.",
+                "Choose an available free model without signing in. To connect a provider, run opencode auth login in a terminal.",
             ),
             Self::Pi => Some(
-                "Run pi in a terminal and use /login. For an in-app install, launch ~/.npm-global/bin/pi.",
+                "Configure a local model or run pi in a terminal and use /login to connect a model provider.",
             ),
             _ => None,
         }
