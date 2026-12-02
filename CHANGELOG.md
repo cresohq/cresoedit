@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- In desktop chats, short sequences of tool calls appear directly and longer ones show a compact progress summary. Expand a call to see its output and open affected files.
+
 ### Remote Companion
 
 - Agent replies display local file references with compact filenames and line ranges on mobile.

@@ -1,4 +1,4 @@
-use creso_agents::{AgentPlan, ToolCallInfo};
+use creso_agents::{AgentPlan, ToolCallInfo, ToolCallStatus};
 
 /// Label for the agent-chat account chip: prefer a set profile name over the email hint.
 pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> String {
@@ -73,13 +73,33 @@ pub(super) fn describe_tool_call(tc: &ToolCallInfo) -> String {
     }
 }
 
+/// Short status for a group of tools. Failures stay visible while the group is active.
+pub(super) fn summarize_tool_calls(calls: &[ToolCallInfo]) -> (String, ToolCallStatus) {
+    let (active, failed) = calls
+        .iter()
+        .fold((0, 0), |(active, failed), call| match call.status {
+            ToolCallStatus::Pending | ToolCallStatus::Running => (active + 1, failed),
+            ToolCallStatus::Failed => (active, failed + 1),
+            ToolCallStatus::Completed => (active, failed),
+        });
+    match (active, failed) {
+        (0, 0) => (String::from("Done"), ToolCallStatus::Completed),
+        (0, failed) => (format!("{failed} failed"), ToolCallStatus::Failed),
+        (active, 0) => (format!("{active} active"), ToolCallStatus::Running),
+        (active, failed) => (
+            format!("{failed} failed · {active} active"),
+            ToolCallStatus::Failed,
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
     use super::{
         chat_profile_chip_label, describe_tool_call, format_queue_preview, plan_step_count,
-        truncate_plan_overview,
+        summarize_tool_calls, truncate_plan_overview,
     };
     use creso_agents::{
         AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, ToolCallInfo, ToolCallStatus,
@@ -158,6 +178,49 @@ mod tests {
             },
         ];
         assert_eq!(plan_step_count(&plan), 2);
+    }
+
+    #[test]
+    fn tool_group_status_keeps_failures_visible_during_live_progress() {
+        let call = |status| ToolCallInfo {
+            call_id: String::new(),
+            name: String::new(),
+            summary: String::new(),
+            output: None,
+            status,
+            touched_files: Vec::new(),
+        };
+        let mut calls = vec![
+            call(ToolCallStatus::Completed),
+            call(ToolCallStatus::Running),
+            call(ToolCallStatus::Pending),
+        ];
+        assert_eq!(
+            summarize_tool_calls(&calls),
+            (String::from("2 active"), ToolCallStatus::Running),
+        );
+        calls.push(call(ToolCallStatus::Failed));
+        assert_eq!(
+            summarize_tool_calls(&calls),
+            (String::from("1 failed · 2 active"), ToolCallStatus::Failed),
+        );
+        for call in &mut calls {
+            if matches!(
+                call.status,
+                ToolCallStatus::Pending | ToolCallStatus::Running
+            ) {
+                call.status = ToolCallStatus::Completed;
+            }
+        }
+        assert_eq!(
+            summarize_tool_calls(&calls),
+            (String::from("1 failed"), ToolCallStatus::Failed),
+        );
+        calls.pop();
+        assert_eq!(
+            summarize_tool_calls(&calls),
+            (String::from("Done"), ToolCallStatus::Completed),
+        );
     }
 
     #[test]
