@@ -19,7 +19,7 @@ const DEFAULT_SCROLLBACK_LEN: usize = 5_000;
 /// Chunk size for background PTY reads.
 const READ_BUFFER_SIZE: usize = 4_096;
 
-/// Live native PTY terminal session with non-blocking snapshots and lock-free revision polling.
+/// Live native PTY terminal session with background output parsing and lock-free revision polling.
 ///
 /// All PTY output reading happens on a dedicated background OS thread so callers (including UI
 /// threads) never block waiting for shell output.
@@ -212,6 +212,7 @@ impl TerminalSession {
     }
 
     /// Captures a point-in-time [`TerminalSnapshot`] of the terminal grid and session metadata.
+    /// Locks the emulator while copying the viewport.
     pub fn snapshot(&self) -> TerminalSnapshot {
         let is_alive = self.is_alive();
         let revision = self.revision();

@@ -1,8 +1,8 @@
 //! Resizable multi-session bottom PTY terminal panel (`Cmd+Y`) as an independent GPUI entity.
 //!
-//! Isolating the terminal into [`TerminalView`] ensures 25 ms PTY output polling, scrolling,
-//! typing, and selection drags only re-render the terminal panel instead of the entire workspace.
+//! [`TerminalView`] presents bounded snapshots of the visible PTY viewport.
 
+mod frames;
 mod grid;
 mod keymap;
 mod urls;
@@ -14,9 +14,10 @@ use grid::{
     terminal_panel_chrome_height,
 };
 use keymap::encode_terminal_key;
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSession, TerminalSnapshot};
 use gpui_kit::component::ActiveTheme;
@@ -31,9 +32,6 @@ use crate::actions::{TerminalSendBackTab, TerminalSendTab};
 
 /// Sample used to average a monospace advance from the live text system.
 const CHAR_WIDTH_SAMPLE: &str = "0000000000";
-
-/// Lightweight UI polling interval checking each terminal's lock-free atomic revision counter.
-const TERMINAL_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// Minimum pointer travel before a click becomes a drag selection (logical pixels).
 const SELECTION_DRAG_THRESHOLD: f32 = 2.0;
@@ -115,7 +113,7 @@ pub(crate) struct TerminalTab {
     pub(crate) id: u64,
     pub(crate) label: String,
     pub(crate) session: Arc<TerminalSession>,
-    pub(crate) last_revision: u64,
+    frame: Option<frames::TerminalFrame>,
     pub(crate) last_grid: (u16, u16),
 }
 
@@ -136,9 +134,10 @@ pub(crate) struct TerminalView {
     /// Window-space origin of the most recent mouse-down (for drag threshold).
     selection_pointer_origin: Option<Point<Pixels>>,
     /// Latest painted bounds of the interactive terminal canvas (content box).
-    pub(super) canvas_bounds: Option<Bounds<Pixels>>,
+    canvas_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Measured monospace cell width from the active UI font, when available.
     measured_char_w: Option<f32>,
+    measured_font: Option<(SharedString, Pixels)>,
 }
 
 impl EventEmitter<TerminalViewEvent> for TerminalView {}
@@ -163,8 +162,9 @@ impl TerminalView {
             selection: None,
             selecting: false,
             selection_pointer_origin: None,
-            canvas_bounds: None,
+            canvas_bounds: Rc::default(),
             measured_char_w: None,
+            measured_font: None,
         }
     }
 
@@ -187,7 +187,7 @@ impl TerminalView {
         if selection.is_empty() {
             return None;
         }
-        let text = self.active_session()?.snapshot().selected_text(selection);
+        let text = self.active_frame()?.snapshot.selected_text(selection);
         if text.is_empty() { None } else { Some(text) }
     }
 
@@ -283,12 +283,11 @@ impl TerminalView {
                 let id = self.next_tab_id;
                 self.next_tab_id += 1;
                 let session = Arc::new(session);
-                let rev = session.revision();
                 self.tabs.push(TerminalTab {
                     id,
                     label: String::from("Terminal"),
                     session,
-                    last_revision: rev,
+                    frame: None,
                     last_grid: (rows, cols),
                 });
                 self.active_tab_id = Some(id);
@@ -359,44 +358,6 @@ impl TerminalView {
         cx.emit(TerminalViewEvent::HideRequested);
     }
 
-    fn start_poller(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        if self.poll_task.is_some() {
-            return;
-        }
-        let task = cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor().timer(TERMINAL_POLL_INTERVAL).await;
-                let keep_going = this.update(cx, |view, cx| {
-                    if !view.visible || view.tabs.is_empty() {
-                        view.poll_task = None;
-                        return false;
-                    }
-                    let mut changed = false;
-                    for tab in &mut view.tabs {
-                        let rev = tab.session.revision();
-                        if rev != tab.last_revision {
-                            tab.last_revision = rev;
-                            changed = true;
-                        }
-                    }
-                    if changed {
-                        if !view.selecting {
-                            view.selection = None;
-                        }
-                        // Only re-renders TerminalView — never CresoWorkspace!
-                        cx.notify();
-                    }
-                    true
-                });
-                match keep_going {
-                    Ok(true) => {}
-                    Ok(false) | Err(_) => break,
-                }
-            }
-        });
-        self.poll_task = Some(task);
-    }
-
     fn grid_metrics(&self) -> TerminalGridMetrics {
         let metrics = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale);
         self.measured_char_w
@@ -404,11 +365,17 @@ impl TerminalView {
     }
 
     fn refresh_char_width(&mut self, window: &Window, cx: &App) {
-        let family = cx.theme().mono_font_family.to_string();
+        let family = &cx.theme().mono_font_family;
         let font_px = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale).font_px;
-        if let Some(char_w) = measure_terminal_char_width(window, &family, font_px) {
-            self.measured_char_w = Some(char_w);
+        if self
+            .measured_font
+            .as_ref()
+            .is_some_and(|(previous, size)| previous == family && *size == px(font_px))
+        {
+            return;
         }
+        self.measured_char_w = measure_terminal_char_width(window, family, font_px);
+        self.measured_font = Some((family.clone(), px(font_px)));
     }
 
     fn estimate_grid(&self, window: &Window) -> (u16, u16) {
@@ -416,6 +383,7 @@ impl TerminalView {
         let scale = self.layout.ui_scale;
         let painted_w = self
             .canvas_bounds
+            .get()
             .map(|bounds| f32::from(bounds.size.width));
         let avail_w = terminal_canvas_width(
             f32::from(viewport.width),
@@ -578,10 +546,9 @@ impl TerminalView {
         };
         if delta_lines != 0 {
             session.scroll_by(delta_lines);
-            if !self.selecting {
-                self.selection = None;
+            if !self.selecting && self.selection.take().is_some() {
+                cx.notify();
             }
-            cx.notify();
         }
     }
 
@@ -590,7 +557,7 @@ impl TerminalView {
         position: Point<Pixels>,
         snapshot: &TerminalSnapshot,
     ) -> Option<TerminalCellPos> {
-        let bounds = self.canvas_bounds?;
+        let bounds = self.canvas_bounds.get()?;
         let local = position - bounds.origin;
         let metrics = self.grid_metrics();
         Some(metrics.cell_at(
@@ -611,17 +578,17 @@ impl TerminalView {
             return;
         }
         self.focus_handle.focus(window, cx);
-        let Some(snapshot) = self.active_session().map(|s| s.snapshot()) else {
+        let Some(snapshot) = self.active_frame().map(|frame| &frame.snapshot) else {
             return;
         };
-        let Some(cell) = self.cell_at_pointer(event.position, &snapshot) else {
+        let Some(cell) = self.cell_at_pointer(event.position, snapshot) else {
             return;
         };
         // Cmd/Ctrl-click opens URLs or `file:line[:col]` paths immediately.
         if event.modifiers.secondary(cx)
             && !event.modifiers.alt
             && event.click_count == 1
-            && let Some(target) = urls::link_at_cell(&snapshot, cell)
+            && let Some(target) = urls::link_at_cell(snapshot, cell)
         {
             match target {
                 urls::TerminalLinkTarget::Url(url) => {
@@ -676,7 +643,7 @@ impl TerminalView {
         if !self.selecting || !event.dragging() {
             return;
         }
-        let Some(snapshot) = self.active_session().map(|s| s.snapshot()) else {
+        let Some(snapshot) = self.active_frame().map(|frame| &frame.snapshot) else {
             return;
         };
         let Some(origin) = self.selection_pointer_origin else {
@@ -687,7 +654,7 @@ impl TerminalView {
         if dx <= SELECTION_DRAG_THRESHOLD && dy <= SELECTION_DRAG_THRESHOLD {
             return;
         }
-        let Some(cell) = self.cell_at_pointer(event.position, &snapshot) else {
+        let Some(cell) = self.cell_at_pointer(event.position, snapshot) else {
             return;
         };
         if let Some(selection) = &mut self.selection
@@ -707,10 +674,9 @@ impl TerminalView {
         if event.button != MouseButton::Left || !self.selecting {
             return;
         }
-        let snapshot = self.active_session().map(|s| s.snapshot());
-        let click_cell = snapshot
-            .as_ref()
-            .and_then(|snap| self.cell_at_pointer(event.position, snap));
+        let click_cell = self
+            .active_frame()
+            .and_then(|frame| self.cell_at_pointer(event.position, &frame.snapshot));
         if let Some(cell) = click_cell
             && let Some(selection) = &mut self.selection
         {
@@ -721,7 +687,8 @@ impl TerminalView {
         let is_plain_click = self.selection.is_some_and(TerminalSelectionRange::is_empty);
         if is_plain_click {
             self.selection = None;
-            if let (Some(snap), Some(cell)) = (snapshot.as_ref(), click_cell)
+            if let (Some(snap), Some(cell)) =
+                (self.active_frame().map(|frame| &frame.snapshot), click_cell)
                 && let Some(urls::TerminalLinkTarget::Url(url)) = urls::link_at_cell(snap, cell)
             {
                 tracing::debug!(%url, "opening terminal URL");

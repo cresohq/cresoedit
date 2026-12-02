@@ -359,12 +359,13 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Toggles the mirrored Agent Dock (always opposite the primary sidebar, `⌘L`).
+    /// Toggles the Agent Dock or returns from fullscreen to the dock (`⌘L`).
     pub(crate) fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.config.agent_dock_visible = !self.config.agent_dock_visible;
-        if self.config.agent_dock_visible && self.agent_fullscreen_open {
-            self.agent_fullscreen_open = false;
-        }
+        self.config.agent_dock_visible = dock_visibility_after_toggle(
+            self.config.agent_dock_visible,
+            self.agent_fullscreen_open,
+        );
+        self.agent_fullscreen_open = false;
         self.sync_workspace_chat_store(window, cx);
         if self.config.agent_dock_visible {
             self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
@@ -372,7 +373,7 @@ impl CresoWorkspace {
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
-        } else if !self.agent_fullscreen_open {
+        } else {
             AgentRegistry::park_idle_subprocesses(None, cx);
             self.focus_active_editor(window, cx);
         }
@@ -465,6 +466,10 @@ impl CresoWorkspace {
     }
 }
 
+const fn dock_visibility_after_toggle(dock_visible: bool, fullscreen_open: bool) -> bool {
+    fullscreen_open || !dock_visible
+}
+
 fn plan_display_title(plan: &AgentPlan) -> String {
     plan.name
         .as_deref()
@@ -539,6 +544,14 @@ mod tests {
     use creso_agents::{PlanDecision, PlanPhase, PlanTodoStatus};
 
     use super::*;
+
+    #[test]
+    fn dock_toggle_returns_from_fullscreen_regardless_of_saved_visibility() {
+        assert!(dock_visibility_after_toggle(false, true));
+        assert!(dock_visibility_after_toggle(true, true));
+        assert!(dock_visibility_after_toggle(false, false));
+        assert!(!dock_visibility_after_toggle(true, false));
+    }
 
     #[test]
     fn formats_plan_preview_title_sections_and_checkboxes() {

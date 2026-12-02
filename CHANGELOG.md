@@ -7,6 +7,7 @@ new version heading.
 
 ### Performance
 
+- Reduced editor lag during continuous terminal output by preparing terminal frames in the background and drawing plain text in runs.
 - Kept terminal output and streaming agent replies responsive by updating their panels independently of the editor and sidebars.
 - Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
 - Reduced app binary size by ~40 MB and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the app bundle and optimizing the embedded app icon.
@@ -19,6 +20,7 @@ new version heading.
 
 ### Agents
 
+- Pressing ⌘L once in the fullscreen AI workspace returns to the editor with the Agent Dock open.
 - Codex rewind shows when only the chat can be rewound and warns about unrecorded file changes. Codex prefers edits that CresoEdit can restore.
 - Desktop agent chats now show a collapsible “Changed files” bar above the composer listing files edited in that chat with live Git `+added / -removed` counts; click a file to open its Git diff in the center viewer (or open the file directly in the editor).
 - After switching Codex/Cursor/Claude accounts mid-chat, the next message (e.g. “continue”) includes the prior conversation so the new CLI session still has context.
