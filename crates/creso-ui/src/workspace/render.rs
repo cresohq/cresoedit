@@ -651,7 +651,7 @@ impl CresoWorkspace {
         }
 
         if self.terminal_open {
-            center_column = center_column.child(self.render_terminal_panel(cx));
+            center_column = center_column.child(self.terminal.clone());
         }
 
         center_column

@@ -113,12 +113,8 @@ impl CresoWorkspace {
         self.detach_workspace_agents(cx);
         self.watcher = None;
         drop(self.watcher_task.take());
-        self.terminal.tabs.clear();
-        drop(self.terminal.poll_task.take());
-        self.terminal.active_tab_id = None;
+        self.terminal.update(cx, |term, _| term.shutdown());
         self.terminal_open = false;
-        self.terminal.clear_selection();
-        self.terminal.error = None;
     }
 
     pub(crate) fn set_info(&mut self, message: impl Into<String>) {

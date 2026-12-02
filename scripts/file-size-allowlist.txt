@@ -28,7 +28,7 @@ crates/creso-ui/src/modals.rs 1052
 crates/creso-ui/src/modals/branches.rs 804
 crates/creso-ui/src/settings_modal/remote.rs 957
 crates/creso-ui/src/sidebar.rs 960
-crates/creso-ui/src/workspace.rs 1500
+crates/creso-ui/src/workspace.rs 1491
 crates/creso-ui/src/workspace/documents.rs 998
 crates/creso-ui/src/workspace/git_diff.rs 861
 crates/creso-ui/src/workspace/git_ops.rs 991

@@ -63,8 +63,7 @@ use crate::actions::{
     MoveLineUp, NewTab, NextTab, OpenBranchSwitcher, OpenSettings, PrevTab, QuickOpen,
     SHORTCUT_SPECS, SaveFile, SaveFileAs, ToggleGitPanel, TogglePreviewTabs, ToggleProjectManager,
     ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTabCloseButton,
-    ToggleTabIcons, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
-    format_shortcut_display,
+    ToggleTabIcons, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, format_shortcut_display,
 };
 use crate::agent_panel::AgentPanelState;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
@@ -77,7 +76,7 @@ use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
 use crate::split_view::DragHoverTarget;
-use crate::terminal_panel::TerminalPanelState;
+use crate::terminal_panel::TerminalView;
 use crate::theme::{ThemeCatalog, pack_directory};
 const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
 
@@ -145,7 +144,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) layout: SplitTree,
     pub(crate) drag_hover: Option<DragHoverTarget>,
     pub(crate) terminal_open: bool,
-    pub(crate) terminal: TerminalPanelState,
+    pub(crate) terminal: Entity<TerminalView>,
     pub(crate) agents: AgentPanelState,
     status: Option<StatusNotice>,
     pending_close: Option<DocumentId>,
@@ -224,6 +223,14 @@ impl Focusable for CresoWorkspace {
 
 pub(crate) use search::ProjectSearchInputs;
 
+const fn initial_sidebar_tab(has_pending_project: bool, has_saved_projects: bool) -> SidebarTab {
+    if !has_pending_project && has_saved_projects {
+        SidebarTab::Projects
+    } else {
+        SidebarTab::Files
+    }
+}
+
 impl CresoWorkspace {
     fn create_project_filter_input(
         window: &mut Window,
@@ -290,7 +297,8 @@ impl CresoWorkspace {
     ) -> Self {
         let (metadata, config, has_saved_projects) = Self::initialize_appearance(window, cx);
         let window_id = window.window_handle().window_id();
-        let window_subscriptions = Self::build_window_subscriptions(window, cx);
+        let mut window_subscriptions = Self::build_window_subscriptions(window, cx);
+        let terminal = Self::create_terminal_view(&mut window_subscriptions, window, cx);
         let crash_notice = app_state::take_crash_notice(cx);
         let git_commit_input = Self::create_git_commit_input(window, cx);
         let project_search_inputs = Self::create_search_inputs(window, cx);
@@ -299,11 +307,8 @@ impl CresoWorkspace {
         let focus_handle = Self::schedule_startup_tasks(window, cx);
         let (pending_project_path, pending_restore_files, pending_restore_active) =
             Self::schedule_initial_restore(initial_session, window, cx);
-        let initial_sidebar_tab = if pending_project_path.is_none() && has_saved_projects {
-            SidebarTab::Projects
-        } else {
-            SidebarTab::Files
-        };
+        let initial_sidebar_tab =
+            initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
@@ -326,7 +331,7 @@ impl CresoWorkspace {
             layout: SplitTree::new(),
             drag_hover: None,
             terminal_open: false,
-            terminal: TerminalPanelState::new(cx.focus_handle()),
+            terminal,
             status: crash_notice.map(|_| StatusNotice::crash()),
             pending_close: None,
             tab_bar: TabBarUiState::default(),
@@ -1199,12 +1204,7 @@ impl CresoWorkspace {
     }
 
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.terminal_open && self.terminal.focus_handle.is_focused(window) {
-            if let Some(active_id) = self.terminal.active_tab_id {
-                self.kill_terminal_tab(active_id, window, cx);
-            } else {
-                self.toggle_terminal(window, cx);
-            }
+        if self.close_focused_terminal_if_active(window, cx) {
             return;
         }
         if self.active_diff.is_some() {
@@ -1298,15 +1298,6 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.toggle_sidebar_position(cx);
-    }
-
-    fn on_toggle_terminal(
-        &mut self,
-        _: &ToggleTerminal,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.toggle_terminal(window, cx);
     }
 
     fn on_zoom_in(&mut self, _: &ZoomIn, window: &mut Window, cx: &mut Context<'_, Self>) {

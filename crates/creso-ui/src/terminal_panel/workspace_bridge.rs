@@ -1,0 +1,116 @@
+//! Thin bridge connecting [`CresoWorkspace`] actions and layout state to [`TerminalView`].
+
+use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
+
+use super::{TerminalLayoutProps, TerminalView, TerminalViewEvent};
+use crate::actions::ToggleTerminal;
+use crate::workspace::CresoWorkspace;
+
+impl CresoWorkspace {
+    pub(crate) fn create_terminal_view(
+        subscriptions: &mut Vec<Subscription>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<TerminalView> {
+        let terminal = cx.new(TerminalView::new);
+        subscriptions.push(cx.subscribe_in(
+            &terminal,
+            window,
+            |this, _, event: &TerminalViewEvent, window, cx| {
+                this.handle_terminal_view_event(event, window, cx);
+            },
+        ));
+        terminal
+    }
+
+    pub(crate) fn terminal_layout_props(&self) -> TerminalLayoutProps {
+        TerminalLayoutProps {
+            ui_scale: self.config.ui_scale,
+            terminal_height: self.config.terminal_height,
+            sidebar_visible: self.config.sidebar_visible,
+            sidebar_width: self.config.sidebar_width,
+            show_agent_dock: self.config.agent_dock_visible && !self.agents.fullscreen_open,
+            agent_dock_width: self.config.agent_dock_width,
+            theme_id: self.active_theme_id().to_owned(),
+            project_root: self.project_tree.as_ref().map(|idx| idx.root_path.clone()),
+        }
+    }
+
+    pub(crate) fn on_toggle_terminal(
+        &mut self,
+        _: &ToggleTerminal,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.toggle_terminal(window, cx);
+    }
+
+    /// Toggles visibility of the bottom terminal panel (`Cmd+Y`).
+    pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.terminal_open {
+            self.terminal_open = false;
+            self.terminal.update(cx, TerminalView::hide);
+            self.focus_active_editor(window, cx);
+            cx.notify();
+            return;
+        }
+
+        let props = self.terminal_layout_props();
+        self.terminal_open = true;
+        self.terminal
+            .update(cx, |term, cx| term.open(props, window, cx));
+        cx.notify();
+    }
+
+    /// Pushes updated layout/scale/project props into [`TerminalView`] when the panel is visible.
+    pub(crate) fn sync_terminal_grid_size(&self, window: &Window, cx: &mut Context<'_, Self>) {
+        if !self.terminal_open {
+            return;
+        }
+        let props = self.terminal_layout_props();
+        self.terminal
+            .update(cx, |term, cx| term.sync_layout(props, window, cx));
+    }
+
+    /// Closes the focused terminal tab on `Cmd+W` (or hides the panel if none is open).
+    pub(crate) fn close_focused_terminal_if_active(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !(self.terminal_open && self.terminal.read(cx).is_focused(window)) {
+            return false;
+        }
+        let killed = self
+            .terminal
+            .update(cx, |term, cx| term.kill_active_tab(window, cx));
+        if !killed {
+            self.toggle_terminal(window, cx);
+        }
+        true
+    }
+
+    fn handle_terminal_view_event(
+        &mut self,
+        event: &TerminalViewEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
+            TerminalViewEvent::HideRequested => {
+                if self.terminal_open {
+                    self.terminal_open = false;
+                    self.focus_active_editor(window, cx);
+                    cx.notify();
+                }
+            }
+            TerminalViewEvent::OpenFile { path, line, column } => {
+                self.open_file_at_location(path.clone(), *line, *column, window, cx);
+            }
+            TerminalViewEvent::Error(message) => {
+                self.set_error(message.clone());
+                cx.notify();
+            }
+        }
+    }
+}
