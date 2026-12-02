@@ -13,13 +13,13 @@ use creso_core::{DocumentId, copy_line};
 use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, InputEvent, TextareaState};
 use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Subscription, Window};
 
-use super::clipboard::{clipboard_paths, read_agent_clipboard};
 use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
     inline_insert_padding, inline_token_for_attachment, large_paste_attachment,
     next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
 use super::{AgentPanelState, AgentSessionUi};
+use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
 
 /// A copied editor selection that can be pasted as a context attachment.
@@ -213,7 +213,7 @@ impl CresoWorkspace {
     ) {
         // The textarea handles plain text, including ⌘⇧V and Ctrl+⇧V, as a normal paste.
         if !prefers_plain_text_paste(window.modifiers().shift)
-            && let Some(item) = read_agent_clipboard(cx)
+            && let Some(item) = read_clipboard(cx)
             && self.try_paste_agent_attachment(local_id, &item, window, cx)
         {
             cx.stop_propagation();

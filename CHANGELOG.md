@@ -11,6 +11,10 @@ new version heading.
 - Save reusable chat text in Settings → Skills or with `/skill create NAME`. Enter `/skill NAME` to insert it into your draft.
 - Open Skills settings from Quick Open with `⌘T` → `>Skills`.
 
+### Explorer
+
+- Paste Finder files or folders and clipboard screenshots into the selected Explorer folder with ⌘V.
+
 ## 1.2.2
 
 ### Agents

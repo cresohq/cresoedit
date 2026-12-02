@@ -1,6 +1,7 @@
 //! Fast `.gitignore`-aware project file tree indexing, flattening, and safe filesystem operations.
 
 mod explorer;
+mod import;
 mod index;
 
 use std::collections::HashSet;
@@ -12,6 +13,7 @@ use creso_core::LanguageId;
 pub use explorer::{
     ExplorerEntry, ExplorerListing, ExplorerRows, ExplorerTree, read_explorer_directory,
 };
+pub use import::{import_bytes_into_dir, import_entry_into_dir};
 pub use index::{
     DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_files, scan_project_tree,
 };
@@ -320,64 +322,6 @@ pub fn copy_entry_into_dir(
     Ok(target)
 }
 
-/// Copies a file or directory from anywhere into `target_dir` inside `project_root`,
-/// allocating a unique filename (`name copy`, `name copy 2`, …) if a collision exists.
-///
-/// Unlike [`copy_entry_into_dir`], the source may live outside the project (Finder /
-/// external drops into the explorer). The destination must still resolve inside
-/// `project_root`.
-///
-/// # Errors
-///
-/// Returns [`ProjectError::OutsideProjectRoot`] if `target_dir` resolves outside
-/// `project_root`, [`ProjectError::InvalidDirectory`] if `target_dir` is not a directory,
-/// the source is the project root, or a directory would be copied into itself, or
-/// [`ProjectError::Io`] on filesystem failure.
-pub fn import_entry_into_dir(
-    source: &Path,
-    target_dir: &Path,
-    project_root: &Path,
-) -> Result<PathBuf, ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_source = source.canonicalize()?;
-    let canonical_target_dir = target_dir.canonicalize()?;
-
-    if !canonical_target_dir.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_target_dir));
-    }
-    if !canonical_target_dir.is_dir() {
-        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
-    }
-    if canonical_source == canonical_root {
-        return Err(ProjectError::InvalidDirectory(canonical_source));
-    }
-    if canonical_source.is_dir() && canonical_target_dir.starts_with(&canonical_source) {
-        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
-    }
-
-    let source_name = canonical_source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| ProjectError::InvalidEntryName(canonical_source.display().to_string()))?;
-    let is_dir = canonical_source.is_dir();
-
-    let direct_target = canonical_target_dir.join(source_name);
-    let target = if direct_target.exists() {
-        next_duplicate_path(&canonical_target_dir, source_name, is_dir)?
-    } else {
-        direct_target
-    };
-
-    if is_dir {
-        copy_dir_recursive(&canonical_source, &target)?;
-    } else {
-        fs::copy(&canonical_source, &target)?;
-    }
-    Ok(target)
-}
-
 /// Moves a file or directory `source` into `target_dir` strictly inside `project_root`.
 ///
 /// Returns `Ok(canonical_source)` unchanged when `source` is already a direct child of
@@ -433,6 +377,13 @@ fn next_duplicate_path(
     source_name: &str,
     is_dir: bool,
 ) -> Result<PathBuf, ProjectError> {
+    (1..=MAX_DUPLICATE_ATTEMPTS)
+        .map(|attempt| duplicate_path(parent, source_name, is_dir, attempt))
+        .find(|candidate| !candidate.exists())
+        .ok_or_else(|| ProjectError::AlreadyExists(parent.join(source_name)))
+}
+
+fn duplicate_path(parent: &Path, source_name: &str, is_dir: bool, attempt: usize) -> PathBuf {
     let (stem, ext) = if is_dir {
         (source_name, None)
     } else {
@@ -444,24 +395,16 @@ fn next_duplicate_path(
         let ext = name_path.extension().and_then(|e| e.to_str());
         (stem, ext)
     };
-
-    for attempt in 1..=MAX_DUPLICATE_ATTEMPTS {
-        let suffix = if attempt == 1 {
-            String::from(" copy")
-        } else {
-            format!(" copy {attempt}")
-        };
-        let candidate_name = ext.map_or_else(
-            || format!("{stem}{suffix}"),
-            |extension| format!("{stem}{suffix}.{extension}"),
-        );
-        let candidate = parent.join(candidate_name);
-        if !candidate.exists() {
-            return Ok(candidate);
-        }
-    }
-
-    Err(ProjectError::AlreadyExists(parent.join(source_name)))
+    let suffix = if attempt == 1 {
+        String::from(" copy")
+    } else {
+        format!(" copy {attempt}")
+    };
+    let candidate = ext.map_or_else(
+        || format!("{stem}{suffix}"),
+        |extension| format!("{stem}{suffix}.{extension}"),
+    );
+    parent.join(candidate)
 }
 
 /// Maximum total bytes captured in memory for a single sidebar undo snapshot (16 MiB).
@@ -614,6 +557,10 @@ pub fn move_entry_exact(from: &Path, to: &Path, project_root: &Path) -> Result<(
 
 fn copy_dir_recursive(source: &Path, target: &Path) -> Result<(), ProjectError> {
     fs::create_dir(target)?;
+    copy_dir_contents(source, target)
+}
+
+fn copy_dir_contents(source: &Path, target: &Path) -> Result<(), ProjectError> {
     for entry in fs::read_dir(source)? {
         let entry = entry?;
         let file_type = entry.file_type()?;
