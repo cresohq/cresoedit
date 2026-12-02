@@ -501,7 +501,7 @@ for raw in sys.stdin:
         fs::write(
             &codex_script,
             r#"#!/usr/bin/env python3
-import json, sys
+import json, os, sys
 email, used_percent = "dev@example.com", 42.0
 saved_name = None
 def reply(rid, result):
@@ -522,12 +522,15 @@ for raw in sys.stdin:
     elif m == "model/list":
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"data": [{"id": "gpt-5-codex", "displayName": "GPT-5 Codex", "isDefault": True}, {"id": "gpt-5.4", "displayName": "GPT-5.4", "isDefault": False}]}}), flush=True)
     elif m == "config/read":
-        reply(rid, {"config": {"mcp_servers": {"example": {"enabled": True}}}})
+        reply(rid, {"config": {"developer_instructions": "Workspace instructions.", "mcp_servers": {"example": {"enabled": True}}}})
     elif m == "thread/start" and msg["params"].get("ephemeral"):
         assert msg["params"]["config"]["mcp_servers"]["example"]["enabled"] is False
         assert msg["params"]["environments"] == []
         reply(rid, {"thread": {"id": "title-thread", "ephemeral": True}, "sandbox": {"type": "readOnly"}})
     elif m == "thread/start":
+        instructions = msg["params"]["developerInstructions"]
+        assert instructions.startswith("Workspace instructions.\n\n")
+        assert "Prefer apply_patch" in instructions
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"thread": {"id": "thr-1"}}}), flush=True)
     elif m == "thread/read":
         reply(rid, {"thread": {"id": "thr-1", "name": saved_name}})
@@ -557,12 +560,17 @@ for raw in sys.stdin:
         print(json.dumps({"jsonrpc": "2.0", "method": "account/updated", "params": {"authMode": "chatgpt", "planType": "pro"}}), flush=True)
         print(json.dumps({"jsonrpc": "2.0", "method": "item/agentMessage/delta", "params": {"delta": "Hello from Codex"}}), flush=True)
         print(json.dumps({"jsonrpc": "2.0", "method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {"inputTokens": 120, "outputTokens": 45}}}}), flush=True)
-        with open("shared.txt", "w") as file:
-            file.write("after\n")
+        with open("shared.txt", "a") as file:
+            file.write("agent edit\n")
         notify("item/completed", {"threadId": "thr-1", "turnId": "turn-1", "item": {
             "type": "fileChange", "status": "completed", "id": "path-edit", "changes": [
-                {"path": "shared.txt", "kind": {"type": "update"}, "diff": "@@ -1 +1 @@\n-before\n+after\n"}
+                {"path": os.path.abspath("shared.txt"), "kind": {"type": "update", "move_path": None}, "diff": "@@ -1 +1,2 @@\n before\n+agent edit\n"}
             ]
+        }})
+        with open("shell.txt", "w") as file:
+            file.write("shell edit\n")
+        notify("item/completed", {"threadId": "thr-1", "turnId": "turn-1", "item": {
+            "type": "commandExecution", "status": "completed", "id": "shell-edit"
         }})
         notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "turn-1", "status": "completed"}})
 "#,
@@ -734,9 +742,19 @@ for raw in sys.stdin:
     }
     #[cfg(unix)]
     #[test]
-    fn codex_rewind_uses_the_recorded_boundary_and_restores_its_file()
+    fn codex_rewind_restores_ignored_patch_edits_and_reports_unrecorded_tools()
     -> Result<(), Box<dyn std::error::Error>> {
         let temp = tempfile::tempdir()?;
+        fs::write(temp.path().join(".gitignore"), "shared.txt\n")?;
+        fs::write(temp.path().join("shared.txt"), "before\n")?;
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(temp.path())
+                .status()
+        };
+        assert!(git(&["init", "--quiet"])?.success());
+        assert!(git(&["check-ignore", "--quiet", "shared.txt"])?.success());
         let mut hub = AgentHub::new();
         let rx = hub.event_receiver();
         let local = spawn_mock_session(
@@ -767,15 +785,22 @@ for raw in sys.stdin:
         let checkpoint = checkpoint.ok_or("Missing checkpoint from Codex")?;
         let protected = std::collections::BTreeSet::new();
         let plan = crate::RewindPlan::preview(temp.path(), &[checkpoint], &protected)?;
+        assert!(plan.has_untracked_tools());
         let reply = hub.rewind(local, plan)?;
         let confirmed = reply.recv_blocking()??;
+        let result = confirmed.apply(&protected);
+        assert!(result.has_untracked_tools);
         assert_eq!(
-            confirmed.apply(&protected).restored,
+            result.restored,
             [temp.path().canonicalize()?.join("shared.txt")]
         );
         assert_eq!(
             fs::read_to_string(temp.path().join("shared.txt"))?,
             "before\n"
+        );
+        assert_eq!(
+            fs::read_to_string(temp.path().join("shell.txt"))?,
+            "shell edit\n"
         );
         Ok(())
     }
