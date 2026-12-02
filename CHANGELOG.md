@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Help
+
+- Report a bug from Help or Quick Open and review optional app diagnostics before sharing. After a crash, open the report directly from the recovery notice.
+
 ### Agents
 
 - Paste files copied in Finder or screenshots from the macOS clipboard into the agent prompt with ⌘V or Ctrl+V.

@@ -172,6 +172,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     #[cfg(target_os = "macos")]
     crate::updater::register(cx);
 
+    crate::bug_report::register(cx);
     install_app_menus(cx);
     install_dock_menu(cx);
 
