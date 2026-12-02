@@ -31,7 +31,7 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Used by System dictation. Local Whisper detects the language automatically.",
-                    self.render_dictation_language_menu(false, cx),
+                    self.render_dictation_language_menu(cx),
                     cx,
                 )
             },

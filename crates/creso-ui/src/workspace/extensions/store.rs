@@ -162,7 +162,7 @@ impl CresoWorkspace {
                 }
                 if !ws.color_picker_enabled()
                     && matches!(
-                        ws.active_modal,
+                        ws.modal.active,
                         Some(crate::modals::ActiveModal::ColorPicker { .. })
                     )
                 {

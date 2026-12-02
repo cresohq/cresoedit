@@ -1,8 +1,8 @@
 use super::attachments::{inline_token_icons, render_inline_token};
 use super::formatting::format_queue_preview;
+use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::input::QueuedPromptEdit;
-use crate::workspace::CresoWorkspace;
 use creso_agents::{AgentRunState, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -11,7 +11,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_prompt_queue_strip(
         &self,
         session: AgentSessionRef<'_>,
@@ -29,7 +29,7 @@ impl CresoWorkspace {
                     .ghost()
                     .label("Clear")
                     .tooltip("Remove all queued messages")
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.clear_queued_prompts(local_id, window, cx);
                     })),
             );
@@ -132,7 +132,7 @@ impl CresoWorkspace {
                 .tooltip(send_label)
                 .accessibility_label(send_label)
                 .disabled(session.state.send_now.is_some())
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.send_queued_prompt_now(local_id, id, cx);
                 })),
         )
@@ -142,7 +142,7 @@ impl CresoWorkspace {
                 .ghost()
                 .label("Edit")
                 .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.edit_queued_prompt(local_id, id, window, cx);
                 })),
         )
@@ -153,7 +153,7 @@ impl CresoWorkspace {
                 .icon(Icon::new(LucideIcon::Trash).xsmall())
                 .tooltip("Remove queued message")
                 .accessibility_label("Remove queued message")
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.remove_queued_prompt(local_id, id, window, cx);
                 })),
         )
@@ -172,7 +172,7 @@ impl CresoWorkspace {
             .flex_col()
             .gap_1()
             .child(
-                self.agent_textarea(&edit.input)
+                self.agent_textarea(&edit.input, cx)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
             .child(
@@ -185,7 +185,7 @@ impl CresoWorkspace {
                             .xsmall()
                             .ghost()
                             .label("Cancel")
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.finish_queued_prompt_edit(local_id, id, false, window, cx);
                             })),
                     )
@@ -193,7 +193,7 @@ impl CresoWorkspace {
                         Button::new(("agent-queue-edit-save", id))
                             .xsmall()
                             .label("Save")
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.finish_queued_prompt_edit(local_id, id, true, window, cx);
                             })),
                     ),

@@ -35,7 +35,7 @@ impl CresoWorkspace {
         changes: Option<&ExplorerChanges>,
         cx: &Context<'_, Self>,
     ) {
-        let Some(tree) = &mut self.project_tree else {
+        let Some(tree) = &mut self.explorer.tree else {
             return;
         };
         let respect_gitignore = self.config.explorer_respect_gitignore;
@@ -44,6 +44,7 @@ impl CresoWorkspace {
         };
         let open: HashSet<&Path> = self
             .explorer
+            .visible_rows
             .outline
             .open_directories
             .iter()
@@ -51,15 +52,21 @@ impl CresoWorkspace {
             .collect();
 
         let removed = tree.retain_listings(|path| open.contains(path) || !affected(path));
-        self.explorer.dirty.extend(
+        self.explorer.visible_rows.dirty.extend(
             open.into_iter()
-                .chain(self.explorer.loading.iter().map(PathBuf::as_path))
+                .chain(
+                    self.explorer
+                        .visible_rows
+                        .loading
+                        .iter()
+                        .map(PathBuf::as_path),
+                )
                 .filter(|path| affected(path))
                 .map(Path::to_path_buf),
         );
         if removed {
             self.update_explorer(cx);
-        } else if !self.explorer.dirty.is_empty() {
+        } else if !self.explorer.visible_rows.dirty.is_empty() {
             self.load_explorer_directories(cx);
         }
     }
@@ -75,70 +82,72 @@ impl CresoWorkspace {
     }
 
     fn scroll_explorer_with(&mut self, index: usize, strategy: ScrollStrategy) {
-        self.explorer.reveal = None;
-        self.sidebar_scroll.scroll_to_item(index, strategy);
+        self.explorer.visible_rows.reveal = None;
+        self.explorer.scroll.scroll_to_item(index, strategy);
     }
 
     pub(super) fn scroll_explorer_to_prompt(&mut self, index: usize) {
-        self.explorer.reveal = None;
-        let mut scroll = self.sidebar_scroll.0.borrow_mut();
+        self.explorer.visible_rows.reveal = None;
+        let mut scroll = self.explorer.scroll.0.borrow_mut();
         scroll.deferred_scroll_to_item = None;
         scroll.base_handle.scroll_to_item(index);
     }
 
     pub(super) fn reveal_explorer_path(&mut self, path: PathBuf, cx: &Context<'_, Self>) {
-        self.explorer.reveal = Some(path);
+        self.explorer.visible_rows.reveal = Some(path);
         self.update_explorer(cx);
     }
 
     pub(super) fn retry_explorer_directory(&mut self, dir: &Path) {
         if self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .is_some_and(|tree| tree.listing_error(dir).is_some())
         {
-            self.explorer.dirty.insert(dir.to_path_buf());
+            self.explorer.visible_rows.dirty.insert(dir.to_path_buf());
         }
     }
 
     pub(super) fn update_explorer(&mut self, cx: &Context<'_, Self>) {
-        let Some(tree) = &self.project_tree else {
+        let Some(tree) = &self.explorer.tree else {
             return;
         };
-        self.explorer.outline = tree.visible_rows(&self.expanded_dirs);
+        self.explorer.visible_rows.outline = tree.visible_rows(&self.explorer.expanded_dirs);
         self.load_explorer_directories(cx);
     }
 
     fn load_explorer_directories(&mut self, cx: &Context<'_, Self>) {
-        let Some(tree) = &self.project_tree else {
+        let Some(tree) = &self.explorer.tree else {
             return;
         };
         let requested: Vec<_> = self
             .explorer
+            .visible_rows
             .outline
             .open_directories
             .iter()
-            .filter(|dir| self.explorer.dirty.contains(*dir) || !tree.has_listing(dir))
+            .filter(|dir| self.explorer.visible_rows.dirty.contains(*dir) || !tree.has_listing(dir))
             .cloned()
             .collect();
 
-        if let Some(path) = &self.explorer.reveal {
-            if let Some(index) = self.explorer.scroll_to_path(path) {
+        if let Some(path) = &self.explorer.visible_rows.reveal {
+            if let Some(index) = self.explorer.visible_rows.scroll_to_path(path) {
                 self.reveal_explorer_row(index);
-            } else if requested.is_empty() && self.explorer.loading.is_empty() {
-                self.explorer.reveal = None;
+            } else if requested.is_empty() && self.explorer.visible_rows.loading.is_empty() {
+                self.explorer.visible_rows.reveal = None;
             }
         }
-        if requested.is_empty() || self.explorer.task.is_some() {
+        if requested.is_empty() || self.explorer.visible_rows.task.is_some() {
             return;
         }
 
         for dir in &requested {
-            self.explorer.dirty.remove(dir);
+            self.explorer.visible_rows.dirty.remove(dir);
         }
-        self.explorer.loading = requested.iter().cloned().collect();
+        self.explorer.visible_rows.loading = requested.iter().cloned().collect();
         let respect_gitignore = self.config.explorer_respect_gitignore;
-        self.explorer.task = Some(cx.spawn(async move |this, cx| {
+        self.explorer.visible_rows.task = Some(cx.spawn(async move |this, cx| {
             let listings = cx
                 .background_executor()
                 .spawn(async move {
@@ -153,11 +162,11 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update(cx, |ws, cx| {
-                ws.explorer.task.take();
-                ws.explorer.loading.clear();
-                if let Some(tree) = &mut ws.project_tree {
+                ws.explorer.visible_rows.task.take();
+                ws.explorer.visible_rows.loading.clear();
+                if let Some(tree) = &mut ws.explorer.tree {
                     for (dir, listing) in listings {
-                        if !ws.explorer.dirty.contains(&dir) {
+                        if !ws.explorer.visible_rows.dirty.contains(&dir) {
                             tree.set_listing(dir, listing);
                         }
                     }

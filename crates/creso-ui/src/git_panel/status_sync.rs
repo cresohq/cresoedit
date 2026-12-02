@@ -117,7 +117,7 @@ pub(crate) fn sync_tooltip(upstream: &str, behind: u32, ahead: u32) -> String {
 impl CresoWorkspace {
     /// Renders the Git branch pill, clickable Sync / Publish button, and changes badge in the status bar.
     pub(crate) fn render_status_git_badges(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let summary = self.git_summary.as_ref()?;
+        let summary = self.git.summary.as_ref()?;
         let root_repo_root = self.root_git_repo_root()?;
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -125,11 +125,13 @@ impl CresoWorkspace {
         let warning_color = theme.warning;
         let change_count = self.total_git_changes();
         let syncing = self
-            .git_operation_status
+            .git
+            .operation_status
             .as_ref()
             .is_some_and(GitOperationStatus::is_remote_running);
         let busy = self
-            .git_operation_status
+            .git
+            .operation_status
             .as_ref()
             .is_some_and(GitOperationStatus::is_busy);
 

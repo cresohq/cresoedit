@@ -328,8 +328,8 @@ impl AgentRegistry {
             let _ = handle.update(cx, |_, _, cx| {
                 if let Some(ws) = weak_ws.upgrade() {
                     ws.update(cx, |this, cx| {
-                        this.agents.active_chat_id = Some(chat_id);
-                        this.agents.show_archive_drawer = false;
+                        this.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id));
+                        this.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
                         cx.notify();
                     });
                 }
@@ -364,8 +364,8 @@ impl AgentRegistry {
             let chat_id = chat_id.to_owned();
             let _ = handle.update(cx, |_, _, cx| {
                 if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |this, _| {
-                        if let Some(ui) = this.agents.ui_by_chat.get(&chat_id) {
+                    ws.update(cx, |this, cx| {
+                        if let Some(ui) = this.agent_state(cx).ui_by_chat.get(&chat_id) {
                             ui.pin_timeline_to_bottom();
                         }
                     });

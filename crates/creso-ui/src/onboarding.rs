@@ -107,7 +107,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(ActiveModal::Onboarding { focus_handle, .. }) = &self.active_modal else {
+        let Some(ActiveModal::Onboarding { focus_handle, .. }) = &self.modal.active else {
             return false;
         };
         focus_handle.focus(window, cx);
@@ -117,7 +117,7 @@ impl CresoWorkspace {
     pub(crate) fn advance_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ActiveModal::Onboarding {
             step, focus_handle, ..
-        }) = &self.active_modal
+        }) = &self.modal.active
         else {
             return;
         };
@@ -125,7 +125,7 @@ impl CresoWorkspace {
             Some(next) => {
                 let focus_handle = focus_handle.clone();
                 focus_handle.focus(window, cx);
-                self.active_modal = Some(ActiveModal::Onboarding {
+                self.modal.active = Some(ActiveModal::Onboarding {
                     step: next,
                     theme_scroll: ScrollHandle::new(),
                     focus_handle,
@@ -137,10 +137,10 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn complete_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let was_open = matches!(self.active_modal, Some(ActiveModal::Onboarding { .. }));
+        let was_open = matches!(self.modal.active, Some(ActiveModal::Onboarding { .. }));
         self.config.onboarding_completed = true;
         if was_open {
-            self.active_modal = None;
+            self.modal.active = None;
             self.focus_active_editor(window, cx);
         }
         self.persist_config_async(cx);
@@ -154,7 +154,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(
-            self.active_modal,
+            self.modal.active,
             Some(ActiveModal::Onboarding {
                 step: OnboardingStep::Project,
                 ..
@@ -174,7 +174,7 @@ impl CresoWorkspace {
         let Some(ActiveModal::Onboarding {
             step: OnboardingStep::Theme,
             ..
-        }) = &self.active_modal
+        }) = &self.modal.active
         else {
             return;
         };
@@ -198,7 +198,7 @@ impl CresoWorkspace {
             return;
         };
 
-        if let Some(ActiveModal::Onboarding { theme_scroll, .. }) = &mut self.active_modal {
+        if let Some(ActiveModal::Onboarding { theme_scroll, .. }) = &mut self.modal.active {
             theme_scroll.scroll_to_item(index);
         }
         self.commit_theme(id, window, cx);
@@ -210,7 +210,7 @@ impl CresoWorkspace {
             step,
             theme_scroll,
             focus_handle,
-        }) = &self.active_modal
+        }) = &self.modal.active
         else {
             return div().into_any_element();
         };

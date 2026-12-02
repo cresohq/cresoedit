@@ -1,10 +1,10 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::markdown::{agent_markdown_view, linkify_markdown_urls};
+use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
-use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ChatMessageRole, PlanDecision};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -16,8 +16,9 @@ use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_chat_message(
+        &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
@@ -41,7 +42,7 @@ impl CresoWorkspace {
             div().flex().flex_col().gap_1p5().px_1().py_1()
         };
 
-        card = card.child(Self::render_chat_message_header(session, msg, cx));
+        card = card.child(self.render_chat_message_header(session, msg, cx));
 
         let (header_chips, body_blocks) =
             layout_message_with_inline_attachments(&msg.text, &msg.context_chips);
@@ -60,23 +61,18 @@ impl CresoWorkspace {
         }
 
         if !msg.thinking.is_empty() {
-            card = card.child(Self::render_thinking_block(session, msg, cx));
+            card = card.child(self.render_thinking_block(session, msg, cx));
         }
 
         if !msg.tool_calls.is_empty() {
-            card = card.child(Self::render_tool_calls_group(session, msg, cx));
+            card = card.child(self.render_tool_calls_group(session, msg, cx));
         }
 
         if let Some(plan) = &msg.plan
             && plan.decision != PlanDecision::Pending
         {
             // Pending plans use the compact sticky bar above the composer.
-            card = card.child(Self::render_plan_card(
-                session.state.local_id,
-                plan,
-                false,
-                cx,
-            ));
+            card = card.child(self.render_plan_card(session.state.local_id, plan, false, cx));
         }
 
         if let Some(edit) = session
@@ -106,9 +102,11 @@ impl CresoWorkspace {
                                     .ghost()
                                     .label("Cancel")
                                     .disabled(session.state.rewinding)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.cancel_sent_prompt_edit(local_id, window, cx);
-                                    })),
+                                    .on_click(self.workspace_listener(
+                                        move |this, _, window, cx| {
+                                            this.cancel_sent_prompt_edit(local_id, window, cx);
+                                        },
+                                    )),
                             )
                             .child(
                                 Button::new(("submit-sent-edit", msg_id))
@@ -118,22 +116,25 @@ impl CresoWorkspace {
                                         session.state.rewinding
                                             || session.state.run_state.is_busy(),
                                     )
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.rewind_agent_prompt(
-                                            local_id, msg_id, true, window, cx,
-                                        );
-                                    })),
+                                    .on_click(self.workspace_listener(
+                                        move |this, _, window, cx| {
+                                            this.rewind_agent_prompt(
+                                                local_id, msg_id, true, window, cx,
+                                            );
+                                        },
+                                    )),
                             ),
                     ),
             );
         } else if !body_blocks.is_empty() {
-            card = card.child(Self::render_message_body(local_id, msg_id, body_blocks, cx));
+            card = card.child(self.render_message_body(local_id, msg_id, body_blocks, cx));
         }
 
         card
     }
 
     fn render_message_body(
+        &self,
         local_id: u64,
         msg_id: u64,
         body_blocks: Vec<MessageBlock<'_>>,
@@ -141,7 +142,7 @@ impl CresoWorkspace {
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
-        let ws = cx.weak_entity();
+        let ws = self.workspace.clone();
         if body_blocks.len() == 1
             && let Some(MessageBlock::Markdown(md)) = body_blocks.first()
         {
@@ -192,6 +193,7 @@ impl CresoWorkspace {
     }
 
     fn render_chat_message_header(
+        &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
@@ -222,7 +224,7 @@ impl CresoWorkspace {
                         .tooltip("Rewind to before this message")
                         .accessibility_label("Rewind to before this message")
                         .disabled(disabled)
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.rewind_agent_prompt(local_id, msg_id, false, window, cx);
                         })),
                 )
@@ -234,7 +236,7 @@ impl CresoWorkspace {
                         .tooltip("Edit and resend")
                         .accessibility_label("Edit and resend")
                         .disabled(disabled)
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.edit_sent_prompt(local_id, msg_id, window, cx);
                         })),
                 );
@@ -247,7 +249,7 @@ impl CresoWorkspace {
                     .child("Streaming…"),
             );
         }
-        header_right = Self::append_message_text_actions(header_right, session, msg, copied, cx);
+        header_right = self.append_message_text_actions(header_right, session, msg, copied, cx);
 
         div()
             .flex()
@@ -269,6 +271,7 @@ impl CresoWorkspace {
     }
 
     fn append_message_text_actions(
+        &self,
         mut header_right: Div,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
@@ -307,7 +310,7 @@ impl CresoWorkspace {
                     } else {
                         "Read message aloud"
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.speak_agent_message(local_id, msg_id, window, cx);
                     })),
             );
@@ -325,13 +328,14 @@ impl CresoWorkspace {
                     .xsmall(),
                 )
                 .tooltip(if copied { "Copied" } else { "Copy message" })
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.copy_agent_message(local_id, msg_id, cx);
                 })),
         )
     }
 
     fn render_thinking_block(
+        &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
@@ -353,12 +357,12 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(muted)
                 .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(ui) = this.agent_ui_mut(local_id, cx)
-                        && !ui.expanded_thoughts.remove(&msg_id)
-                    {
-                        ui.expanded_thoughts.insert(msg_id);
-                    }
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    this.update_agent_ui(local_id, cx, |ui| {
+                        if !ui.expanded_thoughts.remove(&msg_id) {
+                            ui.expanded_thoughts.insert(msg_id);
+                        }
+                    });
                     cx.notify();
                 }))
                 .child(
@@ -383,7 +387,7 @@ impl CresoWorkspace {
                     .child(agent_markdown_view(
                         ("agent-thought-md", (local_id << 20) ^ msg_id),
                         msg.thinking.clone(),
-                        &cx.weak_entity(),
+                        &self.workspace.clone(),
                     )),
             );
         }

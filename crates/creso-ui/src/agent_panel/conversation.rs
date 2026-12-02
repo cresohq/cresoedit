@@ -1,5 +1,6 @@
 //! Conversation UI shared by the Agent Dock and fullscreen view.
 
+use crate::agent_panel::AgentPanelView;
 mod attachments;
 mod changed_files;
 mod composer;
@@ -21,7 +22,6 @@ use self::markdown::agent_markdown_view;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::dock::run_state_color;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
-use crate::workspace::CresoWorkspace;
 use creso_agents::{AgentRunState, UsageSnapshot};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -33,7 +33,7 @@ use gpui_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
 };
 
-impl CresoWorkspace {
+impl AgentPanelView {
     /// Renders one complete interactive agent conversation with drag-and-drop file attachment.
     pub(crate) fn render_agent_conversation(
         &self,
@@ -49,49 +49,43 @@ impl CresoWorkspace {
             .min_h(px(0.0))
             .min_w(px(0.0))
             .gap_2()
-            .on_drop::<DraggedSidebarFiles>(cx.listener(
+            .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
                     this.attach_dropped_paths_to_agent(drag.paths.clone(), window, cx);
                 },
             ))
-            .on_drop::<DraggedEditorTab>(cx.listener(
+            .on_drop::<DraggedEditorTab>(self.workspace_listener(
                 |this, drag: &DraggedEditorTab, window, cx| {
                     this.attach_dropped_tab_to_agent(drag.doc_id, window, cx);
                 },
             ))
-            .on_drop::<ExternalPaths>(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
-            }))
+            .on_drop::<ExternalPaths>(self.workspace_listener(
+                |this, paths: &ExternalPaths, window, cx| {
+                    this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
+                },
+            ))
             .child(self.render_session_meta_strip(session, cx))
             .child(Self::render_session_timeline(session, cx));
 
         if let Some(error_msg) = &session.state.last_error {
-            root = root.child(Self::render_session_error_banner(session, error_msg, cx));
+            root = root.child(self.render_session_error_banner(session, error_msg, cx));
         }
         if let Some(perm) = &session.state.pending_permission {
-            root = root.child(Self::render_permission_bar(
-                session.state.local_id,
-                perm,
-                cx,
-            ));
+            root = root.child(self.render_permission_bar(session.state.local_id, perm, cx));
         }
         if let Some(plan) = &session.state.pending_plan {
-            root = root.child(Self::render_pending_plan_bar(
-                session.state.local_id,
-                plan,
-                cx,
-            ));
+            root = root.child(self.render_pending_plan_bar(session.state.local_id, plan, cx));
         }
         if !session.state.prompt_queue.is_empty() {
             root = root.child(self.render_prompt_queue_strip(session, cx));
         }
-        if let Some(changed_files) = Self::render_changed_files_strip(session, cx) {
+        if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
             root = root.child(changed_files);
         }
 
         root = root.child(self.render_session_composer(session, cx));
 
-        if let Some(footer) = Self::render_usage_footer(session, compact, cx) {
+        if let Some(footer) = self.render_usage_footer(session, compact, cx) {
             root = root.child(footer);
         }
 
@@ -158,14 +152,10 @@ impl CresoWorkspace {
                     )
                     .child(div().text_xs().text_color(muted).child(state_label)),
             )
-            .child(self.render_session_account_control(session, cx))
+            .child(self.render_session_account_control(session))
     }
 
-    fn render_session_account_control(
-        &self,
-        session: AgentSessionRef<'_>,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    fn render_session_account_control(&self, session: AgentSessionRef<'_>) -> impl IntoElement {
         let provider = session.state.provider;
         let local_id = session.state.local_id;
         // Prefer the user-assigned profile name over the signed-in email in chat chrome.
@@ -176,7 +166,7 @@ impl CresoWorkspace {
 
         if provider.supports_isolated_profiles() {
             let profiles: Vec<(String, String)> = self
-                .agents
+                .state
                 .profiles
                 .profiles_for(provider)
                 .into_iter()
@@ -188,7 +178,7 @@ impl CresoWorkspace {
                 })
                 .collect();
             let active_id = session.state.profile_id.clone().unwrap_or_default();
-            let workspace = cx.weak_entity();
+            let workspace = self.workspace.clone();
             Button::new(("session-account-menu", local_id))
                 .xsmall()
                 .ghost()
@@ -223,7 +213,7 @@ impl CresoWorkspace {
                 .xsmall()
                 .ghost()
                 .label("Provider Setup…")
-                .on_click(cx.listener(|this, _, window, cx| {
+                .on_click(self.workspace_listener(|this, _, window, cx| {
                     this.open_agent_settings(window, cx);
                 }))
                 .into_any_element()
@@ -232,7 +222,7 @@ impl CresoWorkspace {
                 .xsmall()
                 .ghost()
                 .label("Switch Account")
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.trigger_agent_account_login(provider, None, cx);
                 }))
                 .into_any_element()
@@ -241,6 +231,7 @@ impl CresoWorkspace {
 
     /// Compact, unobtrusive 1-line limits & token footer rendered directly beneath the composer.
     fn render_usage_footer(
+        &self,
         session: AgentSessionRef<'_>,
         compact: bool,
         cx: &Context<'_, Self>,
@@ -325,7 +316,7 @@ impl CresoWorkspace {
                     .ghost()
                     .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                     .tooltip("Refresh usage & limits")
-                    .on_click(cx.listener(move |_this, _, _, cx| {
+                    .on_click(self.workspace_listener(move |_this, _, _, cx| {
                         crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
                         cx.notify();
                     })),
@@ -336,6 +327,7 @@ impl CresoWorkspace {
     }
 
     fn render_session_error_banner(
+        &self,
         session: AgentSessionRef<'_>,
         error_msg: &str,
         cx: &Context<'_, Self>,
@@ -344,7 +336,7 @@ impl CresoWorkspace {
         let provider = session.state.provider;
         let terminal_login = provider.terminal_login_hint().is_some();
         let profile_id = session.state.profile_id.clone();
-        let ws = cx.weak_entity();
+        let ws = self.workspace.clone();
         div()
             .flex()
             .flex_col()
@@ -383,7 +375,7 @@ impl CresoWorkspace {
                             } else {
                                 "Sign In"
                             })
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 if terminal_login || provider.supports_isolated_profiles() {
                                     this.open_agent_settings(window, cx);
                                 } else {

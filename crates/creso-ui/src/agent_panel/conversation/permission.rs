@@ -1,4 +1,4 @@
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::AgentPanelView;
 use creso_agents::{ApprovalMode, PermissionOptionKind, PermissionRequest};
 use gpui_kit::component::{
     ActiveTheme, Sizable,
@@ -8,8 +8,9 @@ use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_permission_bar(
+        &self,
         local_id: u64,
         perm: &PermissionRequest,
         cx: &Context<'_, Self>,
@@ -40,7 +41,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(text_col)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.respond_agent_permission(local_id, req_id.clone(), opt_id.clone(), cx);
                     }))
                     .child(opt.label.clone()),
@@ -54,7 +55,7 @@ impl CresoWorkspace {
                     .ghost()
                     .label("Auto")
                     .tooltip("Auto-decide: allow safe workspace actions, ask for risky ones")
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(self.workspace_listener(|this, _, _, cx| {
                         this.set_agent_approval_mode(ApprovalMode::Auto, cx);
                     })),
             )
@@ -64,7 +65,7 @@ impl CresoWorkspace {
                     .ghost()
                     .label("Full Auto")
                     .tooltip(ApprovalMode::AutoApprove.description())
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(self.workspace_listener(|this, _, _, cx| {
                         this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
                     })),
             );

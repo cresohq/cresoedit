@@ -1,8 +1,8 @@
 use super::formatting::{
     describe_tool_call, summarize_tool_calls, tool_call_detail, tool_call_preview,
 };
+use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ToolCallInfo, ToolCallStatus};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -14,8 +14,9 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
-impl CresoWorkspace {
+impl AgentPanelView {
     pub(super) fn render_tool_calls_group(
+        &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
@@ -48,12 +49,12 @@ impl CresoWorkspace {
                     .px_1()
                     .aria_expanded(expanded)
                     .accessibility_label(format!("{label}, {summary}"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(ui) = this.agent_ui_mut(local_id, cx)
-                            && !ui.expanded_tools.remove(&msg_id)
-                        {
-                            ui.expanded_tools.insert(msg_id);
-                        }
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
+                        this.update_agent_ui(local_id, cx, |ui| {
+                            if !ui.expanded_tools.remove(&msg_id) {
+                                ui.expanded_tools.insert(msg_id);
+                            }
+                        });
                         cx.notify();
                     }))
                     .child(
@@ -90,12 +91,13 @@ impl CresoWorkspace {
                 .border_color(theme.border);
         }
         for (index, call) in msg.tool_calls.iter().enumerate() {
-            rows = rows.child(Self::render_tool_call_row(session, msg_id, index, call, cx));
+            rows = rows.child(self.render_tool_call_row(session, msg_id, index, call, cx));
         }
         group.child(rows)
     }
 
     fn render_tool_call_row(
+        &self,
         session: AgentSessionRef<'_>,
         msg_id: u64,
         index: usize,
@@ -145,29 +147,25 @@ impl CresoWorkspace {
                 .w_full()
                 .aria_expanded(expanded)
                 .accessibility_label(format!("{title}, {status}"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(ui) = this.agent_ui_mut(local_id, cx)
-                        && !ui.expanded_tool_calls.remove(&key)
-                    {
-                        ui.expanded_tool_calls.insert(key);
-                    }
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    this.update_agent_ui(local_id, cx, |ui| {
+                        if !ui.expanded_tool_calls.remove(&key) {
+                            ui.expanded_tool_calls.insert(key);
+                        }
+                    });
                     cx.notify();
                 }))
                 .child(header.child(tool_disclosure_icon(expanded, theme.muted_foreground))),
         );
 
         if expanded {
-            row = row.child(Self::render_tool_call_details(
-                call,
-                description,
-                output,
-                cx,
-            ));
+            row = row.child(self.render_tool_call_details(call, description, output, cx));
         }
         row
     }
 
     fn render_tool_call_details(
+        &self,
         call: &ToolCallInfo,
         description: Option<(&'static str, &str)>,
         output: Option<&str>,
@@ -175,15 +173,10 @@ impl CresoWorkspace {
     ) -> Div {
         let mut details = div().flex().flex_col().min_w_0().gap_1().px_2().pb_2();
         if let Some((label, text)) = description {
-            details = details.child(Self::render_tool_text_panel(label, text, px(112.0), cx));
+            details = details.child(self.render_tool_text_panel(label, text, px(112.0), cx));
         }
         if let Some(output) = output {
-            details = details.child(Self::render_tool_text_panel(
-                "Output",
-                output,
-                px(180.0),
-                cx,
-            ));
+            details = details.child(self.render_tool_text_panel("Output", output, px(180.0), cx));
         }
 
         if !call.touched_files.is_empty() {
@@ -200,7 +193,7 @@ impl CresoWorkspace {
                         .max_w_full()
                         .label(label.into_owned())
                         .tooltip(path.display().to_string())
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.open_agent_linked_path(target.clone(), None, window, cx);
                         }))
                 }),
@@ -210,6 +203,7 @@ impl CresoWorkspace {
     }
 
     fn render_tool_text_panel(
+        &self,
         label: &'static str,
         text: &str,
         max_height: Pixels,
@@ -244,7 +238,7 @@ impl CresoWorkspace {
                             .icon(Icon::new(LucideIcon::Copy).xsmall())
                             .tooltip(copy_label.clone())
                             .accessibility_label(copy_label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
                                 this.set_info(format!("Copied {label} to clipboard."));
                                 cx.notify();
@@ -285,7 +279,7 @@ fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
 
 fn tool_status_style(
     status: ToolCallStatus,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &Context<'_, AgentPanelView>,
 ) -> (LucideIcon, &'static str, Hsla) {
     let theme = cx.theme();
     match status {

@@ -11,7 +11,7 @@ use gpui_kit::{
 
 impl CresoWorkspace {
     pub(crate) fn open_theme_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if matches!(self.active_modal, Some(ActiveModal::ThemePicker { .. })) {
+        if matches!(self.modal.active, Some(ActiveModal::ThemePicker { .. })) {
             self.dismiss_modal(window, cx);
             return;
         }
@@ -24,7 +24,7 @@ impl CresoWorkspace {
                 InputEvent::PressEnter { .. } => {
                     if let Some(ActiveModal::ThemePicker {
                         selected: Some(id), ..
-                    }) = &this.active_modal
+                    }) = &this.modal.active
                     {
                         this.confirm_theme_selection(id.clone(), window, cx);
                     }
@@ -42,7 +42,7 @@ impl CresoWorkspace {
                     .first()
                     .map(|(id, _)| (*id).clone())
             });
-        self.active_modal = Some(ActiveModal::ThemePicker {
+        self.modal.active = Some(ActiveModal::ThemePicker {
             input,
             selected,
             scroll: ScrollHandle::new(),
@@ -57,14 +57,14 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.active_modal = None;
+        self.modal.active = None;
         self.commit_theme(id, window, cx);
         self.dismiss_modal(window, cx);
     }
 
     pub(crate) fn cancel_theme_preview(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if matches!(self.active_modal, Some(ActiveModal::ThemePicker { .. })) {
-            self.active_modal = None;
+        if matches!(self.modal.active, Some(ActiveModal::ThemePicker { .. })) {
+            self.modal.active = None;
             self.refresh_appearance(window, cx);
         }
     }
@@ -80,7 +80,7 @@ impl CresoWorkspace {
             selected,
             scroll,
             ..
-        }) = &mut self.active_modal
+        }) = &mut self.modal.active
         else {
             return;
         };

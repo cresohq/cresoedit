@@ -88,7 +88,7 @@ const fn should_reveal_explorer_on_project_open(had_active_project: bool) -> boo
 
 impl CresoWorkspace {
     pub(crate) fn active_project_name(&self, cx: &App) -> Option<String> {
-        let root = self.project_tree.as_ref()?.root_path.as_path();
+        let root = self.explorer.tree.as_ref()?.root_path.as_path();
         if let Some(saved) = app_state::project_store(cx).get(root) {
             return Some(saved.name.clone());
         }
@@ -126,9 +126,9 @@ impl CresoWorkspace {
         Vec<PathBuf>,
         creso_projects::ProjectSearchSession,
     )> {
-        let root = self.project_tree.as_ref()?.root_path.clone();
+        let root = self.explorer.tree.as_ref()?.root_path.clone();
         let open_files = self.open_file_paths();
-        let expanded: Vec<PathBuf> = self.expanded_dirs.iter().cloned().collect();
+        let expanded: Vec<PathBuf> = self.explorer.expanded_dirs.iter().cloned().collect();
         let search = self.current_project_search_session(cx);
         Some((root, open_files, expanded, search))
     }
@@ -148,13 +148,13 @@ impl CresoWorkspace {
         let open_ids: Vec<_> = self.tabs.documents().iter().map(Document::id).collect();
         for doc_id in open_ids {
             self.extensions.forget_document(doc_id);
-            self.git_worktree.stale_docs.remove(&doc_id);
+            self.git.worktree.stale_docs.remove(&doc_id);
             self.saving_docs.remove(&doc_id);
             self.resave_needed.remove(&doc_id);
         }
-        self.pending_close = None;
+        self.modal.pending_close = None;
         self.tab_bar = TabBarUiState::default();
-        self.active_diff = None;
+        self.git.active_diff = None;
         self.editors.clear();
         self.image_viewers.clear();
         self.markdown_previews.clear();
@@ -186,7 +186,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let reveal_explorer = should_reveal_explorer_on_project_open(self.project_tree.is_some());
+        let reveal_explorer = should_reveal_explorer_on_project_open(self.explorer.tree.is_some());
         self.open_project_with_restore_async(dir, Vec::new(), None, window, cx);
         if reveal_explorer {
             self.config.sidebar_visible = true;
@@ -203,7 +203,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let previous_root = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone());
         let previous_open = self.open_file_paths();
@@ -298,22 +299,22 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.pending_project_path = None;
-        self.project_tree = Some(ExplorerTree::new(root_path.to_path_buf(), entries));
-        self.explorer = ExplorerState::default();
-        self.sidebar_scroll = UniformListScrollHandle::new();
-        self.expanded_dirs = restored_expanded;
-        self.quick_open_files.clear();
-        self.quick_open_index_task.take();
+        self.explorer.tree = Some(ExplorerTree::new(root_path.to_path_buf(), entries));
+        self.explorer.visible_rows = ExplorerState::default();
+        self.explorer.scroll = UniformListScrollHandle::new();
+        self.explorer.expanded_dirs = restored_expanded;
+        self.explorer.quick_open_files.clear();
+        self.explorer.quick_open_index_task.take();
         self.symbols = crate::symbol_navigation::SymbolIndexState::default();
-        self.selected_tree_paths.clear();
-        self.selection_anchor = None;
-        self.focused_tree_path = None;
-        self.sidebar_undo_stack.clear();
-        self.sidebar_redo_stack.clear();
-        self.explorer_prompt = None;
-        self.pending_delete.clear();
-        self.active_diff = None;
-        self.pending_discard = None;
+        self.explorer.selected_tree_paths.clear();
+        self.explorer.selection_anchor = None;
+        self.explorer.focused_tree_path = None;
+        self.explorer.undo_stack.clear();
+        self.explorer.redo_stack.clear();
+        self.modal.explorer_prompt = None;
+        self.modal.pending_delete.clear();
+        self.git.active_diff = None;
+        self.git.pending_discard = None;
         self.set_info(format!("Opened “{project_name}”"));
         self.update_explorer(cx);
         if respect_gitignore != self.config.explorer_respect_gitignore {
@@ -346,25 +347,26 @@ impl CresoWorkspace {
 
     pub(crate) fn refresh_explorer_ignore_rules(&mut self, cx: &Context<'_, Self>) {
         self.refresh_explorer(None, cx);
-        self.quick_open_index_task.take();
+        self.explorer.quick_open_index_task.take();
         self.queue_quick_open_index(cx);
         self.queue_symbol_index(cx);
     }
 
     fn queue_quick_open_index(&mut self, cx: &Context<'_, Self>) {
         let Some(root) = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
             return;
         };
-        self.quick_open_index_dirty = self.quick_open_index_task.is_some();
-        if self.quick_open_index_dirty {
+        self.explorer.quick_open_index_dirty = self.explorer.quick_open_index_task.is_some();
+        if self.explorer.quick_open_index_dirty {
             return;
         }
         let respect_gitignore = self.config.explorer_respect_gitignore;
-        self.quick_open_index_task = Some(cx.spawn(async move |this, cx| {
+        self.explorer.quick_open_index_task = Some(cx.spawn(async move |this, cx| {
             let files = cx
                 .background_executor()
                 .spawn(async move {
@@ -372,9 +374,9 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update(cx, |ws, cx| {
-                ws.quick_open_index_task.take();
-                ws.quick_open_files = files;
-                if ws.quick_open_index_dirty {
+                ws.explorer.quick_open_index_task.take();
+                ws.explorer.quick_open_files = files;
+                if ws.explorer.quick_open_index_dirty {
                     ws.queue_quick_open_index(cx);
                 }
                 cx.notify();
@@ -384,7 +386,8 @@ impl CresoWorkspace {
 
     pub(crate) fn queue_symbol_index(&mut self, cx: &Context<'_, Self>) {
         let Some(root) = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
@@ -421,7 +424,8 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let Some(root) = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
@@ -503,7 +507,8 @@ impl CresoWorkspace {
             .filter_map(|doc| doc.path().map(|path| (doc.id(), path.to_path_buf())))
             .collect();
         let project_root = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.as_path());
         let open_files = filter_open_documents_for_reload(
@@ -517,7 +522,7 @@ impl CresoWorkspace {
             return;
         }
 
-        let epoch = self.git_worktree.reload_epoch;
+        let epoch = self.git.worktree.reload_epoch;
         cx.spawn_in(window, async move |this, cx| {
             let reloaded = cx
                 .background_executor()
@@ -535,7 +540,7 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if !super::git_worktree::accept_open_doc_reload(
                     epoch,
-                    ws.git_worktree.reload_epoch,
+                    ws.git.worktree.reload_epoch,
                     ws.git_repo_is_busy(cx),
                 ) {
                     return;
@@ -557,9 +562,9 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        self.watcher = None;
-        drop(self.watcher_task.take());
-        self.external_open_probe.clear();
+        self.explorer.watcher = None;
+        drop(self.explorer.watcher_task.take());
+        self.explorer.external_open_probe.clear();
 
         let watcher = match watcher {
             Ok(watcher) => watcher,
@@ -573,7 +578,7 @@ impl CresoWorkspace {
             }
         };
 
-        self.watcher = Some(watcher);
+        self.explorer.watcher = Some(watcher);
         let task = cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
@@ -581,7 +586,7 @@ impl CresoWorkspace {
                     if ws.git_repo_is_busy(cx) {
                         return;
                     }
-                    let Some(watcher) = &ws.watcher else {
+                    let Some(watcher) = &ws.explorer.watcher else {
                         return;
                     };
                     let dirty = watcher.take_dirty();
@@ -594,8 +599,8 @@ impl CresoWorkspace {
                     // `git init` / `git clone` touch `.git` (skipped by the dirty flag).
                     // Only rediscover when we still have no repo — never while one is live
                     // or a discovery is already in flight (that cleared `git_repo` briefly).
-                    let needs_git_rediscovery = ws.git_discover_epoch == 0
-                        && changes.needs_git_rediscovery(ws.git_repo.is_some());
+                    let needs_git_rediscovery = ws.git.discover_epoch == 0
+                        && changes.needs_git_rediscovery(ws.git.repo.is_some());
                     if docs_dirty {
                         ws.reload_open_documents_from_disk(
                             &changed_paths,
@@ -608,7 +613,7 @@ impl CresoWorkspace {
                     }
                     if needs_git_rediscovery {
                         if let Some(root) =
-                            ws.project_tree.as_ref().map(|tree| tree.root_path.clone())
+                            ws.explorer.tree.as_ref().map(|tree| tree.root_path.clone())
                         {
                             ws.discover_and_refresh_git(&root, window, cx);
                         }
@@ -634,164 +639,28 @@ impl CresoWorkspace {
                 }
             }
         });
-        self.watcher_task = Some(task);
+        self.explorer.watcher_task = Some(task);
     }
 
     /// Syncs and polls mtime/size for open tabs that live outside the project root.
     fn poll_external_open_documents(&mut self) -> bool {
         let Some(root) = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
-            self.external_open_probe.clear();
+            self.explorer.external_open_probe.clear();
             return false;
         };
         let outside = open_paths_outside_root(
             &root,
             self.tabs.documents().iter().filter_map(|doc| doc.path()),
         );
-        self.external_open_probe.set_paths(outside);
-        self.external_open_probe.poll_changed()
+        self.explorer.external_open_probe.set_paths(outside);
+        self.explorer.external_open_probe.poll_changed()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    use super::{
-        choose_restored_files, existing_file_paths, should_replace_editor_tabs_on_project_open,
-        should_reveal_explorer_on_project_open, tabs_for_workspace_switch,
-    };
-
-    #[test]
-    fn reveal_explorer_when_opening_first_project() {
-        assert!(should_reveal_explorer_on_project_open(false));
-    }
-
-    #[test]
-    fn keep_sidebar_state_when_switching_projects() {
-        assert!(!should_reveal_explorer_on_project_open(true));
-    }
-
-    #[test]
-    fn restore_files_prefer_override_when_present() {
-        let entry_files = vec![PathBuf::from("entry-a.rs"), PathBuf::from("entry-b.rs")];
-        let override_files = vec![PathBuf::from("override.rs")];
-        assert_eq!(
-            choose_restored_files(entry_files, override_files.clone()),
-            override_files
-        );
-    }
-
-    #[test]
-    fn restore_files_fall_back_to_entry_when_override_empty() {
-        let entry_files = vec![PathBuf::from("entry-a.rs"), PathBuf::from("entry-b.rs")];
-        assert_eq!(
-            choose_restored_files(entry_files.clone(), Vec::new()),
-            entry_files
-        );
-    }
-
-    #[test]
-    fn workspace_switch_replaces_tabs_instead_of_merging() {
-        let previous = vec![
-            PathBuf::from("/proj-a/main.rs"),
-            PathBuf::from("/proj-a/lib.rs"),
-        ];
-        let restored = vec![PathBuf::from("/proj-b/index.ts")];
-        assert_eq!(
-            tabs_for_workspace_switch(&previous, restored.clone()),
-            restored
-        );
-        assert_eq!(
-            tabs_for_workspace_switch(&previous, Vec::new()),
-            Vec::<PathBuf>::new()
-        );
-    }
-
-    #[test]
-    fn replace_editor_tabs_only_when_project_root_changes() {
-        let root_a = PathBuf::from("/proj-a");
-        let root_b = PathBuf::from("/proj-b");
-        assert!(should_replace_editor_tabs_on_project_open(None, &root_a));
-        assert!(should_replace_editor_tabs_on_project_open(
-            Some(root_a.as_path()),
-            &root_b
-        ));
-        assert!(!should_replace_editor_tabs_on_project_open(
-            Some(root_a.as_path()),
-            &root_a
-        ));
-    }
-
-    #[test]
-    fn existing_file_paths_filters_out_missing_and_directories()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let base = std::env::temp_dir().join(format!("creso-ui-project-tests-{nonce}"));
-        fs::create_dir_all(&base)?;
-
-        let file_path = base.join("open-me.txt");
-        fs::write(&file_path, "ok")?;
-        let dir_path = base.join("folder");
-        fs::create_dir_all(&dir_path)?;
-        let missing_path = base.join("missing.txt");
-
-        let selected = existing_file_paths(vec![
-            file_path.clone(),
-            dir_path,
-            missing_path,
-            base.join("also-missing.txt"),
-        ]);
-        assert_eq!(selected, vec![file_path]);
-
-        fs::remove_dir_all(base)?;
-        Ok(())
-    }
-
-    #[test]
-    fn targeted_disk_reload_only_reads_changed_open_documents() {
-        use super::filter_open_documents_for_reload;
-        use creso_core::DocumentId;
-        use creso_projects::ChangedPaths;
-
-        let root = PathBuf::from("/repo");
-        let a = (DocumentId::new(1), PathBuf::from("/repo/src/a.rs"));
-        let b = (DocumentId::new(2), PathBuf::from("/repo/src/b.rs"));
-        let external = (DocumentId::new(3), PathBuf::from("/other/notes.md"));
-        let all = vec![a.clone(), b.clone(), external.clone()];
-
-        // When only `/repo/src/a.rs` changed, do not reload `b.rs` or `external`.
-        let only_a = ChangedPaths::from_paths([PathBuf::from("/repo/src/a.rs")]);
-        assert_eq!(
-            filter_open_documents_for_reload(all.clone(), Some(&root), &only_a, true, false),
-            vec![a.clone()]
-        );
-
-        // When an unrelated project file changed, reload nothing.
-        let unrelated = ChangedPaths::from_paths([PathBuf::from("/repo/src/unrelated.rs")]);
-        assert_eq!(
-            filter_open_documents_for_reload(all.clone(), Some(&root), &unrelated, true, false),
-            Vec::new()
-        );
-
-        // External dirty reloads only files outside project root.
-        let empty = ChangedPaths::default();
-        assert_eq!(
-            filter_open_documents_for_reload(all.clone(), Some(&root), &empty, false, true),
-            vec![external]
-        );
-
-        // Project dirty with empty concrete paths (fallback) reloads in-project tabs only.
-        assert_eq!(
-            filter_open_documents_for_reload(all, Some(&root), &empty, true, false),
-            vec![a, b]
-        );
-    }
-}
+mod tests;

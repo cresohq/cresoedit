@@ -160,9 +160,10 @@ impl CresoWorkspace {
         let (can_amend, can_undo) = commit_action_availability(summary, remote_running);
         let can_publish = !summary.detached && summary.upstream.is_none();
         let primary = primary_action_model(summary, &self.config.git, remote_running);
-        let ai_busy = self.ai_commit_gen.is_busy();
+        let ai_busy = self.git.ai_commit_gen.is_busy();
         let ai_loading_here = ai_busy
             && self
+                .git
                 .ai_commit_gen_repo
                 .as_deref()
                 .is_none_or(|target| target == repo_root.as_path());

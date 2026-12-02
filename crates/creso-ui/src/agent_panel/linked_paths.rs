@@ -21,7 +21,8 @@ impl CresoWorkspace {
     ) {
         let cwd = self.active_agent_cwd();
         let root = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -33,7 +34,7 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.project_tree.as_ref().map(|tree| &tree.root_path) != root.as_ref() {
+                if ws.explorer.tree.as_ref().map(|tree| &tree.root_path) != root.as_ref() {
                     return;
                 }
                 match target {

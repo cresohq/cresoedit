@@ -46,7 +46,7 @@ impl CresoWorkspace {
                         selected_index,
                         scroll,
                         ..
-                    }) = &mut this.active_modal
+                    }) = &mut this.modal.active
                     {
                         *selected_index = 0;
                         scroll.scroll_to_item(0);
@@ -62,7 +62,7 @@ impl CresoWorkspace {
         );
 
         self.cancel_theme_preview(window, cx);
-        self.active_modal = Some(ActiveModal::QuickOpen {
+        self.modal.active = Some(ActiveModal::QuickOpen {
             input,
             selected_index: 0,
             scroll: ScrollHandle::new(),
@@ -77,7 +77,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let selected_idx = match &self.active_modal {
+        let selected_idx = match &self.modal.active {
             Some(ActiveModal::QuickOpen { selected_index, .. }) => *selected_index,
             _ => 0,
         };
@@ -97,7 +97,7 @@ impl CresoWorkspace {
                 column,
             } => {
                 self.dismiss_modal(window, cx);
-                self.active_diff = None;
+                self.git.active_diff = None;
                 if let Some(target_line) = line {
                     self.open_file_at_location(
                         matched.full_path,
@@ -137,7 +137,8 @@ impl CresoWorkspace {
     pub(crate) fn open_project_manager(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Projects;
-        self.project_filter_input
+        self.search
+            .project_filter_input
             .update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
@@ -145,7 +146,7 @@ impl CresoWorkspace {
     pub(crate) fn open_git_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Git;
-        self.sidebar_focus_handle.focus(window, cx);
+        self.explorer.focus_handle.focus(window, cx);
         self.refresh_git_with_remote_async(GitRemoteFetchScope::Upstream, window, cx);
         cx.notify();
     }
@@ -156,7 +157,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let count = match &self.active_modal {
+        let count = match &self.modal.active {
             Some(ActiveModal::QuickOpen { input, .. }) => {
                 let query = input.read(cx).value().to_string();
                 self.quick_open_items(&query).len()
@@ -200,7 +201,7 @@ impl CresoWorkspace {
             }
         };
 
-        match &mut self.active_modal {
+        match &mut self.modal.active {
             Some(ActiveModal::QuickOpen {
                 selected_index,
                 scroll,
@@ -242,28 +243,29 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn dismiss_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.git_worktree.root.is_some() && self.branch_modal_id().is_some() {
+        if self.git.worktree.root.is_some() && self.branch_modal_id().is_some() {
             return;
         }
-        if matches!(self.active_modal, Some(ActiveModal::Onboarding { .. })) {
+        if matches!(self.modal.active, Some(ActiveModal::Onboarding { .. })) {
             self.complete_onboarding(window, cx);
             return;
         }
         self.cancel_theme_preview(window, cx);
         let was_inline_rename = self
+            .modal
             .explorer_prompt
             .as_ref()
             .is_some_and(|p| p.kind == ExplorerPromptKind::Rename);
         let return_to_chat = matches!(
-            &self.active_modal,
+            &self.modal.active,
             Some(ActiveModal::Settings(settings)) if settings.skills.return_to_chat
         );
-        self.active_modal = None;
-        self.explorer_prompt = None;
-        self.pending_delete.clear();
-        self.pending_discard = None;
+        self.modal.active = None;
+        self.modal.explorer_prompt = None;
+        self.modal.pending_delete.clear();
+        self.git.pending_discard = None;
         if was_inline_rename {
-            self.sidebar_focus_handle.focus(window, cx);
+            self.explorer.focus_handle.focus(window, cx);
         } else if return_to_chat {
             self.focus_agent_prompt_input(window, cx);
         } else {

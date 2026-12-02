@@ -31,7 +31,8 @@ pub(crate) struct BranchCreation {
 
 impl CresoWorkspace {
     fn branch_modal_repo_label(&self, repo_root: &Path) -> Option<String> {
-        self.git_submodules
+        self.git
+            .submodules
             .iter()
             .find(|sub| sub.repo.root() == repo_root)
             .map(|sub| sub.rel_path.clone())
@@ -39,14 +40,14 @@ impl CresoWorkspace {
 
     pub(crate) fn filtered_branches(&self, query: &str) -> impl Iterator<Item = &BranchInfo> {
         let query = query.trim().to_lowercase();
-        let (merging, branches) = match &self.active_modal {
+        let (merging, branches) = match &self.modal.active {
             Some(ActiveModal::BranchSwitcher {
                 mode, repo_root, ..
             }) => (
                 matches!(mode, BranchPickerMode::Merge { .. }),
                 self.git_branches_for_root(repo_root),
             ),
-            _ => (false, self.git_branches.as_slice()),
+            _ => (false, self.git.branches.as_slice()),
         };
         branches.iter().filter(move |branch| {
             !(merging && branch.is_current)
@@ -114,10 +115,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.git_worktree.root.is_some() {
+        if self.git.worktree.root.is_some() {
             return;
         }
-        self.git_worktree.error = None;
+        self.git.worktree.error = None;
         // Pull all remotes when opening the picker so ahead/behind on other branches is current
         // without depending on the infrequent background full-fetch timer.
         self.refresh_repo_remotes_for_branch_picker_async(repo_root.clone(), window, cx);
@@ -135,13 +136,13 @@ impl CresoWorkspace {
                     selected_index,
                     scroll,
                     ..
-                }) = &mut this.active_modal
+                }) = &mut this.modal.active
                 else {
                     return;
                 };
                 match event {
                     InputEvent::Change => {
-                        this.git_worktree.error = None;
+                        this.git.worktree.error = None;
                         *selected_index = 0;
                         scroll.scroll_to_item(0);
                         cx.notify();
@@ -165,7 +166,7 @@ impl CresoWorkspace {
 
         self.cancel_theme_preview(window, cx);
         input.update(cx, |state, cx| state.focus(window, cx));
-        self.active_modal = Some(ActiveModal::BranchSwitcher {
+        self.modal.active = Some(ActiveModal::BranchSwitcher {
             input,
             selected_index: 0,
             scroll: ScrollHandle::new(),
@@ -182,7 +183,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        match &self.active_modal {
+        match &self.modal.active {
             Some(ActiveModal::BranchSwitcher {
                 mode: BranchPickerMode::Merge { target, root },
                 ..
@@ -190,7 +191,7 @@ impl CresoWorkspace {
                 let target = target.clone();
                 let root = root.clone();
                 if !self.has_git_repo(&root) {
-                    self.git_worktree.error =
+                    self.git.worktree.error =
                         Some("The active repository changed. Open Merge again.".to_owned());
                     cx.notify();
                     return;
@@ -221,7 +222,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.git_worktree.root.is_some() {
+        if self.git.worktree.root.is_some() {
             return;
         }
         let branch = if branch.is_remote {
@@ -255,17 +256,17 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.has_git_repo(&repo_root) || self.git_worktree.root.is_some() {
+        if !self.has_git_repo(&repo_root) || self.git.worktree.root.is_some() {
             return;
         }
-        self.git_worktree.error = None;
+        self.git.worktree.error = None;
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Branch name"));
         let subscription = cx.subscribe_in(
             &input,
             window,
             |this, _, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => {
-                    this.git_worktree.error = None;
+                    this.git.worktree.error = None;
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => this.submit_create_branch(window, cx),
@@ -275,7 +276,7 @@ impl CresoWorkspace {
 
         self.cancel_theme_preview(window, cx);
         input.update(cx, |state, cx| state.focus(window, cx));
-        self.active_modal = Some(ActiveModal::CreateBranch(BranchCreation {
+        self.modal.active = Some(ActiveModal::CreateBranch(BranchCreation {
             input,
             start_point,
             repo_root,
@@ -285,7 +286,7 @@ impl CresoWorkspace {
     }
 
     fn submit_create_branch(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ActiveModal::CreateBranch(form)) = &self.active_modal else {
+        let Some(ActiveModal::CreateBranch(form)) = &self.modal.active else {
             return;
         };
         let branch = form.input.read(cx).value().trim().to_owned();
@@ -301,7 +302,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn branch_modal_id(&self) -> Option<gpui_kit::EntityId> {
-        match &self.active_modal {
+        match &self.modal.active {
             Some(ActiveModal::BranchSwitcher { input, .. }) => Some(input.entity_id()),
             Some(ActiveModal::CreateBranch(form)) => Some(form.input.entity_id()),
             _ => None,
@@ -310,9 +311,9 @@ impl CresoWorkspace {
 
     fn render_branch_checkout_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let theme = cx.theme();
-        let (notice, color) = if let Some(error) = &self.git_worktree.error {
+        let (notice, color) = if let Some(error) = &self.git.worktree.error {
             (error.clone(), theme.danger)
-        } else if self.git_worktree.root.is_some() {
+        } else if self.git.worktree.root.is_some() {
             ("Switching branches…".to_owned(), theme.muted_foreground)
         } else {
             return None;
@@ -411,7 +412,7 @@ impl CresoWorkspace {
                         )
                     }),
             )
-            .child(Input::new(input).disabled(self.git_worktree.root.is_some()))
+            .child(Input::new(input).disabled(self.git.worktree.root.is_some()))
             .children(self.render_branch_checkout_notice(cx))
             .child(list)
     }
@@ -449,7 +450,7 @@ impl CresoWorkspace {
                     .truncate()
                     .child(format!("Starting point · {source}")),
             )
-            .child(Input::new(&form.input).disabled(self.git_worktree.root.is_some()))
+            .child(Input::new(&form.input).disabled(self.git.worktree.root.is_some()))
             .children(self.render_branch_checkout_notice(cx))
             .child(
                 div()
@@ -470,9 +471,9 @@ impl CresoWorkspace {
                             .small()
                             .primary()
                             .label("Create and switch")
-                            .loading(self.git_worktree.root.is_some())
+                            .loading(self.git.worktree.root.is_some())
                             .disabled(
-                                self.git_worktree.root.is_some()
+                                self.git.worktree.root.is_some()
                                     || form.input.read(cx).value().trim().is_empty(),
                             )
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -746,59 +747,4 @@ fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_git::BranchInfo;
-
-    use super::branch_tracking_label;
-
-    fn branch(
-        upstream: Option<&str>,
-        upstream_gone: bool,
-        ahead: u32,
-        behind: u32,
-        is_remote: bool,
-    ) -> BranchInfo {
-        BranchInfo {
-            name: String::from("feature"),
-            is_current: false,
-            is_remote,
-            upstream: upstream.map(str::to_owned),
-            upstream_gone,
-            ahead,
-            behind,
-            last_commit_subject: String::from("subject"),
-        }
-    }
-
-    #[test]
-    fn tracking_label_for_synced_upstream() {
-        assert_eq!(
-            branch_tracking_label(&branch(Some("origin/main"), false, 0, 0, false)),
-            "origin/main · synced"
-        );
-    }
-
-    #[test]
-    fn tracking_label_for_ahead_behind_and_gone() {
-        assert_eq!(
-            branch_tracking_label(&branch(Some("origin/main"), false, 2, 3, false)),
-            "origin/main · ↑2 ↓3"
-        );
-        assert_eq!(
-            branch_tracking_label(&branch(Some("origin/main"), true, 1, 0, false)),
-            "origin/main · gone"
-        );
-    }
-
-    #[test]
-    fn tracking_label_without_upstream() {
-        assert_eq!(
-            branch_tracking_label(&branch(None, false, 0, 0, false)),
-            "No upstream"
-        );
-        assert_eq!(
-            branch_tracking_label(&branch(None, false, 0, 0, true)),
-            "Remote"
-        );
-    }
-}
+mod tests;

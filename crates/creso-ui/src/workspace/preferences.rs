@@ -1,0 +1,471 @@
+use super::CresoWorkspace;
+
+use crate::actions::{
+    ImageToolbarBottom, ImageToolbarTop, SHORTCUT_SPECS, TogglePreviewTabs, ToggleTabCloseButton,
+    ToggleTabIcons, format_shortcut_display,
+};
+use crate::app_state;
+use crate::icon_pack_registry::IconPackRegistry;
+use crate::language_addons::LanguageAddons;
+use crate::modals::ActiveModal;
+use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
+use crate::theme::pack_directory;
+use creso_core::{
+    AppConfig, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
+};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::native_menu::NativeMenu;
+use gpui_kit::{AppContext, Context, Pixels, Point, Window};
+use std::path::PathBuf;
+use tracing::warn;
+
+impl CresoWorkspace {
+    pub(super) fn load_icon_packs(window: &Window, cx: &Context<'_, Self>) {
+        cx.spawn_in(window, async |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async { IconPackRegistry::load_user_packs(&pack_directory("icon-packs")) })
+                .await;
+            match loaded {
+                Ok(packs) => {
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.icon_packs = packs;
+                        cx.notify();
+                    });
+                }
+                Err(err) => {
+                    warn!(?err, "Could not load user icon packs");
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.set_error(format!("Could not load icon packs: {err}"));
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn effective_soft_wrap_for_doc(&self, doc_id: DocumentId) -> bool {
+        self.tabs
+            .document(doc_id)
+            .map_or(self.config.soft_wrap, |doc| {
+                self.config.effective_soft_wrap(doc.path(), doc.language())
+            })
+    }
+
+    pub(super) fn sync_editor_path_settings(
+        &self,
+        doc_id: DocumentId,
+        previous_language: LanguageId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let (Some(doc), Some(slot)) = (self.tabs.document(doc_id), self.editors.get(&doc_id))
+        else {
+            return;
+        };
+        let syntax = self.editor_syntax_key(doc.language());
+        let previous_syntax = self.editor_syntax_key(previous_language);
+        let wrap = self.effective_soft_wrap_for_doc(doc_id);
+        slot.state.update(cx, |editor, cx| {
+            // GPUI rebuilds the highlighter even when given the same syntax key.
+            if syntax != previous_syntax {
+                editor.set_highlighter(syntax, cx);
+            }
+            editor.set_soft_wrap(wrap, window, cx);
+        });
+    }
+
+    pub(super) fn editor_syntax_key(&self, language: LanguageId) -> &'static str {
+        if !self.language_installed(language) {
+            return LanguageId::PlainText.syntax_key();
+        }
+        language.syntax_key()
+    }
+
+    pub(super) fn language_installed(&self, language: LanguageId) -> bool {
+        AddonSpec::for_language(language)
+            .is_none_or(|spec| self.installed_languages.contains_key(spec.id))
+    }
+
+    pub(super) fn sync_language_addons(&mut self, cx: &mut Context<'_, Self>) {
+        let installed = cx.global::<LanguageAddons>().installed();
+        if self.installed_languages != installed {
+            let previous = std::mem::replace(&mut self.installed_languages, installed);
+            for doc in self.tabs.documents() {
+                let language = doc.language();
+                if let Some(spec) = AddonSpec::for_language(language)
+                    && previous.get(spec.id) != self.installed_languages.get(spec.id)
+                    && let Some(slot) = self.editors.get(&doc.id())
+                {
+                    let syntax = self.editor_syntax_key(language);
+                    slot.state.update(cx, |editor, cx| {
+                        editor.set_highlighter(syntax, cx);
+                    });
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn sync_all_editor_soft_wrap(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        for (&doc_id, slot) in &self.editors {
+            let wrap = self.effective_soft_wrap_for_doc(doc_id);
+            slot.state
+                .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
+        }
+    }
+
+    pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.cancel_theme_preview(window, cx);
+        let initial_exts = self.config.format_soft_wrap_extensions();
+        let wrap_extensions_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("md, txt")
+                .default_value(initial_exts)
+        });
+        let (remote_port_input, remote_public_url_input, mut subs) =
+            self.build_remote_settings_inputs(window, cx);
+        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
+
+        let wrap_sub = cx.subscribe_in(
+            &wrap_extensions_input,
+            window,
+            |this, state, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                    let raw = state.read(cx).value().to_string();
+                    this.config.soft_wrap_extensions = AppConfig::parse_soft_wrap_extensions(&raw);
+                    this.sync_all_editor_soft_wrap(window, cx);
+                    this.persist_config_async(cx);
+                    cx.notify();
+                }
+            },
+        );
+        let search_sub = cx.subscribe_in(
+            &search_input,
+            window,
+            |_this, _, event: &InputEvent, _window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            },
+        );
+        let shortcut_search_sub = Self::intercept_settings_search(cx);
+        subs.extend([wrap_sub, search_sub, shortcut_search_sub]);
+
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+
+        self.modal.active = Some(ActiveModal::Settings(SettingsModalState {
+            category: SettingsCategory::default(),
+            focus_handle,
+            search_input,
+            wrap_extensions_input,
+            remote_port_input,
+            remote_public_url_input,
+            skills: SkillSettings::default(),
+            recording_action: None,
+            _subscriptions: subs,
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn set_settings_category(
+        &mut self,
+        category: SettingsCategory,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let search = if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
+            state.category = category;
+            state.recording_action = None;
+            Some(state.search_input.clone())
+        } else {
+            None
+        };
+        if let Some(search) = search {
+            search.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn begin_recording_shortcut(
+        &mut self,
+        action_id: &'static str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
+            state.recording_action = Some(action_id);
+            state.focus_handle.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn set_shortcut_override(
+        &mut self,
+        action_id: &'static str,
+        binding: &str,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let default_key = SHORTCUT_SPECS
+            .iter()
+            .find(|spec| spec.id == action_id)
+            .map_or("", |spec| spec.default_key);
+
+        if binding == default_key {
+            self.config.keybindings.remove(action_id);
+        } else {
+            self.config
+                .keybindings
+                .insert(action_id.to_owned(), binding.to_owned());
+        }
+        self.reapply_keybindings(cx);
+        self.persist_config_async(cx);
+        let display = format_shortcut_display(binding);
+        self.set_info(format!("Shortcut updated: {display}"));
+        cx.notify();
+    }
+
+    pub(crate) fn reset_shortcut_override(
+        &mut self,
+        action_id: &'static str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.keybindings.remove(action_id).is_some() {
+            self.reapply_keybindings(cx);
+            self.persist_config_async(cx);
+            self.set_info("Shortcut reset to default");
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn reset_all_shortcuts(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.config.keybindings.is_empty() {
+            self.config.keybindings.clear();
+            self.reapply_keybindings(cx);
+            self.persist_config_async(cx);
+            self.set_info("All shortcuts reset to defaults");
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.confirm_delete = !self.config.confirm_delete;
+        if !self.config.confirm_delete {
+            self.modal.pending_delete.clear();
+        }
+        self.persist_config_async(cx);
+        self.set_info(if self.config.confirm_delete {
+            "Confirm file deletion: On"
+        } else {
+            "Confirm file deletion: Off"
+        });
+        cx.notify();
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn toggle_auto_check_updates(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.auto_check_updates = !self.config.auto_check_updates;
+        self.persist_config_async(cx);
+        self.set_info(if self.config.auto_check_updates {
+            "Automatic update checks: On"
+        } else {
+            "Automatic update checks: Off"
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
+        let config_path = AppConfig::default_config_path();
+        let snapshot = self.config.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let ensure_res = cx
+                .background_executor()
+                .spawn(async move {
+                    if !config_path.exists() {
+                        snapshot.save_to(&config_path)?;
+                    }
+                    Ok::<PathBuf, creso_core::CoreError>(config_path)
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| match ensure_res {
+                Ok(path) => {
+                    ws.git.active_diff = None;
+                    ws.open_paths_async(vec![path], window, cx);
+                    ws.set_info("Opened config.toml (save to apply changes)");
+                    cx.notify();
+                }
+                Err(err) => {
+                    ws.set_error(format!("Could not open config.toml: {err}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn commit_theme(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(is_dark) = app_state::themes(cx)
+            .get(&id)
+            .map(|entry| entry.config.mode.is_dark())
+        else {
+            return;
+        };
+        if is_dark {
+            self.config.last_dark_theme.clone_from(&id);
+        } else {
+            self.config.last_light_theme.clone_from(&id);
+        }
+        self.config.theme_id = id;
+        self.refresh_appearance(window, cx);
+        self.persist_config_async(cx);
+    }
+
+    pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {
+        self.config.tab_size = size.clamp(1, 16);
+        self.persist_config_async(cx);
+        self.set_info(format!("Tab size: {}", self.config.tab_size));
+        cx.notify();
+    }
+
+    pub(crate) fn set_image_toolbar_position(
+        &mut self,
+        position: ImageToolbarPosition,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.image_toolbar_position = position;
+        self.persist_config_async(cx);
+        self.set_info(format!("Image toolbar: {}", position.display_name()));
+        cx.notify();
+    }
+
+    pub(crate) fn open_image_toolbar_context_menu(
+        &self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let toolbar = self.config.image_toolbar_position;
+        NativeMenu::new()
+            .menu_with_check(
+                "Toolbar Top",
+                toolbar == ImageToolbarPosition::Top,
+                Box::new(ImageToolbarTop),
+            )
+            .menu_with_check(
+                "Toolbar Bottom",
+                toolbar == ImageToolbarPosition::Bottom,
+                Box::new(ImageToolbarBottom),
+            )
+            .show(position, window, cx);
+    }
+
+    /// Shows a native right-click menu on an editor tab for tab-bar display settings.
+    pub(crate) fn open_tab_context_menu(
+        &self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        NativeMenu::new()
+            .menu_with_check(
+                "Show Tab Icons",
+                self.config.show_tab_icons,
+                Box::new(ToggleTabIcons),
+            )
+            .menu_with_check(
+                "Show Close Button",
+                self.config.show_tab_close_button,
+                Box::new(ToggleTabCloseButton),
+            )
+            .menu_with_check(
+                "Preview Tabs",
+                self.config.preview_tabs,
+                Box::new(TogglePreviewTabs),
+            )
+            .show(position, window, cx);
+    }
+
+    pub(crate) fn toggle_tab_icons(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.show_tab_icons = !self.config.show_tab_icons;
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_tab_close_button(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.show_tab_close_button = !self.config.show_tab_close_button;
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_tab_bar_new_button(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.show_tab_bar_new_button = !self.config.show_tab_bar_new_button;
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_preview_tabs(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.preview_tabs = !self.config.preview_tabs;
+        if !self.config.preview_tabs {
+            // Keep currently browsed files instead of leaving a dangling ephemeral preview.
+            let mut pinned_any = false;
+            for pane_id in self.layout.all_pane_ids() {
+                if let Some(preview_id) = self.layout.pane(pane_id).and_then(|pane| pane.preview)
+                    && self
+                        .layout
+                        .pane_mut(pane_id)
+                        .is_some_and(|pane| pane.pin_preview(preview_id))
+                {
+                    pinned_any = true;
+                }
+            }
+            if pinned_any {
+                self.save_active_project_session(cx);
+            }
+        }
+        self.persist_config_async(cx);
+        self.set_info(if self.config.preview_tabs {
+            "Preview tabs: On"
+        } else {
+            "Preview tabs: Off"
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn adjust_ui_scale(
+        &mut self,
+        delta: f32,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let scale = self.config.adjust_ui_scale(delta);
+        Self::apply_ui_scale_live(scale, window);
+        self.sync_terminal_grid_size(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(format!("Interface zoom: {:.0}%", scale * 100.0));
+        cx.notify();
+    }
+
+    pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let scale = self.config.reset_ui_scale();
+        Self::apply_ui_scale_live(scale, window);
+        self.sync_terminal_grid_size(window, cx);
+        self.persist_config_async(cx);
+        self.set_info("Interface zoom reset to 100%");
+        cx.notify();
+    }
+
+    // --- Editor line movement (`Option+Up` / `Option+Down`) ---
+}

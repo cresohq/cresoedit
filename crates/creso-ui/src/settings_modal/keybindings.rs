@@ -41,7 +41,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(ActiveModal::Settings(settings)) = &self.active_modal else {
+        let Some(ActiveModal::Settings(settings)) = &self.modal.active else {
             return;
         };
         let search = &settings.search_input;
@@ -108,7 +108,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let recording = match &self.active_modal {
+        let recording = match &self.modal.active {
             Some(ActiveModal::Settings(state)) => state.recording_action,
             _ => None,
         };
@@ -125,7 +125,7 @@ impl CresoWorkspace {
         let key_lower = event.keystroke.key.to_ascii_lowercase();
 
         if no_mods && key_lower == "escape" {
-            if let Some(ActiveModal::Settings(state)) = &mut self.active_modal {
+            if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
                 state.recording_action = None;
             }
             cx.notify();
@@ -134,7 +134,7 @@ impl CresoWorkspace {
 
         if no_mods && (key_lower == "backspace" || key_lower == "delete") {
             self.set_shortcut_override(action_id, "", window, cx);
-            if let Some(ActiveModal::Settings(state)) = &mut self.active_modal {
+            if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
                 state.recording_action = None;
             }
             cx.notify();
@@ -143,7 +143,7 @@ impl CresoWorkspace {
 
         if let Some(binding) = keystroke_to_binding_string(&event.keystroke) {
             self.set_shortcut_override(action_id, &binding, window, cx);
-            if let Some(ActiveModal::Settings(state)) = &mut self.active_modal {
+            if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
                 state.recording_action = None;
             }
             cx.notify();

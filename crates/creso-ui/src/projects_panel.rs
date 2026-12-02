@@ -30,13 +30,18 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 
-        let query = self.project_filter_input.read(cx).value().to_string();
+        let query = self
+            .search
+            .project_filter_input
+            .read(cx)
+            .value()
+            .to_string();
         let entries: Vec<ProjectEntry> = app_state::project_store(cx)
             .filter_projects(&query)
             .into_iter()
             .cloned()
             .collect();
-        let active_root = self.project_tree.as_ref().map(|idx| idx.root_path.clone());
+        let active_root = self.explorer.tree.as_ref().map(|idx| idx.root_path.clone());
 
         let mut list = div()
             .id("sidebar-projects-scroll")
@@ -92,7 +97,7 @@ impl CresoWorkspace {
                             })),
                     ),
             )
-            .child(Input::new(&self.project_filter_input))
+            .child(Input::new(&self.search.project_filter_input))
             .child(div().flex_1().min_h(px(0.0)).w_full().child(list))
             .child(
                 div()

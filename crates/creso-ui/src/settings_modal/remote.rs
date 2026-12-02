@@ -755,7 +755,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn apply_remote_inputs(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(crate::modals::ActiveModal::Settings(settings)) = &self.active_modal else {
+        let Some(crate::modals::ActiveModal::Settings(settings)) = &self.modal.active else {
             return;
         };
         let raw_port = settings.remote_port_input.read(cx).value().to_string();

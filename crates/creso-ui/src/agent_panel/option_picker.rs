@@ -9,7 +9,6 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
 
-use super::AgentPanelState;
 use crate::agent_registry::AgentRegistry;
 use crate::modals::modal_backdrop;
 use crate::workspace::CresoWorkspace;
@@ -38,7 +37,7 @@ impl CresoWorkspace {
         modal_backdrop(
             "agent-option-picker-backdrop",
             cx.listener(|this, _, window, cx| {
-                this.agents.option_picker = None;
+                this.modal.agent_option_picker = None;
                 this.focus_agent_prompt_input(window, cx);
                 cx.notify();
             }),
@@ -82,14 +81,14 @@ impl CresoWorkspace {
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(hover_bg).text_color(fg))
                                 .on_click(cx.listener(|this, _, window, cx| {
-                                    this.agents.option_picker = None;
+                                    this.modal.agent_option_picker = None;
                                     this.focus_agent_prompt_input(window, cx);
                                     cx.notify();
                                 }))
                                 .child("Esc"),
                         ),
                 )
-                .child(Input::new(&self.agents.option_picker_input))
+                .child(Input::new(&self.modal.agent_option_picker_input))
                 .child(list),
         )
     }
@@ -101,7 +100,7 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
 
-        let query = self.agents.option_picker_input.read(cx).value();
+        let query = self.modal.agent_option_picker_input.read(cx).value();
 
         let option_opt = self
             .agent_session(picker.local_id, cx)
@@ -183,7 +182,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(hover_bg))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.set_agent_config_option(local_id, opt_id.clone(), val_select.clone(), cx);
-                this.agents.option_picker = None;
+                this.modal.agent_option_picker = None;
                 this.focus_agent_prompt_input(window, cx);
                 cx.notify();
             }))
@@ -220,10 +219,10 @@ impl CresoWorkspace {
     }
 }
 
-impl AgentPanelState {
-    pub(super) fn new_option_picker_input(
+impl CresoWorkspace {
+    pub(crate) fn new_agent_option_picker_input(
         window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut Context<'_, Self>,
     ) -> (Entity<InputState>, Subscription) {
         let option_picker_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Search models…"));
@@ -254,12 +253,16 @@ impl CresoWorkspace {
     ) {
         // Model lists come from the live CLI; connect lazily when the picker is opened.
         let local_id = self.ensure_agent_session_connected(local_id, cx);
-        self.agents
-            .option_picker_input
+        self.modal
+            .agent_option_picker_input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let focus = self.agents.option_picker_input.read(cx).focus_handle(cx);
+        let focus = self
+            .modal
+            .agent_option_picker_input
+            .read(cx)
+            .focus_handle(cx);
         focus.focus(window, cx);
-        self.agents.option_picker = Some(ActiveOptionPicker {
+        self.modal.agent_option_picker = Some(ActiveOptionPicker {
             local_id,
             option_id,
             label,
@@ -272,10 +275,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(picker) = self.agents.option_picker.clone() else {
+        let Some(picker) = self.modal.agent_option_picker.clone() else {
             return;
         };
-        let query = self.agents.option_picker_input.read(cx).value();
+        let query = self.modal.agent_option_picker_input.read(cx).value();
         let chosen = self
             .agent_session(picker.local_id, cx)
             .and_then(|s| s.config_options.iter().find(|o| o.id == picker.option_id))
@@ -284,7 +287,7 @@ impl CresoWorkspace {
         if let Some(val) = chosen {
             self.set_agent_config_option(picker.local_id, picker.option_id, val, cx);
         }
-        self.agents.option_picker = None;
+        self.modal.agent_option_picker = None;
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
@@ -299,7 +302,7 @@ impl CresoWorkspace {
         value: String,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd();
+        let cwd = self.bound_agent_cwd(cx);
         if let Err(err) = AgentRegistry::set_config_option(&cwd, local_id, option_id, value, cx) {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }

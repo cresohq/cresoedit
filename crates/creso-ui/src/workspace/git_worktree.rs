@@ -14,8 +14,9 @@ use gpui_kit::{
     AnyWindowHandle, App, BorrowAppContext, Context, EntityId, WeakEntity, Window, point, px,
 };
 
-use super::{CresoWorkspace, GitOperationStatus};
+use super::CresoWorkspace;
 use crate::app_state::AppState;
+use crate::git_panel::GitOperationStatus;
 use buffers::{Reload, affected_path, protected_buffer, reconcile_reload, save_block};
 
 /// Reloads editor text from disk without jumping the viewport or caret to the top.
@@ -109,12 +110,12 @@ impl CresoWorkspace {
             doc.path(),
             target,
             cx.global::<AppState>().git_worktree_root.as_deref(),
-            self.git_worktree.stale_docs.contains(&doc.id()),
+            self.git.worktree.stale_docs.contains(&doc.id()),
         )
     }
 
     pub(super) fn git_repo_is_busy(&self, cx: &App) -> bool {
-        if self.git_worktree.root.is_some() {
+        if self.git.worktree.root.is_some() {
             return true;
         }
         let Some(busy_root) = cx.global::<AppState>().git_worktree_root.as_deref() else {
@@ -249,9 +250,9 @@ impl CresoWorkspace {
                 return;
             }
         };
-        self.git_worktree.error = None;
-        self.git_worktree.root = Some(root.clone());
-        self.git_worktree.reload_epoch = self.git_worktree.reload_epoch.wrapping_add(1);
+        self.git.worktree.error = None;
+        self.git.worktree.root = Some(root.clone());
+        self.git.worktree.reload_epoch = self.git.worktree.reload_epoch.wrapping_add(1);
         cx.update_global::<AppState, _>(|state, _| state.git_worktree_root = Some(root.clone()));
         if matches!(report, WorktreeReport::Panel(_)) {
             let status = if is_remote {
@@ -306,7 +307,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.git_worktree.root = None;
+        self.git.worktree.root = None;
         if self.refresh_after_worktree(root, window, cx) {
             if matches!(report, WorktreeReport::Panel(_)) {
                 self.set_git_operation_status_for_root(root, None);
@@ -361,7 +362,7 @@ impl CresoWorkspace {
             if let Ok(open) = peer.workspace.update(cx, |ws, cx| {
                 let open = ws.worktree_open_files(root, paths, dirty_policy, cx)?;
                 if !open.is_empty() || ws.has_git_repo(root) {
-                    ws.git_worktree.reload_epoch = ws.git_worktree.reload_epoch.wrapping_add(1);
+                    ws.git.worktree.reload_epoch = ws.git.worktree.reload_epoch.wrapping_add(1);
                     ws.preview_request = ws.preview_request.wrapping_add(1);
                 }
                 Ok::<_, String>(open)
@@ -383,7 +384,7 @@ impl CresoWorkspace {
         if !self.has_git_repo(root) {
             return false;
         }
-        self.active_diff = None;
+        self.git.active_diff = None;
         self.refresh_active_project(window, cx);
         true
     }
@@ -450,7 +451,7 @@ impl CresoWorkspace {
         self.set_error(error.clone());
         match report {
             WorktreeReport::Branch(id, _) if self.branch_modal_id() == Some(*id) => {
-                self.git_worktree.error = Some(error);
+                self.git.worktree.error = Some(error);
             }
             WorktreeReport::Panel(_) => {
                 self.set_git_operation_status_for_root(
@@ -485,7 +486,7 @@ impl CresoWorkspace {
                 success
             }
         };
-        if self.git_worktree.stale_docs.is_empty() {
+        if self.git.worktree.stale_docs.is_empty() {
             self.set_info(success);
         } else {
             self.set_error("Git updated the working tree. Use Save As to keep edits in tabs that could not be reloaded.");
@@ -511,7 +512,7 @@ impl CresoWorkspace {
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
-                self.git_worktree.stale_docs.remove(&id);
+                self.git.worktree.stale_docs.remove(&id);
                 if text_changed {
                     let text = doc.text();
                     if let Some(slot) = self.editors.get_mut(&id) {
@@ -537,7 +538,7 @@ impl CresoWorkspace {
                 self.force_close_tab(id, window, cx);
             }
             Reload::Preserve => {
-                self.git_worktree.stale_docs.insert(id);
+                self.git.worktree.stale_docs.insert(id);
             }
         }
     }

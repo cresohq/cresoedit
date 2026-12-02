@@ -1,13 +1,15 @@
 //! Workspace render helpers, status bar, welcome screen, and action attachment.
 
-use creso_core::{DocumentId, ImageToolbarPosition, LineEnding, SidebarPosition};
+mod layout;
+
+use creso_core::{DocumentId, ImageToolbarPosition, LineEnding};
 use gpui_kit::InteractiveElement;
 use gpui_kit::component::input::Search;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
-    AppContext, Context, Div, DragMoveEvent, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, StatefulInteractiveElement, Styled, Window, div, img, px, rems,
+    Context, Div, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
+    StatefulInteractiveElement, Styled, Window, div, img, px, rems,
 };
 
 use super::{CresoWorkspace, ExplorerPromptKind, StatusLevel};
@@ -20,11 +22,10 @@ use crate::actions::{
     ToggleStatusBarNotice, ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme,
     ToggleStatusBarZoom, ToggleTabCloseButton, ToggleTabIcons,
 };
-use crate::agent_panel::AgentDockResizeDrag;
+use crate::agent_panel::AgentStatusBadge;
 use crate::app_state;
 use crate::assets::APP_ICON_PATH;
 use crate::git_panel::{GitPanelSection, SidebarTab};
-use crate::split_view::{EmptyDragView, SidebarResizeDrag, TerminalResizeDrag};
 
 impl CresoWorkspace {
     pub(super) fn render_dirty_guard_banner(
@@ -102,7 +103,7 @@ impl CresoWorkspace {
                                 .cursor_pointer()
                                 .text_color(cancel_text)
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.pending_close = None;
+                                    this.modal.pending_close = None;
                                     this.tab_bar.pending_close_queue.clear();
                                     this.tab_bar.pending_close_pane = None;
                                     cx.notify();
@@ -477,26 +478,22 @@ impl CresoWorkspace {
             );
         }
 
-        let (working_agents, pending_approvals) = self.agent_status_counts(cx);
-        let visible_chat_count = self.visible_agent_sessions(cx).len();
-        let ai_status_label = if pending_approvals > 0 {
-            format!("✦ AI ({pending_approvals}!)")
-        } else if working_agents > 0 {
-            format!("✦ AI ({working_agents})")
-        } else if visible_chat_count > 0 {
-            format!("✦ AI ({visible_chat_count})")
-        } else {
-            String::from("✦ AI")
+        let ai_status_label = match self.agent_badge {
+            AgentStatusBadge::Approval(count) => format!("✦ AI ({count}!)"),
+            AgentStatusBadge::Working(count) | AgentStatusBadge::Idle(count) if count > 0 => {
+                format!("✦ AI ({count})")
+            }
+            _ => String::from("✦ AI"),
         };
-        let ai_color = if pending_approvals > 0 {
-            theme.warning
-        } else if working_agents > 0
-            || self.config.agent_dock_visible
-            || self.agents.fullscreen_open
-        {
-            theme.primary
-        } else {
-            theme.muted_foreground
+        let ai_color = match self.agent_badge {
+            AgentStatusBadge::Approval(_) => theme.warning,
+            AgentStatusBadge::Working(_) => theme.primary,
+            AgentStatusBadge::Idle(_)
+                if self.config.agent_dock_visible || self.agent_fullscreen_open =>
+            {
+                theme.primary
+            }
+            AgentStatusBadge::Idle(_) => theme.muted_foreground,
         };
         row = row.child(
             div()
@@ -532,7 +529,7 @@ impl CresoWorkspace {
             left = left.child(git_badges);
         }
 
-        if items.git_identity && self.git_repo.is_some() {
+        if items.git_identity && self.git.repo.is_some() {
             let identity_label = self.active_git_profile_label();
             let hover_surface = cx.theme().secondary_hover;
             left = left.child(
@@ -600,191 +597,6 @@ impl CresoWorkspace {
             )
             .child(left)
             .child(self.render_status_right_controls(cx))
-    }
-
-    pub(super) fn render_center_column(
-        &self,
-        reserve_traffic_lights: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let mut center_column = div()
-            .id("center-editor-terminal-col")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w(px(0.0))
-            .h_full()
-            .overflow_hidden()
-            .on_drag_move::<TerminalResizeDrag>(cx.listener(
-                |this, event: &DragMoveEvent<TerminalResizeDrag>, window, cx| {
-                    let scale = this.config.ui_scale.max(0.5);
-                    let raw_height = f32::from(event.bounds.bottom() - event.event.position.y);
-                    this.config.set_terminal_height(raw_height / scale);
-                    this.sync_terminal_grid_size(window, cx);
-                    cx.notify();
-                },
-            ))
-            .on_drop::<TerminalResizeDrag>(cx.listener(|this, _, _, cx| {
-                this.persist_config_async(cx);
-            }));
-
-        if let Some(pending_id) = self.pending_close
-            && let Some(banner) = self.render_dirty_guard_banner(pending_id, cx)
-        {
-            center_column = center_column.child(banner);
-        }
-
-        if self.agents.fullscreen_open {
-            center_column =
-                center_column.child(self.mount_agent_fullscreen(reserve_traffic_lights));
-        } else if let Some(diff_view) = &self.active_diff {
-            center_column = center_column.child(Self::render_diff_pane(diff_view, cx));
-        } else {
-            center_column = center_column.child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .size_full()
-                    .child(self.render_split_editor_tree(reserve_traffic_lights, cx)),
-            );
-        }
-
-        if self.terminal_open {
-            center_column = center_column.child(self.terminal.clone());
-        }
-
-        center_column
-    }
-
-    pub(super) fn render_main_horizontal_area(
-        &self,
-        is_fullscreen: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let show_agent_dock = self.config.agent_dock_visible && !self.agents.fullscreen_open;
-        let agent_dock_side = self.config.agent_dock_position();
-        let left_panel_visible = (self.config.sidebar_visible
-            && self.config.sidebar_position == SidebarPosition::Left)
-            || (show_agent_dock && agent_dock_side == SidebarPosition::Left);
-        let reserve_editor_traffic_lights = !is_fullscreen && !left_panel_visible;
-        let center_column = self.render_center_column(reserve_editor_traffic_lights, cx);
-
-        let mut main_row = div()
-            .id("workspace-main-row")
-            .flex()
-            .flex_row()
-            .flex_1()
-            .min_h(px(0.0))
-            .w_full()
-            .on_drag_move::<SidebarResizeDrag>(cx.listener(
-                |this, event: &DragMoveEvent<SidebarResizeDrag>, window, cx| {
-                    let scale = this.config.ui_scale.max(0.5);
-                    let raw_width = match this.config.sidebar_position {
-                        SidebarPosition::Left => {
-                            f32::from(event.event.position.x - event.bounds.origin.x)
-                        }
-                        SidebarPosition::Right => {
-                            f32::from(event.bounds.right() - event.event.position.x)
-                        }
-                    };
-                    this.config.set_sidebar_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window, cx);
-                    cx.notify();
-                },
-            ))
-            .on_drop::<SidebarResizeDrag>(cx.listener(|this, _, _, cx| {
-                this.persist_config_async(cx);
-            }))
-            .on_drag_move::<AgentDockResizeDrag>(cx.listener(
-                |this, event: &DragMoveEvent<AgentDockResizeDrag>, window, cx| {
-                    let scale = this.config.ui_scale.max(0.5);
-                    let raw_width = match this.config.agent_dock_position() {
-                        SidebarPosition::Left => {
-                            f32::from(event.event.position.x - event.bounds.origin.x)
-                        }
-                        SidebarPosition::Right => {
-                            f32::from(event.bounds.right() - event.event.position.x)
-                        }
-                    };
-                    this.config.set_agent_dock_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window, cx);
-                    cx.notify();
-                },
-            ))
-            .on_drop::<AgentDockResizeDrag>(cx.listener(|this, _, _, cx| {
-                this.persist_config_async(cx);
-            }));
-
-        let theme = cx.theme();
-        let border_color = theme.border;
-        let accent_color = theme.primary;
-
-        // Mount left-side panel first (either Sidebar or mirrored Agent Dock).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Left {
-            main_row = main_row
-                .child(self.render_sidebar(is_fullscreen, cx))
-                .child(Self::render_dock_resizer(
-                    "sidebar-resize-handle",
-                    SidebarResizeDrag,
-                    border_color,
-                    accent_color,
-                ));
-        } else if show_agent_dock && agent_dock_side == SidebarPosition::Left {
-            main_row = main_row.child(self.mount_agent_dock(is_fullscreen)).child(
-                Self::render_dock_resizer(
-                    "agent-dock-resize-handle",
-                    AgentDockResizeDrag,
-                    border_color,
-                    accent_color,
-                ),
-            );
-        }
-
-        main_row = main_row.child(center_column);
-
-        // Mount right-side panel last (always opposite the left panel).
-        if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Right {
-            main_row = main_row
-                .child(Self::render_dock_resizer(
-                    "sidebar-resize-handle",
-                    SidebarResizeDrag,
-                    border_color,
-                    accent_color,
-                ))
-                .child(self.render_sidebar(is_fullscreen, cx));
-        } else if show_agent_dock && agent_dock_side == SidebarPosition::Right {
-            main_row = main_row
-                .child(Self::render_dock_resizer(
-                    "agent-dock-resize-handle",
-                    AgentDockResizeDrag,
-                    border_color,
-                    accent_color,
-                ))
-                .child(self.mount_agent_dock(is_fullscreen));
-        }
-
-        main_row
-    }
-
-    pub(super) fn render_dock_resizer<D: 'static>(
-        id: &'static str,
-        drag: D,
-        border_color: gpui_kit::Hsla,
-        accent_color: gpui_kit::Hsla,
-    ) -> impl IntoElement {
-        div()
-            .id(id)
-            .flex()
-            .items_center()
-            .justify_center()
-            .w(px(6.0))
-            .h_full()
-            .flex_shrink_0()
-            .cursor_col_resize()
-            .hover(move |s| s.bg(accent_color.opacity(0.25)))
-            .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyDragView))
-            .child(div().w(px(1.0)).h_full().bg(border_color))
     }
 
     pub(super) fn on_search_in_file(
@@ -938,7 +750,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some((target_repo, message)) = self.pending_ai_commit_text.take() else {
+        let Some((target_repo, message)) = self.git.pending_ai_commit_text.take() else {
             return;
         };
         if let Some(root) = target_repo {
@@ -947,45 +759,12 @@ impl CresoWorkspace {
             }
             self.set_git_panel_section_for_root(&root, GitPanelSection::Changes);
         } else {
-            self.git_commit_input
+            self.git
+                .commit_input
                 .update(cx, |input, cx| input.set_value(&message, window, cx));
-            self.git_panel_section = GitPanelSection::Changes;
+            self.git.section = GitPanelSection::Changes;
         }
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Git;
-    }
-
-    /// Stacks app / CLI update toasts in the bottom-right corner.
-    pub(super) fn render_corner_toasts(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement> {
-        #[cfg(target_os = "macos")]
-        let app_toast = crate::updater::render_toast_card(cx);
-        #[cfg(not(target_os = "macos"))]
-        let app_toast = None::<Div>;
-        let cli_toast = self.render_cli_update_toast(cx);
-        if app_toast.is_none() && cli_toast.is_none() {
-            return None;
-        }
-
-        let mut stack = div()
-            .id("corner-toast-stack")
-            .occlude()
-            .absolute()
-            .right_3()
-            .bottom_8()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .items_end()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation());
-        if let Some(toast) = app_toast {
-            stack = stack.child(toast);
-        }
-        if let Some(toast) = cli_toast {
-            stack = stack.child(toast);
-        }
-        Some(stack)
     }
 }

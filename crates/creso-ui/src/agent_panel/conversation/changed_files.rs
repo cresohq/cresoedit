@@ -1,5 +1,6 @@
 //! Collapsible per-chat "Changed files" bar backed by live Git numstat and the center diff viewer.
 
+use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -13,8 +14,8 @@ use gpui_kit::component::{
     tooltip::Tooltip,
 };
 use gpui_kit::{
-    Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    App, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::agent_panel::AgentSessionRef;
@@ -26,7 +27,34 @@ pub(crate) struct ChatFileStatsCache {
     pub(crate) fingerprint: u64,
     pub(crate) git_epoch: u64,
     pub(crate) in_flight: bool,
+    refresh_pending: bool,
     pub(crate) stats: BTreeMap<PathBuf, FileDiffStat>,
+}
+
+impl ChatFileStatsCache {
+    fn begin_refresh(
+        &mut self,
+        force: bool,
+        fingerprint: u64,
+        git_epoch: u64,
+        no_files: bool,
+    ) -> bool {
+        if self.in_flight {
+            self.refresh_pending = true;
+            return false;
+        }
+        if no_files {
+            self.fingerprint = fingerprint;
+            self.git_epoch = git_epoch;
+            self.stats.clear();
+            return false;
+        }
+        if !force && self.fingerprint == fingerprint && self.git_epoch == git_epoch {
+            return false;
+        }
+        self.in_flight = true;
+        true
+    }
 }
 
 /// Which center diff mode should open when clicking a changed file in a chat.
@@ -145,7 +173,7 @@ pub(crate) fn split_display_path(path: &Path) -> (String, Option<String>) {
     (file_name, dir_hint)
 }
 
-fn change_kind_color(kind: FileChangeKind, cx: &Context<'_, CresoWorkspace>) -> Hsla {
+fn change_kind_color(kind: FileChangeKind, cx: &App) -> Hsla {
     let theme = cx.theme();
     match kind {
         FileChangeKind::Added | FileChangeKind::Untracked => theme.success,
@@ -155,12 +183,7 @@ fn change_kind_color(kind: FileChangeKind, cx: &Context<'_, CresoWorkspace>) -> 
     }
 }
 
-fn render_line_delta(
-    additions: usize,
-    deletions: usize,
-    is_binary: bool,
-    cx: &Context<'_, CresoWorkspace>,
-) -> Option<Div> {
+fn render_line_delta(additions: usize, deletions: usize, is_binary: bool, cx: &App) -> Option<Div> {
     let theme = cx.theme();
     if is_binary {
         return Some(
@@ -201,10 +224,11 @@ fn render_line_delta(
     Some(row)
 }
 
-impl CresoWorkspace {
+impl AgentPanelView {
     /// Renders the collapsible "Changed files" strip directly above the composer when this chat
     /// has edited at least one file.
     pub(super) fn render_changed_files_strip(
+        &self,
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
@@ -246,13 +270,7 @@ impl CresoWorkspace {
             .border_color(theme.border)
             .bg(theme.secondary.opacity(0.35))
             .p_0p5()
-            .child(Self::render_changed_files_header(
-                local_id,
-                expanded,
-                label,
-                header_right,
-                cx,
-            ));
+            .child(self.render_changed_files_header(local_id, expanded, label, header_right, cx));
 
         if !expanded {
             return Some(box_div);
@@ -280,6 +298,7 @@ impl CresoWorkspace {
     }
 
     fn render_changed_files_header(
+        &self,
         local_id: u64,
         expanded: bool,
         label: String,
@@ -293,13 +312,13 @@ impl CresoWorkspace {
             .w_full()
             .aria_expanded(expanded)
             .accessibility_label(label.clone())
-            .on_click(cx.listener(move |this, _, window, cx| {
-                let now_expanded = if let Some(ui) = this.agent_ui_mut(local_id, cx) {
-                    ui.changed_files_expanded = !ui.changed_files_expanded;
-                    ui.changed_files_expanded
-                } else {
-                    false
-                };
+            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                let now_expanded = this
+                    .update_agent_ui(local_id, cx, |ui| {
+                        ui.changed_files_expanded = !ui.changed_files_expanded;
+                        ui.changed_files_expanded
+                    })
+                    .unwrap_or(false);
                 if now_expanded {
                     this.refresh_active_chat_changed_files_stats(true, window, cx);
                 }
@@ -369,8 +388,8 @@ impl CresoWorkspace {
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
             .tooltip(move |window, cx| Tooltip::new(tooltip_text.clone()).build(window, cx))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_agent_edited_file_diff(diff_path.clone(), window, cx);
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(AgentPanelEvent::OpenGitDiff(diff_path.clone()));
             }))
             .child(
                 div()
@@ -424,28 +443,32 @@ impl CresoWorkspace {
                     .icon(Icon::new(LucideIcon::FileText).xsmall())
                     .tooltip("Open file in editor")
                     .accessibility_label("Open file in editor")
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_agent_edited_file_in_editor(editor_path.clone(), window, cx);
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(AgentPanelEvent::OpenFile(editor_path.clone()));
                     })),
             )
     }
+}
 
+impl CresoWorkspace {
     /// Marks all chat changed-file Git stats stale and refreshes the currently visible chat.
     pub(crate) fn bump_chat_changed_files_stats(
-        &mut self,
+        &self,
         window: &Window,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) {
-        self.agents.git_stats_epoch = self.agents.git_stats_epoch.saturating_add(1);
+        self.update_agent_state(cx, |agents| {
+            agents.git_stats_epoch = agents.git_stats_epoch.saturating_add(1);
+        });
         self.refresh_active_chat_changed_files_stats(false, window, cx);
     }
 
     /// Refreshes Git numstat counts for the currently selected agent chat on the background executor.
     pub(crate) fn refresh_active_chat_changed_files_stats(
-        &mut self,
+        &self,
         force: bool,
         window: &Window,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) {
         let Some(local_id) = self.active_agent_session_id(cx) else {
             return;
@@ -458,29 +481,17 @@ impl CresoWorkspace {
         };
 
         let fingerprint = chat_edited_files_fingerprint(&edited_files);
-        let git_epoch = self.agents.git_stats_epoch;
+        let git_epoch = self.agent_state(cx).git_stats_epoch;
 
-        if edited_files.is_empty() {
-            let ui = self.agents.ui_for_chat_mut(&chat_id);
-            ui.changed_files_stats.fingerprint = fingerprint;
-            ui.changed_files_stats.git_epoch = git_epoch;
-            ui.changed_files_stats.stats.clear();
+        let needs_refresh = self.update_agent_state(cx, |agents| {
+            let stats = &mut agents.ui_for_chat_mut(&chat_id).changed_files_stats;
+            stats.begin_refresh(force, fingerprint, git_epoch, edited_files.is_empty())
+        });
+        if !needs_refresh {
             return;
         }
 
-        let ui = self.agents.ui_for_chat_mut(&chat_id);
-        if ui.changed_files_stats.in_flight {
-            return;
-        }
-        if !force
-            && ui.changed_files_stats.fingerprint == fingerprint
-            && ui.changed_files_stats.git_epoch == git_epoch
-        {
-            return;
-        }
-        ui.changed_files_stats.in_flight = true;
-
-        let canonical_cwd = self.bound_agent_cwd();
+        let canonical_cwd = self.bound_agent_cwd(cx);
         let mut by_repo: BTreeMap<PathBuf, (GitRepo, Vec<(PathBuf, String)>)> = BTreeMap::new();
         for chat_path in &edited_files {
             let abs = if chat_path.is_absolute() {
@@ -501,16 +512,19 @@ impl CresoWorkspace {
         }
 
         if by_repo.is_empty() {
-            let ui = self.agents.ui_for_chat_mut(&chat_id);
-            ui.changed_files_stats.in_flight = false;
-            ui.changed_files_stats.fingerprint = fingerprint;
-            ui.changed_files_stats.git_epoch = git_epoch;
-            ui.changed_files_stats.stats.clear();
+            self.update_agent_state(cx, |agents| {
+                let stats = &mut agents.ui_for_chat_mut(&chat_id).changed_files_stats;
+                stats.in_flight = false;
+                stats.fingerprint = fingerprint;
+                stats.git_epoch = git_epoch;
+                stats.stats.clear();
+            });
             return;
         }
 
         let jobs: Vec<(GitRepo, Vec<(PathBuf, String)>)> = by_repo.into_values().collect();
-        cx.spawn_in(window, async move |this, cx| {
+        let panel = self.agent_panel.downgrade();
+        cx.spawn_in(window, async move |_, cx| {
             let computed = cx
                 .background_executor()
                 .spawn(async move {
@@ -530,16 +544,25 @@ impl CresoWorkspace {
                 })
                 .await;
 
-            // Defer so this cannot nest into an in-flight workspace update (e.g. ⌘V paste).
             let _ = cx.update(|_, app_cx| {
                 app_cx.defer(move |app_cx| {
-                    let _ = this.update(app_cx, |ws, cx| {
-                        let ui = ws.agents.ui_for_chat_mut(&chat_id);
-                        ui.changed_files_stats.in_flight = false;
-                        ui.changed_files_stats.fingerprint = fingerprint;
-                        ui.changed_files_stats.git_epoch = git_epoch;
-                        ui.changed_files_stats.stats = computed;
-                        cx.notify();
+                    let _ = panel.update(app_cx, |panel, cx| {
+                        let same_workspace = panel.is_attached_to(&canonical_cwd);
+                        let Some(ui) = panel.state.ui_by_chat.get_mut(&chat_id) else {
+                            return;
+                        };
+                        let stats = &mut ui.changed_files_stats;
+                        stats.in_flight = false;
+                        let refresh_pending = std::mem::take(&mut stats.refresh_pending);
+                        if same_workspace {
+                            stats.fingerprint = fingerprint;
+                            stats.git_epoch = git_epoch;
+                            stats.stats = computed;
+                            cx.notify();
+                            if refresh_pending {
+                                cx.emit(AgentPanelEvent::RefreshChangedFiles);
+                            }
+                        }
                     });
                 });
             });
@@ -555,13 +578,13 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agents.fullscreen_open {
-            self.agents.fullscreen_open = false;
+        if self.agent_fullscreen_open {
+            self.agent_fullscreen_open = false;
             self.config.agent_dock_visible = true;
             cx.notify();
         }
 
-        let canonical_cwd = self.bound_agent_cwd();
+        let canonical_cwd = self.bound_agent_cwd(cx);
         let abs_path = if path.is_absolute() {
             path.clone()
         } else {
@@ -577,7 +600,7 @@ impl CresoWorkspace {
         };
 
         let repo_root = repo.root().to_path_buf();
-        let active_chat_id = self.agents.active_chat_id.clone();
+        let active_chat_id = self.agent_state(cx).active_chat_id.clone();
         let rel_for_git = rel_path.clone();
         let chat_path = path.clone();
 
@@ -593,14 +616,16 @@ impl CresoWorkspace {
 
             let _ = this.update_in(cx, |ws, window, cx| {
                 if let Some(chat_id) = active_chat_id.as_deref() {
-                    let ui = ws.agents.ui_for_chat_mut(chat_id);
-                    if let Some(fresh) = stat {
-                        ui.changed_files_stats
-                            .stats
-                            .insert(chat_path.clone(), fresh);
-                    } else {
-                        ui.changed_files_stats.stats.remove(&chat_path);
-                    }
+                    ws.update_agent_state(cx, |agents| {
+                        let ui = agents.ui_for_chat_mut(chat_id);
+                        if let Some(fresh) = stat {
+                            ui.changed_files_stats
+                                .stats
+                                .insert(chat_path.clone(), fresh);
+                        } else {
+                            ui.changed_files_stats.stats.remove(&chat_path);
+                        }
+                    });
                 }
 
                 match stat.map(diff_open_mode_for_stat) {
@@ -633,8 +658,8 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agents.fullscreen_open {
-            self.agents.fullscreen_open = false;
+        if self.agent_fullscreen_open {
+            self.agent_fullscreen_open = false;
             self.config.agent_dock_visible = true;
             cx.notify();
         }
@@ -645,6 +670,14 @@ impl CresoWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queues_a_stats_refresh_while_a_previous_request_is_running() {
+        let mut stats = ChatFileStatsCache::default();
+        assert!(stats.begin_refresh(false, 1, 0, false));
+        assert!(!stats.begin_refresh(false, 2, 1, false));
+        assert!(stats.refresh_pending);
+    }
 
     #[test]
     fn builds_summary_totals_and_display_paths() {

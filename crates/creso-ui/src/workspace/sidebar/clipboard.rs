@@ -82,7 +82,7 @@ impl CresoWorkspace {
         }
         cx.write_to_clipboard(ClipboardItem::new_string(paths_as_text(&paths)));
         let count = paths.len();
-        self.file_clipboard = paths;
+        self.explorer.file_clipboard = paths;
         self.set_info(if count == 1 {
             String::from("Copied 1 item (right-click to paste or press ⌘V)")
         } else {
@@ -98,21 +98,22 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let Some(root) = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
             return;
         };
         let Some(paste) = read_clipboard(cx)
-            .and_then(|item| ExplorerPaste::from_clipboard(item, &self.file_clipboard))
+            .and_then(|item| ExplorerPaste::from_clipboard(item, &self.explorer.file_clipboard))
         else {
             self.set_info("The clipboard does not contain files or an image.");
             cx.notify();
             return;
         };
 
-        let selection = self.focused_tree_path.clone();
+        let selection = self.explorer.focused_tree_path.clone();
         let project_root = root.clone();
         cx.spawn_in(window, async move |this, cx| {
             let (target, created, result) = cx
@@ -127,7 +128,8 @@ impl CresoWorkspace {
 
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws
-                    .project_tree
+                    .explorer
+                    .tree
                     .as_ref()
                     .is_none_or(|tree| tree.root_path != project_root)
                 {
@@ -136,7 +138,7 @@ impl CresoWorkspace {
                 let count = created.len();
                 if count > 0 {
                     ws.push_sidebar_undo(SidebarUndoOp::Created(created));
-                    ws.expanded_dirs.insert(target);
+                    ws.explorer.expanded_dirs.insert(target);
                     ws.refresh_active_project(window, cx);
                 }
                 match result {

@@ -339,7 +339,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if !matches!(
-            self.active_modal,
+            self.modal.active,
             Some(ActiveModal::DefinitionPicker { .. })
         ) {
             return false;
@@ -385,7 +385,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let target = match &self.active_modal {
+        let target = match &self.modal.active {
             Some(ActiveModal::DefinitionPicker {
                 targets,
                 selected_index,

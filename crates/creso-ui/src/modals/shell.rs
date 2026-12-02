@@ -76,7 +76,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.cancel_theme_preview(window, cx);
-        self.active_modal = Some(modal);
+        self.modal.active = Some(modal);
         if let Some(handle) = focus_handle {
             handle.focus(window, cx);
             window.defer(cx, move |window, cx| {

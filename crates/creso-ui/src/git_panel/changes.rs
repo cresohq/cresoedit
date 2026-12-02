@@ -230,7 +230,7 @@ impl CresoWorkspace {
                         .xsmall()
                         .primary()
                         .label("Review next conflict")
-                        .disabled(self.git_worktree.root.is_some())
+                        .disabled(self.git.worktree.root.is_some())
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.git_open_conflict_async(
                                 repo_root.clone(),
@@ -329,11 +329,9 @@ impl CresoWorkspace {
         let submodule_items = if view.is_submodule {
             status_submodule_group_items(summary)
         } else {
-            let discovered: Vec<String> = self
-                .git_submodules
-                .iter()
-                .map(|sub| sub.rel_path.clone())
-                .collect();
+            let submodules = &self.git.submodules;
+            let discovered: Vec<String> =
+                submodules.iter().map(|sub| sub.rel_path.clone()).collect();
             root_submodule_group_items(&discovered, summary)
         };
 
@@ -709,7 +707,7 @@ impl CresoWorkspace {
             bucket,
         };
         let is_selected = view.selected.contains(&key);
-        let is_active_diff = self.active_diff.as_ref().is_some_and(|diff| {
+        let is_active_diff = self.git.active_diff.as_ref().is_some_and(|diff| {
             diff.repo_root == repo_root
                 && diff.commit_rev.is_none()
                 && diff.rel_path == entry.path

@@ -111,8 +111,8 @@ impl CresoWorkspace {
     /// window-local child processes outlive the window.
     pub(crate) fn shutdown_runtime_resources(&mut self, cx: &mut Context<'_, Self>) {
         self.detach_workspace_agents(cx);
-        self.watcher = None;
-        drop(self.watcher_task.take());
+        self.explorer.watcher = None;
+        drop(self.explorer.watcher_task.take());
         self.terminal.update(cx, |term, _| term.shutdown());
         self.terminal_open = false;
     }

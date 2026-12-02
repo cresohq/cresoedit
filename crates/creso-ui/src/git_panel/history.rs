@@ -157,7 +157,7 @@ impl CresoWorkspace {
             node.refs.join(", ")
         };
         let graph = node.graph.clone();
-        let is_active = self.active_diff.as_ref().is_some_and(|d| {
+        let is_active = self.git.active_diff.as_ref().is_some_and(|d| {
             d.repo_root.as_path() == repo_root && d.commit_rev.as_ref() == Some(&node.hash)
         });
 

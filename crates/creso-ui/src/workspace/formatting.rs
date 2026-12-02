@@ -14,7 +14,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.active_modal.is_some() {
+        if self.modal.active.is_some() {
             return;
         }
         let Some(doc) = self.active_focused_document() else {
@@ -41,7 +41,8 @@ impl CresoWorkspace {
         let snapshot = editor.text().clone();
         let editor = slot.state.clone();
         let project_root = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|index| index.root_path.clone());
         slot.formatting = true;

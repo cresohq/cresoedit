@@ -75,8 +75,8 @@ impl CresoWorkspace {
     ) {
         // Opening a file from the sidebar / quick-open / search should leave the
         // AI Agents fullscreen workspace so the editor is visible again.
-        self.agents.fullscreen_open = false;
-        self.active_diff = None;
+        self.agent_fullscreen_open = false;
+        self.git.active_diff = None;
         // Cancel any in-flight browse so a stale load cannot re-open a dropped preview.
         self.preview_request = self.preview_request.wrapping_add(1);
 
@@ -127,7 +127,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        self.pending_close = None;
+        self.modal.pending_close = None;
         if let Some(existing_pane) = self
             .layout
             .all_pane_ids()
@@ -258,8 +258,8 @@ impl CresoWorkspace {
         }
         self.drop_inactive_preview_in_pane(pane_id);
         self.tabs.select_by_id(doc_id);
-        self.pending_close = None;
-        self.active_diff = None;
+        self.modal.pending_close = None;
+        self.git.active_diff = None;
         // Keep Explorer accent aligned with the open tab so a previous selection
         // cannot leave a second file marked beside the active one.
         self.sync_sidebar_selection_to_active_document();
@@ -290,7 +290,7 @@ impl CresoWorkspace {
         if let Some(doc_id) = other_doc {
             self.layout
                 .drop_document(focused, doc_id, DropZone::Right, Some(focused));
-            self.active_diff = None;
+            self.git.active_diff = None;
             self.focus_active_editor(window, cx);
             self.set_info("Split view opened (drag files or tabs to split)");
         } else {
@@ -343,7 +343,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.active_diff = None;
+        self.git.active_diff = None;
         self.layout
             .drop_document(target_pane, doc_id, zone, Some(source_pane));
         self.tabs.select_by_id(doc_id);
@@ -364,9 +364,9 @@ impl CresoWorkspace {
         if self.tabs.document(doc_id).is_none() {
             return;
         }
-        self.agents.fullscreen_open = false;
-        self.active_diff = None;
-        self.pending_close = None;
+        self.agent_fullscreen_open = false;
+        self.git.active_diff = None;
+        self.modal.pending_close = None;
         if let Some(existing_pane) = self
             .layout
             .all_pane_ids()
@@ -556,8 +556,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let doc_id = self.tabs.new_untitled(language);
-        self.pending_close = None;
-        self.active_diff = None;
+        self.modal.pending_close = None;
+        self.git.active_diff = None;
         self.attach_editor_for_document(doc_id, true, window, cx);
         self.layout.open_in_focused(doc_id);
         self.tabs.select_by_id(doc_id);
@@ -589,8 +589,8 @@ impl CresoWorkspace {
                 pane.select_doc(first_id);
             }
         }
-        self.pending_close = None;
-        self.active_diff = None;
+        self.modal.pending_close = None;
+        self.git.active_diff = None;
         self.focus_active_editor(window, cx);
         self.set_info("Opened demo tabs (Rust · TypeScript · PHP) — press ⌘T to find a file");
         self.update_window_title(window, cx);
@@ -653,7 +653,7 @@ impl CresoWorkspace {
                 }
                 ws.pending_restore_files.clear();
                 ws.pending_restore_active = None;
-                ws.pending_close = None;
+                ws.modal.pending_close = None;
                 if restore_agent_focus {
                     ws.focus_agent_prompt_if_visible(window, cx);
                 }
@@ -718,7 +718,7 @@ impl CresoWorkspace {
             .path()
             .and_then(|p| p.parent())
             .map(PathBuf::from)
-            .or_else(|| self.project_tree.as_ref().map(|idx| idx.root_path.clone()))
+            .or_else(|| self.explorer.tree.as_ref().map(|idx| idx.root_path.clone()))
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
 
@@ -797,7 +797,7 @@ impl CresoWorkspace {
                 match io_result {
                     Ok(reloaded_cfg) => {
                         ws.sync_editor_to_document(doc_id, cx);
-                        ws.git_worktree.stale_docs.remove(&doc_id);
+                        ws.git.worktree.stale_docs.remove(&doc_id);
                         ws.extensions.forget_document(doc_id);
                         let display_name = target_path
                             .file_name()
@@ -838,7 +838,7 @@ impl CresoWorkspace {
                             if close_after {
                                 ws.set_info("Saved the earlier revision. The tab still has unsaved changes.");
                             }
-                            ws.pending_close = None;
+                            ws.modal.pending_close = None;
                             ws.update_window_title(window, cx);
                             cx.notify();
                         }
@@ -886,7 +886,7 @@ impl CresoWorkspace {
             self.focus_active_editor(window, cx);
             self.update_window_title(window, cx);
             cx.notify();
-            if self.pending_close.is_none() {
+            if self.modal.pending_close.is_none() {
                 self.drain_pending_close_queue(window, cx);
             }
             return;
@@ -914,8 +914,8 @@ impl CresoWorkspace {
                 pane.select_doc(doc_id);
             }
             self.tabs.select_by_id(doc_id);
-            self.active_diff = None;
-            self.pending_close = Some(doc_id);
+            self.git.active_diff = None;
+            self.modal.pending_close = Some(doc_id);
             cx.notify();
             return;
         }
@@ -948,12 +948,12 @@ impl CresoWorkspace {
         self.extensions.forget_document(doc_id);
         self.editors.remove(&doc_id);
         self.image_viewers.remove(&doc_id);
-        self.git_worktree.stale_docs.remove(&doc_id);
+        self.git.worktree.stale_docs.remove(&doc_id);
         self.saving_docs.remove(&doc_id);
         self.resave_needed.remove(&doc_id);
         self.forget_closed_tab_selection(doc_id);
-        if self.pending_close == Some(doc_id) {
-            self.pending_close = None;
+        if self.modal.pending_close == Some(doc_id) {
+            self.modal.pending_close = None;
         }
         if let Some(active) = self.layout.active_document() {
             self.tabs.select_by_id(active);
@@ -962,7 +962,7 @@ impl CresoWorkspace {
         self.focus_active_editor(window, cx);
         self.update_window_title(window, cx);
         cx.notify();
-        if self.pending_close.is_none() {
+        if self.modal.pending_close.is_none() {
             self.drain_pending_close_queue(window, cx);
         }
     }
@@ -987,8 +987,8 @@ impl CresoWorkspace {
                 let focused = self.layout.focused_pane();
                 self.set_single_tab_selection(focused, id);
                 self.scroll_active_tab_into_view(focused);
-                self.active_diff = None;
-                self.agents.fullscreen_open = false;
+                self.git.active_diff = None;
+                self.agent_fullscreen_open = false;
                 self.update_window_title(window, cx);
                 cx.notify();
                 return;

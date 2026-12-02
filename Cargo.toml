@@ -36,7 +36,7 @@ creso-speech = { path = "crates/creso-speech" }
 creso-remote = { path = "crates/creso-remote" }
 creso-ui = { path = "crates/creso-ui" }
 
-gpui-kit = { version = "0.11", features = ["speech", "tree-sitter"] }
+gpui-kit = { version = "0.11", features = ["gpui-fast", "speech", "tree-sitter"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"

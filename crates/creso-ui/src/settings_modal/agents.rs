@@ -65,7 +65,7 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let enabled = self.agents.profiles.codex_network_access;
+        let enabled = self.agent_state(cx).profiles.codex_network_access;
         let switch = Switch::new("settings-codex-network")
             .small()
             .checked(enabled)
@@ -143,7 +143,7 @@ impl CresoWorkspace {
             );
 
         for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
-            if !self.agents.profiles.is_provider_enabled(provider) {
+            if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
                 continue;
             }
             let installed = self.is_cli_installed(provider, cx);

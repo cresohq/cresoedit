@@ -82,7 +82,8 @@ impl CresoWorkspace {
         let slot = self.editors.get(&doc_id)?;
 
         let project_root = self
-            .project_tree
+            .explorer
+            .tree
             .as_ref()
             .map(|tree| tree.root_path.as_path());
         let path_segments = doc

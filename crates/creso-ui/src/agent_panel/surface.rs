@@ -1,161 +1,328 @@
-//! Render-isolated GPUI view entity for the Agent Dock and Fullscreen AI Workspace.
-//!
-//! Streaming token updates and the 1-second elapsed timer notify only [`AgentPanelSurface`]
-//! whenever workspace-wide status-bar badge counts are unchanged, keeping the code editor,
-//! file tree, tab bar, and Git panel out of the repaint hot path.
+//! GPUI view for the docked and fullscreen agent panel.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
 
+use creso_agents::{LocalSessionId, ProviderId, StoredChat};
+use creso_core::AppConfig;
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window, div,
+    App, AppContext as _, Context, Entity, EventEmitter, IntoElement, Render, Subscription,
+    WeakEntity, Window,
 };
 
+use gpui_kit::component::input::InputEvent;
+
+use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
+use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
 
-/// Which agent layout surface an [`AgentPanelSurface`] renders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AgentSurfaceMode {
-    Dock,
-    Fullscreen,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AgentPanelLayout {
+    Dock { window_fullscreen: bool },
+    Fullscreen { reserve_traffic_lights: bool },
 }
 
-/// Independent GPUI view entity wrapping either the side Agent Dock or Fullscreen Agent view.
-pub(crate) struct AgentPanelSurface {
-    workspace: WeakEntity<CresoWorkspace>,
-    mode: AgentSurfaceMode,
-    /// `is_fullscreen` for [`AgentSurfaceMode::Dock`]; `reserve_traffic_lights` for [`AgentSurfaceMode::Fullscreen`].
-    layout_flag: Arc<AtomicBool>,
-    _workspace_observe: Subscription,
+pub(super) enum AgentPanelEvent {
+    OpenFile(PathBuf),
+    OpenGitDiff(PathBuf),
+    OpenPlanDocument {
+        session: LocalSessionId,
+        request_id: String,
+    },
+    RequestAttachActiveTab,
+    RefreshChangedFiles,
+    SendPrompt(LocalSessionId),
+    ToggleFullscreen,
 }
 
-impl AgentPanelSurface {
-    /// Creates a new render-isolated agent surface observing workspace-level redraws.
-    pub(crate) fn new(
-        workspace: &Entity<CresoWorkspace>,
-        mode: AgentSurfaceMode,
-        layout_flag: Arc<AtomicBool>,
+pub(crate) struct AgentPanelView {
+    pub(super) state: AgentPanelState,
+    pub(super) workspace: WeakEntity<CresoWorkspace>,
+    layout: Option<AgentPanelLayout>,
+    _prompt_events: Subscription,
+    _prompt_changes: Subscription,
+}
+
+impl EventEmitter<AgentPanelEvent> for AgentPanelView {}
+
+impl AgentPanelView {
+    fn new(
+        state: AgentPanelState,
+        workspace: WeakEntity<CresoWorkspace>,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let weak = workspace.downgrade();
-        let workspace_observe = cx.observe(workspace, |_, _, cx| cx.notify());
+        let prompt_events = cx.subscribe_in(
+            &state.prompt_input,
+            window,
+            |panel, input, event: &InputEvent, _, cx| match event {
+                InputEvent::Change => {
+                    let draft = input.read(cx).value();
+                    if panel
+                        .state
+                        .expanded_skill_draft
+                        .as_ref()
+                        .is_some_and(|(_, expanded)| *expanded != draft)
+                    {
+                        panel.state.expanded_skill_draft = None;
+                    }
+                    if panel.state.skill_command_error.take().is_some() {
+                        cx.notify();
+                    }
+                }
+                InputEvent::PressEnter {
+                    secondary: false,
+                    shift: false,
+                } => {
+                    if let Some(session) = panel.active_agent_session_id(cx) {
+                        cx.emit(AgentPanelEvent::SendPrompt(session));
+                    }
+                }
+                _ => {}
+            },
+        );
+        let prompt_changes = cx.observe(&state.prompt_input, |panel, input, cx| {
+            panel.sync_skill_picker(&input, cx);
+        });
         Self {
-            workspace: weak,
-            mode,
-            layout_flag,
-            _workspace_observe: workspace_observe,
+            state,
+            workspace,
+            layout: None,
+            _prompt_events: prompt_events,
+            _prompt_changes: prompt_changes,
+        }
+    }
+
+    pub(crate) const fn is_visible(&self) -> bool {
+        self.layout.is_some()
+    }
+
+    pub(crate) fn is_attached_to(&self, cwd: &std::path::Path) -> bool {
+        self.state.attached_cwd.as_deref() == Some(cwd)
+    }
+
+    pub(crate) fn shows_live_elapsed(&self, cx: &App) -> bool {
+        self.is_visible()
+            && !(matches!(self.layout, Some(AgentPanelLayout::Dock { .. }))
+                && self.state.show_archive_drawer)
+            && self
+                .active_agent_session_id(cx)
+                .and_then(|id| self.runtime(cx)?.session(id))
+                .is_some_and(|session| {
+                    session.run_state.is_busy() && session.turn_started_at.is_some()
+                })
+    }
+
+    pub(crate) fn status_badge(&self, cx: &App) -> AgentStatusBadge {
+        self.runtime(cx)
+            .map_or(AgentStatusBadge::Idle(0), |runtime| {
+                AgentStatusBadge::new(
+                    runtime.status_counts(&self.state.profiles),
+                    runtime.visible_sessions(&self.state.profiles).count(),
+                )
+            })
+    }
+
+    pub(crate) fn reconcile_visible_chats(&mut self, cx: &App) {
+        let Some(cwd) = self.state.attached_cwd.as_deref() else {
+            return;
+        };
+        let Some(runtime) = cx
+            .try_global::<AgentRegistry>()
+            .and_then(|registry| registry.workspaces.get(cwd))
+        else {
+            return;
+        };
+        self.state.reconcile_chats(
+            runtime
+                .visible_sessions(&self.state.profiles)
+                .map(|session| session.chat_id.as_str())
+                .collect::<Vec<_>>()
+                .as_slice(),
+        );
+    }
+
+    pub(super) fn config<'a>(&self, cx: &'a App) -> &'a AppConfig {
+        self.workspace.upgrade().map_or_else(
+            || &cx.global::<AppState>().config,
+            |workspace| &workspace.read(cx).config,
+        )
+    }
+
+    pub(super) fn workspace_listener<E: ?Sized>(
+        &self,
+        listener: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
+        + 'static,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+        let workspace = self.workspace.clone();
+        move |event, window, cx| {
+            let _ = workspace.update(cx, |workspace, cx| listener(workspace, event, window, cx));
+        }
+    }
+
+    fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
+        cx.try_global::<AgentRegistry>()?
+            .workspaces
+            .get(self.state.attached_cwd.as_deref()?)
+    }
+
+    pub(super) fn visible_agent_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a AgentSessionState> {
+        self.runtime(cx).map_or_else(Vec::new, |runtime| {
+            runtime.visible_sessions(&self.state.profiles).collect()
+        })
+    }
+
+    pub(super) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a StoredChat> {
+        self.runtime(cx).map_or_else(Vec::new, |runtime| {
+            runtime
+                .chat_store
+                .archived_chats()
+                .into_iter()
+                .filter(|chat| self.state.profiles.is_provider_enabled(chat.provider))
+                .collect()
+        })
+    }
+
+    pub(super) fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+        let chat_id = self.state.active_chat_id.as_deref()?;
+        self.runtime(cx)?
+            .session_by_chat_id(chat_id)
+            .filter(|session| self.state.profiles.is_provider_enabled(session.provider))
+            .map(|session| session.local_id)
+    }
+
+    pub(super) fn agent_session_ref<'a>(
+        &'a self,
+        local_id: LocalSessionId,
+        cx: &'a App,
+    ) -> Option<AgentSessionRef<'a>> {
+        let state = self.runtime(cx)?.session(local_id)?;
+        let ui = self.state.ui_by_chat.get(&state.chat_id)?;
+        Some(AgentSessionRef { state, ui })
+    }
+
+    pub(super) fn is_cli_installed(provider: ProviderId, cx: &App) -> bool {
+        cx.try_global::<SharedCliState>()
+            .is_some_and(|cli| cli.is_installed(provider))
+    }
+
+    pub(super) fn any_enabled_cli_installed(&self, cx: &App) -> bool {
+        cx.try_global::<SharedCliState>()
+            .is_some_and(|cli| cli.any_enabled_installed(&self.state.profiles))
+    }
+}
+
+impl Render for AgentPanelView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        match self.layout {
+            Some(AgentPanelLayout::Dock { window_fullscreen }) => self
+                .render_agent_dock(window_fullscreen, cx)
+                .into_any_element(),
+            Some(AgentPanelLayout::Fullscreen {
+                reserve_traffic_lights,
+            }) => self
+                .render_agent_fullscreen_view(reserve_traffic_lights, cx)
+                .into_any_element(),
+            None => gpui_kit::div().into_any_element(),
         }
     }
 }
 
-impl Render for AgentPanelSurface {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let Some(ws) = self.workspace.upgrade() else {
-            return div().into_any_element();
-        };
-        let mode = self.mode;
-        let layout_flag = self.layout_flag.load(Ordering::Relaxed);
-        // Updating the parent entity without calling `ws_cx.notify()` borrows its state
-        // cleanly for rendering while keeping `CresoWorkspace` clean (no full-window repaint).
-        ws.update(cx, |this, ws_cx| {
-            this.ensure_agent_ui_entries(ws_cx);
-            match mode {
-                AgentSurfaceMode::Dock => this
-                    .render_agent_dock(layout_flag, ws_cx)
-                    .into_any_element(),
-                AgentSurfaceMode::Fullscreen => this
-                    .render_agent_fullscreen_view(layout_flag, ws_cx)
-                    .into_any_element(),
-            }
-        })
-    }
-}
-
-/// Decides whether an agent update requires a full [`CresoWorkspace`] notification (e.g. to
-/// update status-bar working/approval badges) or can repaint only the active [`AgentPanelSurface`].
-#[must_use]
-pub(crate) const fn should_notify_workspace_for_agent_update(
-    prev_counts: (usize, usize),
-    next_counts: (usize, usize),
-    force_workspace: bool,
-) -> bool {
-    force_workspace || prev_counts.0 != next_counts.0 || prev_counts.1 != next_counts.1
-}
-
-/// Paired Dock and Fullscreen render-isolated agent surfaces + their lock-free layout flags.
-pub(crate) struct AgentSurfaces {
-    pub(crate) dock: Entity<AgentPanelSurface>,
-    pub(crate) fullscreen: Entity<AgentPanelSurface>,
-    dock_is_fullscreen: Arc<AtomicBool>,
-    fullscreen_reserve_traffic_lights: Arc<AtomicBool>,
-}
-
-/// Creates both the Dock and Fullscreen isolated surfaces for a [`CresoWorkspace`].
-pub(crate) fn create_agent_surfaces(cx: &mut Context<'_, CresoWorkspace>) -> AgentSurfaces {
-    let ws = cx.entity();
-    let dock_is_fullscreen = Arc::new(AtomicBool::new(false));
-    let fullscreen_reserve_traffic_lights = Arc::new(AtomicBool::new(false));
-    let dock_flag = Arc::clone(&dock_is_fullscreen);
-    let fs_flag = Arc::clone(&fullscreen_reserve_traffic_lights);
-    let dock = cx.new(|cx| AgentPanelSurface::new(&ws, AgentSurfaceMode::Dock, dock_flag, cx));
-    let fullscreen =
-        cx.new(|cx| AgentPanelSurface::new(&ws, AgentSurfaceMode::Fullscreen, fs_flag, cx));
-    AgentSurfaces {
-        dock,
-        fullscreen,
-        dock_is_fullscreen,
-        fullscreen_reserve_traffic_lights,
-    }
-}
-
 impl CresoWorkspace {
-    /// Syncs layout flags and returns the render-isolated side Agent Dock entity.
-    pub(crate) fn mount_agent_dock(&self, is_fullscreen: bool) -> Entity<AgentPanelSurface> {
-        self.agents
-            .surfaces
-            .dock_is_fullscreen
-            .store(is_fullscreen, Ordering::Relaxed);
-        self.agents.surfaces.dock.clone()
+    pub(crate) fn create_agent_panel(
+        config: &AppConfig,
+        subscriptions: &mut Vec<gpui_kit::Subscription>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<AgentPanelView> {
+        let state = AgentPanelState::new(config, window, cx);
+        let workspace = cx.weak_entity();
+        let panel = cx.new(|cx| AgentPanelView::new(state, workspace, window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &panel,
+            window,
+            |this, _, event: &AgentPanelEvent, window, cx| match event {
+                AgentPanelEvent::OpenFile(path) => {
+                    this.open_agent_edited_file_in_editor(path.clone(), window, cx);
+                }
+                AgentPanelEvent::OpenGitDiff(path) => {
+                    this.open_agent_edited_file_diff(path.clone(), window, cx);
+                }
+                AgentPanelEvent::OpenPlanDocument {
+                    session,
+                    request_id,
+                } => this.open_agent_plan_preview(*session, request_id, window, cx),
+                AgentPanelEvent::RequestAttachActiveTab => {
+                    this.attach_active_editor_context_to_agent(window, cx);
+                }
+                AgentPanelEvent::RefreshChangedFiles => {
+                    this.refresh_active_chat_changed_files_stats(false, window, cx);
+                }
+                AgentPanelEvent::SendPrompt(session) => {
+                    this.send_agent_prompt(*session, window, cx);
+                }
+                AgentPanelEvent::ToggleFullscreen => this.toggle_agent_fullscreen(window, cx),
+            },
+        ));
+        panel
     }
 
-    /// Syncs layout flags and returns the render-isolated Fullscreen AI Workspace entity.
-    pub(crate) fn mount_agent_fullscreen(
-        &self,
-        reserve_traffic_lights: bool,
-    ) -> Entity<AgentPanelSurface> {
-        self.agents
-            .surfaces
-            .fullscreen_reserve_traffic_lights
-            .store(reserve_traffic_lights, Ordering::Relaxed);
-        self.agents.surfaces.fullscreen.clone()
+    pub(crate) fn mount_agent_panel(
+        &mut self,
+        layout: Option<AgentPanelLayout>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.agent_layout != layout {
+            self.agent_layout = layout;
+            let panel = self.agent_panel.clone();
+            cx.defer(move |cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.layout = layout;
+                    cx.notify();
+                });
+            });
+        }
+    }
+}
+
+/// The status bar displays approvals before working turns, then the open chat count.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AgentStatusBadge {
+    Idle(usize),
+    Working(usize),
+    Approval(usize),
+}
+
+impl AgentStatusBadge {
+    const fn new((working, approvals): (usize, usize), chats: usize) -> Self {
+        if approvals > 0 {
+            Self::Approval(approvals)
+        } else if working > 0 {
+            Self::Working(working)
+        } else {
+            Self::Idle(chats)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::should_notify_workspace_for_agent_update;
+    use super::AgentStatusBadge;
 
     #[test]
-    fn unchanged_status_counts_keep_repaints_isolated_to_agent_surface() {
-        assert!(!should_notify_workspace_for_agent_update(
-            (1, 0),
-            (1, 0),
-            false
-        ));
-        assert!(should_notify_workspace_for_agent_update(
-            (1, 0),
-            (0, 0),
-            false
-        ));
-        assert!(should_notify_workspace_for_agent_update(
-            (1, 0),
-            (1, 1),
-            false
-        ));
-        assert!(should_notify_workspace_for_agent_update(
-            (1, 0),
-            (1, 0),
-            true
-        ));
+    fn badge_tracks_only_counts_displayed_in_the_status_bar() {
+        assert_eq!(
+            AgentStatusBadge::new((1, 0), 2),
+            AgentStatusBadge::Working(1)
+        );
+        assert_eq!(
+            AgentStatusBadge::new((1, 0), 3),
+            AgentStatusBadge::Working(1)
+        );
+        assert_eq!(
+            AgentStatusBadge::new((1, 2), 3),
+            AgentStatusBadge::Approval(2)
+        );
+        assert_eq!(AgentStatusBadge::new((0, 0), 3), AgentStatusBadge::Idle(3));
     }
 }

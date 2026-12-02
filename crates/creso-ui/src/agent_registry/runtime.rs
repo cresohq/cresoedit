@@ -123,7 +123,7 @@ impl WorkspaceAgentRuntime {
     /// Non-ephemeral sessions for currently enabled providers.
     pub(crate) fn visible_sessions<'a>(
         &'a self,
-        profiles: &'a AgentProfilesConfig,
+        profiles: &AgentProfilesConfig,
     ) -> impl DoubleEndedIterator<Item = &'a AgentSessionState> {
         self.sessions.iter().filter(move |session| {
             !session.ephemeral && profiles.is_provider_enabled(session.provider)

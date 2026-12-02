@@ -7,6 +7,7 @@
 
 pub(crate) mod cli_cache;
 pub(crate) mod commands;
+mod desktop;
 pub(crate) mod events;
 pub(crate) mod persistence;
 pub(crate) mod remote_ops;
@@ -15,13 +16,13 @@ pub(crate) mod snapshot;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
 use creso_remote::WorkspaceSnapshot;
-use gpui_kit::{App, BorrowAppContext, Global, Task, WindowId};
+use gpui_kit::{App, BorrowAppContext, Global, Task, WeakEntity, WindowId};
 
-use crate::app_state::{AppState, SharedAgentProfiles};
+use crate::agent_panel::AgentPanelView;
+use crate::app_state::SharedAgentProfiles;
 
 pub(crate) use cli_cache::SharedCliState;
 #[cfg(test)]
@@ -39,6 +40,7 @@ pub(crate) struct AgentRegistry {
     dormant_seq: u64,
     pump_task: Option<Task<()>>,
     timer_task: Option<Task<()>>,
+    desktop_panels: HashMap<u64, WeakEntity<AgentPanelView>>,
 }
 
 impl Global for AgentRegistry {}
@@ -66,6 +68,7 @@ impl AgentRegistry {
             dormant_seq: 1_000_000,
             pump_task: Some(pump_task),
             timer_task: None,
+            desktop_panels: HashMap::new(),
         });
 
         Self::set_pinned_projects(pinned_projects, cx);
@@ -191,12 +194,18 @@ impl AgentRegistry {
 
     /// Attaches a desktop window to `cwd`, loading its persisted chat store asynchronously if not
     /// already hydrated in memory.
-    pub(crate) fn attach_window(cwd: &Path, window_id: WindowId, cx: &mut App) {
+    pub(crate) fn attach_window(
+        cwd: &Path,
+        window_id: WindowId,
+        panel: WeakEntity<AgentPanelView>,
+        cx: &mut App,
+    ) {
         if !cx.has_global::<Self>() {
             return;
         }
         let canonical = normalize_workspace_path(cwd);
         let needs_load = cx.update_global::<Self, _>(|reg, _| {
+            reg.desktop_panels.insert(window_id.as_u64(), panel);
             let rt = reg.ensure_workspace_mut(&canonical, false);
             rt.attached_windows.insert(window_id.as_u64());
             rt.load_state == StoreLoadState::Unloaded
@@ -219,6 +228,7 @@ impl AgentRegistry {
         let canonical = normalize_workspace_path(cwd);
         let win_u64 = window_id.as_u64();
         cx.update_global::<Self, _>(|reg, _| {
+            reg.desktop_panels.remove(&win_u64);
             let mut ephemeral_to_close = Vec::new();
             if let Some(rt) = reg.workspaces.get_mut(&canonical) {
                 rt.attached_windows.remove(&win_u64);
@@ -577,198 +587,5 @@ impl AgentRegistry {
             self.persistence
                 .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
         }
-    }
-
-    /// Starts the 1-second elapsed timer if any attached workspace has working/approval turns.
-    pub(crate) fn ensure_working_timer_running(cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
-        let any_active = cx.global::<Self>().workspaces.values().any(|rt| {
-            let (w, a) = rt.status_counts(&profiles);
-            (w > 0 || a > 0) && rt.is_window_open()
-        });
-        if !any_active {
-            cx.update_global::<Self, _>(|reg, _| {
-                reg.timer_task = None;
-            });
-            return;
-        }
-        if cx.global::<Self>().timer_task.is_some() {
-            return;
-        }
-        let task = cx.spawn(async move |cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                let keep_going = cx.update(|cx| {
-                    if !cx.has_global::<Self>() {
-                        return false;
-                    }
-                    let profiles = cx
-                        .try_global::<SharedAgentProfiles>()
-                        .map_or_default(|g| g.config.clone());
-                    let active_paths: Vec<PathBuf> = cx
-                        .global::<Self>()
-                        .workspaces
-                        .iter()
-                        .filter_map(|(path, rt)| {
-                            let (w, a) = rt.status_counts(&profiles);
-                            ((w > 0 || a > 0) && rt.is_window_open()).then(|| path.clone())
-                        })
-                        .collect();
-                    if active_paths.is_empty() {
-                        cx.update_global::<Self, _>(|reg, _| {
-                            reg.timer_task = None;
-                        });
-                        false
-                    } else {
-                        for path in active_paths {
-                            Self::notify_workspace_agent_surface(&path, cx);
-                        }
-                        true
-                    }
-                });
-                if !keep_going {
-                    break;
-                }
-            }
-        });
-        cx.update_global::<Self, _>(|reg, _| {
-            reg.timer_task = Some(task);
-        });
-    }
-
-    /// Notifies all desktop windows currently viewing `canonical_cwd`.
-    ///
-    /// **Must stay deferred** (`cx.defer` in [`Self::notify_workspace_windows_inner`]):
-    /// calling `workspace.update` inline panics with "cannot update … while it is
-    /// already being updated" when paste, streaming checkpoints, or git-stat
-    /// refreshes nest into an existing [`CresoWorkspace`](crate::workspace::CresoWorkspace)
-    /// lease. Do not "simplify" this back to a synchronous update.
-    pub(crate) fn notify_workspace_windows(canonical_cwd: &Path, cx: &mut App) {
-        Self::notify_workspace_windows_inner(canonical_cwd, false, true, cx);
-    }
-
-    /// Notifies only the render-isolated agent surfaces of windows viewing `canonical_cwd`
-    /// (used for streaming deltas and the 1-second elapsed timer), escalating to a full
-    /// workspace notify only when status-bar badge counts `(working, approvals)` actually changed.
-    pub(crate) fn notify_workspace_agent_surface(canonical_cwd: &Path, cx: &mut App) {
-        Self::notify_workspace_windows_inner(canonical_cwd, false, false, cx);
-    }
-
-    /// Notifies all desktop windows viewing `canonical_cwd` and forces a refresh of active chat
-    /// changed-file Git stats (for example after an agent turn finishes).
-    pub(crate) fn notify_workspace_windows_after_turn(canonical_cwd: &Path, cx: &mut App) {
-        Self::notify_workspace_windows_inner(canonical_cwd, true, true, cx);
-    }
-
-    fn notify_workspace_windows_inner(
-        canonical_cwd: &Path,
-        bump_git_stats: bool,
-        force_workspace: bool,
-        cx: &mut App,
-    ) {
-        if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
-            return;
-        }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
-        let (attached, status_counts) = cx
-            .global::<Self>()
-            .workspaces
-            .get(canonical_cwd)
-            .map_or_else(
-                || (HashSet::new(), (0, 0)),
-                |rt| (rt.attached_windows.clone(), rt.status_counts(&profiles)),
-            );
-        if attached.is_empty() {
-            return;
-        }
-        let targets: Vec<_> = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .filter(|w| attached.contains(&w.window_id.as_u64()))
-            .map(|w| (w.handle, w.workspace.clone()))
-            .collect();
-        cx.defer(move |cx| {
-            for (handle, weak_ws) in targets {
-                let _ = handle.update(cx, |_, window, cx| {
-                    if let Some(ws) = weak_ws.upgrade() {
-                        ws.update(cx, |ws, cx| {
-                            if bump_git_stats {
-                                ws.bump_chat_changed_files_stats(window, cx);
-                            } else {
-                                ws.refresh_active_chat_changed_files_stats(false, window, cx);
-                            }
-                            let notify_ws =
-                                crate::agent_panel::should_notify_workspace_for_agent_update(
-                                    ws.agents.last_notified_status_counts,
-                                    status_counts,
-                                    force_workspace,
-                                );
-                            ws.agents.last_notified_status_counts = status_counts;
-                            if notify_ws {
-                                cx.notify();
-                            } else if ws.agents.fullscreen_open {
-                                ws.agents
-                                    .surfaces
-                                    .fullscreen
-                                    .update(cx, |_, cx| cx.notify());
-                            } else if ws.config.agent_dock_visible {
-                                ws.agents.surfaces.dock.update(cx, |_, cx| cx.notify());
-                            }
-                        });
-                    }
-                });
-            }
-        });
-    }
-
-    fn reconcile_attached_window_selections(canonical_cwd: &Path, cx: &mut App) {
-        if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
-            return;
-        }
-        let profiles = cx
-            .try_global::<SharedAgentProfiles>()
-            .map_or_default(|g| g.config.clone());
-        let (attached, visible_chat_ids): (HashSet<u64>, Vec<String>) = {
-            let Some(rt) = cx.global::<Self>().workspaces.get(canonical_cwd) else {
-                return;
-            };
-            let ids = rt
-                .visible_sessions(&profiles)
-                .map(|s| s.chat_id.clone())
-                .collect();
-            (rt.attached_windows.clone(), ids)
-        };
-        if attached.is_empty() {
-            return;
-        }
-        let targets: Vec<_> = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .filter(|w| attached.contains(&w.window_id.as_u64()))
-            .map(|w| (w.handle, w.workspace.clone()))
-            .collect();
-        // Same deferral as [`Self::notify_workspace_windows`]: avoid nested
-        // `CresoWorkspace` updates if this runs during an existing lease.
-        cx.defer(move |cx| {
-            for (handle, weak_ws) in targets {
-                let visible = visible_chat_ids.clone();
-                let _ = handle.update(cx, |_, window, cx| {
-                    if let Some(ws) = weak_ws.upgrade() {
-                        ws.update(cx, |this, cx| {
-                            this.reconcile_active_chat_selection(&visible, window, cx);
-                        });
-                    }
-                });
-            }
-        });
     }
 }

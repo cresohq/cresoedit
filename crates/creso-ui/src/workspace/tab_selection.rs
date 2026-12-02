@@ -158,7 +158,7 @@ impl CresoWorkspace {
                 continue;
             }
             self.request_close_tab_in_pane(pane_id, next, window, cx);
-            if self.pending_close.is_some() {
+            if self.modal.pending_close.is_some() {
                 return;
             }
         }
