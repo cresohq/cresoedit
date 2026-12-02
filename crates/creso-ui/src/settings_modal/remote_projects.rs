@@ -164,7 +164,12 @@ impl CresoWorkspace {
             .collect();
 
         let workspace = cx.weak_entity();
-        let mut actions = div().flex().flex_row().flex_wrap().items_center().gap_1p5();
+        let mut actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap_1p5();
         if !unpinned_saved.is_empty() {
             actions = actions.child(
                 Button::new("settings-remote-add-saved-project")
