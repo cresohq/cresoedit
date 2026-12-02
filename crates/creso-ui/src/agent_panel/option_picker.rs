@@ -335,11 +335,10 @@ impl CresoWorkspace {
             }
         }
         if let Some((provider, is_model, is_thought)) = preference_to_persist {
-            let cwd = self
-                .agents
-                .session(local_id)
-                .map(|session| session.state.cwd.clone())
-                .unwrap_or_else(|| self.active_agent_cwd());
+            let cwd = self.agents.session(local_id).map_or_else(
+                || self.active_agent_cwd(),
+                |session| session.state.cwd.clone(),
+            );
             if is_model {
                 self.agents
                     .profiles
