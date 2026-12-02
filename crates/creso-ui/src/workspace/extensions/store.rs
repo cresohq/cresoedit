@@ -1,8 +1,9 @@
+mod languages;
+
 use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use creso_core::language_addons::{ADDONS, AddonSpec};
 use creso_extensions::Extension;
 use creso_extensions::addons::{
     AddonCommand, AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER,
@@ -11,7 +12,6 @@ use creso_extensions::addons::{
 use creso_extensions::color_api::ColorProvider;
 use creso_extensions::editor_api::{CommandEffect, CommandRequest};
 use creso_extensions::image_api::{ImageTool, RasterFormat};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -20,8 +20,6 @@ use gpui_kit::{
     AppContext, Context, Div, Entity, EntityId, IntoElement, ParentElement, PathPromptOptions,
     SharedString, Styled, Subscription, Window, div,
 };
-
-use crate::language_addons::{AddonState, LanguageAddons};
 
 use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
@@ -506,122 +504,6 @@ impl CresoWorkspace {
             }
         }
         (content, rendered)
-    }
-
-    pub(super) fn render_language_extensions(
-        &self,
-        filter: &str,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let catalog = self.extensions.addons.catalog.as_ref();
-        let mut matches = ADDONS
-            .iter()
-            .filter(|spec| {
-                let manifest = catalog
-                    .and_then(|catalog| catalog.language_release(spec.id))
-                    .map(|release| &release.manifest);
-                matches_type(
-                    filter,
-                    "language",
-                    &[
-                        spec.name,
-                        spec.id,
-                        spec.file_types,
-                        manifest.map_or("Syntax highlighting", |manifest| &manifest.description),
-                    ],
-                )
-            })
-            .peekable();
-        matches.peek()?;
-        let mut list = div().flex().flex_col().gap_2();
-        if filter == "type:language" {
-            list = list.child(
-                Button::new("extensions-install-all-languages")
-                    .small()
-                    .label("Install all languages")
-                    .disabled(!cx.global::<LanguageAddons>().can_install_all())
-                    .on_click(|_, _, cx| LanguageAddons::install_all(cx)),
-            );
-        }
-        Some(list.children(matches.map(|spec| self.render_language_extension(spec, cx))))
-    }
-
-    fn render_language_extension(&self, spec: &'static AddonSpec, cx: &Context<'_, Self>) -> Div {
-        let status = cx.global::<LanguageAddons>().status(spec.id);
-        let mut row = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().foreground)
-                    .child(spec.name),
-            )
-            .child(message(&format!("Language · {}", spec.file_types), cx));
-        let mut actions = div().flex().flex_wrap().gap_1();
-        if status.can_install() {
-            actions = actions.child(
-                Button::new(format!("extension-install-language-{}", spec.id))
-                    .small()
-                    .label(if matches!(status, AddonState::Failed(_)) {
-                        "Retry"
-                    } else {
-                        "Install"
-                    })
-                    .on_click(move |_, _, cx| LanguageAddons::install(spec, cx)),
-            );
-        }
-        match status {
-            AddonState::Installed {
-                version,
-                operation_error,
-            } => {
-                row = row.child(message(&format!("Installed · {version}"), cx));
-                if let Some(error) = operation_error {
-                    row = row.child(message(error, cx));
-                }
-                if let Some((catalog, release)) = self.language_update(spec, version) {
-                    actions = actions.child(
-                        Button::new(format!("extension-update-language-{}", spec.id))
-                            .small()
-                            .label("Update")
-                            .on_click(move |_, _, cx| {
-                                LanguageAddons::update(
-                                    spec,
-                                    Arc::clone(&catalog),
-                                    release.clone(),
-                                    cx,
-                                );
-                            }),
-                    );
-                }
-                actions = actions.child(
-                    Button::new(format!("extension-remove-language-{}", spec.id))
-                        .small()
-                        .label("Remove")
-                        .on_click(move |_, _, cx| LanguageAddons::remove(spec, cx)),
-                );
-            }
-            AddonState::Loading => row = row.child(message("Checking…", cx)),
-            AddonState::Installing => row = row.child(message("Installing…", cx)),
-            AddonState::Updating(_) => row = row.child(message("Updating…", cx)),
-            AddonState::Removing(_) => row = row.child(message("Removing…", cx)),
-            AddonState::Failed(error) => row = row.child(message(error, cx)),
-            AddonState::Available => {}
-        }
-        row.child(actions)
-    }
-
-    fn language_update(
-        &self,
-        spec: &AddonSpec,
-        version: &str,
-    ) -> Option<(Arc<StoreCatalog>, Release)> {
-        let catalog = self.extensions.addons.catalog.as_ref()?;
-        let release = catalog.language_release(spec.id)?;
-        (release.manifest.version > version.parse().ok()?)
-            .then(|| (Arc::clone(catalog), release.clone()))
     }
 
     pub(crate) fn open_language_extensions(
