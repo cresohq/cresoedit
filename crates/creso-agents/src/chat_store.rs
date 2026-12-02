@@ -209,10 +209,24 @@ impl WorkspaceChatStore {
     }
 
     /// Inserts or updates a chat entry and refreshes ordering.
-    pub fn upsert(&mut self, mut chat: StoredChat) {
+    pub fn upsert(&mut self, chat: StoredChat) {
+        self.store_chat(chat, false);
+    }
+
+    /// Saves the current chat state while retaining its existing activity timestamp.
+    /// A chat without a saved entry gets the current time.
+    pub fn upsert_preserving_timestamp(&mut self, chat: StoredChat) {
+        self.store_chat(chat, true);
+    }
+
+    fn store_chat(&mut self, mut chat: StoredChat, preserve_timestamp: bool) {
         chat.title = clamp_chat_title(&chat.title);
-        chat.updated_at_secs = now_epoch_secs();
-        if let Some(existing) = self.chats.iter_mut().find(|c| c.id == chat.id) {
+        let existing = self.chats.iter_mut().find(|c| c.id == chat.id);
+        chat.updated_at_secs = existing
+            .as_ref()
+            .filter(|_| preserve_timestamp)
+            .map_or_else(now_epoch_secs, |saved| saved.updated_at_secs);
+        if let Some(existing) = existing {
             *existing = chat;
         } else {
             self.chats.push(chat);
@@ -287,6 +301,14 @@ impl WorkspaceChatStore {
     pub fn next_chat_id(provider: ProviderId, seq: u64) -> String {
         let ts = now_epoch_secs();
         format!("{}-{ts}-{seq}", provider.as_str())
+    }
+
+    /// Returns the creation timestamp and sequence encoded in a generated chat ID.
+    #[must_use]
+    pub fn chat_creation_order(chat_id: &str) -> Option<(u64, u64)> {
+        let (prefix, sequence) = chat_id.rsplit_once('-')?;
+        let (_, timestamp) = prefix.rsplit_once('-')?;
+        Some((timestamp.parse().ok()?, sequence.parse().ok()?))
     }
 
     fn sort_newest_first(&mut self) {
@@ -513,6 +535,19 @@ mod tests {
         assert_eq!(truncated.title.chars().count(), MAX_CHAT_TITLE_CHARS);
         assert_eq!(truncated.title, "ä".repeat(MAX_CHAT_TITLE_CHARS));
         Ok(())
+    }
+
+    #[test]
+    fn chat_creation_order_reads_the_id_independently_of_the_provider() {
+        assert_eq!(
+            WorkspaceChatStore::chat_creation_order("codex-1700000000-10"),
+            Some((1_700_000_000, 10))
+        );
+        assert_eq!(
+            WorkspaceChatStore::chat_creation_order("antigravity-1700000001-2"),
+            Some((1_700_000_001, 2))
+        );
+        assert_eq!(WorkspaceChatStore::chat_creation_order("legacy-chat"), None);
     }
 
     #[test]
