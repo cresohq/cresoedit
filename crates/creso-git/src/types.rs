@@ -376,6 +376,23 @@ impl ImageDiffBytes {
     }
 }
 
+/// Compact Git status and line-delta summary for a single repository-relative path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileDiffStat {
+    /// High-level Git change classification (`Added`, `Modified`, `Deleted`, `Untracked`, `Conflicted`).
+    pub kind: FileChangeKind,
+    /// Number of added lines relative to `HEAD` (or total lines for an untracked text file).
+    pub additions: usize,
+    /// Number of deleted lines relative to `HEAD`.
+    pub deletions: usize,
+    /// `true` when Git reported binary content (`-\t-`) or the untracked file contains NUL bytes.
+    pub is_binary: bool,
+    /// `true` when the file currently has unstaged working-tree changes.
+    pub has_unstaged: bool,
+    /// `true` when the file currently has staged index changes.
+    pub has_staged: bool,
+}
+
 /// One commit row for the History / Graph panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitNode {

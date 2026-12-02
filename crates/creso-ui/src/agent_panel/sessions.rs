@@ -37,6 +37,7 @@ impl CresoWorkspace {
         self.agents
             .ui_for_chat_mut(&chat_id)
             .pin_timeline_to_bottom();
+        self.refresh_active_chat_changed_files_stats(false, window, cx);
         AgentRegistry::park_idle_subprocesses(None, cx);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();

@@ -1,5 +1,6 @@
 //! Canonical domain types shared by the agent backends.
 
+mod edited_files;
 mod message;
 mod plan;
 mod provider;
@@ -8,6 +9,7 @@ mod settings;
 mod tool_call;
 mod usage;
 
+pub use edited_files::collect_chat_edited_files;
 pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};
 pub use plan::{AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus};
 pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};

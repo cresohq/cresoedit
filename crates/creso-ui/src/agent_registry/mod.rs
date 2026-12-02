@@ -567,6 +567,16 @@ impl AgentRegistry {
 
     /// Notifies all desktop windows currently viewing `canonical_cwd`.
     pub(crate) fn notify_workspace_windows(canonical_cwd: &Path, cx: &mut App) {
+        Self::notify_workspace_windows_inner(canonical_cwd, false, cx);
+    }
+
+    /// Notifies all desktop windows viewing `canonical_cwd` and forces a refresh of active chat
+    /// changed-file Git stats (for example after an agent turn finishes).
+    pub(crate) fn notify_workspace_windows_after_turn(canonical_cwd: &Path, cx: &mut App) {
+        Self::notify_workspace_windows_inner(canonical_cwd, true, cx);
+    }
+
+    fn notify_workspace_windows_inner(canonical_cwd: &Path, bump_git_stats: bool, cx: &mut App) {
         if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
             return;
         }
@@ -586,9 +596,16 @@ impl AgentRegistry {
             .map(|w| (w.handle, w.workspace.clone()))
             .collect();
         for (handle, weak_ws) in targets {
-            let _ = handle.update(cx, |_, _, cx| {
+            let _ = handle.update(cx, |_, window, cx| {
                 if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |_, cx| cx.notify());
+                    ws.update(cx, |ws, cx| {
+                        if bump_git_stats {
+                            ws.bump_chat_changed_files_stats(window, cx);
+                        } else {
+                            ws.refresh_active_chat_changed_files_stats(false, window, cx);
+                        }
+                        cx.notify();
+                    });
                 }
             });
         }

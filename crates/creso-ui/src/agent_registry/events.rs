@@ -50,8 +50,13 @@ impl AgentRegistry {
             )
         });
 
+        let turn_completed = matches!(effect, Effect::TurnCompleted { .. });
         Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
+        if turn_completed {
+            Self::notify_workspace_windows_after_turn(&canonical_cwd, cx);
+        } else {
+            Self::notify_workspace_windows(&canonical_cwd, cx);
+        }
     }
 
     fn apply_agent_effect(

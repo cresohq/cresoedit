@@ -25,6 +25,11 @@ impl CodexCheckpoint {
     pub fn belongs_to(&self, thread_id: &str) -> bool {
         self.thread_id == thread_id
     }
+
+    /// Iterates over the file paths modified during this Codex turn.
+    pub fn changed_paths(&self) -> impl Iterator<Item = &Path> {
+        self.changes.iter().map(|change| change.path.as_path())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -34,7 +34,7 @@ pub use model::{
     ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
     ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
     PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, SessionSummary, ToolCallInfo,
-    ToolCallStatus, UsageSnapshot, UsageWindow,
+    ToolCallStatus, UsageSnapshot, UsageWindow, collect_chat_edited_files,
 };
 pub use oneshot::{
     CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,

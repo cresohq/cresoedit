@@ -14,7 +14,10 @@ use gpui_kit::{
 };
 
 use super::{
-    conversation::Timeline, dock::provider_icon, input::QueuedPromptEdit, rewind::RewindEdit,
+    conversation::{ChatFileStatsCache, Timeline},
+    dock::provider_icon,
+    input::QueuedPromptEdit,
+    rewind::RewindEdit,
     state::AgentSessionState,
 };
 use crate::agent_registry::{AgentRegistry, SharedCliState};
@@ -31,6 +34,8 @@ pub(crate) struct SessionViewUi {
     pub(crate) expanded_tools: HashSet<u64>,
     pub(crate) expanded_tool_calls: HashSet<(u64, usize)>,
     pub(crate) copied_message_id: Option<u64>,
+    pub(crate) changed_files_expanded: bool,
+    pub(crate) changed_files_stats: ChatFileStatsCache,
     pub(super) timeline: Timeline,
 }
 
@@ -50,6 +55,8 @@ impl SessionViewUi {
             expanded_tools: HashSet::new(),
             expanded_tool_calls: HashSet::new(),
             copied_message_id: None,
+            changed_files_expanded: false,
+            changed_files_stats: ChatFileStatsCache::default(),
             timeline: Timeline::new(),
         }
     }

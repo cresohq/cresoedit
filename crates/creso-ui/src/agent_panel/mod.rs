@@ -60,6 +60,8 @@ pub(crate) struct AgentPanelState {
     pub(crate) active_chat_id: Option<String>,
     /// Per-chat window-local UI state (timelines, expanded cards, inline edits, opened plan docs).
     pub(crate) ui_by_chat: HashMap<String, SessionViewUi>,
+    /// Monotonic counter bumped whenever Git status refreshes so per-chat numstats revalidate.
+    pub(crate) git_stats_epoch: u64,
     image_paste_seq: u64,
     inline_attachment_seq: u64,
     last_editor_copy: Option<CapturedEditorCopy>,
@@ -129,6 +131,7 @@ impl AgentPanelState {
             attached_cwd: None,
             active_chat_id: None,
             ui_by_chat: HashMap::new(),
+            git_stats_epoch: 0,
             image_paste_seq: 0,
             inline_attachment_seq: 0,
             last_editor_copy: None,

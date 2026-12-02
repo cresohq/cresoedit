@@ -20,7 +20,8 @@ pub use parser::{
     build_untracked_unified_patch, compute_gutter_marks, parse_log_graph, parse_porcelain_v2_z,
 };
 pub use types::{
-    BranchInfo, CommitNode, CommitOptions, FetchOptions, FileChangeKind, ForcePushMode,
-    GitIdentity, GutterChangeKind, GutterMark, ImageDiffBytes, PullMode, PullOptions, PushOptions,
-    RepoSummary, StashEntry, StashOptions, StatusEntry, SubmoduleInfo, SyncOptions,
+    BranchInfo, CommitNode, CommitOptions, FetchOptions, FileChangeKind, FileDiffStat,
+    ForcePushMode, GitIdentity, GutterChangeKind, GutterMark, ImageDiffBytes, PullMode,
+    PullOptions, PushOptions, RepoSummary, StashEntry, StashOptions, StatusEntry, SubmoduleInfo,
+    SyncOptions,
 };

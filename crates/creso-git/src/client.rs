@@ -4,6 +4,7 @@ mod blame;
 mod branches;
 mod commit;
 mod merge;
+mod numstat;
 mod stash;
 mod status;
 mod submodules;
