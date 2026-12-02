@@ -1,7 +1,37 @@
-# Known oversized source files (see REFACTOR.md, Phase 1).
+# Known oversized source files (hard limit: 800 lines; soft warning: 700 lines).
 # Format: <path> <max_lines>
 #
 # Rules:
 # - Entries may only shrink. Lower <max_lines> after every cut, never raise it.
-# - Once a file is <= the hard limit, delete its entry.
-# - New files must never be added here — split them instead.
+# - Once a file is <= 800 lines, delete its entry.
+# - New files must never be added here — split them into focused modules instead.
+crates/creso-agents/src/cli_manager.rs 978
+crates/creso-agents/src/hub.rs 953
+crates/creso-agents/src/profiles.rs 904
+crates/creso-agents/src/protocol/acp/mapping.rs 907
+crates/creso-agents/src/protocol/codex/session.rs 818
+crates/creso-core/src/config.rs 1161
+crates/creso-core/src/layout.rs 1047
+crates/creso-git/src/client/tests.rs 882
+crates/creso-projects/src/content_search.rs 1057
+crates/creso-projects/src/symbols/resolve.rs 1074
+crates/creso-projects/src/tree.rs 849
+crates/creso-remote/src/server.rs 987
+crates/creso-ui/src/actions.rs 984
+crates/creso-ui/src/agent_panel/input.rs 933
+crates/creso-ui/src/agent_panel/settings_view.rs 893
+crates/creso-ui/src/agent_registry/commands.rs 905
+crates/creso-ui/src/app_state.rs 985
+crates/creso-ui/src/color_preview.rs 940
+crates/creso-ui/src/git_panel/changes.rs 890
+crates/creso-ui/src/modals.rs 1052
+crates/creso-ui/src/modals/branches.rs 804
+crates/creso-ui/src/settings_modal/remote.rs 957
+crates/creso-ui/src/sidebar.rs 960
+crates/creso-ui/src/workspace.rs 1500
+crates/creso-ui/src/workspace/documents.rs 998
+crates/creso-ui/src/workspace/git_diff.rs 861
+crates/creso-ui/src/workspace/git_ops.rs 991
+crates/creso-ui/src/workspace/git_selection.rs 932
+crates/creso-ui/src/workspace/render.rs 991
+crates/creso-ui/src/workspace/sidebar.rs 1301

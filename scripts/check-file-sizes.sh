@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-soft_limit=1000
-hard_limit=1500
+soft_limit=700
+hard_limit=800
 allowlist=scripts/file-size-allowlist.txt
 cd "$(dirname "$0")/.."
 
@@ -10,26 +10,67 @@ cd "$(dirname "$0")/.."
 # previous tip (push) so the check also covers committed changes.
 base="${CRESO_FILE_SIZE_BASE:-$(git rev-parse --verify HEAD 2>/dev/null || true)}"
 previous_allowlist=""
+previous_hard_limit="$hard_limit"
 if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ]; then
     git rev-parse --verify "$base^{commit}" >/dev/null
     if git cat-file -e "$base:$allowlist" 2>/dev/null; then
         previous_allowlist="$(git show "$base:$allowlist")"
+        prev_script_limit="$(git show "$base:scripts/check-file-sizes.sh" 2>/dev/null \
+            | awk -F= '/^hard_limit=[0-9]+$/ { print $2; exit }')"
+        if [ -n "$prev_script_limit" ]; then
+            previous_hard_limit="$prev_script_limit"
+        fi
     else
         base="" # The commit predates the introduction of the allowlist.
     fi
 fi
 
-awk -v hard="$hard_limit" -v base="$base" '
+if [ -n "$base" ] && [ "$hard_limit" -gt "$previous_hard_limit" ]; then
+    echo "ERROR: hard_limit raised from $previous_hard_limit to $hard_limit." >&2
+    exit 1
+fi
+
+base_line_counts=""
+if [ -n "$base" ] && [ "$hard_limit" -lt "$previous_hard_limit" ]; then
+    # When tightening hard_limit, existing files previously <= previous_hard_limit may be
+    # grandfathered into the allowlist at or below their line count in $base.
+    while read -r file _; do
+        case "$file" in '' | \#*) continue ;; esac
+        if git cat-file -e "$base:$file" 2>/dev/null; then
+            prev_lines="$(git show "$base:$file" | awk 'END { print NR }')"
+            base_line_counts+="${file} ${prev_lines}"$'\n'
+        fi
+    done < "$allowlist"
+fi
+
+BASE_LINE_COUNTS="$base_line_counts" awk -v hard="$hard_limit" -v prev_hard="$previous_hard_limit" -v base="$base" '
+    BEGIN {
+        n = split(ENVIRON["BASE_LINE_COUNTS"], lines, "\n")
+        for (i = 1; i <= n; i++) {
+            if (lines[i] == "") continue
+            split(lines[i], kv, " ")
+            base_lines[kv[1]] = kv[2] + 0
+        }
+    }
     /^[[:space:]]*(#|$)/ { next }
-    FILENAME == "-" { previous[$1] = $2; next }
-    NF != 2 || $2 !~ /^[0-9]+$/ || $2 <= hard || seen[$1]++ {
+    FILENAME == "-" { previous[$1] = $2 + 0; next }
+    NF != 2 || $2 !~ /^[0-9]+$/ || $2 + 0 <= hard || seen[$1]++ {
         print "ERROR: invalid or duplicate allowlist entry: " $0
         failed = 1
         next
     }
-    base != "" && (!($1 in previous) || $2 > previous[$1]) {
-        print "ERROR: allowlist entry added or increased: " $0
-        failed = 1
+    base != "" {
+        if ($1 in previous) {
+            if ($2 + 0 > previous[$1]) {
+                print "ERROR: allowlist entry increased: " $0
+                failed = 1
+            }
+        } else if (hard < prev_hard && ($1 in base_lines) && $2 + 0 <= prev_hard && $2 + 0 <= base_lines[$1]) {
+            # Allowed: grandfathered during hard_limit tightening without growing.
+        } else {
+            print "ERROR: allowlist entry added: " $0
+            failed = 1
+        }
     }
     END { exit failed }
 ' - "$allowlist" <<< "$previous_allowlist" >&2

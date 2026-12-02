@@ -16,6 +16,11 @@ IDLE_SAMPLE_SECS=5
 SKIP_BUILD=0
 TIMEOUT_SECS=60
 OUT_DIR="${ROOT_DIR}/target/bench"
+CHECK_BUDGETS=0
+MAX_STARTUP_MS=800
+MAX_RSS_MIB=220
+MAX_IDLE_CPU=2.0
+MAX_BINARY_MIB=75
 
 usage() {
     cat <<EOF
@@ -25,13 +30,18 @@ Measures CresoEdit release startup (exec → first window) and process-tree
 memory after a settle period. Typing latency is intentionally omitted.
 
 Options:
-  --runs N          Startup iterations (default: ${RUNS})
-  --settle N        Seconds to wait before memory sample (default: ${SETTLE_SECS})
-  --idle N          Seconds of idle CPU sampling after settle (default: ${IDLE_SAMPLE_SECS})
-  --timeout N       Max seconds waiting for first window (default: ${TIMEOUT_SECS})
-  --skip-build      Use existing target/release/${BIN_NAME}
-  --out DIR         Report directory (default: target/bench)
-  -h, --help        Show this help
+  --runs N            Startup iterations (default: ${RUNS})
+  --settle N          Seconds to wait before memory sample (default: ${SETTLE_SECS})
+  --idle N            Seconds of idle CPU sampling after settle (default: ${IDLE_SAMPLE_SECS})
+  --timeout N         Max seconds waiting for first window (default: ${TIMEOUT_SECS})
+  --skip-build        Use existing target/release/${BIN_NAME}
+  --out DIR           Report directory (default: target/bench)
+  --check-budgets     Fail if startup, RSS, idle CPU, or binary size exceed budgets
+  --max-startup-ms N  Median startup budget in ms (default: ${MAX_STARTUP_MS})
+  --max-rss-mib N     Idle process-tree RSS budget in MiB (default: ${MAX_RSS_MIB})
+  --max-idle-cpu N    Idle CPU % budget (default: ${MAX_IDLE_CPU})
+  --max-binary-mib N  Release binary size budget in MiB (default: ${MAX_BINARY_MIB})
+  -h, --help          Show this help
 EOF
 }
 
@@ -59,6 +69,26 @@ while [ $# -gt 0 ]; do
             ;;
         --out)
             OUT_DIR="${2:?}"
+            shift 2
+            ;;
+        --check-budgets)
+            CHECK_BUDGETS=1
+            shift
+            ;;
+        --max-startup-ms)
+            MAX_STARTUP_MS="${2:?}"
+            shift 2
+            ;;
+        --max-rss-mib)
+            MAX_RSS_MIB="${2:?}"
+            shift 2
+            ;;
+        --max-idle-cpu)
+            MAX_IDLE_CPU="${2:?}"
+            shift 2
+            ;;
+        --max-binary-mib)
+            MAX_BINARY_MIB="${2:?}"
             shift 2
             ;;
         -h|--help)
@@ -333,12 +363,15 @@ kill_bench_procs
 
 displays="$(display_summary || true)"
 
+binary_bytes="$(wc -c < "${BIN_PATH}" | tr -d ' ')"
+binary_mib="$(python3 -c "print(f'{${binary_bytes} / (1024 * 1024):.1f}')")"
+
 {
     echo "CresoEdit bench report"
     echo "timestamp_utc: ${STAMP}"
     echo "host: $(scutil --get ComputerName 2>/dev/null || hostname)"
     echo "os: $(sw_vers -productName) $(sw_vers -productVersion) ($(uname -m))"
-    echo "binary: ${BIN_PATH}"
+    echo "binary: ${BIN_PATH} (${binary_mib} MiB)"
     echo "process_name: ${PROCESS_NAME}"
     echo
     echo "displays:"
@@ -374,3 +407,34 @@ displays="$(display_summary || true)"
 echo
 echo "Wrote ${REPORT}"
 echo "Wrote ${CSV}"
+
+if [ "${CHECK_BUDGETS}" -eq 1 ]; then
+    python3 - "${median_startup}" "${MAX_STARTUP_MS}" "${rss_mib}" "${MAX_RSS_MIB}" \
+        "${idle_cpu}" "${MAX_IDLE_CPU}" "${binary_mib}" "${MAX_BINARY_MIB}" <<'PY'
+import sys
+
+startup_ms, max_startup_ms = float(sys.argv[1]), float(sys.argv[2])
+rss_mib, max_rss_mib = float(sys.argv[3]), float(sys.argv[4])
+idle_cpu, max_idle_cpu = float(sys.argv[5]), float(sys.argv[6])
+binary_mib, max_binary_mib = float(sys.argv[7]), float(sys.argv[8])
+
+checks = [
+    ("startup_ms", startup_ms, max_startup_ms, "ms"),
+    ("rss_mib", rss_mib, max_rss_mib, "MiB"),
+    ("idle_cpu", idle_cpu, max_idle_cpu, "%"),
+    ("binary_mib", binary_mib, max_binary_mib, "MiB"),
+]
+
+failed = False
+print("\nBudget checks:")
+for name, actual, limit, unit in checks:
+    ok = actual <= limit
+    status = "PASS" if ok else "FAIL"
+    print(f"  [{status}] {name}: {actual} {unit} (budget <= {limit} {unit})")
+    if not ok:
+        failed = True
+
+if failed:
+    sys.exit(1)
+PY
+fi
