@@ -33,6 +33,17 @@ audit_sources() {
     check_pattern "print!/println!/eprint!/eprintln! (use tracing)" '^[[:space:]]*e?print(ln)?[[:space:]]*!'
     check_pattern "process::exit" '\bprocess[[:space:]]*::[[:space:]]*exit\b'
 
+    # Keep Wasmtime engines centralized (shared OnceLock per engine config).
+    local wasm_engines
+    wasm_engines="$(grep -rnE --include='*.rs' '(^|[^A-Za-z0-9_])(wasmtime::)?Engine::(new|default)\b' crates extensions \
+        | grep -vE '^crates/creso-ui/src/language_addons\.rs:' \
+        | grep -vE '^crates/creso-extensions/src/editor_api\.rs:' || true)"
+    if [ -n "${wasm_engines}" ]; then
+        echo "${wasm_engines}" >&2
+        echo "ERROR: Unauthorized Wasmtime Engine construction (reuse shared engine in language_addons.rs or editor_api.rs)" >&2
+        audit_failed=1
+    fi
+
     if [ "${audit_failed}" -ne 0 ]; then
         echo "FAILED: Anti-shortcut audit rejected the codebase." >&2
         return 1
@@ -42,6 +53,9 @@ audit_sources() {
 lint() {
     echo "==> Checking Rust source file sizes"
     ./scripts/check-file-sizes.sh
+
+    echo "==> Checking embedded asset budgets"
+    ./scripts/check-assets.sh
 
     echo "==> Running anti-shortcut source audit"
     audit_sources

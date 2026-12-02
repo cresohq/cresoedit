@@ -40,7 +40,15 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 ## 3. Code structure
 - Small, focused modules and functions with clear responsibility (no god files).
 - Write or extract new `creso-ui` logic so it is **testable without GPUI** (pure functions, small state types, parsers, mappers). Keep views thin.
-- When touching large files (> ~800 LOC), prefer incremental splits into modules over growing them further.
+- **Hard file-size ratchet (`800` LOC hard limit, `700` LOC soft warning):** enforced by `./scripts/check-file-sizes.sh` + `scripts/file-size-allowlist.txt`. New files must stay `<= 800` lines, and existing allowlisted files may only shrink (never grow). Split into focused modules instead of padding files up to a limit.
+
+### 3.1 Performance & Modularity Guardrails
+- **Do not grow `CresoWorkspace` as a dumping ground:** New panels, overlays, or independent features belong in their own sub-module and dedicated GPUI entity (or isolated state struct) rather than adding loose fields and `cx.notify()` calls to `CresoWorkspace`.
+- **Lazy & incremental by default:** Never eagerly JIT-compile grammars, load ML models, or walk the full project on startup or single-file saves. Load heavy resources on first use and update indexes/reloads incrementally (`SymbolIndex::update_files`, `ChangedPaths`).
+- **Zero-allocation idle loops:** Every periodic timer or background sync loop must gate work on a cheap revision/fingerprint check so idle ticks perform zero deep clones, zero diffs, and zero unnecessary `cx.notify()` calls.
+- **Share immutable buffers (`Arc`):** Share large immutable payloads (Git `HEAD` text, archived chat DTOs, buffer snapshots for off-thread analysis) via `Arc<str>` / `Arc<T>` instead of duplicating `String`/`Vec` copies per tab or tick.
+- **Keep embedded assets lean:** High-resolution branding originals belong in `assets/branding/` (never inside `crates/*/assets/`). Embedded asset budgets (`crates/creso-ui/assets` <= 3 MiB, individual files <= 512 KiB, UI PNGs <= 512×512 px) are enforced by `./scripts/check-assets.sh`.
+- **Shared Wasmtime engines:** Never instantiate a new `wasmtime::Engine` per grammar or plugin; reuse the centralized shared engines (`language_addons.rs`, `editor_api.rs`), enforced by `check.sh`.
 
 ## 4. Testing (required)
 - **Library crates:** Every change to non-trivial logic ships new or extended unit tests. Without tests, the task is not done.
@@ -56,7 +64,7 @@ A task is complete only when:
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
    - `cargo test --locked --workspace`
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
-   - Anti-shortcut audit and file-size guard passed
+   - Anti-shortcut audit, embedded asset budget guard, and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
 3. **Changelog:** User-visible behavior changes (features, fixes, UX) get a short
@@ -66,7 +74,7 @@ A task is complete only when:
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
 
-The size guard warns at 1,000 lines. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
+The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
 
 ### 5.1 Own failures only (multi-agent)
 Several agents often work in the same checkout at once. **Do not fix Clippy, fmt, test, doc, deny, or other check failures you did not introduce** — another agent is usually already on them, and colliding edits cause thrash and broken diffs.
