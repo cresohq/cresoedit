@@ -156,6 +156,7 @@ impl CresoWorkspace {
             .and_then(|id| self.agents.profiles.profile_by_id(id))
             .or_else(|| self.agents.profiles.active_profile(provider))
             .cloned();
+        let approval_mode = self.agents.profiles.approval_mode_for_workspace(&cwd);
         let spec = SessionLaunchSpec {
             provider,
             binary,
@@ -164,7 +165,7 @@ impl CresoWorkspace {
             resume_remote_id,
             initial_model,
             initial_config,
-            approval_mode: self.agents.profiles.approval_mode,
+            approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
             oneshot_text: false,
         };
@@ -521,13 +522,17 @@ impl CresoWorkspace {
 
         let previous_active = self.agents.active_session;
         let profile = self.agents.profiles.active_profile(provider).cloned();
+        let cwd = self.active_agent_cwd();
         let initial_model = self
             .agents
             .profiles
-            .preferred_model(provider)
+            .preferred_model_for_workspace(&cwd, provider)
             .map(ToOwned::to_owned);
-        let initial_config = self.agents.profiles.preferred_config_for(provider);
-        let cwd = self.active_agent_cwd();
+        let initial_config = self
+            .agents
+            .profiles
+            .preferred_config_for_workspace(&cwd, provider);
+        let approval_mode = self.agents.profiles.approval_mode_for_workspace(&cwd);
         let spec = SessionLaunchSpec {
             provider,
             binary,
@@ -536,7 +541,7 @@ impl CresoWorkspace {
             resume_remote_id: None,
             initial_model: initial_model.clone(),
             initial_config,
-            approval_mode: self.agents.profiles.approval_mode,
+            approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
             oneshot_text: false,
         };
@@ -805,6 +810,10 @@ impl CresoWorkspace {
             .and_then(|id| self.agents.profiles.profile_by_id(id))
             .or_else(|| self.agents.profiles.active_profile(provider))
             .cloned();
+        let approval_mode = self
+            .agents
+            .profiles
+            .approval_mode_for_workspace(&stored.cwd);
         let spec = SessionLaunchSpec {
             provider,
             binary,
@@ -815,9 +824,12 @@ impl CresoWorkspace {
                 .clone()
                 .filter(|id| !id.trim().is_empty() && id != "default" && id != "default-thread"),
             initial_model: stored.model_id.clone(),
-            // Archived chats do not store effort yet — use the provider's last preference.
-            initial_config: self.agents.profiles.preferred_config_for(provider),
-            approval_mode: self.agents.profiles.approval_mode,
+            // Archived chats do not store effort yet — use the workspace's last preference.
+            initial_config: self
+                .agents
+                .profiles
+                .preferred_config_for_workspace(&stored.cwd, provider),
+            approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
             oneshot_text: false,
         };

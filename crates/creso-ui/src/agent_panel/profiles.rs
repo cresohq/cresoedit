@@ -16,22 +16,27 @@ use crate::{
 };
 
 impl CresoWorkspace {
-    /// Sets the global tool approval mode (`Ask`, `Auto`, or `AutoApprove`) and persists it.
+    /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)
+    /// and persists it.
     pub(crate) fn set_agent_approval_mode(
         &mut self,
         mode: ApprovalMode,
         cx: &mut Context<'_, Self>,
     ) {
-        self.agents.profiles.approval_mode = mode;
+        let workspace_cwd = self.active_agent_cwd();
+        self.agents
+            .profiles
+            .set_approval_mode_for_workspace(&workspace_cwd, mode);
         self.persist_agent_profiles_async(cx);
         self.set_info(format!("Agent approval mode: {}", mode.display_name()));
 
-        // Immediately approve any waiting permission requests allowed by the new policy.
+        // Immediately approve waiting permission requests in this workspace allowed by the policy.
         if matches!(mode, ApprovalMode::Auto | ApprovalMode::AutoApprove) {
             let pending: Vec<(LocalSessionId, PathBuf, PermissionRequest)> = self
                 .agents
                 .sessions
                 .iter()
+                .filter(|s| s.state.cwd.as_path() == workspace_cwd.as_path())
                 .filter_map(|s| {
                     s.state
                         .pending_permission
@@ -154,6 +159,7 @@ impl CresoWorkspace {
         let label = prep.profile.label.clone();
         let provider = prep.provider;
         let profile = prep.profile;
+        let approval_mode = self.agents.profiles.approval_mode_for_workspace(&prep.cwd);
         let spec = SessionLaunchSpec {
             provider,
             binary: prep.binary,
@@ -163,7 +169,7 @@ impl CresoWorkspace {
             resume_remote_id: None,
             initial_model: prep.initial_model,
             initial_config: prep.initial_config,
-            approval_mode: self.agents.profiles.approval_mode,
+            approval_mode,
             codex_network_access: self.agents.profiles.codex_network_access,
             oneshot_text: false,
         };

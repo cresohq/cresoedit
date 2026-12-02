@@ -18,6 +18,7 @@ gpui_kit::assets::icon_assets!(
         FolderOpen,
         FolderPlus,
         KeyRound,
+        ListCollapse,
         NotebookPen,
         Package,
         Pencil,
@@ -73,6 +74,7 @@ mod tests {
             "sidebar/source-control.svg",
             "icons/file-plus.svg",
             "icons/folder-plus.svg",
+            "icons/list-collapse.svg",
         ] {
             assert!(
                 CresoAssets.load(path)?.is_some_and(|data| !data.is_empty()),
@@ -102,6 +104,7 @@ mod tests {
 
         for icon in [
             IconName::KeyRound,
+            IconName::ListCollapse,
             IconName::NotebookPen,
             IconName::Package,
             IconName::Pencil,

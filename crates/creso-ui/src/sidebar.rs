@@ -292,6 +292,16 @@ impl CresoWorkspace {
                     })),
             )
             .child(
+                Button::new("explorer-collapse-all")
+                    .icon(Icon::new(LucideIcon::ListCollapse))
+                    .tooltip("Collapse All Folders")
+                    .ghost()
+                    .xsmall()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.collapse_all_explorer_folders(window, cx);
+                    })),
+            )
+            .child(
                 Button::new("explorer-gitignore-toggle")
                     .icon(Icon::new(if showing_ignored {
                         LucideIcon::Eye

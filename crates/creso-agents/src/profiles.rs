@@ -19,6 +19,25 @@ const AGENTS_CONFIG_FILE: &str = "agents.json";
 /// Current `agents.json` schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// Last-used agent choices scoped to a single workspace root.
+///
+/// Missing fields fall back to the corresponding global values on
+/// [`AgentProfilesConfig`] so existing installs keep working until a project
+/// records its first override.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceAgentPrefs {
+    /// Workspace override for tool approval policy; `None` inherits the global default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
+    /// Last selected model identifier per provider for this workspace.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub preferred_models: BTreeMap<ProviderId, String>,
+    /// Last selected non-model config values per provider for this workspace.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub preferred_config: BTreeMap<ProviderId, BTreeMap<String, String>>,
+}
+
 /// Persistent configuration for CLI binary overrides and multi-account profiles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -36,19 +55,24 @@ pub struct AgentProfilesConfig {
     /// Preferred provider when spawning a new agent tab.
     pub default_provider: ProviderId,
     /// Global default approval mode (`Ask` or `AutoApprove`).
+    ///
+    /// Used as the fallback for workspaces that have not set their own mode yet.
     pub approval_mode: ApprovalMode,
     /// Whether Codex `workspace-write` sessions get outbound network (git push, crates.io, …).
     ///
     /// Defaults to `true` so everyday agent workflows work without editing `~/.codex/config.toml`.
     #[serde(default = "default_codex_network_access")]
     pub codex_network_access: bool,
-    /// Last selected model identifier per provider (applied to newly started chats only).
+    /// Last selected model identifier per provider (fallback for workspaces without overrides).
     pub preferred_models: BTreeMap<ProviderId, String>,
-    /// Last selected non-model config values per provider (e.g. reasoning effort / thinking).
+    /// Last selected non-model config values per provider (fallback for workspaces without overrides).
     ///
     /// Applied only when starting a brand-new chat; existing chats keep their own values.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub preferred_config: BTreeMap<ProviderId, BTreeMap<String, String>>,
+    /// Per-workspace last-used model / config / approval overrides, keyed by canonical cwd.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub workspace_prefs: BTreeMap<String, WorkspaceAgentPrefs>,
 }
 
 const fn default_codex_network_access() -> bool {
@@ -68,6 +92,7 @@ impl Default for AgentProfilesConfig {
             codex_network_access: default_codex_network_access(),
             preferred_models: BTreeMap::new(),
             preferred_config: BTreeMap::new(),
+            workspace_prefs: BTreeMap::new(),
         };
         config.ensure_defaults();
         config
@@ -370,16 +395,12 @@ impl AgentProfilesConfig {
         }
     }
 
-    /// Returns the last user-selected model ID for `provider`, if any.
+    /// Returns the last user-selected model ID for `provider`, if any (global fallback).
     pub fn preferred_model(&self, provider: ProviderId) -> Option<&str> {
-        self.preferred_models
-            .get(&provider)
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|model| !model.is_empty())
+        trimmed_model(self.preferred_models.get(&provider))
     }
 
-    /// Saves the latest user-selected model ID for `provider` (used by future new chats).
+    /// Saves a global fallback model ID for `provider`.
     pub fn set_preferred_model(&mut self, provider: ProviderId, model_id: impl Into<String>) {
         let value = model_id.into();
         let trimmed = value.trim();
@@ -388,7 +409,7 @@ impl AgentProfilesConfig {
         }
     }
 
-    /// Returns the last user-selected config values (thinking/effort, …) for `provider`.
+    /// Returns the last user-selected config values for `provider` (global fallback).
     pub fn preferred_config_for(&self, provider: ProviderId) -> BTreeMap<String, String> {
         self.preferred_config
             .get(&provider)
@@ -396,7 +417,7 @@ impl AgentProfilesConfig {
             .unwrap_or_default()
     }
 
-    /// Saves a non-model config preference for `provider` (used by future new chats).
+    /// Saves a non-model config preference for `provider` (global fallback).
     pub fn set_preferred_config(
         &mut self,
         provider: ProviderId,
@@ -416,6 +437,104 @@ impl AgentProfilesConfig {
             .insert(option_id.to_owned(), value.to_owned());
     }
 
+    /// Stable map key for workspace-scoped prefs (canonical absolute cwd when possible).
+    pub fn workspace_prefs_key(cwd: &Path) -> String {
+        let canonical = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
+        canonical.to_string_lossy().into_owned()
+    }
+
+    /// Approval mode for `cwd`, falling back to the global default when unset.
+    pub fn approval_mode_for_workspace(&self, cwd: &Path) -> ApprovalMode {
+        self.workspace_prefs
+            .get(&Self::workspace_prefs_key(cwd))
+            .and_then(|prefs| prefs.approval_mode)
+            .unwrap_or(self.approval_mode)
+    }
+
+    /// Saves the approval mode for `cwd` (does not change the global fallback).
+    pub fn set_approval_mode_for_workspace(&mut self, cwd: &Path, mode: ApprovalMode) {
+        let key = Self::workspace_prefs_key(cwd);
+        self.workspace_prefs.entry(key).or_default().approval_mode = Some(mode);
+    }
+
+    /// Last model for `provider` in `cwd`, falling back to the global preference.
+    pub fn preferred_model_for_workspace(&self, cwd: &Path, provider: ProviderId) -> Option<&str> {
+        let key = Self::workspace_prefs_key(cwd);
+        if let Some(model) = self
+            .workspace_prefs
+            .get(&key)
+            .and_then(|prefs| trimmed_model(prefs.preferred_models.get(&provider)))
+        {
+            return Some(model);
+        }
+        self.preferred_model(provider)
+    }
+
+    /// Saves the latest model for `provider` in `cwd` (used by future new chats there).
+    pub fn set_preferred_model_for_workspace(
+        &mut self,
+        cwd: &Path,
+        provider: ProviderId,
+        model_id: impl Into<String>,
+    ) {
+        let value = model_id.into();
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let key = Self::workspace_prefs_key(cwd);
+        self.workspace_prefs
+            .entry(key)
+            .or_default()
+            .preferred_models
+            .insert(provider, trimmed.to_owned());
+    }
+
+    /// Last config values for `provider` in `cwd`, with workspace entries overriding globals.
+    pub fn preferred_config_for_workspace(
+        &self,
+        cwd: &Path,
+        provider: ProviderId,
+    ) -> BTreeMap<String, String> {
+        let mut merged = self.preferred_config_for(provider);
+        let key = Self::workspace_prefs_key(cwd);
+        if let Some(workspace) = self
+            .workspace_prefs
+            .get(&key)
+            .and_then(|prefs| prefs.preferred_config.get(&provider))
+        {
+            for (option_id, value) in workspace {
+                merged.insert(option_id.clone(), value.clone());
+            }
+        }
+        merged
+    }
+
+    /// Saves a non-model config preference for `provider` in `cwd`.
+    pub fn set_preferred_config_for_workspace(
+        &mut self,
+        cwd: &Path,
+        provider: ProviderId,
+        option_id: impl Into<String>,
+        value: impl Into<String>,
+    ) {
+        let option_id = option_id.into();
+        let value = value.into();
+        let option_id = option_id.trim();
+        let value = value.trim();
+        if option_id.is_empty() || value.is_empty() {
+            return;
+        }
+        let key = Self::workspace_prefs_key(cwd);
+        self.workspace_prefs
+            .entry(key)
+            .or_default()
+            .preferred_config
+            .entry(provider)
+            .or_default()
+            .insert(option_id.to_owned(), value.to_owned());
+    }
+
     /// Returns the subprocess environment overrides for a profile.
     pub fn env_overrides_for_profile(profile: Option<&AccountProfile>) -> Vec<(String, String)> {
         let Some(profile) = profile else {
@@ -429,6 +548,13 @@ impl AgentProfilesConfig {
         };
         vec![(var.to_owned(), dir.display().to_string())]
     }
+}
+
+fn trimmed_model(value: Option<&String>) -> Option<&str> {
+    value
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
 }
 
 fn default_profile_id(provider: ProviderId) -> String {
@@ -671,6 +797,107 @@ mod tests {
             reloaded
                 .preferred_config_for(ProviderId::Antigravity)
                 .is_empty()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn workspace_prefs_isolate_models_and_approval_per_cwd() -> Result<(), AgentError> {
+        let temp = tempfile::tempdir()?;
+        let private = temp.path().join("private");
+        let work = temp.path().join("work");
+        std::fs::create_dir_all(&private)?;
+        std::fs::create_dir_all(&work)?;
+        let save_path = temp.path().join("agents.json");
+
+        let mut config = AgentProfilesConfig::default();
+        config.set_preferred_model(ProviderId::Codex, "gpt-global");
+        config.set_preferred_config(ProviderId::Codex, "reasoning_effort", "low");
+
+        // Unconfigured workspace inherits globals.
+        assert_eq!(
+            config.approval_mode_for_workspace(&private),
+            ApprovalMode::Ask
+        );
+        assert_eq!(
+            config.preferred_model_for_workspace(&private, ProviderId::Codex),
+            Some("gpt-global")
+        );
+        assert_eq!(
+            config
+                .preferred_config_for_workspace(&private, ProviderId::Codex)
+                .get("reasoning_effort")
+                .map(String::as_str),
+            Some("low")
+        );
+
+        config.set_approval_mode_for_workspace(&private, ApprovalMode::AutoApprove);
+        config.set_preferred_model_for_workspace(&private, ProviderId::Codex, "gpt-private");
+        config.set_preferred_config_for_workspace(
+            &private,
+            ProviderId::Codex,
+            "reasoning_effort",
+            "high",
+        );
+        config.set_preferred_model_for_workspace(&work, ProviderId::Codex, "gpt-work");
+        config.set_preferred_model_for_workspace(&work, ProviderId::Codex, "   ");
+        config.set_approval_mode_for_workspace(&work, ApprovalMode::Ask);
+
+        assert_eq!(
+            config.approval_mode_for_workspace(&private),
+            ApprovalMode::AutoApprove
+        );
+        assert_eq!(
+            config.preferred_model_for_workspace(&private, ProviderId::Codex),
+            Some("gpt-private")
+        );
+        assert_eq!(
+            config
+                .preferred_config_for_workspace(&private, ProviderId::Codex)
+                .get("reasoning_effort")
+                .map(String::as_str),
+            Some("high")
+        );
+        // Work keeps its own model; blank writes are ignored; approval is Ask.
+        assert_eq!(
+            config.preferred_model_for_workspace(&work, ProviderId::Codex),
+            Some("gpt-work")
+        );
+        assert_eq!(config.approval_mode_for_workspace(&work), ApprovalMode::Ask);
+        // Globals unchanged by workspace writes.
+        assert_eq!(config.approval_mode, ApprovalMode::Ask);
+        assert_eq!(
+            config.preferred_model(ProviderId::Codex),
+            Some("gpt-global")
+        );
+
+        config.save_to(&save_path)?;
+        let reloaded = AgentProfilesConfig::load_from(&save_path);
+        assert_eq!(
+            reloaded.approval_mode_for_workspace(&private),
+            ApprovalMode::AutoApprove
+        );
+        assert_eq!(
+            reloaded.preferred_model_for_workspace(&private, ProviderId::Codex),
+            Some("gpt-private")
+        );
+        assert_eq!(
+            reloaded.preferred_model_for_workspace(&work, ProviderId::Codex),
+            Some("gpt-work")
+        );
+        assert_eq!(
+            reloaded
+                .preferred_config_for_workspace(&private, ProviderId::Codex)
+                .get("reasoning_effort")
+                .map(String::as_str),
+            Some("high")
+        );
+        // Workspace without an entry still falls back to globals after reload.
+        let other = temp.path().join("other");
+        std::fs::create_dir_all(&other)?;
+        assert_eq!(
+            reloaded.preferred_model_for_workspace(&other, ProviderId::Codex),
+            Some("gpt-global")
         );
         Ok(())
     }

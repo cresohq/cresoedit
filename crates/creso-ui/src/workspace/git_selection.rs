@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use creso_git::RepoSummary;
+use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{ClickEvent, Context, Pixels, Point, Window};
 
@@ -13,6 +13,85 @@ use crate::actions::{
     GitUnstageSelected,
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey, PendingDiscard};
+
+/// Instantly moves matching unstaged/untracked entries into `staged` so the Changes list
+/// updates before `git add` finishes. A later status refresh reconciles the real index.
+pub(super) fn optimistically_stage_paths(summary: &mut RepoSummary, paths: &[String]) {
+    if paths.is_empty() {
+        return;
+    }
+    let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
+    let mut moving = take_matching_entries(&mut summary.untracked, &wanted);
+    moving.extend(take_matching_entries(&mut summary.unstaged, &wanted));
+    for mut entry in moving {
+        if entry.kind == FileChangeKind::Untracked {
+            entry.kind = FileChangeKind::Added;
+        }
+        upsert_status_entry(&mut summary.staged, entry);
+    }
+}
+
+/// Instantly moves matching staged entries back to unstaged/untracked for snappy UI feedback.
+pub(super) fn optimistically_unstage_paths(summary: &mut RepoSummary, paths: &[String]) {
+    if paths.is_empty() {
+        return;
+    }
+    let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
+    let moving = take_matching_entries(&mut summary.staged, &wanted);
+    for mut entry in moving {
+        if entry.kind == FileChangeKind::Added {
+            entry.kind = FileChangeKind::Untracked;
+            upsert_status_entry(&mut summary.untracked, entry);
+        } else {
+            upsert_status_entry(&mut summary.unstaged, entry);
+        }
+    }
+}
+
+/// Stages every currently unstaged/untracked entry in the in-memory summary.
+pub(super) fn optimistically_stage_all(summary: &mut RepoSummary) {
+    let paths: Vec<String> = summary
+        .unstaged
+        .iter()
+        .chain(summary.untracked.iter())
+        .map(|entry| entry.path.clone())
+        .collect();
+    optimistically_stage_paths(summary, &paths);
+}
+
+/// Unstages every currently staged entry in the in-memory summary.
+pub(super) fn optimistically_unstage_all(summary: &mut RepoSummary) {
+    let paths: Vec<String> = summary
+        .staged
+        .iter()
+        .map(|entry| entry.path.clone())
+        .collect();
+    optimistically_unstage_paths(summary, &paths);
+}
+
+fn take_matching_entries(
+    entries: &mut Vec<StatusEntry>,
+    wanted: &HashSet<&str>,
+) -> Vec<StatusEntry> {
+    let mut taken = Vec::new();
+    entries.retain(|entry| {
+        if wanted.contains(entry.path.as_str()) {
+            taken.push(entry.clone());
+            false
+        } else {
+            true
+        }
+    });
+    taken
+}
+
+fn upsert_status_entry(entries: &mut Vec<StatusEntry>, entry: StatusEntry) {
+    if let Some(existing) = entries.iter_mut().find(|item| item.path == entry.path) {
+        *existing = entry;
+    } else {
+        entries.push(entry);
+    }
+}
 
 /// Flatten a repo summary into the Changes-list display order.
 ///
@@ -338,11 +417,13 @@ impl CresoWorkspace {
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
             selected.clear();
         }
+        let rollback = self.apply_optimistic_stage(&repo_root, &paths, cx);
         self.run_git_mutation(
             repo_root,
             msg,
             true,
             false,
+            rollback,
             move |repo| {
                 for path in &paths {
                     repo.stage_file(path)?;
@@ -372,11 +453,13 @@ impl CresoWorkspace {
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
             selected.clear();
         }
+        let rollback = self.apply_optimistic_unstage(&repo_root, &paths, cx);
         self.run_git_mutation(
             repo_root,
             msg,
             true,
             false,
+            rollback,
             move |repo| {
                 for path in &paths {
                     repo.unstage_file(path)?;
@@ -386,6 +469,60 @@ impl CresoWorkspace {
             window,
             cx,
         );
+    }
+
+    /// Applies an in-memory stage move and returns the prior summary for rollback on failure.
+    pub(super) fn apply_optimistic_stage(
+        &mut self,
+        repo_root: &Path,
+        paths: &[String],
+        cx: &mut Context<'_, Self>,
+    ) -> Option<RepoSummary> {
+        let summary = self.git_summary_mut_for_root(repo_root)?;
+        let rollback = summary.clone();
+        optimistically_stage_paths(summary, paths);
+        cx.notify();
+        Some(rollback)
+    }
+
+    /// Applies an in-memory unstage move and returns the prior summary for rollback on failure.
+    pub(super) fn apply_optimistic_unstage(
+        &mut self,
+        repo_root: &Path,
+        paths: &[String],
+        cx: &mut Context<'_, Self>,
+    ) -> Option<RepoSummary> {
+        let summary = self.git_summary_mut_for_root(repo_root)?;
+        let rollback = summary.clone();
+        optimistically_unstage_paths(summary, paths);
+        cx.notify();
+        Some(rollback)
+    }
+
+    /// Stages every unstaged/untracked entry in-memory; returns prior summary for rollback.
+    pub(super) fn apply_optimistic_stage_all(
+        &mut self,
+        repo_root: &Path,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<RepoSummary> {
+        let summary = self.git_summary_mut_for_root(repo_root)?;
+        let rollback = summary.clone();
+        optimistically_stage_all(summary);
+        cx.notify();
+        Some(rollback)
+    }
+
+    /// Unstages every staged entry in-memory; returns prior summary for rollback.
+    pub(super) fn apply_optimistic_unstage_all(
+        &mut self,
+        repo_root: &Path,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<RepoSummary> {
+        let summary = self.git_summary_mut_for_root(repo_root)?;
+        let rollback = summary.clone();
+        optimistically_unstage_all(summary);
+        cx.notify();
+        Some(rollback)
     }
 
     pub(super) fn on_git_stage_selected(
@@ -540,7 +677,11 @@ mod tests {
 
     use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
-    use super::{ordered_git_keys, resolve_git_row_action_targets, select_git_key_range};
+    use super::{
+        optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
+        optimistically_unstage_paths, ordered_git_keys, resolve_git_row_action_targets,
+        select_git_key_range,
+    };
     use crate::git_panel::{ChangeBucket, GitChangeKey};
 
     fn key(path: &str, bucket: ChangeBucket) -> GitChangeKey {
@@ -701,5 +842,91 @@ mod tests {
         let single =
             resolve_git_row_action_targets(&key("other.rs", ChangeBucket::Unstaged), &selected);
         assert_eq!(single, vec![key("other.rs", ChangeBucket::Unstaged)]);
+    }
+
+    #[test]
+    fn optimistic_stage_moves_unstaged_and_untracked_into_staged() {
+        let mut summary = empty_summary();
+        summary.unstaged = vec![entry("a.rs", FileChangeKind::Modified)];
+        summary.untracked = vec![entry("b.rs", FileChangeKind::Untracked)];
+        summary.staged = vec![entry("keep.rs", FileChangeKind::Modified)];
+
+        optimistically_stage_paths(&mut summary, &[String::from("a.rs"), String::from("b.rs")]);
+
+        assert_eq!(summary.unstaged, Vec::<StatusEntry>::new());
+        assert_eq!(summary.untracked, Vec::<StatusEntry>::new());
+        assert_eq!(summary.staged.len(), 3);
+        assert!(
+            summary
+                .staged
+                .iter()
+                .any(|e| e.path == "a.rs" && e.kind == FileChangeKind::Modified)
+        );
+        assert!(
+            summary
+                .staged
+                .iter()
+                .any(|e| e.path == "b.rs" && e.kind == FileChangeKind::Added)
+        );
+        assert!(summary.staged.iter().any(|e| e.path == "keep.rs"));
+    }
+
+    #[test]
+    fn optimistic_unstage_splits_added_to_untracked_and_modified_to_unstaged() {
+        let mut summary = empty_summary();
+        summary.staged = vec![
+            entry("new.rs", FileChangeKind::Added),
+            entry("edit.rs", FileChangeKind::Modified),
+        ];
+
+        optimistically_unstage_paths(
+            &mut summary,
+            &[String::from("new.rs"), String::from("edit.rs")],
+        );
+
+        assert_eq!(summary.staged, Vec::<StatusEntry>::new());
+        assert_eq!(
+            summary.untracked,
+            vec![entry("new.rs", FileChangeKind::Untracked)]
+        );
+        assert_eq!(
+            summary.unstaged,
+            vec![entry("edit.rs", FileChangeKind::Modified)]
+        );
+    }
+
+    #[test]
+    fn optimistic_stage_all_and_unstage_all_round_trip_lists() {
+        let mut summary = empty_summary();
+        summary.unstaged = vec![entry("a.rs", FileChangeKind::Modified)];
+        summary.untracked = vec![entry("b.rs", FileChangeKind::Untracked)];
+
+        optimistically_stage_all(&mut summary);
+        assert_eq!(summary.unstaged, Vec::<StatusEntry>::new());
+        assert_eq!(summary.untracked, Vec::<StatusEntry>::new());
+        assert_eq!(summary.staged.len(), 2);
+
+        optimistically_unstage_all(&mut summary);
+        assert_eq!(summary.staged, Vec::<StatusEntry>::new());
+        assert_eq!(
+            summary.unstaged,
+            vec![entry("a.rs", FileChangeKind::Modified)]
+        );
+        assert_eq!(
+            summary.untracked,
+            vec![entry("b.rs", FileChangeKind::Untracked)]
+        );
+    }
+
+    #[test]
+    fn optimistic_stage_unknown_path_is_noop() {
+        let mut summary = empty_summary();
+        summary.unstaged = vec![entry("a.rs", FileChangeKind::Modified)];
+        optimistically_stage_paths(&mut summary, &[String::from("missing.rs")]);
+        assert_eq!(
+            summary.unstaged,
+            vec![entry("a.rs", FileChangeKind::Modified)]
+        );
+        assert_eq!(summary.staged, Vec::<StatusEntry>::new());
     }
 }

@@ -143,6 +143,30 @@ impl CresoWorkspace {
             .map(|sub| &sub.summary)
     }
 
+    /// Mutable status summary for the repository rooted at `root` (optimistic UI updates).
+    pub(crate) fn git_summary_mut_for_root(&mut self, root: &Path) -> Option<&mut RepoSummary> {
+        if self.is_root_git_repo(root) {
+            return self.git_summary.as_mut();
+        }
+        self.git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+            .map(|sub| &mut sub.summary)
+    }
+
+    /// Replaces the status summary for the repository rooted at `root`.
+    pub(crate) fn set_git_summary_for_root(&mut self, root: &Path, summary: RepoSummary) {
+        if self.is_root_git_repo(root) {
+            self.git_summary = Some(summary);
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+        {
+            sub.summary = summary;
+        }
+    }
+
     /// Returns the branch list for the repository rooted at `root`.
     pub(crate) fn git_branches_for_root(&self, root: &Path) -> &[BranchInfo] {
         if self.is_root_git_repo(root) {

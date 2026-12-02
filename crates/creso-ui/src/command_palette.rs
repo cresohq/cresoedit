@@ -39,6 +39,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::focus_file_explorer,
     },
     PaletteCommand {
+        label: "Files: Collapse All Folders",
+        keywords: "explorer tree fold",
+        execute: CresoWorkspace::collapse_all_explorer_folders,
+    },
+    PaletteCommand {
         label: "Projects: Open Folder",
         keywords: "directory",
         execute: |_, window, cx| CresoWorkspace::open_folder_dialog(window, cx),
@@ -132,6 +137,7 @@ mod tests {
             (">git blame", "Git: Toggle Inline Blame"),
             (">theme", "Theme: Choose Color"),
             (">terminal", "Terminal: Toggle"),
+            (">collapse folders", "Files: Collapse All Folders"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

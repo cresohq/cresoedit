@@ -551,6 +551,7 @@ impl CresoWorkspace {
                 msg,
                 true,
                 false,
+                None,
                 move |repo| repo.apply_hunk(&rel_path, &hunk, mode),
                 window,
                 cx,
