@@ -221,10 +221,10 @@ impl ProjectStore {
         let key = canonicalize_or_owned(repo_root);
         // Migrate any non-canonical duplicate key into the canonical slot.
         if key != repo_root
-            && let Some(mut previous) = self.commit_messages.remove(repo_root)
+            && let Some(previous) = self.commit_messages.remove(repo_root)
         {
             let entries = self.commit_messages.entry(key.clone()).or_default();
-            for entry in previous.drain(..) {
+            for entry in previous {
                 if entries.last().is_some_and(|last| last == &entry) {
                     continue;
                 }
@@ -471,6 +471,41 @@ mod tests {
         let store = ProjectStore::load(store_path)?;
         assert_eq!(store.commit_messages(&repo), ["Fix bug", message]);
         assert_eq!(store.commit_messages(&submodule), ["Update library"]);
+        Ok(())
+    }
+
+    #[test]
+    fn commit_message_history_merges_legacy_path_in_order() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+        let repo = temp.path().join("repo");
+        fs::create_dir(&repo)?;
+        let repo = repo.canonicalize()?;
+        let legacy_path = repo.join("..").join("repo");
+        store.commit_messages.insert(
+            repo.clone(),
+            ["Existing message", "Repeated message"]
+                .map(String::from)
+                .to_vec(),
+        );
+        store.commit_messages.insert(
+            legacy_path.clone(),
+            ["Legacy message", "Repeated message"]
+                .map(String::from)
+                .to_vec(),
+        );
+
+        assert!(store.remember_commit_message(&legacy_path, "New message"));
+        assert!(!store.commit_messages.contains_key(&legacy_path));
+        assert_eq!(
+            store.commit_messages(&repo),
+            [
+                "Existing message",
+                "Legacy message",
+                "Repeated message",
+                "New message"
+            ]
+        );
         Ok(())
     }
 
