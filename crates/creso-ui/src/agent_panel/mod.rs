@@ -79,7 +79,9 @@ pub(crate) struct AgentPanelState {
     pub(crate) prompt_input: Entity<TextareaState>,
     expanded_skill_draft: Option<(LocalSessionId, SharedString)>,
     pub(super) skill_command_error: Option<String>,
+    skill_picker: skills::SkillPicker,
     _prompt_sub: Subscription,
+    _prompt_observer: Subscription,
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
     speech_observer: Subscription,
@@ -103,6 +105,9 @@ impl AgentPanelState {
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Self {
         let (prompt_input, prompt_sub) = Self::new_agent_prompt_input(window, cx);
+        let prompt_observer = cx.observe(&prompt_input, |this, input, cx| {
+            this.sync_skill_picker(&input, cx);
+        });
 
         let (option_picker_input, option_picker_sub) = Self::new_option_picker_input(window, cx);
 
@@ -155,7 +160,9 @@ impl AgentPanelState {
             prompt_input,
             expanded_skill_draft: None,
             skill_command_error: None,
+            skill_picker: skills::SkillPicker::default(),
             _prompt_sub: prompt_sub,
+            _prompt_observer: prompt_observer,
             speech_state,
             speech_sub,
             speech_observer,

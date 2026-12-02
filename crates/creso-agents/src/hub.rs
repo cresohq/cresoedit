@@ -580,6 +580,7 @@ for raw in sys.stdin:
             line_range: None,
             snippet: None,
             image: Some(crate::AttachedImage::from_bytes(png.get_ref())?),
+            prompt_skill: false,
             inline_range: None,
         })
     }
