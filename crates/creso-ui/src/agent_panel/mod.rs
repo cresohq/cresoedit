@@ -3,7 +3,6 @@
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 
 mod cli;
-mod clipboard;
 mod conversation;
 mod dock;
 mod events;

@@ -18,10 +18,10 @@ memchr.workspace = true
 notify.workspace = true
 nucleo-matcher.workspace = true
 serde.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile.workspace = true

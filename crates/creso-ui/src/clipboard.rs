@@ -1,17 +1,17 @@
-//! Clipboard representations used by the agent prompt.
+//! Native clipboard representations used by the agent prompt and Explorer.
 
 use std::path::PathBuf;
 
 use gpui_kit::{App, ClipboardEntry, ClipboardItem};
 
-pub(super) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
+pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
     item.entries().iter().flat_map(|entry| match entry {
         ClipboardEntry::ExternalPaths(paths) => paths.paths(),
         _ => &[],
     })
 }
 
-pub(super) fn read_agent_clipboard(cx: &App) -> Option<ClipboardItem> {
+pub(crate) fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
     let item = cx.read_from_clipboard();
     #[cfg(target_os = "macos")]
     {

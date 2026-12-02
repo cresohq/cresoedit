@@ -8,7 +8,7 @@ use creso_core::{Document, SidebarPosition};
 use creso_projects::FlatTreeRow;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
+use gpui_kit::component::input::{Input, Paste};
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit::{
     AnyElement, AppContext, ClickEvent, Context, Div, ExternalPaths, InteractiveElement,
@@ -16,7 +16,7 @@ use gpui_kit::{
     div, px, rems, uniform_list,
 };
 
-use crate::actions::SIDEBAR_TREE_CONTEXT;
+use crate::actions::{SIDEBAR_TREE_CONTEXT, SidebarPasteFiles};
 use crate::git_panel::SidebarTab;
 use crate::split_view::{DragBadgeView, DraggedSidebarFiles};
 use crate::window_chrome::left_panel_drag_strip;
@@ -410,6 +410,13 @@ impl CresoWorkspace {
             .key_context(SIDEBAR_TREE_CONTEXT)
             .on_action(cx.listener(Self::on_sidebar_undo))
             .on_action(cx.listener(Self::on_sidebar_redo))
+            .on_action(cx.listener(|this, _: &Paste, window, cx| {
+                if this.sidebar_focus_handle.is_focused(window) {
+                    this.on_sidebar_paste(&SidebarPasteFiles, window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .flex()
             .flex_col()
             .size_full()

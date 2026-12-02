@@ -7,13 +7,13 @@ use std::rc::Rc;
 
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId, SidebarPosition};
 use creso_projects::{
-    FsSnapshot, copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
+    FsSnapshot, create_directory, create_file, delete_entry, duplicate_entry,
     import_entry_into_dir, move_entry_exact, move_entry_into_dir, rename_entry, restore_snapshot,
     snapshot_entry,
 };
 use gpui_kit::component::input::{InputEvent, InputState, Redo, Undo};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, ClickEvent, ClipboardItem, Context, Pixels, Point, Window};
+use gpui_kit::{AppContext, ClickEvent, Context, Pixels, Point, Window};
 use tracing::error;
 
 use super::{
@@ -26,6 +26,7 @@ use crate::actions::{
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 
+mod clipboard;
 mod prompt_placement;
 
 pub(crate) use prompt_placement::inline_prompt_placement;
@@ -1019,16 +1020,10 @@ impl CresoWorkspace {
                 .menu("New Folder", Box::new(SidebarNewFolder))
                 .separator();
         }
-        menu = menu.menu(copy_label, Box::new(SidebarCopySelected));
-        if !self.file_clipboard.is_empty() {
-            let paste_label = if self.file_clipboard.len() > 1 {
-                format!("Paste ({} items)", self.file_clipboard.len())
-            } else {
-                String::from("Paste")
-            };
-            menu = menu.menu(paste_label, Box::new(SidebarPasteFiles));
-        }
-        menu = menu.menu(duplicate_label, Box::new(SidebarDuplicateSelected));
+        menu = menu
+            .menu(copy_label, Box::new(SidebarCopySelected))
+            .menu("Paste", Box::new(SidebarPasteFiles))
+            .menu(duplicate_label, Box::new(SidebarDuplicateSelected));
         if count == 1 {
             menu = menu
                 .separator()
@@ -1049,92 +1044,6 @@ impl CresoWorkspace {
         let mut paths: Vec<PathBuf> = self.selected_tree_paths.iter().cloned().collect();
         paths.sort();
         paths
-    }
-
-    pub(super) fn on_sidebar_copy(
-        &mut self,
-        _: &SidebarCopySelected,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let paths = self.collect_selected_sidebar_paths();
-        if paths.is_empty() {
-            return;
-        }
-        let joined = paths
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
-        cx.write_to_clipboard(ClipboardItem::new_string(joined));
-        let count = paths.len();
-        self.file_clipboard = paths;
-        self.set_info(if count == 1 {
-            String::from("Copied 1 item (right-click to paste or press ⌘V)")
-        } else {
-            format!("Copied {count} items (right-click to paste or press ⌘V)")
-        });
-        cx.notify();
-    }
-
-    pub(super) fn on_sidebar_paste(
-        &mut self,
-        _: &SidebarPasteFiles,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.file_clipboard.is_empty() {
-            return;
-        }
-        let Some(root) = self.project_tree.as_ref().map(|idx| idx.root_path.clone()) else {
-            return;
-        };
-        let target_dir = self.focused_tree_path.as_ref().map_or_else(
-            || root.clone(),
-            |sel| {
-                if sel.is_dir() {
-                    sel.clone()
-                } else {
-                    sel.parent().map_or_else(|| root.clone(), Path::to_path_buf)
-                }
-            },
-        );
-        let sources = self.file_clipboard.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let mut created = Vec::new();
-                    for src in sources {
-                        if src.exists() {
-                            created.push(copy_entry_into_dir(&src, &target_dir, &root)?);
-                        }
-                    }
-                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                })
-                .await;
-
-            let _ = this.update_in(cx, |ws, window, cx| match result {
-                Ok(created) => {
-                    let count = created.len();
-                    if !created.is_empty() {
-                        ws.push_sidebar_undo(SidebarUndoOp::Created(created));
-                    }
-                    ws.refresh_active_project(window, cx);
-                    ws.set_info(if count == 1 {
-                        String::from("Pasted 1 item")
-                    } else {
-                        format!("Pasted {count} items")
-                    });
-                    cx.notify();
-                }
-                Err(err) => {
-                    ws.set_error(format!("Paste failed: {err}"));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     pub(super) fn on_sidebar_duplicate(
