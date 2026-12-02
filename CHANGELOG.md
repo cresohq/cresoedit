@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Remote Companion
+
+- Agent replies display local file references with compact filenames and line ranges on mobile.
+
 ## 1.3.0
 
 ### Settings

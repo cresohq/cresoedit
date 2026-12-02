@@ -234,7 +234,7 @@ function buildCodeBlock(lang, code) {
 
 function appendInline(parent, text) {
   const pattern =
-    /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<>)]+)/g;
+    /`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[(?<label>[^\]]+)\]\((?:(?<webUrl>https?:\/\/[^)\s]+)|(?<fileUrl>file:\/[^)\s]+)|<(?<wrappedFileUrl>file:\/[^<>]+)>)\)|<(?<fileAutolink>file:\/[^\s<>]+)>|(?<bareFile>file:\/[^\s<>()`]+)|https?:\/\/[^\s<>)]+/g;
   let lastIndex = 0;
   let match;
 
@@ -243,29 +243,29 @@ function appendInline(parent, text) {
       parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
     }
     const token = match[0];
+    const { label, webUrl, fileUrl, wrappedFileUrl, fileAutolink, bareFile } = match.groups;
+    const fileUri = fileUrl || wrappedFileUrl || fileAutolink || bareFile?.replace(/[.,;:!?]+$/, "");
     if (token.startsWith("`")) {
       const code = document.createElement("code");
       code.textContent = token.slice(1, -1);
       parent.appendChild(code);
     } else if (token.startsWith("**")) {
       const strong = document.createElement("strong");
-      strong.textContent = token.slice(2, -2);
+      appendInline(strong, token.slice(2, -2));
       parent.appendChild(strong);
     } else if (token.startsWith("*")) {
       const em = document.createElement("em");
-      em.textContent = token.slice(1, -1);
+      appendInline(em, token.slice(1, -1));
       parent.appendChild(em);
-    } else if (token.startsWith("[")) {
+    } else if (fileUri) {
+      parent.appendChild(buildFileReference(fileUri, label));
+      if (bareFile && fileUri.length < bareFile.length) {
+        parent.appendChild(document.createTextNode(bareFile.slice(fileUri.length)));
+      }
+    } else {
       const a = document.createElement("a");
-      a.textContent = match[2];
-      a.href = match[3];
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      parent.appendChild(a);
-    } else if (token.startsWith("http://") || token.startsWith("https://")) {
-      const a = document.createElement("a");
-      a.textContent = token;
-      a.href = token;
+      a.textContent = label || token;
+      a.href = webUrl || token;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       parent.appendChild(a);
@@ -276,4 +276,28 @@ function appendInline(parent, text) {
   if (lastIndex < text.length) {
     parent.appendChild(document.createTextNode(text.slice(lastIndex)));
   }
+}
+
+function buildFileReference(uri, label) {
+  const [path, fragment] = uri.split("#", 2);
+  const basename = path.split("?", 1)[0].split("/").pop() || path;
+  let filename = basename;
+  try {
+    filename = decodeURIComponent(basename);
+  } catch {
+    // Keep the original name if the percent escapes are malformed.
+  }
+
+  const lineRange = fragment?.match(/^L?(\d+)(?:-L?(\d+))?$/i);
+  let location = "";
+  if (lineRange) {
+    const [, firstLine, lastLine] = lineRange;
+    location = lastLine ? `:${firstLine}–${lastLine}` : `:${firstLine}`;
+  }
+  const caption = label?.replace(/^`([^`]+)`$/, "$1");
+  const code = document.createElement("code");
+  code.className = "md-file-reference";
+  code.textContent = caption && caption !== filename ? caption : filename + location;
+  code.title = uri;
+  return code;
 }

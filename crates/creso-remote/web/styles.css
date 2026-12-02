@@ -836,6 +836,9 @@ button {
   padding: 1px 5px;
   border-radius: 4px;
 }
+.md-file-reference {
+  overflow-wrap: anywhere;
+}
 .md-code-block {
   margin: 8px 0;
   background: #090c10;
