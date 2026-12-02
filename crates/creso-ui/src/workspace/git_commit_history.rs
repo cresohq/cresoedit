@@ -8,6 +8,45 @@ use gpui_kit::{AppContext as _, Context, Entity, Focusable as _, Window};
 use super::CresoWorkspace;
 use crate::app_state;
 
+/// Cap shared with [`creso_projects::ProjectStore`] commit-message history.
+const MAX_COMMIT_HISTORY: usize = 50;
+
+/// Builds ↑/↓ history (newest last) for one repository.
+///
+/// Remembered CresoEdit commit messages win; unique subjects from this repo's
+/// already-loaded git log fill gaps so ↑ still works when `projects.toml` has
+/// no history yet (or after upgrading). Never mixes in other projects.
+pub(crate) fn build_commit_message_history(
+    stored: &[String],
+    git_subjects_newest_first: &[String],
+    max: usize,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for subject in git_subjects_newest_first.iter().rev() {
+        let trimmed = subject.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if out.iter().any(|entry| entry == trimmed) {
+            continue;
+        }
+        out.push(trimmed.to_owned());
+    }
+    for message in stored {
+        let trimmed = message.trim_end();
+        if trimmed.is_empty() {
+            continue;
+        }
+        out.retain(|entry| entry != trimmed);
+        out.push(trimmed.to_owned());
+    }
+    let excess = out.len().saturating_sub(max);
+    if excess > 0 {
+        out.drain(..excess);
+    }
+    out
+}
+
 impl CresoWorkspace {
     pub(super) fn create_git_commit_input(
         window: &mut Window,
@@ -18,6 +57,27 @@ impl CresoWorkspace {
                 .placeholder("Commit message…")
                 .auto_grow(1, 6)
         })
+    }
+
+    /// Subjects from the already-loaded git history panel for `repo_root` (newest first).
+    fn git_log_subjects_for_root(&self, repo_root: &Path) -> Vec<String> {
+        let nodes: &[creso_git::CommitNode] = if self.is_root_git_repo(repo_root) {
+            self.git_history.as_slice()
+        } else if let Some(sub) = self
+            .git_submodules
+            .iter()
+            .find(|sub| sub.repo.root() == repo_root)
+        {
+            sub.history.as_slice()
+        } else {
+            &[]
+        };
+        nodes
+            .iter()
+            .map(|node| node.subject.trim())
+            .filter(|subject| !subject.is_empty())
+            .map(ToOwned::to_owned)
+            .collect()
     }
 
     /// Returns whether the arrow key recalled a message or restored the draft.
@@ -51,17 +111,21 @@ impl CresoWorkspace {
             return false;
         }
 
-        let entries = app_state::project_store(cx).commit_messages(repo_root);
+        let stored = app_state::project_store(cx)
+            .commit_messages(repo_root)
+            .to_vec();
+        let git_subjects = self.git_log_subjects_for_root(repo_root);
+        let entries = build_commit_message_history(&stored, &git_subjects, MAX_COMMIT_HISTORY);
         let current = state.value();
         let cursor = self
             .git_commit_history_nav
             .entry(repo_root.to_path_buf())
             .or_default();
-        cursor.abandon_if_changed(entries, current.as_ref());
+        cursor.abandon_if_changed(&entries, current.as_ref());
         let value = if older {
-            cursor.older(entries, current.as_ref())
+            cursor.older(&entries, current.as_ref())
         } else {
-            cursor.newer(entries)
+            cursor.newer(&entries)
         };
         let Some(value) = value else {
             return false;
@@ -74,5 +138,48 @@ impl CresoWorkspace {
             }
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_commit_message_history;
+
+    #[test]
+    fn prefers_stored_messages_and_fills_from_git_log() {
+        let stored = vec!["Creso only".into(), "Also in git".into()];
+        let git = vec![
+            "Also in git".into(),
+            "Older git".into(),
+            "Oldest git".into(),
+        ];
+        let history = build_commit_message_history(&stored, &git, 50);
+        assert_eq!(
+            history,
+            vec![
+                "Oldest git".to_owned(),
+                "Older git".to_owned(),
+                "Creso only".to_owned(),
+                "Also in git".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn git_log_alone_works_when_store_empty() {
+        let git = vec!["Newest".into(), "Mid".into(), "Oldest".into()];
+        let history = build_commit_message_history(&[], &git, 50);
+        assert_eq!(
+            history,
+            vec!["Oldest".to_owned(), "Mid".to_owned(), "Newest".to_owned(),]
+        );
+    }
+
+    #[test]
+    fn respects_max_keeping_newest() {
+        // `git` is newest-first (as from `git log`); history is newest-last.
+        let git = vec!["N3".into(), "N2".into(), "N1".into(), "N0".into()];
+        let history = build_commit_message_history(&[], &git, 2);
+        assert_eq!(history, vec!["N2".to_owned(), "N3".to_owned()]);
     }
 }

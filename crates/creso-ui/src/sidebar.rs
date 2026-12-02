@@ -11,8 +11,9 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit::{
-    AnyElement, AppContext, ClickEvent, Context, Div, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled, div, px, rems, uniform_list,
+    AnyElement, AppContext, ClickEvent, Context, Div, ExternalPaths, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, rems, uniform_list,
 };
 
 use crate::actions::SIDEBAR_TREE_CONTEXT;
@@ -390,7 +391,9 @@ impl CresoWorkspace {
         let Some(tree) = &self.project_tree else {
             return div().flex_1();
         };
-        let root_drop = tree.root_path.clone();
+        let root_drop_move = tree.root_path.clone();
+        let root_drop_import = tree.root_path.clone();
+        let drop_bg = cx.theme().primary.opacity(0.28);
         let mut inner = div()
             .id("file-tree-scroll-inner")
             .track_focus(&self.sidebar_focus_handle)
@@ -406,7 +409,19 @@ impl CresoWorkspace {
                 move |this, drag: &DraggedSidebarFiles, window, cx| {
                     this.move_sidebar_entries_into_dir(
                         drag.paths.clone(),
-                        root_drop.clone(),
+                        root_drop_move.clone(),
+                        window,
+                        cx,
+                    );
+                },
+            ))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_bg))
+            .on_drop::<ExternalPaths>(cx.listener(
+                move |this, paths: &ExternalPaths, window, cx| {
+                    cx.stop_propagation();
+                    this.import_external_paths_into_dir(
+                        paths.paths().to_vec(),
+                        root_drop_import.clone(),
                         window,
                         cx,
                     );
@@ -653,6 +668,7 @@ impl CresoWorkspace {
                 );
             }
             let seg_path_drop = segment.path.clone();
+            let seg_path_import = segment.path.clone();
             let seg_path_click = segment.path.clone();
             let seg_path_ctx = segment.path.clone();
             let leaf_for_click = leaf_path.clone();
@@ -677,6 +693,18 @@ impl CresoWorkspace {
                         this.move_sidebar_entries_into_dir(
                             drag.paths.clone(),
                             seg_path_drop.clone(),
+                            window,
+                            cx,
+                        );
+                    },
+                ))
+                .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_bg))
+                .on_drop::<ExternalPaths>(cx.listener(
+                    move |this, paths: &ExternalPaths, window, cx| {
+                        cx.stop_propagation();
+                        this.import_external_paths_into_dir(
+                            paths.paths().to_vec(),
+                            seg_path_import.clone(),
                             window,
                             cx,
                         );
@@ -859,7 +887,8 @@ impl CresoWorkspace {
 
         // Folders receive the drop; files resolve to their parent so sibling drops do not
         // bubble to the tree root handler.
-        let drop_dir = sidebar_drop_destination(&path, is_dir);
+        let drop_dir_move = sidebar_drop_destination(&path, is_dir);
+        let drop_dir_import = drop_dir_move.clone();
         item = item
             .drag_over::<DraggedSidebarFiles>(move |style, _, _, _| style.bg(drop_bg))
             .on_drop::<DraggedSidebarFiles>(cx.listener(
@@ -867,7 +896,19 @@ impl CresoWorkspace {
                     cx.stop_propagation();
                     this.move_sidebar_entries_into_dir(
                         drag.paths.clone(),
-                        drop_dir.clone(),
+                        drop_dir_move.clone(),
+                        window,
+                        cx,
+                    );
+                },
+            ))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_bg))
+            .on_drop::<ExternalPaths>(cx.listener(
+                move |this, paths: &ExternalPaths, window, cx| {
+                    cx.stop_propagation();
+                    this.import_external_paths_into_dir(
+                        paths.paths().to_vec(),
+                        drop_dir_import.clone(),
                         window,
                         cx,
                     );

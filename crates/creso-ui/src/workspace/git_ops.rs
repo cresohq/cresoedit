@@ -171,6 +171,8 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let previous_repo = self.git_repo.take();
+        self.git_discover_epoch = self.git_discover_epoch.wrapping_add(1).max(1);
+        let discover_epoch = self.git_discover_epoch;
         self.git_summary = None;
         self.git_branches.clear();
         self.git_submodules.clear();
@@ -219,6 +221,11 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.git_discover_epoch != discover_epoch {
+                    // A newer discovery replaced this one.
+                    return;
+                }
+                ws.git_discover_epoch = 0;
                 if ws.project_tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
                     return;
                 }

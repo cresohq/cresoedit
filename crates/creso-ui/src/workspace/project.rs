@@ -431,9 +431,22 @@ impl CresoWorkspace {
                     };
                     let dirty = watcher.take_dirty();
                     let changes = watcher.take_explorer_changes();
+                    // `git init` / `git clone` touch `.git` (skipped by the dirty flag).
+                    // Only rediscover when we still have no repo — never while one is live
+                    // or a discovery is already in flight (that cleared `git_repo` briefly).
+                    let needs_git_rediscovery = ws.git_discover_epoch == 0
+                        && changes.needs_git_rediscovery(ws.git_repo.is_some());
                     if dirty {
                         ws.reload_open_documents_from_disk(window, cx);
                         ws.refresh_active_diff_async(window, cx);
+                    }
+                    if needs_git_rediscovery {
+                        if let Some(root) =
+                            ws.project_tree.as_ref().map(|tree| tree.root_path.clone())
+                        {
+                            ws.discover_and_refresh_git(&root, window, cx);
+                        }
+                    } else if dirty {
                         ws.refresh_git_async(window, cx);
                     }
                     if changes.affects_quick_open() {

@@ -49,6 +49,23 @@ impl ExplorerChanges {
         !self.rescan && self.paths.is_empty()
     }
 
+    /// Whether these changes may have created a `.git` directory in a project that had none.
+    ///
+    /// `.git` paths are filtered out of the document dirty flag, so `git init` / `git clone`
+    /// often arrive only through explorer listing changes. Once a repo is already attached,
+    /// this returns `false` — Git constantly writes under `.git`, and rediscovering on every
+    /// touch would clear and rebuild the Git UI in a loop.
+    pub fn needs_git_rediscovery(&self, has_repo: bool) -> bool {
+        if has_repo {
+            return false;
+        }
+        self.rescan
+            || self.paths.iter().any(|path| {
+                path.components()
+                    .any(|component| component.as_os_str() == ".git")
+            })
+    }
+
     fn record(&mut self, event: &Event) {
         if self.rescan {
             return;
@@ -298,5 +315,47 @@ mod tests {
         changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
         assert!(changes.affects_directory(Path::new("/repo/any"), true));
         assert!(changes.affects_quick_open());
+    }
+
+    #[test]
+    fn git_directory_create_requests_rediscovery_only_without_repo() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::Folder))
+                .add_path(PathBuf::from("/repo/.git")),
+        );
+        assert!(changes.needs_git_rediscovery(false));
+        // Existing repos must not rediscover — Git writes under `.git` continuously.
+        assert!(!changes.needs_git_rediscovery(true));
+    }
+
+    #[test]
+    fn nested_git_path_requests_rediscovery_only_without_repo() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::File))
+                .add_path(PathBuf::from("/repo/.git/HEAD")),
+        );
+        assert!(changes.needs_git_rediscovery(false));
+        assert!(!changes.needs_git_rediscovery(true));
+    }
+
+    #[test]
+    fn ordinary_file_changes_do_not_request_rediscovery() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(
+            &Event::new(EventKind::Create(CreateKind::File))
+                .add_path(PathBuf::from("/repo/src/main.rs")),
+        );
+        assert!(!changes.needs_git_rediscovery(true));
+        assert!(!changes.needs_git_rediscovery(false));
+    }
+
+    #[test]
+    fn rescan_without_repo_requests_rediscovery() {
+        let mut changes = ExplorerChanges::default();
+        changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+        assert!(changes.needs_git_rediscovery(false));
+        assert!(!changes.needs_git_rediscovery(true));
     }
 }

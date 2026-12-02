@@ -55,6 +55,7 @@ impl CresoWorkspace {
             .min_w(px(0.0))
             .min_h(px(0.0))
             .size_full()
+            .overflow_hidden()
             .on_drag_move::<DraggedSidebarFiles>(cx.listener(
                 move |this, event: &DragMoveEvent<DraggedSidebarFiles>, _, cx| {
                     this.update_pane_drag_hover(pane_id, event.bounds, event.event.position, cx);
@@ -99,6 +100,7 @@ impl CresoWorkspace {
             .min_w(px(0.0))
             .min_h(px(0.0))
             .size_full()
+            .overflow_hidden()
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.focus_pane(pane_id, window, cx);
             }))
