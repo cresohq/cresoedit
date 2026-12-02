@@ -42,7 +42,20 @@ impl AgentPanelState {
         let prompt_sub = cx.subscribe_in(
             &prompt_input,
             window,
-            |this, _, event: &InputEvent, window, cx| {
+            |this, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    if this
+                        .agents
+                        .expanded_skill_draft
+                        .as_ref()
+                        .is_some_and(|(_, expanded)| *expanded != input.read(cx).value())
+                    {
+                        this.agents.expanded_skill_draft = None;
+                    }
+                    if this.agents.skill_command_error.take().is_some() {
+                        cx.notify();
+                    }
+                }
                 if matches!(
                     event,
                     InputEvent::PressEnter {
@@ -351,6 +364,9 @@ impl CresoWorkspace {
         if self.defer_send_until_local_transcript(local_id, cx) {
             return;
         }
+        if self.handle_prompt_skill(local_id, window, cx) {
+            return;
+        }
 
         let input_entity = self.agents.prompt_input.clone();
         let content = input_entity.read(cx).content();
@@ -414,6 +430,7 @@ impl CresoWorkspace {
         }
 
         self.agents.inline_attachments.clear();
+        self.agents.expanded_skill_draft = None;
         self.stop_agent_dictation_for_send(cx);
         input_entity.update(cx, |state, cx| state.set_value("", window, cx));
         self.focus_agent_prompt_input(window, cx);

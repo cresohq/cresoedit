@@ -15,6 +15,7 @@ mod remote;
 mod rewind;
 mod sessions;
 mod settings_view;
+mod skills;
 mod speech;
 mod state;
 mod view;
@@ -30,7 +31,7 @@ use creso_agents::{
 };
 use gpui_kit::component::input::{InputContent, InputState, TextareaState};
 use gpui_kit::component::speech::SpeechState;
-use gpui_kit::{AppContext, Context, Entity, Subscription, Task, Window};
+use gpui_kit::{AppContext, Context, Entity, SharedString, Subscription, Task, Window};
 
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
@@ -76,6 +77,8 @@ pub(crate) struct AgentPanelState {
     pub(crate) option_picker_input: Entity<InputState>,
     _option_picker_sub: Subscription,
     pub(crate) prompt_input: Entity<TextareaState>,
+    expanded_skill_draft: Option<(LocalSessionId, SharedString)>,
+    pub(super) skill_command_error: Option<String>,
     _prompt_sub: Subscription,
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
@@ -150,6 +153,8 @@ impl AgentPanelState {
             option_picker_input,
             _option_picker_sub: option_picker_sub,
             prompt_input,
+            expanded_skill_draft: None,
+            skill_command_error: None,
             _prompt_sub: prompt_sub,
             speech_state,
             speech_sub,

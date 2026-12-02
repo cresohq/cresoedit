@@ -72,7 +72,7 @@ use crate::git_panel::{
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
-use crate::settings_modal::{SettingsCategory, SettingsModalState};
+use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
 use crate::split_view::DragHoverTarget;
 use crate::terminal_panel::TerminalPanelState;
 use crate::theme::{ThemeCatalog, pack_directory};
@@ -640,6 +640,7 @@ impl CresoWorkspace {
             wrap_extensions_input,
             remote_port_input,
             remote_public_url_input,
+            skills: SkillSettings::default(),
             recording_action: None,
             _subscriptions: subs,
         }));
