@@ -1,4 +1,6 @@
-use super::formatting::{describe_tool_call, summarize_tool_calls};
+use super::formatting::{
+    describe_tool_call, summarize_tool_calls, tool_call_detail, tool_call_preview,
+};
 use crate::agent_panel::AgentSessionRef;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ToolCallInfo, ToolCallStatus};
@@ -6,11 +8,10 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
-    tooltip::Tooltip,
 };
 use gpui_kit::{
-    ClipboardItem, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, px,
+    ClipboardItem, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Pixels,
+    Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
 impl CresoWorkspace {
@@ -44,6 +45,7 @@ impl CresoWorkspace {
                     .small()
                     .ghost()
                     .w_full()
+                    .px_1()
                     .aria_expanded(expanded)
                     .accessibility_label(format!("{label}, {summary}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -60,12 +62,7 @@ impl CresoWorkspace {
                             .items_center()
                             .w_full()
                             .min_w_0()
-                            .gap_2()
-                            .child(
-                                Icon::new(LucideIcon::Wrench)
-                                    .xsmall()
-                                    .text_color(theme.muted_foreground),
-                            )
+                            .gap_1p5()
                             .child(
                                 div()
                                     .min_w_0()
@@ -108,13 +105,15 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let local_id = session.state.local_id;
         let key = (msg_id, index);
-        let title = describe_tool_call(call);
+        let title = tool_call_preview(&describe_tool_call(call));
+        let description = tool_call_detail(call);
         let (icon, status, color) = tool_status_style(call.status, cx);
         let output = call
             .output
             .as_deref()
             .filter(|text| !text.trim().is_empty());
-        let has_details = output.is_some() || !call.touched_files.is_empty();
+        let has_details =
+            description.is_some() || output.is_some() || !call.touched_files.is_empty();
         let expanded = has_details && session.ui.expanded_tool_calls.contains(&key);
         let mut row = div().id(("tool-call", index)).flex().flex_col().min_w_0();
         let header = div()
@@ -136,14 +135,7 @@ impl CresoWorkspace {
             .child(div().flex_shrink_0().text_color(color).child(status));
 
         if !has_details {
-            return row.child(
-                header
-                    .id("tool-call-summary")
-                    .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
-                    .h_6()
-                    .px_2()
-                    .child(div().w_3().flex_shrink_0()),
-            );
+            return row.child(header.h_6().px_2().child(div().w_3().flex_shrink_0()));
         }
 
         row = row.child(
@@ -153,7 +145,6 @@ impl CresoWorkspace {
                 .w_full()
                 .aria_expanded(expanded)
                 .accessibility_label(format!("{title}, {status}"))
-                .tooltip(title)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(ui) = this.agent_ui_mut(local_id, cx)
                         && !ui.expanded_tool_calls.remove(&key)
@@ -166,67 +157,33 @@ impl CresoWorkspace {
         );
 
         if expanded {
-            row = row.child(Self::render_tool_call_details(call, output, cx));
+            row = row.child(Self::render_tool_call_details(
+                call,
+                description,
+                output,
+                cx,
+            ));
         }
         row
     }
 
     fn render_tool_call_details(
         call: &ToolCallInfo,
+        description: Option<(&'static str, &str)>,
         output: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let theme = cx.theme();
         let mut details = div().flex().flex_col().min_w_0().gap_1().px_2().pb_2();
+        if let Some((label, text)) = description {
+            details = details.child(Self::render_tool_text_panel(label, text, px(112.0), cx));
+        }
         if let Some(output) = output {
-            let copy = output.to_owned();
-            details = details.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .rounded_sm()
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.background)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px_2()
-                            .pt_0p5()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child("Output")
-                            .child(
-                                Button::new("copy-tool-output")
-                                    .xsmall()
-                                    .ghost()
-                                    .icon(Icon::new(LucideIcon::Copy).xsmall())
-                                    .tooltip("Copy tool output")
-                                    .accessibility_label("Copy tool output")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            copy.clone(),
-                                        ));
-                                        this.set_info("Copied tool output to clipboard.");
-                                        cx.notify();
-                                    })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("tool-output")
-                            .max_h(px(180.0))
-                            .overflow_y_scroll()
-                            .px_2()
-                            .pb_2()
-                            .text_xs()
-                            .font_family(theme.mono_font_family.clone())
-                            .text_color(theme.foreground)
-                            .child(output.to_owned()),
-                    ),
-            );
+            details = details.child(Self::render_tool_text_panel(
+                "Output",
+                output,
+                px(180.0),
+                cx,
+            ));
         }
 
         if !call.touched_files.is_empty() {
@@ -251,6 +208,69 @@ impl CresoWorkspace {
         }
         details
     }
+
+    fn render_tool_text_panel(
+        label: &'static str,
+        text: &str,
+        max_height: Pixels,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let theme = cx.theme();
+        let copy = text.to_owned();
+        let copy_label = format!("Copy {}", label.to_ascii_lowercase());
+        div()
+            .id(label)
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .rounded_sm()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_2()
+                    .pt_0p5()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(label)
+                    .child(
+                        Button::new("copy-tool-text")
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::Copy).xsmall())
+                            .tooltip(copy_label.clone())
+                            .accessibility_label(copy_label)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                                this.set_info(format!("Copied {label} to clipboard."));
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                tool_text_scroller(text.to_owned())
+                    .max_h(max_height)
+                    .text_xs()
+                    .font_family(theme.mono_font_family.clone())
+                    .text_color(theme.foreground),
+            )
+    }
+}
+
+fn tool_text_scroller(text: String) -> Stateful<Div> {
+    div()
+        .id("tool-text")
+        .min_w_0()
+        .overflow_y_scroll()
+        // GPUI scrolls this element first, then bubbles to this listener.
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .px_2()
+        .pb_2()
+        .child(text)
 }
 
 fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
