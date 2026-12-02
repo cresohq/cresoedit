@@ -257,11 +257,7 @@ impl CresoWorkspace {
             self.refresh_active_project(window, cx);
         }
         if result.late_conflicts.is_empty() {
-            self.set_info(format!(
-                "Chat rewound. Restored {} file(s), skipped {}.",
-                result.restored.len(),
-                result.skipped,
-            ));
+            self.set_info(rewind_status(&result));
             if edit && self.dispatch_agent_prompt(local_id, &prompt.text, &prompt.context_chips, cx)
             {
                 return;
@@ -330,7 +326,9 @@ fn confirm_rewind(
         plan.file_count(),
     );
     if plan.has_untracked_tools() {
-        detail.push_str("\n\nShell commands and other tools may have made changes outside the recorded file edits.");
+        detail.push_str(
+            "\n\nShell commands and other tools may have made unrecorded file changes that will remain on disk.",
+        );
     }
     if !plan.conflicts().is_empty() {
         detail.push_str("\n\nFiles to leave as they are:\n");
@@ -349,13 +347,25 @@ fn confirm_rewind(
 
 const fn rewind_action(restored: usize, conflicts: bool, edit: bool) -> &'static str {
     match (conflicts, restored, edit) {
-        (false, _, false) => "Rewind",
-        (false, _, true) => "Rewind and Send",
-        (true, 0, false) => "Rewind Chat Only",
-        (true, 0, true) => "Rewind Chat and Send",
+        (_, 0, false) => "Rewind Chat Only",
+        (_, 0, true) => "Rewind Chat and Send",
+        (false, _, false) => "Rewind and Restore Files",
+        (false, _, true) => "Restore Files and Send",
         (true, _, false) => "Restore Other Files",
         (true, _, true) => "Restore Other Files and Send",
     }
+}
+
+fn rewind_status(result: &RewindResult) -> String {
+    let mut status = format!(
+        "Chat rewound. Restored {} file(s), skipped {}.",
+        result.restored.len(),
+        result.skipped,
+    );
+    if result.has_untracked_tools {
+        status.push_str(" Unrecorded tool changes may still be on disk.");
+    }
+    status
 }
 
 fn describe_conflicts(conflicts: &[RewindConflict]) -> String {
@@ -459,14 +469,23 @@ fn load_restored_documents(
 
 #[cfg(test)]
 mod tests {
-    use super::rewind_action;
+    use super::{RewindResult, rewind_action, rewind_status};
 
     #[test]
     fn partial_restore_and_chat_only_actions_require_explicit_confirmation() {
         assert_eq!(rewind_action(2, true, false), "Restore Other Files");
         assert_eq!(rewind_action(2, true, true), "Restore Other Files and Send");
         assert_eq!(rewind_action(0, true, false), "Rewind Chat Only");
-        assert_eq!(rewind_action(0, true, true), "Rewind Chat and Send");
-        assert_eq!(rewind_action(2, false, true), "Rewind and Send");
+        assert_eq!(rewind_action(0, false, false), "Rewind Chat Only");
+        assert_eq!(rewind_action(0, false, true), "Rewind Chat and Send");
+        assert_eq!(rewind_action(2, false, true), "Restore Files and Send");
+    }
+
+    #[test]
+    fn rewind_status_reports_unrecorded_tool_changes() {
+        let mut result = RewindResult::default();
+        assert!(!rewind_status(&result).contains("Unrecorded"));
+        result.has_untracked_tools = true;
+        assert!(rewind_status(&result).contains("Unrecorded tool changes may still be on disk."));
     }
 }
