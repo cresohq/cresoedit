@@ -1531,56 +1531,135 @@ function fillApprovalSlot(container, workspaceId, chatId, detail) {
 
 function fillQueueSlot(container, detail) {
   const chat = state.openChat;
-  const items = detail.queue_items || [];
-  const queued = detail.queued_prompts || [];
+  const items = detail.queue_items?.length
+    ? detail.queue_items
+    : (detail.queued_prompts || []).map((text) => ({ text }));
   const planBlocked = Boolean(detail.pending_plan && state.me?.allow_approvals === false);
   const action = isBusyState(detail.summary.run_state) ? "Stop & Send" : "Send Now";
-  const key = JSON.stringify([items.length > 0 ? items : queued, chat.sendingQueuedPrompt, planBlocked, action]);
+  const key = JSON.stringify([items, chat.sendingQueuedPrompt, planBlocked, action]);
   if (queueRenderKeys.get(container) === key) return;
   queueRenderKeys.set(container, key);
 
   const scrollTop = container.firstElementChild?.scrollTop || 0;
   container.replaceChildren();
-  if (items.length === 0) {
-    if (queued.length > 0) {
-      container.append(el("div", "queue-strip", `Queued (${queued.length}): ${queued[0]}`));
-    }
-    return;
-  }
+  if (items.length === 0) return;
 
   const sending = chat.sendingQueuedPrompt != null || items.some((item) => item.sending);
   const strip = el("div", "queue-strip queue-strip-actions");
   strip.append(el("div", "queue-count", `Queued (${items.length})`));
   for (const [index, item] of items.entries()) {
     const row = el("div", "queue-row");
-    const attachments = item.attachment_count === 1 ? "1 attachment" : `${item.attachment_count} attachments`;
-    const preview = item.text || attachments;
-    const label = item.sending || chat.sendingQueuedPrompt === item.id ? "Sending…" : action;
-    const button = el("button", "btn btn-sm btn-secondary queue-action", label);
-    button.type = "button";
-    button.disabled = sending || planBlocked;
-    button.setAttribute("aria-label", `${label} queued message ${index + 1}`);
-    button.addEventListener("click", async () => {
-      if (state.openChat !== chat || chat.sendingQueuedPrompt != null) return;
-      chat.sendingQueuedPrompt = item.id;
-      fillQueueSlot(container, chat.detail);
-      try {
-        await api.sendQueuedPromptNow(chat.workspaceId, chat.chatId, item.id);
-      } catch (err) {
-        showToast(err.message, "error");
-      } finally {
-        chat.sendingQueuedPrompt = null;
-        if (state.openChat === chat) {
-          const slot = document.getElementById("chat-queue-slot");
-          if (slot) fillQueueSlot(slot, chat.detail);
-        }
-      }
-    });
-    row.append(el("div", "queue-preview", preview), button);
+    const preview = item.text || (item.attachment_count ? queuedAttachmentLabel(item.attachment_count) : "Queued message");
+    row.append(el("div", "queue-preview", preview));
+    if (item.id != null) {
+      const sendingItem = item.sending || chat.sendingQueuedPrompt === item.id;
+      const edit = el("button", "btn btn-sm btn-secondary queue-action", "Edit");
+      edit.type = "button";
+      edit.disabled = sendingItem;
+      edit.setAttribute("aria-label", `Edit queued message ${index + 1}`);
+      edit.addEventListener("click", () => openQueuedPromptEditor(chat, item));
+
+      const label = sendingItem ? "Sending…" : action;
+      const send = el("button", "btn btn-sm btn-secondary queue-action", label);
+      send.type = "button";
+      send.disabled = sending || planBlocked;
+      send.setAttribute("aria-label", `${label} queued message ${index + 1}`);
+      send.addEventListener("click", () => sendQueuedPromptFromChat(chat, item.id));
+      row.append(edit, send);
+    }
     strip.append(row);
   }
   container.append(strip);
   strip.scrollTop = scrollTop;
+}
+
+function queuedAttachmentLabel(count) {
+  return count === 1 ? "1 attachment" : `${count} attachments`;
+}
+
+function refreshQueueSlot(chat) {
+  if (state.openChat !== chat) return;
+  const slot = document.getElementById("chat-queue-slot");
+  if (slot) fillQueueSlot(slot, chat.detail);
+}
+
+async function sendQueuedPromptFromChat(chat, promptId) {
+  if (state.openChat !== chat || chat.sendingQueuedPrompt != null) return;
+  chat.sendingQueuedPrompt = promptId;
+  refreshQueueSlot(chat);
+  try {
+    await api.sendQueuedPromptNow(chat.workspaceId, chat.chatId, promptId);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    chat.sendingQueuedPrompt = null;
+    refreshQueueSlot(chat);
+  }
+}
+
+function openQueuedPromptEditor(chat, item) {
+  if (state.openChat !== chat) return;
+  const originalText = item.text;
+  const form = el("form", "sheet queue-edit-sheet");
+  form.setAttribute("role", "dialog");
+  form.setAttribute("aria-modal", "true");
+  form.setAttribute("aria-label", "Edit queued message");
+  form.append(el("div", "sheet-title", "Edit queued message"));
+
+  const input = document.createElement("textarea");
+  input.rows = 4;
+  input.value = originalText;
+  input.setAttribute("aria-label", "Message text");
+  form.append(input);
+  if (item.attachment_count) {
+    form.append(el("div", "chat-card-meta", queuedAttachmentLabel(item.attachment_count)));
+  }
+
+  const error = el("p", "queue-edit-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const actions = el("div", "confirm-actions");
+  const cancel = el("button", "btn btn-secondary flex-1", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", closeSheet);
+  const save = el("button", "btn btn-primary flex-1", "Save");
+  save.type = "submit";
+  actions.append(cancel, save);
+  form.append(error, actions);
+
+  let saving = false;
+  const updateSave = () => {
+    const text = input.value.trim();
+    save.disabled = saving || text === originalText || (!text && !item.attachment_count);
+  };
+  input.addEventListener("input", updateSave);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled || state.openChat !== chat) return;
+    const text = input.value.trim();
+    error.hidden = true;
+    saving = true;
+    input.readOnly = true;
+    updateSave();
+    try {
+      await api.editQueuedPrompt(chat.workspaceId, chat.chatId, item.id, originalText, text);
+      const current = chat.detail.queue_items?.find((queued) => queued.id === item.id);
+      if (current?.text === originalText) current.text = text;
+      refreshQueueSlot(chat);
+      if (form.isConnected) closeSheet();
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    } finally {
+      saving = false;
+      input.readOnly = false;
+      updateSave();
+    }
+  });
+
+  updateSave();
+  showSheet(form);
+  input.focus();
 }
 
 function buildComposer(workspaceId, chatId, detail) {

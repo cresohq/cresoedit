@@ -13,6 +13,7 @@ new version heading.
 
 - Pin projects as always-available in Settings → Remote (or via the globe toggle in the Projects sidebar) so you can start chats, send prompts, approve plans/permissions, and inspect Git status from your phone even when no desktop window is open for that project — with seamless live handover when opening or closing desktop windows.
 - Send any queued message immediately from the phone, stopping the current agent turn if needed.
+- See every waiting message in the mobile queue and edit it before it sends.
 - Agent replies display local file references with compact filenames and line ranges on mobile.
 - Numbered and nested checklists show their checkboxes and hierarchy on mobile.
 - The mobile chat stays responsive while streaming code blocks with extra formatting information.
