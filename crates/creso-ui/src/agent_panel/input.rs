@@ -38,7 +38,7 @@ impl AgentPanelState {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Ask the agent…")
+                .placeholder("Ask the agent… Type / for skills")
         });
         let prompt_sub = cx.subscribe_in(
             &prompt_input,
@@ -112,6 +112,7 @@ impl CresoWorkspace {
                 line_range: None,
                 snippet: None,
                 image: None,
+                prompt_skill: false,
                 inline_range: None,
             };
             self.insert_inline_attachment(chip, window, cx);
@@ -200,6 +201,7 @@ impl CresoWorkspace {
                 line_range: Some((start_line, end_line)),
                 snippet: Some(excerpt.to_owned()),
                 image: None,
+                prompt_skill: false,
                 inline_range: None,
             },
         })
@@ -294,6 +296,7 @@ impl CresoWorkspace {
                             line_range: None,
                             snippet: None,
                             image: Some(image),
+                            prompt_skill: false,
                             inline_range: None,
                         });
                     }
@@ -382,10 +385,6 @@ impl CresoWorkspace {
         if self.defer_send_until_local_transcript(local_id, cx) {
             return;
         }
-        if self.handle_prompt_skill(local_id, window, cx) {
-            return;
-        }
-
         let input_entity = self.agents.prompt_input.clone();
         let content = input_entity.read(cx).content();
         let Some((prompt, attachments)) = self.agents.session(local_id).and_then(|session| {
@@ -557,6 +556,7 @@ impl CresoWorkspace {
             line_range,
             snippet,
             image: None,
+            prompt_skill: false,
             inline_range: None,
         };
         self.insert_inline_attachment(chip, window, cx);
@@ -587,6 +587,7 @@ impl CresoWorkspace {
             line_range: None,
             snippet: Some(text),
             image: None,
+            prompt_skill: false,
             inline_range: None,
         };
         self.insert_inline_attachment(chip, window, cx);

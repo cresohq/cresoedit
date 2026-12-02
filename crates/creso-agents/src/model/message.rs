@@ -110,6 +110,9 @@ pub struct ContextAttachment {
     /// Inline clipboard image, when the attachment represents an image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<crate::AttachedImage>,
+    /// Expand a saved prompt directly into the message at its chip position.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prompt_skill: bool,
     /// Optional UTF-8 byte range (`start..end`) inside the user prompt text where this
     /// attachment sits inline. `None` represents a header attachment (e.g. screenshots or
     /// legacy stored messages).
@@ -189,6 +192,7 @@ mod tests {
             line_range: None,
             snippet: None,
             image: None,
+            prompt_skill: false,
             inline_range: None,
         };
         let mut queue = PromptQueue::default();

@@ -2,14 +2,14 @@ use super::attachments::{inline_token_icons, render_attachment_chip, render_inli
 use crate::actions::AGENT_COMPOSER_CONTEXT;
 use crate::agent_panel::AgentSessionUi;
 use crate::workspace::CresoWorkspace;
-use creso_agents::{ApprovalMode, ConfigOption};
+use creso_agents::{ApprovalMode, ConfigOption, LocalSessionId};
 use creso_core::SpeechEngine;
 use creso_speech::{SPEECH_MODELS, model_installed};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
-    input::{Paste, Textarea, TextareaState},
+    input::{Enter, Escape, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
     speech::{SpeechState, SpeechStatus, SpeechWaveform},
 };
@@ -66,7 +66,9 @@ impl CresoWorkspace {
                         }
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.send_agent_prompt(local_id, window, cx);
+                        if !this.handle_skill_enter(false, window, cx) {
+                            this.send_agent_prompt(local_id, window, cx);
+                        }
                     })),
             );
 
@@ -82,7 +84,6 @@ impl CresoWorkspace {
             );
         }
 
-        let token_icons = inline_token_icons(&self.agents.inline_attachments);
         let has_inline_tokens = !self.agents.prompt_input.read(cx).tokens().is_empty();
         div()
             .flex()
@@ -98,17 +99,8 @@ impl CresoWorkspace {
                 has_inline_tokens,
                 cx,
             ))
-            .child(
-                div()
-                    .key_context(AGENT_COMPOSER_CONTEXT)
-                    .capture_action(cx.listener(move |this, _: &Paste, window, cx| {
-                        this.paste_agent_clipboard(local_id, window, cx);
-                    }))
-                    .child(
-                        self.agent_textarea(&self.agents.prompt_input)
-                            .token(move |token, _, _| render_inline_token(token, &token_icons)),
-                    ),
-            )
+            .children(self.render_skill_picker(cx))
+            .child(self.render_prompt_field(local_id, cx))
             .children(self.agents.skill_command_error.as_ref().map(|message| {
                 div()
                     .text_xs()
@@ -125,6 +117,35 @@ impl CresoWorkspace {
                     .gap_1()
                     .child(controls_left)
                     .child(controls_right),
+            )
+    }
+
+    fn render_prompt_field(&self, local_id: LocalSessionId, cx: &Context<'_, Self>) -> Div {
+        let token_icons = inline_token_icons(&self.agents.inline_attachments);
+        div()
+            .key_context(AGENT_COMPOSER_CONTEXT)
+            .capture_action(cx.listener(|this, enter: &Enter, window, cx| {
+                if !enter.secondary && this.handle_skill_enter(enter.shift, window, cx) {
+                    cx.stop_propagation();
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                this.move_skill_selection(-1, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                this.move_skill_selection(1, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                this.dismiss_skill_picker(cx);
+            }))
+            .capture_action(cx.listener(move |this, _: &Paste, window, cx| {
+                this.paste_agent_clipboard(local_id, window, cx);
+            }))
+            .child(
+                self.agent_textarea(&self.agents.prompt_input)
+                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
     }
 

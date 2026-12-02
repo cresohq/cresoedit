@@ -126,7 +126,10 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let query = query.strip_prefix("/skill ").unwrap_or(query);
+        let query = query
+            .strip_prefix("/skill ")
+            .or_else(|| query.strip_prefix('/'))
+            .unwrap_or(query);
         let show_all = settings_query_matches(
             query,
             &["Chat skills", "/skill", "snippets", "saved prompts"],
@@ -173,7 +176,7 @@ impl CresoWorkspace {
                                     div()
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
-                                        .child("Enter /skill NAME on the last line of a chat draft to insert the saved text."),
+                                        .child("Type / in chat to see saved skills. Press Enter to attach a skill or Shift+Enter to insert its text."),
                                 ),
                         )
                         .when(settings.skills.editor.is_none(), |row| row.child(div().flex_shrink_0().child(button))),
@@ -187,7 +190,7 @@ impl CresoWorkspace {
                             .bg(theme.sidebar)
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child("No skills yet. You can also start one in chat with /skill create NAME."),
+                            .child("No skills yet. You can also start one in chat with /create."),
                     )
                 })
                 .when(settings.skills.editor.is_none(), |page| {
@@ -227,7 +230,7 @@ impl CresoWorkspace {
                             .text_xs()
                             .font_family(theme.mono_font_family.clone())
                             .truncate()
-                            .child(format!("/skill {name}")),
+                            .child(format!("/{name}")),
                     )
                     .child(
                         div()

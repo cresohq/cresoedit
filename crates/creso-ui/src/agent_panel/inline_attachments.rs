@@ -36,6 +36,7 @@ pub(super) fn large_paste_attachment(text: &str) -> Option<ContextAttachment> {
         line_range: Some((1, line_count)),
         snippet: Some(normalized),
         image: None,
+        prompt_skill: false,
         inline_range: None,
     })
 }
@@ -387,6 +388,7 @@ mod tests {
             line_range: None,
             snippet: snippet.map(ToOwned::to_owned),
             image: None,
+            prompt_skill: false,
             inline_range: None,
         }
     }

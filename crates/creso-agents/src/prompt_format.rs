@@ -53,6 +53,13 @@ pub fn format_prompt_with_attachments(prompt: &str, attachments: &[ContextAttach
 
     let mut out = String::from("Attached workspace context:\n");
     for att in header_files {
+        if att.prompt_skill
+            && let Some(snippet) = &att.snippet
+        {
+            out.push_str(snippet);
+            out.push('\n');
+            continue;
+        }
         let _ = write!(out, "- {}", att.path.display());
         if let Some((start, end)) = att.line_range {
             let _ = write!(out, " (lines {start}-{end})");
@@ -89,7 +96,7 @@ fn expand_inline_attachments(
 
     for &(start, end, att) in inline_files {
         let between = prompt.get(cursor..start).unwrap_or("");
-        let is_block = has_non_empty_snippet(att);
+        let is_block = !att.prompt_skill && has_non_empty_snippet(att);
 
         if prev_was_block {
             if is_block && between.chars().all(|c| c == ' ' || c == '\t') {
@@ -101,7 +108,9 @@ fn expand_inline_attachments(
             out.push_str(between);
         }
 
-        if is_block {
+        if att.prompt_skill {
+            out.push_str(att.snippet.as_deref().unwrap_or_default());
+        } else if is_block {
             trim_trailing_horizontal_spaces(&mut out);
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
@@ -231,8 +240,27 @@ mod tests {
             line_range,
             snippet: snippet.map(ToOwned::to_owned),
             image: None,
+            prompt_skill: false,
             inline_range,
         }
+    }
+
+    #[test]
+    fn expands_saved_skills_as_prompt_text_in_place() {
+        let prompt = "Änderung\n@review\nFocus on tests.";
+        let start = "Änderung\n".len();
+        let mut skill = attachment(
+            "review",
+            "",
+            None,
+            Some("Read the diff.\n\nList findings."),
+            Some((start, start + "@review".len())),
+        );
+        skill.prompt_skill = true;
+        assert_eq!(
+            format_prompt_with_attachments(prompt, &[skill]),
+            "Änderung\nRead the diff.\n\nList findings.\nFocus on tests."
+        );
     }
 
     #[test]
