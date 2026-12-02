@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use creso_agents::{
     AccountProfile, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
     ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision, PromptQueue,
-    ProviderId, StoredChat, ToolCallStatus, UsageSnapshot,
+    ProviderId, StoredChat, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -178,6 +178,12 @@ impl AgentSessionState {
         if let Some(profile) = profile {
             self.profile_label.clone_from(&profile.label);
         }
+    }
+
+    /// Deduplicated workspace-relative file paths edited during this chat.
+    #[must_use]
+    pub(crate) fn edited_files(&self) -> Vec<PathBuf> {
+        collect_chat_edited_files(self.messages.iter().map(Arc::as_ref), &self.cwd)
     }
 
     /// Rebinds this chat UI to a freshly spawned hub session under a different account.

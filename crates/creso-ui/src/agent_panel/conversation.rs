@@ -1,6 +1,7 @@
 //! Conversation UI shared by the Agent Dock and fullscreen view.
 
 mod attachments;
+mod changed_files;
 mod composer;
 mod formatting;
 mod markdown;
@@ -11,6 +12,7 @@ mod queue;
 mod timeline;
 mod tools;
 
+pub(super) use changed_files::ChatFileStatsCache;
 pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::Timeline;
 
@@ -82,6 +84,9 @@ impl CresoWorkspace {
         }
         if !session.state.prompt_queue.is_empty() {
             root = root.child(self.render_prompt_queue_strip(session, cx));
+        }
+        if let Some(changed_files) = Self::render_changed_files_strip(session, cx) {
+            root = root.child(changed_files);
         }
 
         root = root.child(self.render_session_composer(session, cx));

@@ -287,6 +287,7 @@ impl CresoWorkspace {
                     ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
+                    ws.bump_chat_changed_files_stats(window, cx);
                 }
                 cx.notify();
             });
@@ -361,6 +362,7 @@ impl CresoWorkspace {
                     ws.apply_submodule_snapshots(result.6, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
+                    ws.bump_chat_changed_files_stats(window, cx);
                     cx.notify();
                 }
                 ws.finish_git_queue_step(window, cx);
@@ -500,6 +502,7 @@ impl CresoWorkspace {
                     ws.apply_submodule_snapshots(result.5, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
+                    ws.bump_chat_changed_files_stats(window, cx);
                     cx.notify();
                 }
                 ws.finish_git_queue_step(window, cx);

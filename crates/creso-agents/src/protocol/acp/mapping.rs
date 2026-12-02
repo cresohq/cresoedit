@@ -348,27 +348,7 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         .map(str::trim)
         .filter(|s| !s.is_empty() && *s != "other");
 
-    let mut touched_files = Vec::new();
-    if let Some(locations) = update.get("locations").and_then(Value::as_array) {
-        for loc in locations {
-            if let Some(p) = loc.get("path").and_then(Value::as_str) {
-                let pb = PathBuf::from(p);
-                if !touched_files.contains(&pb) {
-                    touched_files.push(pb);
-                }
-            }
-        }
-    }
-    if let Some(raw_input) = update.get("rawInput").or_else(|| update.get("raw_input")) {
-        for key in ["path", "file_path", "filePath", "target_file", "targetFile"] {
-            if let Some(p) = raw_input.get(key).and_then(Value::as_str) {
-                let pb = PathBuf::from(p);
-                if !touched_files.contains(&pb) {
-                    touched_files.push(pb);
-                }
-            }
-        }
-    }
+    let (touched_files, has_diff_content) = extract_acp_touched_files(update);
 
     let raw_title = update
         .get("title")
@@ -397,7 +377,16 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         (None, None, None) => String::new(),
     };
 
-    let name = raw_name.map_or_default(format_tool_kind_label);
+    let name = raw_name.map_or_else(
+        || {
+            if has_diff_content {
+                String::from("Edit")
+            } else {
+                String::new()
+            }
+        },
+        format_tool_kind_label,
+    );
 
     let status = match update
         .get("status")
@@ -428,6 +417,55 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         status,
         touched_files,
     }
+}
+
+fn extract_acp_touched_files(update: &Value) -> (Vec<PathBuf>, bool) {
+    let mut touched_files = Vec::new();
+    let mut push_path = |raw: &str| {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let pb = PathBuf::from(trimmed);
+        if !touched_files.contains(&pb) {
+            touched_files.push(pb);
+        }
+    };
+    if let Some(locations) = update.get("locations").and_then(Value::as_array) {
+        for loc in locations {
+            if let Some(p) = loc.get("path").and_then(Value::as_str) {
+                push_path(p);
+            }
+        }
+    }
+    let mut has_diff_content = false;
+    if let Some(content) = update.get("content").and_then(Value::as_array) {
+        for item in content {
+            if item.get("type").and_then(Value::as_str) == Some("diff") {
+                has_diff_content = true;
+                if let Some(p) = item.get("path").and_then(Value::as_str) {
+                    push_path(p);
+                }
+            }
+        }
+    }
+    if let Some(raw_input) = update.get("rawInput").or_else(|| update.get("raw_input")) {
+        for key in [
+            "path",
+            "file_path",
+            "filePath",
+            "target_file",
+            "targetFile",
+            "TargetFile",
+            "AbsolutePath",
+            "notebook_path",
+        ] {
+            if let Some(p) = raw_input.get(key).and_then(Value::as_str) {
+                push_path(p);
+            }
+        }
+    }
+    (touched_files, has_diff_content)
 }
 
 fn format_tool_kind_label(kind: &str) -> String {
@@ -840,6 +878,30 @@ mod tests {
         assert_eq!(
             cursor_create_plan_result(false, Some(String::from("not that"))),
             json!({ "outcome": { "outcome": "rejected", "reason": "not that" } })
+        );
+    }
+
+    #[test]
+    fn extracts_acp_diff_content_paths_as_edits() {
+        let update = json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_diff_1",
+            "status": "completed",
+            "content": [
+                {
+                    "type": "diff",
+                    "path": "/project/src/app.rs",
+                    "oldText": "fn a() {}",
+                    "newText": "fn b() {}"
+                }
+            ]
+        });
+        let call = parse_acp_tool_call(&update);
+        assert_eq!(call.name, "Edit");
+        assert!(call.is_file_edit());
+        assert_eq!(
+            call.touched_files,
+            vec![PathBuf::from("/project/src/app.rs")]
         );
     }
 }
