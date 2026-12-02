@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use creso_agents::{PromptQueue, ProviderId, UsageSnapshot};
 
 use super::tests::{http_request, pair_device};
 use crate::{
-    ChatDetailDto, ChatSummaryDto, QueuedPromptDto, RemoteBridge, RemoteCommand, RemoteRunState,
-    RemoteServerConfig, RemoteServerHandle, WorkspaceSnapshot,
+    ChatDetailDto, ChatSummaryDto, EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError,
+    RemoteBridge, RemoteCommand, RemoteRunState, RemoteServerConfig, RemoteServerHandle,
+    WorkspaceSnapshot,
 };
 
 fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, has_plan: bool) {
@@ -114,6 +116,81 @@ fn sends_the_selected_queued_prompt_and_rejects_unavailable_actions()
                 .starts_with("HTTP/1.1 403")
         );
         assert!(bridge.command_receiver().is_empty());
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}
+
+fn edit_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    let body = r#"{"original_text":"Original","text":"Updated"}"#;
+    format!(
+        "PATCH /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[test]
+fn a_queued_edit_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    let handle = RemoteServerHandle::start(
+        &RemoteServerConfig {
+            bind_addr: String::from("127.0.0.1"),
+            port: 0,
+            public_url: None,
+        },
+        bridge.clone(),
+    )?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        assert!(
+            http_request(addr, &edit_request(2, None))
+                .await?
+                .starts_with("HTTP/1.1 401")
+        );
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        for (result, status) in [
+            (Ok(()), "200"),
+            (Err(QueuedPromptEditError::Missing), "404"),
+        ] {
+            let request = edit_request(2, Some(&token));
+            let receiver = bridge.command_receiver();
+            let host = async {
+                let RemoteCommand::EditQueuedPrompt {
+                    workspace_id,
+                    chat_id,
+                    prompt_id,
+                    edit,
+                    reply,
+                } = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await??
+                else {
+                    return Err("Expected a queued edit command".into());
+                };
+                assert_eq!(
+                    (workspace_id.as_str(), chat_id.as_str(), prompt_id),
+                    ("ws-1", "chat-1", 2)
+                );
+                assert_eq!(
+                    edit,
+                    EditQueuedPromptRequest {
+                        original_text: String::from("Original"),
+                        text: String::from("Updated")
+                    }
+                );
+                reply.respond_with(|| result);
+                Ok::<(), Box<dyn std::error::Error>>(())
+            };
+            let (response, handled) = tokio::join!(http_request(addr, &request), host);
+            handled?;
+            assert!(response?.starts_with(&format!("HTTP/1.1 {status}")));
+        }
         Ok::<(), Box<dyn std::error::Error>>(())
     })?;
     handle.stop();

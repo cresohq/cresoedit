@@ -1120,9 +1120,12 @@ button {
 .queue-preview {
   flex: 1;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   color: var(--text);
 }
 
@@ -1131,6 +1134,21 @@ button {
   min-height: 36px;
   white-space: nowrap;
 }
+
+.queue-edit-sheet textarea {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.queue-edit-error { margin: 0; color: var(--danger); }
 
 /* Composer */
 .composer {

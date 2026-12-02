@@ -2,8 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_agents::LocalSessionId;
-use creso_remote::{GitOverviewDto, RemoteCommand, git_overview_from_summary};
+use creso_agents::{LocalSessionId, PromptQueue};
+use creso_remote::{
+    EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError, RemoteCommand,
+    git_overview_from_summary,
+};
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
@@ -15,40 +18,51 @@ impl AgentRegistry {
     /// Executes a command originating from a paired mobile Remote Companion client directly
     /// against the global registry without requiring an open desktop window.
     pub(crate) fn handle_remote_command(cmd: RemoteCommand, cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
         let ws_id = remote_command_workspace_id(&cmd).to_owned();
-        let Some(cwd) = cx.global::<Self>().workspace_path_by_id(&ws_id) else {
-            warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace");
+        let Some(cwd) = cx
+            .try_global::<Self>()
+            .and_then(|registry| registry.workspace_path_by_id(&ws_id))
+        else {
+            if let RemoteCommand::EditQueuedPrompt { reply, .. } = cmd {
+                reply.respond_with(|| Err(QueuedPromptEditError::Missing));
+            } else {
+                warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace");
+            }
             return;
         };
 
+        Self::dispatch_remote_command(&cwd, cmd, cx);
+    }
+
+    fn dispatch_remote_command(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
         match cmd {
             RemoteCommand::SendPrompt {
                 chat_id, prompt, ..
-            } => Self::handle_remote_send_prompt(&cwd, &chat_id, &prompt, cx),
+            } => Self::handle_remote_send_prompt(cwd, &chat_id, &prompt, cx),
+            RemoteCommand::EditQueuedPrompt {
+                chat_id,
+                prompt_id,
+                edit,
+                reply,
+                ..
+            } => reply.respond_with(|| {
+                Self::edit_remote_queued_prompt(cwd, &chat_id, prompt_id, &edit, cx)
+            }),
             RemoteCommand::SendQueuedPromptNow {
                 chat_id,
                 prompt_id,
                 allow_plan_rejection,
                 ..
-            } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx)
-                    && let Err(err) = Self::send_queued_prompt_now(
-                        &cwd,
-                        local_id,
-                        prompt_id,
-                        allow_plan_rejection,
-                        cx,
-                    )
-                {
-                    warn!(%err, local_id, "Remote send of queued prompt failed");
-                }
-            }
+            } => Self::send_remote_queued_prompt_now(
+                cwd,
+                &chat_id,
+                prompt_id,
+                allow_plan_rejection,
+                cx,
+            ),
             RemoteCommand::CancelTurn { chat_id, .. } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx) {
-                    let _ = Self::cancel_turn(&cwd, local_id, cx);
+                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
+                    let _ = Self::cancel_turn(cwd, local_id, cx);
                 }
             }
             RemoteCommand::RespondPermission {
@@ -57,8 +71,8 @@ impl AgentRegistry {
                 option_id,
                 ..
             } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx) {
-                    let _ = Self::respond_permission(&cwd, local_id, request_id, option_id, cx);
+                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
+                    let _ = Self::respond_permission(cwd, local_id, request_id, option_id, cx);
                 }
             }
             RemoteCommand::RespondPlan {
@@ -67,8 +81,8 @@ impl AgentRegistry {
                 reason,
                 ..
             } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx) {
-                    let _ = Self::respond_plan(&cwd, local_id, accepted, reason, cx);
+                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
+                    let _ = Self::respond_plan(cwd, local_id, accepted, reason, cx);
                 }
             }
             RemoteCommand::SetConfigOption {
@@ -77,9 +91,9 @@ impl AgentRegistry {
                 value,
                 ..
             } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx) {
-                    let live_id = Self::ensure_session_connected(&cwd, local_id, cx);
-                    let _ = Self::set_config_option(&cwd, live_id, option_id, value, cx);
+                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
+                    let live_id = Self::ensure_session_connected(cwd, local_id, cx);
+                    let _ = Self::set_config_option(cwd, live_id, option_id, value, cx);
                 }
             }
             RemoteCommand::CreateChat {
@@ -89,7 +103,7 @@ impl AgentRegistry {
                 initial_prompt,
                 ..
             } => match Self::create_chat(
-                &cwd,
+                cwd,
                 provider,
                 profile_id.as_deref(),
                 model_id,
@@ -97,20 +111,50 @@ impl AgentRegistry {
                 None,
                 cx,
             ) {
-                Ok(created) => Self::select_chat_in_attached_windows(&cwd, &created.chat_id, cx),
+                Ok(created) => Self::select_chat_in_attached_windows(cwd, &created.chat_id, cx),
                 Err(err) => warn!(%err, cwd = %cwd.display(), "Remote create_chat failed"),
             },
             RemoteCommand::RestoreArchivedChat { chat_id, .. } => {
-                if let Ok((_, restored_id)) = Self::restore_archived_chat(&cwd, &chat_id, cx) {
-                    Self::select_chat_in_attached_windows(&cwd, &restored_id, cx);
+                if let Ok((_, restored_id)) = Self::restore_archived_chat(cwd, &chat_id, cx) {
+                    Self::select_chat_in_attached_windows(cwd, &restored_id, cx);
                 }
             }
             RemoteCommand::ArchiveChat { chat_id, .. } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(&cwd, &chat_id, cx) {
-                    let _ = Self::archive_session(&cwd, local_id, cx);
+                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
+                    let _ = Self::archive_session(cwd, local_id, cx);
                 }
             }
-            RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(&cwd, cx),
+            RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
+        }
+    }
+
+    fn edit_remote_queued_prompt(
+        cwd: &Path,
+        chat_id: &str,
+        prompt_id: u64,
+        edit: &EditQueuedPromptRequest,
+        cx: &mut App,
+    ) -> Result<(), QueuedPromptEditError> {
+        let local_id = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
+            .ok_or(QueuedPromptEditError::Missing)?;
+        Self::with_session_mut(cwd, local_id, true, cx, |session| {
+            apply_queued_edit(&mut session.prompt_queue, session.send_now, prompt_id, edit)
+        })
+        .unwrap_or(Err(QueuedPromptEditError::Missing))
+    }
+
+    fn send_remote_queued_prompt_now(
+        cwd: &Path,
+        chat_id: &str,
+        prompt_id: u64,
+        allow_plan_rejection: bool,
+        cx: &mut App,
+    ) {
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
+            && let Err(err) =
+                Self::send_queued_prompt_now(cwd, local_id, prompt_id, allow_plan_rejection, cx)
+        {
+            warn!(%err, local_id, "Remote send of queued prompt failed");
         }
     }
 
@@ -352,6 +396,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
     match cmd {
         RemoteCommand::SendPrompt { workspace_id, .. }
         | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
+        | RemoteCommand::EditQueuedPrompt { workspace_id, .. }
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }
@@ -360,5 +405,71 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id } => workspace_id,
+    }
+}
+
+fn apply_queued_edit(
+    queue: &mut PromptQueue,
+    sending: Option<u64>,
+    prompt_id: u64,
+    edit: &EditQueuedPromptRequest,
+) -> Result<(), QueuedPromptEditError> {
+    let prompt = queue
+        .iter()
+        .find(|prompt| prompt.id == prompt_id)
+        .ok_or(QueuedPromptEditError::Missing)?;
+    if sending == Some(prompt_id) {
+        return Err(QueuedPromptEditError::Sending);
+    }
+    if prompt.text != edit.original_text && prompt.text != edit.text.trim() {
+        return Err(QueuedPromptEditError::Changed);
+    }
+    queue
+        .edit_text(prompt_id, &edit.text)
+        .then_some(())
+        .ok_or(QueuedPromptEditError::Empty)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queued_edits_are_targeted_and_reject_stale_changes() {
+        let mut queue = PromptQueue::default();
+        let first = queue.enqueue(String::from("Original"), Vec::new());
+        let second = queue.enqueue(String::from("Original"), Vec::new());
+        let mut edit = EditQueuedPromptRequest {
+            original_text: String::from("Original"),
+            text: String::from("New text"),
+        };
+        assert_eq!(
+            apply_queued_edit(&mut queue, Some(second), second, &edit),
+            Err(QueuedPromptEditError::Sending)
+        );
+        assert_eq!(apply_queued_edit(&mut queue, None, second, &edit), Ok(()));
+        assert_eq!(apply_queued_edit(&mut queue, None, second, &edit), Ok(()));
+        edit.text = String::from("Another change");
+        assert_eq!(
+            apply_queued_edit(&mut queue, None, second, &edit),
+            Err(QueuedPromptEditError::Changed)
+        );
+        edit.text.clear();
+        assert_eq!(
+            apply_queued_edit(&mut queue, None, first, &edit),
+            Err(QueuedPromptEditError::Empty)
+        );
+        assert_eq!(
+            queue.pop_next().map(|item| item.text),
+            Some(String::from("Original"))
+        );
+        assert_eq!(
+            apply_queued_edit(&mut queue, None, first, &edit),
+            Err(QueuedPromptEditError::Missing)
+        );
+        assert_eq!(
+            queue.pop_next().map(|item| item.text),
+            Some(String::from("New text"))
+        );
     }
 }

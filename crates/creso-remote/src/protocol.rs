@@ -353,6 +353,57 @@ pub struct SendPromptRequest {
     pub prompt: String,
 }
 
+/// Replaces the text of one queued prompt, preserving its queue position and attachments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditQueuedPromptRequest {
+    /// Text shown when the companion opened the editor, used to detect intervening edits.
+    pub original_text: String,
+    /// Replacement text.
+    pub text: String,
+}
+
+/// Reasons a queued edit can be rejected by the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedPromptEditError {
+    /// The chat or its queued message is gone.
+    Missing,
+    /// Someone edited the message while the companion editor was open.
+    Changed,
+    /// The message is already being sent.
+    Sending,
+    /// The new text and the existing attachments are both empty.
+    Empty,
+}
+
+/// A pending HTTP edit response carried with the corresponding desktop command.
+#[derive(Debug, Clone)]
+pub struct QueuedPromptEditReply(async_channel::Sender<Result<(), QueuedPromptEditError>>);
+
+impl QueuedPromptEditReply {
+    pub(crate) fn new() -> (
+        Self,
+        async_channel::Receiver<Result<(), QueuedPromptEditError>>,
+    ) {
+        let (sender, receiver) = async_channel::bounded(1);
+        (Self(sender), receiver)
+    }
+
+    /// Applies an edit and returns its result to the waiting client, if still connected.
+    pub fn respond_with(self, apply: impl FnOnce() -> Result<(), QueuedPromptEditError>) {
+        if !self.0.is_closed() {
+            let _ = self.0.try_send(apply());
+        }
+    }
+}
+
+impl PartialEq for QueuedPromptEditReply {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_channel(&other.0)
+    }
+}
+
+impl Eq for QueuedPromptEditReply {}
+
 /// Request payload for changing a model or config option.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetConfigOptionRequest {
@@ -554,6 +605,19 @@ pub enum RemoteCommand {
         prompt_id: u64,
         /// Whether the device may dismiss a pending plan to send the prompt.
         allow_plan_rejection: bool,
+    },
+    /// Edits one waiting prompt and reports the result to the companion.
+    EditQueuedPrompt {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable queued prompt ID.
+        prompt_id: u64,
+        /// Original and replacement text.
+        edit: EditQueuedPromptRequest,
+        /// Pending HTTP response.
+        reply: QueuedPromptEditReply,
     },
     /// Cancel the active turn in the target chat.
     CancelTurn {

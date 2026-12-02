@@ -50,6 +50,9 @@ impl PromptQueue {
         if text.is_empty() && item.attachments.is_empty() {
             return false;
         }
+        if item.text != text {
+            preserve_inline_attachments(&item.text, text, &mut item.attachments);
+        }
         text.clone_into(&mut item.text);
         true
     }
@@ -93,6 +96,47 @@ impl PromptQueue {
     /// Iterates over queued prompts in FIFO dispatch order.
     pub fn iter(&self) -> impl Iterator<Item = &QueuedPrompt> {
         self.items.iter()
+    }
+}
+
+fn preserve_inline_attachments(old: &str, new: &str, attachments: &mut [ContextAttachment]) {
+    if attachments.iter().all(|item| item.inline_range.is_none()) {
+        return;
+    }
+    let prefix_len: usize = old
+        .chars()
+        .zip(new.chars())
+        .take_while(|(old, new)| old == new)
+        .map(|(ch, _)| ch.len_utf8())
+        .sum();
+    let suffix_len: usize = old
+        .get(prefix_len..)
+        .unwrap_or_default()
+        .chars()
+        .rev()
+        .zip(new.get(prefix_len..).unwrap_or_default().chars().rev())
+        .take_while(|(old, new)| old == new)
+        .map(|(ch, _)| ch.len_utf8())
+        .sum();
+    let old_suffix = old.len() - suffix_len;
+    let new_suffix = new.len() - suffix_len;
+
+    for attachment in attachments {
+        attachment.inline_range = attachment.inline_range.and_then(|(start, end)| {
+            if start >= end || old.get(start..end).is_none() {
+                None
+            } else if end <= prefix_len {
+                Some((start, end))
+            } else if start >= old_suffix {
+                Some((
+                    new_suffix + (start - old_suffix),
+                    new_suffix + (end - old_suffix),
+                ))
+            } else {
+                // An edited inline token becomes a header attachment so it cannot replace prose.
+                None
+            }
+        });
     }
 }
 
@@ -239,6 +283,37 @@ mod tests {
                 id,
                 text: String::from("See @paste"),
                 attachments: vec![updated],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn editing_plain_text_rebases_inline_tokens_and_keeps_replaced_ones_attached()
+    -> Result<(), serde_json::Error> {
+        let attachment: ContextAttachment = serde_json::from_str(
+            r#"{"label":"main.rs","path":"src/main.rs","line_range":null,"snippet":null,"inline_range":[3,11]}"#,
+        )?;
+        let mut queue = PromptQueue::default();
+        let id = queue.enqueue(String::from("Go @main.rs now"), vec![attachment.clone()]);
+
+        assert!(queue.edit_text(id, "Ändere @main.rs now"));
+        let shifted = queue.iter().next().and_then(|item| {
+            let (start, end) = item.attachments.first()?.inline_range?;
+            item.text.get(start..end)
+        });
+        assert_eq!(shifted, Some("@main.rs"));
+
+        assert!(queue.edit_text(id, "Ändere die Datei now"));
+        assert_eq!(
+            queue.pop_next(),
+            Some(QueuedPrompt {
+                id,
+                text: String::from("Ändere die Datei now"),
+                attachments: vec![ContextAttachment {
+                    inline_range: None,
+                    ..attachment
+                }],
             })
         );
         Ok(())

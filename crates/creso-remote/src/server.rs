@@ -3,12 +3,13 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -19,9 +20,9 @@ use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::auth::{AuthenticatedDevice, PairFailure};
 use crate::protocol::{
-    API_VERSION, CreateChatRequest, MeResponse, PairRequest, PairResponse, RemoteCommand,
-    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SendPromptRequest,
-    SetConfigOptionRequest,
+    API_VERSION, CreateChatRequest, EditQueuedPromptRequest, MeResponse, PairRequest, PairResponse,
+    QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteServerStatus,
+    RespondPermissionRequest, RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
@@ -264,6 +265,10 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_send_prompt),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}",
+            patch(handle_edit_queued_prompt),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}/send",
             post(handle_send_queued_prompt_now),
         )
@@ -455,6 +460,53 @@ async fn handle_send_prompt(
             prompt: req.prompt,
         },
     )
+}
+
+async fn handle_edit_queued_prompt(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
+    Json(edit): Json<EditQueuedPromptRequest>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let (reply, result) = QueuedPromptEditReply::new();
+    if let Err(err) = state.bridge.send_command(RemoteCommand::EditQueuedPrompt {
+        workspace_id,
+        chat_id,
+        prompt_id,
+        edit,
+        reply,
+    }) {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": err })),
+        )
+            .into_response();
+    }
+    let (status, error) = match tokio::time::timeout(Duration::from_secs(5), result.recv()).await {
+        Ok(Ok(Ok(()))) => return Json(json!({ "ok": true })).into_response(),
+        Ok(Ok(Err(QueuedPromptEditError::Missing))) => (
+            StatusCode::NOT_FOUND,
+            "This message has already left the queue.",
+        ),
+        Ok(Ok(Err(QueuedPromptEditError::Changed))) => (
+            StatusCode::CONFLICT,
+            "The message changed. Reopen it to see the latest text.",
+        ),
+        Ok(Ok(Err(QueuedPromptEditError::Sending))) => {
+            (StatusCode::CONFLICT, "This message is already being sent.")
+        }
+        Ok(Ok(Err(QueuedPromptEditError::Empty))) => {
+            (StatusCode::BAD_REQUEST, "Add a message before saving.")
+        }
+        _ => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "CresoEdit took too long to save the edit. Try again.",
+        ),
+    };
+    (status, Json(json!({ "error": error }))).into_response()
 }
 
 async fn handle_send_queued_prompt_now(
