@@ -50,6 +50,7 @@ impl SelectionOccurrences {
         self.highlights.set(
             matches
                 .into_iter()
+                .take(creso_core::MAX_SELECTION_OCCURRENCES)
                 .map(|range| RangeDecoration::new(range).with_style(RangeDecorationStyle::Fill))
                 .collect(),
             cx,
@@ -113,9 +114,11 @@ impl CresoWorkspace {
                 // A keystroke can arrive before the automatic highlight scan completes.
                 // Apply the shortcut now so the next input edits every selected range.
                 let editor = slot.state.read(cx);
-                let selection = editor.selected_range();
-                let matches = matching_ranges(&editor.text().to_string(), selection.clone());
-                occurrences.set_matches(matches, selection, cx);
+                if editor.text().len() <= creso_core::MAX_SELECTION_OCCURRENCE_BYTES {
+                    let selection = editor.selected_range();
+                    let matches = matching_ranges(&editor.text().to_string(), selection.clone());
+                    occurrences.set_matches(matches, selection, cx);
+                }
             }
             slot.add_next_occurrence(cx);
         }
@@ -170,7 +173,9 @@ impl CresoWorkspace {
         occurrences.candidates.clear();
         occurrences.added = 0;
         occurrences.highlights.clear(cx);
-        if selection.is_empty() {
+        if selection.is_empty()
+            || slot.state.read(cx).text().len() > creso_core::MAX_SELECTION_OCCURRENCE_BYTES
+        {
             return;
         }
 

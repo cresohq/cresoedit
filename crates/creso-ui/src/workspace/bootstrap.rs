@@ -141,6 +141,7 @@ impl CresoWorkspace {
                 results: None,
                 selected_hit: None,
                 pending_replace: None,
+                project_exists: HashMap::new(),
             },
             explorer: ExplorerWorkspaceState {
                 focus_handle: cx.focus_handle(),
@@ -162,6 +163,7 @@ impl CresoWorkspace {
                 watcher: None,
                 watcher_task: None,
                 external_open_probe: PathStampProbe::new(),
+                recent_save_stamps: HashMap::new(),
             },
             modal: ModalWorkspaceState {
                 agent_option_picker: None,

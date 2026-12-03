@@ -34,7 +34,7 @@ pub(crate) struct EditorSlot {
     pub(crate) find: Option<crate::file_find::FileFind>,
     pub(super) formatting: bool,
     pub(super) git_gutter: GutterDecorationCollection,
-    pub(super) url_links: TextDecorationCollection,
+    pub(crate) url_links: TextDecorationCollection,
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
@@ -43,8 +43,10 @@ pub(crate) struct EditorSlot {
     pub(super) analysis_task: Option<gpui_kit::Task<()>>,
     pub(crate) cached_symbols: Vec<creso_projects::SymbolDef>,
     pub(crate) revision: u64,
+    pub(super) synced_revision: u64,
+    pub(crate) last_url_link_modifier: bool,
     last_observed_selection: Option<Range<usize>>,
-    pending_change: PendingEditorChange,
+    pub(super) pending_change: PendingEditorChange,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
     _subscription: Subscription,
     _selection_observe: Subscription,
@@ -72,10 +74,10 @@ impl CresoWorkspace {
         if doc.is_svg() {
             self.image_viewers.entry(doc_id).or_default();
         }
-        let syntax_key = self.editor_syntax_key(doc.language());
+        let syntax_key = self.editor_syntax_key_for_doc(doc);
         let initial_text = doc.text();
         let initial_shared: Arc<str> = Arc::from(initial_text.as_str());
-        let soft_wrap = self.config.effective_soft_wrap(doc.path(), doc.language());
+        let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
         let state = Self::new_editor_state(
@@ -97,42 +99,8 @@ impl CresoWorkspace {
 
         let selection_occurrences = state.update(cx, SelectionOccurrences::new);
 
-        let subscription = cx.subscribe_in(
-            &state,
-            window,
-            move |this, editor_state, event: &InputEvent, window, cx| {
-                if !matches!(event, InputEvent::Change) {
-                    return;
-                }
-                let Some(slot) = this.editors.get_mut(&doc_id) else {
-                    return;
-                };
-                if &slot.state == editor_state && slot.pending_change.schedule() {
-                    let editor_state = editor_state.clone();
-                    cx.defer_in(window, move |this, window, cx| {
-                        this.sync_editor_change(doc_id, &editor_state, window, cx);
-                    });
-                }
-            },
-        );
-
-        // Keep selection highlights, breadcrumbs, and the status-bar cursor/color chip in sync
-        // with caret movement without re-rendering the whole workspace on unrelated editor notifies.
-        let selection_observe = cx.observe(&state, move |this, editor_state, cx| {
-            let current_selection = editor_state.read(cx).selected_range();
-            let changed = this.editors.get_mut(&doc_id).is_some_and(|slot| {
-                if slot.last_observed_selection.as_ref() == Some(&current_selection) {
-                    false
-                } else {
-                    slot.last_observed_selection = Some(current_selection);
-                    true
-                }
-            });
-            if changed {
-                this.refresh_selection_occurrences(doc_id, cx);
-                cx.notify();
-            }
-        });
+        let subscription = Self::subscribe_editor_changes(doc_id, &state, window, cx);
+        let selection_observe = Self::observe_editor_selection(doc_id, &state, cx);
         let completion_dismiss_observe =
             Self::observe_completion_dismiss(&state, dismiss_guard.clone(), cx);
 
@@ -156,6 +124,8 @@ impl CresoWorkspace {
                 analysis_task: None,
                 cached_symbols: Vec::new(),
                 revision: 0,
+                synced_revision: 0,
+                last_url_link_modifier: false,
                 last_observed_selection: None,
                 pending_change: PendingEditorChange::default(),
                 completion_dismiss: dismiss_guard,
@@ -168,6 +138,56 @@ impl CresoWorkspace {
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
+    }
+
+    fn subscribe_editor_changes(
+        doc_id: DocumentId,
+        state: &Entity<EditorState>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Subscription {
+        cx.subscribe_in(
+            state,
+            window,
+            move |this, editor_state, event: &InputEvent, window, cx| {
+                if !matches!(event, InputEvent::Change) {
+                    return;
+                }
+                let Some(slot) = this.editors.get_mut(&doc_id) else {
+                    return;
+                };
+                if &slot.state == editor_state && slot.pending_change.schedule() {
+                    let editor_state = editor_state.clone();
+                    cx.defer_in(window, move |this, window, cx| {
+                        this.sync_editor_change(doc_id, &editor_state, window, cx);
+                    });
+                }
+            },
+        )
+    }
+
+    fn observe_editor_selection(
+        doc_id: DocumentId,
+        state: &Entity<EditorState>,
+        cx: &mut Context<'_, Self>,
+    ) -> Subscription {
+        // Keep selection highlights, breadcrumbs, and the status-bar cursor/color chip in sync
+        // with caret movement without re-rendering the whole workspace on unrelated editor notifies.
+        cx.observe(state, move |this, editor_state, cx| {
+            let current_selection = editor_state.read(cx).selected_range();
+            let changed = this.editors.get_mut(&doc_id).is_some_and(|slot| {
+                if slot.last_observed_selection.as_ref() == Some(&current_selection) {
+                    false
+                } else {
+                    slot.last_observed_selection = Some(current_selection);
+                    true
+                }
+            });
+            if changed {
+                this.refresh_selection_occurrences(doc_id, cx);
+                cx.notify();
+            }
+        })
     }
 
     fn sync_editor_change(
@@ -185,6 +205,7 @@ impl CresoWorkspace {
         }
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
+        slot.synced_revision = slot.revision;
         let updated_text: Arc<str> = Arc::from(editor_state.read(cx).text().to_string());
         if let Some(doc) = self.tabs.document_mut(doc_id) {
             doc.sync_content(&updated_text);
@@ -202,7 +223,7 @@ impl CresoWorkspace {
 
     /// Runs symbol extraction, Git gutter/blame diffs, and URL link scanning off the UI thread
     /// using one shared `Arc<str>` buffer snapshot, discarding stale results if further edits land.
-    fn schedule_editor_analysis(
+    pub(crate) fn schedule_editor_analysis(
         &mut self,
         doc_id: DocumentId,
         text: Arc<str>,
@@ -236,18 +257,33 @@ impl CresoWorkspace {
             let output = cx
                 .background_executor()
                 .spawn(async move {
-                    let symbols =
-                        creso_projects::extract_file_symbols(&path, &display_name, language, &text);
-                    let gutter_marks = head_text
-                        .as_deref()
-                        .map(|head| compute_gutter_marks(head, &text));
-                    let remapped_blame = blame_snapshot.map(|(blame_head, head_blame)| {
-                        head_blame.remap_to_text(&blame_head, &text)
+                    let symbols = if text.len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES {
+                        creso_projects::extract_file_symbols(&path, &display_name, language, &text)
+                    } else {
+                        Vec::new()
+                    };
+                    let gutter_marks = head_text.as_deref().map(|head| {
+                        if text.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
+                            && head.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
+                        {
+                            compute_gutter_marks(head, &text)
+                        } else {
+                            Vec::new()
+                        }
                     });
-                    let url_ranges = creso_core::find_urls(&text)
-                        .into_iter()
-                        .map(|url| url.range)
-                        .collect();
+                    let remapped_blame = blame_snapshot.and_then(|(blame_head, head_blame)| {
+                        (text.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
+                            && blame_head.len() <= creso_core::MAX_GUTTER_DIFF_BYTES)
+                            .then(|| head_blame.remap_to_text(&blame_head, &text))
+                    });
+                    let url_ranges = if text.len() <= creso_core::MAX_URL_SCAN_BYTES {
+                        creso_core::find_urls_capped(&text, creso_core::MAX_URL_DECORATIONS)
+                            .into_iter()
+                            .map(|url| url.range)
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
                     EditorAnalysisOutput {
                         symbols,
                         gutter_marks,
@@ -329,6 +365,10 @@ impl CresoWorkspace {
         let Some(slot) = self.editors.get(&doc_id) else {
             return;
         };
+        if slot.state.read(cx).text().len() > creso_core::MAX_URL_SCAN_BYTES {
+            slot.url_links.clear(cx);
+            return;
+        }
         let text = slot.state.read(cx).value().to_string();
         let decorations = crate::editor_urls::url_text_decorations(&text, cx);
         slot.url_links.set(decorations, cx);
@@ -494,7 +534,7 @@ impl CresoWorkspace {
 // History replay can queue a Change for every replacement. The deferred update
 // sees the final text after the callbacks for that batch have been delivered.
 #[derive(Default)]
-struct PendingEditorChange(bool);
+pub(super) struct PendingEditorChange(bool);
 
 impl PendingEditorChange {
     const fn schedule(&mut self) -> bool {
@@ -503,6 +543,10 @@ impl PendingEditorChange {
 
     const fn complete(&mut self) {
         self.0 = false;
+    }
+
+    pub(super) const fn is_pending(&self) -> bool {
+        self.0
     }
 }
 

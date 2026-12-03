@@ -1,0 +1,257 @@
+//! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync.
+
+use std::path::PathBuf;
+
+use creso_core::{AppConfig, Document, DocumentId, atomic_write};
+use gpui_kit::{App, Context, Window};
+use tracing::{error, info, warn};
+
+use crate::workspace::CresoWorkspace;
+
+impl CresoWorkspace {
+    pub(in crate::workspace) fn save_document(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.markdown_previews.contains_key(&doc_id) {
+            return;
+        }
+        if self
+            .tabs
+            .document(doc_id)
+            .is_some_and(|doc| doc.is_image() && !doc.is_svg())
+        {
+            let _ = close_after;
+            return;
+        }
+
+        self.sync_editor_to_document(doc_id, cx);
+        if self.extensions.has_document(doc_id) {
+            self.save_extension_document(doc_id, close_after, window, cx);
+            return;
+        }
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+
+        if let Some(target_path) = doc.path().map(PathBuf::from) {
+            self.persist_document_async(doc_id, target_path, close_after, window, cx);
+        } else {
+            self.prompt_save_as(doc_id, close_after, window, cx);
+        }
+    }
+
+    pub(in crate::workspace) fn prompt_save_as(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.markdown_previews.contains_key(&doc_id) {
+            return;
+        }
+        self.sync_editor_to_document(doc_id, cx);
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        let suggested_name = doc.display_name();
+        let initial_dir = doc
+            .path()
+            .and_then(|p| p.parent())
+            .map(PathBuf::from)
+            .or_else(|| self.explorer.tree.as_ref().map(|idx| idx.root_path.clone()))
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| PathBuf::from("."));
+
+        let receiver = cx.prompt_for_new_path(&initial_dir, Some(&suggested_name));
+
+        cx.spawn_in(window, async move |this, cx| {
+            let target_path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(err)) => {
+                    warn!(?err, "Native save dialog returned an error");
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.set_error(format!("Save dialog failed: {err}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.extensions.has_document(doc_id) && ws.saving_docs.contains(&doc_id) {
+                    ws.set_error("Wait for the current save to finish");
+                    cx.notify();
+                    return;
+                }
+                ws.persist_document_async(doc_id, target_path, close_after, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(in crate::workspace) fn persist_document_async(
+        &mut self,
+        doc_id: DocumentId,
+        target_path: PathBuf,
+        close_after: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        if self.saving_docs.contains(&doc_id) {
+            self.set_error("Wait for the current save to finish.");
+            cx.notify();
+            return;
+        }
+        if let Some(error) = self.worktree_save_block(doc, &target_path, cx) {
+            self.set_error(error);
+            cx.notify();
+            return;
+        }
+        let snapshot = doc.text_snapshot();
+        let line_ending = doc.line_ending();
+        let path_for_io = target_path.clone();
+        let config_path = AppConfig::default_config_path();
+        self.saving_docs.insert(doc_id);
+
+        cx.spawn_in(window, async move |this, cx| {
+            let io_result = cx
+                .background_executor()
+                .spawn(async move {
+                    let normalized_text = snapshot.into_string();
+                    let encoded = line_ending.encode(&normalized_text);
+                    atomic_write(&path_for_io, encoded.as_bytes())?;
+                    let saved_stamp = std::fs::metadata(&path_for_io)
+                        .ok()
+                        .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
+                    let reloaded_cfg = (path_for_io == config_path)
+                        .then(|| AppConfig::load(&path_for_io).ok())
+                        .flatten();
+                    Ok::<_, creso_core::CoreError>((normalized_text, saved_stamp, reloaded_cfg))
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.saving_docs.remove(&doc_id);
+                match io_result {
+                    Ok((normalized_text, saved_stamp, reloaded_cfg)) => {
+                        ws.complete_document_save(
+                            doc_id,
+                            &target_path,
+                            normalized_text,
+                            line_ending,
+                            saved_stamp,
+                            reloaded_cfg,
+                            close_after,
+                            window,
+                            cx,
+                        );
+                    }
+                    Err(err) => {
+                        ws.resave_needed.remove(&doc_id);
+                        error!(path = %target_path.display(), ?err, "Atomic save failed");
+                        ws.set_error(format!("Save failed: {err}"));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Completes an async atomic save with its computed snapshot, disk stamp, and optional reloaded config"
+    )]
+    fn complete_document_save(
+        &mut self,
+        doc_id: DocumentId,
+        target_path: &std::path::Path,
+        normalized_text: String,
+        line_ending: creso_core::LineEnding,
+        saved_stamp: Option<(u64, std::time::SystemTime)>,
+        reloaded_cfg: Option<AppConfig>,
+        close_after: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(stamp) = saved_stamp {
+            if self.explorer.recent_save_stamps.len() >= 64 {
+                self.explorer.recent_save_stamps.clear();
+            }
+            self.explorer
+                .recent_save_stamps
+                .insert(target_path.to_path_buf(), stamp);
+        }
+        self.sync_editor_to_document(doc_id, cx);
+        self.git.worktree.stale_docs.remove(&doc_id);
+        self.extensions.forget_document(doc_id);
+        let display_name = target_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map_or_else(|| target_path.display().to_string(), ToOwned::to_owned);
+
+        let previous_language = self.tabs.document_mut(doc_id).and_then(|doc| {
+            let path_changed = doc.path() != Some(target_path);
+            let previous_language = doc.language();
+            if path_changed {
+                doc.rebind_path(target_path.to_path_buf());
+            }
+            doc.mark_saved_snapshot(normalized_text, line_ending);
+            path_changed.then_some(previous_language)
+        });
+        if let Some(previous_language) = previous_language {
+            self.sync_editor_path_settings(doc_id, previous_language, window, cx);
+            self.save_active_project_session(cx);
+        }
+        if let Some(cfg) = reloaded_cfg {
+            self.apply_config_live(cfg, window, cx);
+        }
+
+        info!(path = %target_path.display(), "Saved document");
+        self.set_info(format!("Saved: {display_name}"));
+        if self.git_repo_for_file_path(target_path).is_some() {
+            self.refresh_git_async(window, cx);
+        }
+
+        self.resave_needed.remove(&doc_id);
+        let has_newer_edits = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        if has_newer_edits && self.config.autosave && !close_after {
+            self.save_document(doc_id, false, window, cx);
+            return;
+        }
+
+        if close_after && !has_newer_edits {
+            self.force_close_tab(doc_id, window, cx);
+        } else {
+            if close_after {
+                self.set_info("Saved the earlier revision. The tab still has unsaved changes.");
+            }
+            self.modal.pending_close = None;
+            self.update_window_title(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(in crate::workspace) fn sync_editor_to_document(&mut self, doc_id: DocumentId, cx: &App) {
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        if slot.synced_revision == slot.revision && !slot.pending_change.is_pending() {
+            return;
+        }
+        let current = slot.state.read(cx).value().to_string();
+        slot.synced_revision = slot.revision;
+        if let Some(doc) = self.tabs.document_mut(doc_id) {
+            doc.sync_content(&current);
+        }
+    }
+}

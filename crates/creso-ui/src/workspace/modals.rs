@@ -137,6 +137,7 @@ impl CresoWorkspace {
     pub(crate) fn open_project_manager(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Projects;
+        Self::refresh_project_existence_async(window, cx);
         self.search
             .project_filter_input
             .update(cx, |input, cx| input.focus(window, cx));

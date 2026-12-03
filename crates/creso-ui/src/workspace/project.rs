@@ -523,20 +523,31 @@ impl CresoWorkspace {
         }
 
         let epoch = self.git.worktree.reload_epoch;
+        let recent_saves = self.explorer.recent_save_stamps.clone();
         cx.spawn_in(window, async move |this, cx| {
             let reloaded = cx
                 .background_executor()
                 .spawn(async move {
                     open_files
                         .into_iter()
-                        .map(|(id, path)| {
+                        .filter_map(|(id, path)| {
+                            if let Some(&saved_stamp) = recent_saves.get(&path)
+                                && let Ok(meta) = std::fs::metadata(&path)
+                                && let Ok(modified) = meta.modified()
+                                && (meta.len(), modified) == saved_stamp
+                            {
+                                return None;
+                            }
                             let loaded = Document::from_file(id, path.clone());
-                            (id, path, loaded)
+                            Some((id, path, loaded))
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
 
+            if reloaded.is_empty() {
+                return;
+            }
             let _ = this.update_in(cx, |ws, window, cx| {
                 if !super::git_worktree::accept_open_doc_reload(
                     epoch,

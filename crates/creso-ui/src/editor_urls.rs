@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use creso_core::{DetectedUrl, find_urls, url_at_offset, url_at_offset_in_line};
+use creso_core::{
+    DetectedUrl, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, find_urls_capped, url_at_offset_in_line,
+};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, Rope, RopeExt as _, TextDecoration};
 use gpui_kit::{
@@ -81,7 +83,48 @@ pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover
 /// Returns the normalized URL under the editor caret, if one is detected.
 #[must_use]
 pub(crate) fn url_under_editor_cursor(editor: &EditorState) -> Option<String> {
-    url_at_offset(editor.value().as_ref(), editor.cursor()).map(|detected| detected.open_url)
+    detected_url_at(editor.text(), editor.cursor()).map(|detected| detected.open_url)
+}
+
+/// Returns the visible buffer byte range for `editor`, or `None` before initial layout.
+#[must_use]
+pub(crate) fn visible_editor_byte_range(editor: &EditorState) -> Option<Range<usize>> {
+    let rows = editor.visible_row_range()?;
+    if rows.is_empty() {
+        return Some(0..0);
+    }
+    let text = editor.text();
+    let start = text.line_start_offset(rows.start);
+    let end = text.line_end_offset(rows.end.saturating_sub(1));
+    Some(start..end)
+}
+
+/// Returns the subslice of sorted non-overlapping `items` that may intersect `visible`.
+#[must_use]
+pub(crate) fn visible_sorted_slice<'a, T>(
+    items: &'a [T],
+    visible: &Range<usize>,
+    range_of: impl Fn(&T) -> &Range<usize>,
+) -> &'a [T] {
+    if items.is_empty() || visible.is_empty() {
+        return &[];
+    }
+    let first = items.partition_point(|item| range_of(item).end <= visible.start);
+    let rest = items.get(first..).unwrap_or(&[]);
+    let count = rest.partition_point(|item| range_of(item).start < visible.end);
+    rest.get(..count).unwrap_or(&[])
+}
+
+/// Returns only the sorted `items` intersecting the editor's currently laid-out viewport.
+#[must_use]
+pub(crate) fn visible_editor_slice<'a, T>(
+    editor: &EditorState,
+    items: &'a [T],
+    range_of: impl Fn(&T) -> &Range<usize>,
+) -> &'a [T] {
+    visible_editor_byte_range(editor).map_or(items, |visible| {
+        visible_sorted_slice(items, &visible, range_of)
+    })
 }
 
 /// Builds underline decorations for pre-scanned URL byte ranges (computed off the UI thread).
@@ -104,10 +147,16 @@ pub(crate) fn url_decorations_from_ranges(
         .collect()
 }
 
-/// Builds underline decorations for every detected URL in `text`.
+/// Builds underline decorations for detected URLs in `text` (bounded for large buffers).
 #[must_use]
 pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> {
-    let ranges = find_urls(text).into_iter().map(|url| url.range).collect();
+    if text.len() > MAX_URL_SCAN_BYTES {
+        return Vec::new();
+    }
+    let ranges = find_urls_capped(text, MAX_URL_DECORATIONS)
+        .into_iter()
+        .map(|url| url.range)
+        .collect();
     url_decorations_from_ranges(ranges, cx)
 }
 
@@ -131,7 +180,7 @@ pub(crate) fn paint_url_link_cursors(
     if viewport.size.width <= px(0.0) || viewport.size.height <= px(0.0) {
         return;
     }
-    for range in url_ranges {
+    for range in visible_editor_slice(editor, url_ranges, |range| range) {
         let Some(bounds) = editor.range_to_bounds(range) else {
             continue;
         };
@@ -190,5 +239,20 @@ mod tests {
     fn finds_urls_for_decorations() {
         let urls = find_urls("see https://a.test and www.b.test");
         assert_eq!(urls.len(), 2);
+    }
+
+    #[test]
+    fn visible_sorted_slice_culls_outside_viewport_bytes() {
+        let ranges = vec![0..5, 10..20, 25..35, 50..60, 80..90];
+        let visible = super::visible_sorted_slice(&ranges, &(15..55), |r| r);
+        assert_eq!(visible, &[10..20, 25..35, 50..60]);
+        assert_eq!(
+            super::visible_sorted_slice(&ranges, &(60..80), |r| r),
+            &[] as &[std::ops::Range<usize>]
+        );
+        assert_eq!(
+            super::visible_sorted_slice(&ranges, &(100..200), |r| r),
+            &[] as &[std::ops::Range<usize>]
+        );
     }
 }

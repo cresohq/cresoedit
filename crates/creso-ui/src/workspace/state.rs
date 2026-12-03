@@ -95,6 +95,8 @@ pub(crate) struct SearchWorkspaceState {
     pub(crate) selected_hit: Option<usize>,
     /// Replacement text confirmation for Project Search → Replace All.
     pub(crate) pending_replace: Option<String>,
+    /// Cached off-thread `Path::is_dir` status for saved projects shown in the Projects panel.
+    pub(crate) project_exists: HashMap<PathBuf, bool>,
 }
 
 pub(crate) struct ExplorerWorkspaceState {
@@ -120,6 +122,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) watcher_task: Option<Task<()>>,
     /// mtime/size probe for open tabs outside the project tree (see [`PathStampProbe`]).
     pub(super) external_open_probe: PathStampProbe,
+    /// `(byte_len, mtime)` recorded immediately after our own saves to ignore watcher echo reloads.
+    pub(super) recent_save_stamps: HashMap<PathBuf, (u64, std::time::SystemTime)>,
 }
 
 pub(crate) struct ModalWorkspaceState {

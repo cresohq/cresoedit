@@ -17,6 +17,7 @@ pub mod icon_pack;
 pub mod image_size;
 pub mod language;
 pub mod language_addons;
+pub mod large_file;
 pub mod layout;
 pub mod paths;
 pub mod prompt_skills;
@@ -46,6 +47,12 @@ pub use file_kind::FileKind;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use language::{ALL_LANGUAGES, LanguageId};
+pub use large_file::{
+    MAX_COLOR_PREVIEW_BYTES, MAX_COMPLETION_ACTIVE_BYTES, MAX_COMPLETION_TAB_BYTES,
+    MAX_GUTTER_DIFF_BYTES, MAX_SELECTION_OCCURRENCE_BYTES, MAX_SELECTION_OCCURRENCES,
+    MAX_SYMBOL_NAVIGATION_BYTES, MAX_SYNTAX_HIGHLIGHT_BYTES, MAX_SYNTAX_HIGHLIGHT_LINE_BYTES,
+    MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, exceeds_syntax_highlight_limits,
+};
 pub use layout::{
     DEFAULT_SPLIT_RATIO, DropZone, EditorPane, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, PaneId, SplitAxis,
     SplitNode, SplitTree, detect_drop_zone,
@@ -67,7 +74,7 @@ pub use session::{
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
 pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};
-pub use urls::{DetectedUrl, find_urls, url_at_offset, url_at_offset_in_line};
+pub use urls::{DetectedUrl, find_urls, find_urls_capped, url_at_offset, url_at_offset_in_line};
 
 use thiserror::Error;
 

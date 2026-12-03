@@ -520,6 +520,7 @@ impl CresoWorkspace {
                         // gutters against the previous branch.
                         slot.head_text = None;
                         slot.revision = slot.revision.wrapping_add(1);
+                        slot.synced_revision = slot.revision;
                         slot.state.update(cx, |editor, cx| {
                             set_editor_value_preserving_view(editor, &text, window, cx);
                         });

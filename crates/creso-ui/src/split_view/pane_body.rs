@@ -92,8 +92,22 @@ impl CresoWorkspace {
                         div()
                             .relative()
                             .size_full()
-                            // Re-paint URL hand-cursor hitboxes when Cmd/Ctrl is pressed or released.
-                            .on_modifiers_changed(cx.listener(|_, _, _, cx| cx.notify()))
+                            // Re-paint URL hand-cursor hitboxes only when Cmd/Ctrl toggles on a
+                            // buffer that actually has URL link decorations (never on Shift).
+                            .on_modifiers_changed(cx.listener(
+                                move |this, event: &gpui_kit::ModifiersChangedEvent, _, cx| {
+                                    let active =
+                                        event.modifiers.secondary(cx) && !event.modifiers.alt;
+                                    if let Some(slot) = this.editors.get_mut(&doc_id)
+                                        && slot.last_url_link_modifier != active
+                                    {
+                                        slot.last_url_link_modifier = active;
+                                        if !slot.url_links.get_ranges(cx).is_empty() {
+                                            cx.notify();
+                                        }
+                                    }
+                                },
+                            ))
                             .capture_any_mouse_down(cx.listener(
                                 move |this, event: &MouseDownEvent, _, _| {
                                     if event.button == MouseButton::Left && !event.modifiers.alt {

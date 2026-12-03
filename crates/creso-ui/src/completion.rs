@@ -5,8 +5,9 @@ use std::rc::Rc;
 
 use creso_core::{
     CompletionDismissAction, CompletionDismissState, DocumentId, DocumentTextSnapshot,
-    MAX_BUFFER_COMPLETIONS, MIN_AUTO_PREFIX_CHARS, MIN_INVOKED_PREFIX_CHARS, TabManager,
-    identifier_prefix, is_word_char, suggest_buffer_words,
+    MAX_BUFFER_COMPLETIONS, MAX_COMPLETION_ACTIVE_BYTES, MAX_COMPLETION_TAB_BYTES,
+    MIN_AUTO_PREFIX_CHARS, MIN_INVOKED_PREFIX_CHARS, TabManager, identifier_prefix, is_word_char,
+    suggest_buffer_words,
 };
 use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
 use gpui_kit::{App, Result, Task, Window};
@@ -53,7 +54,7 @@ impl BufferWordProvider {
         tabs.documents()
             .iter()
             .filter(|doc| skip.is_none_or(|id| doc.id() != id))
-            .filter(|doc| doc.can_edit_text())
+            .filter(|doc| doc.can_edit_text() && doc.text_byte_len() <= MAX_COMPLETION_TAB_BYTES)
             .map(creso_core::Document::text_snapshot)
             .collect()
     }
@@ -92,6 +93,9 @@ impl CompletionProvider for BufferWordProvider {
         if invoked {
             self.dismiss.borrow_mut().clear();
         } else if self.dismiss.borrow().suppresses_auto_at(offset) {
+            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        }
+        if text.len() > MAX_COMPLETION_ACTIVE_BYTES {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
 

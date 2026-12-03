@@ -901,6 +901,12 @@ pub(crate) fn add_or_open_project(dir: &Path, cx: &mut App) -> Result<ProjectEnt
     result
 }
 
+fn persist_project_store(state: &AppState) {
+    if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
+        warn!(?err, "Project writer stopped");
+    }
+}
+
 /// Updates saved tabs, expanded directories, and Project Search state for `root_path`.
 pub(crate) fn update_project_session(
     root_path: &Path,
@@ -913,11 +919,11 @@ pub(crate) fn update_project_session(
         return;
     }
     cx.update_global::<AppState, _>(|state, _| {
-        state
+        if state
             .project_store
-            .update_session(root_path, open_files, expanded_dirs, search);
-        if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
-            warn!(?err, "Project writer stopped");
+            .update_session(root_path, open_files, expanded_dirs, search)
+        {
+            persist_project_store(state);
         }
     });
 }
@@ -925,14 +931,11 @@ pub(crate) fn update_project_session(
 /// Toggles favorite/pinned state of a saved project and refreshes all open windows.
 pub(crate) fn toggle_project_pin(root_path: &Path, cx: &mut App) -> bool {
     let changed = cx.update_global::<AppState, _>(|state, _| {
-        if state.project_store.toggle_pin(root_path) {
-            if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
-                warn!(?err, "Project writer stopped");
-            }
-            true
-        } else {
-            false
+        let changed = state.project_store.toggle_pin(root_path);
+        if changed {
+            persist_project_store(state);
         }
+        changed
     });
     if changed {
         notify_all_windows_async(cx);
@@ -943,14 +946,11 @@ pub(crate) fn toggle_project_pin(root_path: &Path, cx: &mut App) -> bool {
 /// Removes a project from the shared [`ProjectStore`] and refreshes all open windows.
 pub(crate) fn remove_saved_project(root_path: &Path, cx: &mut App) -> bool {
     let changed = cx.update_global::<AppState, _>(|state, _| {
-        if state.project_store.remove(root_path) {
-            if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
-                warn!(?err, "Project writer stopped");
-            }
-            true
-        } else {
-            false
+        let changed = state.project_store.remove(root_path);
+        if changed {
+            persist_project_store(state);
         }
+        changed
     });
     if changed {
         notify_all_windows_async(cx);
