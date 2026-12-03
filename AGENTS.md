@@ -2,7 +2,7 @@
 
 Canonical agent context and quality rules for every code change.
 
-The pre-1.0 plan in [REFACTOR.md](REFACTOR.md) is done; `cresohq/cresoedit` starts at `v1.0.0` with a clean history. No big-bang rewrites — keep splitting large files intentionally (§3).
+`cresohq/cresoedit` starts at `v1.0.0` with a clean history. No big-bang rewrites — keep splitting large files intentionally (§3).
 
 ## Remotes
 - App: [`cresohq/cresoedit`](https://github.com/cresohq/cresoedit)
