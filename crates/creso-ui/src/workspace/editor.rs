@@ -7,14 +7,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use creso_core::{DocumentId, LanguageId};
+use creso_core::Rope;
+use creso_core::{Document, DocumentId, LanguageId};
 use creso_git::{FileBlame, GutterMark, compute_gutter_marks};
 use gpui_kit::component::input::{
-    EditorState, GutterDecorationCollection, InputEvent, TextDecorationCollection,
+    EditorState, GutterDecorationCollection, InputEditsEvent, InputEvent, TextDecorationCollection,
 };
-use gpui_kit::{AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
+use gpui_kit::{App, AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
 
 use super::CresoWorkspace;
+use super::editor_sync::LineFeedTracker;
 use super::selection_occurrences::SelectionOccurrences;
 
 /// Debounce window before running off-thread editor analysis (symbols, Git gutter/blame diffs,
@@ -47,8 +49,13 @@ pub(crate) struct EditorSlot {
     pub(crate) last_url_link_modifier: bool,
     last_observed_selection: Option<Range<usize>>,
     pub(super) pending_change: PendingEditorChange,
+    pub(super) line_feeds: LineFeedTracker,
+    /// Effective soft-wrap state applied to the editor, cached so the status bar never rescans
+    /// the document on render.
+    pub(super) soft_wrap: std::cell::Cell<bool>,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
     _subscription: Subscription,
+    _edits_subscription: Subscription,
     _selection_observe: Subscription,
     _completion_dismiss_observe: Subscription,
 }
@@ -75,15 +82,15 @@ impl CresoWorkspace {
             self.image_viewers.entry(doc_id).or_default();
         }
         let syntax_key = self.editor_syntax_key_for_doc(doc);
-        let initial_text = doc.text();
-        let initial_shared: Arc<str> = Arc::from(initial_text.as_str());
+        // O(1): the editor, the document, and its saved revision share one copy of the text.
+        let initial_rope = doc.rope().clone();
         let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
         let state = Self::new_editor_state(
             doc_id,
             syntax_key,
-            initial_text,
+            initial_rope.clone(),
             soft_wrap,
             dismiss_guard.clone(),
             window,
@@ -100,6 +107,7 @@ impl CresoWorkspace {
         let selection_occurrences = state.update(cx, SelectionOccurrences::new);
 
         let subscription = Self::subscribe_editor_changes(doc_id, &state, window, cx);
+        let edits_subscription = Self::subscribe_editor_edits(doc_id, &state, cx);
         let selection_observe = Self::observe_editor_selection(doc_id, &state, cx);
         let completion_dismiss_observe =
             Self::observe_completion_dismiss(&state, dismiss_guard.clone(), cx);
@@ -128,13 +136,16 @@ impl CresoWorkspace {
                 last_url_link_modifier: false,
                 last_observed_selection: None,
                 pending_change: PendingEditorChange::default(),
+                line_feeds: LineFeedTracker::default(),
+                soft_wrap: std::cell::Cell::new(soft_wrap),
                 completion_dismiss: dismiss_guard,
                 _subscription: subscription,
+                _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,
                 _completion_dismiss_observe: completion_dismiss_observe,
             },
         );
-        self.schedule_editor_analysis(doc_id, initial_shared, Duration::ZERO, window, cx);
+        self.schedule_editor_analysis(doc_id, initial_rope, Duration::ZERO, window, cx);
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
@@ -164,6 +175,44 @@ impl CresoWorkspace {
                 }
             },
         )
+    }
+
+    /// Records which text every edit inserted so the next document sync can adopt the editor rope
+    /// without scanning the whole buffer for carriage returns.
+    fn subscribe_editor_edits(
+        doc_id: DocumentId,
+        state: &Entity<EditorState>,
+        cx: &mut Context<'_, Self>,
+    ) -> Subscription {
+        cx.subscribe(
+            state,
+            move |this, editor_state, event: &InputEditsEvent, _| {
+                let Some(slot) = this.editors.get_mut(&doc_id) else {
+                    return;
+                };
+                if slot.state != editor_state {
+                    return;
+                }
+                for (edit, rope_after) in event.edits() {
+                    slot.line_feeds
+                        .record_edit(rope_after, edit.start_byte, edit.new_end_byte);
+                }
+            },
+        )
+    }
+
+    /// Adopts the editor rope into the document in O(1) (sharing its chunks) and refreshes the
+    /// dirty flag. Returns the adopted editor rope for off-thread consumers.
+    pub(super) fn adopt_editor_text(&mut self, doc_id: DocumentId, cx: &App) -> Option<Rope> {
+        let slot = self.editors.get_mut(&doc_id)?;
+        let rope = slot.state.read(cx).text().clone();
+        let known_lf_only = slot.line_feeds.known_lf_only();
+        let adopted = known_lf_only || !creso_core::rope_contains_cr(&rope);
+        slot.line_feeds.finish_sync(adopted);
+        if let Some(doc) = self.tabs.document_mut(doc_id) {
+            doc.sync_rope(rope.clone(), adopted);
+        }
+        Some(rope)
     }
 
     fn observe_editor_selection(
@@ -206,12 +255,11 @@ impl CresoWorkspace {
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
         slot.synced_revision = slot.revision;
-        let updated_text: Arc<str> = Arc::from(editor_state.read(cx).text().to_string());
-        if let Some(doc) = self.tabs.document_mut(doc_id) {
-            doc.sync_content(&updated_text);
-            if doc.is_dirty() {
-                self.pin_edited_preview(doc_id, cx);
-            }
+        let Some(updated_text) = self.adopt_editor_text(doc_id, cx) else {
+            return;
+        };
+        if self.tabs.document(doc_id).is_some_and(Document::is_dirty) {
+            self.pin_edited_preview(doc_id, cx);
         }
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
@@ -222,11 +270,14 @@ impl CresoWorkspace {
     }
 
     /// Runs symbol extraction, Git gutter/blame diffs, and URL link scanning off the UI thread
-    /// using one shared `Arc<str>` buffer snapshot, discarding stale results if further edits land.
+    /// using one O(1) rope snapshot, discarding stale results if further edits land.
+    ///
+    /// The rope is only materialized into a string on the background executor, and only when at
+    /// least one analysis is within its size limit, so large files cost nothing per keystroke.
     pub(crate) fn schedule_editor_analysis(
         &mut self,
         doc_id: DocumentId,
-        text: Arc<str>,
+        text: Rope,
         delay: Duration,
         window: &Window,
         cx: &Context<'_, Self>,
@@ -258,15 +309,22 @@ impl CresoWorkspace {
             let output = cx
                 .background_executor()
                 .spawn(async move {
+                    let len = text.len();
+                    let has_head = head_text.is_some() || blame_snapshot.is_some();
+                    let text = if analysis_needs_text(len, extract_symbols, has_head) {
+                        text.to_string()
+                    } else {
+                        String::new()
+                    };
                     let symbols = if extract_symbols
-                        && text.len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES
+                        && len <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES
                     {
                         creso_projects::extract_file_symbols(&path, &display_name, language, &text)
                     } else {
                         Vec::new()
                     };
                     let gutter_marks = head_text.as_deref().map(|head| {
-                        if text.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
+                        if len <= creso_core::MAX_GUTTER_DIFF_BYTES
                             && head.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
                         {
                             compute_gutter_marks(head, &text)
@@ -275,11 +333,11 @@ impl CresoWorkspace {
                         }
                     });
                     let remapped_blame = blame_snapshot.and_then(|(blame_head, head_blame)| {
-                        (text.len() <= creso_core::MAX_GUTTER_DIFF_BYTES
+                        (len <= creso_core::MAX_GUTTER_DIFF_BYTES
                             && blame_head.len() <= creso_core::MAX_GUTTER_DIFF_BYTES)
                             .then(|| head_blame.remap_to_text(&blame_head, &text))
                     });
-                    let url_ranges = if text.len() <= creso_core::MAX_URL_SCAN_BYTES {
+                    let url_ranges = if len <= creso_core::MAX_URL_SCAN_BYTES {
                         creso_core::find_urls_capped(&text, creso_core::MAX_URL_DECORATIONS)
                             .into_iter()
                             .map(|url| url.range)
@@ -326,7 +384,7 @@ impl CresoWorkspace {
     pub(super) fn new_editor_state(
         doc_id: DocumentId,
         syntax_key: &'static str,
-        initial_text: String,
+        initial_text: Rope,
         soft_wrap: bool,
         dismiss_guard: crate::completion::CompletionDismissGuard,
         window: &mut Window,
@@ -354,7 +412,7 @@ impl CresoWorkspace {
                 .searchable(false)
                 .soft_wrap(soft_wrap)
                 .smart_indent(true)
-                .default_value(initial_text);
+                .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
             editor.lsp_mut().definition_provider = Some(nav_provider.clone());
             editor.lsp_mut().hover_provider = Some(nav_provider);
@@ -553,9 +611,17 @@ impl PendingEditorChange {
     }
 }
 
+/// Returns `true` when at least one off-thread analysis (symbols, Git gutter/blame, URL links)
+/// runs for a buffer of `len` bytes, i.e. when the rope must be materialized into a string.
+const fn analysis_needs_text(len: usize, extract_symbols: bool, has_head: bool) -> bool {
+    (extract_symbols && len <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES)
+        || len <= creso_core::MAX_URL_SCAN_BYTES
+        || (has_head && len <= creso_core::MAX_GUTTER_DIFF_BYTES)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::PendingEditorChange;
+    use super::{PendingEditorChange, analysis_needs_text};
 
     #[test]
     fn schedules_one_document_update_for_a_batch_of_change_events() {
@@ -566,5 +632,21 @@ mod tests {
         pending.complete();
         assert!(pending.schedule());
         assert!(!pending.schedule());
+    }
+
+    #[test]
+    fn large_buffers_skip_materializing_text_for_analysis() {
+        assert!(analysis_needs_text(64 * 1024, false, false));
+        assert!(analysis_needs_text(
+            creso_core::MAX_GUTTER_DIFF_BYTES,
+            false,
+            true
+        ));
+        assert!(!analysis_needs_text(
+            creso_core::MAX_GUTTER_DIFF_BYTES,
+            false,
+            false
+        ));
+        assert!(!analysis_needs_text(30 * 1024 * 1024, true, true));
     }
 }

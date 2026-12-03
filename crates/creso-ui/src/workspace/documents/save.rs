@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use creso_core::{AppConfig, Document, DocumentId, atomic_write};
+use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot};
 use gpui_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
@@ -126,27 +126,25 @@ impl CresoWorkspace {
             let io_result = cx
                 .background_executor()
                 .spawn(async move {
-                    let normalized_text = snapshot.into_string();
-                    let encoded = line_ending.encode(&normalized_text);
-                    atomic_write(&path_for_io, encoded.as_bytes())?;
+                    snapshot.save_to(&path_for_io, line_ending)?;
                     let saved_stamp = std::fs::metadata(&path_for_io)
                         .ok()
                         .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
                     let reloaded_cfg = (path_for_io == config_path)
                         .then(|| AppConfig::load(&path_for_io).ok())
                         .flatten();
-                    Ok::<_, creso_core::CoreError>((normalized_text, saved_stamp, reloaded_cfg))
+                    Ok::<_, creso_core::CoreError>((snapshot, saved_stamp, reloaded_cfg))
                 })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.saving_docs.remove(&doc_id);
                 match io_result {
-                    Ok((normalized_text, saved_stamp, reloaded_cfg)) => {
+                    Ok((snapshot, saved_stamp, reloaded_cfg)) => {
                         ws.complete_document_save(
                             doc_id,
                             &target_path,
-                            normalized_text,
+                            snapshot,
                             line_ending,
                             saved_stamp,
                             reloaded_cfg,
@@ -175,7 +173,7 @@ impl CresoWorkspace {
         &mut self,
         doc_id: DocumentId,
         target_path: &std::path::Path,
-        normalized_text: String,
+        snapshot: DocumentTextSnapshot,
         line_ending: creso_core::LineEnding,
         saved_stamp: Option<(u64, std::time::SystemTime)>,
         reloaded_cfg: Option<AppConfig>,
@@ -205,7 +203,7 @@ impl CresoWorkspace {
             if path_changed {
                 doc.rebind_path(target_path.to_path_buf());
             }
-            doc.mark_saved_snapshot(normalized_text, line_ending);
+            doc.mark_saved_snapshot(snapshot, line_ending);
             path_changed.then_some(previous_language)
         });
         if let Some(previous_language) = previous_language {
@@ -249,10 +247,7 @@ impl CresoWorkspace {
         if slot.synced_revision == slot.revision && !slot.pending_change.is_pending() {
             return;
         }
-        let current = slot.state.read(cx).value().to_string();
         slot.synced_revision = slot.revision;
-        if let Some(doc) = self.tabs.document_mut(doc_id) {
-            doc.sync_content(&current);
-        }
+        self.adopt_editor_text(doc_id, cx);
     }
 }

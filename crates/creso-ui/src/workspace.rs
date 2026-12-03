@@ -6,6 +6,7 @@ mod config;
 pub(crate) mod documents;
 mod editor;
 mod editor_commands;
+mod editor_sync;
 mod keyboard;
 mod preferences;
 mod session;

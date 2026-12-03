@@ -491,8 +491,7 @@ impl CresoWorkspace {
             if let Some(slot) = self.editors.get(&doc_id)
                 && slot.state.read(cx).text().len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES
             {
-                let text: std::sync::Arc<str> =
-                    std::sync::Arc::from(slot.state.read(cx).text().to_string());
+                let text = slot.state.read(cx).text().clone();
                 self.schedule_editor_analysis(doc_id, text, std::time::Duration::ZERO, window, cx);
             }
         }

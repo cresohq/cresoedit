@@ -26,3 +26,6 @@ appcast.xml
 
 # Accidental cargo-deny advisory clone path (literal $CARGO_HOME)
 $CARGO_HOME/
+
+# Lockfiles produced when testing patched vendor crates on their own
+vendor/*/Cargo.lock
