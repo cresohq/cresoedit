@@ -388,9 +388,9 @@ impl CresoWorkspace {
             self.respond_agent_plan(local_id, false, cx);
         }
 
-        let Some((hub_connected, is_busy)) = self
+        let Some((hub_connected, run_state)) = self
             .agent_session(local_id, cx)
-            .map(|s| (s.hub_connected, s.run_state.is_busy()))
+            .map(|s| (s.hub_connected, s.run_state))
         else {
             return;
         };
@@ -400,11 +400,18 @@ impl CresoWorkspace {
         }
 
         let cwd = self.bound_agent_cwd(cx);
-        if is_busy {
-            AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                s.attachments.clear();
-                s.prompt_queue.enqueue(prompt, attachments);
-            });
+        if run_state.is_busy() {
+            let first_while_connecting =
+                AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                    let first_while_connecting =
+                        run_state == AgentRunState::Connecting && s.prompt_queue.is_empty();
+                    s.attachments.clear();
+                    s.prompt_queue.enqueue(prompt, attachments);
+                    first_while_connecting
+                });
+            if first_while_connecting == Some(true) {
+                self.update_agent_ui(local_id, cx, |ui| ui.pin_timeline_to_bottom());
+            }
         } else {
             if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
                 cx.notify();

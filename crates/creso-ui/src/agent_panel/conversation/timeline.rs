@@ -38,10 +38,11 @@ impl Timeline {
 impl AgentPanelView {
     pub(super) fn render_session_timeline(
         session: AgentSessionRef<'_>,
+        has_connecting_prompt: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let local_id = session.state.local_id;
-        let message_count = session.state.messages.len();
+        let message_count = session.state.messages.len() + usize::from(has_connecting_prompt);
         session.ui.timeline.sync_message_count(message_count);
         let timeline = div()
             .id(("agent-timeline-scroll", local_id))
@@ -70,14 +71,19 @@ impl AgentPanelView {
                 panel
                     .update(cx, |this, cx| {
                         let session = this.agent_session_ref(local_id, cx)?;
-                        let msg = session.state.messages.get(index)?;
-                        Some(
-                            div()
-                                .id(("timeline-message", msg.id))
-                                .pb_3()
-                                .child(this.render_chat_message(session, msg, cx))
-                                .into_any_element(),
-                        )
+                        let (id, row) = if let Some(msg) = session.state.messages.get(index) {
+                            (
+                                ("timeline-message", msg.id),
+                                this.render_chat_message(session, msg, cx),
+                            )
+                        } else {
+                            let prompt = session.connecting_prompt()?;
+                            (
+                                ("timeline-connecting-prompt", prompt.id),
+                                this.render_connecting_prompt(session, prompt, cx),
+                            )
+                        };
+                        Some(div().id(id).pb_3().child(row).into_any_element())
                     })
                     .ok()
                     .flatten()

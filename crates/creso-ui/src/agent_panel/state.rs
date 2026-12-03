@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use creso_agents::{
     AccountProfile, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
     ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision, PromptQueue,
-    ProviderId, StoredChat, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
+    ProviderId, QueuedPrompt, StoredChat, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -68,6 +68,12 @@ pub(crate) struct AgentSessionState {
 }
 
 impl AgentSessionState {
+    pub(crate) fn next_queued_prompt(&self) -> Option<&QueuedPrompt> {
+        self.prompt_queue
+            .iter()
+            .find(|item| self.send_now.is_none_or(|id| id == item.id))
+    }
+
     pub(crate) fn new(
         local_id: LocalSessionId,
         chat_id: String,

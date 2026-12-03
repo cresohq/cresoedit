@@ -141,13 +141,18 @@ impl CresoWorkspace {
     pub(in crate::agent_panel) fn clear_queued_prompts(
         &self,
         local_id: u64,
+        connecting_prompt_id: Option<u64>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            s.prompt_queue.clear();
-            s.send_now = None;
+            if let Some(id) = connecting_prompt_id {
+                s.prompt_queue.clear_except(id);
+            } else {
+                s.prompt_queue.clear();
+            }
+            s.send_now = s.send_now.filter(|id| Some(*id) == connecting_prompt_id);
         });
         self.update_agent_ui(local_id, cx, |ui| {
             ui.queue_edit = None;

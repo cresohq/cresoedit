@@ -4,7 +4,7 @@ use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
-use creso_agents::{ApprovalMode, ConfigOption, LocalSessionId};
+use creso_agents::{AgentRunState, ApprovalMode, ConfigOption, LocalSessionId};
 use creso_core::SpeechEngine;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
@@ -32,6 +32,9 @@ impl AgentPanelView {
         let theme = cx.theme();
         let local_id = session.state.local_id;
         let is_busy = session.state.run_state.is_busy();
+        let queues_behind_another_prompt = is_busy
+            && (session.state.run_state != AgentRunState::Connecting
+                || !session.state.prompt_queue.is_empty());
 
         let mut controls_left = div().flex().flex_row().flex_wrap().items_center().gap_1();
 
@@ -62,7 +65,7 @@ impl AgentPanelView {
                             && self.config(cx).speech_engine == SpeechEngine::Local;
                         if dictating {
                             "Stop, transcribe, and send"
-                        } else if is_busy {
+                        } else if queues_behind_another_prompt {
                             "Queue prompt (Enter)"
                         } else {
                             "Send prompt (Enter)"
