@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 1.5.0
+
 ### Performance
 
 - Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
