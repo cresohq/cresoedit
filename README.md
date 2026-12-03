@@ -128,7 +128,7 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing.
 
-**About 380 MB of memory in one observed session.** This is a maintainer's local reading. Memory varies with the project, open files, and active agent processes.
+**Keep editing while the integrated terminal streams output.** In a local Apple M3 Pro test with the CresoEdit workspace open, the app's macOS memory footprint under sustained terminal output dropped from 427–428 MiB in 1.3.0 to about 383 MiB in the build tested for 1.4.0. Both builds processed about 22 million numbers in the final 15-second `seq` run. [1.4.0 performance notes](CHANGELOG.md#140)
 
 | Operation | Local measurement |
 | --- | ---: |
@@ -162,7 +162,7 @@ Check for updates through **CresoEdit → Check for Updates…** or turn on auto
 | `⌘⇧F` | Search project contents |
 | `⌘⇧B` | Open the Git branch switcher |
 | `⌘\` | Toggle split view |
-| `⌘L` | Toggle the agent dock |
+| `⌘L` | Toggle the agent dock or return to it from the full-window agent workspace |
 | `⌘I` | Toggle the full-window agent workspace |
 | `⌘Y` | Toggle the terminal |
 | `⌘⇧K` | Preview and select a theme |
