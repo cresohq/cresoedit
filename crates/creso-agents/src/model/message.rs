@@ -83,6 +83,11 @@ impl PromptQueue {
         self.items.clear();
     }
 
+    /// Removes every queued prompt except the one with the given ID.
+    pub fn clear_except(&mut self, id: u64) {
+        self.items.retain(|item| item.id == id);
+    }
+
     /// Returns `true` if there are no queued prompts.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
@@ -203,6 +208,21 @@ pub struct ChatMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_other_prompts_preserves_the_selected_prompt_and_its_id() {
+        let mut queue = PromptQueue::default();
+        let first = queue.enqueue("First".into(), Vec::new());
+        let second = queue.enqueue("Second".into(), Vec::new());
+        queue.enqueue("Third".into(), Vec::new());
+
+        queue.clear_except(second);
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue.iter().next().map(|item| item.id), Some(second));
+
+        queue.clear_except(first);
+        assert!(queue.is_empty());
+    }
 
     #[test]
     fn prompt_queue_preserves_fifo_order_and_supports_targeted_removal() {

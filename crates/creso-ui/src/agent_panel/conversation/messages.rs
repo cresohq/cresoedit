@@ -6,7 +6,7 @@ use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
-use creso_agents::{ChatMessage, ChatMessageRole, PlanDecision};
+use creso_agents::{ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -24,20 +24,11 @@ impl AgentPanelView {
         msg: &ChatMessage,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
 
         let mut card = if is_user {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .px_2p5()
-                .py_2()
-                .rounded_md()
-                .bg(theme.secondary.opacity(0.65))
+            Self::user_message_card(cx)
         } else {
             div().flex().flex_col().gap_1p5().px_1().py_1()
         };
@@ -47,18 +38,7 @@ impl AgentPanelView {
         let (header_chips, body_blocks) =
             layout_message_with_inline_attachments(&msg.text, &msg.context_chips);
 
-        if !header_chips.is_empty() {
-            let mut chips = div().flex().flex_row().flex_wrap().gap_1().items_start();
-            for chip in header_chips {
-                chips = chips.child(render_attachment_chip(
-                    chip,
-                    theme.background.opacity(0.7),
-                    muted,
-                    false,
-                ));
-            }
-            card = card.child(chips);
-        }
+        card = card.children(Self::render_message_header_chips(header_chips, cx));
 
         if !msg.thinking.is_empty() {
             card = card.child(self.render_thinking_block(session, msg, cx));
@@ -87,6 +67,99 @@ impl AgentPanelView {
         }
 
         card
+    }
+
+    pub(super) fn render_connecting_prompt(
+        &self,
+        session: AgentSessionRef<'_>,
+        prompt: &QueuedPrompt,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let local_id = session.state.local_id;
+        let id = prompt.id;
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("Connecting to agent…"),
+            )
+            .child(
+                Button::new(("edit-connecting-prompt", id))
+                    .xsmall()
+                    .ghost()
+                    .label("Edit")
+                    .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        this.edit_queued_prompt(local_id, id, window, cx);
+                    })),
+            )
+            .child(
+                Button::new(("remove-connecting-prompt", id))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Trash).xsmall())
+                    .tooltip("Remove unsent message")
+                    .accessibility_label("Remove unsent message")
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        this.remove_queued_prompt(local_id, id, window, cx);
+                    })),
+            );
+        let (header_chips, body_blocks) =
+            layout_message_with_inline_attachments(&prompt.text, &prompt.attachments);
+        let mut card = Self::user_message_card(cx)
+            .child(Self::message_header("You", true, actions, cx))
+            .children(Self::render_message_header_chips(header_chips, cx));
+        if !body_blocks.is_empty() {
+            let mut body = self.render_message_body(local_id, id, body_blocks, cx);
+            if user_message_is_collapsible(&prompt.text) {
+                body = body
+                    .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
+                    .overflow_hidden();
+            }
+            card = card.child(body);
+        }
+        card
+    }
+
+    fn user_message_card(cx: &Context<'_, Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .px_2p5()
+            .py_2()
+            .rounded_md()
+            .bg(cx.theme().secondary.opacity(0.65))
+    }
+
+    fn render_message_header_chips(
+        header_chips: Vec<&ContextAttachment>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        if header_chips.is_empty() {
+            return None;
+        }
+        let theme = cx.theme();
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap_1()
+                .items_start()
+                .children(header_chips.into_iter().map(|chip| {
+                    render_attachment_chip(
+                        chip,
+                        theme.background.opacity(0.7),
+                        theme.muted_foreground,
+                        false,
+                    )
+                })),
+        )
     }
 
     fn append_message_body_card(
@@ -294,6 +367,16 @@ impl AgentPanelView {
         }
         header_right = self.append_message_text_actions(header_right, session, msg, copied, cx);
 
+        Self::message_header(role_label, is_user, header_right, cx)
+    }
+
+    fn message_header(
+        role_label: &'static str,
+        is_user: bool,
+        header_right: Div,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
         div()
             .flex()
             .flex_row()

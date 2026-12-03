@@ -1,3 +1,5 @@
+mod presentation;
+
 use super::attachments::{inline_token_icons, render_inline_token};
 use super::formatting::format_queue_preview;
 use crate::agent_panel::AgentPanelView;
@@ -15,12 +17,13 @@ impl AgentPanelView {
     pub(super) fn render_prompt_queue_strip(
         &self,
         session: AgentSessionRef<'_>,
+        connecting_prompt_id: Option<u64>,
+        count: usize,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
-        let count = session.state.prompt_queue.len();
         let mut header_actions = div().flex().items_center().gap_1();
         if count > 1 {
             header_actions = header_actions.child(
@@ -30,7 +33,7 @@ impl AgentPanelView {
                     .label("Clear")
                     .tooltip("Remove all queued messages")
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.clear_queued_prompts(local_id, window, cx);
+                        this.clear_queued_prompts(local_id, connecting_prompt_id, window, cx);
                     })),
             );
         }
@@ -70,7 +73,12 @@ impl AgentPanelView {
                     .child(header_actions),
             );
 
-        for item in session.state.prompt_queue.iter() {
+        for item in session
+            .state
+            .prompt_queue
+            .iter()
+            .filter(|item| Some(item.id) != connecting_prompt_id)
+        {
             box_div = box_div.child(self.render_queued_prompt_row(session, item, cx));
         }
 

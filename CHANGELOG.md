@@ -20,6 +20,7 @@ new version heading.
 
 ### Agents
 
+- The first prompt appears immediately in desktop chat while the agent connects. Later prompts wait in the queue.
 - Long own prompts in agent chat start collapsed (~5 lines) with Show more / Show less, on desktop and in the mobile Remote Companion.
 
 ### Explorer

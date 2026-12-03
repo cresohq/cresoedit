@@ -372,11 +372,14 @@ impl AgentRegistry {
             .flatten() else {
                 return Ok(());
             };
-            if matches!(
-                run_state,
-                AgentRunState::Working | AgentRunState::WaitingForApproval
-            ) {
-                Self::cancel_turn(cwd, local_id, cx)?;
+            match run_state {
+                AgentRunState::Working | AgentRunState::WaitingForApproval => {
+                    Self::cancel_turn(cwd, local_id, cx)?;
+                }
+                AgentRunState::Connecting => {
+                    Self::notify_workspace_windows(cwd, cx);
+                }
+                AgentRunState::Idle | AgentRunState::Error => {}
             }
             Self::dispatch_next_queued_prompt(cwd, local_id, cx);
             Ok(())
@@ -405,13 +408,7 @@ impl AgentRegistry {
             if s.run_state.is_busy() || !s.hub_connected || s.rewinding {
                 return None;
             }
-            let selected = s.send_now;
-            let Some(item) = s
-                .prompt_queue
-                .iter()
-                .find(|item| selected.is_none_or(|id| id == item.id))
-                .cloned()
-            else {
+            let Some(item) = s.next_queued_prompt().cloned() else {
                 s.send_now = None;
                 return None;
             };

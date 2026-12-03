@@ -41,6 +41,9 @@ impl AgentPanelView {
         compact: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        let connecting_prompt_id = session.connecting_prompt().map(|prompt| prompt.id);
+        let queued_count =
+            session.state.prompt_queue.len() - usize::from(connecting_prompt_id.is_some());
         let mut root = div()
             .id(("agent-conv-dropzone", session.state.local_id))
             .flex()
@@ -64,8 +67,12 @@ impl AgentPanelView {
                     this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
                 },
             ))
-            .child(self.render_session_meta_strip(session, cx))
-            .child(Self::render_session_timeline(session, cx));
+            .child(self.render_session_meta_strip(session, queued_count, cx))
+            .child(Self::render_session_timeline(
+                session,
+                connecting_prompt_id.is_some(),
+                cx,
+            ));
 
         if let Some(error_msg) = &session.state.last_error {
             root = root.child(self.render_session_error_banner(session, error_msg, cx));
@@ -76,8 +83,13 @@ impl AgentPanelView {
         if let Some(plan) = &session.state.pending_plan {
             root = root.child(self.render_pending_plan_bar(session.state.local_id, plan, cx));
         }
-        if !session.state.prompt_queue.is_empty() {
-            root = root.child(self.render_prompt_queue_strip(session, cx));
+        if queued_count > 0 {
+            root = root.child(self.render_prompt_queue_strip(
+                session,
+                connecting_prompt_id,
+                queued_count,
+                cx,
+            ));
         }
         if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
             root = root.child(changed_files);
@@ -95,6 +107,7 @@ impl AgentPanelView {
     fn render_session_meta_strip(
         &self,
         session: AgentSessionRef<'_>,
+        queued_count: usize,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -111,13 +124,10 @@ impl AgentPanelView {
             (AgentRunState::WaitingForApproval, None) => String::from("Approval Needed"),
             (AgentRunState::Error, _) => String::from("Error"),
         };
-        let state_label = if session.state.prompt_queue.is_empty() {
+        let state_label = if queued_count == 0 {
             base_state_label
         } else {
-            format!(
-                "{base_state_label} · {} queued",
-                session.state.prompt_queue.len()
-            )
+            format!("{base_state_label} · {queued_count} queued")
         };
 
         div()
