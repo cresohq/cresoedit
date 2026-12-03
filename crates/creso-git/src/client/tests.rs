@@ -266,7 +266,7 @@ fn commit_show_returns_patch_for_head() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn branch_switch_preserves_local_and_ignored_files() -> Result<(), Box<dyn Error>> {
+fn branch_switch_keeps_local_edits_and_overwrites_ignored() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();
     run_setup_git(root, &["init", "-b", "main"])?;
@@ -303,15 +303,13 @@ fn branch_switch_preserves_local_and_ignored_files() -> Result<(), Box<dyn Error
     repo.unstage_file("tracked.txt")?;
     repo.discard_file("tracked.txt", false)?;
 
-    fs::write(&ignored, "local-only configuration")?;
-    assert!(repo.switch_branch("other").is_err());
-    assert_eq!(repo.status()?.branch, "main");
-    assert_eq!(fs::read_to_string(&ignored)?, "local-only configuration");
-
-    fs::remove_file(&ignored)?;
+    // Ignored files match standard `git switch` (`--overwrite-ignore` default):
+    // switching to a branch that tracks the file succeeds while unrelated untracked files stay.
+    fs::write(&ignored, "local-only generated file")?;
     fs::write(root.join("unrelated.txt"), "keep me")?;
     repo.switch_branch("other")?;
     assert_eq!(repo.status()?.branch, "other");
+    assert_eq!(fs::read_to_string(&ignored)?, "tracked on other");
     assert_eq!(fs::read_to_string(root.join("unrelated.txt"))?, "keep me");
     Ok(())
 }

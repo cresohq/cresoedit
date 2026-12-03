@@ -31,7 +31,7 @@ impl GitRepo {
         if trimmed.is_empty() {
             return Err(GitError::InvalidBranchName(branch.to_owned()));
         }
-        self.run_git(&["switch", "--no-overwrite-ignore", "--", trimmed])?;
+        self.run_git(&["switch", "--", trimmed])?;
         Ok(())
     }
 
@@ -44,13 +44,7 @@ impl GitRepo {
         if !reference.starts_with("refs/remotes/") {
             return Err(GitError::InvalidBranchName(reference.to_owned()));
         }
-        self.run_git(&[
-            "switch",
-            "--no-overwrite-ignore",
-            "--track",
-            "--",
-            reference,
-        ])?;
+        self.run_git(&["switch", "--track", "--", reference])?;
         Ok(())
     }
 
@@ -81,18 +75,10 @@ impl GitRepo {
         }
         match start_point.map(str::trim).filter(|s| !s.is_empty()) {
             Some(start) => {
-                self.run_git(&[
-                    "switch",
-                    "--no-overwrite-ignore",
-                    "--no-track",
-                    "-c",
-                    trimmed,
-                    "--",
-                    start,
-                ])?;
+                self.run_git(&["switch", "--no-track", "-c", trimmed, "--", start])?;
             }
             None => {
-                self.run_git(&["switch", "--no-overwrite-ignore", "-c", trimmed])?;
+                self.run_git(&["switch", "-c", trimmed])?;
             }
         }
         Ok(())

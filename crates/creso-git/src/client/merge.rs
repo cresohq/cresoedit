@@ -53,14 +53,7 @@ impl GitRepo {
         if trimmed.is_empty() {
             return Err(GitError::InvalidBranchName(branch.to_owned()));
         }
-        let stdout = self.run_git(&[
-            "merge",
-            "--no-edit",
-            "--no-autostash",
-            "--no-overwrite-ignore",
-            "--",
-            trimmed,
-        ])?;
+        let stdout = self.run_git(&["merge", "--no-edit", "--no-autostash", "--", trimmed])?;
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
