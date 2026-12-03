@@ -6,6 +6,7 @@
 //! lives in the global [`crate::agent_registry::AgentRegistry`] and
 //! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
+mod archive;
 mod cli;
 mod cli_toast;
 mod conversation;

@@ -671,7 +671,11 @@ impl AgentRegistry {
             let stored_copy = s.to_stored_chat(false);
 
             let already_stored = rt.chat_store.chats.iter().any(|c| c.id == chat_id);
-            if !ephemeral && (has_messages || already_stored) {
+            if !ephemeral
+                && rt.load_state == super::StoreLoadState::Loaded
+                && rt.chat_store.load_error().is_none()
+                && (has_messages || already_stored)
+            {
                 if !rt.chat_store.rename(&chat_id, &title) {
                     rt.chat_store.upsert(stored_copy);
                 }
@@ -701,7 +705,10 @@ impl AgentRegistry {
         let canonical_cwd = normalize_workspace_path(cwd);
         let archived_title = cx.update_global::<Self, _>(|reg, cx| {
             let rt = reg.workspaces.get_mut(&canonical_cwd)?;
-            if rt.session(local_id).is_some_and(|s| s.rewinding) {
+            if rt.load_state != super::StoreLoadState::Loaded
+                || rt.chat_store.load_error().is_some()
+                || rt.session(local_id).is_some_and(|s| s.rewinding)
+            {
                 return None;
             }
             let archived_title = rt.session(local_id).and_then(|s| {
@@ -732,121 +739,6 @@ impl AgentRegistry {
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         archived_title
-    }
-
-    /// Restores an archived chat in `cwd`, reconnects its CLI subprocess, and returns its new
-    /// `LocalSessionId`.
-    pub(crate) fn restore_archived_chat(
-        cwd: &Path,
-        chat_id: &str,
-        cx: &mut App,
-    ) -> Result<(LocalSessionId, String), String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
-
-        let stored = cx.update_global::<Self, _>(|reg, _| {
-            let rt = reg.workspaces.get_mut(&canonical_cwd)?;
-            if !rt
-                .visible_archived_chats(&profiles)
-                .any(|chat| chat.id == chat_id)
-            {
-                return None;
-            }
-            rt.chat_store.unarchive(chat_id)
-        });
-        let Some(stored) = stored else {
-            return Err(String::from("Archived chat not found."));
-        };
-
-        let provider = stored.provider;
-        let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            cx.update_global::<Self, _>(|reg, _| {
-                if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
-                    rt.chat_store.archive(chat_id);
-                }
-            });
-            return Err(format!(
-                "{} CLI is not installed yet.",
-                provider.display_name()
-            ));
-        };
-
-        let profile = stored
-            .profile_id
-            .as_deref()
-            .and_then(|id| profiles.profile_by_id(id))
-            .or_else(|| profiles.active_profile(provider))
-            .cloned();
-        let approval_mode = profiles.approval_mode_for_workspace(&stored.cwd);
-        let spec = SessionLaunchSpec {
-            provider,
-            binary,
-            profile: profile.clone(),
-            cwd: stored.cwd.clone(),
-            resume_remote_id: stored
-                .remote_session_id
-                .clone()
-                .filter(|id| !id.trim().is_empty() && id != "default" && id != "default-thread"),
-            initial_model: stored.model_id.clone(),
-            initial_config: profiles.preferred_config_for_workspace(&stored.cwd, provider),
-            approval_mode,
-            codex_network_access: profiles.codex_network_access,
-            oneshot_text: false,
-        };
-
-        let restored_id = stored.id.clone();
-        let res = cx.update_global::<Self, _>(|reg, cx| match reg.hub.spawn_session(spec) {
-            Ok(local_id) => {
-                let mut state = AgentSessionState::from_stored(local_id, stored, true);
-                state.apply_profile(profile.as_ref());
-                if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
-                    rt.sessions.push(state);
-                    let snapshot = rt.chat_store.take_persist_snapshot();
-                    reg.persistence
-                        .persist_async(canonical_cwd.clone(), snapshot, cx);
-                }
-                reg.session_index.insert(local_id, canonical_cwd.clone());
-                Ok((local_id, restored_id))
-            }
-            Err(err) => {
-                if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
-                    rt.chat_store.archive(chat_id);
-                }
-                Err(format!("Failed to resume archived chat: {err}"))
-            }
-        })?;
-
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        Ok(res)
-    }
-
-    /// Permanently deletes an archived chat from `cwd`'s chat store.
-    pub(crate) fn delete_archived_chat(cwd: &Path, chat_id: &str, cx: &mut App) -> bool {
-        if !cx.has_global::<Self>() {
-            return false;
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        let deleted = cx.update_global::<Self, _>(|reg, cx| {
-            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                return false;
-            };
-            if rt.chat_store.delete_permanently(chat_id) {
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.clone(), snapshot, cx);
-                true
-            } else {
-                false
-            }
-        });
-        if deleted {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
-        }
-        deleted
     }
 
     /// Parks every idle connected CLI subprocess across all workspaces except `except`.

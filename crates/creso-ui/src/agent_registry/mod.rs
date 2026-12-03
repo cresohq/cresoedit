@@ -5,6 +5,7 @@
 //! the Remote Companion server read and mutate the same live state, enabling seamless handover
 //! between headless mobile chats and open desktop windows.
 
+mod archive;
 pub(crate) mod cli_cache;
 pub(crate) mod commands;
 mod desktop;
@@ -19,7 +20,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
+use creso_agents::{AgentHub, LocalSessionId};
 use creso_remote::WorkspaceSnapshot;
 use gpui_kit::{App, BorrowAppContext, Global, Task, WeakEntity, WindowId};
 
@@ -48,6 +49,7 @@ pub(crate) struct AgentRegistry {
     pub(crate) workspaces: BTreeMap<PathBuf, WorkspaceAgentRuntime>,
     pub(crate) session_index: HashMap<LocalSessionId, PathBuf>,
     pub(crate) persistence: ChatPersistenceTracker,
+    archive_connections: HashMap<LocalSessionId, archive::ArchiveConnection>,
     dormant_seq: u64,
     pump_task: Option<Task<()>>,
     timer_task: Option<Task<()>>,
@@ -90,6 +92,7 @@ impl AgentRegistry {
             workspaces: BTreeMap::new(),
             session_index: HashMap::new(),
             persistence: ChatPersistenceTracker::default(),
+            archive_connections: HashMap::new(),
             dormant_seq: 1_000_000,
             pump_task: Some(pump_task),
             timer_task: None,
@@ -333,20 +336,12 @@ impl AgentRegistry {
             return;
         }
 
-        let load_cwd = canonical_cwd.clone();
+        let load = cx
+            .global::<Self>()
+            .persistence
+            .load_task(canonical_cwd.clone(), cx);
         cx.spawn(async move |cx| {
-            let (dir_exists, loaded) = cx
-                .background_executor()
-                .spawn(async move {
-                    let exists = load_cwd.is_dir();
-                    let store = if exists {
-                        WorkspaceChatStore::load_for_workspace(&load_cwd)
-                    } else {
-                        WorkspaceChatStore::default()
-                    };
-                    (exists, store)
-                })
-                .await;
+            let (dir_exists, loaded) = load.await;
 
             cx.update(|cx| {
                 if !cx.has_global::<Self>() {
@@ -376,6 +371,7 @@ impl AgentRegistry {
                         reg.session_index.insert(id, canonical_cwd.clone());
                     }
                     if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
+                        && rt.chat_store.load_error().is_none()
                         && (changed || rt.chat_store.has_pending_archive_write())
                     {
                         let snapshot = rt.chat_store.take_persist_snapshot();
@@ -385,6 +381,7 @@ impl AgentRegistry {
                 });
                 Self::reconcile_attached_window_selections(&canonical_cwd, cx);
                 Self::notify_workspace_windows(&canonical_cwd, cx);
+                Self::evict_if_unused(&canonical_cwd, cx);
             });
         })
         .detach();
@@ -526,15 +523,19 @@ impl AgentRegistry {
             let paths: Vec<PathBuf> = reg.workspaces.keys().cloned().collect();
             for path in paths {
                 if let Some(rt) = reg.workspaces.get_mut(&path)
+                    && rt.load_state == StoreLoadState::Loaded
+                    && rt.chat_store.load_error().is_none()
                     && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
                 {
                     let snapshot = rt.chat_store.take_persist_snapshot();
                     reg.persistence.flush_sync(&path, snapshot);
                 }
             }
+            reg.persistence.flush_pending();
             reg.pump_task = None;
             reg.timer_task = None;
             reg.hub.shutdown_all();
+            reg.archive_connections.clear();
             reg.workspaces.clear();
             reg.session_index.clear();
         });
@@ -546,7 +547,7 @@ impl AgentRegistry {
         if !cx.has_global::<Self>() {
             return;
         }
-        cx.update_global::<Self, _>(|reg, _| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let should_evict = reg
                 .workspaces
                 .get(canonical_cwd)
@@ -557,9 +558,13 @@ impl AgentRegistry {
             let Some(mut rt) = reg.workspaces.remove(canonical_cwd) else {
                 return;
             };
-            if rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write() {
+            if rt.load_state == StoreLoadState::Loaded
+                && rt.chat_store.load_error().is_none()
+                && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
+            {
                 let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence.flush_sync(canonical_cwd, snapshot);
+                reg.persistence
+                    .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
             }
             for s in &rt.sessions {
                 if s.hub_connected {
@@ -602,6 +607,9 @@ impl AgentRegistry {
         let Some(rt) = self.workspaces.get_mut(canonical_cwd) else {
             return;
         };
+        if rt.load_state != StoreLoadState::Loaded || rt.chat_store.load_error().is_some() {
+            return;
+        }
         let Some(s) = rt.session(local_id) else {
             return;
         };

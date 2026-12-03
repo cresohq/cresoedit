@@ -204,6 +204,7 @@ fn convert_ws_command(
         } => Ok(RemoteCommand::RestoreArchivedChat {
             workspace_id,
             chat_id,
+            reply: None,
         }),
         ClientWsCommand::ArchiveChat {
             workspace_id,

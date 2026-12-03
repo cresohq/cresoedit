@@ -1,20 +1,18 @@
-//! Workspace-scoped chat persistence and archive (`agent-chats/<workspace-hash>.json` and
-//! `agent-chats/<workspace-hash>.archive.json`).
+//! Workspace-scoped active chat persistence and a metadata-only archive index.
 //!
 //! Active chats and archived chats are stored in separate files so live streaming checkpoints and
 //! active chat updates only clone, serialize, and write the handful of active chats without
 //! rewriting megabytes of unchanged archived conversations.
 //!
-//! Legacy combined `<workspace-hash>.json` files containing archived chats are loaded seamlessly
-//! and split automatically on the next save. Format version [`SCHEMA_VERSION`] is required;
-//! corrupt or unsupported files are backed up and replaced with an empty store.
+//! Existing split and combined archives are migrated to independently readable transcripts.
 
+mod archive;
+mod migration;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-use std::fs;
-use std::io::{BufWriter, Write};
+use std::fs::{self, File};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,6 +21,8 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
+
+pub use archive::ArchivedChat;
 
 /// Current workspace chat-store schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -79,12 +79,6 @@ pub struct StoredChat {
     pub updated_at_secs: u64,
 }
 
-#[derive(Debug, Deserialize)]
-struct ArchiveStoreFile {
-    schema_version: u32,
-    chats: Vec<StoredChat>,
-}
-
 /// Immutable persistence payload containing only the slices of [`WorkspaceChatStore`] that need
 /// to be written to disk.
 ///
@@ -94,7 +88,8 @@ struct ArchiveStoreFile {
 pub struct ChatStorePersistSnapshot {
     active_chats: Vec<StoredChat>,
     last_chat_number: u64,
-    archived_chats: Option<Vec<StoredChat>>,
+    archived_chats: Option<Vec<ArchivedChat>>,
+    load_error: Option<String>,
 }
 
 impl ChatStorePersistSnapshot {
@@ -114,11 +109,7 @@ impl ChatStorePersistSnapshot {
         }
     }
 
-    /// Atomically persists the active chat file (and the archive file when present) inside
-    /// `store_dir`.
-    ///
-    /// Writes the archive file before the active file so an interrupted archive or legacy
-    /// migration can never drop archived chats.
+    /// Persists the active chat file and any changed archive entries inside `store_dir`.
     ///
     /// # Errors
     ///
@@ -131,39 +122,22 @@ impl ChatStorePersistSnapshot {
             last_chat_number: u64,
         }
 
-        #[derive(Serialize)]
-        struct BorrowedArchiveStore<'a> {
-            schema_version: u32,
-            chats: &'a [StoredChat],
+        if let Some(err) = &self.load_error {
+            return Err(std::io::Error::other(err.clone()).into());
         }
 
         fs::create_dir_all(store_dir)?;
-
-        if let Some(archived) = &self.archived_chats {
-            let archive_path = WorkspaceChatStore::archive_path_for(store_dir, cwd);
-            if archived.is_empty() {
-                if let Err(err) = fs::remove_file(&archive_path)
-                    && err.kind() != std::io::ErrorKind::NotFound
-                {
-                    return Err(err.into());
-                }
-            } else {
-                let archive_payload = BorrowedArchiveStore {
-                    schema_version: SCHEMA_VERSION,
-                    chats: archived,
-                };
-                write_json_atomic(store_dir, &archive_path, &archive_payload)?;
-            }
-        }
-
         let active_path = WorkspaceChatStore::store_path_for(store_dir, cwd);
         let active_payload = BorrowedActiveStore {
             schema_version: SCHEMA_VERSION,
             chats: &self.active_chats,
             last_chat_number: self.last_chat_number,
         };
-        write_json_atomic(store_dir, &active_path, &active_payload)?;
-        Ok(())
+        let write_active = |sync| write_json_atomic(store_dir, &active_path, &active_payload, sync);
+        self.archived_chats.as_ref().map_or_else(
+            || write_active(false),
+            |archived| archive::persist(store_dir, cwd, archived, || write_active(true)),
+        )
     }
 
     /// Persists this snapshot for `cwd` to the default platform directory.
@@ -181,13 +155,18 @@ impl ChatStorePersistSnapshot {
 pub struct WorkspaceChatStore {
     /// Format version. Must equal [`SCHEMA_VERSION`].
     pub schema_version: u32,
-    /// Chats belonging strictly to this workspace, ordered newest-first.
+    /// Active chats belonging to this workspace, ordered newest-first.
     pub chats: Vec<StoredChat>,
     /// Monotonic workspace-wide chat counter used for `#N` titles.
     last_chat_number: u64,
-    /// Set when archived chats changed in memory or were migrated from a legacy combined file.
+    #[serde(skip)]
+    archive: Vec<ArchivedChat>,
     #[serde(skip)]
     archive_dirty: bool,
+    #[serde(skip)]
+    trim_legacy: bool,
+    #[serde(skip)]
+    load_error: Option<String>,
 }
 
 impl PartialEq for WorkspaceChatStore {
@@ -195,6 +174,12 @@ impl PartialEq for WorkspaceChatStore {
         self.schema_version == other.schema_version
             && self.chats == other.chats
             && self.last_chat_number == other.last_chat_number
+            && self.archive.len() == other.archive.len()
+            && self
+                .archive
+                .iter()
+                .zip(&other.archive)
+                .all(|(a, b)| a.same_version(b))
     }
 }
 
@@ -204,7 +189,10 @@ impl Default for WorkspaceChatStore {
             schema_version: SCHEMA_VERSION,
             chats: Vec::new(),
             last_chat_number: 0,
+            archive: Vec::new(),
             archive_dirty: false,
+            trim_legacy: false,
+            load_error: None,
         }
     }
 }
@@ -224,74 +212,127 @@ impl WorkspaceChatStore {
         store_dir.join(format!("{hash:016x}.json"))
     }
 
-    /// Computes the deterministic per-workspace archive JSON file path for `cwd`.
+    /// Computes the deterministic per-workspace archive index path for `cwd`.
     pub fn archive_path_for(store_dir: &Path, cwd: &Path) -> PathBuf {
         let hash = workspace_hash(cwd);
-        store_dir.join(format!("{hash:016x}.archive.json"))
+        store_dir.join(format!("{hash:016x}.archive-index.json"))
     }
 
-    /// Returns `true` when archived chats have not yet been persisted to the split archive file
-    /// (for example after loading a legacy combined store file).
+    /// Returns `true` when an archive change or combined-file cleanup needs saving.
     #[must_use]
     pub const fn has_pending_archive_write(&self) -> bool {
-        self.archive_dirty
+        self.archive_dirty || self.trim_legacy
     }
 
-    /// Loads active and archived chats for `cwd` from `store_dir`, returning empty if none exist.
-    ///
-    /// Automatically merges legacy combined `<hash>.json` stores with `<hash>.archive.json` and
-    /// marks the archive dirty so the next save splits them on disk.
+    /// Returns the reason the store cannot be saved after a load or migration failure.
+    #[must_use]
+    pub fn load_error(&self) -> Option<&str> {
+        self.load_error.as_deref()
+    }
+
+    /// Creates a store that cannot overwrite files after a preceding persistence error.
+    #[must_use]
+    pub fn unavailable(error: &AgentError) -> Self {
+        Self {
+            load_error: Some(error.to_string()),
+            ..Self::default()
+        }
+    }
+
+    /// Loads active chats and archive metadata, importing legacy archives when necessary.
     pub fn load_from(store_dir: &Path, cwd: &Path) -> Self {
         let active_path = Self::store_path_for(store_dir, cwd);
-        let archive_path = Self::archive_path_for(store_dir, cwd);
-
-        let mut store = fs::read_to_string(&active_path).map_or_else(
-            |_| Self::default(),
-            |raw| match Self::parse(&raw) {
-                Ok(parsed) => parsed,
-                Err(err) => {
-                    backup_unreadable(&active_path, raw.as_bytes(), "chat-recovery", &err);
-                    Self::default()
-                }
-            },
-        );
-
-        let had_legacy_archived = store.chats.iter().any(|chat| chat.archived);
-        let archive_chats = load_archive_file(&archive_path);
-
-        if !archive_chats.is_empty() {
-            store.chats = merge_active_and_archived(store.chats, archive_chats);
+        let index_path = Self::archive_path_for(store_dir, cwd);
+        let index = archive::read_index(&index_path);
+        let mut import = migration::LegacyImport::new(store_dir, cwd);
+        let mut store = Self::default();
+        if let Err(err) = store.load_active(
+            &active_path,
+            index
+                .as_ref()
+                .is_ok_and(Option::is_none)
+                .then_some(&mut import),
+        ) {
+            warn!(workspace = %cwd.display(), error = %err, "Failed to load active workspace chats");
+            store.load_error = Some(err.to_string());
+        }
+        match index.and_then(|index| match index {
+            Some(archive) => Ok(archive),
+            None if store.load_error.is_none() => import.finish(store_dir, cwd, &index_path),
+            None => Ok(Vec::new()),
+        }) {
+            Ok(archive) => store.archive = archive,
+            Err(err) => {
+                warn!(workspace = %cwd.display(), error = %err, "Failed to load workspace chat archive");
+                store.load_error = Some(err.to_string());
+            }
         }
 
-        // Drop empty handshake stubs that were never used.
-        store
-            .chats
-            .retain(|chat| chat.archived || !chat.messages.is_empty());
+        // An interrupted move may leave a copy in each file. A newer active copy comes from
+        // a restore. In a tie, the archive takes precedence, including in the legacy format.
+        let active = &mut store.chats;
+        let mut resolved_restore = false;
+        store.archive.retain(|entry| {
+            let restored = active
+                .iter()
+                .any(|chat| chat.id == entry.id && chat.updated_at_secs > entry.updated_at_secs);
+            resolved_restore |= restored;
+            !restored
+        });
+        store.archive_dirty = resolved_restore;
+        active.retain(|chat| !store.archive.iter().any(|entry| entry.id == chat.id));
         for chat in &mut store.chats {
             chat.title = clamp_chat_title(&chat.title);
         }
         store.sort_newest_first();
         store.normalize_chat_numbering();
-        store.archive_dirty = had_legacy_archived;
         store
     }
 
-    fn parse(raw: &str) -> Result<Self, AgentError> {
-        let store: Self = serde_json::from_str(raw)?;
-        if store.schema_version != SCHEMA_VERSION {
-            return Err(AgentError::UnsupportedSchema {
-                found: store.schema_version,
-                expected: SCHEMA_VERSION,
-            });
+    fn load_active(
+        &mut self,
+        path: &Path,
+        mut import: Option<&mut migration::LegacyImport>,
+    ) -> Result<(), AgentError> {
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(err.into()),
+        };
+        match migration::read_chats(file, true, |chat| {
+            if chat.archived {
+                self.trim_legacy = true;
+                if let Some(import) = &mut import {
+                    import.stage(&chat, false)?;
+                }
+            } else if !chat.messages.is_empty() {
+                self.chats.push(chat);
+            }
+            Ok(())
+        }) {
+            Ok(counter) => self.last_chat_number = counter,
+            Err(AgentError::Json(err)) if !err.is_io() => {
+                if self.trim_legacy {
+                    // This file may be the only copy of archived chats. Keep it available for
+                    // recovery and block replacing it with a partial migration.
+                    return Err(err.into());
+                }
+                preserve_unreadable(path, "chat-recovery")?;
+                warn!(path = %path.display(), error = %err, "Failed to parse active chat store; starting fresh");
+                self.chats.clear();
+            }
+            Err(err) => return Err(err),
         }
-        Ok(store)
+        Ok(())
     }
 
     fn normalize_chat_numbering(&mut self) {
         if let Some(max) = self
             .chats
             .iter()
-            .filter_map(|chat| parse_hash_title(&chat.title))
+            .map(|chat| chat.title.as_str())
+            .chain(self.archive.iter().map(|chat| chat.title.as_str()))
+            .filter_map(parse_hash_title)
             .max()
         {
             self.last_chat_number = self.last_chat_number.max(max);
@@ -316,28 +357,14 @@ impl WorkspaceChatStore {
     /// Captures a lightweight persistence snapshot of active chats, including archived chats only
     /// when they changed since the last snapshot.
     pub fn take_persist_snapshot(&mut self) -> ChatStorePersistSnapshot {
-        let active_chats = self
-            .chats
-            .iter()
-            .filter(|chat| !chat.archived)
-            .cloned()
-            .collect();
-        let archived_chats = if self.archive_dirty {
-            self.archive_dirty = false;
-            Some(
-                self.chats
-                    .iter()
-                    .filter(|chat| chat.archived)
-                    .cloned()
-                    .collect(),
-            )
-        } else {
-            None
-        };
+        let active_chats = self.chats.clone();
+        let archived_chats = std::mem::take(&mut self.archive_dirty).then(|| self.archive.clone());
+        self.trim_legacy = false;
         ChatStorePersistSnapshot {
             active_chats,
             last_chat_number: self.last_chat_number,
             archived_chats,
+            load_error: self.load_error.clone(),
         }
     }
 
@@ -345,20 +372,10 @@ impl WorkspaceChatStore {
     #[must_use]
     pub fn full_persist_snapshot(&self) -> ChatStorePersistSnapshot {
         ChatStorePersistSnapshot {
-            active_chats: self
-                .chats
-                .iter()
-                .filter(|chat| !chat.archived)
-                .cloned()
-                .collect(),
+            active_chats: self.chats.clone(),
             last_chat_number: self.last_chat_number,
-            archived_chats: Some(
-                self.chats
-                    .iter()
-                    .filter(|chat| chat.archived)
-                    .cloned()
-                    .collect(),
-            ),
+            archived_chats: Some(self.archive.clone()),
+            load_error: self.load_error.clone(),
         }
     }
 
@@ -393,71 +410,79 @@ impl WorkspaceChatStore {
 
     fn store_chat(&mut self, mut chat: StoredChat, preserve_timestamp: bool) {
         chat.title = clamp_chat_title(&chat.title);
-        let incoming_archived = chat.archived;
-        let existing = self.chats.iter_mut().find(|c| c.id == chat.id);
-        let was_archived = existing.as_ref().is_some_and(|saved| saved.archived);
-        chat.updated_at_secs = existing
-            .as_ref()
-            .filter(|_| preserve_timestamp)
-            .map_or_else(now_epoch_secs, |saved| saved.updated_at_secs);
-        if let Some(existing) = existing {
+        let active = self.chats.iter().position(|saved| saved.id == chat.id);
+        let archived = self.archive.iter().position(|saved| saved.id == chat.id);
+        let old_timestamp = active
+            .and_then(|index| self.chats.get(index).map(|saved| saved.updated_at_secs))
+            .or_else(|| {
+                archived
+                    .and_then(|index| self.archive.get(index).map(|saved| saved.updated_at_secs))
+            });
+        chat.updated_at_secs = match old_timestamp {
+            Some(old) if archived.is_some() && !chat.archived => {
+                now_epoch_secs().max(old.saturating_add(1))
+            }
+            Some(old) if preserve_timestamp => old,
+            Some(old) => now_epoch_secs().max(old),
+            None => now_epoch_secs(),
+        };
+        if let Some(index) = archived {
+            self.archive.remove(index);
+            self.archive_dirty = true;
+        }
+        if chat.archived {
+            if let Some(index) = active {
+                self.chats.remove(index);
+            }
+            self.archive.push(ArchivedChat::pending(chat));
+            self.archive_dirty = true;
+            self.sort_archive();
+        } else if let Some(existing) = active.and_then(|index| self.chats.get_mut(index)) {
             *existing = chat;
         } else {
             self.chats.push(chat);
         }
-        if incoming_archived || was_archived {
-            self.archive_dirty = true;
-        }
-        self.sort_newest_first();
+        self.chats
+            .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
     }
 
     /// Marks `chat_id` as archived. Returns `true` if the chat existed.
     pub fn archive(&mut self, chat_id: &str) -> bool {
-        if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) {
-            chat.archived = true;
-            chat.updated_at_secs = now_epoch_secs();
-            self.archive_dirty = true;
-            self.sort_newest_first();
-            true
-        } else {
-            false
-        }
+        let Some(index) = self.chats.iter().position(|chat| chat.id == chat_id) else {
+            return self.archived_chat(chat_id).is_some();
+        };
+        let mut chat = self.chats.remove(index);
+        chat.archived = true;
+        chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
+        self.archive.push(ArchivedChat::pending(chat));
+        self.archive_dirty = true;
+        self.sort_archive();
+        true
     }
 
-    /// Restores an archived chat to active state and returns a clone of it.
-    pub fn unarchive(&mut self, chat_id: &str) -> Option<StoredChat> {
-        let idx = self.chats.iter().position(|c| c.id == chat_id)?;
-        if let Some(chat) = self.chats.get_mut(idx) {
-            chat.archived = false;
-            chat.updated_at_secs = now_epoch_secs();
-            let cloned = chat.clone();
-            self.archive_dirty = true;
-            self.sort_newest_first();
-            Some(cloned)
-        } else {
-            None
+    /// Restores a previously loaded transcript if its archive entry is still current.
+    pub fn restore(&mut self, entry: &ArchivedChat, mut chat: StoredChat) -> bool {
+        if chat.id != entry.id
+            || !self
+                .archived_chat(&entry.id)
+                .is_some_and(|current| current.same_version(entry))
+        {
+            return false;
         }
+        chat.archived = false;
+        self.upsert(chat);
+        true
     }
 
     /// Permanently deletes a chat from the store (used from the Archive view).
     pub fn delete_permanently(&mut self, chat_id: &str) -> bool {
-        let mut deleted_any = false;
-        let mut deleted_archived = false;
-        self.chats.retain(|c| {
-            if c.id == chat_id {
-                deleted_any = true;
-                if c.archived {
-                    deleted_archived = true;
-                }
-                false
-            } else {
-                true
-            }
-        });
-        if deleted_archived {
-            self.archive_dirty = true;
-        }
-        deleted_any
+        let active_before = self.chats.len();
+        let archive_before = self.archive.len();
+        self.chats.retain(|chat| chat.id != chat_id);
+        self.archive.retain(|chat| chat.id != chat_id);
+        let removed_archive = archive_before != self.archive.len();
+        self.archive_dirty |= removed_archive;
+        removed_archive || active_before != self.chats.len()
     }
 
     /// Renames `chat_id` and locks the title against future provider updates.
@@ -468,17 +493,17 @@ impl WorkspaceChatStore {
         if title.is_empty() {
             return false;
         }
-        let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) else {
-            return false;
-        };
-        if chat.title != title {
+        if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) {
             chat.title = title;
-        }
-        chat.title_locked = true;
-        chat.updated_at_secs = now_epoch_secs();
-        let renamed_archived = chat.archived;
-        if renamed_archived {
+            chat.title_locked = true;
+            chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
+        } else if let Some(chat) = self.archive.iter_mut().find(|c| c.id == chat_id) {
+            chat.title = title;
+            chat.title_locked = true;
+            chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
             self.archive_dirty = true;
+        } else {
+            return false;
         }
         self.sort_newest_first();
         true
@@ -486,12 +511,19 @@ impl WorkspaceChatStore {
 
     /// Returns all non-archived (active) chats for this workspace, ordered newest-first.
     pub fn active_chats(&self) -> Vec<&StoredChat> {
-        self.chats.iter().filter(|c| !c.archived).collect()
+        self.chats.iter().collect()
     }
 
-    /// Returns all archived chats for this workspace, ordered newest-first.
-    pub fn archived_chats(&self) -> Vec<&StoredChat> {
-        self.chats.iter().filter(|c| c.archived).collect()
+    /// Returns metadata for all archived chats, ordered newest-first.
+    #[must_use]
+    pub fn archived_chats(&self) -> &[ArchivedChat] {
+        &self.archive
+    }
+
+    /// Finds an archived chat by its local identifier.
+    #[must_use]
+    pub fn archived_chat(&self, chat_id: &str) -> Option<&ArchivedChat> {
+        self.archive.iter().find(|chat| chat.id == chat_id)
     }
 
     /// Generates a new unique local chat ID.
@@ -511,88 +543,31 @@ impl WorkspaceChatStore {
     fn sort_newest_first(&mut self) {
         self.chats
             .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
+        self.sort_archive();
     }
-}
 
-fn load_archive_file(archive_path: &Path) -> Vec<StoredChat> {
-    let Ok(raw) = fs::read_to_string(archive_path) else {
-        return Vec::new();
-    };
-    let parsed: Result<ArchiveStoreFile, AgentError> =
-        serde_json::from_str::<ArchiveStoreFile>(&raw)
-            .map_err(AgentError::from)
-            .and_then(|file| {
-                if file.schema_version == SCHEMA_VERSION {
-                    Ok(file)
-                } else {
-                    Err(AgentError::UnsupportedSchema {
-                        found: file.schema_version,
-                        expected: SCHEMA_VERSION,
-                    })
-                }
-            });
-    match parsed {
-        Ok(mut file) => {
-            for chat in &mut file.chats {
-                chat.archived = true;
-            }
-            file.chats
-        }
-        Err(err) => {
-            backup_unreadable(archive_path, raw.as_bytes(), "chat-archive-recovery", &err);
-            Vec::new()
-        }
+    fn sort_archive(&mut self) {
+        self.archive
+            .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
     }
-}
-
-/// Deduplicates chats across the active and archive files (recovering cleanly if a crash occurred
-/// between writing the two files during an archive or unarchive transition).
-fn merge_active_and_archived(
-    active_file_chats: Vec<StoredChat>,
-    archive_file_chats: Vec<StoredChat>,
-) -> Vec<StoredChat> {
-    let mut by_id: HashMap<String, StoredChat> =
-        HashMap::with_capacity(active_file_chats.len() + archive_file_chats.len());
-    for chat in active_file_chats.into_iter().chain(archive_file_chats) {
-        match by_id.get(&chat.id) {
-            Some(existing)
-                if existing.updated_at_secs > chat.updated_at_secs
-                    || (existing.updated_at_secs == chat.updated_at_secs && existing.archived) => {}
-            _ => {
-                by_id.insert(chat.id.clone(), chat);
-            }
-        }
-    }
-    by_id.into_values().collect()
 }
 
 fn write_json_atomic<T: Serialize>(
     store_dir: &Path,
     target_path: &Path,
     payload: &T,
+    sync: bool,
 ) -> Result<(), AgentError> {
     let mut tmp = tempfile::NamedTempFile::new_in(store_dir)?;
     let mut writer = BufWriter::with_capacity(64 * 1024, tmp.as_file_mut());
     serde_json::to_writer(&mut writer, payload)?;
     writer.flush()?;
     drop(writer);
+    if sync {
+        tmp.as_file().sync_all()?;
+    }
     tmp.persist(target_path).map_err(|err| err.error)?;
     Ok(())
-}
-
-fn backup_unreadable(path: &Path, raw: &[u8], prefix: &str, err: &AgentError) {
-    if let Err(backup_err) = preserve_unreadable(path, raw, prefix) {
-        warn!(
-            path = %path.display(),
-            ?backup_err,
-            "Failed to preserve unreadable chat store"
-        );
-    }
-    warn!(
-        path = %path.display(),
-        error = %err,
-        "Failed to parse workspace chat store; starting fresh"
-    );
 }
 
 fn workspace_hash(cwd: &Path) -> u64 {
@@ -623,7 +598,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
-fn preserve_unreadable(path: &Path, raw: &[u8], prefix: &str) -> Result<(), AgentError> {
+fn preserve_unreadable(path: &Path, prefix: &str) -> Result<(), AgentError> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -632,7 +607,7 @@ fn preserve_unreadable(path: &Path, raw: &[u8], prefix: &str) -> Result<(), Agen
         .prefix(prefix)
         .suffix(".json")
         .tempfile_in(parent)?;
-    backup.write_all(raw)?;
+    std::io::copy(&mut File::open(path)?, &mut backup)?;
     backup.as_file().sync_all()?;
     let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
     warn!(path = %backup_path.display(), "Preserved unreadable chat store");

@@ -7,6 +7,7 @@ new version heading.
 
 ### Performance
 
+- Large agent chat archives use less memory at startup. The archive list loads from metadata, and CresoEdit reads a chat's messages when you open it on desktop or in Remote Companion.
 - Eliminated multi-second editor freezes while scrolling or typing with multiple windows and active agents by batching/yielding agent stream events, checking persistence throttle before cloning chat stores, coalescing background chat saves into compact JSON, offloading Remote Companion snapshot syncing with shared `Arc` messages, and removing full-file string copies on editor scroll/render and keystroke completions.
 - Split active and archived agent chats into separate per-workspace files (`<hash>.json` and `<hash>.archive.json`) with automatic migration so live chat saves only write active conversations instead of rewriting unchanged archived history.
 - Made opening, scrolling, hovering, and editing very large files (such as multi-megabyte SQL dumps) smooth by automatically switching oversized or very-long-line buffers to plain text without soft wrap, bounding URL/color/symbol/completion/selection-occurrence work, culling color-swatch and URL-cursor overlays to the visible viewport, and moving hover/definition copies off the UI thread.

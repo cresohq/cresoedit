@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, CliStatus, ProviderId, StoredChat,
+    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ArchivedChat, CliStatus, ProviderId,
     WorkspaceChatStore, resolve_binary,
 };
 use creso_remote::{
-    ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
-    RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
+    ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto,
+    QueuedPromptDto, RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
     git_overview_from_summary,
 };
 
@@ -114,17 +114,7 @@ fn archived_chats_fingerprint(
         profiles.is_provider_enabled(provider).hash(&mut hasher);
     }
     for stored in runtime.visible_archived_chats(profiles) {
-        stored.id.hash(&mut hasher);
-        stored.provider.hash(&mut hasher);
-        stored.profile_label.hash(&mut hasher);
-        stored.title.hash(&mut hasher);
-        stored.model_id.hash(&mut hasher);
-        stored.updated_at_secs.hash(&mut hasher);
-        stored.messages.len().hash(&mut hasher);
-        if let Some(last) = stored.messages.last() {
-            last.id.hash(&mut hasher);
-            last.text.len().hash(&mut hasher);
-        }
+        stored.hash_version(&mut hasher);
     }
     hasher.finish()
 }
@@ -132,7 +122,7 @@ fn archived_chats_fingerprint(
 fn cached_archived_chat_dtos(
     runtime: &mut WorkspaceAgentRuntime,
     profiles: &AgentProfilesConfig,
-) -> Arc<Vec<ChatDetailDto>> {
+) -> Arc<Vec<ArchivedChatSnapshot>> {
     let fp = archived_chats_fingerprint(runtime, profiles);
     if let Some((cached_fp, cached)) = &runtime.archived_dto_cache
         && *cached_fp == fp
@@ -140,10 +130,10 @@ fn cached_archived_chat_dtos(
         return Arc::clone(cached);
     }
     let workspace_id = &runtime.workspace_id;
-    let built: Arc<Vec<ChatDetailDto>> = Arc::new(
+    let built = Arc::new(
         runtime
             .visible_archived_chats(profiles)
-            .map(|stored| stored_chat_to_detail(workspace_id, stored))
+            .map(|stored| archived_chat_snapshot(workspace_id, stored))
             .collect(),
     );
     runtime.archived_dto_cache = Some((fp, Arc::clone(&built)));
@@ -432,7 +422,7 @@ fn session_to_chat_detail(
     }
 }
 
-fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailDto {
+fn archived_chat_snapshot(workspace_id: &str, stored: &ArchivedChat) -> ArchivedChatSnapshot {
     let summary = ChatSummaryDto {
         chat_id: stored.id.clone(),
         workspace_id: workspace_id.to_owned(),
@@ -445,21 +435,14 @@ fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailD
         has_pending_permission: false,
         has_pending_plan: false,
         archived: true,
-        message_count: stored.messages.len(),
+        message_count: stored.message_count,
         updated_at_secs: stored.updated_at_secs,
         last_error: None,
     };
 
-    ChatDetailDto {
+    ArchivedChatSnapshot {
         summary,
-        messages: stored.messages.clone(),
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
-        queued_prompts: Vec::new(),
-        queue_items: Vec::new(),
-        usage: stored.usage.clone(),
+        transcript: stored.clone(),
     }
 }
 

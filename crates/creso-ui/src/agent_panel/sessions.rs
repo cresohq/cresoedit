@@ -309,7 +309,9 @@ impl CresoWorkspace {
         if let Some(title) = AgentRegistry::archive_session(&cwd, local_id, cx) {
             self.set_info(format!("Archived chat “{title}”."));
         }
-        if let Some(chat_id) = archived_chat_id {
+        if let Some(chat_id) = archived_chat_id
+            && self.agent_session(local_id, cx).is_none()
+        {
             self.update_agent_state(cx, |agents| agents.ui_by_chat.remove(&chat_id));
             if self.agent_state(cx).active_chat_id.as_deref() == Some(chat_id.as_str()) {
                 let next_chat = self
@@ -324,14 +326,36 @@ impl CresoWorkspace {
 
     /// Restores an archived workspace chat with its full saved messages and reconnects the CLI.
     pub(crate) fn restore_archived_chat(
-        &mut self,
+        &self,
         chat_id: &str,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::restore_archived_chat(&cwd, chat_id, cx) {
-            Ok((_, restored_chat_id)) => {
+        let target = cwd.clone();
+        let workspace = cx.weak_entity();
+        let handle = window.window_handle();
+        AgentRegistry::restore_archived_chat(&cwd, chat_id, cx, move |result, cx| {
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = workspace.update(cx, |this, cx| {
+                        if this.bound_agent_cwd(cx) == target {
+                            this.finish_restoring_archived_chat(result, window, cx);
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    fn finish_restoring_archived_chat(
+        &mut self,
+        result: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match result {
+            Ok(restored_chat_id) => {
                 self.update_agent_state(cx, |agents| {
                     agents.ui_for_chat_mut(&restored_chat_id);
                 });

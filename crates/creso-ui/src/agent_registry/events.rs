@@ -42,6 +42,25 @@ impl AgentRegistry {
             else {
                 continue;
             };
+            if cx
+                .global::<Self>()
+                .archive_connections
+                .contains_key(&local_id)
+                && !Self::handle_archive_connection(&canonical_cwd, local_id, &event, cx)
+            {
+                cx.update_global::<Self, _>(|reg, _| {
+                    if let Some(connection) = reg.archive_connections.get_mut(&local_id) {
+                        reduce_agent_event(
+                            Some(&mut connection.session),
+                            event,
+                            profiles.approval_mode_for_workspace(&canonical_cwd),
+                            Some(&canonical_cwd),
+                            now,
+                        );
+                    }
+                });
+                continue;
+            }
             let edited_files_changed = matches!(
                 event,
                 AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
