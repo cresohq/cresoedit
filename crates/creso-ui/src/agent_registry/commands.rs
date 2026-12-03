@@ -679,7 +679,7 @@ impl AgentRegistry {
                 if !rt.chat_store.rename(&chat_id, &title) {
                     rt.chat_store.upsert(stored_copy);
                 }
-                let snapshot = rt.chat_store.clone();
+                let snapshot = rt.chat_store.take_persist_snapshot();
                 reg.persistence
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
             }
@@ -719,7 +719,7 @@ impl AgentRegistry {
             });
             let result_title = if let Some((stored, title)) = archived_title {
                 rt.chat_store.upsert(stored);
-                let snapshot = rt.chat_store.clone();
+                let snapshot = rt.chat_store.take_persist_snapshot();
                 reg.persistence
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
                 Some(title)
@@ -808,7 +808,7 @@ impl AgentRegistry {
                 state.apply_profile(profile.as_ref());
                 if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
                     rt.sessions.push(state);
-                    let snapshot = rt.chat_store.clone();
+                    let snapshot = rt.chat_store.take_persist_snapshot();
                     reg.persistence
                         .persist_async(canonical_cwd.clone(), snapshot, cx);
                 }
@@ -839,7 +839,7 @@ impl AgentRegistry {
                 return false;
             };
             if rt.chat_store.delete_permanently(chat_id) {
-                let snapshot = rt.chat_store.clone();
+                let snapshot = rt.chat_store.take_persist_snapshot();
                 reg.persistence
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
                 true

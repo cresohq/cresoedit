@@ -8,6 +8,7 @@ new version heading.
 ### Performance
 
 - Eliminated multi-second editor freezes while scrolling or typing with multiple windows and active agents by batching/yielding agent stream events, checking persistence throttle before cloning chat stores, coalescing background chat saves into compact JSON, offloading Remote Companion snapshot syncing with shared `Arc` messages, and removing full-file string copies on editor scroll/render and keystroke completions.
+- Split active and archived agent chats into separate per-workspace files (`<hash>.json` and `<hash>.archive.json`) with automatic migration so live chat saves only write active conversations instead of rewriting unchanged archived history.
 
 ### Editor
 

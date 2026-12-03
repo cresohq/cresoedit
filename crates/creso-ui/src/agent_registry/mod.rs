@@ -374,8 +374,10 @@ impl AgentRegistry {
                     for id in newly_added_ids {
                         reg.session_index.insert(id, canonical_cwd.clone());
                     }
-                    if changed && let Some(rt) = reg.workspaces.get(&canonical_cwd) {
-                        let snapshot = rt.chat_store.clone();
+                    if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
+                        && (changed || rt.chat_store.has_pending_archive_write())
+                    {
+                        let snapshot = rt.chat_store.take_persist_snapshot();
                         reg.persistence
                             .persist_async(canonical_cwd.clone(), snapshot, cx);
                     }
@@ -523,10 +525,10 @@ impl AgentRegistry {
             let paths: Vec<PathBuf> = reg.workspaces.keys().cloned().collect();
             for path in paths {
                 if let Some(rt) = reg.workspaces.get_mut(&path)
-                    && rt.flush_sessions_into_store()
+                    && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
                 {
-                    let snapshot = rt.chat_store.clone();
-                    reg.persistence.flush_sync(&path, &snapshot);
+                    let snapshot = rt.chat_store.take_persist_snapshot();
+                    reg.persistence.flush_sync(&path, snapshot);
                 }
             }
             reg.pump_task = None;
@@ -554,8 +556,9 @@ impl AgentRegistry {
             let Some(mut rt) = reg.workspaces.remove(canonical_cwd) else {
                 return;
             };
-            if rt.flush_sessions_into_store() {
-                reg.persistence.flush_sync(canonical_cwd, &rt.chat_store);
+            if rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write() {
+                let snapshot = rt.chat_store.take_persist_snapshot();
+                reg.persistence.flush_sync(canonical_cwd, snapshot);
             }
             for s in &rt.sessions {
                 if s.hub_connected {
@@ -606,7 +609,7 @@ impl AgentRegistry {
         }
         let stored = s.to_stored_chat(false);
         rt.chat_store.upsert(stored);
-        let snapshot = rt.chat_store.clone();
+        let snapshot = rt.chat_store.take_persist_snapshot();
         if throttle {
             self.persistence
                 .persist_async_throttled(canonical_cwd.to_path_buf(), snapshot, cx);
