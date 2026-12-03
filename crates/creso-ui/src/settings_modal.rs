@@ -54,6 +54,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) search_input: Entity<InputState>,
     pub(crate) wrap_extensions_input: Entity<InputState>,
+    pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) skills: SkillSettings,

@@ -210,6 +210,7 @@ impl CresoWorkspace {
         });
         if let Some(previous_language) = previous_language {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
+            self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
         }
         if let Some(cfg) = reloaded_cfg {

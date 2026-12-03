@@ -119,6 +119,18 @@ fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
     cfg.soft_wrap_extensions = AppConfig::parse_soft_wrap_extensions(" .rst, MD ; txt, md ");
     assert_eq!(cfg.soft_wrap_extensions, vec!["rst", "md", "txt"]);
     assert_eq!(cfg.format_soft_wrap_extensions(), "rst, md, txt");
+
+    assert!(cfg.symbol_navigation);
+    assert!(cfg.color_picker_enabled_for_path(Some(Path::new("theme.json"))));
+    assert!(cfg.color_picker_enabled_for_path(None));
+
+    cfg.color_picker_extensions = AppConfig::parse_extension_list(" .JSON, css ; json ");
+    assert_eq!(cfg.color_picker_extensions, vec!["json", "css"]);
+    assert_eq!(cfg.format_color_picker_extensions(), "json, css");
+    assert!(cfg.color_picker_enabled_for_path(Some(Path::new("/a/theme.JSON"))));
+    assert!(cfg.color_picker_enabled_for_path(Some(Path::new("app.css"))));
+    assert!(!cfg.color_picker_enabled_for_path(Some(Path::new("dump.sql"))));
+    assert!(!cfg.color_picker_enabled_for_path(None));
     assert!(cfg.effective_soft_wrap(Some(Path::new("doc.rst")), LanguageId::PlainText));
 
     cfg.soft_wrap = true;
@@ -144,6 +156,8 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         tab_size: 2,
         soft_wrap: true,
         soft_wrap_extensions: vec!["md".into(), "txt".into(), "log".into()],
+        color_picker_extensions: vec!["json".into(), "css".into()],
+        symbol_navigation: false,
         confirm_delete: false,
         keybindings,
         find_mode: super::FindMode::FindOnly,

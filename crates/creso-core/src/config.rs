@@ -97,6 +97,12 @@ pub struct AppConfig {
     /// Lowercase file extensions (without leading dot) that always enable soft wrap even when
     /// global `soft_wrap` is off (defaults to `["md", "txt"]`).
     pub soft_wrap_extensions: Vec<String>,
+    /// Optional allowlist of lowercase file extensions (without leading dot) where inline color
+    /// previews and the color picker are active. When empty, all file formats are enabled.
+    pub color_picker_extensions: Vec<String>,
+    /// Whether lightweight project symbol indexing, Quick Open symbol search (`@` / `#`),
+    /// hover previews, and Go-to-Definition (`Cmd+Click` / `F12`) are enabled.
+    pub symbol_navigation: bool,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -199,6 +205,8 @@ impl Default for AppConfig {
             tab_size: 4,
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
+            color_picker_extensions: Vec::new(),
+            symbol_navigation: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),
@@ -274,6 +282,7 @@ impl AppConfig {
             DEFAULT_TERMINAL_HEIGHT
         };
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
+        self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.remote.sanitize();
     }
 
@@ -303,9 +312,30 @@ impl AppConfig {
         false
     }
 
+    /// Returns whether inline color previews and the color picker are allowed for `path`.
+    ///
+    /// When `color_picker_extensions` is empty, all files are allowed. Otherwise only files whose
+    /// extension matches one of the configured entries are enabled.
+    #[must_use]
+    pub fn color_picker_enabled_for_path(&self, path: Option<&Path>) -> bool {
+        if self.color_picker_extensions.is_empty() {
+            return true;
+        }
+        let Some(ext) = path
+            .and_then(Path::extension)
+            .and_then(|os| os.to_str())
+            .map(str::to_ascii_lowercase)
+        else {
+            return false;
+        };
+        self.color_picker_extensions
+            .iter()
+            .any(|configured| normalize_single_extension(configured) == ext)
+    }
+
     /// Parses a comma-, semicolon-, or whitespace-separated list of file extensions into a
     /// normalized, deduplicated list without leading dots.
-    pub fn parse_soft_wrap_extensions(raw: &str) -> Vec<String> {
+    pub fn parse_extension_list(raw: &str) -> Vec<String> {
         let tokens: Vec<String> = raw
             .split(|ch: char| ch == ',' || ch == ';' || ch.is_whitespace())
             .map(ToOwned::to_owned)
@@ -313,9 +343,21 @@ impl AppConfig {
         normalize_extension_list(&tokens)
     }
 
+    /// Parses a comma-, semicolon-, or whitespace-separated list of file extensions into a
+    /// normalized, deduplicated list without leading dots.
+    pub fn parse_soft_wrap_extensions(raw: &str) -> Vec<String> {
+        Self::parse_extension_list(raw)
+    }
+
     /// Formats `soft_wrap_extensions` as a clean comma-separated string for settings display.
     pub fn format_soft_wrap_extensions(&self) -> String {
         self.soft_wrap_extensions.join(", ")
+    }
+
+    /// Formats `color_picker_extensions` as a clean comma-separated string for settings display.
+    #[must_use]
+    pub fn format_color_picker_extensions(&self) -> String {
+        self.color_picker_extensions.join(", ")
     }
 
     /// Adjusts `font_size` by `delta` while respecting safe min/max bounds.

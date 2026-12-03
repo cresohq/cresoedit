@@ -239,6 +239,7 @@ impl CresoWorkspace {
             .map_or_else(|| PathBuf::from("<buffer>"), std::path::Path::to_path_buf);
         let display_name = doc.display_name();
         let language: LanguageId = doc.language();
+        let extract_symbols = self.config.symbol_navigation;
 
         let Some(slot) = self.editors.get_mut(&doc_id) else {
             return;
@@ -257,7 +258,9 @@ impl CresoWorkspace {
             let output = cx
                 .background_executor()
                 .spawn(async move {
-                    let symbols = if text.len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES {
+                    let symbols = if extract_symbols
+                        && text.len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES
+                    {
                         creso_projects::extract_file_symbols(&path, &display_name, language, &text)
                     } else {
                         Vec::new()

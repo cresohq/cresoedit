@@ -15,6 +15,28 @@ impl CresoWorkspace {
         let muted = cx.theme().muted_foreground;
         let mut text = SettingsSection::new("Text", query, &[]);
         self.add_font_settings(&mut text, cx);
+        self.add_editor_behavior_rows(&mut text, settings, cx);
+        self.add_editor_feature_rows(&mut text, settings, cx);
+
+        let mut previews = SettingsSection::new("Image previews", query, &["image", "svg"]);
+        previews.row("Image toolbar position", &["top", "bottom"], |label| {
+            self.render_image_toolbar_position_row(label, cx)
+        });
+
+        settings_page([
+            text.finish(muted),
+            self.render_settings_tab_bar_rows(query, cx),
+            previews.finish(muted),
+            self.render_settings_languages(query, cx),
+        ])
+    }
+
+    fn add_editor_behavior_rows(
+        &self,
+        text: &mut SettingsSection<'_>,
+        settings: &SettingsModalState,
+        cx: &Context<'_, Self>,
+    ) {
         text.row("Tab size", &["indentation", "spaces"], |label| {
             self.render_editor_tab_size_row(label, cx)
         });
@@ -47,6 +69,64 @@ impl CresoWorkspace {
                 )
             },
         );
+    }
+
+    fn add_editor_feature_rows(
+        &self,
+        text: &mut SettingsSection<'_>,
+        settings: &SettingsModalState,
+        cx: &Context<'_, Self>,
+    ) {
+        text.row(
+            "Color picker file extensions",
+            &[
+                "color picker",
+                "color",
+                "swatch",
+                "extensions",
+                "json",
+                "css",
+                "hex",
+            ],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Limit inline color previews to these extensions (comma-separated; empty = all files)",
+                    div()
+                        .w(rems(11.0))
+                        .child(Input::new(&settings.color_picker_extensions_input)),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Symbol search & Go to Definition",
+            &[
+                "symbol",
+                "symbols",
+                "go to definition",
+                "hover",
+                "cmd click",
+                "f12",
+                "index",
+                "navigation",
+            ],
+            |label| {
+                let enabled = self.config.symbol_navigation;
+                self.render_setting_row(
+                    label,
+                    "Enable symbol indexing, Quick Open symbol search (@ / #), hover previews, and Go to Definition (⌘Click / F12)",
+                    Self::render_pill_choice(
+                        "settings-symbol-navigation",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_symbol_navigation,
+                    ),
+                    cx,
+                )
+            },
+        );
         text.row(
             "Git inline blame",
             &["git", "blame", "author", "history", "commit"],
@@ -66,18 +146,6 @@ impl CresoWorkspace {
                 )
             },
         );
-
-        let mut previews = SettingsSection::new("Image previews", query, &["image", "svg"]);
-        previews.row("Image toolbar position", &["top", "bottom"], |label| {
-            self.render_image_toolbar_position_row(label, cx)
-        });
-
-        settings_page([
-            text.finish(muted),
-            self.render_settings_tab_bar_rows(query, cx),
-            previews.finish(muted),
-            self.render_settings_languages(query, cx),
-        ])
     }
 
     fn render_image_toolbar_position_row(

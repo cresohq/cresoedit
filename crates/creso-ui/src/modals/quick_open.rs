@@ -100,6 +100,9 @@ impl CresoWorkspace {
                 })
                 .collect(),
             crate::quick_open_query::QuickOpenMode::ProjectSymbols(filter) => {
+                if !self.config.symbol_navigation {
+                    return Vec::new();
+                }
                 self.symbols.index.read().map_or_default(|index| {
                     index
                         .search_symbols(filter, QUICK_OPEN_LIMIT)
