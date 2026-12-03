@@ -5,12 +5,15 @@ new version heading.
 
 ## Unreleased
 
+## 1.4.0
+
 ### Performance
 
-- Kept editor input responsive during continuous terminal output by preparing terminal frames in the background, refreshing the terminal up to about 30 times per second, and drawing plain text in runs. In a local Apple M3 Pro test with the CresoEdit project open, the app used 248 MiB of resident memory before output and 249–250 MiB during three 15-second `seq` runs. App CPU use rose from 2.3% to 105–106% of one core during output.
+- Keep typing and editing normally while the integrated terminal streams output. Terminal frames are prepared in the background, the terminal refreshes up to about 30 times per second, and plain text is drawn in runs.
+- In three 15-second `seq` runs on an Apple M3 Pro with the CresoEdit project open, the new build used about 383 MiB of macOS memory footprint under load, down from 427–428 MiB in 1.3.0. App CPU use fell from 109–110% to 105–106% of one core. Both builds processed about 22 million numbers in the final run.
 - Reduced editor and sidebar redraws by updating streaming replies and the elapsed timer directly in the Agent Dock and fullscreen chat.
 - Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
-- Reduced app binary size by ~40 MB and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the app bundle and optimizing the embedded app icon.
+- Reduced the macOS ARM64 app binary from 97.0 MiB to 58.7 MiB (39% smaller) and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the bundle and optimizing the embedded app icon.
 - Made typing in large files noticeably smoother by moving symbol updates, Git gutter/blame diffs, and URL link scanning off the UI thread with a single shared buffer snapshot, and cutting unnecessary full-window re-renders.
 - Made project symbol indexing more memory-efficient and incremental on file edits, limited automatic disk reloads to only the open tabs that actually changed, and eliminated idle Remote Companion background cloning and diffing when nothing changed or no device is connected.
 
