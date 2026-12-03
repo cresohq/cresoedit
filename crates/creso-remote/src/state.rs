@@ -456,7 +456,7 @@ fn diff_workspace_active_chats(
                 .find(|c| c.summary.chat_id == next_chat.summary.chat_id)
         });
 
-        if prev_chat == Some(next_chat) {
+        if prev_chat.is_some_and(|prev| chat_details_equal(prev, next_chat)) {
             continue;
         }
 
@@ -469,6 +469,23 @@ fn diff_workspace_active_chats(
             events.push(hint);
         }
     }
+}
+
+fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
+    left.summary == right.summary
+        && left.models == right.models
+        && left.config_options == right.config_options
+        && left.pending_permission == right.pending_permission
+        && left.pending_plan == right.pending_plan
+        && left.queued_prompts == right.queued_prompts
+        && left.queue_items == right.queue_items
+        && left.usage == right.usage
+        && left.messages.len() == right.messages.len()
+        && left
+            .messages
+            .iter()
+            .zip(right.messages.iter())
+            .all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
 }
 
 fn build_notification_hint(
@@ -596,5 +613,61 @@ mod tests {
         assert_eq!(bridge.list_workspaces().len(), 0);
         assert!(!bridge.has_paired_devices());
         Ok(())
+    }
+
+    #[test]
+    fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
+        use std::sync::Arc;
+
+        use creso_agents::{ChatMessage, ChatMessageRole, ProviderId, UsageSnapshot};
+
+        use crate::protocol::{ChatDetailDto, ChatSummaryDto, RemoteRunState};
+
+        let shared_msg = Arc::new(ChatMessage {
+            id: 1,
+            role: ChatMessageRole::Assistant,
+            text: String::from("hello"),
+            thinking: String::new(),
+            tool_calls: Vec::new(),
+            context_chips: Vec::new(),
+            checkpoint: None,
+            plan: None,
+            is_streaming: false,
+        });
+        let base = ChatDetailDto {
+            summary: ChatSummaryDto {
+                chat_id: String::from("c-1"),
+                workspace_id: String::from("w-1"),
+                provider: ProviderId::Codex,
+                provider_label: String::from("Codex"),
+                profile_label: String::from("Default"),
+                title: String::from("#1"),
+                selected_model: None,
+                run_state: RemoteRunState::Idle,
+                has_pending_permission: false,
+                has_pending_plan: false,
+                archived: false,
+                message_count: 1,
+                updated_at_secs: 10,
+                last_error: None,
+            },
+            messages: vec![Arc::clone(&shared_msg)],
+            models: Vec::new(),
+            config_options: Vec::new(),
+            pending_permission: None,
+            pending_plan: None,
+            queued_prompts: Vec::new(),
+            queue_items: Vec::new(),
+            usage: UsageSnapshot::default(),
+        };
+        let identical = base.clone();
+        assert!(super::chat_details_equal(&base, &identical));
+
+        let mut modified = base.clone();
+        modified.messages = vec![Arc::new(ChatMessage {
+            text: String::from("hello world"),
+            ..(*shared_msg).clone()
+        })];
+        assert!(!super::chat_details_equal(&base, &modified));
     }
 }

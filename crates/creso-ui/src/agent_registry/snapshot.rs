@@ -270,19 +270,30 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.last_error.hash(hasher);
     session.send_now.hash(hasher);
     session.messages.len().hash(hasher);
-    for msg in &session.messages {
+    let last_idx = session.messages.len().saturating_sub(1);
+    for (idx, msg) in session.messages.iter().enumerate() {
         msg.id.hash(hasher);
+        std::ptr::from_ref(Arc::as_ref(msg)).hash(hasher);
         std::mem::discriminant(&msg.role).hash(hasher);
-        msg.text.hash(hasher);
-        msg.thinking.hash(hasher);
+        msg.is_streaming.hash(hasher);
+        msg.text.len().hash(hasher);
+        msg.thinking.len().hash(hasher);
         msg.tool_calls.len().hash(hasher);
-        for tc in &msg.tool_calls {
-            tc.call_id.hash(hasher);
-            tc.name.hash(hasher);
-            std::mem::discriminant(&tc.status).hash(hasher);
-            tc.summary.hash(hasher);
-            tc.output.hash(hasher);
-            tc.touched_files.len().hash(hasher);
+        msg.checkpoint.is_some().hash(hasher);
+        if idx == last_idx || msg.is_streaming {
+            hash_tail_bytes(msg.text.as_bytes(), hasher);
+            hash_tail_bytes(msg.thinking.as_bytes(), hasher);
+            for tc in &msg.tool_calls {
+                tc.call_id.hash(hasher);
+                tc.name.hash(hasher);
+                std::mem::discriminant(&tc.status).hash(hasher);
+                tc.summary.len().hash(hasher);
+                tc.output.as_deref().map_or(0, str::len).hash(hasher);
+                if let Some(out) = tc.output.as_deref() {
+                    hash_tail_bytes(out.as_bytes(), hasher);
+                }
+                tc.touched_files.len().hash(hasher);
+            }
         }
         if let Some(plan) = &msg.plan {
             plan.request_id.hash(hasher);
@@ -321,6 +332,14 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.usage.total_tokens().hash(hasher);
 }
 
+/// Hashes a bounded trailing slice so streaming fingerprint checks stay O(1) even for megabyte
+/// messages and tool outputs.
+fn hash_tail_bytes(bytes: &[u8], hasher: &mut DefaultHasher) {
+    const TAIL_BYTES: usize = 64;
+    let start = bytes.len().saturating_sub(TAIL_BYTES);
+    bytes.get(start..).unwrap_or(bytes).hash(hasher);
+}
+
 /// Resolves a provider CLI binary path using cached CLI detection statuses with PATH fallback.
 #[must_use]
 pub(crate) fn resolve_provider_binary_from_cache(
@@ -345,8 +364,12 @@ fn remote_provider_options(
         .copied()
         .filter(|&provider| profiles.is_provider_enabled(provider))
         .map(|provider| {
-            let installed =
-                resolve_provider_binary_from_cache(provider, profiles, cli_statuses).is_some();
+            // Read only the background-populated CLI cache so periodic snapshot ticks never run
+            // synchronous filesystem PATH probes on the UI thread.
+            let installed = cli_statuses
+                .get(&provider)
+                .and_then(|s| s.binary_path.as_ref())
+                .is_some();
             let mut profile_opts: Vec<ProfileOptionDto> = profiles
                 .profiles_for(provider)
                 .into_iter()
@@ -398,7 +421,7 @@ fn session_to_chat_detail(
 
     ChatDetailDto {
         summary,
-        messages: st.messages.iter().map(|m| (**m).clone()).collect(),
+        messages: st.messages.clone(),
         models: st.models.clone(),
         config_options: st.config_options.clone(),
         pending_permission: st.pending_permission.clone(),
@@ -429,7 +452,7 @@ fn stored_chat_to_detail(workspace_id: &str, stored: &StoredChat) -> ChatDetailD
 
     ChatDetailDto {
         summary,
-        messages: stored.messages.iter().map(|m| (**m).clone()).collect(),
+        messages: stored.messages.clone(),
         models: Vec::new(),
         config_options: Vec::new(),
         pending_permission: None,
@@ -614,5 +637,64 @@ mod tests {
         });
         let after_git = fp(&rt, &profiles);
         assert_ne!(idle_a, after_git);
+    }
+
+    #[test]
+    fn snapshot_shares_arc_messages_and_fingerprint_tracks_streaming_tail() {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::Hasher;
+        use std::sync::Arc;
+
+        use creso_agents::ChatMessageRole;
+
+        let cwd = Path::new("/nonexistent/gamma");
+        let mut rt = WorkspaceAgentRuntime::new(cwd, true);
+        let mut session = crate::agent_panel::AgentSessionState::new(
+            1,
+            String::from("codex-1"),
+            cwd.to_path_buf(),
+            ProviderId::Codex,
+            None,
+            None,
+            String::from("#1"),
+        );
+        session.push_message(
+            ChatMessageRole::Assistant,
+            String::from("initial text"),
+            Vec::new(),
+            true,
+        );
+        rt.sessions.push(session);
+
+        let profiles = AgentProfilesConfig::default();
+        let snap = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+        let session_msg = rt
+            .sessions
+            .first()
+            .and_then(|s| s.messages.first())
+            .map(Arc::clone);
+        let dto_msg = snap
+            .active_chats
+            .first()
+            .and_then(|c| c.messages.first())
+            .map(Arc::clone);
+        assert!(
+            matches!((session_msg, dto_msg), (Some(a), Some(b)) if Arc::ptr_eq(&a, &b)),
+            "active chat snapshot should share Arc<ChatMessage> without deep cloning"
+        );
+
+        let fp = |rt: &WorkspaceAgentRuntime| {
+            let mut h = DefaultHasher::new();
+            super::hash_workspace_remote_state(rt, &profiles, &BTreeMap::new(), None, &mut h);
+            h.finish()
+        };
+        let before = fp(&rt);
+        if let Some(session) = rt.sessions.first_mut()
+            && let Some(msg) = session.messages.last_mut()
+        {
+            Arc::make_mut(msg).text.push_str(" + streamed delta");
+        }
+        let after = fp(&rt);
+        assert_ne!(before, after);
     }
 }

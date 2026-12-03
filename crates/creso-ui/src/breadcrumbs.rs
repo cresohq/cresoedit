@@ -92,7 +92,7 @@ impl CresoWorkspace {
 
         let cursor_line = {
             let editor = slot.state.read(cx);
-            let offset = editor.cursor().min(editor.value().len());
+            let offset = editor.cursor().min(editor.text().len());
             editor.text().offset_to_point(offset).row + 1
         };
         let symbol_chain = active_symbols_at_line(&slot.cached_symbols, cursor_line);

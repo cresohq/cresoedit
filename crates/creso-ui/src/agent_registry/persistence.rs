@@ -1,4 +1,4 @@
-//! Revision-tracked background persistence for workspace agent chat stores.
+//! Revision-tracked, single-flight coalesced background persistence for workspace agent chat stores.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,19 +10,40 @@ use gpui_kit::App;
 use tracing::warn;
 
 /// Minimum gap between crash-recovery checkpoints while a turn is still streaming.
-const STREAM_PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(2);
+///
+/// Turn boundaries (`Connected`, `TitleChanged`, `WaitForApproval`, `TurnCompleted`, `Exited`) and
+/// application quit still flush immediately, so a 15-second streaming cadence preserves recent
+/// transcript without churning multi-megabyte JSON stores on disk every 2 seconds.
+const STREAM_PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(15);
+
+#[derive(Default)]
+struct WorkspaceSaveSlot {
+    saved_revision: u64,
+    in_flight: bool,
+    pending: Option<(u64, WorkspaceChatStore)>,
+}
 
 /// Coalesces rapid chat-store snapshots per workspace path so an older write can never overwrite a
-/// newer snapshot.
+/// newer snapshot and at most one background write runs per workspace at a time.
 #[derive(Default)]
 pub(crate) struct ChatPersistenceTracker {
     next_revision: u64,
-    saved_revisions: Arc<Mutex<HashMap<PathBuf, u64>>>,
+    slots: Arc<Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>>,
     last_scheduled: HashMap<PathBuf, Instant>,
 }
 
 impl ChatPersistenceTracker {
-    /// Schedules an asynchronous atomic write of `snapshot` for `cwd`.
+    /// Returns `true` when enough time has elapsed since the last scheduled write for `cwd` to
+    /// take a new streaming crash-recovery checkpoint.
+    ///
+    /// Callers MUST check this before materializing `StoredChat` / cloning `WorkspaceChatStore` so
+    /// throttled streaming deltas perform zero allocations on the UI thread.
+    #[must_use]
+    pub(crate) fn can_schedule_stream_persist(&self, cwd: &Path) -> bool {
+        should_schedule_stream_persist(self.last_scheduled.get(cwd), Instant::now())
+    }
+
+    /// Schedules an asynchronous, single-flight coalesced atomic write of `snapshot` for `cwd`.
     pub(crate) fn persist_async(&mut self, cwd: PathBuf, snapshot: WorkspaceChatStore, cx: &App) {
         self.schedule(cwd, snapshot, cx);
     }
@@ -37,7 +58,7 @@ impl ChatPersistenceTracker {
         snapshot: WorkspaceChatStore,
         cx: &App,
     ) -> bool {
-        if !should_schedule_stream_persist(self.last_scheduled.get(&cwd), Instant::now()) {
+        if !self.can_schedule_stream_persist(&cwd) {
             return false;
         }
         self.schedule(cwd, snapshot, cx);
@@ -49,17 +70,24 @@ impl ChatPersistenceTracker {
         self.last_scheduled
             .insert(cwd.to_path_buf(), Instant::now());
         self.next_revision = self.next_revision.saturating_add(1);
-        save_chat_snapshot(snapshot, cwd, self.next_revision, &self.saved_revisions);
+        let revision = self.next_revision;
+        flush_chat_snapshot_sync(snapshot, cwd, revision, &self.slots);
     }
 
     fn schedule(&mut self, cwd: PathBuf, snapshot: WorkspaceChatStore, cx: &App) {
         self.last_scheduled.insert(cwd.clone(), Instant::now());
         self.next_revision = self.next_revision.saturating_add(1);
         let revision = self.next_revision;
-        let saved = Arc::clone(&self.saved_revisions);
+
+        let should_spawn = enqueue_workspace_save(&self.slots, &cwd, revision, snapshot);
+        if !should_spawn {
+            return;
+        }
+
+        let slots = Arc::clone(&self.slots);
         cx.background_executor()
             .spawn(async move {
-                save_chat_snapshot(&snapshot, &cwd, revision, &saved);
+                drain_workspace_saves(&slots, &cwd);
             })
             .detach();
     }
@@ -69,20 +97,77 @@ fn should_schedule_stream_persist(last_scheduled: Option<&Instant>, now: Instant
     last_scheduled.is_none_or(|last| now.duration_since(*last) >= STREAM_PERSIST_MIN_INTERVAL)
 }
 
-fn save_chat_snapshot(
-    snapshot: &WorkspaceChatStore,
+/// Queues `(revision, snapshot)` for `cwd`, replacing any older pending snapshot.
+///
+/// Returns `true` if the caller must spawn the single-flight drain worker for `cwd`.
+fn enqueue_workspace_save(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
     cwd: &Path,
     revision: u64,
-    saved_revisions: &Mutex<HashMap<PathBuf, u64>>,
+    snapshot: WorkspaceChatStore,
+) -> bool {
+    let Ok(mut guard) = slots.lock() else {
+        warn!("Workspace agent chat save lock is poisoned");
+        return false;
+    };
+    let slot = guard.entry(cwd.to_path_buf()).or_default();
+    if revision <= slot.saved_revision {
+        return false;
+    }
+    let replace_pending = slot
+        .pending
+        .as_ref()
+        .is_none_or(|(pending_rev, _)| revision > *pending_rev);
+    if replace_pending {
+        slot.pending = Some((revision, snapshot));
+    }
+    if slot.in_flight {
+        false
+    } else {
+        slot.in_flight = true;
+        true
+    }
+}
+
+/// Takes the newest pending snapshot for `cwd`, or clears `in_flight` when the queue is empty.
+fn take_next_workspace_save(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    cwd: &Path,
+) -> Option<(u64, WorkspaceChatStore)> {
+    let Ok(mut guard) = slots.lock() else {
+        warn!("Workspace agent chat save lock is poisoned");
+        return None;
+    };
+    let slot = guard.get_mut(cwd)?;
+    while let Some((revision, snapshot)) = slot.pending.take() {
+        if revision > slot.saved_revision {
+            return Some((revision, snapshot));
+        }
+    }
+    slot.in_flight = false;
+    None
+}
+
+fn mark_workspace_saved(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    cwd: &Path,
+    revision: u64,
 ) {
-    let Ok(mut guard) = saved_revisions.lock() else {
+    let Ok(mut guard) = slots.lock() else {
         warn!("Workspace agent chat save lock is poisoned");
         return;
     };
-    let saved = guard.entry(cwd.to_path_buf()).or_default();
-    if revision > *saved {
+    if let Some(slot) = guard.get_mut(cwd)
+        && revision > slot.saved_revision
+    {
+        slot.saved_revision = revision;
+    }
+}
+
+fn drain_workspace_saves(slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>, cwd: &Path) {
+    while let Some((revision, snapshot)) = take_next_workspace_save(slots, cwd) {
         match snapshot.save_for_workspace(cwd) {
-            Ok(()) => *saved = revision,
+            Ok(()) => mark_workspace_saved(slots, cwd, revision),
             Err(err) => {
                 warn!(
                     error = %err,
@@ -97,10 +182,58 @@ fn save_chat_snapshot(
     }
 }
 
+fn flush_chat_snapshot_sync(
+    snapshot: &WorkspaceChatStore,
+    cwd: &Path,
+    revision: u64,
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+) {
+    let should_write = {
+        let Ok(mut guard) = slots.lock() else {
+            warn!("Workspace agent chat save lock is poisoned");
+            return;
+        };
+        let slot = guard.entry(cwd.to_path_buf()).or_default();
+        if slot
+            .pending
+            .as_ref()
+            .is_some_and(|(pending_rev, _)| *pending_rev <= revision)
+        {
+            slot.pending = None;
+        }
+        revision > slot.saved_revision
+    };
+    if !should_write {
+        return;
+    }
+    match snapshot.save_for_workspace(cwd) {
+        Ok(()) => mark_workspace_saved(slots, cwd, revision),
+        Err(err) => {
+            warn!(
+                error = %err,
+                message = %crate::user_error::user_message(
+                    crate::user_error::ErrorDomain::Agent,
+                    format!("could not save chat ({err})")
+                ),
+                "Failed to persist workspace agent chat store"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{STREAM_PERSIST_MIN_INTERVAL, should_schedule_stream_persist};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
     use std::time::{Duration, Instant};
+
+    use creso_agents::WorkspaceChatStore;
+
+    use super::{
+        STREAM_PERSIST_MIN_INTERVAL, WorkspaceSaveSlot, enqueue_workspace_save,
+        mark_workspace_saved, should_schedule_stream_persist, take_next_workspace_save,
+    };
 
     #[test]
     fn stream_checkpoints_wait_for_the_throttle_window() {
@@ -114,6 +247,45 @@ mod tests {
         assert!(should_schedule_stream_persist(
             Some(&start),
             start + STREAM_PERSIST_MIN_INTERVAL
+        ));
+    }
+
+    #[test]
+    fn single_flight_queue_coalesces_overlapping_snapshots() {
+        let slots: Mutex<HashMap<PathBuf, WorkspaceSaveSlot>> = Mutex::new(HashMap::new());
+        let cwd = PathBuf::from("/tmp/creso-coalesce");
+
+        assert!(enqueue_workspace_save(
+            &slots,
+            &cwd,
+            1,
+            WorkspaceChatStore::default()
+        ));
+        // Second and third writes while first is in flight replace pending without spawning.
+        assert!(!enqueue_workspace_save(
+            &slots,
+            &cwd,
+            2,
+            WorkspaceChatStore::default()
+        ));
+        assert!(!enqueue_workspace_save(
+            &slots,
+            &cwd,
+            3,
+            WorkspaceChatStore::default()
+        ));
+
+        let taken = take_next_workspace_save(&slots, &cwd);
+        assert_eq!(taken.map(|(rev, _)| rev), Some(3));
+        mark_workspace_saved(&slots, &cwd, 3);
+
+        // Next take clears `in_flight` so a later save spawns fresh.
+        assert!(take_next_workspace_save(&slots, &cwd).is_none());
+        assert!(enqueue_workspace_save(
+            &slots,
+            &cwd,
+            4,
+            WorkspaceChatStore::default()
         ));
     }
 }

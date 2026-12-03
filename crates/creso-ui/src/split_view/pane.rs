@@ -566,9 +566,14 @@ impl CresoWorkspace {
             )
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_tab_context_menu(event.position, window, cx);
+                    let path = this
+                        .tabs
+                        .document(doc_id)
+                        .and_then(Document::path)
+                        .map(std::path::Path::to_path_buf);
+                    this.open_tab_context_menu(path.as_deref(), event.position, window, cx);
                 }),
             )
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {

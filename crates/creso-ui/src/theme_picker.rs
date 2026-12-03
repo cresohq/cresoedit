@@ -184,11 +184,7 @@ impl CresoWorkspace {
                 .px_1()
                 .bg(theme.secondary)
                 .text_color(theme.secondary_foreground)
-                .child(if entry.config.mode.is_dark() {
-                    "Dark"
-                } else {
-                    "Light"
-                }),
+                .child(entry.category.label()),
         );
         if is_custom {
             badges = badges.child(

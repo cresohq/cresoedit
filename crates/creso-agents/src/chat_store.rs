@@ -190,13 +190,23 @@ impl WorkspaceChatStore {
     ///
     /// Returns [`AgentError::Io`] or [`AgentError::Json`] if writing fails.
     pub fn save_to(&self, store_dir: &Path, cwd: &Path) -> Result<(), AgentError> {
+        #[derive(Serialize)]
+        struct BorrowedWorkspaceChatStore<'a> {
+            schema_version: u32,
+            chats: &'a [StoredChat],
+            last_chat_number: u64,
+        }
+
         fs::create_dir_all(store_dir)?;
         let path = Self::store_path_for(store_dir, cwd);
-        let mut normalized = self.clone();
-        normalized.schema_version = SCHEMA_VERSION;
+        let payload = BorrowedWorkspaceChatStore {
+            schema_version: SCHEMA_VERSION,
+            chats: &self.chats,
+            last_chat_number: self.last_chat_number,
+        };
         let mut tmp = tempfile::NamedTempFile::new_in(store_dir)?;
-        let mut writer = BufWriter::new(tmp.as_file_mut());
-        serde_json::to_writer_pretty(&mut writer, &normalized)?;
+        let mut writer = BufWriter::with_capacity(64 * 1024, tmp.as_file_mut());
+        serde_json::to_writer(&mut writer, &payload)?;
         writer.flush()?;
         drop(writer);
         tmp.persist(path).map_err(|err| err.error)?;

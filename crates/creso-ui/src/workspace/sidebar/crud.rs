@@ -237,7 +237,7 @@ impl CresoWorkspace {
         }
     }
 
-    pub(super) fn explorer_path_is_dir(&self, path: &Path) -> bool {
+    pub(in crate::workspace) fn explorer_path_is_dir(&self, path: &Path) -> bool {
         self.explorer
             .visible_rows
             .rows()

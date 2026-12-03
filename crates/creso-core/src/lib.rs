@@ -41,7 +41,7 @@ pub use config::{
     MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition,
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
-pub use document::{Document, DocumentId, LineEnding, atomic_write};
+pub use document::{Document, DocumentId, DocumentTextSnapshot, LineEnding, atomic_write};
 pub use file_kind::FileKind;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};

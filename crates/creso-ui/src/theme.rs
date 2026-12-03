@@ -4,6 +4,7 @@ use creso_core::{
     AppConfig, resolve_mono_font,
     theme::{
         BUILTIN_THEMES, DARK_DEFAULT, DEFAULT_DARK, DEFAULT_LIGHT, Rgb24, TerminalAnsiPalette,
+        ThemeCategory,
     },
 };
 use gpui_kit::component::{Theme, ThemeConfig, ThemeRegistry, try_parse_color};
@@ -32,6 +33,12 @@ const FILES: &[&str] = &[
     include_str!("../themes/creso-carbon-hc.json"),
     include_str!("../themes/creso-paper.json"),
     include_str!("../themes/creso-matcha-light.json"),
+    include_str!("../themes/creso-linen.json"),
+    include_str!("../themes/creso-mist.json"),
+    include_str!("../themes/creso-sage.json"),
+    include_str!("../themes/creso-dusk-rose.json"),
+    include_str!("../themes/creso-e-ink.json"),
+    include_str!("../themes/creso-sand.json"),
 ];
 
 pub(crate) fn installed_fonts(cx: &App) -> &'static [String] {
@@ -45,9 +52,17 @@ pub(crate) fn pack_directory(folder: &str) -> PathBuf {
 
 pub(crate) struct Scheme {
     pub(crate) config: Rc<ThemeConfig>,
+    pub(crate) category: ThemeCategory,
     pub(crate) swatches: [Hsla; 4],
     pub(crate) accent: Option<Hsla>,
     pub(crate) ansi: TerminalAnsiPalette,
+}
+
+impl Scheme {
+    fn matches_query(&self, query: &str) -> bool {
+        self.config.name.to_lowercase().contains(query)
+            || self.category.label().to_lowercase().contains(query)
+    }
 }
 
 pub(crate) struct ThemeCatalog {
@@ -71,6 +86,7 @@ impl ThemeCatalog {
                     meta.id.into(),
                     Scheme {
                         config,
+                        category: meta.category,
                         swatches: meta.preview_swatches.map(|v| rgb(v).into()),
                         accent: meta.active_tab_accent.map(|v| rgb(v).into()),
                         ansi: meta.ansi,
@@ -98,11 +114,13 @@ impl ThemeCatalog {
         let mut results: Vec<(&String, &Scheme)> = self
             .custom
             .iter()
-            .filter(|(_, s)| s.config.name.to_lowercase().contains(&query))
+            .filter(|(_, s)| s.matches_query(&query))
             .collect();
-        results.extend(self.builtin.iter().filter(|(id, s)| {
-            !self.custom.contains_key(id.as_str()) && s.config.name.to_lowercase().contains(&query)
-        }));
+        results.extend(
+            self.builtin.iter().filter(|(id, s)| {
+                !self.custom.contains_key(id.as_str()) && s.matches_query(&query)
+            }),
+        );
         results
     }
 
@@ -171,10 +189,14 @@ impl ThemeCatalog {
                         *swatch = color;
                     }
                 }
+                let category = definition
+                    .category
+                    .unwrap_or_else(|| ThemeCategory::from_is_dark(config.mode.is_dark()));
                 self.custom.insert(
                     id,
                     Scheme {
                         config: Rc::new(config),
+                        category,
                         swatches,
                         accent: definition
                             .active_tab_accent
@@ -199,6 +221,7 @@ pub(crate) struct CustomThemeSet {
 struct CustomScheme {
     #[serde(flatten)]
     config: ThemeConfig,
+    category: Option<ThemeCategory>,
     active_tab_accent: Option<String>,
     terminal_ansi: Option<[Rgb24; 16]>,
 }
@@ -285,6 +308,7 @@ mod tests {
         let swatches = DEFAULT_LIGHT.preview_swatches.map(|v| rgb(v).into());
         let base = Scheme {
             config: Rc::default(),
+            category: DEFAULT_LIGHT.category,
             swatches,
             accent: None,
             ansi: DEFAULT_LIGHT.ansi,
@@ -294,19 +318,26 @@ mod tests {
             custom: BTreeMap::new(),
         };
         let set = serde_json::from_str(
-            r##"{"themes":[{"name":"Test","mode":"light","active_tab_accent":"invalid",
+            r##"{"themes":[{"name":"Test","mode":"light","category":"matte","active_tab_accent":"invalid",
                 "colors":{"background":"invalid","foreground":"#123456"}}]}"##,
         )?;
         catalog.replace_custom(vec![("custom".into(), set)]);
 
         let scheme = catalog.get("custom").ok_or("missing custom theme")?;
         let [background, _, primary, secondary] = swatches;
+        assert_eq!(scheme.category, ThemeCategory::Matte);
         assert_eq!(
             scheme.swatches,
             [background, rgb(0x0012_3456).into(), primary, secondary]
         );
         assert_eq!(scheme.accent, None);
         assert_eq!(scheme.ansi, DEFAULT_LIGHT.ansi);
+        let matte_matches: Vec<&str> = catalog
+            .matching("matte")
+            .into_iter()
+            .map(|(id, _)| id.as_str())
+            .collect();
+        assert_eq!(matte_matches, vec!["custom"]);
         Ok(())
     }
 
@@ -325,6 +356,7 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&source)?)?;
         let base = Scheme {
             config: Rc::default(),
+            category: DEFAULT_LIGHT.category,
             swatches: [Hsla::default(); 4],
             accent: None,
             ansi: DEFAULT_LIGHT.ansi,
@@ -371,6 +403,7 @@ mod tests {
 
         let base = Scheme {
             config: Rc::default(),
+            category: DEFAULT_DARK.category,
             swatches: [Hsla::default(); 4],
             accent: None,
             ansi: DEFAULT_DARK.ansi,
@@ -404,22 +437,28 @@ mod tests {
 
     #[test]
     fn every_builtin_is_a_color_only_scheme() -> Result<(), serde_json::Error> {
-        let mut names = Vec::new();
+        let mut entries = Vec::new();
         for file in FILES {
-            let set: gpui_kit::component::ThemeSet = serde_json::from_str(file)?;
-            for theme in set.themes {
+            let _: gpui_kit::component::ThemeSet = serde_json::from_str(file)?;
+            let set: CustomThemeSet = serde_json::from_str(file)?;
+            for definition in set.themes {
+                let theme = definition.config;
                 assert!(theme.mono_font_family.is_none() && theme.font_family.is_none());
                 assert!(theme.highlight.is_some());
-                names.push((theme.name.to_string(), theme.mode.is_dark()));
+                let category = definition
+                    .category
+                    .unwrap_or_else(|| ThemeCategory::from_is_dark(theme.mode.is_dark()));
+                entries.push((theme.name.to_string(), theme.mode.is_dark(), category));
             }
         }
         for meta in BUILTIN_THEMES {
-            assert!(names.contains(&(
+            assert!(entries.contains(&(
                 meta.name.into(),
-                meta.appearance == creso_core::theme::ThemeAppearance::Dark
+                meta.appearance == creso_core::theme::ThemeAppearance::Dark,
+                meta.category,
             )));
         }
-        assert_eq!(names.len(), BUILTIN_THEMES.len());
+        assert_eq!(entries.len(), BUILTIN_THEMES.len());
         Ok(())
     }
 }

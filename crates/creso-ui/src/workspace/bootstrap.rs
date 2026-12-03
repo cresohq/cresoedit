@@ -155,6 +155,8 @@ impl CresoWorkspace {
                 selection_anchor: None,
                 focused_tree_path: None,
                 file_clipboard: Vec::new(),
+                path_copy_targets: Vec::new(),
+                launch_terminal_cwd: None,
                 undo_stack: Vec::new(),
                 redo_stack: Vec::new(),
                 watcher: None,

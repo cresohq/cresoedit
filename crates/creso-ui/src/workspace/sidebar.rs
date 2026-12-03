@@ -69,7 +69,8 @@ mod tests {
     use super::{
         crud::rename_stem_byte_len,
         selection::{
-            clear_expanded_explorer_dirs, select_sidebar_path_range, sidebar_drop_destination,
+            clear_expanded_explorer_dirs, compact_segment_click_should_toggle,
+            select_sidebar_path_range, sidebar_drop_destination,
         },
     };
 
@@ -80,6 +81,17 @@ mod tests {
         assert!(clear_expanded_explorer_dirs(&mut expanded));
         assert!(expanded.is_empty());
         assert!(!clear_expanded_explorer_dirs(&mut expanded));
+    }
+
+    #[test]
+    fn compact_intermediate_click_collapses_when_expanded() {
+        // Collapsed compact row: intermediate click selects only.
+        assert!(!compact_segment_click_should_toggle(false, false, false));
+        // Expanded compact row: intermediate click collapses the chain.
+        assert!(compact_segment_click_should_toggle(false, false, true));
+        // Leaf segment and double-click always toggle.
+        assert!(compact_segment_click_should_toggle(true, false, false));
+        assert!(compact_segment_click_should_toggle(false, true, false));
     }
 
     #[test]

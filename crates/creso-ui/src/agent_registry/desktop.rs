@@ -7,37 +7,67 @@ use gpui_kit::{App, BorrowAppContext};
 use super::AgentRegistry;
 use crate::app_state::{AppState, SharedAgentProfiles};
 
-#[derive(Clone, Copy)]
-enum DesktopUpdate {
-    Session,
-    Stream,
-    EditedFiles,
-    TurnEnded,
+/// Coalesced desktop UI updates accumulated for one workspace across a batch of agent events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DesktopUpdateBatch {
+    reconcile_chats: bool,
+    refresh_changed_files: bool,
+    bump_changed_files: bool,
+}
+
+impl DesktopUpdateBatch {
+    pub(super) const fn stream() -> Self {
+        Self {
+            reconcile_chats: false,
+            refresh_changed_files: false,
+            bump_changed_files: false,
+        }
+    }
+
+    pub(super) const fn edited_files() -> Self {
+        Self {
+            reconcile_chats: false,
+            refresh_changed_files: true,
+            bump_changed_files: false,
+        }
+    }
+
+    pub(super) const fn session() -> Self {
+        Self {
+            reconcile_chats: true,
+            refresh_changed_files: true,
+            bump_changed_files: false,
+        }
+    }
+
+    pub(super) const fn turn_ended() -> Self {
+        Self {
+            reconcile_chats: false,
+            refresh_changed_files: false,
+            bump_changed_files: true,
+        }
+    }
+
+    #[must_use]
+    pub(super) const fn merge(self, other: Self) -> Self {
+        Self {
+            reconcile_chats: self.reconcile_chats || other.reconcile_chats,
+            refresh_changed_files: self.refresh_changed_files || other.refresh_changed_files,
+            bump_changed_files: self.bump_changed_files || other.bump_changed_files,
+        }
+    }
 }
 
 impl AgentRegistry {
     pub(crate) fn notify_workspace_windows(cwd: &Path, cx: &mut App) {
-        Self::notify_desktop_agents(cwd, DesktopUpdate::Session, cx);
+        Self::notify_desktop_agents_batch(cwd, DesktopUpdateBatch::session(), cx);
     }
 
-    pub(super) fn notify_workspace_agent_surface(
+    pub(super) fn notify_desktop_agents_batch(
         cwd: &Path,
-        edited_files_changed: bool,
+        update: DesktopUpdateBatch,
         cx: &mut App,
     ) {
-        let update = if edited_files_changed {
-            DesktopUpdate::EditedFiles
-        } else {
-            DesktopUpdate::Stream
-        };
-        Self::notify_desktop_agents(cwd, update, cx);
-    }
-
-    pub(super) fn notify_workspace_windows_after_turn(cwd: &Path, cx: &mut App) {
-        Self::notify_desktop_agents(cwd, DesktopUpdate::TurnEnded, cx);
-    }
-
-    fn notify_desktop_agents(cwd: &Path, update: DesktopUpdate, cx: &mut App) {
         let (Some(registry), Some(app)) = (cx.try_global::<Self>(), cx.try_global::<AppState>())
         else {
             return;
@@ -71,7 +101,7 @@ impl AgentRegistry {
                     continue;
                 }
 
-                if matches!(update, DesktopUpdate::Session) {
+                if update.reconcile_chats {
                     panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
                 }
                 if panel.read(cx).is_visible() {
@@ -79,7 +109,7 @@ impl AgentRegistry {
                 }
                 let badge = panel.read(cx).status_badge(cx);
                 let refresh_badge = workspace.read(cx).agent_badge != badge;
-                let refresh_stats = !matches!(update, DesktopUpdate::Stream);
+                let refresh_stats = update.refresh_changed_files || update.bump_changed_files;
                 if refresh_badge || refresh_stats {
                     let _ = window.update(cx, |_, window, cx| {
                         workspace.update(cx, |workspace, cx| {
@@ -87,13 +117,11 @@ impl AgentRegistry {
                                 workspace.agent_badge = badge;
                                 cx.notify();
                             }
-                            match update {
-                                DesktopUpdate::Session | DesktopUpdate::EditedFiles => workspace
-                                    .refresh_active_chat_changed_files_stats(false, window, cx),
-                                DesktopUpdate::TurnEnded => {
-                                    workspace.bump_chat_changed_files_stats(window, cx);
-                                }
-                                DesktopUpdate::Stream => {}
+                            if update.bump_changed_files {
+                                workspace.bump_chat_changed_files_stats(window, cx);
+                            } else if update.refresh_changed_files {
+                                workspace
+                                    .refresh_active_chat_changed_files_stats(false, window, cx);
                             }
                         });
                     });
@@ -192,5 +220,28 @@ impl AgentRegistry {
                 });
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DesktopUpdateBatch;
+
+    #[test]
+    fn coalesced_desktop_updates_preserve_all_flags() {
+        let stream = DesktopUpdateBatch::stream();
+        assert!(!stream.reconcile_chats);
+        assert!(!stream.refresh_changed_files);
+        assert!(!stream.bump_changed_files);
+
+        let edited = stream.merge(DesktopUpdateBatch::edited_files());
+        assert!(!edited.reconcile_chats);
+        assert!(edited.refresh_changed_files);
+        assert!(!edited.bump_changed_files);
+
+        let combined = DesktopUpdateBatch::session().merge(DesktopUpdateBatch::turn_ended());
+        assert!(combined.reconcile_chats);
+        assert!(combined.refresh_changed_files);
+        assert!(combined.bump_changed_files);
     }
 }

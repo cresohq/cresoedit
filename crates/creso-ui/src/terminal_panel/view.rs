@@ -11,7 +11,8 @@ use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
     AppContext, Context, Div, FontFeatures, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div, px, rems, rgb,
+    MouseDownEvent, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div,
+    px, rems, rgb,
 };
 
 struct TerminalRowStyle<'a> {
@@ -120,10 +121,8 @@ impl TerminalView {
         let theme = cx.theme();
         let header_bg = theme.sidebar;
         let border_color = theme.border;
-        let default_text = theme.foreground;
         let muted_text = theme.muted_foreground;
         let hover_surface = theme.secondary_hover;
-        let active_surface = theme.background;
         let active_id = self.active_tab_id;
 
         let mut tab_strip = div()
@@ -135,51 +134,12 @@ impl TerminalView {
             .gap_1();
 
         for tab in &self.tabs {
-            let tab_id = tab.id;
-            let is_active = active_id == Some(tab_id);
-            let label = tab.label.clone();
-
-            tab_strip = tab_strip.child(
-                div()
-                    .id(("terminal-session-tab", tab_id))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_xs()
-                    .bg(if is_active { active_surface } else { header_bg })
-                    .text_color(if is_active { default_text } else { muted_text })
-                    .hover(move |s| {
-                        s.bg(if is_active {
-                            active_surface
-                        } else {
-                            hover_surface
-                        })
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_tab(tab_id, window, cx);
-                    }))
-                    .child(Icon::new(IconName::SquareTerminal).xsmall())
-                    .child(label)
-                    .child(
-                        div()
-                            .id(("terminal-session-kill", tab_id))
-                            .px_1()
-                            .rounded_sm()
-                            .text_xs()
-                            .text_color(muted_text)
-                            .hover(move |s| s.bg(hover_surface).text_color(default_text))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.kill_tab(tab_id, window, cx);
-                            }))
-                            .child("×"),
-                    ),
-            );
+            tab_strip = tab_strip.child(Self::render_terminal_session_tab(
+                tab.id,
+                &tab.label,
+                active_id == Some(tab.id),
+                cx,
+            ));
         }
 
         tab_strip = tab_strip.child(
@@ -191,7 +151,7 @@ impl TerminalView {
                 .cursor_pointer()
                 .text_xs()
                 .text_color(muted_text)
-                .hover(move |s| s.bg(hover_surface).text_color(default_text))
+                .hover(move |s| s.bg(hover_surface).text_color(theme.foreground))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.spawn_new_tab(window, cx);
                 }))
@@ -217,6 +177,67 @@ impl TerminalView {
             .border_color(border_color)
             .child(tab_strip)
             .child(Self::render_terminal_header_actions(status_hint, cx))
+    }
+
+    fn render_terminal_session_tab(
+        tab_id: u64,
+        label: &str,
+        is_active: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let header_bg = theme.sidebar;
+        let default_text = theme.foreground;
+        let muted_text = theme.muted_foreground;
+        let hover_surface = theme.secondary_hover;
+        let active_surface = theme.background;
+
+        div()
+            .id(("terminal-session-tab", tab_id))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .px_2()
+            .py_0p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .text_xs()
+            .bg(if is_active { active_surface } else { header_bg })
+            .text_color(if is_active { default_text } else { muted_text })
+            .hover(move |s| {
+                s.bg(if is_active {
+                    active_surface
+                } else {
+                    hover_surface
+                })
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_tab_context_menu(tab_id, event.position, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.select_tab(tab_id, window, cx);
+            }))
+            .child(Icon::new(IconName::SquareTerminal).xsmall())
+            .child(label.to_owned())
+            .child(
+                div()
+                    .id(("terminal-session-kill", tab_id))
+                    .px_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .hover(move |s| s.bg(hover_surface).text_color(default_text))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.kill_tab(tab_id, window, cx);
+                    }))
+                    .child("×"),
+            )
     }
 
     fn render_terminal_header_actions(status_hint: &'static str, cx: &Context<'_, Self>) -> Div {

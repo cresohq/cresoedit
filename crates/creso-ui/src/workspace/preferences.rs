@@ -1,8 +1,8 @@
 use super::CresoWorkspace;
 
 use crate::actions::{
-    ImageToolbarBottom, ImageToolbarTop, SHORTCUT_SPECS, TogglePreviewTabs, ToggleTabCloseButton,
-    ToggleTabIcons, format_shortcut_display,
+    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, SHORTCUT_SPECS,
+    TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons, format_shortcut_display,
 };
 use crate::app_state;
 use crate::icon_pack_registry::IconPackRegistry;
@@ -16,7 +16,7 @@ use creso_core::{
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{AppContext, Context, Pixels, Point, Window};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tracing::warn;
 
 impl CresoWorkspace {
@@ -372,30 +372,38 @@ impl CresoWorkspace {
             .show(position, window, cx);
     }
 
-    /// Shows a native right-click menu on an editor tab for tab-bar display settings.
+    /// Shows a native right-click menu on an editor tab for path copy and tab-bar display settings.
     pub(crate) fn open_tab_context_menu(
-        &self,
+        &mut self,
+        path: Option<&Path>,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        NativeMenu::new()
-            .menu_with_check(
-                "Show Tab Icons",
-                self.config.show_tab_icons,
-                Box::new(ToggleTabIcons),
-            )
-            .menu_with_check(
-                "Show Close Button",
-                self.config.show_tab_close_button,
-                Box::new(ToggleTabCloseButton),
-            )
-            .menu_with_check(
-                "Preview Tabs",
-                self.config.preview_tabs,
-                Box::new(TogglePreviewTabs),
-            )
-            .show(position, window, cx);
+        self.set_path_copy_targets(path.map_or_else(Vec::new, |p| vec![p.to_path_buf()]));
+        let mut menu = NativeMenu::new();
+        if path.is_some() {
+            menu = menu
+                .menu("Copy Path", Box::new(CopyAbsolutePath))
+                .menu("Copy Relative Path", Box::new(CopyRelativePath))
+                .separator();
+        }
+        menu.menu_with_check(
+            "Show Tab Icons",
+            self.config.show_tab_icons,
+            Box::new(ToggleTabIcons),
+        )
+        .menu_with_check(
+            "Show Close Button",
+            self.config.show_tab_close_button,
+            Box::new(ToggleTabCloseButton),
+        )
+        .menu_with_check(
+            "Preview Tabs",
+            self.config.preview_tabs,
+            Box::new(TogglePreviewTabs),
+        )
+        .show(position, window, cx);
     }
 
     pub(crate) fn toggle_tab_icons(&mut self, cx: &mut Context<'_, Self>) {

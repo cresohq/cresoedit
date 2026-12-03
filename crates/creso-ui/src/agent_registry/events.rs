@@ -1,6 +1,7 @@
 //! Central `AgentHub` event reduction, prompt queue draining, auto-parking, and ephemeral commit
 //! session routing for [`AgentRegistry`].
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,7 @@ use creso_agents::{AgentError, AgentEvent, AgentRunState, ChatMessageRole, Local
 use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
+use super::desktop::DesktopUpdateBatch;
 use crate::agent_panel::{
     Effect, QueueAction, TurnOutcome, event_session_id, queue_action, reduce_agent_event,
 };
@@ -20,49 +22,54 @@ use crate::app_state::{AppState, SharedAgentProfiles};
 const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
 
 impl AgentRegistry {
-    pub(super) fn apply_agent_event(event: AgentEvent, cx: &mut App) {
-        if !cx.has_global::<Self>() {
+    /// Applies a drained batch of hub events on the UI thread, coalescing desktop window
+    /// notifications per workspace so streaming bursts never flood `cx.defer` or starve frames.
+    pub(super) fn apply_agent_event_batch(events: Vec<AgentEvent>, cx: &mut App) {
+        if events.is_empty() || !cx.has_global::<Self>() {
             return;
         }
-        let Some(local_id) = event_session_id(&event) else {
-            return;
-        };
         let profiles = cx
             .try_global::<SharedAgentProfiles>()
             .map_or_default(|g| g.config.clone());
+        let now = Instant::now();
+        let mut pending_notifications: BTreeMap<PathBuf, DesktopUpdateBatch> = BTreeMap::new();
 
-        let Some(canonical_cwd) = cx.global::<Self>().session_index.get(&local_id).cloned() else {
-            return;
-        };
-
-        let edited_files_changed = matches!(
-            event,
-            AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
-        );
-        let effect = cx.update_global::<Self, _>(|reg, _| {
-            let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-            let session = reg
-                .workspaces
-                .get_mut(&canonical_cwd)
-                .and_then(|rt| rt.session_mut(local_id));
-            reduce_agent_event(
-                session,
+        for event in events {
+            let Some(local_id) = event_session_id(&event) else {
+                continue;
+            };
+            let Some(canonical_cwd) = cx.global::<Self>().session_index.get(&local_id).cloned()
+            else {
+                continue;
+            };
+            let edited_files_changed = matches!(
                 event,
-                mode,
-                Some(canonical_cwd.as_path()),
-                Instant::now(),
-            )
-        });
+                AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
+            );
+            let effect = cx.update_global::<Self, _>(|reg, _| {
+                let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
+                let session = reg
+                    .workspaces
+                    .get_mut(&canonical_cwd)
+                    .and_then(|rt| rt.session_mut(local_id));
+                reduce_agent_event(session, event, mode, Some(canonical_cwd.as_path()), now)
+            });
 
-        let turn_completed = matches!(effect, Effect::TurnCompleted { .. });
-        let is_stream_delta = matches!(effect, Effect::None);
-        Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
-        if turn_completed {
-            Self::notify_workspace_windows_after_turn(&canonical_cwd, cx);
-        } else if is_stream_delta {
-            Self::notify_workspace_agent_surface(&canonical_cwd, edited_files_changed, cx);
-        } else {
-            Self::notify_workspace_windows(&canonical_cwd, cx);
+            let update = match &effect {
+                Effect::TurnCompleted { .. } => DesktopUpdateBatch::turn_ended(),
+                Effect::None if edited_files_changed => DesktopUpdateBatch::edited_files(),
+                Effect::None => DesktopUpdateBatch::stream(),
+                _ => DesktopUpdateBatch::session(),
+            };
+            Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
+            pending_notifications
+                .entry(canonical_cwd)
+                .and_modify(|existing| *existing = existing.merge(update))
+                .or_insert(update);
+        }
+
+        for (canonical_cwd, update) in pending_notifications {
+            Self::notify_desktop_agents_batch(&canonical_cwd, update, cx);
         }
     }
 

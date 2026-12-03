@@ -16,6 +16,19 @@ pub(crate) fn clear_expanded_explorer_dirs(expanded_dirs: &mut HashSet<PathBuf>)
     true
 }
 
+/// Whether a click on a compact-folder segment (`a/b/c`) should toggle expand/collapse.
+///
+/// The leaf segment always toggles (same as a normal folder row). Intermediate segments
+/// stay select-only while the chain is collapsed (so New File / rename can target them),
+/// but toggle once the row is expanded so clicking the first folder can collapse it again.
+pub(crate) const fn compact_segment_click_should_toggle(
+    is_last: bool,
+    is_double_click: bool,
+    row_is_expanded: bool,
+) -> bool {
+    is_last || is_double_click || row_is_expanded
+}
+
 /// Resolves the destination directory for a sidebar drop onto `path`.
 ///
 /// Directories receive drops into themselves; files receive drops into their parent folder
@@ -131,7 +144,14 @@ impl CresoWorkspace {
         self.explorer.selection_anchor = Some(segment_path.to_path_buf());
         self.explorer.focused_tree_path = Some(segment_path.to_path_buf());
 
-        if is_last || event.click_count() >= 2 {
+        let row_is_expanded = self
+            .explorer
+            .visible_rows
+            .rows()
+            .iter()
+            .find(|row| row.path == leaf_path)
+            .is_some_and(|row| row.is_expanded);
+        if compact_segment_click_should_toggle(is_last, event.click_count() >= 2, row_is_expanded) {
             self.toggle_directory(leaf_path, cx);
         } else {
             cx.notify();
@@ -279,25 +299,29 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn toggle_directory(&mut self, dir: &Path, cx: &mut Context<'_, Self>) {
-        let Some(row) = self
-            .explorer
-            .visible_rows
-            .rows()
-            .iter()
-            .find(|row| row.path == dir)
+        let Some(row) =
+            self.explorer.visible_rows.rows().iter().find(|row| {
+                row.path == dir || row.segments.iter().any(|segment| segment.path == dir)
+            })
         else {
             return;
         };
+        let leaf_path = row.path.clone();
         let opening = !row.is_expanded;
-        for segment in &row.segments {
+        let segments: Vec<PathBuf> = row
+            .segments
+            .iter()
+            .map(|segment| segment.path.clone())
+            .collect();
+        for segment in segments {
             if opening {
-                self.explorer.expanded_dirs.insert(segment.path.clone());
+                self.explorer.expanded_dirs.insert(segment);
             } else {
-                self.explorer.expanded_dirs.remove(&segment.path);
+                self.explorer.expanded_dirs.remove(&segment);
             }
         }
         if opening {
-            self.retry_explorer_directory(dir);
+            self.retry_explorer_directory(&leaf_path);
         }
         self.update_explorer(cx);
         self.save_active_project_session(cx);

@@ -43,6 +43,22 @@ pub(super) fn truncate_plan_overview(text: &str) -> String {
     }
 }
 
+/// Soft preview height for collapsed own prompts (~5 lines at chat body size).
+pub(super) const USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX: f32 = 80.0;
+
+const USER_MESSAGE_COLLAPSE_MAX_LINES: usize = 5;
+const USER_MESSAGE_COLLAPSE_MAX_CHARS: usize = 360;
+
+/// Whether an own chat prompt is long enough to start collapsed with a Show more control.
+pub(super) fn user_message_is_collapsible(text: &str) -> bool {
+    let text = text.trim_end();
+    if text.is_empty() {
+        return false;
+    }
+    text.chars().count() > USER_MESSAGE_COLLAPSE_MAX_CHARS
+        || text.lines().count() > USER_MESSAGE_COLLAPSE_MAX_LINES
+}
+
 pub(super) fn plan_step_count(plan: &AgentPlan) -> usize {
     if plan.phases.is_empty() {
         plan.todos.len()
@@ -141,8 +157,9 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        chat_profile_chip_label, describe_tool_call, format_queue_preview, plan_step_count,
-        summarize_tool_calls, tool_call_detail, tool_call_preview, truncate_plan_overview,
+        USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, chat_profile_chip_label,
+        describe_tool_call, format_queue_preview, plan_step_count, summarize_tool_calls,
+        tool_call_detail, tool_call_preview, truncate_plan_overview, user_message_is_collapsible,
     };
     use creso_agents::{
         AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, ToolCallInfo, ToolCallStatus,
@@ -189,6 +206,22 @@ mod tests {
             truncate_plan_overview(&format!("{limit}x")),
             format!("{limit}…")
         );
+    }
+
+    #[test]
+    fn collapses_own_prompts_past_line_or_character_budget() {
+        assert!(!user_message_is_collapsible("short prompt"));
+        assert!(!user_message_is_collapsible("a\nb\nc\nd\ne"));
+        assert!(user_message_is_collapsible("a\nb\nc\nd\ne\nf"));
+        let under_chars = "文".repeat(USER_MESSAGE_COLLAPSE_MAX_CHARS);
+        assert!(!user_message_is_collapsible(&under_chars));
+        assert!(user_message_is_collapsible(&format!("{under_chars}x")));
+        assert!(!user_message_is_collapsible(""));
+        let within_lines = (0..USER_MESSAGE_COLLAPSE_MAX_LINES)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!user_message_is_collapsible(&within_lines));
     }
 
     #[test]

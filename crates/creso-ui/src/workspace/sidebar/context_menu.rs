@@ -1,6 +1,8 @@
 use super::super::ExplorerPromptKind;
+use super::super::external_terminal::terminal_cwd_for_entry;
 use super::CresoWorkspace;
 use crate::actions::{
+    CopyAbsolutePath, CopyRelativePath, OpenExternalTerminal, OpenIntegratedTerminal,
     SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarNewFile,
     SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected, SidebarRevealInFinder,
 };
@@ -23,6 +25,11 @@ impl CresoWorkspace {
             self.explorer.selection_anchor = Some(path.to_path_buf());
         }
         self.explorer.focused_tree_path = Some(path.to_path_buf());
+        self.set_path_copy_targets(self.collect_selected_sidebar_paths());
+        self.set_launch_terminal_cwd(terminal_cwd_for_entry(
+            path,
+            self.explorer_path_is_dir(path),
+        ));
         cx.notify();
 
         let count = self.explorer.selected_tree_paths.len().max(1);
@@ -60,7 +67,15 @@ impl CresoWorkspace {
         }
         menu = menu
             .separator()
+            .menu("Copy Path", Box::new(CopyAbsolutePath))
+            .menu("Copy Relative Path", Box::new(CopyRelativePath))
             .menu("Reveal in Finder", Box::new(SidebarRevealInFinder))
+            .separator()
+            .menu(
+                "Open in Integrated Terminal",
+                Box::new(OpenIntegratedTerminal),
+            )
+            .menu("Open in External Terminal", Box::new(OpenExternalTerminal))
             .separator()
             .menu(delete_label, Box::new(SidebarDeleteSelected));
         menu.show(position, window, cx);

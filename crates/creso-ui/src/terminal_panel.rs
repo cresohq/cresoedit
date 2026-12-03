@@ -15,7 +15,7 @@ use grid::{
 };
 use keymap::encode_terminal_key;
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -103,6 +103,11 @@ pub(crate) enum TerminalViewEvent {
         path: PathBuf,
         line: usize,
         column: usize,
+    },
+    /// Right-click on a terminal session tab: open External / Integrated Terminal at `cwd`.
+    TabContextMenu {
+        position: Point<Pixels>,
+        cwd: PathBuf,
     },
     /// PTY spawn failed and should also surface in the workspace status notice.
     Error(String),
@@ -267,12 +272,33 @@ impl TerminalView {
         true
     }
 
+    /// Reveals the panel and spawns a new shell tab rooted at `cwd`.
+    pub(crate) fn open_new_tab_at(
+        &mut self,
+        cwd: PathBuf,
+        layout: TerminalLayoutProps,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.layout = layout;
+        self.visible = true;
+        self.spawn_new_tab_at(Some(cwd), window, cx);
+    }
+
     /// Spawns a new concurrent PTY terminal tab rooted at the active project directory.
     pub(super) fn spawn_new_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let cwd = self
-            .layout
-            .project_root
-            .clone()
+        self.spawn_new_tab_at(None, window, cx);
+    }
+
+    /// Spawns a new PTY tab at `cwd`, falling back to the project root / process cwd.
+    fn spawn_new_tab_at(
+        &mut self,
+        cwd: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = cwd
+            .or_else(|| self.layout.project_root.clone())
             .or_else(|| std::env::current_dir().ok());
         self.refresh_char_width(window, cx);
         let (rows, cols) = self.estimate_grid(window);
@@ -322,6 +348,30 @@ impl TerminalView {
             self.focus_handle.focus(window, cx);
             cx.notify();
         }
+    }
+
+    /// Working directory for a session tab (spawn cwd, else project root).
+    fn tab_cwd(&self, tab_id: u64) -> Option<PathBuf> {
+        let tab = self.tabs.iter().find(|t| t.id == tab_id)?;
+        tab.session
+            .cwd()
+            .map(Path::to_path_buf)
+            .or_else(|| self.layout.project_root.clone())
+    }
+
+    /// Selects `tab_id` and asks the workspace to show the terminal launch context menu.
+    pub(super) fn open_tab_context_menu(
+        &mut self,
+        tab_id: u64,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.select_tab(tab_id, window, cx);
+        let Some(cwd) = self.tab_cwd(tab_id) else {
+            return;
+        };
+        cx.emit(TerminalViewEvent::TabContextMenu { position, cwd });
     }
 
     /// Kills and removes a terminal tab (dropping its [`TerminalSession`] terminates the shell).
