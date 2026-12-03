@@ -45,4 +45,5 @@ pub use oneshot::{
 pub use profiles::{
     AgentProfilesConfig, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION, WorkspaceAgentPrefs,
 };
+pub use prompt_format::format_history_handoff;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};

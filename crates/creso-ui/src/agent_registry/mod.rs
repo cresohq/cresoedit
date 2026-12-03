@@ -10,6 +10,7 @@ pub(crate) mod commands;
 mod desktop;
 pub(crate) mod events;
 pub(crate) mod persistence;
+mod provider_switch;
 pub(crate) mod remote_ops;
 pub(crate) mod runtime;
 pub(crate) mod snapshot;

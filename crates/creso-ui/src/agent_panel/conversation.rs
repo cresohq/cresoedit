@@ -9,6 +9,7 @@ mod markdown;
 mod messages;
 mod permission;
 mod plans;
+mod providers;
 mod queue;
 mod timeline;
 mod tools;
@@ -111,7 +112,6 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let base_state_label = match (session.state.run_state, session.state.elapsed_label()) {
             (AgentRunState::Working, Some(elapsed)) => format!("Working · {elapsed}"),
@@ -153,13 +153,7 @@ impl AgentPanelView {
                             .rounded_full()
                             .bg(run_state_color(session.state.run_state, cx)),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child(session.state.provider.display_name()),
-                    )
+                    .child(self.render_session_provider_control(session, cx))
                     .child(div().text_xs().text_color(muted).child(state_label)),
             )
             .child(self.render_session_account_control(session))
