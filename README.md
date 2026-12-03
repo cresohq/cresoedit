@@ -136,7 +136,7 @@ CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GP
 | Search the workspace for `fn scan_project_tree` | **≈104 ms** |
 | Read and count lines in a 50 MiB text file | **≈73 ms** |
 
-The timings are local debug-build measurements from November 29, 2026. Timings vary with the project, machine, and filesystem cache. [Performance notes and budgets](REFACTOR.md#phase-4--robustheit--betrieb)
+The timings are local debug-build measurements from November 29, 2026. Timings vary with the project, machine, and filesystem cache. Release performance budgets: `./scripts/bench.sh --check-budgets`.
 
 ```bash
 cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-threads=1
