@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Clicking a Project Search result centers the match in the editor even when the file is already open.
+
 ## 1.4.0
 
 ### Performance

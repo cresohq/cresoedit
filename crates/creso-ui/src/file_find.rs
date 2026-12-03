@@ -3,12 +3,13 @@ use creso_core::DocumentId;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{EditorState, Input, InputEvent, InputState, Position, RopeExt as _},
+    input::{BufferPoint, EditorState, Input, InputEvent, InputState, Position, RopeExt as _},
 };
 use gpui_kit::{
     AppContext, Context, Div, Entity, Focusable, InteractiveElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use num_traits::ToPrimitive as _;
 
 use crate::actions::{CloseFileFind, CycleFindField};
 use crate::workspace::CresoWorkspace;
@@ -88,49 +89,11 @@ fn next_match_target(ranges: &[std::ops::Range<usize>], after_offset: usize) -> 
     if next == ranges.len() { 0 } else { next }
 }
 
-/// Jump to `position` with the match near the vertical center.
-///
-/// Unlike Cmd+F (`next_search_match`), `set_cursor_position` only applies a
-/// minimal deferred scroll — and no-ops entirely before the first layout. The
-/// first paint then reveals via `layout_cursors`, which reads
-/// `cursor_surrounding_lines` at paint time. Resetting the override in the same
-/// update (as Cmd+F can) therefore falls back to the default 3-line bottom
-/// margin for freshly opened files.
+/// Centers the caret or match selection starting at `start` in the editor.
 ///
 /// Returns `true` when the caller must clear the surrounding-lines override
 /// after layout has painted (fresh editors). Returns `false` when the scroll
-/// was applied immediately and the override was already cleared.
-pub(crate) fn set_cursor_position_centered(
-    ed: &mut EditorState,
-    position: Position,
-    window: &mut Window,
-    cx: &mut Context<'_, EditorState>,
-) -> bool {
-    ed.set_cursor_surrounding_lines(Some(SEARCH_REVEAL_SURROUNDING_LINES), window, cx);
-    ed.set_cursor_position(position, window, cx);
-
-    // Already laid out: overwrite the Minimal deferred scroll with a centered
-    // target (half-viewport padding matches gpui-base's surround clamp).
-    if let Some(line_height) = ed.line_height() {
-        let viewport_h = f64::from(f32::from(ed.input_bounds().size.height));
-        let line_h = f64::from(f32::from(line_height));
-        if line_h > 0.0 && viewport_h > 0.0 {
-            let row_top = f64::from(position.line) * line_h;
-            ed.set_scroll_y_f64((viewport_h / 2.0 - row_top).min(0.0), cx);
-            ed.set_cursor_surrounding_lines(None, window, cx);
-            return false;
-        }
-    }
-
-    // No layout yet — leave the surround override for the first paint reveal.
-    true
-}
-
-/// Centers on `start`, then selects `select_chars` UTF-8 characters from that caret.
-///
-/// Used by Project Search result clicks so the match is visibly marked, matching
-/// in-file Find navigation. Returns the same post-layout clear flag as
-/// [`set_cursor_position_centered`].
+/// was queued using the existing layout.
 pub(crate) fn select_chars_centered(
     ed: &mut EditorState,
     start: Position,
@@ -138,17 +101,37 @@ pub(crate) fn select_chars_centered(
     window: &mut Window,
     cx: &mut Context<'_, EditorState>,
 ) -> bool {
-    let needs_post_layout_clear = set_cursor_position_centered(ed, start, window, cx);
-    if select_chars == 0 {
-        return needs_post_layout_clear;
-    }
-    let end = selection_end_position(start, select_chars);
+    ed.set_cursor_position(start, window, cx);
     let start_offset = ed.text().position_to_offset(&start);
-    let end_offset = ed.text().position_to_offset(&end);
-    if end_offset > start_offset {
-        ed.set_selected_range(start_offset..end_offset, cx);
+    if select_chars != 0 {
+        let end = selection_end_position(start, select_chars);
+        let end_offset = ed.text().position_to_offset(&end);
+        if end_offset > start_offset {
+            ed.set_selected_range(start_offset..end_offset, cx);
+        }
     }
-    needs_post_layout_clear
+
+    // Both cursor and selection updates queue a minimal scroll on an existing
+    // layout. Set the centered target last so it supersedes those requests.
+    if let Some(line_height) = ed.line_height() {
+        let viewport_h = f64::from(f32::from(ed.input_bounds().size.height));
+        let line_h = f64::from(f32::from(line_height));
+        if line_h > 0.0 && viewport_h > 0.0 {
+            let start_point = ed.text().offset_to_point(start_offset);
+            let display_row = ed
+                .display_map()
+                .buffer_pos_to_display_pos(BufferPoint::new(start_point.row, start_point.column))
+                .row;
+            let row_top = display_row.to_f64().unwrap_or_default() * line_h;
+            ed.set_scroll_y_f64(((viewport_h - line_h) / 2.0 - row_top).min(0.0), cx);
+            ed.set_cursor_surrounding_lines(None, window, cx);
+            return false;
+        }
+    }
+
+    // No layout yet — leave the surround override for the first paint reveal.
+    ed.set_cursor_surrounding_lines(Some(SEARCH_REVEAL_SURROUNDING_LINES), window, cx);
+    true
 }
 
 fn next_search_match_centered(
