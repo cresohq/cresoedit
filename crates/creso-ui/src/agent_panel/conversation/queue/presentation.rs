@@ -1,4 +1,4 @@
-use creso_agents::{AgentRunState, QueuedPrompt};
+use creso_agents::QueuedPrompt;
 
 use crate::agent_panel::{AgentSessionRef, AgentSessionState};
 
@@ -14,12 +14,9 @@ fn connecting_prompt(
     session: &AgentSessionState,
     edited_prompt_id: Option<u64>,
 ) -> Option<&QueuedPrompt> {
-    if session.run_state != AgentRunState::Connecting || !session.hub_connected {
-        return None;
-    }
     // Keep an open queue editor visible if its message becomes next in line.
     session
-        .next_queued_prompt()
+        .connecting_prompt()
         .filter(|item| Some(item.id) != edited_prompt_id)
 }
 
@@ -27,7 +24,7 @@ fn connecting_prompt(
 mod tests {
     use std::path::PathBuf;
 
-    use creso_agents::ProviderId;
+    use creso_agents::{AgentRunState, ProviderId};
 
     use super::*;
 

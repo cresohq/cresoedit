@@ -223,6 +223,9 @@ pub struct ChatDetailDto {
     /// Queued prompts with identifiers for actions from the companion.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue_items: Vec<QueuedPromptDto>,
+    /// Queue item to preview in the timeline while the agent connects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connecting_prompt_id: Option<u64>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }

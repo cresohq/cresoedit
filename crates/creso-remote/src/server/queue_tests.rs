@@ -35,6 +35,7 @@ fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, 
         pending_plan: None,
         queued_prompts: queue.iter().map(|item| item.text.clone()).collect(),
         queue_items: QueuedPromptDto::from_queue(queue, sending),
+        connecting_prompt_id: None,
         usage: UsageSnapshot::default(),
     };
     bridge.sync_workspaces(BTreeMap::from([(

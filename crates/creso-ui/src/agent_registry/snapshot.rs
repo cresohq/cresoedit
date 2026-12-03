@@ -257,6 +257,7 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.title.hash(hasher);
     session.selected_model.hash(hasher);
     std::mem::discriminant(&session.run_state).hash(hasher);
+    session.hub_connected.hash(hasher);
     session.last_error.hash(hasher);
     session.send_now.hash(hasher);
     session.messages.len().hash(hasher);
@@ -418,6 +419,7 @@ fn session_to_chat_detail(
         pending_plan: st.pending_plan.clone(),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
         queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
+        connecting_prompt_id: st.connecting_prompt().map(|prompt| prompt.id),
         usage: st.usage.clone(),
     }
 }
@@ -471,6 +473,9 @@ pub(crate) fn workspace_display_name(path: &Path) -> String {
 }
 
 #[cfg(test)]
+mod connecting_prompt_tests;
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -506,6 +511,7 @@ mod tests {
             pending_plan: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
+            connecting_prompt_id: None,
             usage: UsageSnapshot::default(),
         }
     }

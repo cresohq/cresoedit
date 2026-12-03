@@ -492,6 +492,7 @@ fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
         && left.pending_plan == right.pending_plan
         && left.queued_prompts == right.queued_prompts
         && left.queue_items == right.queue_items
+        && left.connecting_prompt_id == right.connecting_prompt_id
         && left.usage == right.usage
         && left.messages.len() == right.messages.len()
         && left
@@ -671,6 +672,7 @@ mod tests {
             pending_plan: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
+            connecting_prompt_id: None,
             usage: UsageSnapshot::default(),
         };
         let identical = base.clone();
@@ -682,5 +684,11 @@ mod tests {
             ..(*shared_msg).clone()
         })];
         assert!(!super::chat_details_equal(&base, &modified));
+
+        let connecting = ChatDetailDto {
+            connecting_prompt_id: Some(1),
+            ..base.clone()
+        };
+        assert!(!super::chat_details_equal(&base, &connecting));
     }
 }

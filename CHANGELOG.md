@@ -22,7 +22,7 @@ new version heading.
 ### Agents
 
 - Switch providers from the chat header and keep working in the same tab. Your next message includes recent conversation history to give the new provider context.
-- The first prompt appears immediately in desktop chat while the agent connects. Later prompts wait in the queue.
+- The first prompt appears in the chat while the agent connects, on desktop and in the Remote Companion. Later prompts wait in the queue.
 - Long own prompts in agent chat start collapsed (~5 lines) with Show more / Show less, on desktop and in the mobile Remote Companion.
 
 ### Explorer

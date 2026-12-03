@@ -1082,7 +1082,8 @@ function renderChatTimelineOnly() {
 function fillChatTimeline(container, detail) {
   container.replaceChildren();
   const messages = detail.messages || [];
-  if (messages.length === 0) {
+  const connectingPrompt = detail.queue_items?.find((item) => item.id === detail.connecting_prompt_id);
+  if (messages.length === 0 && !connectingPrompt && !detail.summary.last_error) {
     container.append(el("div", "empty-state", "Send a prompt below to start chatting."));
     return;
   }
@@ -1183,9 +1184,34 @@ function fillChatTimeline(container, detail) {
     container.append(wrap);
   }
 
+  if (connectingPrompt) {
+    container.append(buildConnectingPrompt(connectingPrompt));
+  }
   if (detail.summary.last_error) {
     container.append(el("div", "error-banner", detail.summary.last_error));
   }
+}
+
+function buildConnectingPrompt(item) {
+  const chat = state.openChat;
+  const message = el("article", "msg msg-user");
+  message.append(el("div", "msg-role-label", "You · Connecting to agent…"));
+  if (item.attachment_count) {
+    const chips = el("div", "chip-row");
+    chips.append(el("span", "chip", queuedAttachmentLabel(item.attachment_count)));
+    message.append(chips);
+  }
+  if (item.text) {
+    const bubble = el("div", "msg-bubble", item.text);
+    if (userMessageIsCollapsible(item.text)) bubble.classList.add("collapsed");
+    message.append(bubble);
+  }
+  const edit = el("button", "btn btn-sm btn-secondary queue-action", "Edit");
+  edit.type = "button";
+  edit.disabled = item.sending;
+  edit.addEventListener("click", () => openQueuedPromptEditor(chat, item));
+  message.append(edit);
+  return message;
 }
 
 function buildToolCallGroup(msgId, toolCalls) {
@@ -1574,12 +1600,17 @@ function fillApprovalSlot(container, workspaceId, chatId, detail) {
 
 function fillQueueSlot(container, detail) {
   const chat = state.openChat;
-  const items = detail.queue_items?.length
+  const queue = detail.queue_items?.length
     ? detail.queue_items
     : (detail.queued_prompts || []).map((text) => ({ text }));
+  const items = detail.connecting_prompt_id == null
+    ? queue
+    : queue.filter((item) => item.id !== detail.connecting_prompt_id);
   const planBlocked = Boolean(detail.pending_plan && state.me?.allow_approvals === false);
-  const action = isBusyState(detail.summary.run_state) ? "Stop & Send" : "Send Now";
-  const key = JSON.stringify([items, chat.sendingQueuedPrompt, planBlocked, action]);
+  const runState = detail.summary.run_state;
+  const action = runState === "connecting" ? "Send Next" : isBusyState(runState) ? "Stop & Send" : "Send Now";
+  const sending = chat.sendingQueuedPrompt != null || queue.some((item) => item.sending);
+  const key = JSON.stringify([items, chat.sendingQueuedPrompt, sending, planBlocked, action]);
   if (queueRenderKeys.get(container) === key) return;
   queueRenderKeys.set(container, key);
 
@@ -1587,7 +1618,6 @@ function fillQueueSlot(container, detail) {
   container.replaceChildren();
   if (items.length === 0) return;
 
-  const sending = chat.sendingQueuedPrompt != null || items.some((item) => item.sending);
   const strip = el("div", "queue-strip queue-strip-actions");
   strip.append(el("div", "queue-count", `Queued (${items.length})`));
   for (const [index, item] of items.entries()) {

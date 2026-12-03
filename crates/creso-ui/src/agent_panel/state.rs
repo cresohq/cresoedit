@@ -70,6 +70,14 @@ pub(crate) struct AgentSessionState {
 }
 
 impl AgentSessionState {
+    /// Prompt set to dispatch when the background CLI connection is ready.
+    pub(crate) fn connecting_prompt(&self) -> Option<&QueuedPrompt> {
+        if self.run_state != AgentRunState::Connecting || !self.hub_connected {
+            return None;
+        }
+        self.next_queued_prompt()
+    }
+
     pub(crate) fn next_queued_prompt(&self) -> Option<&QueuedPrompt> {
         self.prompt_queue
             .iter()
