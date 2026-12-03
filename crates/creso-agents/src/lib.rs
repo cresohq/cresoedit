@@ -16,8 +16,8 @@ mod protocol;
 mod rewind;
 
 pub use chat_store::{
-    MAX_CHAT_TITLE_CHARS, SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, StoredChat,
-    WorkspaceChatStore, clamp_chat_title,
+    ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION,
+    StoredChat, WorkspaceChatStore, clamp_chat_title,
 };
 
 pub use cli_manager::{
