@@ -113,6 +113,13 @@ impl AgentPanelView {
                 })
     }
 
+    pub(crate) fn shows_scheduled_prompts(&self, cx: &App) -> bool {
+        self.is_visible()
+            && self
+                .runtime(cx)
+                .is_some_and(WorkspaceAgentRuntime::has_scheduled_prompts)
+    }
+
     pub(crate) fn status_badge(&self, cx: &App) -> AgentStatusBadge {
         self.runtime(cx)
             .map_or(AgentStatusBadge::Idle(0), |runtime| {

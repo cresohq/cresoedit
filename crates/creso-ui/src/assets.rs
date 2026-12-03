@@ -12,6 +12,7 @@ struct PackAssets;
 gpui_kit::assets::icon_assets!(
     MinimalAssets,
     [
+        Clock,
         File,
         FilePlus,
         Folder,
@@ -158,6 +159,7 @@ mod tests {
         use gpui_kit::assets::IconName;
 
         for icon in [
+            IconName::Clock,
             IconName::KeyRound,
             IconName::ListCollapse,
             IconName::NotebookPen,

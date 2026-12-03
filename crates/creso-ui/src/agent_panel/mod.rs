@@ -18,6 +18,7 @@ mod linked_paths;
 mod option_picker;
 mod profiles;
 mod rewind;
+mod schedule;
 mod sessions;
 mod settings_view;
 mod skills;
@@ -45,6 +46,7 @@ pub(crate) use events::{Effect, TurnOutcome, event_session_id, reduce_agent_even
 use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
+pub(crate) use schedule::ScheduleTimePicker;
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
@@ -70,6 +72,8 @@ pub(crate) struct AgentPanelState {
     last_editor_copy: Option<CapturedEditorCopy>,
     /// Inline attachments keyed by the `InlineToken` IDs currently referenced in `prompt_input`.
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
+    /// Open HH:MM picker — when set, the next composer send schedules for that local time.
+    pub(crate) schedule_picker: Option<ScheduleTimePicker>,
     pub(crate) show_archive_drawer: bool,
     pub(crate) archive_filter: Option<ProviderId>,
     /// Session targeted by the latest agent-tab context menu (Rename / Archive).
@@ -132,6 +136,7 @@ impl AgentPanelState {
             inline_attachment_seq: 0,
             last_editor_copy: None,
             inline_attachments: HashMap::new(),
+            schedule_picker: None,
             show_archive_drawer: false,
             archive_filter: None,
             context_menu_session: None,

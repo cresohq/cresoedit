@@ -20,11 +20,40 @@ impl CresoWorkspace {
             |label| self.render_agent_input_font_setting_row(label, cx),
         );
         section.row(
+            "Planned messages",
+            &["schedule", "send later", "clock", "planned"],
+            |label| self.render_planned_messages_setting_row(label, cx),
+        );
+        section.row(
             "Commit message agent",
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
         );
         section.finish(cx.theme().muted_foreground)
+    }
+
+    fn render_planned_messages_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let enabled = self.config.planned_messages_enabled;
+        let switch = Switch::new("settings-planned-messages")
+            .small()
+            .checked(enabled)
+            .accessibility_label(String::from("Planned messages"))
+            .tooltip(
+                "Show a clock in the agent composer to schedule prompts for later while CresoEdit is open.",
+            )
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.set_planned_messages_enabled(*enabled, cx);
+            }));
+        self.render_setting_row(
+            label,
+            "Schedule agent prompts for a later time (on by default)",
+            switch,
+            cx,
+        )
     }
 
     fn render_agent_input_font_setting_row(
@@ -195,6 +224,20 @@ impl CresoWorkspace {
         self.config
             .set_agent_input_font_size(self.config.agent_input_font_size + delta);
         self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    fn set_planned_messages_enabled(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        self.config.planned_messages_enabled = enabled;
+        if !enabled {
+            self.clear_agent_schedule_picker(cx);
+        }
+        self.persist_config_async(cx);
+        self.set_info(if enabled {
+            "Planned messages: On"
+        } else {
+            "Planned messages: Off"
+        });
         cx.notify();
     }
 }

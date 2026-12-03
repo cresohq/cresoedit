@@ -130,16 +130,16 @@ impl AgentRegistry {
         });
     }
 
-    /// Starts a timer only while a desktop workspace has a live turn.
+    /// Starts a timer while a desktop workspace has a live turn or planned messages.
     pub(crate) fn ensure_working_timer_running(cx: &mut App) {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
         if registry.timer_task.is_some()
-            || !registry
-                .workspaces
-                .values()
-                .any(|runtime| runtime.is_window_open() && runtime.has_active_work())
+            || !registry.workspaces.values().any(|runtime| {
+                runtime.is_window_open()
+                    && (runtime.has_active_work() || runtime.has_scheduled_prompts())
+            })
         {
             return;
         }
@@ -156,14 +156,15 @@ impl AgentRegistry {
     }
 
     fn tick_desktop_elapsed(cx: &mut App) -> bool {
+        Self::drain_due_scheduled_prompts(cx);
         let Some(registry) = cx.try_global::<Self>() else {
             return false;
         };
-        if !registry
-            .workspaces
-            .values()
-            .any(|runtime| runtime.is_window_open() && runtime.has_active_work())
-        {
+        let needs_timer = registry.workspaces.values().any(|runtime| {
+            runtime.is_window_open()
+                && (runtime.has_active_work() || runtime.has_scheduled_prompts())
+        });
+        if !needs_timer {
             cx.update_global::<Self, _>(|registry, _| registry.timer_task = None);
             return false;
         }
@@ -171,12 +172,59 @@ impl AgentRegistry {
             .desktop_panels
             .values()
             .filter_map(gpui_kit::WeakEntity::upgrade)
-            .filter(|panel| panel.read(cx).shows_live_elapsed(cx))
+            .filter(|panel| {
+                let panel = panel.read(cx);
+                panel.shows_live_elapsed(cx) || panel.shows_scheduled_prompts(cx)
+            })
             .collect();
         for panel in panels {
             cx.notify(panel.entity_id());
         }
         true
+    }
+
+    fn drain_due_scheduled_prompts(cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let jobs = cx.update_global::<Self, _>(|registry, _| {
+            let mut jobs = Vec::new();
+            let now = std::time::SystemTime::now();
+            for (cwd, runtime) in &mut registry.workspaces {
+                if !runtime.is_window_open() {
+                    continue;
+                }
+                for session in &mut runtime.sessions {
+                    let is_busy = session.run_state.is_busy();
+                    for item in session.scheduled_prompts.take_due(now) {
+                        jobs.push((
+                            cwd.clone(),
+                            session.local_id,
+                            item.text,
+                            item.attachments,
+                            is_busy,
+                        ));
+                    }
+                }
+            }
+            jobs
+        });
+        if jobs.is_empty() {
+            return;
+        }
+        for (cwd, local_id, prompt, attachments, is_busy) in jobs {
+            if is_busy {
+                Self::with_session_mut(&cwd, local_id, true, cx, |session| {
+                    session.prompt_queue.enqueue(prompt, attachments);
+                });
+            } else if !Self::dispatch_prompt_now(&cwd, local_id, &prompt, &attachments, cx) {
+                Self::with_session_mut(&cwd, local_id, true, cx, |session| {
+                    session.prompt_queue.enqueue(prompt, attachments);
+                });
+            } else {
+                Self::notify_workspace_windows(&cwd, cx);
+            }
+        }
     }
 
     pub(super) fn reconcile_attached_window_selections(canonical_cwd: &Path, cx: &mut App) {

@@ -7,6 +7,10 @@ new version heading.
 
 ## 1.5.0
 
+### Updates
+
+- Automatic update checks now run every hour while CresoEdit is open (was every 4 hours).
+
 ### Performance
 
 - Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
@@ -25,6 +29,7 @@ new version heading.
 
 ### Agents
 
+- Plan agent prompts for later with a clock in the composer (desktop): type hour and minute, or nudge with ↑/↓. Scheduled messages send automatically while CresoEdit stays open; turn the feature off under Settings → Agents.
 - Switch providers from the chat header and keep working in the same tab. Your next message includes recent conversation history to give the new provider context.
 - The first prompt appears in the chat while the agent connects, on desktop and in the Remote Companion. Later prompts wait in the queue.
 - Long own prompts in agent chat start collapsed (~5 lines) with Show more / Show less, on desktop and in the mobile Remote Companion.

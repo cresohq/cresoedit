@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use creso_agents::{
     AccountProfile, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
     ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision, PromptQueue,
-    ProviderId, QueuedPrompt, StoredChat, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
+    ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, ToolCallStatus, UsageSnapshot,
+    collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -54,6 +55,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) pending_image_pastes: HashSet<u64>,
     pub(crate) supports_images: Option<bool>,
     pub(crate) prompt_queue: PromptQueue,
+    /// In-memory prompts waiting for a wall-clock send time (cleared when the app quits).
+    pub(crate) scheduled_prompts: ScheduledPromptQueue,
     pub(crate) send_now: Option<u64>,
     pub(crate) text_needs_break: bool,
     pub(crate) turn_started_at: Option<Instant>,
@@ -119,6 +122,7 @@ impl AgentSessionState {
             pending_image_pastes: HashSet::new(),
             supports_images: None,
             prompt_queue: PromptQueue::default(),
+            scheduled_prompts: ScheduledPromptQueue::default(),
             send_now: None,
             text_needs_break: false,
             turn_started_at: Some(Instant::now()),
@@ -176,6 +180,7 @@ impl AgentSessionState {
             pending_image_pastes: HashSet::new(),
             supports_images: None,
             prompt_queue: PromptQueue::default(),
+            scheduled_prompts: ScheduledPromptQueue::default(),
             send_now: None,
             text_needs_break: false,
             turn_started_at: hub_connected.then(Instant::now),

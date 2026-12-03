@@ -55,6 +55,8 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 ![The full-window AI workspace with four provider tabs and the Codex menu open to switch between two account profiles.](docs/media/agents.webp)
 
+**Schedule a prompt for later.** Use the clock in the desktop composer to set a time (type the hour and minute, or nudge with ↑/↓). Planned messages send automatically while CresoEdit stays open; turn the feature off under **Settings → Agents**.
+
 **Dictate a prompt. Listen to the reply.** Use the composer microphone for dictation, with a downloadable Whisper model for offline transcription. In **Settings → Speech**, download a Piper voice, then click the speaker icon on a completed assistant reply to hear it read aloud.
 
 ![Speech settings with the local Whisper engine, downloadable models, and Piper read-aloud voices.](docs/media/speech-settings.webp)
