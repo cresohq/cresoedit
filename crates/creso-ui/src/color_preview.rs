@@ -413,13 +413,25 @@ impl CresoWorkspace {
         self.open_color_picker_at_cursor(doc_id, window, cx);
     }
 
+    /// Returns `true` when the Color Picker add-on is enabled and allowed for `doc_id`'s path.
+    pub(crate) fn color_picker_enabled_for_doc(&self, doc_id: DocumentId) -> bool {
+        self.color_picker_enabled()
+            && self
+                .tabs
+                .document(doc_id)
+                .is_some_and(|doc| self.config.color_picker_enabled_for_path(doc.path()))
+    }
+
     pub(crate) fn refresh_color_previews(
         &mut self,
         doc_id: DocumentId,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let provider = self.color_provider().cloned();
+        let allowed_for_doc = self.color_picker_enabled_for_doc(doc_id);
+        let provider = allowed_for_doc
+            .then(|| self.color_provider().cloned())
+            .flatten();
         let generation = self.addon_generation();
         let Some(slot) = self.editors.get_mut(&doc_id) else {
             return;
@@ -476,7 +488,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.color_picker_enabled() {
+        if !self.color_picker_enabled_for_doc(doc_id) {
             return;
         }
         let Some(slot) = self.editors.get(&doc_id) else {
@@ -498,7 +510,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.color_picker_enabled() {
+        if !self.color_picker_enabled_for_doc(doc_id) {
             return;
         }
         let Some(slot) = self.editors.get(&doc_id) else {
@@ -598,7 +610,9 @@ impl CresoWorkspace {
         doc_id: DocumentId,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if !self.color_picker_enabled() || self.editors.get(&doc_id)?.color_previews.is_empty() {
+        if !self.color_picker_enabled_for_doc(doc_id)
+            || self.editors.get(&doc_id)?.color_previews.is_empty()
+        {
             return None;
         }
         let workspace = cx.weak_entity();
@@ -703,10 +717,10 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn active_color_under_cursor(&self, cx: &App) -> Option<(DocumentId, ColorMatch)> {
-        if !self.color_picker_enabled() {
+        let doc_id = self.active_focused_doc_id()?;
+        if !self.color_picker_enabled_for_doc(doc_id) {
             return None;
         }
-        let doc_id = self.active_focused_doc_id()?;
         let slot = self.editors.get(&doc_id)?;
         let editor = slot.state.read(cx);
         let lit = color_at_offset(&slot.color_previews, editor.cursor())?;

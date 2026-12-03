@@ -60,6 +60,9 @@ impl CresoWorkspace {
         // preferences (theme, fonts, keybindings, …) from a sibling's config persist.
         let explorer_ignore_changed =
             next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
+        let color_exts_changed =
+            next.color_picker_extensions != self.config.color_picker_extensions;
+        let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.apply_window_ui_scale(window);
@@ -67,6 +70,12 @@ impl CresoWorkspace {
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
             self.recompute_editor_gutter_in_memory(id, cx);
+        }
+        if color_exts_changed {
+            self.refresh_all_color_previews(window, cx);
+        }
+        if symbol_nav_changed {
+            self.apply_symbol_navigation_setting(window, cx);
         }
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
@@ -82,11 +91,20 @@ impl CresoWorkspace {
     ) {
         let explorer_ignore_changed =
             next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
+        let color_exts_changed =
+            next.color_picker_extensions != self.config.color_picker_extensions;
+        let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         self.config = next;
         self.sync_all_editor_soft_wrap(window, cx);
         self.reapply_keybindings(cx);
         self.sync_terminal_grid_size(window, cx);
         self.refresh_appearance(window, cx);
+        if color_exts_changed {
+            self.refresh_all_color_previews(window, cx);
+        }
+        if symbol_nav_changed {
+            self.apply_symbol_navigation_setting(window, cx);
+        }
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }

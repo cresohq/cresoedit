@@ -132,6 +132,9 @@ pub(crate) fn filter_file_symbols(
 impl CresoWorkspace {
     /// Extracts live symbols from the currently focused text editor buffer.
     pub(crate) fn active_document_symbols(&self, limit_query: Option<&str>) -> Vec<SymbolDef> {
+        if !self.config.symbol_navigation {
+            return Vec::new();
+        }
         let Some(doc_id) = self.active_focused_doc_id() else {
             return Vec::new();
         };

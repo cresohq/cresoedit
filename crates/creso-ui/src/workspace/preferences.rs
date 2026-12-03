@@ -140,6 +140,12 @@ impl CresoWorkspace {
                 .placeholder("md, txt")
                 .default_value(initial_exts)
         });
+        let initial_color_exts = self.config.format_color_picker_extensions();
+        let color_picker_extensions_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("All files (e.g. json, css)")
+                .default_value(initial_color_exts)
+        });
         let (remote_port_input, remote_public_url_input, mut subs) =
             self.build_remote_settings_inputs(window, cx);
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
@@ -157,6 +163,22 @@ impl CresoWorkspace {
                 }
             },
         );
+        let color_ext_sub = cx.subscribe_in(
+            &color_picker_extensions_input,
+            window,
+            |this, state, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                    let raw = state.read(cx).value().to_string();
+                    let next = AppConfig::parse_extension_list(&raw);
+                    if this.config.color_picker_extensions != next {
+                        this.config.color_picker_extensions = next;
+                        this.refresh_all_color_previews(window, cx);
+                        this.persist_config_async(cx);
+                        cx.notify();
+                    }
+                }
+            },
+        );
         let search_sub = cx.subscribe_in(
             &search_input,
             window,
@@ -167,22 +189,23 @@ impl CresoWorkspace {
             },
         );
         let shortcut_search_sub = Self::intercept_settings_search(cx);
-        subs.extend([wrap_sub, search_sub, shortcut_search_sub]);
+        subs.extend([wrap_sub, color_ext_sub, search_sub, shortcut_search_sub]);
 
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
 
-        self.modal.active = Some(ActiveModal::Settings(SettingsModalState {
+        self.modal.active = Some(ActiveModal::Settings(Box::new(SettingsModalState {
             category: SettingsCategory::default(),
             focus_handle,
             search_input,
             wrap_extensions_input,
+            color_picker_extensions_input,
             remote_port_input,
             remote_public_url_input,
             skills: SkillSettings::default(),
             recording_action: None,
             _subscriptions: subs,
-        }));
+        })));
         cx.notify();
     }
 
@@ -265,6 +288,22 @@ impl CresoWorkspace {
             self.set_info("All shortcuts reset to defaults");
             cx.notify();
         }
+    }
+
+    pub(crate) fn toggle_symbol_navigation(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.symbol_navigation = !self.config.symbol_navigation;
+        self.apply_symbol_navigation_setting(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.symbol_navigation {
+            "Symbol search & Go to Definition: On"
+        } else {
+            "Symbol search & Go to Definition: Off"
+        });
+        cx.notify();
     }
 
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {

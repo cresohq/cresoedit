@@ -81,7 +81,7 @@ pub(crate) enum ActiveModal {
         _subscription: Subscription,
     },
     /// Native Settings UI (`Cmd+,` / macOS menu bar → Settings…).
-    Settings(SettingsModalState),
+    Settings(Box<SettingsModalState>),
     /// Cursor / VS Code-style Git error or confirmation dialog.
     GitDialog(GitDialogState),
     /// First-run setup wizard (welcome → theme → project → agents → features).

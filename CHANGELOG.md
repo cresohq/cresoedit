@@ -14,6 +14,8 @@ new version heading.
 
 ### Editor
 
+- Added a **Color picker file extensions** setting (under Settings → Editor) to restrict inline color previews and the color picker to specific file formats (e.g. `json, css`), or leave empty for all files.
+- Added a **Symbol search & Go to Definition** toggle (under Settings → Editor) to disable project symbol indexing, Quick Open symbol search (`@` / `#`), symbol hover previews, and `⌘Click` / `F12` Go-to-Definition.
 - Clicking a Project Search result centers the match in the editor even when the file is already open.
 
 ### Agents

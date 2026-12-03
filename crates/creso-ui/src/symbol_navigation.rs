@@ -67,6 +67,9 @@ impl EditorNavigationProvider {
     ) -> Option<(Arc<RwLock<SymbolIndex>>, Option<PathBuf>, LanguageId)> {
         let entity = self.workspace.upgrade()?;
         let ws = entity.read(cx);
+        if !ws.config.symbol_navigation {
+            return None;
+        }
         let doc = ws.tabs.document(self.doc_id)?;
         Some((
             Arc::clone(&ws.symbols.index),
