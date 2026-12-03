@@ -72,7 +72,7 @@ pub struct StoredChat {
     /// Whether this chat has been moved to the workspace archive.
     pub archived: bool,
     /// When true, the next outbound prompt should include a local transcript handoff because the
-    /// CLI session was recreated under a different account (remote IDs are account-scoped).
+    /// CLI session was recreated under a different provider or account.
     #[serde(default)]
     pub needs_history_handoff: bool,
     /// Last modification timestamp in seconds since UNIX epoch.

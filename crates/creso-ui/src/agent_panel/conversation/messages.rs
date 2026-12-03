@@ -61,7 +61,7 @@ impl AgentPanelView {
             .as_ref()
             .is_some_and(|edit| edit.id == msg_id)
         {
-            card = card.child(self.render_sent_prompt_edit(session, msg_id));
+            card = card.child(self.render_sent_prompt_edit(session, msg));
         } else if !body_blocks.is_empty() {
             card = self.append_message_body_card(card, session, msg, is_user, body_blocks, cx);
         }
@@ -208,7 +208,8 @@ impl AgentPanelView {
         )
     }
 
-    fn render_sent_prompt_edit(&self, session: AgentSessionRef<'_>, msg_id: u64) -> Div {
+    fn render_sent_prompt_edit(&self, session: AgentSessionRef<'_>, msg: &ChatMessage) -> Div {
+        let msg_id = msg.id;
         let local_id = session.state.local_id;
         let Some(edit) = session.ui.rewind_edit.as_ref() else {
             return div();
@@ -241,7 +242,11 @@ impl AgentPanelView {
                         Button::new(("submit-sent-edit", msg_id))
                             .xsmall()
                             .label("Rewind and Send")
-                            .disabled(session.state.rewinding || session.state.run_state.is_busy())
+                            .disabled(
+                                session.state.rewinding
+                                    || session.state.run_state.is_busy()
+                                    || !session.state.can_rewind(msg),
+                            )
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.rewind_agent_prompt(local_id, msg_id, true, window, cx);
                             })),

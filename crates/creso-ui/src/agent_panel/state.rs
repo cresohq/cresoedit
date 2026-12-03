@@ -1,5 +1,7 @@
 //! GPUI-independent agent session state and transitions.
 
+mod session_switch;
+
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -204,26 +206,10 @@ impl AgentSessionState {
     ) {
         self.local_id = live_id;
         self.apply_profile(Some(profile));
-        self.remote_session_id = None;
+        self.reset_for_fresh_session();
         self.hub_connected = true;
-        self.supports_images = None;
-        self.models.clear();
-        self.config_options.clear();
-        self.pending_permission = None;
-        self.pending_plan = None;
-        self.plan_handoff = PlanHandoff::None;
         self.run_state = AgentRunState::Connecting;
         self.turn_started_at = Some(Instant::now());
-        self.last_error = None;
-        self.needs_history_handoff = self.messages.iter().any(|message| {
-            matches!(
-                message.role,
-                ChatMessageRole::User | ChatMessageRole::Assistant
-            ) && !message.text.trim().is_empty()
-        });
-        if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {
-            Arc::make_mut(last).is_streaming = false;
-        }
     }
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.

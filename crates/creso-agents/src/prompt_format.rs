@@ -231,17 +231,50 @@ pub fn format_account_switch_handoff<'a>(
     messages: impl IntoIterator<Item = &'a ChatMessage>,
     user_prompt: &str,
 ) -> String {
+    format_handoff(
+        messages,
+        user_prompt,
+        "The chat account was switched. The CLI session is new and has no prior context. \
+         Below is the conversation so far from the previous account. Continue from it and \
+         follow the user's latest message at the end.\n\n",
+    )
+}
+
+/// Seeds a fresh agent session with recent conversation text. Attachment positions are updated
+/// to refer to the current user prompt inside the combined text.
+pub fn format_history_handoff<'a>(
+    messages: impl IntoIterator<Item = &'a ChatMessage>,
+    user_prompt: &str,
+    attachments: &mut [ContextAttachment],
+) -> String {
+    let prompt = format_handoff(
+        messages,
+        user_prompt,
+        "Below is an excerpt of the prior conversation for context. Continue from it and \
+         follow the user's latest message at the end.\n\n",
+    );
+    let offset = prompt.len() - user_prompt.len();
+    for attachment in attachments {
+        attachment.inline_range = attachment
+            .inline_range
+            .filter(|&(start, end)| is_valid_inline_range(user_prompt, start, end))
+            .map(|(start, end)| (offset + start, offset + end));
+    }
+    prompt
+}
+
+fn format_handoff<'a>(
+    messages: impl IntoIterator<Item = &'a ChatMessage>,
+    user_prompt: &str,
+    introduction: &str,
+) -> String {
     let turns = collect_handoff_turns(messages);
     if turns.is_empty() {
         return user_prompt.to_owned();
     }
 
     let (selected, truncated) = select_recent_turns(&turns, ACCOUNT_SWITCH_HANDOFF_BUDGET);
-    let mut out = String::from(
-        "The chat account was switched. The CLI session is new and has no prior context. \
-         Below is the conversation so far from the previous account. Continue from it and \
-         follow the user's latest message at the end.\n\n",
-    );
+    let mut out = String::from(introduction);
     if truncated {
         out.push_str(
             "(Earlier turns were omitted to fit context limits; newest messages are kept.)\n\n",
@@ -599,5 +632,26 @@ mod tests {
         assert!(wire.ends_with("### User\ncontinue"));
         // Oldest bulk turns should be dropped first.
         assert!(!wire.contains(&format!("### User\n{old}")));
+    }
+
+    #[test]
+    fn history_handoff_keeps_inline_attachments_in_the_current_prompt() {
+        let previous = chat_message(1, ChatMessageRole::User, "Previous request");
+        let prompt = "Ändere TOKEN bitte";
+        let start = "Ändere ".len();
+        let mut attachments = [ContextAttachment {
+            label: String::from("src/main.rs"),
+            path: "src/main.rs".into(),
+            line_range: None,
+            snippet: None,
+            image: None,
+            prompt_skill: false,
+            inline_range: Some((start, start + "TOKEN".len())),
+        }];
+
+        let combined = format_history_handoff([&previous], prompt, &mut attachments);
+        let formatted = format_prompt_with_attachments(&combined, &attachments);
+        assert!(formatted.contains("### User\nPrevious request"));
+        assert!(formatted.ends_with("### User\nÄndere `src/main.rs` bitte"));
     }
 }

@@ -10,7 +10,7 @@ use std::time::Instant;
 use creso_agents::{
     AccountProfile, AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment,
     LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title,
-    format_account_switch_handoff, oneshot_low_effort_config,
+    format_history_handoff, oneshot_low_effort_config,
 };
 use gpui_kit::{App, BorrowAppContext, WindowId};
 use tracing::info;
@@ -391,22 +391,18 @@ impl AgentRegistry {
                 ));
                 return (false, None);
             }
-            // Seed the new CLI thread after an account switch; keep the UI timeline on the short
-            // user prompt so the handoff blob is not duplicated in chat history.
+            // Only the wire prompt includes history. Keep the local message and its chips intact.
+            let mut wire_attachments = attachments.to_vec();
             let wire_prompt = if s.needs_history_handoff {
-                format_account_switch_handoff(s.messages.iter().map(AsRef::as_ref), prompt)
+                format_history_handoff(
+                    s.messages.iter().map(AsRef::as_ref),
+                    prompt,
+                    &mut wire_attachments,
+                )
             } else {
                 prompt.to_owned()
             };
-            let send_res = reg
-                .hub
-                .send_prompt(local_id, wire_prompt, attachments.to_vec());
-            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                return (false, None);
-            };
-            let Some(s) = rt.session_mut(local_id) else {
-                return (false, None);
-            };
+            let send_res = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments);
             if let Err(err) = send_res {
                 s.run_state = AgentRunState::Error;
                 s.turn_started_at = None;
