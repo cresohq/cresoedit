@@ -205,3 +205,98 @@ fn conflicting_stash_pop_keeps_the_stash_available() -> Result<(), Box<dyn Error
     assert_eq!(git(repo.root(), &["show", ":3:note.txt"])?, "stashed");
     Ok(())
 }
+
+#[test]
+fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+
+    // Base branch (`develop`) tracks a generated manifest file (`mix-manifest.json`).
+    fs::write(root.join("mix-manifest.json"), "{\"app.js\":\"v1\"}\n")?;
+    repo.stage_file("mix-manifest.json")?;
+    repo.commit("Track mix-manifest on develop")?;
+    repo.rename_branch("main", "develop")?;
+
+    // Feature branch adds `mix-manifest.json` to `.gitignore` and removes it from Git
+    // while keeping/regenerating the ignored build artifact on disk.
+    repo.create_and_switch_branch("feature/ignore-manifest")?;
+    fs::write(root.join(".gitignore"), "mix-manifest.json\n")?;
+    git(root, &["rm", "--cached", "mix-manifest.json"])?;
+    repo.stage_file(".gitignore")?;
+    repo.commit("Ignore mix-manifest.json")?;
+    fs::write(
+        root.join("mix-manifest.json"),
+        "{\"app.js\":\"local-build\"}\n",
+    )?;
+
+    // Switching back to `develop` succeeds just like standard `git switch` / Cursor / VS Code.
+    repo.switch_branch("develop")?;
+    assert_eq!(repo.status()?.branch, "develop");
+    assert_eq!(
+        fs::read_to_string(root.join("mix-manifest.json"))?,
+        "{\"app.js\":\"v1\"}\n"
+    );
+
+    // Creating a branch from `develop` while on `feature/ignore-manifest` with a local
+    // ignored manifest also succeeds cleanly.
+    repo.switch_branch("feature/ignore-manifest")?;
+    fs::write(
+        root.join("mix-manifest.json"),
+        "{\"app.js\":\"local-build-2\"}\n",
+    )?;
+    repo.create_and_switch_branch_from("from-develop", Some("develop"))?;
+    assert_eq!(repo.status()?.branch, "from-develop");
+    assert_eq!(
+        fs::read_to_string(root.join("mix-manifest.json"))?,
+        "{\"app.js\":\"v1\"}\n"
+    );
+
+    // Merging a commit that adds a tracked file whose path is gitignored on the current
+    // branch also overwrites the ignored file instead of aborting.
+    repo.switch_branch("develop")?;
+    fs::write(root.join("mix-manifest.json"), "{\"app.js\":\"v2\"}\n")?;
+    repo.stage_file("mix-manifest.json")?;
+    repo.commit("Update mix-manifest on develop")?;
+    repo.switch_branch("feature/ignore-manifest")?;
+    fs::write(
+        root.join("mix-manifest.json"),
+        "{\"app.js\":\"local-build-3\"}\n",
+    )?;
+    // Non-ignored untracked file that collides with `develop` must still be protected!
+    repo.switch_branch("develop")?;
+    fs::write(root.join("untracked-collision.txt"), "tracked on develop\n")?;
+    repo.stage_file("untracked-collision.txt")?;
+    repo.commit("Add tracked file on develop")?;
+
+    repo.switch_branch("feature/ignore-manifest")?;
+    fs::write(root.join("untracked-collision.txt"), "my unsaved draft\n")?;
+    assert!(repo.switch_branch("develop").is_err());
+    assert!(repo.merge_branch("develop").is_err());
+    assert_eq!(repo.status()?.branch, "feature/ignore-manifest");
+    assert_eq!(
+        fs::read_to_string(root.join("untracked-collision.txt"))?,
+        "my unsaved draft\n"
+    );
+
+    // Removing the non-ignored collision allows merging a branch that tracks an ignored file.
+    fs::remove_file(root.join("untracked-collision.txt"))?;
+    repo.switch_branch("develop")?;
+    repo.create_and_switch_branch("feature/ignored-merge")?;
+    fs::write(root.join(".gitignore"), "generated.json\n")?;
+    repo.stage_file(".gitignore")?;
+    repo.commit("Ignore generated.json")?;
+    repo.create_and_switch_branch("feature/tracks-generated")?;
+    fs::write(root.join("generated.json"), "{\"from\":\"branch\"}\n")?;
+    git(root, &["add", "-f", "generated.json"])?;
+    repo.commit("Force-track generated.json")?;
+    repo.switch_branch("feature/ignored-merge")?;
+    fs::write(root.join("generated.json"), "{\"from\":\"local-build\"}\n")?;
+    repo.merge_branch("feature/tracks-generated")?;
+    assert_eq!(
+        fs::read_to_string(root.join("generated.json"))?,
+        "{\"from\":\"branch\"}\n"
+    );
+
+    Ok(())
+}

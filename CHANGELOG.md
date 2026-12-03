@@ -23,6 +23,10 @@ new version heading.
 - Right-click a file or folder in the Explorer (or an editor tab) to copy its absolute or project-relative path.
 - Right-click a file or folder in the Explorer, or a terminal session tab, to open Terminal.app or a new integrated terminal tab in that folder.
 
+### Git
+
+- Switching or merging branches now matches standard Git (and Cursor / VS Code) by allowing tracked files on the target branch to overwrite locally gitignored files (such as build artifacts like `mix-manifest.json` after removing them from Git and adding them to `.gitignore`), while still protecting modified and non-ignored untracked files.
+
 ### Themes
 
 - Added six low-glare **Matte** light themes (Creso Linen, Creso Mist, Creso Sage, Creso Dusk Rose, Creso E-Ink, and Creso Sand) with a `Matte` category badge and category filtering in the theme picker.
