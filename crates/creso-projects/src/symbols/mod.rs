@@ -397,7 +397,9 @@ impl SymbolIndex {
     }
 }
 
-pub(super) const fn is_symbol_indexable_language(language: LanguageId) -> bool {
+/// Returns `true` when `language` supports lightweight symbol extraction and Go-to-Definition.
+#[must_use]
+pub const fn is_symbol_indexable_language(language: LanguageId) -> bool {
     matches!(
         language,
         LanguageId::Php

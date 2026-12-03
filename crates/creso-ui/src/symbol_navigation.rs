@@ -92,7 +92,12 @@ impl DefinitionProvider for EditorNavigationProvider {
         let Some((index, current_file, language)) = self.snapshot_context(cx) else {
             return Task::ready(Ok(Vec::new()));
         };
-        let source = text.to_string();
+        if !creso_projects::is_symbol_indexable_language(language)
+            || text.len() > creso_core::MAX_SYMBOL_NAVIGATION_BYTES
+        {
+            return Task::ready(Ok(Vec::new()));
+        }
+        let rope_for_bg = text.clone();
         let text_clone = text.clone();
         let workspace = self.workspace.clone();
 
@@ -100,6 +105,7 @@ impl DefinitionProvider for EditorNavigationProvider {
             let resolved = cx
                 .background_executor()
                 .spawn(async move {
+                    let source = rope_for_bg.to_string();
                     let guard = index.read().ok()?;
                     guard.resolve_definition(current_file.as_deref(), &source, offset, language)
                 })
@@ -166,7 +172,12 @@ impl HoverProvider for EditorNavigationProvider {
         let Some((index, current_file, language)) = self.snapshot_context(cx) else {
             return Task::ready(Ok(None));
         };
-        let source = text.to_string();
+        if !creso_projects::is_symbol_indexable_language(language)
+            || text.len() > creso_core::MAX_SYMBOL_NAVIGATION_BYTES
+        {
+            return Task::ready(Ok(None));
+        }
+        let rope_for_bg = text.clone();
         let text_clone = text.clone();
         let shortcut = open_link_shortcut_label(cx);
 
@@ -174,6 +185,7 @@ impl HoverProvider for EditorNavigationProvider {
             let resolved = cx
                 .background_executor()
                 .spawn(async move {
+                    let source = rope_for_bg.to_string();
                     let guard = index.read().ok()?;
                     guard.resolve_definition(current_file.as_deref(), &source, offset, language)
                 })

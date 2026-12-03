@@ -15,8 +15,8 @@ use gpui_kit::{
 
 use crate::workspace::CresoWorkspace;
 
-/// Skip running `git blame` on unusually large tracked files (2 MiB).
-const MAX_BLAME_FILE_BYTES: usize = 2 * 1024 * 1024;
+/// Skip running `git blame` on unusually large tracked files.
+const MAX_BLAME_FILE_BYTES: usize = creso_core::MAX_GUTTER_DIFF_BYTES;
 /// Horizontal spacing between the end of the line's text and the blame label (at 100% scale).
 const BLAME_GAP_PX: f32 = 24.0;
 /// Right margin inside the editor viewport to keep clear of the vertical scrollbar.
@@ -35,8 +35,7 @@ const SECONDS_PER_YEAR: i64 = 365 * SECONDS_PER_DAY;
 /// Cached `HEAD` Git blame data and its live line-remapped projection for one open document.
 #[derive(Debug, Clone)]
 pub(crate) struct EditorBlameCache {
-    repo_root: PathBuf,
-    rel_path: String,
+    doc_path: PathBuf,
     head_text: Arc<str>,
     head_blame: FileBlame,
     mapped: FileBlame,
@@ -45,8 +44,7 @@ pub(crate) struct EditorBlameCache {
 impl EditorBlameCache {
     /// Creates a new blame cache and maps it onto `current_text`.
     pub(crate) fn new(
-        repo_root: PathBuf,
-        rel_path: String,
+        doc_path: PathBuf,
         head_text: impl Into<Arc<str>>,
         head_blame: FileBlame,
         current_text: &str,
@@ -54,8 +52,7 @@ impl EditorBlameCache {
         let head_text: Arc<str> = head_text.into();
         let mapped = head_blame.remap_to_text(&head_text, current_text);
         Self {
-            repo_root,
-            rel_path,
+            doc_path,
             head_text,
             head_blame,
             mapped,
@@ -83,25 +80,14 @@ impl EditorBlameCache {
         &self.head_text
     }
 
-    /// Returns `true` when this cache belongs to `repo_root` and `rel_path`.
-    pub(crate) fn matches_repo(&self, repo_root: &Path) -> bool {
-        self.repo_root == repo_root
-    }
-
-    /// Returns `true` when this cache matches `repo_root` and repository-relative `rel_path`.
-    #[cfg(test)]
-    pub(crate) fn matches_file(&self, repo_root: &Path, rel_path: &str) -> bool {
-        self.repo_root == repo_root && self.rel_path == rel_path
+    /// Returns `true` when this cache was computed for `doc_path` (zero filesystem syscalls).
+    pub(crate) fn matches_doc_path(&self, doc_path: &Path) -> bool {
+        self.doc_path == doc_path
     }
 
     /// Returns the blame provenance for a 0-based line in the current buffer.
     pub(crate) fn line(&self, zero_based_line: usize) -> Option<LineBlame<'_>> {
         self.mapped.line(zero_based_line)
-    }
-
-    /// Repository-relative path this cache was fetched for.
-    pub(crate) fn rel_path(&self) -> &str {
-        &self.rel_path
     }
 }
 
@@ -262,75 +248,87 @@ impl CresoWorkspace {
         if !self.config.git.inline_blame {
             return;
         }
-        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
+        let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
+        if doc.text_byte_len() > MAX_BLAME_FILE_BYTES {
+            return;
+        }
+        let Some(path) = doc.path() else {
+            return;
+        };
+        let doc_path = path.to_path_buf();
         let Some(repo) = self.git_repo_for_file_path(path) else {
             return;
         };
         let Some(rel_path) = repo.relative_path(path) else {
             return;
         };
-        let repo_root = repo.root().to_path_buf();
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        let current_rope = slot.state.read(cx).text().clone();
+        let existing_head = slot.head_text.clone();
+        let target_revision = slot.revision;
 
         cx.spawn_in(window, async move |this, cx| {
-            let rel_for_git = rel_path.clone();
+            let doc_path_bg = doc_path.clone();
             let fetched = cx
                 .background_executor()
                 .spawn(async move {
-                    let head_text = repo.head_file_content(&rel_for_git).ok().flatten()?;
+                    let head_text = repo.head_file_content(&rel_path).ok().flatten()?;
                     if head_text.len() > MAX_BLAME_FILE_BYTES {
                         return None;
                     }
-                    let head_blame = repo.blame_head_file(&rel_for_git).ok().flatten()?;
-                    Some((head_text, head_blame))
+                    let head_blame = repo.blame_head_file(&rel_path).ok().flatten()?;
+                    let shared_head: Arc<str> = match existing_head {
+                        Some(existing) if existing.as_ref() == head_text => existing,
+                        _ => Arc::<str>::from(head_text),
+                    };
+                    let current_text = current_rope.to_string();
+                    let cache =
+                        EditorBlameCache::new(doc_path_bg, shared_head, head_blame, &current_text);
+                    Some(cache)
                 })
                 .await;
 
-            let _ = this.update(cx, |ws, cx| {
-                let active_repo = ws.git_repo_for_root(&repo_root);
-                let path_matches = active_repo.as_ref().is_some_and(|active| {
-                    ws.tabs
-                        .document(doc_id)
-                        .and_then(Document::path)
-                        .and_then(|p| active.relative_path(p))
-                        .is_some_and(|active_rel| active_rel == rel_path)
-                });
-
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let path_matches = ws
+                    .tabs
+                    .document(doc_id)
+                    .and_then(Document::path)
+                    .is_some_and(|p| p == doc_path);
                 if !path_matches {
                     return;
                 }
 
-                let current_text = ws
-                    .editors
-                    .get(&doc_id)
-                    .map(|slot| slot.state.read(cx).value().to_string());
-
-                if let (Some(slot), Some(current_text)) =
-                    (ws.editors.get_mut(&doc_id), current_text)
-                {
-                    slot.git_blame = fetched.map(|(head_text, head_blame)| {
-                        let shared_head: Arc<str> = match slot.head_text.as_ref() {
-                            Some(existing) if existing.as_ref() == head_text => {
-                                Arc::clone(existing)
-                            }
-                            _ => {
-                                let arc = Arc::<str>::from(head_text);
-                                if slot.head_text.is_none() {
-                                    slot.head_text = Some(Arc::clone(&arc));
-                                }
-                                arc
-                            }
-                        };
-                        EditorBlameCache::new(
-                            repo_root,
-                            rel_path,
-                            shared_head,
-                            head_blame,
-                            &current_text,
-                        )
-                    });
-                    cx.notify();
+                let needs_remap = if let Some(slot) = ws.editors.get_mut(&doc_id) {
+                    if let Some(cache) = fetched {
+                        if slot.head_text.is_none() {
+                            slot.head_text = Some(Arc::clone(cache.head_text()));
+                        }
+                        slot.git_blame = Some(cache);
+                        let stale = slot.revision != target_revision;
+                        cx.notify();
+                        stale
+                    } else {
+                        if slot.git_blame.take().is_some() {
+                            cx.notify();
+                        }
+                        false
+                    }
+                } else {
+                    false
+                };
+                if needs_remap && let Some(slot) = ws.editors.get(&doc_id) {
+                    let text: Arc<str> = Arc::from(slot.state.read(cx).text().to_string());
+                    ws.schedule_editor_analysis(
+                        doc_id,
+                        text,
+                        std::time::Duration::ZERO,
+                        window,
+                        cx,
+                    );
                 }
             });
         })
@@ -348,15 +346,9 @@ impl CresoWorkspace {
             return None;
         }
         let doc_path = self.tabs.document(doc_id).and_then(Document::path)?;
-        let repo = self.git_repo_for_file_path(doc_path)?;
-        let repo_root = repo.root().to_path_buf();
         let slot = self.editors.get(&doc_id)?;
         let cache = slot.git_blame.as_ref()?;
-        if !cache.matches_repo(&repo_root) {
-            return None;
-        }
-        let current_rel = repo.relative_path(doc_path)?;
-        if cache.rel_path() != current_rel {
+        if !cache.matches_doc_path(doc_path) {
             return None;
         }
 
@@ -511,14 +503,13 @@ filename src/lib.rs
 ";
         let head_blame = parse_blame_porcelain(raw.as_bytes());
         let mut cache = EditorBlameCache::new(
-            PathBuf::from("/repo"),
-            String::from("src/lib.rs"),
+            PathBuf::from("/repo/src/lib.rs"),
             String::from("one\ntwo\n"),
             head_blame,
             "one\ntwo\n",
         );
-        assert!(cache.matches_file(PathBuf::from("/repo").as_path(), "src/lib.rs"));
-        assert!(!cache.matches_file(PathBuf::from("/other").as_path(), "src/lib.rs"));
+        assert!(cache.matches_doc_path(PathBuf::from("/repo/src/lib.rs").as_path()));
+        assert!(!cache.matches_doc_path(PathBuf::from("/repo/src/other.rs").as_path()));
         assert!(matches!(cache.line(0), Some(LineBlame::Committed(_))));
 
         cache.remap("inserted\none\ntwo\n");

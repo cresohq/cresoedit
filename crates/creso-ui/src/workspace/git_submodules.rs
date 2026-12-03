@@ -579,12 +579,18 @@ impl CresoWorkspace {
 
     /// Reconciles refreshed submodule snapshots into `self.git.submodules`, preserving UI state
     /// (commit message drafts, collapse toggles, active sections, selections) across refreshes.
+    ///
+    /// Returns `(any_changed, head_changed)` so periodic Git polls can skip redundant UI notifies
+    /// and editor gutter/blame reloads when nothing changed.
     pub(super) fn apply_submodule_snapshots(
         &mut self,
         snapshots: Vec<SubmoduleRefreshSnapshot>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) {
+    ) -> (bool, bool) {
+        if snapshots.is_empty() && self.git.submodules.is_empty() {
+            return (false, false);
+        }
         let mut previous: HashMap<PathBuf, SubmoduleGitState> = self
             .git
             .submodules
@@ -594,10 +600,26 @@ impl CresoWorkspace {
 
         let saved = self.saved_workspace_git_panel_state().cloned();
         let mut next = Vec::with_capacity(snapshots.len());
+        let mut any_changed = false;
+        let mut head_changed = false;
         for snap in snapshots {
             let valid: HashSet<GitChangeKey> =
                 ordered_git_keys(&snap.summary).into_iter().collect();
             if let Some(mut existing) = previous.remove(snap.repo.root()) {
+                let prev_head = existing.history.first().map(|c| c.hash.as_str());
+                let next_head = snap.history.first().map(|c| c.hash.as_str());
+                if prev_head != next_head || existing.summary.branch != snap.summary.branch {
+                    head_changed = true;
+                }
+                if existing.rel_path != snap.rel_path
+                    || existing.summary != snap.summary
+                    || existing.branches != snap.branches
+                    || existing.identity != snap.identity
+                    || existing.history != snap.history
+                    || existing.stashes != snap.stashes
+                {
+                    any_changed = true;
+                }
                 existing.rel_path = snap.rel_path;
                 existing.repo = snap.repo;
                 existing.summary = snap.summary;
@@ -615,6 +637,8 @@ impl CresoWorkspace {
                 }
                 next.push(existing);
             } else {
+                any_changed = true;
+                head_changed = true;
                 let commit_input = Self::create_git_commit_input(window, cx);
                 let collapse =
                     saved
@@ -645,10 +669,15 @@ impl CresoWorkspace {
             }
         }
 
-        for root in previous.keys() {
-            self.git.commit_history_nav.remove(root);
+        if !previous.is_empty() {
+            any_changed = true;
+            head_changed = true;
+            for root in previous.keys() {
+                self.git.commit_history_nav.remove(root);
+            }
         }
         self.git.submodules = next;
+        (any_changed, head_changed)
     }
 
     /// Builds borrowed [`GitRepoView`] slices for the root repository and every submodule that

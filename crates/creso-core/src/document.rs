@@ -337,6 +337,24 @@ impl Document {
         DocumentTextSnapshot(self.rope.clone())
     }
 
+    /// Returns the total byte length of the normalized text currently stored in the rope.
+    #[must_use]
+    pub fn text_byte_len(&self) -> usize {
+        self.rope.len_bytes()
+    }
+
+    /// Returns `true` when this document exceeds byte-size or line-length limits for Wasm
+    /// Tree-sitter syntax highlighting (such as huge SQL dumps or minified bundles).
+    #[must_use]
+    pub fn exceeds_syntax_highlight_limits(&self) -> bool {
+        if self.rope.len_bytes() > crate::MAX_SYNTAX_HIGHLIGHT_BYTES {
+            return true;
+        }
+        self.rope
+            .lines()
+            .any(|line| line.len_bytes() > crate::MAX_SYNTAX_HIGHLIGHT_LINE_BYTES)
+    }
+
     /// Returns a reference to the underlying [`Rope`] buffer.
     pub const fn rope(&self) -> &Rope {
         &self.rope
@@ -739,5 +757,17 @@ mod tests {
         doc.sync_content("fn after() {}\n");
         assert_eq!(snapshot.into_string(), "fn before() {}\n");
         assert_eq!(doc.text(), "fn after() {}\n");
+    }
+
+    #[test]
+    fn detects_documents_exceeding_syntax_highlight_limits() {
+        let mut normal = Document::new_untitled(DocumentId::new(100), 1, LanguageId::Sql);
+        normal.sync_content("SELECT 1;\nSELECT 2;\n");
+        assert_eq!(normal.text_byte_len(), 20);
+        assert!(!normal.exceeds_syntax_highlight_limits());
+
+        let mut wide = Document::new_untitled(DocumentId::new(101), 2, LanguageId::Sql);
+        wide.sync_content(&"x".repeat(crate::MAX_SYNTAX_HIGHLIGHT_LINE_BYTES + 1));
+        assert!(wide.exceeds_syntax_highlight_limits());
     }
 }

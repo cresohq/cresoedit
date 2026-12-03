@@ -386,13 +386,15 @@ impl ProjectStore {
     }
 
     /// Persists open tabs, expanded directories, and Project Search state for a saved project.
+    ///
+    /// Returns `true` if any stored field changed, so callers can skip redundant disk writes.
     pub fn update_session(
         &mut self,
         root_path: &Path,
         open_files: Vec<PathBuf>,
         expanded_dirs: Vec<PathBuf>,
         mut search: ProjectSearchSession,
-    ) {
+    ) -> bool {
         search.clamp();
         let normalized = canonicalize_or_owned(root_path);
         if let Some(entry) = self
@@ -400,10 +402,18 @@ impl ProjectStore {
             .iter_mut()
             .find(|entry| canonicalize_or_owned(&entry.root_path) == normalized)
         {
+            if entry.open_files == open_files
+                && entry.expanded_dirs == expanded_dirs
+                && entry.search == search
+            {
+                return false;
+            }
             entry.open_files = open_files;
             entry.expanded_dirs = expanded_dirs;
             entry.search = search;
+            return true;
         }
+        false
     }
 }
 
@@ -592,6 +602,25 @@ mod tests {
         assert!(store.remove(&proj));
         assert!(store.active_project_path().is_none());
         assert_eq!(store.sorted_projects().len(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn update_session_reports_false_when_nothing_changed() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        let proj = temp.path().join("demo");
+        fs::create_dir_all(&proj)?;
+        let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+        store.add_or_open(&proj)?;
+
+        let files = vec![proj.join("src/main.rs")];
+        let dirs = vec![proj.join("src")];
+        let search = super::ProjectSearchSession {
+            query: String::from("needle"),
+            ..super::ProjectSearchSession::default()
+        };
+        assert!(store.update_session(&proj, files.clone(), dirs.clone(), search.clone()));
+        assert!(!store.update_session(&proj, files, dirs, search));
         Ok(())
     }
 }

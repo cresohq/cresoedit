@@ -11,7 +11,7 @@ use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
 use crate::theme::pack_directory;
 use creso_core::{
-    AppConfig, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
+    AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -49,7 +49,8 @@ impl CresoWorkspace {
         self.tabs
             .document(doc_id)
             .map_or(self.config.soft_wrap, |doc| {
-                self.config.effective_soft_wrap(doc.path(), doc.language())
+                !doc.exceeds_syntax_highlight_limits()
+                    && self.config.effective_soft_wrap(doc.path(), doc.language())
             })
     }
 
@@ -64,8 +65,12 @@ impl CresoWorkspace {
         else {
             return;
         };
-        let syntax = self.editor_syntax_key(doc.language());
-        let previous_syntax = self.editor_syntax_key(previous_language);
+        let syntax = self.editor_syntax_key_for_doc(doc);
+        let previous_syntax = if doc.exceeds_syntax_highlight_limits() {
+            LanguageId::PlainText.syntax_key()
+        } else {
+            self.editor_syntax_key(previous_language)
+        };
         let wrap = self.effective_soft_wrap_for_doc(doc_id);
         slot.state.update(cx, |editor, cx| {
             // GPUI rebuilds the highlighter even when given the same syntax key.
@@ -83,6 +88,13 @@ impl CresoWorkspace {
         language.syntax_key()
     }
 
+    pub(super) fn editor_syntax_key_for_doc(&self, doc: &Document) -> &'static str {
+        if doc.exceeds_syntax_highlight_limits() {
+            return LanguageId::PlainText.syntax_key();
+        }
+        self.editor_syntax_key(doc.language())
+    }
+
     pub(super) fn language_installed(&self, language: LanguageId) -> bool {
         AddonSpec::for_language(language)
             .is_none_or(|spec| self.installed_languages.contains_key(spec.id))
@@ -98,7 +110,7 @@ impl CresoWorkspace {
                     && previous.get(spec.id) != self.installed_languages.get(spec.id)
                     && let Some(slot) = self.editors.get(&doc.id())
                 {
-                    let syntax = self.editor_syntax_key(language);
+                    let syntax = self.editor_syntax_key_for_doc(doc);
                     slot.state.update(cx, |editor, cx| {
                         editor.set_highlighter(syntax, cx);
                     });

@@ -29,7 +29,7 @@ pub use skip::{
 pub use store::{ProjectEntry, ProjectSearchSession, ProjectStore};
 pub use symbols::{
     CursorToken, DefinitionTarget, SymbolDef, SymbolIndex, SymbolKind, active_symbols_at_line,
-    extract_file_symbols,
+    extract_file_symbols, is_symbol_indexable_language,
 };
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,

@@ -83,7 +83,7 @@ impl CresoWorkspace {
             crate::quick_open_query::QuickOpenMode::GoToLine { line, column } => {
                 let max_lines = active_id
                     .and_then(|id| self.tabs.document(id))
-                    .map_or(1, |doc| doc.text().lines().count().max(1));
+                    .map_or(1, |doc| doc.line_count().max(1));
                 let target_line = line.unwrap_or(1).clamp(1, max_lines);
                 vec![QuickOpenItem::GoToLine {
                     line: target_line,

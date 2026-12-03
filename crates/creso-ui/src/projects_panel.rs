@@ -9,7 +9,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px,
+    Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::app_state;
@@ -26,6 +26,36 @@ fn compact_project_path(path: &Path) -> String {
 }
 
 impl CresoWorkspace {
+    /// Probes saved project folders on the background executor so rendering never calls `stat`.
+    pub(crate) fn refresh_project_existence_async(window: &Window, cx: &Context<'_, Self>) {
+        let paths: Vec<PathBuf> = app_state::project_store(cx)
+            .filter_projects("")
+            .into_iter()
+            .map(|entry| entry.root_path.clone())
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let results: std::collections::HashMap<PathBuf, bool> = cx
+                .background_executor()
+                .spawn(async move {
+                    paths
+                        .into_iter()
+                        .map(|path| {
+                            let exists = path.is_dir();
+                            (path, exists)
+                        })
+                        .collect()
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                if ws.search.project_exists != results {
+                    ws.search.project_exists = results;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn render_projects_panel(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
@@ -215,7 +245,12 @@ impl CresoWorkspace {
         let remote_pinned = self.config.remote.is_project_pinned(&entry.root_path);
 
         let path_open: PathBuf = entry.root_path.clone();
-        let exists = entry.exists_on_disk();
+        let exists = self
+            .search
+            .project_exists
+            .get(&entry.root_path)
+            .copied()
+            .unwrap_or(true);
         let subtitle = if exists {
             compact_project_path(&entry.root_path)
         } else {

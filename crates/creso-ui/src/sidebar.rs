@@ -388,14 +388,17 @@ impl CresoWorkspace {
                     "file-tree-rows",
                     row_count,
                     cx.processor(|ws, range: std::ops::Range<usize>, _, cx| {
-                        let active_path = ws.active_focused_document().and_then(Document::path);
+                        let active = ws
+                            .active_focused_document()
+                            .and_then(Document::path)
+                            .and_then(|p| ws.resolve_sidebar_path(p));
                         range
                             .filter_map(|index| {
                                 let row = ws.explorer.visible_rows.rows().get(index)?;
                                 Some(ws.render_tree_row(
                                     index,
                                     row,
-                                    ws.tree_row_state(row, active_path),
+                                    ws.tree_row_state(row, active.as_deref()),
                                     cx,
                                 ))
                             })
@@ -416,7 +419,10 @@ impl CresoWorkspace {
         let root = &self.explorer.tree.as_ref()?.root_path;
         let rows = self.explorer.visible_rows.rows();
         let placement = inline_prompt_placement(rows, root, prompt.kind, &prompt.target_path)?;
-        let active_path = self.active_focused_document().and_then(Document::path);
+        let active_path = self
+            .active_focused_document()
+            .and_then(Document::path)
+            .and_then(|p| self.resolve_sidebar_path(p));
 
         // Mount the input in the regular layout and share the virtual list's scroll offset.
         let scroll = self.explorer.scroll.0.borrow().base_handle.clone();
@@ -440,7 +446,7 @@ impl CresoWorkspace {
             list = list.child(self.render_tree_row(
                 index,
                 row,
-                self.tree_row_state(row, active_path),
+                self.tree_row_state(row, active_path.as_deref()),
                 cx,
             ));
         }
@@ -556,7 +562,7 @@ impl CresoWorkspace {
         .into_any_element()
     }
 
-    fn tree_row_state(&self, row: &FlatTreeRow, active_path: Option<&Path>) -> TreeRowState {
+    fn tree_row_state(&self, row: &FlatTreeRow, resolved_active: Option<&Path>) -> TreeRowState {
         let matches_path = |path: &Path| {
             row.path == path || row.segments.iter().any(|segment| segment.path == path)
         };
@@ -565,10 +571,7 @@ impl CresoWorkspace {
                 .segments
                 .iter()
                 .any(|segment| self.explorer.selected_tree_paths.contains(&segment.path));
-        let resolved_active = active_path.and_then(|path| self.resolve_sidebar_path(path));
-        let is_active_file = resolved_active
-            .as_deref()
-            .is_some_and(|path| path == row.path);
+        let is_active_file = resolved_active.is_some_and(|path| path == row.path);
         TreeRowState {
             accent: explorer_row_has_accent(selected, is_active_file),
             selected,
@@ -882,14 +885,4 @@ impl CresoWorkspace {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::explorer_row_has_accent;
-
-    #[test]
-    fn open_file_and_multi_select_both_get_accent() {
-        assert!(explorer_row_has_accent(false, true));
-        assert!(explorer_row_has_accent(true, false));
-        assert!(explorer_row_has_accent(true, true));
-        assert!(!explorer_row_has_accent(false, false));
-    }
-}
+mod tests;

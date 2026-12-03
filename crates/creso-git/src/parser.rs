@@ -244,6 +244,9 @@ pub fn build_untracked_unified_patch(rel_path: &str, content: &str) -> String {
 
 /// Computes line-level [`GutterMark`]s comparing `base_text` (e.g., `HEAD`) against `current_text`.
 pub fn compute_gutter_marks(base_text: &str, current_text: &str) -> Vec<GutterMark> {
+    if base_text == current_text {
+        return Vec::new();
+    }
     let diff = TextDiff::from_lines(base_text, current_text);
     let line_offsets = compute_line_byte_ranges(current_text);
     let mut marks = Vec::new();
@@ -523,5 +526,11 @@ mod tests {
         assert_eq!(second.parents, [] as [String; 0]);
         assert_eq!(second.refs, vec![String::from("origin/main")]);
         Ok(())
+    }
+
+    #[test]
+    fn compute_gutter_marks_short_circuits_identical_text() {
+        let text = "line 1\nline 2\nline 3\n".repeat(200);
+        assert_eq!(compute_gutter_marks(&text, &text), Vec::new());
     }
 }

@@ -1,18 +1,13 @@
 //! Git diffs, conflict views, hunk apply, and editor gutter marks.
 
+mod gutter;
+
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use creso_core::{Document, DocumentId};
-use creso_git::{
-    GitRepo, GutterChangeKind, HunkApplyMode, ImageDiffBytes, compute_gutter_marks,
-    find_hunk_for_line,
-};
-use gpui_kit::component::ActiveTheme;
+use creso_git::{GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line};
 use gpui_kit::component::diff::{DiffEvent, DiffFile, DiffMode, DiffSide, DiffState};
-use gpui_kit::component::input::GutterDecoration;
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::CresoWorkspace;
@@ -99,90 +94,6 @@ fn same_live_diff_target(diff: &ActiveDiffView, target: LiveDiffTarget<'_>) -> b
 }
 
 impl CresoWorkspace {
-    pub(super) fn refresh_all_editor_gutters(&self, window: &Window, cx: &Context<'_, Self>) {
-        let doc_ids: Vec<DocumentId> = self.tabs.documents().iter().map(Document::id).collect();
-        for doc_id in doc_ids {
-            self.refresh_editor_gutter_async(doc_id, window, cx);
-        }
-    }
-    pub(super) fn refresh_editor_gutter_async(
-        &self,
-        doc_id: DocumentId,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
-            return;
-        };
-        let Some(repo) = self.git_repo_for_file_path(path) else {
-            return;
-        };
-        let Some(rel_path) = repo.relative_path(path) else {
-            return;
-        };
-
-        cx.spawn_in(window, async move |this, cx| {
-            let head_text = cx
-                .background_executor()
-                .spawn(async move { repo.head_file_content(&rel_path).ok().flatten() })
-                .await;
-
-            let _ = this.update(cx, |ws, cx| {
-                if let Some(slot) = ws.editors.get_mut(&doc_id) {
-                    slot.head_text = head_text.map(|text| match slot.git_blame.as_ref() {
-                        Some(blame) if blame.head_text().as_ref() == text => {
-                            Arc::clone(blame.head_text())
-                        }
-                        _ => Arc::<str>::from(text),
-                    });
-                }
-                ws.recompute_editor_gutter_in_memory(doc_id, cx);
-            });
-        })
-        .detach();
-    }
-    pub(super) fn apply_editor_gutter_marks(
-        slot: &super::editor::EditorSlot,
-        marks: Vec<creso_git::GutterMark>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let theme = cx.theme();
-        let added_color = theme.success;
-        let modified_color = theme.info;
-        let deleted_color = theme.danger;
-
-        let decorations: Vec<GutterDecoration> = marks
-            .into_iter()
-            .map(|mark| {
-                let color = match mark.kind {
-                    GutterChangeKind::Added => added_color,
-                    GutterChangeKind::Modified => modified_color,
-                    GutterChangeKind::Deleted => deleted_color,
-                };
-                GutterDecoration::new(mark.byte_range).with_color(color)
-            })
-            .collect();
-
-        slot.git_gutter.set(decorations, cx);
-    }
-
-    pub(super) fn recompute_editor_gutter_in_memory(
-        &self,
-        doc_id: DocumentId,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-        let Some(head_text) = slot.head_text.as_deref() else {
-            slot.git_gutter.clear(cx);
-            return;
-        };
-
-        let current_text = slot.state.read(cx).value().to_string();
-        let marks = compute_gutter_marks(head_text, &current_text);
-        Self::apply_editor_gutter_marks(slot, marks, cx);
-    }
     pub(crate) fn git_open_diff_async(
         &self,
         repo_root: PathBuf,
