@@ -7,8 +7,8 @@ new version heading.
 
 ### Performance
 
-- Reduced editor lag during continuous terminal output by preparing terminal frames in the background and drawing plain text in runs.
-- Kept terminal output and streaming agent replies responsive by updating their panels independently of the editor and sidebars.
+- Kept editor input responsive during continuous terminal output by preparing terminal frames in the background, refreshing the terminal up to about 30 times per second, and drawing plain text in runs. In a local Apple M3 Pro test with the CresoEdit project open, the app used 248 MiB of resident memory before output and 249–250 MiB during three 15-second `seq` runs. App CPU use rose from 2.3% to 105–106% of one core during output.
+- Reduced editor and sidebar redraws by updating streaming replies and the elapsed timer directly in the Agent Dock and fullscreen chat.
 - Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
 - Reduced app binary size by ~40 MB and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the app bundle and optimizing the embedded app icon.
 - Made typing in large files noticeably smoother by moving symbol updates, Git gutter/blame diffs, and URL link scanning off the UI thread with a single shared buffer snapshot, and cutting unnecessary full-window re-renders.
