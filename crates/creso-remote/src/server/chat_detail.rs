@@ -53,6 +53,7 @@ pub(super) async fn handle_chat_detail(
             pending_plan: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
+            connecting_prompt_id: None,
         })
         .into_response(),
         error => {
