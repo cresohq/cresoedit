@@ -68,21 +68,25 @@ fn workspace_chats_isolate_projects_and_support_archive_restore_delete()
             .map(|chat| chat.title.clone()),
         Some(String::from("Fix parser"))
     );
-    let restored = reloaded_a.unarchive("agy-1");
-    assert!(restored.is_some());
-    assert_eq!(restored.as_ref().map(|c| c.messages.len()), Some(1));
-    assert_eq!(
-        restored.as_ref().and_then(|c| c.model_id.as_deref()),
-        Some("gemini-3-pro")
-    );
+    let entry = reloaded_a
+        .archived_chat("agy-1")
+        .ok_or("missing archive")?
+        .clone();
+    let restored = entry.load_from(&store_dir, &project_a)?;
+    assert_eq!(restored.messages.len(), 1);
+    assert_eq!(restored.model_id.as_deref(), Some("gemini-3-pro"));
+    assert!(reloaded_a.restore(&entry, restored));
     assert_eq!(reloaded_a.archived_chats().len(), 0);
 
     assert!(reloaded_a.archive("agy-1"));
     assert!(reloaded_a.delete_permanently("agy-1"));
     assert_eq!(reloaded_a.chats.len(), 0);
     reloaded_a.save_to(&store_dir, &project_a)?;
-    // Deleting the last archived chat removes the archive file cleanly.
-    assert!(!WorkspaceChatStore::archive_path_for(&store_dir, &project_a).exists());
+    // The empty index records that any legacy data has already been migrated.
+    assert_eq!(
+        fs::read_dir(archive::transcript_directory(&store_dir, &project_a))?.count(),
+        0
+    );
 
     let mut reloaded_a = WorkspaceChatStore::load_from(&store_dir, &project_a);
     assert_eq!(reloaded_a.next_chat_title(), "#1");
@@ -158,7 +162,7 @@ fn legacy_combined_file_migrates_seamlessly_to_split_archive()
             sample_chat("legacy-archived", "#4", &project, true),
         ],
         last_chat_number: 5,
-        archive_dirty: false,
+        ..WorkspaceChatStore::default()
     };
     let active_path = WorkspaceChatStore::store_path_for(&store_dir, &project);
     let archive_path = WorkspaceChatStore::archive_path_for(&store_dir, &project);
@@ -172,7 +176,7 @@ fn legacy_combined_file_migrates_seamlessly_to_split_archive()
     assert_eq!(loaded.archived_chats().len(), 1);
 
     let snap = loaded.take_persist_snapshot();
-    assert!(snap.includes_archive());
+    assert!(!snap.includes_archive());
     snap.save_to(&store_dir, &project)?;
     assert!(archive_path.exists());
     assert!(!fs::read_to_string(&active_path)?.contains("legacy-archived"));
@@ -183,6 +187,141 @@ fn legacy_combined_file_migrates_seamlessly_to_split_archive()
     assert!(!reloaded.has_pending_archive_write());
     assert_eq!(reloaded.active_chats().len(), 1);
     assert_eq!(reloaded.archived_chats().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn large_archive_loads_without_opening_any_transcript() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let project = directory.path();
+    let store_dir = project.join("store");
+    let mut store = WorkspaceChatStore::default();
+    for index in 0..140 {
+        let mut chat = sample_chat(
+            &format!("arch-{index}"),
+            &format!("#{index}"),
+            project,
+            true,
+        );
+        Arc::make_mut(chat.messages.first_mut().ok_or("missing sample message")?).text =
+            format!("Transcript {index}: {}", "a".repeat(32 * 1024));
+        store.upsert(chat);
+    }
+    let entry = store
+        .archived_chat("arch-35")
+        .ok_or("missing archive")?
+        .clone();
+    store.save_to(&store_dir, project)?;
+    let transcripts = archive::transcript_directory(&store_dir, project);
+    let hidden = transcripts.with_extension("hidden");
+    fs::rename(&transcripts, &hidden)?;
+    // Includes handles cloned before persistence. Their pending messages have been released.
+    assert!(entry.load_from(&store_dir, project).is_err());
+    let mut loaded = WorkspaceChatStore::load_from(&store_dir, project);
+    assert!(loaded.load_error().is_none());
+    assert_eq!(loaded.archived_chats().len(), 140);
+    assert_eq!(loaded.chats, [] as [StoredChat; 0]);
+    assert_eq!(loaded.next_chat_title(), "#140");
+    let selected = loaded.archived_chat("arch-35").ok_or("missing selection")?;
+    assert_eq!(selected.message_count, 1);
+    assert!(selected.load_from(&store_dir, project).is_err());
+    fs::create_dir(&transcripts)?;
+    let selected_file = fs::read_dir(&hidden)?
+        .filter_map(Result::ok)
+        .find(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with(&format!("{:016x}-", fnv1a_64(b"arch-35")))
+        })
+        .ok_or("missing selected transcript")?;
+    fs::rename(
+        selected_file.path(),
+        transcripts.join(selected_file.file_name()),
+    )?;
+    let chat = selected.load_from(&store_dir, project)?;
+    assert!(
+        chat.messages
+            .first()
+            .is_some_and(|msg| msg.text.starts_with("Transcript 35:"))
+    );
+    assert_eq!(fs::read_dir(&transcripts)?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn split_migration_preserves_sources_on_failure_and_can_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let project = directory.path();
+    let store_dir = project.join("store");
+    fs::create_dir(&store_dir)?;
+    let legacy = store_dir.join(format!("{:016x}.archive.json", workspace_hash(project)));
+    let archived = sample_chat("old-split", "Imported", project, true);
+    let raw = serde_json::to_vec(&serde_json::json!({
+        "chats": [&archived],
+        "schema_version": SCHEMA_VERSION
+    }))?;
+    fs::write(&legacy, &raw)?;
+
+    let transcript_directory = archive::transcript_directory(&store_dir, project);
+    fs::write(&transcript_directory, b"blocked")?;
+    let failed = WorkspaceChatStore::load_from(&store_dir, project);
+    assert!(failed.load_error().is_some());
+    assert!(failed.save_to(&store_dir, project).is_err());
+    assert_eq!(fs::read(&legacy)?, raw);
+    assert!(!WorkspaceChatStore::archive_path_for(&store_dir, project).exists());
+    fs::remove_file(transcript_directory)?;
+
+    let loaded = WorkspaceChatStore::load_from(&store_dir, project);
+    assert!(loaded.load_error().is_none());
+    let entry = loaded
+        .archived_chat("old-split")
+        .ok_or("missing migrated chat")?;
+    assert_eq!(entry.load_from(&store_dir, project)?, archived);
+    assert!(!legacy.exists());
+    Ok(())
+}
+
+#[test]
+fn moving_chats_recovers_at_both_sides_of_an_interrupted_save()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let project = directory.path();
+    let store_dir = project.join("store");
+    let mut store = WorkspaceChatStore::default();
+    store.upsert(sample_chat("move", "Recover me", project, false));
+    store.save_to(&store_dir, project)?;
+
+    assert!(store.archive("move"));
+    assert!(
+        archive::persist(&store_dir, project, store.archived_chats(), || {
+            Err(std::io::Error::other("active file write was interrupted").into())
+        })
+        .is_err()
+    );
+    let mut recovered = WorkspaceChatStore::load_from(&store_dir, project);
+    assert_eq!(recovered.chats, [] as [StoredChat; 0]);
+    let entry = recovered
+        .archived_chat("move")
+        .ok_or("missing recoverable archive")?
+        .clone();
+    let restored = entry.load_from(&store_dir, project)?;
+    assert!(recovered.restore(&entry, restored));
+    let archived_path = WorkspaceChatStore::archive_path_for(&store_dir, project);
+    let interrupted_index = fs::read(&archived_path)?;
+    recovered
+        .take_persist_snapshot()
+        .save_to(&store_dir, project)?;
+    // Simulate interruption after writing the active file and before removing the archive entry.
+    fs::write(&archived_path, interrupted_index)?;
+    let mut recovered = WorkspaceChatStore::load_from(&store_dir, project);
+    assert!(recovered.archived_chats().is_empty());
+    assert_eq!(recovered.active_chats().len(), 1);
+    assert!(recovered.has_pending_archive_write());
+    recovered
+        .take_persist_snapshot()
+        .save_to(&store_dir, project)?;
+    assert!(archive::read_index(&archived_path)?.is_some_and(|entries| entries.is_empty()));
     Ok(())
 }
 

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
-    EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError, RemoteCommand,
-    git_overview_from_summary,
+    ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
+    RemoteCommand, git_overview_from_summary,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
@@ -23,10 +23,16 @@ impl AgentRegistry {
             .try_global::<Self>()
             .and_then(|registry| registry.workspace_path_by_id(&ws_id))
         else {
-            if let RemoteCommand::EditQueuedPrompt { reply, .. } = cmd {
-                reply.respond_with(|| Err(QueuedPromptEditError::Missing));
-            } else {
-                warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace");
+            match cmd {
+                RemoteCommand::EditQueuedPrompt { reply, .. } => {
+                    reply.respond_with(|| Err(QueuedPromptEditError::Missing));
+                }
+                RemoteCommand::RestoreArchivedChat {
+                    reply: Some(reply), ..
+                } => {
+                    reply.respond(Err(String::from("Workspace not found.")));
+                }
+                _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }
             return;
         };
@@ -114,10 +120,8 @@ impl AgentRegistry {
                 Ok(created) => Self::select_chat_in_attached_windows(cwd, &created.chat_id, cx),
                 Err(err) => warn!(%err, cwd = %cwd.display(), "Remote create_chat failed"),
             },
-            RemoteCommand::RestoreArchivedChat { chat_id, .. } => {
-                if let Ok((_, restored_id)) = Self::restore_archived_chat(cwd, &chat_id, cx) {
-                    Self::select_chat_in_attached_windows(cwd, &restored_id, cx);
-                }
+            RemoteCommand::RestoreArchivedChat { chat_id, reply, .. } => {
+                Self::restore_remote_archive(cwd, &chat_id, reply, cx);
             }
             RemoteCommand::ArchiveChat { chat_id, .. } => {
                 if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
@@ -126,6 +130,29 @@ impl AgentRegistry {
             }
             RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
         }
+    }
+
+    fn restore_remote_archive(
+        cwd: &Path,
+        chat_id: &str,
+        reply: Option<ArchiveRestoreReply>,
+        cx: &mut App,
+    ) {
+        let target = cwd.to_path_buf();
+        Self::restore_archived_chat(cwd, chat_id, cx, move |result, cx| {
+            match &result {
+                Ok(restored_id) => {
+                    Self::select_chat_in_attached_windows(&target, restored_id, cx);
+                    crate::remote_bridge::sync_all_workspaces_if_needed(false, cx);
+                }
+                Err(err) => {
+                    warn!(%err, cwd = %target.display(), "Remote archive restore failed");
+                }
+            }
+            if let Some(reply) = reply {
+                reply.respond(result.map(|_| ()));
+            }
+        });
     }
 
     fn edit_remote_queued_prompt(

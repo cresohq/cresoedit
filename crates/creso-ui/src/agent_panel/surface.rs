@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use creso_agents::{LocalSessionId, ProviderId, StoredChat};
+use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, IntoElement, Render, Subscription,
@@ -160,7 +160,7 @@ impl AgentPanelView {
         }
     }
 
-    fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
+    pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
         cx.try_global::<AgentRegistry>()?
             .workspaces
             .get(self.state.attached_cwd.as_deref()?)
@@ -172,12 +172,12 @@ impl AgentPanelView {
         })
     }
 
-    pub(super) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a StoredChat> {
+    pub(super) fn visible_archived_chats<'a>(&self, cx: &'a App) -> Vec<&'a ArchivedChat> {
         self.runtime(cx).map_or_else(Vec::new, |runtime| {
             runtime
                 .chat_store
                 .archived_chats()
-                .into_iter()
+                .iter()
                 .filter(|chat| self.state.profiles.is_provider_enabled(chat.provider))
                 .collect()
         })

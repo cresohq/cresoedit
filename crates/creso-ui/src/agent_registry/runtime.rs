@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentProfilesConfig, AgentRunState, LocalSessionId, ProviderId, StoredChat, WorkspaceChatStore,
+    AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId, StoredChat,
+    WorkspaceChatStore,
 };
 use creso_core::canonicalize_project_path;
-use creso_remote::{ChatDetailDto, GitOverviewDto, workspace_id_for_path};
+use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
 
 use crate::agent_panel::AgentSessionState;
 
@@ -32,6 +33,7 @@ pub(crate) struct WorkspaceAgentRuntime {
     pub(crate) chat_store: WorkspaceChatStore,
     pub(crate) load_state: StoreLoadState,
     pub(crate) sessions: Vec<AgentSessionState>,
+    pub(crate) restoring_chats: HashSet<String>,
     pub(crate) chat_seq: u64,
     /// Open `WindowId::as_u64()` values currently viewing this workspace.
     pub(crate) attached_windows: HashSet<u64>,
@@ -44,7 +46,7 @@ pub(crate) struct WorkspaceAgentRuntime {
     /// Cached directory existence probed off the UI thread (avoids synchronous `is_dir()` on sync ticks).
     pub(crate) root_dir_exists: bool,
     /// Memoized Remote Companion DTOs for archived chats keyed by a zero-alloc archive fingerprint.
-    pub(crate) archived_dto_cache: Option<(u64, Arc<Vec<ChatDetailDto>>)>,
+    pub(crate) archived_dto_cache: Option<(u64, Arc<Vec<ArchivedChatSnapshot>>)>,
 }
 
 impl WorkspaceAgentRuntime {
@@ -59,6 +61,7 @@ impl WorkspaceAgentRuntime {
             chat_store: WorkspaceChatStore::default(),
             load_state: StoreLoadState::Unloaded,
             sessions: Vec::new(),
+            restoring_chats: HashSet::new(),
             chat_seq: 1,
             attached_windows: HashSet::new(),
             pinned_for_remote,
@@ -95,7 +98,11 @@ impl WorkspaceAgentRuntime {
     /// or in-flight agent turns.
     #[must_use]
     pub(crate) fn should_evict(&self) -> bool {
-        !self.pinned_for_remote && self.attached_windows.is_empty() && !self.has_active_work()
+        !self.pinned_for_remote
+            && self.attached_windows.is_empty()
+            && self.restoring_chats.is_empty()
+            && self.load_state != StoreLoadState::Loading
+            && !self.has_active_work()
     }
 
     /// Returns `(working_or_connecting, waiting_for_approval)` counts for timer and badge updates.
@@ -134,10 +141,10 @@ impl WorkspaceAgentRuntime {
     pub(crate) fn visible_archived_chats<'a>(
         &'a self,
         profiles: &'a AgentProfilesConfig,
-    ) -> impl Iterator<Item = &'a StoredChat> {
+    ) -> impl Iterator<Item = &'a ArchivedChat> {
         self.chat_store
             .archived_chats()
-            .into_iter()
+            .iter()
             .filter(move |chat| profiles.is_provider_enabled(chat.provider))
     }
 

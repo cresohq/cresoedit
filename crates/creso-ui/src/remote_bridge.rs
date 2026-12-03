@@ -426,7 +426,7 @@ fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, creso_git::RepoSumm
     open_window_git
 }
 
-fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
+pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
     if !cx.has_global::<RemoteService>() || !cx.has_global::<AgentRegistry>() {
         return;
     }

@@ -1,6 +1,8 @@
 //! Versioned `/api/v1` REST and WebSocket protocol types shared by the mobile PWA and any future
 //! native companion apps.
 
+mod archive;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,6 +11,8 @@ use creso_agents::{
     ProviderId, UsageSnapshot,
 };
 use serde::{Deserialize, Serialize};
+
+pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -278,9 +282,8 @@ pub struct WorkspaceSnapshot {
     pub root_path: PathBuf,
     /// Active chats keyed in display order.
     pub active_chats: Vec<ChatDetailDto>,
-    /// Archived chats in display order (shared via [`Arc`] so streaming syncs avoid deep-cloning
-    /// immutable archive histories).
-    pub archived_chats: Arc<Vec<ChatDetailDto>>,
+    /// Archived chat metadata in display order.
+    pub archived_chats: Arc<Vec<ArchivedChatSnapshot>>,
     /// Lightweight Git status snapshot, if available.
     pub git: Option<GitOverviewDto>,
     /// Providers available for starting a new chat.
@@ -682,6 +685,8 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// Archived chat ID.
         chat_id: String,
+        /// HTTP request waiting for the result, if any.
+        reply: Option<ArchiveRestoreReply>,
     },
     /// Archive an active chat in the target workspace.
     ArchiveChat {

@@ -1,5 +1,7 @@
 //! Axum HTTP + WebSocket server for the CresoEdit remote companion.
 
+mod chat_detail;
+
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -27,6 +29,7 @@ use crate::protocol::{
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
+use chat_detail::{handle_chat_detail, handle_restore_chat};
 
 /// Cookie name used to store the paired device token in browser/PWA clients.
 const SESSION_COOKIE_NAME: &str = "creso_remote_token";
@@ -401,20 +404,6 @@ async fn handle_workspace_chats(
     Json(payload).into_response()
 }
 
-async fn handle_chat_detail(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    let Some(detail) = state.bridge.chat_detail(&workspace_id, &chat_id) else {
-        return not_found_response("Chat not found");
-    };
-    Json(detail).into_response()
-}
-
 async fn handle_create_chat(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
@@ -517,7 +506,7 @@ async fn handle_send_queued_prompt_now(
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
     }
-    let Some(detail) = state.bridge.chat_detail(&workspace_id, &chat_id) else {
+    let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
     if detail.summary.archived || !detail.queue_items.iter().any(|item| item.id == prompt_id) {
@@ -625,23 +614,6 @@ async fn handle_set_config_option(
             chat_id,
             option_id: req.option_id,
             value: req.value,
-        },
-    )
-}
-
-async fn handle_restore_chat(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::RestoreArchivedChat {
-            workspace_id,
-            chat_id,
         },
     )
 }

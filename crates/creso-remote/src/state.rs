@@ -12,8 +12,8 @@ use tokio::sync::broadcast;
 use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
 use crate::protocol::{
-    ChatDetailDto, GitOverviewDto, RemoteCommand, RemoteServerStatus, ServerEvent,
-    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
+    ArchivedChatSnapshot, ChatDetailDto, GitOverviewDto, RemoteCommand, RemoteServerStatus,
+    ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
 };
 
 /// Capacity of the WebSocket server-event broadcast channel.
@@ -236,16 +236,29 @@ impl RemoteBridge {
         })
     }
 
-    /// Returns the full detail payload for an active or archived chat.
+    /// Returns the full detail payload for an active chat.
     #[must_use]
-    pub fn chat_detail(&self, workspace_id: &str, chat_id: &str) -> Option<ChatDetailDto> {
+    pub fn active_chat_detail(&self, workspace_id: &str, chat_id: &str) -> Option<ChatDetailDto> {
         let guard = self.inner.workspaces.read().ok()?;
         let ws = guard.get(workspace_id)?;
         ws.active_chats
             .iter()
-            .chain(ws.archived_chats.iter())
             .find(|chat| chat.summary.chat_id == chat_id)
             .cloned()
+    }
+
+    pub(crate) fn archived_chat(
+        &self,
+        workspace_id: &str,
+        chat_id: &str,
+    ) -> Option<(PathBuf, ArchivedChatSnapshot)> {
+        let guard = self.inner.workspaces.read().ok()?;
+        let ws = guard.get(workspace_id)?;
+        let chat = ws
+            .archived_chats
+            .iter()
+            .find(|chat| chat.summary.chat_id == chat_id)?;
+        Some((ws.root_path.clone(), chat.clone()))
     }
 
     /// Returns the lightweight Git overview for a workspace.

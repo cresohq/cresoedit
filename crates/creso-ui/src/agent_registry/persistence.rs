@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use creso_agents::ChatStorePersistSnapshot;
+use creso_agents::{AgentError, ChatStorePersistSnapshot, WorkspaceChatStore};
 use gpui_kit::App;
 use tracing::warn;
 
@@ -21,6 +21,7 @@ struct WorkspaceSaveSlot {
     saved_revision: u64,
     in_flight: bool,
     pending: Option<(u64, ChatStorePersistSnapshot)>,
+    writer: Arc<Mutex<()>>,
 }
 
 /// Coalesces rapid chat-store snapshots per workspace path so an older write can never overwrite a
@@ -70,13 +71,54 @@ impl ChatPersistenceTracker {
         true
     }
 
-    /// Synchronously writes `snapshot` for `cwd` (used during `⌘Q` or runtime eviction).
+    /// Synchronously writes `snapshot` for `cwd` during application shutdown.
     pub(crate) fn flush_sync(&mut self, cwd: &Path, snapshot: ChatStorePersistSnapshot) {
         self.last_scheduled
             .insert(cwd.to_path_buf(), Instant::now());
         self.next_revision = self.next_revision.saturating_add(1);
         let revision = self.next_revision;
         flush_chat_snapshot_sync(snapshot, cwd, revision, &self.slots);
+    }
+
+    /// Waits for queued writes from workspaces whose runtimes have already been evicted.
+    pub(crate) fn flush_pending(&self) {
+        let paths: Vec<_> = self.slots.lock().map_or_else(
+            |_| Vec::new(),
+            |slots| {
+                slots
+                    .iter()
+                    .filter(|(_, slot)| slot.in_flight || slot.pending.is_some())
+                    .map(|(cwd, _)| cwd.clone())
+                    .collect()
+            },
+        );
+        for cwd in paths {
+            if let Err(err) = with_workspace_writer(&self.slots, &cwd, || {
+                drain_workspace_saves(&self.slots, &cwd)
+            }) {
+                log_save_failure(&err);
+            }
+        }
+    }
+
+    /// Loads a workspace after its queued writes have finished, including after a quick reopen.
+    pub(crate) fn load_task(
+        &self,
+        cwd: PathBuf,
+        cx: &App,
+    ) -> gpui_kit::Task<(bool, WorkspaceChatStore)> {
+        let slots = Arc::clone(&self.slots);
+        cx.background_executor().spawn(async move {
+            if !cwd.is_dir() {
+                return (false, WorkspaceChatStore::default());
+            }
+            let loaded = with_workspace_writer(&slots, &cwd, || {
+                drain_workspace_saves(&slots, &cwd)?;
+                Ok(WorkspaceChatStore::load_for_workspace(&cwd))
+            })
+            .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
+            (true, loaded)
+        })
     }
 
     fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &App) {
@@ -92,7 +134,11 @@ impl ChatPersistenceTracker {
         let slots = Arc::clone(&self.slots);
         cx.background_executor()
             .spawn(async move {
-                drain_workspace_saves(&slots, &cwd);
+                let result =
+                    with_workspace_writer(&slots, &cwd, || drain_workspace_saves(&slots, &cwd));
+                if let Err(err) = result {
+                    log_save_failure(&err);
+                }
             })
             .detach();
     }
@@ -173,61 +219,87 @@ fn mark_workspace_saved(
     }
 }
 
-fn drain_workspace_saves(slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>, cwd: &Path) {
+fn with_workspace_writer<T>(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    cwd: &Path,
+    action: impl FnOnce() -> Result<T, AgentError>,
+) -> Result<T, AgentError> {
+    let lock_error = || std::io::Error::other("Workspace chat save lock is poisoned");
+    let writer = Arc::clone(
+        &slots
+            .lock()
+            .map_err(|_| lock_error())?
+            .entry(cwd.to_path_buf())
+            .or_default()
+            .writer,
+    );
+    let _guard = writer.lock().map_err(|_| lock_error())?;
+    action()
+}
+
+fn drain_workspace_saves(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    cwd: &Path,
+) -> Result<(), AgentError> {
     while let Some((revision, snapshot)) = take_next_workspace_save(slots, cwd) {
         match snapshot.save_for_workspace(cwd) {
             Ok(()) => mark_workspace_saved(slots, cwd, revision),
             Err(err) => {
-                warn!(
-                    error = %err,
-                    message = %crate::user_error::user_message(
-                        crate::user_error::ErrorDomain::Agent,
-                        format!("could not save chat ({err})")
-                    ),
-                    "Failed to persist workspace agent chat store"
-                );
+                if !retain_failed_save(slots, cwd, revision, snapshot) {
+                    return Err(err);
+                }
             }
         }
     }
+    Ok(())
+}
+
+/// Carries failed archive changes into the next snapshot. An already queued newer snapshot can
+/// retry immediately. Otherwise leave the change queued for the next save, reopen, or quit.
+fn retain_failed_save(
+    slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    cwd: &Path,
+    revision: u64,
+    snapshot: ChatStorePersistSnapshot,
+) -> bool {
+    let Ok(mut slots) = slots.lock() else {
+        return false;
+    };
+    let Some(slot) = slots.get_mut(cwd) else {
+        return false;
+    };
+    if let Some((_, newer)) = &mut slot.pending {
+        newer.preserve_unsaved_archive_from(snapshot);
+        true
+    } else {
+        slot.pending = Some((revision, snapshot));
+        slot.in_flight = false;
+        false
+    }
+}
+
+fn log_save_failure(err: &AgentError) {
+    warn!(
+        error = %err,
+        message = %crate::user_error::user_message(
+            crate::user_error::ErrorDomain::Agent,
+            format!("could not save chat ({err})")
+        ),
+        "Failed to persist workspace agent chat store"
+    );
 }
 
 fn flush_chat_snapshot_sync(
-    mut snapshot: ChatStorePersistSnapshot,
+    snapshot: ChatStorePersistSnapshot,
     cwd: &Path,
     revision: u64,
     slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
 ) {
-    let should_write = {
-        let Ok(mut guard) = slots.lock() else {
-            warn!("Workspace agent chat save lock is poisoned");
-            return;
-        };
-        let slot = guard.entry(cwd.to_path_buf()).or_default();
-        if slot
-            .pending
-            .as_ref()
-            .is_some_and(|(pending_rev, _)| *pending_rev <= revision)
-            && let Some((_, older)) = slot.pending.take()
-        {
-            snapshot.preserve_unsaved_archive_from(older);
-        }
-        revision > slot.saved_revision
-    };
-    if !should_write {
-        return;
-    }
-    match snapshot.save_for_workspace(cwd) {
-        Ok(()) => mark_workspace_saved(slots, cwd, revision),
-        Err(err) => {
-            warn!(
-                error = %err,
-                message = %crate::user_error::user_message(
-                    crate::user_error::ErrorDomain::Agent,
-                    format!("could not save chat ({err})")
-                ),
-                "Failed to persist workspace agent chat store"
-            );
-        }
+    if let Err(err) = with_workspace_writer(slots, cwd, || {
+        enqueue_workspace_save(slots, cwd, revision, snapshot);
+        drain_workspace_saves(slots, cwd)
+    }) {
+        log_save_failure(&err);
     }
 }
 
@@ -242,7 +314,8 @@ mod tests {
 
     use super::{
         STREAM_PERSIST_MIN_INTERVAL, WorkspaceSaveSlot, enqueue_workspace_save,
-        mark_workspace_saved, should_schedule_stream_persist, take_next_workspace_save,
+        mark_workspace_saved, retain_failed_save, should_schedule_stream_persist,
+        take_next_workspace_save,
     };
 
     #[test]
@@ -295,5 +368,28 @@ mod tests {
             4,
             ChatStorePersistSnapshot::default()
         ));
+    }
+
+    #[test]
+    fn write_failure_preserves_archive_through_the_next_active_checkpoint()
+    -> Result<(), &'static str> {
+        let slots = Mutex::new(HashMap::new());
+        let cwd = PathBuf::from("/tmp/creso-retry-archive");
+        let archive = WorkspaceChatStore::default().full_persist_snapshot();
+        assert!(enqueue_workspace_save(&slots, &cwd, 1, archive));
+        let (revision, failed) = take_next_workspace_save(&slots, &cwd).ok_or("nothing to save")?;
+        assert!(!retain_failed_save(&slots, &cwd, revision, failed));
+        assert!(enqueue_workspace_save(
+            &slots,
+            &cwd,
+            2,
+            ChatStorePersistSnapshot::default()
+        ));
+        assert_eq!(
+            take_next_workspace_save(&slots, &cwd)
+                .map(|(rev, snap)| (rev, snap.includes_archive())),
+            Some((2, true))
+        );
+        Ok(())
     }
 }
