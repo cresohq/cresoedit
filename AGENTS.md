@@ -87,11 +87,20 @@ Several agents often work in the same checkout at once. **Do not fix Clippy, fmt
 ## 6. Build / Cargo disk hygiene
 A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `CARGO_TARGET_DIR`, agent worktrees each running `cargo`) are what blew past ~90 GB — prevent that; do not rely on later cleanup.
 
-- Keep **`dist/CresoEdit.app`** (via `./scripts/bundle-macos.sh`) and the latest **debug** binary under the shared workspace `target/`. Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run.
-- Reuse that same `CARGO_TARGET_DIR` for successive builds/tests. If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
+### 6.1 No app / release builds without explicit permission
+**Do not build, rebuild, or package an app version on your own.** That includes `./scripts/bundle-macos.sh`, `dist/CresoEdit.app`, release/`--release` packaging, signed/notarized builds, DMG/Sparkle artefacts, and any other “ship a build” step.
+
+- Default: finish with `./scripts/check.sh` (and debug `cargo` as needed for the task). Packaging is **not** part of done.
+- If you believe a fresh app/release build is required to verify the change, **stop and ask** the user for permission first. Do not proceed until they explicitly allow it.
+- Prior agreement or habit does not authorize a build — only an explicit allow in the current task/session does.
+
+### 6.2 Shared `target/` and prune
+- Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run. Reuse that same dir for successive builds/tests.
+- If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
+- If `dist/CresoEdit.app` already exists, leave it on the shared workspace paths — do not recreate it unless §6.1 permission was given.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
-- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after packaging work).
+- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` only after packaging work that was explicitly allowed).
 
 ## Git
 The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.

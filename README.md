@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 **Two ways to work with an agent.** Open the sidebar dock with `⌘L` to keep chat next to your code, or press `⌘I` to give the agent the entire workspace. Attach the current file or a selection to either view.
 
-**Switch from work to personal inside the chat.** Codex, Cursor, and Claude Code support isolated profiles, so you can sign into each account once and choose it from the chat's account menu. Antigravity switches accounts through its browser sign-in.
+**Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, and Claude Code also support isolated profiles, so you can sign into each account once and choose it from the chat's account menu. Antigravity switches accounts through its browser sign-in.
 
 ![The full-window AI workspace with four provider tabs and the Codex menu open to switch between two account profiles.](docs/media/agents.webp)
 
@@ -92,13 +92,15 @@ Works directly over your local Wi-Fi without extra infrastructure, or behind an 
 
 ## Themes
 
-**13 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, or high contrast. The editor and terminal both follow the selected theme.
+**19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
 
 ### Light themes
 
 | Daylight | Paper | Matcha Light |
 | --- | --- | --- |
 | ![Creso Daylight](docs/media/theme-daylight.webp) | ![Creso Paper](docs/media/theme-paper.webp) | ![Creso Matcha Light](docs/media/theme-mint.webp) |
+
+**Matte light themes** (filter by the `Matte` badge in the theme picker): Creso Linen, Creso Mist, Creso Sage, Creso Dusk Rose, Creso E-Ink, and Creso Sand.
 
 ### Dark themes
 
