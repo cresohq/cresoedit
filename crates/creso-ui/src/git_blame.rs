@@ -321,7 +321,7 @@ impl CresoWorkspace {
                     false
                 };
                 if needs_remap && let Some(slot) = ws.editors.get(&doc_id) {
-                    let text: Arc<str> = Arc::from(slot.state.read(cx).text().to_string());
+                    let text = slot.state.read(cx).text().clone();
                     ws.schedule_editor_analysis(
                         doc_id,
                         text,

@@ -72,6 +72,7 @@ impl CresoWorkspace {
             self.editor_syntax_key(previous_language)
         };
         let wrap = self.effective_soft_wrap_for_doc(doc_id);
+        slot.soft_wrap.set(wrap);
         slot.state.update(cx, |editor, cx| {
             // GPUI rebuilds the highlighter even when given the same syntax key.
             if syntax != previous_syntax {
@@ -127,6 +128,7 @@ impl CresoWorkspace {
     ) {
         for (&doc_id, slot) in &self.editors {
             let wrap = self.effective_soft_wrap_for_doc(doc_id);
+            slot.soft_wrap.set(wrap);
             slot.state
                 .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
         }

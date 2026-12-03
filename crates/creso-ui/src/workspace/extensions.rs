@@ -472,12 +472,12 @@ impl CresoWorkspace {
             self.resave_needed.insert(doc_id);
             return;
         }
-        let text = doc.text();
+        let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
         let action = Action::Save {
             id: source.item_id.clone(),
             revision: source.revision.clone(),
-            text: line_ending.encode(&text),
+            text: line_ending.encode(&doc.text()),
         };
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -492,7 +492,7 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.finish_extension_save(doc_id, text, line_ending, result, window, cx);
+                ws.finish_extension_save(doc_id, snapshot, line_ending, result, window, cx);
             });
         })
         .detach();
@@ -501,7 +501,7 @@ impl CresoWorkspace {
     fn finish_extension_save(
         &mut self,
         doc_id: DocumentId,
-        text: String,
+        snapshot: creso_core::DocumentTextSnapshot,
         line_ending: LineEnding,
         result: Result<String, ExtensionError>,
         window: &mut Window,
@@ -525,7 +525,7 @@ impl CresoWorkspace {
         let Some(doc) = self.tabs.document_mut(doc_id) else {
             return;
         };
-        doc.mark_saved_snapshot(text, line_ending);
+        doc.mark_saved_snapshot(snapshot, line_ending);
         let dirty = doc.is_dirty();
         let name = doc.display_name();
         if close_after && !dirty {

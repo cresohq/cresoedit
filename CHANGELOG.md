@@ -7,6 +7,8 @@ new version heading.
 
 ### Performance
 
+- Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
+- Typing in very large files no longer drops frames, and each open file keeps one copy of its text in memory instead of three. Saving writes large files straight to disk without building them in memory first.
 - Large agent chat archives use less memory at startup. The archive list loads from metadata, and CresoEdit reads a chat's messages when you open it on desktop or in Remote Companion.
 - Eliminated multi-second editor freezes while scrolling or typing with multiple windows and active agents by batching/yielding agent stream events, checking persistence throttle before cloning chat stores, coalescing background chat saves into compact JSON, offloading Remote Companion snapshot syncing with shared `Arc` messages, and removing full-file string copies on editor scroll/render and keystroke completions.
 - Split active and archived agent chats into separate per-workspace files (`<hash>.json` and `<hash>.archive.json`) with automatic migration so live chat saves only write active conversations instead of rewriting unchanged archived history.

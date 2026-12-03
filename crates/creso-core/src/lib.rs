@@ -42,7 +42,10 @@ pub use config::{
     MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition,
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
-pub use document::{Document, DocumentId, DocumentTextSnapshot, LineEnding, atomic_write};
+pub use document::{
+    Document, DocumentId, DocumentTextSnapshot, LineEnding, atomic_write, atomic_write_with,
+    rope_contains_cr,
+};
 pub use file_kind::FileKind;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
@@ -69,6 +72,7 @@ pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
     canonicalize_project_path,
 };
+pub use ropey::Rope;
 pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,

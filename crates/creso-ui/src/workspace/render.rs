@@ -295,6 +295,13 @@ impl CresoWorkspace {
             .show(position, window, cx);
     }
 
+    /// Effective soft wrap of the focused editor, read from its slot (no document scan).
+    fn active_editor_soft_wrap(&self) -> bool {
+        self.active_focused_doc_id()
+            .and_then(|id| self.editors.get(&id))
+            .is_some_and(|slot| slot.soft_wrap.get())
+    }
+
     pub(super) fn render_status_right_toggles(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -323,9 +330,7 @@ impl CresoWorkspace {
         }
 
         if items.soft_wrap {
-            let active_wrap = self
-                .active_focused_doc_id()
-                .is_some_and(|id| self.effective_soft_wrap_for_doc(id));
+            let active_wrap = self.active_editor_soft_wrap();
             let wrap_label = if self.config.soft_wrap {
                 "Wrap: On"
             } else if active_wrap {
