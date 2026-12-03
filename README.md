@@ -128,7 +128,7 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing.
 
-**Keep editing while the integrated terminal streams output.** In a local Apple M3 Pro test with the CresoEdit workspace open, the app's macOS memory footprint under sustained terminal output dropped from 427–428 MiB in 1.3.0 to about 383 MiB in the build tested for 1.4.0. Both builds processed about 22 million numbers in the final 15-second `seq` run. [1.4.0 performance notes](CHANGELOG.md#140)
+**249–250 MiB of resident RAM under terminal load.** These are the per-run medians for the build tested for 1.4.0, down from 383–385 MiB in 1.3.0. Each build ran three 15-second `seq` tests on an Apple M3 Pro with the CresoEdit workspace open. The macOS memory footprint fell from 427–428 MiB to about 383 MiB. [1.4.0 performance notes](CHANGELOG.md#140)
 
 | Operation | Local measurement |
 | --- | ---: |
