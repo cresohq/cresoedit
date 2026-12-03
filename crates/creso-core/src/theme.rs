@@ -20,6 +20,31 @@ impl ThemeAppearance {
     }
 }
 
+/// Visual tone category displayed as a badge in theme lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeCategory {
+    Dark,
+    Light,
+    Matte,
+}
+
+impl ThemeCategory {
+    /// Returns the default category for a dark or light mode.
+    pub const fn from_is_dark(is_dark: bool) -> Self {
+        if is_dark { Self::Dark } else { Self::Light }
+    }
+
+    /// Returns the short UI badge label for this category.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+            Self::Matte => "Matte",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TerminalAnsiPalette(pub [u32; 16]);
 
@@ -54,6 +79,7 @@ pub struct BuiltinThemeMeta {
     pub id: &'static str,
     pub name: &'static str,
     pub appearance: ThemeAppearance,
+    pub category: ThemeCategory,
     pub preview_swatches: [u32; 4],
     pub active_tab_accent: Option<u32>,
     pub ansi: TerminalAnsiPalette,
@@ -63,6 +89,7 @@ pub const DEFAULT_DARK: BuiltinThemeMeta = BuiltinThemeMeta {
     id: DARK_DEFAULT,
     name: "Creso One Dark",
     appearance: ThemeAppearance::Dark,
+    category: ThemeCategory::Dark,
     preview_swatches: [0x0028_2c34, 0x00ab_b2bf, 0x00c6_78dd, 0x0061_afef],
     active_tab_accent: None,
     ansi: TerminalAnsiPalette([
@@ -89,6 +116,7 @@ pub const DEFAULT_LIGHT: BuiltinThemeMeta = BuiltinThemeMeta {
     id: LIGHT_DEFAULT,
     name: "Creso Daylight",
     appearance: ThemeAppearance::Light,
+    category: ThemeCategory::Light,
     preview_swatches: [0x00ff_ffff, 0x0018_1c24, 0x00c8_1e4e, 0x000d_7490],
     active_tab_accent: Some(0x004f_46e5),
     ansi: TerminalAnsiPalette([
@@ -118,6 +146,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-obsidian",
         name: "Creso Obsidian",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x0009_0b10, 0x00e6_edf7, 0x00c0_84fc, 0x005e_ead4],
         active_tab_accent: Some(0x00a7_8bfa),
         ansi: TerminalAnsiPalette([
@@ -143,6 +172,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-neon-noir",
         name: "Creso Neon Noir",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x000c_0a14, 0x00f0_e8ff, 0x00ff_6ac1, 0x005e_f2a8],
         active_tab_accent: Some(0x00f4_72b6),
         ansi: TerminalAnsiPalette([
@@ -168,6 +198,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-espresso",
         name: "Creso Espresso",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x0017_1311, 0x00ec_e2d6, 0x00e0_7a7a, 0x009e_c488],
         active_tab_accent: Some(0x00e0_8a4b),
         ansi: TerminalAnsiPalette([
@@ -193,6 +224,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-forest",
         name: "Creso Forest",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x000e_1513, 0x00dc_e8e2, 0x00f0_8a7e, 0x006e_e7b7],
         active_tab_accent: Some(0x0034_d399),
         ansi: TerminalAnsiPalette([
@@ -218,6 +250,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-arctic",
         name: "Creso Arctic",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x001a_202c, 0x00e2_e8f0, 0x008c_b8ff, 0x007f_d4c9],
         active_tab_accent: Some(0x005c_c8ff),
         ansi: TerminalAnsiPalette([
@@ -243,6 +276,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-sakura-night",
         name: "Creso Sakura Night",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x0016_121b, 0x00ef_e7f3, 0x00f2_9cb8, 0x008f_d9b6],
         active_tab_accent: Some(0x00f2_9cb8),
         ansi: TerminalAnsiPalette([
@@ -268,6 +302,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-graphite",
         name: "Creso Graphite",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x0014_1414, 0x00e8_e8e8, 0x00f9_7316, 0x00a7_d3a6],
         active_tab_accent: Some(0x00f9_7316),
         ansi: TerminalAnsiPalette([
@@ -293,6 +328,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-abyssal",
         name: "Creso Abyssal",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x000a_1524, 0x00df_eaf7, 0x00ff_7e75, 0x004f_d1c5],
         active_tab_accent: Some(0x00f5_b841),
         ansi: TerminalAnsiPalette([
@@ -318,6 +354,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-carbon-hc",
         name: "Creso Carbon High Contrast",
         appearance: ThemeAppearance::Dark,
+        category: ThemeCategory::Dark,
         preview_swatches: [0x0000_0000, 0x00f7_f9fc, 0x00ff_8585, 0x00d8_a6ff],
         active_tab_accent: Some(0x004d_a6ff),
         ansi: TerminalAnsiPalette([
@@ -343,6 +380,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-paper",
         name: "Creso Paper",
         appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Light,
         preview_swatches: [0x00fa_f7f2, 0x0026_221e, 0x00b5_3c3c, 0x002f_7349],
         active_tab_accent: Some(0x00c2_5938),
         ansi: TerminalAnsiPalette([
@@ -368,6 +406,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
         id: "creso-matcha-light",
         name: "Creso Matcha Light",
         appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Light,
         preview_swatches: [0x00f4_f7f4, 0x001d_2922, 0x008c_3568, 0x001e_6e50],
         active_tab_accent: Some(0x0023_7a57),
         ansi: TerminalAnsiPalette([
@@ -389,11 +428,168 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x0086_9c8e,
         ]),
     },
+    BuiltinThemeMeta {
+        id: "creso-linen",
+        name: "Creso Linen",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00e8_e1d5, 0x002b_251f, 0x00a6_352e, 0x0025_613b],
+        active_tab_accent: Some(0x00b3_4a28),
+        ansi: TerminalAnsiPalette([
+            0x0031_2a23,
+            0x00b3_3434,
+            0x0027_643e,
+            0x008f_570e,
+            0x0021_5580,
+            0x006d_388a,
+            0x001e_5b63,
+            0x0063_5a4e,
+            0x0052_4a40,
+            0x00c9_4646,
+            0x0032_7a4d,
+            0x00a8_6814,
+            0x002e_6b9e,
+            0x0085_48a6,
+            0x0029_717a,
+            0x0085_7b6c,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-mist",
+        name: "Creso Mist",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00dd_e3ea, 0x001c_2430, 0x009e_2248, 0x000e_5c73],
+        active_tab_accent: Some(0x003b_4cc0),
+        ansi: TerminalAnsiPalette([
+            0x0022_2b38,
+            0x00b5_2836,
+            0x0018_6e51,
+            0x008f_4e0c,
+            0x0024_52b3,
+            0x0068_35b3,
+            0x000e_647a,
+            0x0053_6073,
+            0x0043_4f61,
+            0x00cc_3b49,
+            0x0020_8563,
+            0x00a8_6114,
+            0x0035_68cc,
+            0x007d_4ac9,
+            0x0017_7b94,
+            0x0073_8196,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-sage",
+        name: "Creso Sage",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00dc_e4dc, 0x001b_2720, 0x0080_2b5d, 0x0018_5c42],
+        active_tab_accent: Some(0x001e_6b4d),
+        ansi: TerminalAnsiPalette([
+            0x0020_2e25,
+            0x00ad_313f,
+            0x001d_664a,
+            0x0087_540f,
+            0x001b_4e6b,
+            0x0080_2b5d,
+            0x0018_5d66,
+            0x004f_6356,
+            0x0040_5246,
+            0x00c4_4351,
+            0x0026_805d,
+            0x00a1_6718,
+            0x0026_6485,
+            0x0099_3c73,
+            0x0023_7580,
+            0x006f_8577,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-dusk-rose",
+        name: "Creso Dusk Rose",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00e2_dbe3, 0x0026_1f2b, 0x0096_2450, 0x0018_5c52],
+        active_tab_accent: Some(0x0099_3366),
+        ansi: TerminalAnsiPalette([
+            0x002d_2533,
+            0x00ad_2b45,
+            0x001a_6156,
+            0x008a_4d12,
+            0x0026_448a,
+            0x006b_3194,
+            0x001c_586b,
+            0x005f_5466,
+            0x004d_4354,
+            0x00c4_3d58,
+            0x0024_786b,
+            0x00a3_5e1a,
+            0x0036_58a6,
+            0x0083_43b0,
+            0x0027_6e85,
+            0x007d_7085,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-e-ink",
+        name: "Creso E-Ink",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00da_dad6, 0x001f_2020, 0x008f_3224, 0x0021_5437],
+        active_tab_accent: Some(0x002f_5475),
+        ansi: TerminalAnsiPalette([
+            0x0025_2626,
+            0x009e_2e2e,
+            0x0023_593a,
+            0x0080_4e10,
+            0x0025_4b6e,
+            0x0064_3680,
+            0x0023_4e59,
+            0x0057_5957,
+            0x0048_4a48,
+            0x00b5_3e3e,
+            0x002d_704a,
+            0x0099_6018,
+            0x0032_628f,
+            0x007c_489c,
+            0x002f_6473,
+            0x0075_7874,
+        ]),
+    },
+    BuiltinThemeMeta {
+        id: "creso-sand",
+        name: "Creso Sand",
+        appearance: ThemeAppearance::Light,
+        category: ThemeCategory::Matte,
+        preview_swatches: [0x00d4_cab9, 0x0026_2019, 0x0094_2b26, 0x001e_5232],
+        active_tab_accent: Some(0x009e_4422),
+        ansi: TerminalAnsiPalette([
+            0x002c_251d,
+            0x0099_2c28,
+            0x0021_5435,
+            0x007d_490a,
+            0x001d_4a70,
+            0x0061_2e7a,
+            0x0018_4f57,
+            0x0057_4e42,
+            0x0047_3f35,
+            0x00b3_3c37,
+            0x002b_6b44,
+            0x0096_5a12,
+            0x002a_618f,
+            0x0078_3d94,
+            0x0024_6670,
+            0x0073_6859,
+        ]),
+    },
 ];
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILTIN_THEMES, Rgb24, ThemeAppearance};
+    use super::{BUILTIN_THEMES, Rgb24, ThemeAppearance, ThemeCategory};
+    use std::collections::BTreeSet;
 
     #[test]
     fn appearance_selects_a_builtin_of_the_same_mode() -> Result<(), serde_json::Error> {
@@ -410,6 +606,42 @@ mod tests {
             assert!(defaults.next().is_none());
         }
         assert!(serde_json::from_str::<ThemeAppearance>("\"sepia\"").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn category_roundtrips_and_matches_builtin_invariants() -> Result<(), serde_json::Error> {
+        for (wire, expected, label) in [
+            ("\"dark\"", ThemeCategory::Dark, "Dark"),
+            ("\"light\"", ThemeCategory::Light, "Light"),
+            ("\"matte\"", ThemeCategory::Matte, "Matte"),
+        ] {
+            let parsed: ThemeCategory = serde_json::from_str(wire)?;
+            assert_eq!(parsed, expected);
+            assert_eq!(parsed.label(), label);
+        }
+        assert_eq!(ThemeCategory::from_is_dark(true), ThemeCategory::Dark);
+        assert_eq!(ThemeCategory::from_is_dark(false), ThemeCategory::Light);
+        assert!(serde_json::from_str::<ThemeCategory>("\"frosted\"").is_err());
+
+        let mut ids = BTreeSet::new();
+        let mut names = BTreeSet::new();
+        for meta in BUILTIN_THEMES {
+            assert!(ids.insert(meta.id), "duplicate theme id {}", meta.id);
+            assert!(
+                names.insert(meta.name),
+                "duplicate theme name {}",
+                meta.name
+            );
+            if meta.category == ThemeCategory::Matte {
+                assert_eq!(meta.appearance, ThemeAppearance::Light);
+            }
+        }
+        let matte_count = BUILTIN_THEMES
+            .iter()
+            .filter(|meta| meta.category == ThemeCategory::Matte)
+            .count();
+        assert_eq!(matte_count, 6);
         Ok(())
     }
 

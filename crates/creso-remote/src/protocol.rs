@@ -204,8 +204,8 @@ impl QueuedPromptDto {
 pub struct ChatDetailDto {
     /// Summary metadata for this chat.
     pub summary: ChatSummaryDto,
-    /// Ordered chat timeline messages.
-    pub messages: Vec<ChatMessage>,
+    /// Ordered chat timeline messages shared by `Arc` to avoid deep-cloning large transcripts.
+    pub messages: Vec<Arc<ChatMessage>>,
     /// Available models reported by the provider session.
     pub models: Vec<ModelInfo>,
     /// Dynamic runtime configuration options (model, effort, mode).

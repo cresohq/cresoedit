@@ -16,6 +16,7 @@ pub(crate) mod snapshot;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
 use creso_remote::WorkspaceSnapshot;
@@ -30,6 +31,15 @@ pub(crate) use events::sanitize_ai_commit_message;
 pub(crate) use persistence::ChatPersistenceTracker;
 pub(crate) use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub(crate) use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
+
+/// Maximum number of queued agent events processed in a single UI-thread turn before yielding
+/// back to the native event loop so scrolling, dragging, and typing remain responsive under heavy
+/// multi-window streaming bursts.
+const AGENT_EVENT_BATCH_LIMIT: usize = 64;
+
+/// Brief yield pause inserted between consecutive full event batches so input events and display
+/// frames can be serviced on the main thread.
+const AGENT_EVENT_BATCH_YIELD: Duration = Duration::from_millis(8);
 
 /// Process-wide singleton managing all open and headless workspace agent runtimes.
 pub(crate) struct AgentRegistry {
@@ -53,10 +63,24 @@ impl AgentRegistry {
         let rx = hub.event_receiver();
 
         let pump_task = cx.spawn(async move |cx| {
-            while let Ok(event) = rx.recv().await {
+            while let Ok(first) = rx.recv().await {
+                let mut batch = Vec::with_capacity(AGENT_EVENT_BATCH_LIMIT);
+                batch.push(first);
+                while batch.len() < AGENT_EVENT_BATCH_LIMIT {
+                    match rx.try_recv() {
+                        Ok(event) => batch.push(event),
+                        Err(_) => break,
+                    }
+                }
+                let hit_limit = batch.len() == AGENT_EVENT_BATCH_LIMIT;
                 cx.update(|cx| {
-                    Self::apply_agent_event(event, cx);
+                    Self::apply_agent_event_batch(batch, cx);
                 });
+                if hit_limit {
+                    cx.background_executor()
+                        .timer(AGENT_EVENT_BATCH_YIELD)
+                        .await;
+                }
             }
         });
 
@@ -568,6 +592,9 @@ impl AgentRegistry {
         throttle: bool,
         cx: &App,
     ) {
+        if throttle && !self.persistence.can_schedule_stream_persist(canonical_cwd) {
+            return;
+        }
         let Some(rt) = self.workspaces.get_mut(canonical_cwd) else {
             return;
         };

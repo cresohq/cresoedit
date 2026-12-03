@@ -74,6 +74,21 @@ fn normalize_line_endings(raw: &str) -> String {
     }
 }
 
+/// Cheap, `Send`-safe O(1) structurally shared snapshot of a [`Document`]'s rope buffer.
+///
+/// Allows capturing open tab contents on the UI thread without copying strings, then materializing
+/// them on a background executor thread (e.g. for identifier completion scanning).
+#[derive(Debug, Clone)]
+pub struct DocumentTextSnapshot(Rope);
+
+impl DocumentTextSnapshot {
+    /// Materializes the snapshot into a contiguous UTF-8 string (intended for background threads).
+    #[must_use]
+    pub fn into_string(self) -> String {
+        self.0.to_string()
+    }
+}
+
 /// Pure Rust representation of an open source file, untitled buffer, or image preview.
 #[derive(Debug, Clone)]
 pub struct Document {
@@ -314,6 +329,12 @@ impl Document {
     /// Returns the full normalized text currently stored in the rope.
     pub fn text(&self) -> String {
         self.rope.to_string()
+    }
+
+    /// Returns an O(1) structurally shared snapshot of the rope for off-thread consumers.
+    #[must_use]
+    pub fn text_snapshot(&self) -> DocumentTextSnapshot {
+        DocumentTextSnapshot(self.rope.clone())
     }
 
     /// Returns a reference to the underlying [`Rope`] buffer.
@@ -708,5 +729,15 @@ mod tests {
                 prop_assert_eq!(doc.is_dirty(), text != saved);
             }
         }
+    }
+
+    #[test]
+    fn text_snapshot_is_isolated_from_subsequent_edits() {
+        let mut doc = Document::new_untitled(DocumentId::new(99), 1, LanguageId::Rust);
+        doc.sync_content("fn before() {}\n");
+        let snapshot = doc.text_snapshot();
+        doc.sync_content("fn after() {}\n");
+        assert_eq!(snapshot.into_string(), "fn before() {}\n");
+        assert_eq!(doc.text(), "fn after() {}\n");
     }
 }

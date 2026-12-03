@@ -1,4 +1,5 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
+use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
 use super::markdown::{agent_markdown_view, linkify_markdown_urls};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
@@ -13,7 +14,7 @@ use gpui_kit::component::{
     input::Textarea,
 };
 use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
 impl AgentPanelView {
@@ -25,7 +26,6 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let local_id = session.state.local_id;
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
 
@@ -75,62 +75,105 @@ impl AgentPanelView {
             card = card.child(self.render_plan_card(session.state.local_id, plan, false, cx));
         }
 
-        if let Some(edit) = session
+        if session
             .ui
             .rewind_edit
             .as_ref()
-            .filter(|edit| edit.id == msg_id)
+            .is_some_and(|edit| edit.id == msg_id)
         {
-            let token_icons = inline_token_icons(&edit.inline_attachments);
-            card = card.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        Textarea::new(&edit.input)
-                            .token(move |token, _, _| render_inline_token(token, &token_icons)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap_1()
-                            .child(
-                                Button::new(("cancel-sent-edit", msg_id))
-                                    .xsmall()
-                                    .ghost()
-                                    .label("Cancel")
-                                    .disabled(session.state.rewinding)
-                                    .on_click(self.workspace_listener(
-                                        move |this, _, window, cx| {
-                                            this.cancel_sent_prompt_edit(local_id, window, cx);
-                                        },
-                                    )),
-                            )
-                            .child(
-                                Button::new(("submit-sent-edit", msg_id))
-                                    .xsmall()
-                                    .label("Rewind and Send")
-                                    .disabled(
-                                        session.state.rewinding
-                                            || session.state.run_state.is_busy(),
-                                    )
-                                    .on_click(self.workspace_listener(
-                                        move |this, _, window, cx| {
-                                            this.rewind_agent_prompt(
-                                                local_id, msg_id, true, window, cx,
-                                            );
-                                        },
-                                    )),
-                            ),
-                    ),
-            );
+            card = card.child(self.render_sent_prompt_edit(session, msg_id));
         } else if !body_blocks.is_empty() {
-            card = card.child(self.render_message_body(local_id, msg_id, body_blocks, cx));
+            card = self.append_message_body_card(card, session, msg, is_user, body_blocks, cx);
         }
 
         card
+    }
+
+    fn append_message_body_card(
+        &self,
+        mut card: Div,
+        session: AgentSessionRef<'_>,
+        msg: &ChatMessage,
+        is_user: bool,
+        body_blocks: Vec<MessageBlock<'_>>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let local_id = session.state.local_id;
+        let msg_id = msg.id;
+        let collapsible = is_user && user_message_is_collapsible(&msg.text);
+        let expanded = session.ui.expanded_user_messages.contains(&msg_id);
+        let mut body = self.render_message_body(local_id, msg_id, body_blocks, cx);
+        if collapsible && !expanded {
+            body = body
+                .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
+                .overflow_hidden();
+        }
+        card = card.child(body);
+        if collapsible {
+            card = card.child(self.render_user_message_expand_toggle(local_id, msg_id, expanded));
+        }
+        card
+    }
+
+    fn render_user_message_expand_toggle(&self, local_id: u64, msg_id: u64, expanded: bool) -> Div {
+        let label = if expanded { "Show less" } else { "Show more" };
+        div().flex().flex_row().justify_end().child(
+            Button::new(("toggle-user-msg", (local_id << 20) ^ msg_id))
+                .xsmall()
+                .ghost()
+                .label(label)
+                .aria_expanded(expanded)
+                .accessibility_label(label)
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    this.update_agent_ui(local_id, cx, |ui| {
+                        if !ui.expanded_user_messages.remove(&msg_id) {
+                            ui.expanded_user_messages.insert(msg_id);
+                        }
+                    });
+                    cx.notify();
+                })),
+        )
+    }
+
+    fn render_sent_prompt_edit(&self, session: AgentSessionRef<'_>, msg_id: u64) -> Div {
+        let local_id = session.state.local_id;
+        let Some(edit) = session.ui.rewind_edit.as_ref() else {
+            return div();
+        };
+        let token_icons = inline_token_icons(&edit.inline_attachments);
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                Textarea::new(&edit.input)
+                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_1()
+                    .child(
+                        Button::new(("cancel-sent-edit", msg_id))
+                            .xsmall()
+                            .ghost()
+                            .label("Cancel")
+                            .disabled(session.state.rewinding)
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                                this.cancel_sent_prompt_edit(local_id, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(("submit-sent-edit", msg_id))
+                            .xsmall()
+                            .label("Rewind and Send")
+                            .disabled(session.state.rewinding || session.state.run_state.is_busy())
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                                this.rewind_agent_prompt(local_id, msg_id, true, window, cx);
+                            })),
+                    ),
+            )
     }
 
     fn render_message_body(

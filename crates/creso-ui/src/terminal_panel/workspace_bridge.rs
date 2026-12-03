@@ -107,6 +107,9 @@ impl CresoWorkspace {
             TerminalViewEvent::OpenFile { path, line, column } => {
                 self.open_file_at_location(path.clone(), *line, *column, window, cx);
             }
+            TerminalViewEvent::TabContextMenu { position, cwd } => {
+                self.open_terminal_launch_context_menu(cwd.clone(), *position, window, cx);
+            }
             TerminalViewEvent::Error(message) => {
                 self.set_error(message.clone());
                 cx.notify();

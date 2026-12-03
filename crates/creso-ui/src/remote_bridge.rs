@@ -1,14 +1,14 @@
 //! Process-wide GPUI service managing the optional CresoEdit Remote Companion server and
 //! synchronizing all open and pinned workspace runtimes with connected mobile clients.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_core::RemoteAccessConfig;
 use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerHandle, RemoteServerStatus, build_pairing_url,
+    RemoteServerHandle, RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
 use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Global, Task, WeakEntity};
 use tracing::{info, warn};
@@ -21,7 +21,7 @@ use crate::workspace::CresoWorkspace;
 const ACTIVE_SYNC_INTERVAL: Duration = Duration::from_millis(200);
 
 /// Slower snapshot sync cadence while server is running with zero connected clients.
-const IDLE_SYNC_INTERVAL: Duration = Duration::from_millis(1_500);
+const IDLE_SYNC_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Retry interval when initial port bind hits `AddrInUse` during a quick app restart.
 const BIND_RETRY_DELAY: Duration = Duration::from_millis(500);
@@ -35,6 +35,7 @@ pub(crate) struct RemoteService {
     server: Option<RemoteServerHandle>,
     active_config: RemoteAccessConfig,
     last_sync_fingerprint: Option<u64>,
+    sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
     sync_task: Option<Task<()>>,
     command_task: Option<Task<()>>,
     retry_task: Option<Task<()>>,
@@ -42,16 +43,36 @@ pub(crate) struct RemoteService {
 
 impl Global for RemoteService {}
 
+fn spawn_remote_snapshot_writer(
+    bridge: RemoteBridge,
+    cx: &App,
+) -> async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>> {
+    let (tx, rx) = async_channel::unbounded::<BTreeMap<String, WorkspaceSnapshot>>();
+    cx.background_executor()
+        .spawn(async move {
+            while let Ok(mut latest) = rx.recv().await {
+                while let Ok(next) = rx.try_recv() {
+                    latest = next;
+                }
+                bridge.sync_workspaces(latest);
+            }
+        })
+        .detach();
+    tx
+}
+
 impl RemoteService {
     /// Initializes the global [`RemoteService`] during app bootstrap and starts the server if
     /// `config.enabled` is `true`.
     pub(crate) fn init(config: &RemoteAccessConfig, cx: &mut App) {
         let bridge = RemoteBridge::with_default_store(config.allow_approvals);
+        let sync_writer = spawn_remote_snapshot_writer(bridge.clone(), cx);
         cx.set_global(Self {
             bridge,
             server: None,
             active_config: RemoteAccessConfig::default(),
             last_sync_fingerprint: None,
+            sync_writer,
             sync_task: None,
             command_task: None,
             retry_task: None,
@@ -438,7 +459,9 @@ fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
 
     cx.update_global::<RemoteService, _>(|svc, _| {
         svc.last_sync_fingerprint = Some(next_fp);
-        svc.bridge.sync_workspaces(snapshots);
+        if svc.sync_writer.try_send(snapshots).is_err() {
+            warn!("Remote snapshot sync worker stopped");
+        }
     });
 }
 

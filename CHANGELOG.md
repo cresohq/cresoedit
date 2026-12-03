@@ -5,9 +5,27 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Eliminated multi-second editor freezes while scrolling or typing with multiple windows and active agents by batching/yielding agent stream events, checking persistence throttle before cloning chat stores, coalescing background chat saves into compact JSON, offloading Remote Companion snapshot syncing with shared `Arc` messages, and removing full-file string copies on editor scroll/render and keystroke completions.
+
 ### Editor
 
 - Clicking a Project Search result centers the match in the editor even when the file is already open.
+
+### Agents
+
+- Long own prompts in agent chat start collapsed (~5 lines) with Show more / Show less, on desktop and in the mobile Remote Companion.
+
+### Explorer
+
+- Clicking the first folder in a compacted path (`folder/nested`) collapses the chain again when it is expanded.
+- Right-click a file or folder in the Explorer (or an editor tab) to copy its absolute or project-relative path.
+- Right-click a file or folder in the Explorer, or a terminal session tab, to open Terminal.app or a new integrated terminal tab in that folder.
+
+### Themes
+
+- Added six low-glare **Matte** light themes (Creso Linen, Creso Mist, Creso Sage, Creso Dusk Rose, Creso E-Ink, and Creso Sand) with a `Matte` category badge and category filtering in the theme picker.
 
 ## 1.4.0
 

@@ -1145,7 +1145,39 @@ function fillChatTimeline(container, detail) {
       } else {
         bubble.textContent = msg.text;
       }
-      wrap.append(bubble);
+
+      if (role === "user" && userMessageIsCollapsible(msg.text)) {
+        const key = `${msg.id}:user`;
+        const expanded = state.expandedDetails.has(key);
+        if (!expanded) {
+          bubble.classList.add("collapsed");
+        }
+        wrap.append(bubble);
+        const toggle = el(
+          "button",
+          "msg-expand-btn",
+          expanded ? "Show less" : "Show more",
+        );
+        toggle.type = "button";
+        toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+        toggle.addEventListener("click", () => {
+          trackDetailToggle(key, !expanded);
+          const liveDetail = state.openChat?.detail;
+          if (!liveDetail) return;
+          const prevScroll = container.scrollTop;
+          const wasAuto = state.chatAutoScroll;
+          fillChatTimeline(container, liveDetail);
+          if (wasAuto) {
+            scrollChatToBottom(true);
+          } else {
+            container.scrollTop = prevScroll;
+            state.lastChatScrollTop = prevScroll;
+          }
+        });
+        wrap.append(toggle);
+      } else {
+        wrap.append(bubble);
+      }
     }
 
     container.append(wrap);
@@ -1228,6 +1260,17 @@ function trackDetailToggle(key, isOpen) {
   } else {
     state.expandedDetails.delete(key);
   }
+}
+
+/** Own prompts longer than ~5 lines / 360 chars start collapsed. */
+const USER_MESSAGE_COLLAPSE_MAX_LINES = 5;
+const USER_MESSAGE_COLLAPSE_MAX_CHARS = 360;
+
+function userMessageIsCollapsible(text) {
+  const trimmed = String(text || "").replace(/\s+$/u, "");
+  if (!trimmed) return false;
+  if ([...trimmed].length > USER_MESSAGE_COLLAPSE_MAX_CHARS) return true;
+  return trimmed.split(/\r\n|\r|\n/u).length > USER_MESSAGE_COLLAPSE_MAX_LINES;
 }
 
 function buildPlanElement(plan, approvalCtx = null) {

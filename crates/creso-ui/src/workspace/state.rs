@@ -110,6 +110,10 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) selection_anchor: Option<PathBuf>,
     pub(crate) focused_tree_path: Option<PathBuf>,
     pub(super) file_clipboard: Vec<PathBuf>,
+    /// Paths targeted by the latest Explorer / tab context menu for Copy Path actions.
+    pub(super) path_copy_targets: Vec<PathBuf>,
+    /// Working directory for the latest Open in External/Integrated Terminal action.
+    pub(super) launch_terminal_cwd: Option<PathBuf>,
     pub(super) undo_stack: Vec<SidebarUndoOp>,
     pub(super) redo_stack: Vec<SidebarUndoOp>,
     pub(super) watcher: Option<ProjectWatcher>,

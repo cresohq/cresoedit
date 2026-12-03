@@ -300,7 +300,7 @@ impl CresoWorkspace {
                 let Some(entity) = workspace_for_completion.upgrade() else {
                     return Vec::new();
                 };
-                crate::completion::BufferWordProvider::collect_tab_texts(
+                crate::completion::BufferWordProvider::collect_tab_snapshots(
                     &entity.read(app).tabs,
                     Some(doc_id),
                 )
@@ -409,7 +409,7 @@ impl CresoWorkspace {
                 (
                     ed.completion_menu_state().open,
                     ed.cursor(),
-                    ed.value().len(),
+                    ed.text().len(),
                 )
             };
             if crate::completion::note_completion_menu(&dismiss_guard, open, cursor, text_len)
@@ -435,7 +435,7 @@ impl CresoWorkspace {
             (
                 ed.completion_menu_state().open,
                 ed.cursor(),
-                ed.value().len(),
+                ed.text().len(),
             )
         };
         if !open {

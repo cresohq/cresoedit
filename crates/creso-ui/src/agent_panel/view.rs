@@ -34,6 +34,8 @@ pub(crate) struct SessionViewUi {
     pub(crate) expanded_thoughts: HashSet<u64>,
     pub(crate) expanded_tools: HashSet<u64>,
     pub(crate) expanded_tool_calls: HashSet<(u64, usize)>,
+    /// Own prompts start collapsed; message ids here are fully expanded.
+    pub(crate) expanded_user_messages: HashSet<u64>,
     pub(crate) copied_message_id: Option<u64>,
     pub(crate) changed_files_expanded: bool,
     pub(crate) changed_files_stats: ChatFileStatsCache,
@@ -55,6 +57,7 @@ impl SessionViewUi {
             expanded_thoughts: HashSet::new(),
             expanded_tools: HashSet::new(),
             expanded_tool_calls: HashSet::new(),
+            expanded_user_messages: HashSet::new(),
             copied_message_id: None,
             changed_files_expanded: false,
             changed_files_stats: ChatFileStatsCache::default(),
