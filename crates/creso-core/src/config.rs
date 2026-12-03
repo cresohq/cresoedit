@@ -129,6 +129,8 @@ pub struct AppConfig {
     pub agent_dock_width: f32,
     /// Agent composer font size in logical pixels.
     pub agent_input_font_size: f32,
+    /// Whether the agent composer shows Planned Messages (schedule a prompt for later).
+    pub planned_messages_enabled: bool,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
     /// Per-window UI zoom scale factor (kept local via [`Self::preserve_window_layout`]).
@@ -219,6 +221,7 @@ impl Default for AppConfig {
             agent_dock_visible: false,
             agent_dock_width: DEFAULT_AGENT_DOCK_WIDTH,
             agent_input_font_size: DEFAULT_FONT_SIZE,
+            planned_messages_enabled: true,
             agent_fullscreen_split: false,
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,

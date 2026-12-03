@@ -9,15 +9,15 @@ use creso_core::SpeechEngine;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, Sizable,
+    ActiveTheme, Disableable, Icon, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{Enter, Escape, MoveDown, MoveUp, Paste, Textarea, TextareaState},
+    input::{Enter, Escape, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
     speech::{SpeechState, SpeechStatus, SpeechWaveform},
 };
 use gpui_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, WeakEntity, div, px,
+    StatefulInteractiveElement, Styled, WeakEntity, div, px, rems,
 };
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -47,36 +47,41 @@ impl AgentPanelView {
             controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id));
         }
 
+        let planned_enabled = self.config(cx).planned_messages_enabled;
+        let schedule_active = self.state.schedule_picker.is_some();
         let mut controls_right = div()
             .flex()
             .flex_row()
             .items_center()
             .gap_1()
-            .child(self.render_dictation_controls(cx))
-            .child(
-                Button::new(("agent-send-queue-btn", local_id))
-                    .xsmall()
-                    .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
-                    .disabled(
-                        session.state.rewinding || !session.state.pending_image_pastes.is_empty(),
-                    )
-                    .tooltip({
-                        let dictating = self.state.speech_state.read(cx).status().is_active()
-                            && self.config(cx).speech_engine == SpeechEngine::Local;
-                        if dictating {
-                            "Stop, transcribe, and send"
-                        } else if queues_behind_another_prompt {
-                            "Queue prompt (Enter)"
-                        } else {
-                            "Send prompt (Enter)"
-                        }
-                    })
-                    .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        if !this.handle_skill_enter(false, window, cx) {
-                            this.send_agent_prompt(local_id, window, cx);
-                        }
-                    })),
-            );
+            .child(self.render_dictation_controls(cx));
+        if planned_enabled {
+            controls_right = controls_right.child(self.render_schedule_clock_button(local_id));
+        }
+        controls_right = controls_right.child(
+            Button::new(("agent-send-queue-btn", local_id))
+                .xsmall()
+                .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
+                .disabled(session.state.rewinding || !session.state.pending_image_pastes.is_empty())
+                .tooltip({
+                    let dictating = self.state.speech_state.read(cx).status().is_active()
+                        && self.config(cx).speech_engine == SpeechEngine::Local;
+                    if dictating {
+                        String::from("Stop, transcribe, and send")
+                    } else if schedule_active {
+                        String::from("Schedule prompt (Enter)")
+                    } else if queues_behind_another_prompt {
+                        String::from("Queue prompt (Enter)")
+                    } else {
+                        String::from("Send prompt (Enter)")
+                    }
+                })
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
+                    if !this.handle_skill_enter(false, window, cx) {
+                        this.send_agent_prompt(local_id, window, cx);
+                    }
+                })),
+        );
 
         if is_busy {
             controls_right = controls_right.child(
@@ -109,6 +114,7 @@ impl AgentPanelView {
                     .text_color(theme.danger)
                     .child(message.clone())
             }))
+            .children(self.render_composer_schedule_editor(cx))
             .child(
                 div()
                     .flex()
@@ -120,6 +126,128 @@ impl AgentPanelView {
                     .child(controls_left)
                     .child(controls_right),
             )
+    }
+
+    fn render_composer_schedule_editor(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        if !self.config(cx).planned_messages_enabled {
+            return None;
+        }
+        let picker = self.state.schedule_picker.as_ref()?;
+        let theme = cx.theme();
+        let preview = self.composer_schedule_send_at(cx).map_or_else(
+            || String::from("Enter a valid time"),
+            |send_at| {
+                crate::agent_panel::schedule::format_send_at(send_at, &jiff::ZonedDateTime::now())
+            },
+        );
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_1()
+                .px_1p5()
+                .py_0p5()
+                .rounded_md()
+                .bg(theme.secondary.opacity(0.55))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            Icon::new(LucideIcon::Clock)
+                                .xsmall()
+                                .text_color(theme.muted_foreground),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child("Send at"),
+                        )
+                        .child(self.render_schedule_time_field(&picker.hour_input, true, cx))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(":"),
+                        )
+                        .child(self.render_schedule_time_field(&picker.minute_input, false, cx))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(preview),
+                        ),
+                )
+                .child(
+                    Button::new("agent-schedule-clear")
+                        .xsmall()
+                        .ghost()
+                        .label("Clear")
+                        .tooltip("Send immediately instead")
+                        .on_click(self.workspace_listener(|this, _, _, cx| {
+                            this.clear_agent_schedule_picker(cx);
+                        })),
+                ),
+        )
+    }
+
+    fn render_schedule_time_field(
+        &self,
+        input: &Entity<gpui_kit::component::input::InputState>,
+        is_hour: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        div()
+            .w(rems(2.4))
+            .rounded_sm()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background.opacity(0.8))
+            .px_1()
+            .capture_action(
+                self.workspace_listener(move |this, _: &MoveUp, window, cx| {
+                    this.nudge_agent_schedule_component(is_hour, 1, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .capture_action(
+                self.workspace_listener(move |this, _: &MoveDown, window, cx| {
+                    this.nudge_agent_schedule_component(is_hour, -1, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .child(Input::new(input).appearance(false).xsmall())
+    }
+
+    fn render_schedule_clock_button(&self, local_id: LocalSessionId) -> impl IntoElement {
+        let active = self.state.schedule_picker.is_some();
+        Button::new(("agent-schedule-clock", local_id))
+            .xsmall()
+            .ghost()
+            .icon(Icon::new(LucideIcon::Clock).xsmall())
+            .selected(active)
+            .tooltip(if active {
+                "Close schedule time"
+            } else {
+                "Plan message for later"
+            })
+            .on_click(self.workspace_listener(|this, _, window, cx| {
+                this.toggle_agent_schedule_picker(window, cx);
+            }))
+    }
+
+    fn composer_schedule_send_at(&self, cx: &Context<'_, Self>) -> Option<std::time::SystemTime> {
+        let picker = self.state.schedule_picker.as_ref()?;
+        let hour = crate::agent_panel::schedule::parse_hour(&picker.hour_input.read(cx).value())?;
+        let minute =
+            crate::agent_panel::schedule::parse_minute(&picker.minute_input.read(cx).value())?;
+        crate::agent_panel::schedule::resolve_send_at(&jiff::ZonedDateTime::now(), hour, minute)
     }
 
     fn render_prompt_field(&self, local_id: LocalSessionId, cx: &Context<'_, Self>) -> Div {

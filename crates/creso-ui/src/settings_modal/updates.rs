@@ -30,7 +30,7 @@ impl CresoWorkspace {
                 let auto = self.config.auto_check_updates;
                 self.render_setting_row(
                     label,
-                    "Probe shortly after launch, then every 4 hours while open",
+                    "Probe shortly after launch, then every hour while open",
                     Self::render_pill_choice(
                         "settings-auto-check-updates",
                         if auto { "On" } else { "Off" },

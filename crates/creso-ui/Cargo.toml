@@ -25,6 +25,7 @@ creso-extensions.workspace = true
 creso-speech.workspace = true
 creso-remote.workspace = true
 gpui-kit.workspace = true
+jiff = "1.0"
 lsp-types.workspace = true
 rodio.workspace = true
 thiserror.workspace = true

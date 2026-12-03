@@ -94,6 +94,14 @@ impl WorkspaceAgentRuntime {
             .any(|session| session.run_state.is_busy() || session.rewinding)
     }
 
+    /// True if any session still has in-memory planned messages waiting for a wall-clock send.
+    #[must_use]
+    pub(crate) fn has_scheduled_prompts(&self) -> bool {
+        self.sessions
+            .iter()
+            .any(|session| !session.scheduled_prompts.is_empty())
+    }
+
     /// True when this runtime can safely be dropped from memory without interrupting remote access
     /// or in-flight agent turns.
     #[must_use]
@@ -103,6 +111,7 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
+            && !self.has_scheduled_prompts()
     }
 
     /// Returns `(working_or_connecting, waiting_for_approval)` counts for timer and badge updates.

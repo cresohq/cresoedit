@@ -104,7 +104,11 @@ impl PromptQueue {
     }
 }
 
-fn preserve_inline_attachments(old: &str, new: &str, attachments: &mut [ContextAttachment]) {
+pub(super) fn preserve_inline_attachments(
+    old: &str,
+    new: &str,
+    attachments: &mut [ContextAttachment],
+) {
     if attachments.iter().all(|item| item.inline_range.is_none()) {
         return;
     }

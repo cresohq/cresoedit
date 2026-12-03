@@ -49,7 +49,7 @@ impl Global for UpdateState {}
 /// Delay before the first automatic probe after launch.
 const AUTO_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(5);
 /// Interval between automatic probes while CresoEdit stays open.
-const AUTO_CHECK_INTERVAL: Duration = Duration::from_hours(4);
+const AUTO_CHECK_INTERVAL: Duration = Duration::from_hours(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CheckKind {

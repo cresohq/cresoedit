@@ -11,6 +11,7 @@ mod permission;
 mod plans;
 mod providers;
 mod queue;
+mod scheduled;
 mod timeline;
 mod tools;
 
@@ -91,6 +92,9 @@ impl AgentPanelView {
                 queued_count,
                 cx,
             ));
+        }
+        if !session.state.scheduled_prompts.is_empty() && self.config(cx).planned_messages_enabled {
+            root = root.child(self.render_scheduled_prompt_strip(session, cx));
         }
         if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
             root = root.child(changed_files);

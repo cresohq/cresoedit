@@ -4,6 +4,7 @@ mod edited_files;
 mod message;
 mod plan;
 mod provider;
+mod scheduled;
 mod session;
 mod settings;
 mod tool_call;
@@ -13,6 +14,7 @@ pub use edited_files::collect_chat_edited_files;
 pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};
 pub use plan::{AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus};
 pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};
+pub use scheduled::{ScheduledPrompt, ScheduledPromptQueue};
 pub use session::{AgentRunState, SessionSummary};
 pub use settings::{AccountProfile, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo};
 pub use tool_call::{
