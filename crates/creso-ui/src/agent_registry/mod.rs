@@ -348,12 +348,12 @@ impl AgentRegistry {
                 if !cx.has_global::<Self>() {
                     return;
                 }
-                cx.update_global::<Self, _>(|reg, cx| {
+                let resume_queues = cx.update_global::<Self, _>(|reg, cx| {
                     let mut next_dormant = reg.dormant_seq;
                     let mut newly_added_ids = Vec::new();
                     let changed = {
                         let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                            return;
+                            return Vec::new();
                         };
                         rt.root_dir_exists = dir_exists;
                         let before_len = rt.sessions.len();
@@ -368,8 +368,8 @@ impl AgentRegistry {
                         changed
                     };
                     reg.dormant_seq = next_dormant;
-                    for id in newly_added_ids {
-                        reg.session_index.insert(id, canonical_cwd.clone());
+                    for id in &newly_added_ids {
+                        reg.session_index.insert(*id, canonical_cwd.clone());
                     }
                     if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                         && rt.chat_store.load_error().is_none()
@@ -379,7 +379,13 @@ impl AgentRegistry {
                         reg.persistence
                             .persist_async(canonical_cwd.clone(), snapshot, cx);
                     }
+                    reg.workspaces
+                        .get(&canonical_cwd)
+                        .map_or_else(Vec::new, |rt| rt.sessions_resuming_queue(&newly_added_ids))
                 });
+                for local_id in resume_queues {
+                    Self::start_prompt_queue(&canonical_cwd, local_id, cx);
+                }
                 Self::reconcile_attached_window_selections(&canonical_cwd, cx);
                 Self::notify_workspace_windows(&canonical_cwd, cx);
                 Self::evict_if_unused(&canonical_cwd, cx);
@@ -614,7 +620,7 @@ impl AgentRegistry {
         let Some(s) = rt.session(local_id) else {
             return;
         };
-        if s.ephemeral || s.messages.is_empty() {
+        if s.ephemeral || !s.has_persistable_content() {
             return;
         }
         let stored = s.to_stored_chat(false);

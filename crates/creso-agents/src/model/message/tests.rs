@@ -129,3 +129,19 @@ fn editing_plain_text_rebases_inline_tokens_and_keeps_replaced_ones_attached()
     );
     Ok(())
 }
+
+#[test]
+fn restored_queue_keeps_order_and_never_reuses_ids() {
+    let mut original = PromptQueue::default();
+    let first = original.enqueue("First".into(), Vec::new());
+    let second = original.enqueue("Second".into(), Vec::new());
+    original.remove(first);
+    let third = original.enqueue("Third".into(), Vec::new());
+
+    let mut restored = PromptQueue::from_prompts(original.iter().cloned().collect());
+    assert_eq!(restored, original);
+    let next = restored.enqueue("Fourth".into(), Vec::new());
+    assert!(next > second && next > third);
+    let texts: Vec<_> = restored.iter().map(|item| item.text.as_str()).collect();
+    assert_eq!(texts, ["Second", "Third", "Fourth"]);
+}

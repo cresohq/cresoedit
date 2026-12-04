@@ -23,6 +23,18 @@ pub struct PromptQueue {
 }
 
 impl PromptQueue {
+    /// Rebuilds a queue from persisted prompts, keeping their order and IDs.
+    ///
+    /// New prompts get IDs above every restored ID so they never collide.
+    #[must_use]
+    pub fn from_prompts(prompts: Vec<QueuedPrompt>) -> Self {
+        let next_id = prompts.iter().map(|item| item.id).max().unwrap_or(0);
+        Self {
+            next_id,
+            items: prompts.into(),
+        }
+    }
+
     /// Appends a prompt to the back of the queue and returns its assigned local ID.
     pub fn enqueue(&mut self, text: String, attachments: Vec<ContextAttachment>) -> u64 {
         self.next_id = self.next_id.saturating_add(1);

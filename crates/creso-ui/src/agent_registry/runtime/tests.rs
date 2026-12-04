@@ -236,3 +236,41 @@ fn new_chats_show_the_commands_their_provider_reported_last() {
         "a reported empty list wins over the cache"
     );
 }
+
+#[test]
+fn reopening_resumes_only_queues_that_were_still_draining() {
+    let cwd = PathBuf::from("/nonexistent/creso-queue-restore");
+    let mut store = WorkspaceChatStore::default();
+    for (chat_id, run_state) in [
+        ("draining", AgentRunState::Working),
+        ("paused", AgentRunState::Idle),
+    ] {
+        let mut session = make_session(1, chat_id, &cwd);
+        session.run_state = run_state;
+        session
+            .prompt_queue
+            .enqueue(format!("{chat_id} next"), Vec::new());
+        store.upsert(session.to_stored_chat(false));
+    }
+
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
+    let mut next_id = 100;
+    rt.hydrate_from_store(store, || {
+        next_id += 1;
+        next_id
+    });
+    let ids: Vec<_> = rt.sessions.iter().map(|s| s.local_id).collect();
+    let resumed = rt.sessions_resuming_queue(&ids);
+
+    let draining = rt.session_by_chat_id("draining");
+    assert_eq!(
+        resumed,
+        draining.map(|s| s.local_id).into_iter().collect::<Vec<_>>()
+    );
+    assert!(draining.is_some_and(|s| s.prompt_queue.len() == 1));
+    // The paused queue is restored but waits for the user.
+    assert!(
+        rt.session_by_chat_id("paused")
+            .is_some_and(|s| s.prompt_queue.len() == 1)
+    );
+}

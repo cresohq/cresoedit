@@ -249,6 +249,26 @@ impl WorkspaceAgentRuntime {
         changed
     }
 
+    /// Returns the restored dormant sessions among `ids` whose queue was still draining when the
+    /// chat was saved, so reopening the workspace keeps sending those prompts.
+    #[must_use]
+    pub(crate) fn sessions_resuming_queue(&self, ids: &[LocalSessionId]) -> Vec<LocalSessionId> {
+        ids.iter()
+            .copied()
+            .filter(|id| {
+                self.session(*id).is_some_and(|session| {
+                    !session.hub_connected
+                        && !session.prompt_queue.is_empty()
+                        && self
+                            .chat_store
+                            .chats
+                            .iter()
+                            .any(|chat| chat.id == session.chat_id && chat.queue.resume)
+                })
+            })
+            .collect()
+    }
+
     /// Reconciles live in-memory chat titles/locks against the loaded [`WorkspaceChatStore`].
     pub(crate) fn reconcile_live_chat_titles(&mut self) -> bool {
         let mut changed = false;
@@ -278,7 +298,7 @@ impl WorkspaceAgentRuntime {
                 if !has_title {
                     session.title = self.chat_store.next_chat_title();
                 }
-                if !session.messages.is_empty() {
+                if session.has_persistable_content() {
                     self.chat_store.upsert(session.to_stored_chat(false));
                     changed = true;
                 }
@@ -292,7 +312,7 @@ impl WorkspaceAgentRuntime {
     pub(crate) fn flush_sessions_into_store(&mut self) -> bool {
         let mut dirty = false;
         for session in &self.sessions {
-            if session.ephemeral || session.messages.is_empty() {
+            if session.ephemeral || !session.has_persistable_content() {
                 continue;
             }
             let stored = session.to_stored_chat(false);
