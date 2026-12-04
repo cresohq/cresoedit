@@ -13,7 +13,9 @@ use gpui_kit::{
 };
 
 pub(super) fn attachment_icon(chip: &ContextAttachment) -> LucideIcon {
-    if chip.path.starts_with("clipboard") {
+    if chip.prompt_skill {
+        LucideIcon::WandSparkles
+    } else if chip.path.starts_with("clipboard") {
         LucideIcon::ClipboardPaste
     } else if chip.path == Path::new("terminal") {
         LucideIcon::Terminal
@@ -103,4 +105,33 @@ fn gpui_image_from_attachment(image: &AttachedImage) -> Option<Arc<Image>> {
     }
     let format = ImageFormat::from_mime_type(&image.mime_type)?;
     Some(Arc::new(Image::from_bytes(format, bytes.to_vec())))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn chip(path: &str, prompt_skill: bool) -> ContextAttachment {
+        ContextAttachment {
+            label: String::from("review (3 lines)"),
+            path: PathBuf::from(path),
+            line_range: None,
+            snippet: Some(String::from("text")),
+            image: None,
+            prompt_skill,
+            inline_range: None,
+        }
+    }
+
+    #[test]
+    fn skills_get_their_own_icon_instead_of_a_file_or_paste_icon() {
+        assert_eq!(attachment_icon(&chip("", true)), LucideIcon::WandSparkles);
+        assert_eq!(attachment_icon(&chip("", false)), LucideIcon::FileText);
+        assert_eq!(
+            attachment_icon(&chip("clipboard", false)),
+            LucideIcon::ClipboardPaste
+        );
+    }
 }

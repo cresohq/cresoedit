@@ -15,6 +15,7 @@ new version heading.
 
 ### Agents
 
+- Skills inserted with `/` show a skill icon in the prompt and the chat instead of a file icon.
 - Stopping a running agent turn leaves a “Stopped by user.” note in the chat that is kept after reopening it.
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
 - Hovering a chat tab shows its title on one line, cut after 64 characters by default; change the length under Settings → Agents → Chat tooltip length.
