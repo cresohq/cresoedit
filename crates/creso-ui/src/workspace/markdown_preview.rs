@@ -127,10 +127,15 @@ impl CresoWorkspace {
     }
 
     pub(super) fn close_markdown_preview_for_tab(&mut self, doc_id: DocumentId) {
-        if self.markdown_previews.remove(&doc_id).is_none()
-            && let Some(preview_id) = self.markdown_preview_for_source(doc_id)
-        {
+        if self.markdown_previews.remove(&doc_id).is_some() {
+            self.markdown_preview_scrolls.borrow_mut().remove(&doc_id);
+            return;
+        }
+        if let Some(preview_id) = self.markdown_preview_for_source(doc_id) {
             self.markdown_previews.remove(&preview_id);
+            self.markdown_preview_scrolls
+                .borrow_mut()
+                .remove(&preview_id);
             self.layout.remove_doc_everywhere(preview_id);
             self.tabs.close_by_id(preview_id);
         }
@@ -142,10 +147,17 @@ impl CresoWorkspace {
         source_id: DocumentId,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        let scroll = self
+            .markdown_preview_scrolls
+            .borrow_mut()
+            .entry(preview_id)
+            .or_default()
+            .clone();
         div()
             .id(("markdown-preview", preview_id.raw()))
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(

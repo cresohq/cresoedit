@@ -161,6 +161,7 @@ impl CresoWorkspace {
         self.editors.clear();
         self.image_viewers.clear();
         self.markdown_previews.clear();
+        self.markdown_preview_scrolls.borrow_mut().clear();
         self.tabs.clear();
         self.layout = SplitTree::new();
     }
