@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Tests for the read-only editor benchmark. Run with python3 -I."""
+
+import json
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import patch
+
+
+bench = runpy.run_path(str(Path(__file__).with_name("bench-editors.py")))
+Process = bench["Process"]
+
+
+class AttachTests(unittest.TestCase):
+    def setUp(self):
+        self.app = Path("/Applications/Visual Studio Code.app")
+        self.exe = self.app / "Contents/MacOS/Code"
+        self.helper = self.app / "Contents/Frameworks/crashpad"
+
+    def test_discovers_descendants_and_detached_helpers(self):
+        processes = {
+            2: Process(2, 1, "start", str(self.exe), 0),
+            3: Process(3, 2, "start", str(self.exe), 0),
+            4: Process(4, 3, "start", "/usr/local/bin/language-server", 0),
+            5: Process(5, 1, "start", str(self.helper), 0),
+            6: Process(6, 5, "start", "/usr/bin/helper", 0),
+            7: Process(7, 1, "start", "/Applications/Other.app/Contents/Frameworks/crashpad", 0),
+        }
+        roots, members = bench["editor_processes"](processes, self.app, self.exe)
+        self.assertEqual(roots, {2, 3})
+        self.assertEqual([proc.pid for proc in members], [2, 3, 4, 5, 6])
+        del processes[2], processes[3]
+        self.assertEqual(bench["editor_processes"](processes, self.app, self.exe), (set(), []))
+
+    def test_incomplete_footprint_and_reused_pid(self):
+        before = [Process(2, 1, "original start", str(self.exe), 40)]
+        after = [Process(2, 1, "different start", str(self.exe), 51)]
+        result = bench["attach_sample"]({2}, before, after, {2: 1000}, 10)
+        self.assertIsNone(result["footprint_bytes"])
+        self.assertIsNone(result["idle_cpu_percent"])
+
+    def test_snapshot_preserves_spaces_in_executable_paths(self):
+        row = f"  2     1 Fri Dec  4 13:37:42 2026       1-02:03:04.25 {self.exe}\n"
+        with patch("subprocess.run", return_value=CompletedProcess([], 0, stdout=row)):
+            self.assertEqual(
+                bench["process_snapshot"](),
+                {2: Process(2, 1, "Fri Dec 4 13:37:42 2026", str(self.exe), 93784.25)},
+            )
+
+    def test_sums_memory_and_cpu_of_stable_processes(self):
+        before = [Process(2, 1, "start", str(self.exe), 40), Process(3, 2, "start", "node", 50)]
+        after = [Process(2, 1, "start", str(self.exe), 41), Process(3, 2, "start", "node", 51)]
+        result = bench["attach_sample"]({2}, before, after, {2: 1000, 3: 500}, 10)
+        self.assertEqual(result["footprint_bytes"], 1500)
+        self.assertEqual(result["idle_cpu_percent"], 20)
+
+    def test_footprint_reads_kernel_physical_counter(self):
+        fixture = {
+            "processes": [
+                {"pid": 2, "footprint": 90, "auxiliary": {"phys_footprint": 100}},
+                {"pid": 3, "footprint": 900, "auxiliary": {}},
+            ]
+        }
+
+        def capture(args, **kwargs):
+            output = Path(args[args.index("-j") + 1])
+            output.write_text(json.dumps(fixture))
+
+        with patch("subprocess.run", side_effect=capture):
+            self.assertEqual(bench["physical_footprints"]({2, 3}), {2: 100})
+
+    def test_three_samples_write_reports_without_launching_an_editor(self):
+        run = bench["bench_running"]
+        editor = bench["CRESOEDIT"]
+        snapshot = {2: Process(2, 1, "start", str(self.exe), 40)}
+        fake_measurements = {
+            "bundle_info": lambda app: (self.exe, "1.5"),
+            "process_snapshot": lambda: snapshot,
+            "physical_footprints": lambda pids: {2: 1000},
+            "machine_label": lambda: "test machine",
+        }
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch.dict(run.__globals__, fake_measurements),
+            patch("time.sleep"),
+            patch("time.monotonic", side_effect=range(30)),
+            patch("subprocess.Popen", side_effect=AssertionError("unexpected app launch")),
+        ):
+            path = Path(work)
+            args = bench["argparse"].Namespace(out=path, idle=10, scenario="Empty window")
+            self.assertEqual(run([editor], args, "test"), 0)
+            report = json.loads((path / "attach-test.json").read_text())
+            self.assertEqual(report["scenario"], "Empty window")
+            self.assertEqual(len(report["results"][0]["samples"]), 3)
+            self.assertIn("3/3", (path / "attach-test.md").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
