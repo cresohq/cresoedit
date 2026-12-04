@@ -61,21 +61,33 @@ pub(crate) fn url_definition_at(text: &Rope, offset: usize) -> Option<LocationLi
     })
 }
 
-fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Hover {
+fn url_hover(range: LspRange, shortcut: &str) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::PlainText,
             value: format!("{shortcut} Open"),
         }),
-        range: Some(lsp_range_for_bytes(text, &detected.range)),
+        range: Some(range),
     }
 }
 
 /// Returns URL hover tooltip at `offset`, if a URL is under the pointer.
 #[must_use]
 pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover> {
-    detected_url_at(text, offset)
-        .map(|detected| hover_for_detected(text, &detected, open_link_shortcut_label(cx)))
+    let detected = detected_url_at(text, offset)?;
+    Some(url_hover(
+        lsp_range_for_bytes(text, &detected.range),
+        open_link_shortcut_label(cx),
+    ))
+}
+
+/// Builds the compact hint from a resolved web link during Cmd/Ctrl-hover.
+pub(crate) fn url_definition_hover(location: &LocationLink, shortcut: &str) -> Option<Hover> {
+    let scheme = location.target_uri.scheme()?.as_str();
+    if !matches!(scheme, "http" | "https") {
+        return None;
+    }
+    Some(url_hover(location.origin_selection_range?, shortcut))
 }
 
 pub(crate) fn url_hover_label(hover: &Hover) -> Option<&str> {
@@ -261,7 +273,7 @@ pub(crate) fn paint_url_link_cursors(
 mod tests {
     use std::error::Error;
 
-    use super::{detected_url_at, hover_for_detected, url_definition_at, url_hover_label};
+    use super::{url_definition_at, url_definition_hover, url_hover_label};
     use creso_core::find_urls;
     use gpui_kit::component::input::Rope;
     use lsp_types::HoverContents;
@@ -290,16 +302,15 @@ mod tests {
             .to_string()
             .find("example")
             .ok_or_else(|| "missing example fixture offset".to_owned())?;
-        let detected = detected_url_at(&rope, offset).ok_or_else(|| "expected url".to_owned())?;
+        let mut destination = url_definition_at(&rope, offset).ok_or("expected URL definition")?;
         for (shortcut, label) in [("⌘Click", "⌘Click Open"), ("Ctrl+Click", "Ctrl+Click Open")]
         {
-            let hover = hover_for_detected(&rope, &detected, shortcut);
+            let hover = url_definition_hover(&destination, shortcut).ok_or("expected URL hover")?;
             assert_eq!(url_hover_label(&hover), Some(label));
-            assert_eq!(
-                hover.range,
-                Some(super::lsp_range_for_bytes(&rope, &detected.range))
-            );
+            assert_eq!(hover.range, destination.origin_selection_range);
         }
+        destination.target_uri = "file:///source.rs".parse()?;
+        assert!(url_definition_hover(&destination, "⌘Click").is_none());
         Ok(())
     }
 

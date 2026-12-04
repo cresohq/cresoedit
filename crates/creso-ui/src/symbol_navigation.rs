@@ -22,7 +22,8 @@ use lsp_types::{
 };
 
 use crate::editor_urls::{
-    open_link_shortcut_label, url_definition_at, url_hover_at, url_hover_label,
+    open_link_shortcut_label, url_definition_at, url_definition_hover, url_hover_at,
+    url_hover_label,
 };
 use crate::modals::{ActiveModal, modal_card};
 use crate::workspace::CresoWorkspace;
@@ -168,6 +169,10 @@ impl DefinitionProvider for EditorNavigationProvider {
 impl HoverProvider for EditorNavigationProvider {
     fn use_hover_tooltip(&self, hover: &Hover) -> bool {
         url_hover_label(hover).is_some()
+    }
+
+    fn definition_hover_tooltip(&self, location: &LocationLink, cx: &App) -> Option<Hover> {
+        url_definition_hover(location, open_link_shortcut_label(cx))
     }
 
     fn hover(
