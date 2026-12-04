@@ -261,6 +261,7 @@ fn reopening_resumes_only_queues_that_were_still_draining() {
     });
     let ids: Vec<_> = rt.sessions.iter().map(|s| s.local_id).collect();
     let resumed = rt.sessions_resuming_queue(&ids);
+    assert_eq!(rt.queued_prompt_count(), 2);
 
     let draining = rt.session_by_chat_id("draining");
     assert_eq!(
@@ -276,7 +277,7 @@ fn reopening_resumes_only_queues_that_were_still_draining() {
 }
 
 #[test]
-fn tmp_new_chat_queue_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+fn new_chat_queue_survives_save_and_reload() -> Result<(), Box<dyn std::error::Error>> {
     let project = tempfile::tempdir()?;
     let cwd = project.path();
     let store_dir = cwd.join("store");

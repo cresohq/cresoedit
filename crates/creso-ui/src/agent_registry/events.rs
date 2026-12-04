@@ -462,12 +462,15 @@ impl AgentRegistry {
 
         Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| s.send_now = None);
         if Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
-            cx.update_global::<Self, _>(|reg, _| {
+            cx.update_global::<Self, _>(|reg, cx| {
                 if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
                     && let Some(s) = rt.session_mut(local_id)
                 {
                     s.prompt_queue.remove(item.id);
                 }
+                // The send saved the chat while this prompt was still queued. Save again so a
+                // restart does not send it twice.
+                reg.persist_live_session_inner(canonical_cwd, local_id, cx);
             });
             Self::notify_workspace_windows(canonical_cwd, cx);
         }

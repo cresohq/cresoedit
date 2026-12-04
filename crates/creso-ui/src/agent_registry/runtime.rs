@@ -249,6 +249,15 @@ impl WorkspaceAgentRuntime {
         changed
     }
 
+    /// Total prompts waiting in the send queues of this workspace's chats.
+    #[must_use]
+    pub(crate) fn queued_prompt_count(&self) -> usize {
+        self.sessions
+            .iter()
+            .map(|session| session.prompt_queue.len())
+            .sum()
+    }
+
     /// Returns the restored dormant sessions among `ids` whose queue was still draining when the
     /// chat was saved, so reopening the workspace keeps sending those prompts.
     #[must_use]
