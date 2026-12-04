@@ -55,6 +55,8 @@ impl AgentPanelView {
             .min_h(px(0.0))
             .min_w(px(0.0))
             .gap_2()
+            // Out of the flow: only here so its ticks redraw the time labels below.
+            .child(div().absolute().child(self.clock.clone()))
             .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
                     this.attach_dropped_paths_to_agent(drag.paths.clone(), window, cx);
