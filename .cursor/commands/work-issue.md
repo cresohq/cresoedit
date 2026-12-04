@@ -1,0 +1,7 @@
+# Work on an issue
+
+Implement the GitHub issue of `cresohq/cresoedit` given after the command, exactly as described in `AGENTS.md` §7 ("Autonomous issue work") together with the quality rules in §2–§5.
+
+1. Read the issue with `gh issue view <N> --comments`. If **Open questions** is not `None.`, ask the user those questions before writing code.
+2. Follow §7.2 step by step: label, worktree branch from `origin/main` with the shared `target/`, plan comment, implementation with tests and changelog, full `./scripts/check.sh`, a fresh review of the diff against `origin/main`, PR, CI.
+3. Merge or hand over per §7.3. Finish with the PR link, the render counts, and the manual test steps if you handed over.
