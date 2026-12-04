@@ -2,6 +2,31 @@
 
 CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. File I/O, project indexing, text search, Git, Tree-sitter setup, and subprocesses run on a background executor, so the editor keeps responding while they work.
 
+## Render-count check
+
+`./scripts/perf-check.sh` runs as part of `./scripts/check.sh` (and the CI test
+job). It boots a real workspace in headless GPUI test windows, with the Files
+sidebar and agent dock visible, and replays these scenarios (50 steps each):
+
+| Scenario | What it does |
+| --- | --- |
+| `typing_single_pane` | Types into one editor |
+| `typing_split_panes` | Types into the left pane of a two-pane split |
+| `typing_with_git_sidebar` | Types with the Git sidebar open |
+| `moving_the_cursor` | Moves the cursor right |
+| `scrolling_the_editor` | Scrolls a 2,000-line file |
+
+For each scenario it counts the `creso_render` spans per view and compares them
+exactly with `crates/creso-ui/perf-baseline.json`. The test platform draws
+after every batch of effects instead of once per display frame, so the counts
+are higher than in the running app, but they are deterministic: a view that
+starts rendering on a path where it did not before shows up as a new or larger
+number. Record improvements with `./scripts/perf-check.sh --update`.
+
+The scenarios write CresoEdit config files, so the script runs them with a
+temporary `HOME`; they refuse to run without it. The harness lives in
+`crates/creso-ui/src/perf_harness/`.
+
 ## Workspace rendering
 
 The starting coordinator has 35 fields and inherent implementations in 117 UI

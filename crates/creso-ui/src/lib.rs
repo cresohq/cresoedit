@@ -38,6 +38,8 @@ mod local_history;
 mod menu;
 mod modals;
 mod onboarding;
+#[cfg(test)]
+mod perf_harness;
 mod projects_panel;
 mod quick_open_query;
 mod remote_bridge;

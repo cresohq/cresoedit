@@ -117,6 +117,7 @@ lint() {
 test_workspace() {
     echo "==> Running workspace tests"
     cargo test --locked --workspace
+    ./scripts/perf-check.sh
 }
 
 check_dependencies() {
