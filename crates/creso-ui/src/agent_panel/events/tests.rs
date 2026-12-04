@@ -548,3 +548,41 @@ fn commands_update_replaces_the_list_but_keeps_an_identical_one() -> Result<(), 
     assert_eq!(session.commands.as_deref().map(<[_]>::len), Some(0));
     Ok(())
 }
+
+#[test]
+fn user_stops_are_noted_once_in_the_chat() {
+    let mut session = session();
+    session.push_message(ChatMessageRole::User, "hi".into(), Vec::new(), false);
+    apply(&mut session, text_delta("partial"));
+    let cancelled = || AgentEvent::TurnCompleted {
+        local_id: SESSION_ID,
+        stop_reason: Some("Cancelled".into()),
+    };
+    apply(&mut session, cancelled());
+    apply(&mut session, cancelled());
+    let tail: Vec<_> = session
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.as_str(), m.is_streaming))
+        .collect();
+    assert_eq!(
+        tail,
+        [
+            (ChatMessageRole::User, "hi", false),
+            (ChatMessageRole::Assistant, "partial", false),
+            (ChatMessageRole::System, USER_STOP_NOTICE, false),
+        ]
+    );
+    assert_eq!(session.run_state, AgentRunState::Idle);
+
+    apply(
+        &mut session,
+        AgentEvent::TurnCompleted {
+            local_id: SESSION_ID,
+            stop_reason: Some("end_turn".into()),
+        },
+    );
+    assert_eq!(session.messages.len(), 3);
+    assert!(!is_cancel_reason(None));
+    assert!(is_cancel_reason(Some("INTERRUPTED")));
+}
