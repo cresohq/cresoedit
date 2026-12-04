@@ -47,6 +47,11 @@ impl CresoWorkspace {
         self.explorer.path_copy_targets = paths;
     }
 
+    /// First file targeted by the latest Explorer or tab context menu.
+    pub(crate) fn context_menu_path(&self) -> Option<PathBuf> {
+        self.explorer.path_copy_targets.first().cloned()
+    }
+
     pub(in crate::workspace) fn on_copy_absolute_path(
         &mut self,
         _: &CopyAbsolutePath,

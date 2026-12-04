@@ -147,6 +147,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         CopyRelativePath,
         #[derive(Eq)]
+        ShowLocalHistory,
+        #[derive(Eq)]
         GitStageSelected,
         #[derive(Eq)]
         GitUnstageSelected,

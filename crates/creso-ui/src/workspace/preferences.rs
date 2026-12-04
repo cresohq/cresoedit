@@ -2,7 +2,8 @@ use super::CresoWorkspace;
 
 use crate::actions::{
     CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, SHORTCUT_SPECS,
-    TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons, format_shortcut_display,
+    ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
+    format_shortcut_display,
 };
 use crate::app_state;
 use crate::icon_pack_registry::IconPackRegistry;
@@ -445,6 +446,8 @@ impl CresoWorkspace {
             menu = menu
                 .menu("Copy Path", Box::new(CopyAbsolutePath))
                 .menu("Copy Relative Path", Box::new(CopyRelativePath))
+                .separator()
+                .menu("Local History…", Box::new(ShowLocalHistory))
                 .separator();
         }
         menu.menu_with_check(

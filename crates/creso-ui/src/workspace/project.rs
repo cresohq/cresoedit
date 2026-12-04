@@ -641,6 +641,7 @@ impl CresoWorkspace {
             }
         };
 
+        crate::local_history::start_recording(root_path, watcher.change_feed(), cx);
         self.explorer.watcher = Some(watcher);
         let task = cx.spawn_in(window, async move |this, cx| {
             // Survives ticks skipped while Git is busy so external edits are never dropped.

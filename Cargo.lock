@@ -1708,6 +1708,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-history"
+version = "1.5.0"
+dependencies = [
+ "creso-git",
+ "creso-projects",
+ "flate2",
+ "hex",
+ "ignore",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "creso-image-editor"
 version = "1.0.0"
 dependencies = [
@@ -1810,6 +1829,7 @@ dependencies = [
  "creso-core",
  "creso-extensions",
  "creso-git",
+ "creso-history",
  "creso-projects",
  "creso-remote",
  "creso-speech",

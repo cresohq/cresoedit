@@ -9,6 +9,10 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::debug;
 
+mod change_feed;
+
+pub use change_feed::{ChangeFeed, FeedBatch};
+
 use crate::ProjectError;
 use crate::skip::{is_atomic_save_temp_name, path_has_always_skipped_component};
 
@@ -229,6 +233,7 @@ pub struct ProjectWatcher {
     dirty: Arc<AtomicBool>,
     explorer_changes: Arc<Mutex<ExplorerChanges>>,
     changed_paths: Arc<Mutex<ChangedPaths>>,
+    change_feed: Arc<ChangeFeed>,
 }
 
 impl std::fmt::Debug for ProjectWatcher {
@@ -254,6 +259,8 @@ impl ProjectWatcher {
         let pending = Arc::clone(&explorer_changes);
         let changed_paths = Arc::new(Mutex::new(ChangedPaths::default()));
         let pending_paths = Arc::clone(&changed_paths);
+        let change_feed = Arc::new(ChangeFeed::default());
+        let feed = Arc::clone(&change_feed);
         let mut watcher =
             notify::recommended_watcher(move |event: Result<Event, notify::Error>| {
                 let mut changes = pending
@@ -265,6 +272,7 @@ impl ProjectWatcher {
                 if let Ok(event) = event {
                     changes.record(&event);
                     file_changes.record(&event);
+                    feed.record(&event, std::time::SystemTime::now());
                     if is_relevant_tree_event(&event) {
                         debug!(kind = ?event.kind, "Project filesystem change detected");
                         flag.store(true, Ordering::Release);
@@ -272,6 +280,7 @@ impl ProjectWatcher {
                 } else {
                     changes.require_rescan();
                     file_changes.require_rescan();
+                    feed.overflow();
                 }
             })?;
 
@@ -282,7 +291,13 @@ impl ProjectWatcher {
             dirty,
             explorer_changes,
             changed_paths,
+            change_feed,
         })
+    }
+
+    /// Timestamped feed of every changed file, independent of the other consumers.
+    pub fn change_feed(&self) -> Arc<ChangeFeed> {
+        Arc::clone(&self.change_feed)
     }
 
     /// Takes the accumulated changes to the Explorer's directory listings.

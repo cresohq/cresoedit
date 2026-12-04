@@ -167,6 +167,7 @@ impl CresoWorkspace {
                 self.filtered_branches(&input.read(cx).value()).count()
             }
             Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
+            Some(ActiveModal::LocalHistory(_)) => return,
             Some(ActiveModal::ThemePicker { .. }) => {
                 self.move_theme_selection(delta, window, cx);
                 return;
@@ -231,6 +232,7 @@ impl CresoWorkspace {
             }
             Some(
                 ActiveModal::ThemePicker { .. }
+                | ActiveModal::LocalHistory(_)
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::ColorPicker { .. }

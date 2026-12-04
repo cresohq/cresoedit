@@ -14,6 +14,7 @@ use crate::agent_panel::{
     Effect, QueueAction, TurnOutcome, event_session_id, queue_action, reduce_agent_event,
 };
 use crate::app_state::{AppState, SharedAgentProfiles};
+use crate::local_history::{TurnActivity, edit_claim};
 
 /// Short grace window after `TurnCompleted` before auto-parking an idle CLI subprocess.
 ///
@@ -65,14 +66,27 @@ impl AgentRegistry {
                 event,
                 AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
             );
-            let effect = cx.update_global::<Self, _>(|reg, _| {
+            let claim = edit_claim(&event);
+            let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
                 let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-                let session = reg
+                let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
                     .and_then(|rt| rt.session_mut(local_id));
-                reduce_agent_event(session, event, mode, Some(canonical_cwd.as_path()), now)
+                let was_busy = session.as_ref().is_some_and(|s| s.run_state.is_busy());
+                let effect = reduce_agent_event(
+                    session.as_deref_mut(),
+                    event,
+                    mode,
+                    Some(canonical_cwd.as_path()),
+                    now,
+                );
+                let history = TurnActivity::after_event(session.as_deref(), was_busy, claim);
+                (effect, history)
             });
+            if let Some(history) = history {
+                history.record(&canonical_cwd, cx);
+            }
 
             let update = match &effect {
                 Effect::TurnCompleted { .. } => DesktopUpdateBatch::turn_ended(),

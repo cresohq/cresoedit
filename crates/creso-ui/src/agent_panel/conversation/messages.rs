@@ -362,6 +362,12 @@ impl AgentPanelView {
                         })),
                 );
         }
+        if is_user
+            && !session.state.can_rewind(msg)
+            && crate::local_history::turn_edited_files(&session.state.messages, msg_id)
+        {
+            header_right = header_right.child(self.render_undo_turn_button(session, msg_id));
+        }
         if msg.is_streaming {
             header_right = header_right.child(
                 div()
@@ -373,6 +379,29 @@ impl AgentPanelView {
         header_right = self.append_message_text_actions(header_right, session, msg, copied, cx);
 
         Self::message_header(role_label, is_user, header_right, cx)
+    }
+
+    /// Undoes the file changes of this prompt's agent turn (all providers, via local history).
+    fn render_undo_turn_button(&self, session: AgentSessionRef<'_>, msg_id: u64) -> Button {
+        let local_id = session.state.local_id;
+        let running = session.state.run_state.is_busy()
+            && session
+                .state
+                .messages
+                .iter()
+                .rev()
+                .find(|message| message.role == ChatMessageRole::User)
+                .is_some_and(|message| message.id == msg_id);
+        Button::new(("undo-turn-files", (local_id << 20) ^ msg_id))
+            .xsmall()
+            .ghost()
+            .icon(Icon::new(LucideIcon::Undo).xsmall())
+            .tooltip("Undo this message's file changes")
+            .accessibility_label("Undo this message's file changes")
+            .disabled(running)
+            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                this.undo_agent_turn_changes(local_id, msg_id, window, cx);
+            }))
     }
 
     fn message_header(
