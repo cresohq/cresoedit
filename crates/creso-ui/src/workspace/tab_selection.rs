@@ -20,6 +20,8 @@ pub(crate) struct TabBarUiState {
     pub(crate) selection_anchor: Option<DocumentId>,
     /// Per-pane horizontal scroll handles (`RefCell` for `&self` render).
     pub(crate) scrolls: RefCell<HashMap<PaneId, ScrollHandle>>,
+    /// One retained view per pane (see [`crate::split_view::PaneView`]).
+    pub(crate) pane_views: HashMap<PaneId, gpui_kit::Entity<crate::split_view::PaneView>>,
 }
 
 /// Computes a shift-click range selection over an ordered tab strip.

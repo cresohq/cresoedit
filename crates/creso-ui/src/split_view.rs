@@ -7,8 +7,8 @@ mod image_selection;
 mod layout;
 mod pane;
 mod pane_body;
+mod pane_view;
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 
 use creso_core::{DocumentId, DropZone, PaneId, SplitAxis, SplitNode, detect_drop_zone};
@@ -20,6 +20,8 @@ use gpui_kit::{
 
 use crate::workspace::CresoWorkspace;
 use layout::split_ratio_at;
+pub(crate) use pane_view::PaneView;
+use pane_view::{shown_in_earlier_pane, top_left_pane};
 
 /// Drag payload emitted when dragging one or more files from the sidebar explorer.
 #[derive(Debug, Clone)]
@@ -100,34 +102,58 @@ pub(crate) struct DragHoverTarget {
 }
 
 impl CresoWorkspace {
-    /// Renders the entire recursive split-pane editor tree.
-    pub(crate) fn render_split_editor_tree(
-        &self,
-        reserve_top_left_traffic_lights: bool,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        render_span!("render_split_editor_tree");
-        let mut rendered_docs = HashSet::new();
-        self.render_split_node(
-            self.layout.root(),
-            reserve_top_left_traffic_lights,
-            &mut rendered_docs,
-            cx,
-        )
+    /// Creates views for new panes and drops those of closed panes.
+    pub(crate) fn sync_pane_views(&mut self, cx: &mut Context<'_, Self>) {
+        let ids = self.layout.all_pane_ids();
+        let views = &mut self.tab_bar.pane_views;
+        if views.len() == ids.len() && ids.iter().all(|id| views.contains_key(id)) {
+            return;
+        }
+        views.retain(|id, _| ids.contains(id));
+        let workspace = cx.weak_entity();
+        for pane_id in ids {
+            views.entry(pane_id).or_insert_with(|| {
+                let workspace = workspace.clone();
+                cx.new(|_| PaneView { workspace, pane_id })
+            });
+        }
     }
 
-    fn render_split_node(
+    pub(super) fn pane_view(&self, pane_id: PaneId) -> Option<&gpui_kit::Entity<PaneView>> {
+        self.tab_bar.pane_views.get(&pane_id)
+    }
+
+    pub(super) fn render_pane_view(
         &self,
-        node: &SplitNode,
-        reserve_top_left_traffic_lights: bool,
-        rendered_docs: &mut HashSet<DocumentId>,
+        pane_id: PaneId,
+        is_fullscreen: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        let Some(pane) = self.layout.pane(pane_id) else {
+            return div().into_any_element();
+        };
+        let root = self.layout.root();
+        let reserve_traffic_lights =
+            self.reserve_editor_traffic_lights(is_fullscreen) && top_left_pane(root) == pane_id;
+        let duplicate = pane
+            .active_doc
+            .is_some_and(|doc| shown_in_earlier_pane(root, pane_id, doc));
+        self.render_editor_pane(pane, reserve_traffic_lights, duplicate, cx)
+    }
+
+    /// Renders the recursive split-pane tree. Each pane is its own retained [`PaneView`].
+    pub(crate) fn render_split_editor_tree(&self, cx: &Context<'_, Self>) -> AnyElement {
+        render_span!("render_split_editor_tree");
+        self.render_split_node(self.layout.root(), cx)
+    }
+
+    fn render_split_node(&self, node: &SplitNode, cx: &Context<'_, Self>) -> AnyElement {
         match node {
-            SplitNode::Leaf(pane) => {
-                render_span!("editor_pane");
-                self.render_editor_pane(pane, reserve_top_left_traffic_lights, rendered_docs, cx)
-            }
+            SplitNode::Leaf(pane) => self.pane_view(pane.id).map_or_else(
+                // `sync_pane_views` runs before every render; this only guards a missed sync.
+                || gpui_kit::div().into_any_element(),
+                |view| view.clone().into_any_element(),
+            ),
             SplitNode::Split {
                 id,
                 axis,
@@ -135,13 +161,8 @@ impl CresoWorkspace {
                 first,
                 second,
             } => {
-                let first_el = self.render_split_node(
-                    first,
-                    reserve_top_left_traffic_lights,
-                    rendered_docs,
-                    cx,
-                );
-                let second_el = self.render_split_node(second, false, rendered_docs, cx);
+                let first_el = self.render_split_node(first, cx);
+                let second_el = self.render_split_node(second, cx);
                 Self::render_split_container(*id, *axis, *ratio, first_el, second_el, cx)
             }
         }

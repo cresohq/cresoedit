@@ -8,20 +8,19 @@ use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Styled, div, px,
 };
-use std::collections::HashSet;
 
 impl CresoWorkspace {
     pub(super) fn render_pane_body(
         &self,
         pane_id: PaneId,
         active_doc_id: Option<DocumentId>,
-        rendered_docs: &mut HashSet<DocumentId>,
+        duplicate: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         active_doc_id.map_or_else(
             || self.render_welcome_screen(cx).into_any_element(),
             |doc_id| {
-                if !rendered_docs.insert(doc_id) {
+                if duplicate {
                     let title = self
                         .tabs
                         .document(doc_id)

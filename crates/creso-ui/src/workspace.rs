@@ -168,8 +168,11 @@ impl Render for CresoWorkspace {
             });
         }
         self.flush_pending_ai_commit_message(window, cx);
+        self.sync_pane_views(cx);
         if !cx.has_active_drag() && self.drag_hover.is_some() {
             self.drag_hover = None;
+            // Panes are retained views: they only redraw (dropping the overlay) when notified.
+            cx.notify();
         }
 
         let bg_canvas = cx.theme().background;
