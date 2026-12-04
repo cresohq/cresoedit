@@ -1,6 +1,6 @@
 //! Prompt composer, context attachments, and queued prompts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -8,8 +8,8 @@ use creso_agents::{
     AgentRunState, AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES,
 };
 use creso_core::{DocumentId, copy_line};
-use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan, TextareaState};
-use gpui_kit::{AppContext, ClipboardEntry, ClipboardItem, Context, Entity, Window};
+use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan};
+use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Window};
 
 use super::inline_attachments::{
     extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
@@ -28,6 +28,8 @@ pub(super) struct CapturedEditorCopy {
 
 mod queue;
 mod scheduled;
+
+pub(crate) use queue::{QueueAction, QueuedPromptEdit, queue_action};
 
 impl CresoWorkspace {
     /// Focuses the agent prompt composer immediately so the user can type without an extra click.
@@ -448,97 +450,6 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Opens or closes the HH:MM schedule picker above the composer.
-    pub(crate) fn toggle_agent_schedule_picker(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.config.planned_messages_enabled {
-            return;
-        }
-        if self.agent_state(cx).schedule_picker.is_some() {
-            self.clear_agent_schedule_picker(cx);
-            return;
-        }
-        let (hour, minute) =
-            crate::agent_panel::schedule::default_picker_components(&jiff::ZonedDateTime::now());
-        let hour_input =
-            cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx).placeholder("HH"));
-        let minute_input =
-            cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx).placeholder("MM"));
-        hour_input.update(cx, |input, cx| {
-            input.set_value(
-                crate::agent_panel::schedule::format_component(hour),
-                window,
-                cx,
-            );
-        });
-        minute_input.update(cx, |input, cx| {
-            input.set_value(
-                crate::agent_panel::schedule::format_component(minute),
-                window,
-                cx,
-            );
-        });
-        self.update_agent_state(cx, |agents| {
-            agents.schedule_picker = Some(crate::agent_panel::ScheduleTimePicker {
-                hour_input: hour_input.clone(),
-                minute_input,
-            });
-        });
-        hour_input.update(cx, |input, cx| input.focus(window, cx));
-        cx.notify();
-    }
-
-    /// Clears the schedule picker so the next Enter sends immediately.
-    pub(crate) fn clear_agent_schedule_picker(&self, cx: &mut Context<'_, Self>) {
-        self.update_agent_state(cx, |agents| agents.schedule_picker = None);
-        cx.notify();
-    }
-
-    /// ↑/↓ on the hour or minute field.
-    pub(crate) fn nudge_agent_schedule_component(
-        &self,
-        is_hour: bool,
-        delta: i8,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(picker) = self.agent_state(cx).schedule_picker.clone() else {
-            return;
-        };
-        let input = if is_hour {
-            picker.hour_input
-        } else {
-            picker.minute_input
-        };
-        let max = if is_hour { 23 } else { 59 };
-        let current = if is_hour {
-            crate::agent_panel::schedule::parse_hour(&input.read(cx).value()).unwrap_or(0)
-        } else {
-            crate::agent_panel::schedule::parse_minute(&input.read(cx).value()).unwrap_or(0)
-        };
-        let next = crate::agent_panel::schedule::bump_component(current, max, delta);
-        input.update(cx, |state, cx| {
-            state.set_value(
-                crate::agent_panel::schedule::format_component(next),
-                window,
-                cx,
-            );
-            state.focus(window, cx);
-        });
-        cx.notify();
-    }
-
-    fn agent_schedule_send_at(&self, cx: &Context<'_, Self>) -> Option<std::time::SystemTime> {
-        let picker = self.agent_state(cx).schedule_picker.as_ref()?;
-        let hour = crate::agent_panel::schedule::parse_hour(&picker.hour_input.read(cx).value())?;
-        let minute =
-            crate::agent_panel::schedule::parse_minute(&picker.minute_input.read(cx).value())?;
-        crate::agent_panel::schedule::resolve_send_at(&jiff::ZonedDateTime::now(), hour, minute)
-    }
-
     pub(super) fn dispatch_agent_prompt(
         &self,
         local_id: LocalSessionId,
@@ -729,14 +640,6 @@ impl CresoWorkspace {
     }
 }
 
-pub(crate) struct QueuedPromptEdit {
-    pub(crate) id: u64,
-    pub(super) input: Entity<TextareaState>,
-    pub(super) inline_attachments: HashMap<String, ContextAttachment>,
-    header_attachments: Vec<ContextAttachment>,
-    pub(crate) resume_queue: bool,
-}
-
 type SelectedLines<'a> = ((usize, usize), Option<&'a str>);
 
 fn selected_lines(text: &str, selection: Range<usize>) -> Option<SelectedLines<'_>> {
@@ -752,33 +655,6 @@ fn selected_lines(text: &str, selection: Range<usize>) -> Option<SelectedLines<'
 
 fn line_number(prefix: &str) -> usize {
     prefix.bytes().filter(|&byte| byte == b'\n').count() + 1
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum QueueAction {
-    ClearSendNow,
-    Dispatch,
-    Pause,
-}
-
-pub(crate) fn queue_action(
-    state: AgentRunState,
-    send_now: bool,
-    stop_reason: Option<&str>,
-) -> QueueAction {
-    let reason = stop_reason.map(str::to_ascii_lowercase);
-    if state == AgentRunState::Error || matches!(reason.as_deref(), Some("error" | "failed")) {
-        QueueAction::ClearSendNow
-    } else if send_now
-        || !matches!(
-            reason.as_deref(),
-            Some("cancelled" | "canceled" | "interrupted")
-        )
-    {
-        QueueAction::Dispatch
-    } else {
-        QueueAction::Pause
-    }
 }
 
 #[cfg(test)]
@@ -807,41 +683,5 @@ mod tests {
             selected_lines(text, start + 1..text.len() + 3),
             Some(((1, 3), None))
         );
-    }
-
-    #[test]
-    fn only_explicit_send_now_resumes_queue_after_cancellation() {
-        for reason in ["cancelled", "CANCELED", "Interrupted"] {
-            assert_eq!(
-                queue_action(AgentRunState::Idle, false, Some(reason)),
-                QueueAction::Pause
-            );
-            assert_eq!(
-                queue_action(AgentRunState::Idle, true, Some(reason)),
-                QueueAction::Dispatch
-            );
-        }
-        assert_eq!(
-            queue_action(AgentRunState::Idle, false, Some("end_turn")),
-            QueueAction::Dispatch
-        );
-        assert_eq!(
-            queue_action(AgentRunState::Idle, false, None),
-            QueueAction::Dispatch
-        );
-    }
-
-    #[test]
-    fn never_dispatches_a_queued_prompt_after_failure() {
-        assert_eq!(
-            queue_action(AgentRunState::Error, true, None),
-            QueueAction::ClearSendNow
-        );
-        for reason in ["error", "FAILED"] {
-            assert_eq!(
-                queue_action(AgentRunState::Idle, true, Some(reason)),
-                QueueAction::ClearSendNow
-            );
-        }
     }
 }
