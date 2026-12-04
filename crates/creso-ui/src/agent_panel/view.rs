@@ -95,16 +95,7 @@ impl AgentPanelView {
             .size_full()
             .bg(theme.background)
             .child(self.render_fullscreen_topbar(reserve_traffic_lights, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .w_full()
-                    .child(self.render_fullscreen_rail(cx))
-                    .child(self.render_fullscreen_stage(cx)),
-            )
+            .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), cx))
     }
 
     fn render_fullscreen_topbar(
@@ -120,6 +111,7 @@ impl AgentPanelView {
             .flex_row()
             .items_center()
             .gap_1p5()
+            .child(self.render_rail_toggle_button())
             .child(
                 Button::new("ai-full-back-files-btn")
                     .xsmall()
@@ -194,72 +186,6 @@ impl AgentPanelView {
         bar.child(left)
             .child(window_drag_flex_fill("ai-fullscreen-topbar-drag"))
             .child(right)
-    }
-
-    fn render_fullscreen_rail(&self, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let visible = self.visible_agent_sessions(cx);
-        let archived_count = self.visible_archived_chats(cx).len();
-
-        let mut active_list = div().flex().flex_col().gap_1().child(
-            div()
-                .text_xs()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .text_color(muted)
-                .child(format!("ACTIVE ({})", visible.len())),
-        );
-
-        if visible.is_empty() {
-            active_list = active_list.child(
-                div()
-                    .py_1()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Start an agent above to begin."),
-            );
-        } else {
-            for state in visible {
-                active_list = active_list.child(self.render_agent_session_tab(state, true, cx));
-            }
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .w(rems(16.0))
-            .h_full()
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.border)
-            .p_2p5()
-            .gap_3()
-            .child(active_list)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .gap_1p5()
-                    .pt_2()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(muted)
-                            .child(Icon::new(LucideIcon::Inbox).xsmall())
-                            .child(format!("ARCHIVE ({archived_count})")),
-                    )
-                    .child(self.render_workspace_archive_list("full", cx)),
-            )
     }
 
     fn render_fullscreen_stage(&self, cx: &Context<'_, Self>) -> Div {
@@ -414,6 +340,20 @@ impl CresoWorkspace {
         } else {
             self.focus_active_editor(window, cx);
         }
+        cx.notify();
+    }
+
+    /// Pins or collapses the Fullscreen AI Workspace chat sidebar and saves the choice.
+    pub(crate) fn toggle_agent_rail_collapsed(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.agent_rail_collapsed = !self.config.agent_rail_collapsed;
+        self.agent_panel
+            .update(cx, |panel, _| panel.rail_peek = false);
+        self.sync_agent_panel_config(cx);
+        self.persist_config_async(cx);
         cx.notify();
     }
 

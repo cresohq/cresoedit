@@ -79,12 +79,17 @@ struct ShareableConfig<'a> {
 
 /// Identities, absolute paths, remote companion, onboarding, and per-window layout.
 #[derive(Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Mirrors the independent per-window layout flags already stored in AppConfig"
+)]
 struct LocalConfig<'a> {
     sidebar_position: SidebarPosition,
     sidebar_width: f32,
     sidebar_visible: bool,
     agent_dock_visible: bool,
     agent_dock_width: f32,
+    agent_rail_collapsed: bool,
     ui_scale: f32,
     terminal_height: f32,
     git_profiles: &'a [GitProfile],
@@ -148,6 +153,7 @@ impl<'a> LocalConfig<'a> {
             sidebar_visible: config.sidebar_visible,
             agent_dock_visible: config.agent_dock_visible,
             agent_dock_width: config.agent_dock_width,
+            agent_rail_collapsed: config.agent_rail_collapsed,
             ui_scale: config.ui_scale,
             terminal_height: config.terminal_height,
             git_profiles: &config.git_profiles,

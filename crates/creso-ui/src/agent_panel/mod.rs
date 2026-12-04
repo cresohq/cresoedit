@@ -15,6 +15,7 @@ mod conversation;
 mod dictation_waveform;
 mod dock;
 mod events;
+mod fullscreen_rail;
 mod inline_attachments;
 mod input;
 mod linked_paths;
