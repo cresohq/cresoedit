@@ -32,6 +32,36 @@ under 2 KB keep the original full-shaping path.
 CARGO_TARGET_DIR="$PWD/target" cargo test --manifest-path vendor/gpui-base/Cargo.toml --features test-support --lib
 ```
 
-**Re-syncing:** copy the new release over this directory (without `Cargo.lock`), then re-apply
-the changes above. `diff -r ~/.cargo/registry/src/*/gpui-base-<version>/src vendor/gpui-base/src`
-shows the current patch.
+**Upstream:** the windowing change is proposed as
+[longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
+`default_rope`). Once a release contains it, only `default_rope` remains local.
+
+## Upgrading `gpui-kit` / `gpui-base` (checklist)
+
+1. **Check whether the patch is still needed.** If the target `gpui-base` release contains
+   #4348 *and* an O(1) way to create an editor from a `Rope`, delete `vendor/gpui-base`, the
+   `[patch.crates-io]` entry and the `exclude` line in the root `Cargo.toml`, and this section.
+2. **Otherwise re-vendor:** copy the new release over `vendor/gpui-base` (without
+   `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`) and commit that copy unmodified first, so
+   the patch stays a reviewable diff. Then re-apply the files listed above
+   (`git diff <pristine-commit> <patched-commit> -- vendor/gpui-base` of the previous upgrade is
+   the patch; `git apply --reject` and resolving the `.rej` hunks by hand usually suffices).
+3. **Bump the versions together.** `gpui-kit`, `gpui-component` and the vendored `gpui-base`
+   must have the same version. Otherwise Cargo ignores the patch with only a
+   `patch ... was not used` warning, and long-line scrolling silently becomes slow again.
+   `./scripts/check.sh` fails in that case ("vendor/gpui-base is not used").
+4. **Keep `ropey` identical.** `creso-core` pins `ropey = "=2.0.0-beta.1"` because documents
+   share the editor's rope type (O(1) sync, one copy of the text in memory). If the new
+   `gpui-base` uses another `ropey`, update the root `Cargo.toml` pin to exactly that version.
+   A mismatch shows up as type errors at `Document::sync_rope` / `default_rope` callers.
+   Re-check the `try_slice` bounds workaround in
+   `crates/creso-ui/src/workspace/editor_sync.rs` against the new ropey.
+5. **Check `InputEditsEvent`.** The editor → document sync (`editor_sync.rs`) relies on every
+   `InputEvent::Change` being preceded by an `InputEditsEvent` listing the inserted ranges. If
+   upstream changes that contract, the sync falls back to a full `\r` scan (slower but correct).
+6. **Test:**
+   - `./scripts/check.sh`
+   - the vendored suite (command above), including
+     `long_monospace_lines_shape_only_their_visible_window`
+   - by hand: fast scrolling, `End`/`Home`, clicking, selecting and search far right in a file
+     with very long lines; saving a large file and a CRLF file and diffing the result on disk.

@@ -50,7 +50,30 @@ audit_sources() {
     fi
 }
 
+# Every crate in vendor/ must replace its crates.io release. When an upgrade requires a different
+# version, Cargo silently ignores the [patch.crates-io] entry and the local fixes disappear.
+check_vendor_patches() {
+    local dir name source_line
+    for dir in vendor/*/; do
+        [ -f "${dir}Cargo.toml" ] || continue
+        name="$(basename "$dir")"
+        source_line="$(awk -v n="$name" '
+            $0 == "name = \"" n "\"" { found = 1; next }
+            found && /^source = / { print; exit }
+            found && /^$/ { exit }
+        ' Cargo.lock)"
+        if [ -n "$source_line" ] || ! grep -qx "name = \"${name}\"" Cargo.lock; then
+            echo "ERROR: vendor/${name} is not used: [patch.crates-io] no longer matches the version" >&2
+            echo "       the dependency graph requires. Re-apply the patch (see vendor/README.md)." >&2
+            return 1
+        fi
+    done
+}
+
 lint() {
+    echo "==> Checking patched vendor crates are in use"
+    check_vendor_patches
+
     echo "==> Checking Rust source file sizes"
     ./scripts/check-file-sizes.sh
 
