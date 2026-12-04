@@ -16,6 +16,7 @@ new version heading.
 ### Agents
 
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
+- Hovering a chat tab shows at most 64 characters of its title on one line.
 - Archived chats show the date and time of their last change, on a 12- or 24-hour clock as set in your system settings.
 - Queued messages survive closing and reopening CresoEdit. If the agent was still working through the queue, it picks up where it left off; a paused queue stays paused until you send it.
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
