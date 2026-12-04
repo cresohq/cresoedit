@@ -1,0 +1,270 @@
+//! Sandboxed workspace setup for render-count scenarios.
+#![expect(
+    clippy::panic,
+    reason = "test harness: a broken fixture or a baseline mismatch must fail the scenario"
+)]
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use creso_core::{AppConfig, AppMetadata, AppSession, WindowSession};
+use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
+use tracing_subscriber::prelude::*;
+
+use super::baseline::{self, Deviation};
+use super::{Counts, RenderCounter, counts_since};
+use crate::workspace::CresoWorkspace;
+
+/// Set by `scripts/perf-check.sh` to the throwaway `HOME` the scenarios may write to.
+const SANDBOX_ENV: &str = "CRESO_PERF_SANDBOX";
+
+/// Lines in `src/long.rs`, enough to scroll for every scenario step.
+const LONG_FILE_LINES: usize = 2_000;
+
+/// A booted workspace window that records renders.
+pub(super) struct Harness {
+    pub(super) window: AnyWindowHandle,
+    counter: RenderCounter,
+    _subscriber: tracing::subscriber::DefaultGuard,
+}
+
+/// Which files the workspace opens on boot.
+#[derive(Clone, Copy)]
+pub(super) enum OpenFile {
+    /// A short Rust file.
+    Main,
+    /// A long Rust file for scrolling.
+    Long,
+    /// Both files, with the short one active (a split needs a second tab).
+    MainAndLong,
+}
+
+impl Harness {
+    /// Creates a project for `scenario` in the sandbox, restores it in a workspace window, and
+    /// waits until startup work has settled.
+    ///
+    /// # Panics
+    ///
+    /// Panics outside the sandbox `HOME` or when the fixture cannot be written.
+    pub(super) fn boot(scenario: &str, open: OpenFile, cx: &TestAppContext) -> Self {
+        let home = sandbox_home();
+        let project = write_project(&home.join("projects").join(scenario));
+        let main = project.join("src/main.rs");
+        let long = project.join("src/long.rs");
+        let files = match open {
+            OpenFile::Main => vec![main],
+            OpenFile::Long => vec![long],
+            OpenFile::MainAndLong => vec![main, long],
+        };
+        write_user_files(&project, &files);
+
+        let counter = RenderCounter::default();
+        let subscriber =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::ui_scale::init(cx);
+            gpui_kit::component::set_locale("en");
+            crate::app_state::bootstrap(AppMetadata::current(), cx);
+        });
+        cx.run_until_parked();
+        let window = match cx.windows().as_slice() {
+            [window] => *window,
+            windows => panic!("expected one workspace window, got {}", windows.len()),
+        };
+        Self {
+            window,
+            counter,
+            _subscriber: subscriber,
+        }
+    }
+
+    /// Runs `steps` and returns the renders they caused.
+    pub(super) fn measure(
+        &self,
+        cx: &mut TestAppContext,
+        steps: impl FnOnce(&mut TestAppContext, AnyWindowHandle),
+    ) -> Counts {
+        cx.run_until_parked();
+        let before = self.counter.snapshot();
+        steps(cx, self.window);
+        cx.run_until_parked();
+        counts_since(&before, &self.counter.snapshot())
+    }
+
+    /// Reads the workspace shown in the window.
+    pub(super) fn read_workspace<R>(
+        &self,
+        cx: &TestAppContext,
+        read: impl FnOnce(&CresoWorkspace, &gpui_kit::App) -> R,
+    ) -> R {
+        let workspace = self.workspace(cx);
+        cx.read(|cx| read(workspace.read(cx), cx))
+    }
+
+    /// Moves keyboard focus back to the active editor.
+    pub(super) fn focus_editor(&self, cx: &TestAppContext) {
+        let workspace = self.workspace(cx);
+        let focused = cx.update(|cx| {
+            self.window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.focus_active_editor(window, cx);
+                });
+            })
+        });
+        assert!(focused.is_ok(), "the workspace window closed");
+        cx.run_until_parked();
+    }
+
+    fn workspace(&self, cx: &TestAppContext) -> Entity<CresoWorkspace> {
+        let workspace = cx.update(|cx| {
+            self.window.update(cx, |_, window, cx| {
+                gpui_kit::base::Root::read(window, cx)
+                    .view()
+                    .clone()
+                    .downcast::<CresoWorkspace>()
+                    .ok()
+            })
+        });
+        workspace
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| panic!("window does not show a CresoWorkspace"))
+    }
+
+    /// Text of the focused editor.
+    pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
+        self.read_workspace(cx, |workspace, cx| {
+            workspace
+                .active_focused_doc_id()
+                .and_then(|id| workspace.editors.get(&id))
+                .map_or_else(String::new, |slot| slot.state.read(cx).text().to_string())
+        })
+    }
+}
+
+/// Compares `counts` with the baseline for `scenario`, or records them in update mode.
+///
+/// # Panics
+///
+/// Panics with a report when the counts differ from the baseline.
+pub(super) fn check(scenario: &str, counts: &Counts) {
+    let path = baseline::baseline_path();
+    if baseline::update_requested() {
+        if let Err(err) = baseline::store(&path, scenario, counts) {
+            panic!("could not update the render baseline: {err}");
+        }
+        return;
+    }
+    let expected = baseline::load(&path)
+        .unwrap_or_else(|err| panic!("could not read the render baseline: {err}"))
+        .remove(scenario)
+        .unwrap_or_default();
+    let deviations: Vec<Deviation> = baseline::compare(&expected, counts);
+    assert!(
+        deviations.is_empty(),
+        "{}",
+        baseline::report(scenario, &deviations)
+    );
+}
+
+/// Returns the sandbox `HOME`, refusing to run against a real user profile.
+fn sandbox_home() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let sandbox = std::env::var_os(SANDBOX_ENV).map(PathBuf::from);
+    match (home, sandbox) {
+        (Some(home), Some(sandbox)) if home == sandbox => home,
+        _ => panic!(
+            "render scenarios write CresoEdit config files; run them with ./scripts/perf-check.sh"
+        ),
+    }
+}
+
+/// Writes a small committed Git project and returns its path.
+fn write_project(project: &Path) -> PathBuf {
+    let src = project.join("src");
+    std::fs::create_dir_all(&src).unwrap_or_else(|err| panic!("{}: {err}", src.display()));
+    write(&src.join("main.rs"), MAIN_RS);
+    write(&src.join("long.rs"), &long_source());
+    write(&project.join("README.md"), "# Perf fixture\n");
+    git(project, &["init", "--quiet", "--initial-branch=main"]);
+    git(project, &["add", "."]);
+    git(project, &["commit", "--quiet", "--message", "Fixture"]);
+    project.to_path_buf()
+}
+
+/// Writes config and session files so the app restores `files` in `project` on boot, with the
+/// first one active.
+fn write_user_files(project: &Path, files: &[PathBuf]) {
+    let config = AppConfig {
+        onboarding_completed: true,
+        sidebar_visible: true,
+        agent_dock_visible: true,
+        ..AppConfig::default()
+    };
+    config
+        .save_default()
+        .unwrap_or_else(|err| panic!("config: {err}"));
+    let session = AppSession {
+        windows: vec![WindowSession {
+            project_path: Some(project.to_path_buf()),
+            open_files: files.to_vec(),
+            active_file: files.first().cloned(),
+            geometry: None,
+        }],
+        ..AppSession::default()
+    };
+    session
+        .save_default()
+        .unwrap_or_else(|err| panic!("session: {err}"));
+}
+
+fn git(project: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Perf",
+            "-c",
+            "user.email=perf@example.invalid",
+        ])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(project)
+        .status()
+        .unwrap_or_else(|err| panic!("git {args:?}: {err}"));
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+}
+
+fn long_source() -> String {
+    let mut text = String::new();
+    for line in 0..LONG_FILE_LINES {
+        let _ = writeln!(
+            text,
+            "pub fn item_{line}(value: u32) -> u32 {{ value + {line} }}"
+        );
+    }
+    text
+}
+
+const MAIN_RS: &str = "use std::collections::HashMap;
+
+/// Counts words in a sentence.
+fn count_words(text: &str) -> HashMap<&str, usize> {
+    let mut counts = HashMap::new();
+    for word in text.split_whitespace() {
+        *counts.entry(word).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn main() {
+    let counts = count_words(\"the quick brown fox jumps over the lazy dog\");
+    let total: usize = counts.values().sum();
+    assert_eq!(total, 9);
+}
+";

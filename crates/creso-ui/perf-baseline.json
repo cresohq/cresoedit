@@ -1,0 +1,60 @@
+{
+  "moving_the_cursor": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 26,
+    "FilesView": 1,
+    "PaneView": 51,
+    "SidebarView": 1,
+    "editor_pane": 51,
+    "render_active_modal": 26,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 26,
+    "status_bar": 1
+  },
+  "scrolling_the_editor": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 25,
+    "PaneView": 50,
+    "SidebarView": 1,
+    "editor_pane": 50,
+    "render_active_modal": 25,
+    "render_split_editor_tree": 25
+  },
+  "typing_single_pane": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 102,
+    "FilesView": 1,
+    "PaneView": 152,
+    "SidebarView": 2,
+    "editor_pane": 152,
+    "render_active_modal": 102,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 102,
+    "status_bar": 3
+  },
+  "typing_split_panes": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 102,
+    "FilesView": 1,
+    "PaneView": 304,
+    "SidebarView": 2,
+    "editor_pane": 304,
+    "render_active_modal": 102,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 102,
+    "status_bar": 3
+  },
+  "typing_with_git_sidebar": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 152,
+    "PaneView": 152,
+    "SidebarBodyView": 102,
+    "SidebarView": 2,
+    "editor_pane": 152,
+    "render_active_modal": 152,
+    "render_git_panel": 102,
+    "render_sidebar": 102,
+    "render_split_editor_tree": 152,
+    "status_bar": 3
+  }
+}

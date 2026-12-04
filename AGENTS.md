@@ -69,7 +69,8 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 ### 3.3 New features: free when unused, configurable
 The last releases were spent on performance. A new feature must not give any of it back.
 - **Unused means free.** A feature that is turned off, hidden, or not in use does no work: no timers, no subscriptions that fire on edits or scrolls, no reads in `render`, no per-frame computation, no eager loading. It is not enough to hide the result.
-- **Per-keystroke and per-frame work** (editor drawing, gutter, overlays, scrolling, typing) is limited to the visible viewport and skipped by a cheap revision check when nothing changed. Count renders before and after (§3.2, `docs/performance.md`) and put the numbers in the PR or the final report.
+- **Per-keystroke and per-frame work** (editor drawing, gutter, overlays, scrolling, typing) is limited to the visible viewport and skipped by a cheap revision check when nothing changed.
+- **Render counts are guarded.** `./scripts/perf-check.sh` (part of `check.sh`) replays typing, cursor, and scroll scenarios in a headless workspace and compares the renders per view with `crates/creso-ui/perf-baseline.json`. More renders than the baseline fails the check: find the extra notify or render-time read instead of raising the number. When renders drop, lock in the gain with `./scripts/perf-check.sh --update`. Add a scenario to `crates/creso-ui/src/perf_harness/scenarios.rs` when a feature adds work to a path the existing scenarios do not cover. Put the counts in the PR or the final report.
 - **Settings by default.** Add a setting (Settings modal and config) when a feature has an ongoing cost, changes how the editor looks or behaves, or reasonable users could want it off. When in doubt, add the setting. New behavior that costs something or changes what existing users see starts disabled unless the issue says otherwise.
 - **Pick the faster design** when two designs give the same result, without asking. Do not trade away features to get it.
 
@@ -87,6 +88,7 @@ A task is complete only when:
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
    - `cargo test --locked --workspace`
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
+   - Render-count check (`./scripts/perf-check.sh`, §3.3)
    - Anti-shortcut audit, embedded asset budget guard, and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
@@ -160,6 +162,7 @@ Never push to `main` directly in autonomous mode, and never release or package b
 - migration or format changes of user data (config, sessions, chats, local history)
 - Git operations that write (commit, push, merge, rebase, discard)
 - the updater, Remote Companion pairing or auth, and agent CLI protocols
+- any value raised in `crates/creso-ui/perf-baseline.json` (explain why in the PR)
 
 If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
 
