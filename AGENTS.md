@@ -56,6 +56,16 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - **Keep embedded assets lean:** High-resolution branding originals belong in `assets/branding/` (never inside `crates/*/assets/`). Embedded asset budgets (`crates/creso-ui/assets` <= 3 MiB, individual files <= 512 KiB, UI PNGs <= 512×512 px) are enforced by `./scripts/check-assets.sh`.
 - **Shared Wasmtime engines:** Never instantiate a new `wasmtime::Engine` per grammar or plugin; reuse the centralized shared engines (`language_addons.rs`, `editor_api.rs`), enforced by `check.sh`.
 
+### 3.2 Retained rendering (`gpui-fast`)
+`gpui-fast` reuses a view from the last frame unless something it read changed. These rules keep views reusable:
+- **What a view reads in `render` is its dependency.** Reading an entity (`read`, `update`) or a global (`global`, `try_global`) rebuilds the view when that entity is notified or the global is updated. Reading `CresoWorkspace` in a child view's `render` rebuilds it on every workspace notify. Prefer state in the child's own entity, pushed models (`set_model` + `cx.notify()` only on change), and reading the workspace in event handlers, which records nothing.
+- **Any `update_global`/`global_mut` counts as a change**, even when the value stays the same. Compare first and mutate only when the value differs, especially in code that runs per frame.
+- **Do not `update` entities while drawing** (in `render`, row builders, element callbacks) unless the entity is the view being built. An update while the window draws counts as a write, and every other subtree that read the entity is rebuilt. Use `read` where no `Context<T>` is needed, and build listeners from a `WeakEntity` instead of `cx.listener`.
+- **Mutations in a render without `cx.notify()` are invisible to retained views** that were not rebuilt in that frame. Notify when render-time state changes what other views show.
+- **`.cached(style)` needs a definite slot:** use it when the outer size is known from the style (fixed width/height or `flex_1` in a sized parent). The cached view's root must fill the slot itself (`size_full()`/`w_full()`). Under a cached ancestor, a dirty child view must also be cached, or the ancestor is rebuilt instead of spliced.
+- **A `list`/`uniform_list` only reuses its painted rows** while the view that renders it is notified by nothing but the scroll. Keep timers, inputs, and other changing state out of that view (see `agent_panel/conversation/timeline.rs`, `ElapsedClock` in `agent_panel/surface.rs`).
+- **Measure with real events:** a frame drawn after `Window::refresh()` bypasses all retained views and scroll layers. Count renders with `RUST_LOG=creso_render=trace` in debug builds (`docs/performance.md`).
+
 ## 4. Testing (required)
 - **Library crates:** Every change to non-trivial logic ships new or extended unit tests. Without tests, the task is not done.
 - **Data-structure-heavy code** (rope buffer, cursor, undo/redo, layout, diff/hunk logic, index/search) also uses property tests (`proptest`) where it pays off.
