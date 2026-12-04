@@ -13,6 +13,7 @@ const BASE_REM_SIZE_PX: f32 = 16.0;
 
 impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
+        self.sync_agent_panel_config(cx);
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
     }
 
@@ -65,6 +66,7 @@ impl CresoWorkspace {
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         next.preserve_window_layout(&self.config);
         self.config = next;
+        self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window);
         self.sync_all_editor_soft_wrap(window, cx);
         self.sync_terminal_grid_size(window, cx);

@@ -47,7 +47,7 @@ impl AgentPanelView {
             controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id));
         }
 
-        let planned_enabled = self.config(cx).planned_messages_enabled;
+        let planned_enabled = self.state.config.planned_messages_enabled;
         let schedule_active = self.state.schedule_picker.is_some();
         let mut controls_right = div()
             .flex()
@@ -65,7 +65,7 @@ impl AgentPanelView {
                 .disabled(session.state.rewinding || !session.state.pending_image_pastes.is_empty())
                 .tooltip({
                     let dictating = self.speech_ui.status.is_active()
-                        && self.config(cx).speech_engine == SpeechEngine::Local;
+                        && self.state.config.speech_engine == SpeechEngine::Local;
                     if dictating {
                         String::from("Stop, transcribe, and send")
                     } else if schedule_active {
@@ -129,7 +129,7 @@ impl AgentPanelView {
     }
 
     fn render_composer_schedule_editor(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        if !self.config(cx).planned_messages_enabled {
+        if !self.state.config.planned_messages_enabled {
             return None;
         }
         let picker = self.state.schedule_picker.as_ref()?;
@@ -274,31 +274,24 @@ impl AgentPanelView {
                 this.paste_agent_clipboard(local_id, window, cx);
             }))
             .child(
-                self.agent_textarea(&self.state.prompt_input, cx)
+                self.agent_textarea(&self.state.prompt_input)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
     }
 
-    pub(super) fn agent_textarea(
-        &self,
-        state: &Entity<TextareaState>,
-        cx: &Context<'_, Self>,
-    ) -> Textarea {
-        let font_size = {
-            let config = self.config(cx);
-            px(config.agent_input_font_size * config.ui_scale)
-        };
+    pub(super) fn agent_textarea(&self, state: &Entity<TextareaState>) -> Textarea {
+        let font_size = px(self.state.config.input_font_size);
         Textarea::new(state)
             .text_size(font_size)
             .line_height(font_size * 1.4)
     }
 
     fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
-        let local_engine = self.config(cx).speech_engine == SpeechEngine::Local;
+        let local_engine = self.state.config.speech_engine == SpeechEngine::Local;
         let needs_model = local_engine
             && !matches!(
                 cx.global::<SpeechModels>()
-                    .status(&self.config(cx).speech_model),
+                    .status(&self.state.config.speech_model),
                 SpeechModelState::Installed
             );
         // Use the mirrored snapshot — never `speech_state.read` here, or level
@@ -376,16 +369,16 @@ impl AgentPanelView {
                     .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
             );
         } else if local_engine {
-            controls = controls.child(self.render_dictation_model_menu(cx));
+            controls = controls.child(self.render_dictation_model_menu());
         } else {
             controls = controls.child(self.render_dictation_language_menu());
         }
         controls
     }
 
-    fn render_dictation_model_menu(&self, cx: &Context<'_, Self>) -> impl IntoElement {
+    fn render_dictation_model_menu(&self) -> impl IntoElement {
         let workspace = self.workspace.clone();
-        let active_model = self.config(cx).speech_model.clone();
+        let active_model = self.state.config.speech_model.clone();
         let model_label = SPEECH_MODELS
             .iter()
             .find(|spec| spec.id == active_model)

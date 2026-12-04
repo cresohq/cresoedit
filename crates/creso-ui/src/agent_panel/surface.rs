@@ -14,7 +14,6 @@ use gpui_kit::component::input::InputEvent;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
-use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -184,13 +183,6 @@ impl AgentPanelView {
         );
     }
 
-    pub(super) fn config<'a>(&self, cx: &'a App) -> &'a AppConfig {
-        self.workspace.upgrade().map_or_else(
-            || &cx.global::<AppState>().config,
-            |workspace| &workspace.read(cx).config,
-        )
-    }
-
     pub(super) fn workspace_listener<E: ?Sized>(
         &self,
         listener: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
@@ -272,6 +264,16 @@ impl Render for AgentPanelView {
 }
 
 impl CresoWorkspace {
+    pub(crate) fn sync_agent_panel_config(&self, cx: &mut Context<'_, Self>) {
+        let next = (&self.config).into();
+        self.agent_panel.update(cx, |panel, cx| {
+            if panel.state.config != next {
+                panel.state.config = next;
+                cx.notify();
+            }
+        });
+    }
+
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
         subscriptions: &mut Vec<gpui_kit::Subscription>,

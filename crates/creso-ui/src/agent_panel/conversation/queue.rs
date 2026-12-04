@@ -100,7 +100,7 @@ impl AgentPanelView {
             .rounded_sm()
             .bg(theme.background.opacity(0.65));
         if let Some(edit) = session.ui.queue_edit.as_ref().filter(|edit| edit.id == id) {
-            return self.render_queued_prompt_edit_row(row, local_id, id, edit, cx);
+            return self.render_queued_prompt_edit_row(row, local_id, id, edit);
         }
 
         let send_label = match session.state.run_state {
@@ -173,14 +173,13 @@ impl AgentPanelView {
         local_id: u64,
         id: u64,
         edit: &QueuedPromptEdit,
-        cx: &Context<'_, Self>,
     ) -> Div {
         let token_icons = inline_token_icons(&edit.inline_attachments);
         row.flex()
             .flex_col()
             .gap_1()
             .child(
-                self.agent_textarea(&edit.input, cx)
+                self.agent_textarea(&edit.input)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
             .child(

@@ -1,0 +1,44 @@
+use creso_core::{AppConfig, SidebarPosition, SpeechEngine, prompt_skills::PromptSkills};
+
+/// Preferences used to draw the panel, including the per-window text scale.
+#[derive(Debug, PartialEq)]
+pub(super) struct AgentPanelConfig {
+    pub(super) prompt_skills: PromptSkills,
+    pub(super) planned_messages_enabled: bool,
+    pub(super) speech_model: String,
+    pub(super) speech_engine: SpeechEngine,
+    pub(super) input_font_size: f32,
+    pub(super) dock_side: SidebarPosition,
+}
+
+impl From<&AppConfig> for AgentPanelConfig {
+    fn from(config: &AppConfig) -> Self {
+        Self {
+            prompt_skills: config.prompt_skills.clone(),
+            planned_messages_enabled: config.planned_messages_enabled,
+            speech_model: config.speech_model.clone(),
+            speech_engine: config.speech_engine,
+            input_font_size: config.agent_input_font_size * config.ui_scale,
+            dock_side: config.agent_dock_position(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracks_window_preferences_and_ignores_editor_only_changes() {
+        let mut config = AppConfig::default();
+        let initial = AgentPanelConfig::from(&config);
+        config.sidebar_visible = !config.sidebar_visible;
+        assert_eq!(AgentPanelConfig::from(&config), initial);
+        config.sidebar_position = config.sidebar_position.opposite();
+        config.ui_scale = 1.5;
+        let next = AgentPanelConfig::from(&config);
+        assert_ne!(next, initial);
+        assert_eq!(next.dock_side, config.sidebar_position.opposite());
+        assert_eq!(next.input_font_size, config.agent_input_font_size * 1.5);
+    }
+}

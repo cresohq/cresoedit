@@ -33,8 +33,7 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let dock_side = self.config(cx).agent_dock_position();
-        let scaled_width = px(self.config(cx).agent_dock_width * self.config(cx).ui_scale);
+        let dock_side = self.state.config.dock_side;
 
         let reserve_left_drag_strip = !is_fullscreen && dock_side == SidebarPosition::Left;
 
@@ -44,7 +43,7 @@ impl AgentPanelView {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .w(scaled_width)
+            .w_full()
             .h_full()
             .overflow_hidden()
             .bg(theme.sidebar)

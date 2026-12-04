@@ -273,7 +273,7 @@ impl AgentPanelView {
     }
 
     pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
-        let skills = &self.config(cx).prompt_skills;
+        let skills = &self.state.config.prompt_skills;
         let picker = &mut self.state.skill_picker;
         if let Some((_, choices)) = picker.options(skills) {
             picker.selected = picker
@@ -292,7 +292,7 @@ impl AgentPanelView {
         if self
             .state
             .skill_picker
-            .options(&self.config(cx).prompt_skills)
+            .options(&self.state.config.prompt_skills)
             .is_some()
         {
             self.state.skill_picker.dismissed = true;
@@ -305,7 +305,7 @@ impl AgentPanelView {
 
     pub(super) fn render_skill_picker(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let picker = &self.state.skill_picker;
-        let (_, choices) = picker.options(&self.config(cx).prompt_skills)?;
+        let (_, choices) = picker.options(&self.state.config.prompt_skills)?;
         let theme = cx.theme();
         let show_shortcuts = choices
             .iter()
@@ -319,7 +319,7 @@ impl AgentPanelView {
                 let (command, description) = match choice {
                     SkillChoice::Insert(name) => (
                         format!("/{name}"),
-                        self.config(cx).prompt_skills.get(name).and_then(|text| {
+                        self.state.config.prompt_skills.get(name).and_then(|text| {
                             text.lines().map(str::trim).find(|line| !line.is_empty())
                         }),
                     ),
