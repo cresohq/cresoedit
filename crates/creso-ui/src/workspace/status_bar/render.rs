@@ -260,6 +260,9 @@ impl StatusBarView {
             .flex_row()
             .items_center()
             .justify_between()
+            // Fill the cached slot: as a cached view the bar is no longer stretched by the
+            // workspace's flex column, so without an explicit width it shrinks to its content.
+            .w_full()
             .h(rems(1.75))
             .px_3()
             .bg(bar_surface)
