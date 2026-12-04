@@ -6,6 +6,7 @@ use creso_agents::{AgentRunState, ContextAttachment};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{AppContext, Context, Entity, Window};
 
+use crate::agent_panel::events::is_cancel_reason;
 use crate::agent_panel::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
@@ -36,12 +37,7 @@ pub(crate) fn queue_action(
     let reason = stop_reason.map(str::to_ascii_lowercase);
     if state == AgentRunState::Error || matches!(reason.as_deref(), Some("error" | "failed")) {
         QueueAction::ClearSendNow
-    } else if send_now
-        || !matches!(
-            reason.as_deref(),
-            Some("cancelled" | "canceled" | "interrupted")
-        )
-    {
+    } else if send_now || !is_cancel_reason(stop_reason) {
         QueueAction::Dispatch
     } else {
         QueueAction::Pause

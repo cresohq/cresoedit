@@ -15,6 +15,7 @@ new version heading.
 
 ### Agents
 
+- Stopping a running agent turn leaves a “Stopped by user.” note in the chat that is kept after reopening it.
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
 - Hovering a chat tab shows its title on one line, cut after 64 characters by default; change the length under Settings → Agents → Chat tooltip length.
 - Archived chats show the date and time of their last change. Settings → Agents → Clock format picks a 12- or 24-hour clock or follows your system.

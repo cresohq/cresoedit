@@ -83,10 +83,20 @@ pub(crate) fn reduce_agent_event(
             }
             Effect::WaitForApproval
         }
-        AgentEvent::TurnCompleted { stop_reason, .. } => Effect::TurnCompleted {
-            stop_reason,
-            outcome: session.map_or(TurnOutcome::Finished, |session| finish_turn(session, now)),
-        },
+        AgentEvent::TurnCompleted { stop_reason, .. } => {
+            let cancelled = is_cancel_reason(stop_reason.as_deref());
+            let outcome = session.map_or(TurnOutcome::Finished, |session| {
+                let outcome = finish_turn(session, now);
+                if cancelled {
+                    note_user_stop(session);
+                }
+                outcome
+            });
+            Effect::TurnCompleted {
+                stop_reason,
+                outcome,
+            }
+        }
         AgentEvent::Error { message, .. } => {
             if let Some(session) = session {
                 session.run_state = AgentRunState::Error;
@@ -369,6 +379,35 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
         session.run_state = AgentRunState::Idle;
     }
     outcome
+}
+
+/// Timeline notice saved into the chat when the user stops a running turn.
+pub(crate) const USER_STOP_NOTICE: &str = "Stopped by user.";
+
+/// Whether a protocol stop reason means the turn was cancelled or interrupted.
+pub(crate) fn is_cancel_reason(stop_reason: Option<&str>) -> bool {
+    stop_reason.is_some_and(|reason| {
+        ["cancelled", "canceled", "interrupted"]
+            .iter()
+            .any(|known| reason.eq_ignore_ascii_case(known))
+    })
+}
+
+/// Records a user stop in the chat so it stays visible after reopening it.
+fn note_user_stop(session: &mut AgentSessionState) {
+    let already_noted = session
+        .messages
+        .last()
+        .is_some_and(|last| last.role == ChatMessageRole::System && last.text == USER_STOP_NOTICE);
+    if session.ephemeral || session.messages.is_empty() || already_noted {
+        return;
+    }
+    session.push_message(
+        ChatMessageRole::System,
+        String::from(USER_STOP_NOTICE),
+        Vec::new(),
+        false,
+    );
 }
 
 fn mark_exited(session: &mut AgentSessionState) {
