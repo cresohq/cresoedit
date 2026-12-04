@@ -27,7 +27,8 @@ pub struct TerminalSession {
     emulator: Arc<Mutex<TerminalEmulator>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
-    child: Mutex<Box<dyn Child + Send + Sync>>,
+    /// Taken in [`Drop`] so the shell can be stopped and reaped off the caller's thread.
+    child: Option<Box<dyn Child + Send + Sync>>,
     alive: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
     cwd: Option<PathBuf>,
@@ -114,7 +115,7 @@ impl TerminalSession {
             emulator,
             master: Mutex::new(pair.master),
             writer: Mutex::new(writer),
-            child: Mutex::new(child),
+            child: Some(child),
             alive,
             revision,
             cwd: effective_cwd,
@@ -228,13 +229,32 @@ impl TerminalSession {
 impl Drop for TerminalSession {
     fn drop(&mut self) {
         self.alive.store(false, Ordering::Release);
-        let mut child = lock_unpoisoned(&self.child);
-        if let Err(err) = child.kill() {
-            debug!(error = %err, "shell child already exited before drop kill");
+        if let Some(child) = self.child.take() {
+            reap_child_in_background(child);
         }
-        if let Err(err) = child.try_wait() {
-            debug!(error = %err, "non-blocking child reap check failed during drop");
-        }
+    }
+}
+
+/// Stops and reaps the shell on a short-lived thread.
+///
+/// `portable-pty` sends `SIGHUP` and then sleeps in 50 ms steps before escalating to `SIGKILL`,
+/// so killing inline would stall whichever thread drops the last session handle (usually the UI
+/// thread when a terminal tab closes). Waiting afterwards also prevents zombie shell processes.
+fn reap_child_in_background(child: Box<dyn Child + Send + Sync>) {
+    let spawned = thread::Builder::new()
+        .name("creso-pty-reaper".to_owned())
+        .spawn(move || stop_and_reap(child));
+    if let Err(err) = spawned {
+        warn!(error = %err, "could not spawn PTY reaper thread; shell may linger until exit");
+    }
+}
+
+fn stop_and_reap(mut child: Box<dyn Child + Send + Sync>) {
+    if let Err(err) = child.kill() {
+        debug!(error = %err, "shell child already exited before drop kill");
+    }
+    if let Err(err) = child.wait() {
+        debug!(error = %err, "failed to reap shell child after kill");
     }
 }
 
@@ -376,6 +396,24 @@ mod tests {
 
         session.clear();
         drop(session);
+        Ok(())
+    }
+
+    #[test]
+    fn dropping_a_live_session_does_not_wait_for_the_shell()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let session = match TerminalSession::spawn(None, 24, 80) {
+            Ok(session) => session,
+            Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+                debug!(%reason, "skipping PTY drop test in restricted sandbox");
+                return Ok(());
+            }
+            Err(err) => return Err(Box::new(err)),
+        };
+        let started = Instant::now();
+        drop(session);
+        // An inline `portable-pty` kill sleeps at least 50 ms before re-checking the child.
+        assert!(started.elapsed() < Duration::from_millis(40));
         Ok(())
     }
 }

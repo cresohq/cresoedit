@@ -13,6 +13,7 @@
 //! Clicking opens a centered draft panel; Save writes the buffer, Cancel
 //! discards.
 
+mod shift;
 mod swatch;
 
 use std::time::Duration;
@@ -35,6 +36,7 @@ use gpui_kit::{
 use crate::actions::EditColorAtCursor;
 use crate::modals::{ActiveModal, modal_backdrop};
 use crate::workspace::CresoWorkspace;
+pub(crate) use shift::shift_color_matches;
 use swatch::{byte_channels, color_at_offset, place_swatch};
 
 /// Discrete stops used to paint rainbow / lightness tracks behind HSLA sliders.
@@ -428,6 +430,19 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
+        if let Some(slot) = self.editors.get_mut(&doc_id) {
+            slot.color_previews.clear();
+        }
+        self.rescan_color_previews(doc_id, window, cx);
+    }
+
+    /// Rescans after an edit. Swatches already shifted by the edit stay visible meanwhile.
+    pub(crate) fn rescan_color_previews(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         let allowed_for_doc = self.color_picker_enabled_for_doc(doc_id);
         let provider = allowed_for_doc
             .then(|| self.color_provider().cloned())
@@ -436,15 +451,14 @@ impl CresoWorkspace {
         let Some(slot) = self.editors.get_mut(&doc_id) else {
             return;
         };
-        slot.color_previews.clear();
         slot.color_preview_task = None;
-        let Some(provider) = provider else {
+        let snapshot = slot.state.read(cx).text().clone();
+        let Some(provider) =
+            provider.filter(|_| snapshot.len() <= creso_core::MAX_COLOR_PREVIEW_BYTES)
+        else {
+            slot.color_previews.clear();
             return;
         };
-        let snapshot = slot.state.read(cx).text().clone();
-        if snapshot.len() > creso_core::MAX_COLOR_PREVIEW_BYTES {
-            return;
-        }
         let state = slot.state.downgrade();
         let revision = slot.revision;
         slot.color_preview_task = Some(cx.spawn_in(window, async move |this, cx| {

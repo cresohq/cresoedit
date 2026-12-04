@@ -2,7 +2,7 @@
 
 use creso_core::DocumentId;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
-use creso_projects::{ExplorerTree, PathStampProbe, ProjectFile, ProjectWatcher, TextSearchResult};
+use creso_projects::{ExplorerTree, ProjectFile, ProjectWatcher, TextSearchResult};
 use gpui_kit::component::diff::DiffMode;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
@@ -26,7 +26,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) repo: Option<GitRepo>,
     /// Monotonic id for the in-flight [`super::CresoWorkspace::discover_and_refresh_git`] task (0 = idle).
     pub(crate) discover_epoch: u64,
-    pub(crate) summary: Option<RepoSummary>,
+    /// Shared so periodic consumers (Remote Companion sync) clone a pointer, not every entry.
+    pub(crate) summary: Option<std::sync::Arc<RepoSummary>>,
     pub(crate) branches: Vec<BranchInfo>,
     pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) worktree: git_worktree::GitWorktreeState,
@@ -120,8 +121,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) redo_stack: Vec<SidebarUndoOp>,
     pub(super) watcher: Option<ProjectWatcher>,
     pub(super) watcher_task: Option<Task<()>>,
-    /// mtime/size probe for open tabs outside the project tree (see [`PathStampProbe`]).
-    pub(super) external_open_probe: PathStampProbe,
+    /// Off-thread mtime/size probe for open tabs outside the project tree.
+    pub(super) external_open_probe: super::external_probe::ExternalOpenProbe,
     /// `(byte_len, mtime)` recorded immediately after our own saves to ignore watcher echo reloads.
     pub(super) recent_save_stamps: HashMap<PathBuf, (u64, std::time::SystemTime)>,
 }

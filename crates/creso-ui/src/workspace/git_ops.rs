@@ -279,7 +279,7 @@ impl CresoWorkspace {
                         ws.git.commit_input = Self::create_git_commit_input(window, cx);
                     }
                     ws.git.repo = Some(repo);
-                    ws.git.summary = summary;
+                    ws.git.summary = summary.map(std::sync::Arc::new);
                     ws.git.branches = branches;
                     ws.git.identity = identity;
                     ws.git.history = history;

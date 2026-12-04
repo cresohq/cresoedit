@@ -196,6 +196,12 @@ impl CresoWorkspace {
                 for (edit, rope_after) in event.edits() {
                     slot.line_feeds
                         .record_edit(rope_after, edit.start_byte, edit.new_end_byte);
+                    crate::color_preview::shift_color_matches(
+                        &mut slot.color_previews,
+                        edit.start_byte,
+                        edit.old_end_byte,
+                        edit.new_end_byte,
+                    );
                 }
             },
         )
@@ -255,17 +261,22 @@ impl CresoWorkspace {
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
         slot.synced_revision = slot.revision;
+        let was_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
         let Some(updated_text) = self.adopt_editor_text(doc_id, cx) else {
             return;
         };
-        if self.tabs.document(doc_id).is_some_and(Document::is_dirty) {
+        let is_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        if is_dirty {
             self.pin_edited_preview(doc_id, cx);
         }
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
-        self.refresh_color_previews(doc_id, window, cx);
+        self.rescan_color_previews(doc_id, window, cx);
         self.schedule_autosave(doc_id, window, cx);
-        self.update_window_title(window, cx);
+        // The title (and session snapshot) only depend on the dirty marker, not on the text.
+        if was_dirty != is_dirty {
+            self.update_window_title(window, cx);
+        }
         cx.notify();
     }
 
