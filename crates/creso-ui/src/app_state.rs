@@ -222,6 +222,7 @@ fn restore_initial_windows(saved_session: AppSession, cx: &mut App) -> usize {
     }
 
     // First launch or migration from single-window storage: restore last active project if valid.
+    #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
     let fallback_project = cx
         .global::<AppState>()
         .project_store
@@ -316,9 +317,7 @@ pub(crate) fn prompt_open_folder_in_new_window(cx: &App) {
         };
 
         if let Some(folder) = selected {
-            cx.update(|cx| {
-                open_project_in_new_window(folder, cx);
-            });
+            cx.update(|cx| open_project_in_new_window(folder, cx));
         }
     })
     .detach();

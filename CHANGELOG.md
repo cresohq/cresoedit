@@ -19,6 +19,7 @@ new version heading.
 - Closing a terminal tab no longer freezes the window briefly while the shell shuts down, and closed shells no longer linger as zombie processes.
 - Open files outside the project folder (for example on a network drive or in iCloud) are checked for outside changes in the background, so a slow drive can no longer stall the editor.
 - Color swatches stay in place while you type instead of flickering on every keystroke.
+- Typing stays smooth when the active file lives outside the project folder or behind a symlink, and the agent composer no longer checks the dictation model file on every frame.
 - Remote Companion uses less CPU while a phone is connected to a repository with many changed files, and typing no longer updates the window title on every keystroke.
 
 ## 1.5.0

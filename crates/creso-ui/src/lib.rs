@@ -1,4 +1,12 @@
 //! Native GPU-rendered UI layer for CresoEdit built on GPUI (`gpui-kit`).
+// clippy.toml bans blocking I/O on the UI thread; unit tests are free to touch the filesystem.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "tests may block on files and processes"
+    )
+)]
 
 mod actions;
 mod agent_panel;

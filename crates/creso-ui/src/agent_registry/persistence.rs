@@ -108,17 +108,20 @@ impl ChatPersistenceTracker {
         cx: &App,
     ) -> gpui_kit::Task<(bool, WorkspaceChatStore)> {
         let slots = Arc::clone(&self.slots);
-        cx.background_executor().spawn(async move {
-            if !cwd.is_dir() {
-                return (false, WorkspaceChatStore::default());
-            }
-            let loaded = with_workspace_writer(&slots, &cwd, || {
-                drain_workspace_saves(&slots, &cwd)?;
-                Ok(WorkspaceChatStore::load_for_workspace(&cwd))
-            })
-            .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
-            (true, loaded)
-        })
+        cx.background_executor().spawn(
+            #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+            async move {
+                if !cwd.is_dir() {
+                    return (false, WorkspaceChatStore::default());
+                }
+                let loaded = with_workspace_writer(&slots, &cwd, || {
+                    drain_workspace_saves(&slots, &cwd)?;
+                    Ok(WorkspaceChatStore::load_for_workspace(&cwd))
+                })
+                .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
+                (true, loaded)
+            },
+        )
     }
 
     fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &App) {

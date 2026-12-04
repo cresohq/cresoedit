@@ -1,4 +1,3 @@
-
 use super::{
     CompletionDismissAction, CompletionDismissState, MAX_BUFFER_COMPLETIONS, identifier_prefix,
     iter_words, suggest_buffer_words,

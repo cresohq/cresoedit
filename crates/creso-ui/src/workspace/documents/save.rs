@@ -125,16 +125,22 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let io_result = cx
                 .background_executor()
-                .spawn(async move {
-                    snapshot.save_to(&path_for_io, line_ending)?;
-                    let saved_stamp = std::fs::metadata(&path_for_io)
-                        .ok()
-                        .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
-                    let reloaded_cfg = (path_for_io == config_path)
-                        .then(|| AppConfig::load(&path_for_io).ok())
-                        .flatten();
-                    Ok::<_, creso_core::CoreError>((snapshot, saved_stamp, reloaded_cfg))
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        snapshot.save_to(&path_for_io, line_ending)?;
+                        let saved_stamp = std::fs::metadata(&path_for_io)
+                            .ok()
+                            .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
+                        let reloaded_cfg = (path_for_io == config_path)
+                            .then(|| AppConfig::load(&path_for_io).ok())
+                            .flatten();
+                        Ok::<_, creso_core::CoreError>((snapshot, saved_stamp, reloaded_cfg))
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {

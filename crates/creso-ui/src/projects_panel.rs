@@ -36,15 +36,21 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let results: std::collections::HashMap<PathBuf, bool> = cx
                 .background_executor()
-                .spawn(async move {
-                    paths
-                        .into_iter()
-                        .map(|path| {
-                            let exists = path.is_dir();
-                            (path, exists)
-                        })
-                        .collect()
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        paths
+                            .into_iter()
+                            .map(|path| {
+                                let exists = path.is_dir();
+                                (path, exists)
+                            })
+                            .collect()
+                    },
+                )
                 .await;
             let _ = this.update(cx, |ws, cx| {
                 if ws.search.project_exists != results {

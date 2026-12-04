@@ -29,6 +29,9 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
   - UI code lives only in `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
+  - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
+  - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.
+  - `crates/creso-ui/clippy.toml` replaces the workspace `clippy.toml` for that crate; keep shared settings (e.g. `doc-valid-idents`) identical — `check.sh` verifies it.
 
 ## 2. Forbidden shortcuts ("no cheating")
 - **No `unsafe`** (`unsafe_code = "forbid"` in the workspace).
@@ -42,6 +45,8 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - Small, focused modules and functions with clear responsibility (no god files).
 - Write or extract new `creso-ui` logic so it is **testable without GPUI** (pure functions, small state types, parsers, mappers). Keep views thin.
 - **Hard file-size ratchet (`800` LOC hard limit, `700` LOC soft warning):** enforced by `./scripts/check-file-sizes.sh` + `scripts/file-size-allowlist.txt`. New files must stay `<= 800` lines, and existing allowlisted files may only shrink (never grow). Split into focused modules instead of padding files up to a limit.
+  - The soft warning is only printed for files you changed (vs. `HEAD`, or `CRESO_FILE_SIZE_BASE` in CI). If you touch a file that warns, leave it smaller than you found it. `CRESO_FILE_SIZE_WARN_ALL=1` lists every file.
+- **Tests live next to, not inside, large modules:** an inline `#[cfg(test)] mod … { … }` may have at most `100` lines (enforced by the size guard). Larger suites go in a sibling file — `foo.rs` declares `#[cfg(test)] mod tests;` and the tests live in `foo/tests.rs` (`mod.rs`/`lib.rs`: `tests.rs` in the same directory). This keeps the size limits measuring production code.
 
 ### 3.1 Performance & Modularity Guardrails
 - **Do not grow `CresoWorkspace` as a dumping ground:** New panels, overlays, or independent features belong in their own sub-module and dedicated GPUI entity (or isolated state struct) rather than adding loose fields and `cx.notify()` calls to `CresoWorkspace`.
@@ -74,6 +79,8 @@ A task is complete only when:
    agent-only docs unless they affect users. Match the existing tone (what the
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
+
+Read the end of the `check.sh` output: only a final `CHECKS PASSED.` line means green. Output-filtering command wrappers can swallow compiler errors (an empty output is **not** success), so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`).
 
 The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
 

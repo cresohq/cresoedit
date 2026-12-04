@@ -1,4 +1,3 @@
-
 use std::path::PathBuf;
 
 use gpui_kit::component::input::InlineTokenSpan;

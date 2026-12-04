@@ -1,4 +1,3 @@
-
 use std::{env, io, path::PathBuf};
 
 use gpui_kit::component::highlighter::SyntaxHighlighter;

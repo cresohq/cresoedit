@@ -56,6 +56,10 @@ impl CresoWorkspace {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn resolve_linked_path(path: &Path, cwd: &Path, root: Option<&Path>) -> Option<LinkedPath> {
     let candidate = (!path.is_absolute()).then(|| cwd.join(path));
     let (path, metadata) = candidate

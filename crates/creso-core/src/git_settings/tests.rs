@@ -1,4 +1,3 @@
-
 use super::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 
 #[test]

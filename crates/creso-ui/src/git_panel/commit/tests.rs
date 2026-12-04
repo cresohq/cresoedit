@@ -1,4 +1,3 @@
-
 use creso_core::{GitSettings, PostCommitCommand};
 use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 

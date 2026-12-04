@@ -1,4 +1,3 @@
-
 use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, RepoSummary, StatusEntry};

@@ -1,4 +1,3 @@
-
 use super::{
     DarkQrRun, compress_dark_qr_runs, format_device_activity, parse_remote_port, qr_layout_metrics,
 };

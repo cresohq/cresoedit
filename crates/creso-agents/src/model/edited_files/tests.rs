@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::ChatMessageRole;
 use crate::rewind::{ChangeKind, CodexCheckpoint, FileChange};

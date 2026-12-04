@@ -30,6 +30,10 @@ fn choose_restored_files(entry_files: Vec<PathBuf>, override_files: Vec<PathBuf>
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn existing_file_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.into_iter().filter(|p| p.is_file()).collect()
 }
@@ -568,22 +572,28 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let reloaded = cx
                 .background_executor()
-                .spawn(async move {
-                    open_files
-                        .into_iter()
-                        .filter_map(|(id, path)| {
-                            if let Some(&saved_stamp) = recent_saves.get(&path)
-                                && let Ok(meta) = std::fs::metadata(&path)
-                                && let Ok(modified) = meta.modified()
-                                && (meta.len(), modified) == saved_stamp
-                            {
-                                return None;
-                            }
-                            let loaded = Document::from_file(id, path.clone());
-                            Some((id, path, loaded))
-                        })
-                        .collect::<Vec<_>>()
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        open_files
+                            .into_iter()
+                            .filter_map(|(id, path)| {
+                                if let Some(&saved_stamp) = recent_saves.get(&path)
+                                    && let Ok(meta) = std::fs::metadata(&path)
+                                    && let Ok(modified) = meta.modified()
+                                    && (meta.len(), modified) == saved_stamp
+                                {
+                                    return None;
+                                }
+                                let loaded = Document::from_file(id, path.clone());
+                                Some((id, path, loaded))
+                            })
+                            .collect::<Vec<_>>()
+                    },
+                )
                 .await;
 
             if reloaded.is_empty() {
@@ -617,6 +627,7 @@ impl CresoWorkspace {
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
         self.explorer.external_open_probe.reset();
+        self.explorer.canonical_paths.clear();
 
         let watcher = match watcher {
             Ok(watcher) => watcher,

@@ -1,4 +1,3 @@
-
 use super::{
     TerminalGridMetrics, clamp_f32_to_scroll_lines, clamp_f32_to_u16, terminal_canvas_width,
     terminal_panel_chrome_height, terminal_panel_horizontal_padding,

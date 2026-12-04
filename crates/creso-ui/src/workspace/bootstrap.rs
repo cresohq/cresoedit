@@ -161,6 +161,7 @@ impl CresoWorkspace {
                 redo_stack: Vec::new(),
                 watcher: None,
                 watcher_task: None,
+                canonical_paths: super::canonical_paths::CanonicalPathCache::default(),
                 external_open_probe: super::external_probe::ExternalOpenProbe::default(),
                 recent_save_stamps: HashMap::new(),
             },

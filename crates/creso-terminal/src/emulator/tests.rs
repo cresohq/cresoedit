@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn row_text(snapshot: &TerminalSnapshot, row_idx: usize) -> String {
