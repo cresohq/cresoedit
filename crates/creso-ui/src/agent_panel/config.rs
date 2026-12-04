@@ -9,6 +9,8 @@ pub(super) struct AgentPanelConfig {
     pub(super) speech_engine: SpeechEngine,
     pub(super) input_font_size: f32,
     pub(super) dock_side: SidebarPosition,
+    /// Fullscreen chat sidebar is collapsed to a hover-to-peek edge.
+    pub(super) rail_collapsed: bool,
 }
 
 impl From<&AppConfig> for AgentPanelConfig {
@@ -20,6 +22,7 @@ impl From<&AppConfig> for AgentPanelConfig {
             speech_engine: config.speech_engine,
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
+            rail_collapsed: config.agent_rail_collapsed,
         }
     }
 }

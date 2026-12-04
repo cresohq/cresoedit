@@ -133,6 +133,8 @@ pub struct AppConfig {
     pub planned_messages_enabled: bool,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
+    /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
+    pub agent_rail_collapsed: bool,
     /// Per-window UI zoom scale factor (kept local via [`Self::preserve_window_layout`]).
     pub ui_scale: f32,
     /// Integrated terminal panel height in logical pixels.
@@ -223,6 +225,7 @@ impl Default for AppConfig {
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
             agent_fullscreen_split: false,
+            agent_rail_collapsed: false,
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,
             show_tab_icons: true,
@@ -464,6 +467,7 @@ impl AppConfig {
         self.sidebar_visible = local.sidebar_visible;
         self.agent_dock_visible = local.agent_dock_visible;
         self.agent_dock_width = local.agent_dock_width;
+        self.agent_rail_collapsed = local.agent_rail_collapsed;
         self.terminal_height = local.terminal_height;
         self.ui_scale = local.ui_scale;
     }

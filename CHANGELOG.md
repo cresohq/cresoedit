@@ -15,6 +15,8 @@ new version heading.
 
 ### Agents
 
+- The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
+- Archived chats show the date and time of their last change.
 - Queued messages survive closing and reopening CresoEdit. If the agent was still working through the queue, it picks up where it left off; a paused queue stays paused until you send it.
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
 - Planned messages now also send when the project's window is closed, as long as CresoEdit is running (for example for projects pinned for Remote Companion).

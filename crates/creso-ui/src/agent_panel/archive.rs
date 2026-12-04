@@ -7,6 +7,7 @@ use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, div, px,
 };
+use jiff::{Timestamp, ZonedDateTime};
 
 use super::{AgentPanelView, provider_icon};
 use crate::agent_registry::StoreLoadState;
@@ -61,9 +62,18 @@ impl AgentPanelView {
                     .child(status),
             );
         } else {
+            let now = ZonedDateTime::now();
             for (index, item) in filtered.enumerate() {
                 let restoring = runtime.is_some_and(|rt| rt.restoring_chats.contains(&item.id));
-                list = list.child(self.render_archive_row(scope, index, item, restoring, cx));
+                let archived_at = archived_at_label(item.updated_at_secs, &now);
+                list = list.child(self.render_archive_row(
+                    scope,
+                    index,
+                    item,
+                    restoring,
+                    archived_at,
+                    cx,
+                ));
             }
         }
 
@@ -83,6 +93,7 @@ impl AgentPanelView {
         index: usize,
         item: &ArchivedChat,
         restoring: bool,
+        archived_at: String,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -145,9 +156,21 @@ impl AgentPanelView {
             )
             .child(
                 div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(subtitle),
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(subtitle),
+                    )
+                    .child(div().flex_shrink_0().whitespace_nowrap().child(archived_at)),
             )
     }
 
@@ -204,5 +227,87 @@ impl AgentPanelView {
         }
 
         filter_pills
+    }
+}
+
+/// Local date and time of an archived chat's last change: `Today 14:32`, `Yesterday 09:05`,
+/// `03 Dec 14:32` within the current year, `03 Dec 2025 14:32` before it.
+fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime) -> String {
+    let Some(at) = i64::try_from(updated_at_secs)
+        .ok()
+        .and_then(|secs| Timestamp::from_second(secs).ok())
+        .map(|ts| ts.to_zoned_datetime(now.time_zone().clone()))
+    else {
+        return String::new();
+    };
+    let time = at.strftime("%H:%M");
+    let day = at.date();
+    let today = now.date();
+    if day == today {
+        format!("Today {time}")
+    } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
+        format!("Yesterday {time}")
+    } else if day.year() == today.year() {
+        at.strftime("%d %b %H:%M").to_string()
+    } else {
+        at.strftime("%d %b %Y %H:%M").to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+    use jiff::tz::TimeZone;
+
+    use super::*;
+
+    fn zoned(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Option<ZonedDateTime> {
+        date(year, month, day)
+            .at(hour, minute, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .ok()
+    }
+
+    fn secs(at: &ZonedDateTime) -> u64 {
+        at.timestamp().as_second().cast_unsigned()
+    }
+
+    #[test]
+    fn labels_archive_time_relative_to_today() {
+        let Some(now) = zoned(2026, 12, 4, 18, 0) else {
+            return;
+        };
+        let label = |year, month, day, hour, minute| {
+            zoned(year, month, day, hour, minute)
+                .map_or_else(String::new, |at| archived_at_label(secs(&at), &now))
+        };
+        assert_eq!(label(2026, 12, 4, 14, 32), "Today 14:32");
+        assert_eq!(label(2026, 12, 3, 9, 5), "Yesterday 09:05");
+        assert_eq!(label(2026, 11, 30, 23, 59), "30 Nov 23:59");
+        assert_eq!(label(2025, 12, 31, 8, 0), "31 Dec 2025 08:00");
+    }
+
+    #[test]
+    fn uses_the_viewer_time_zone_for_the_day_boundary() {
+        let Some(now) = date(2026, 12, 4)
+            .at(10, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::fixed(jiff::tz::offset(2)))
+            .ok()
+        else {
+            return;
+        };
+        // 2026-12-03 23:30 UTC is already 01:30 on Dec 4 at UTC+2.
+        let Some(at) = zoned(2026, 12, 3, 23, 30) else {
+            return;
+        };
+        assert_eq!(archived_at_label(secs(&at), &now), "Today 01:30");
+    }
+
+    #[test]
+    fn out_of_range_timestamps_render_nothing() {
+        let Some(now) = zoned(2026, 12, 4, 18, 0) else {
+            return;
+        };
+        assert_eq!(archived_at_label(u64::MAX, &now), "");
     }
 }
