@@ -1,6 +1,7 @@
 use anyhow::Result;
 use gpui::{
-    App, Context, HighlightStyle, Hitbox, MouseDownEvent, Task, UnderlineStyle, Window, px,
+    App, Context, HighlightStyle, Hitbox, MouseButton, MouseDownEvent, Task, UnderlineStyle,
+    Window, px,
 };
 use ropey::Rope;
 use std::{ops::Range, rc::Rc};
@@ -11,6 +12,16 @@ use crate::input::{EditorMode, GoToDefinition, InputBaseState, RopeExt};
 ///
 /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_definition
 pub trait DefinitionProvider {
+    // CresoEdit patch: resolve local links at the click offset without a hover lookup.
+    /// Returns a destination that can be resolved synchronously during a modifier-click.
+    fn immediate_definition(
+        &self,
+        _text: &Rope,
+        _offset: usize,
+    ) -> Option<lsp_types::LocationLink> {
+        None
+    }
+
     /// textDocument/definition
     ///
     /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_definition
@@ -145,6 +156,20 @@ impl InputBaseState<EditorMode> {
     ) -> bool {
         if !event.modifiers.secondary(cx) || event.modifiers.alt {
             return false;
+        }
+
+        // Use the clicked text even if the pointer was moved and clicked before
+        // the hover request completed. A handled click returns before moving the caret.
+        if event.button == MouseButton::Left
+            && let Some(location) = self
+                .extras
+                .lsp
+                .definition_provider
+                .as_ref()
+                .and_then(|provider| provider.immediate_definition(&self.text, offset))
+        {
+            self.go_to_definition(&location, window, cx);
+            return true;
         }
 
         if self.extras.hover_definition.is_empty() {

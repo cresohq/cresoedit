@@ -11380,6 +11380,75 @@ mod tests {
         });
     }
 
+    // CresoEdit patch: cover immediate navigation with the caret on a different link.
+    #[gpui::test]
+    fn modifier_click_navigates_at_the_pointer_without_hover(cx: &mut TestAppContext) {
+        struct Links;
+
+        impl crate::input::DefinitionProvider for Links {
+            fn immediate_definition(
+                &self,
+                _: &Rope,
+                offset: usize,
+            ) -> Option<lsp_types::LocationLink> {
+                let url = match offset {
+                    0..=20 => "https://first.example",
+                    22..=43 => "https://second.example",
+                    _ => return None,
+                };
+                Some(lsp_types::LocationLink {
+                    origin_selection_range: None,
+                    target_uri: url.parse().unwrap(),
+                    target_range: lsp_types::Range::default(),
+                    target_selection_range: lsp_types::Range::default(),
+                })
+            }
+
+            fn definitions(
+                &self,
+                _: &Rope,
+                _: usize,
+                _: &mut Window,
+                _: &mut App,
+            ) -> gpui::Task<anyhow::Result<Vec<lsp_types::LocationLink>>> {
+                gpui::Task::ready(Ok(Vec::new()))
+            }
+        }
+
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let shown = Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(Links));
+                let shown = shown.clone();
+                state.lsp_mut().show_document = Some(Rc::new(move |params, _, _| {
+                    shown.borrow_mut().push(params.uri.as_str().to_owned());
+                    true
+                }));
+            });
+        });
+        let spec = "https://fi|rst.example\nhttps://second.example";
+        setup_cursors(&mut cx, &view.input, spec);
+        let point = view.input.read_with(&cx, |state, _| {
+            state.range_to_bounds(&(30..33)).unwrap().center()
+        });
+        let modifiers = cx.update(|_, cx| {
+            let mac = cx.platform_info().is_mac();
+            gpui::Modifiers {
+                platform: mac,
+                control: !mac,
+                ..Default::default()
+            }
+        });
+        cx.simulate_mouse_down(point, MouseButton::Left, modifiers);
+        cx.simulate_mouse_up(point, MouseButton::Left, modifiers);
+
+        assert_eq!(*shown.borrow(), ["https://second.example"]);
+        assert_cursors(&mut cx, &view.input, spec);
+    }
+
     #[gpui::test]
     fn test_alt_mouse_release_outside_editor_ends_column_selection(cx: &mut TestAppContext) {
         cx.update(crate::init);
