@@ -28,6 +28,7 @@ new version heading.
 
 - Typing in the editor triggers fewer redraws of the open agent chat.
 - Scrolling the agent chat in the side dock no longer redraws the editor panes next to it, and typing or moving the cursor in one split pane no longer redraws the other panes.
+- Typing in the editor and scrolling the agent dock no longer redraw the sidebar, and scrolling the Explorer no longer redraws the editor.
 
 - Closing a terminal tab no longer freezes the window briefly while the shell shuts down, and closed shells no longer linger as zombie processes.
 - Open files outside the project folder (for example on a network drive or in iCloud) are checked for outside changes in the background, so a slow drive can no longer stall the editor.

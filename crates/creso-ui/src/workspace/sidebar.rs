@@ -10,8 +10,10 @@ mod context_menu;
 mod crud;
 mod selection;
 mod undo;
+mod view;
 
 pub(crate) use selection::sidebar_drop_destination;
+pub(crate) use view::SidebarView;
 
 mod clipboard;
 mod prompt_placement;

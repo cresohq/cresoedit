@@ -63,7 +63,6 @@ use gpui_kit::{
 use crate::agent_panel::{AgentPanelLayout, AgentPanelView};
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::IconPackRegistry;
-use crate::split_view::DragHoverTarget;
 use crate::terminal_panel::TerminalView;
 pub(crate) use search::ProjectSearchInputs;
 use state::{ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState, SearchWorkspaceState};
@@ -130,7 +129,7 @@ pub(crate) struct CresoWorkspace {
     saving_docs: HashSet<DocumentId>,
     resave_needed: HashSet<DocumentId>,
     pub(crate) layout: SplitTree,
-    pub(crate) drag_hover: Option<DragHoverTarget>,
+    pub(crate) sidebar_view: Entity<sidebar::SidebarView>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal: Entity<TerminalView>,
     pub(crate) agent_fullscreen_open: bool,
@@ -169,8 +168,8 @@ impl Render for CresoWorkspace {
         }
         self.flush_pending_ai_commit_message(window, cx);
         self.sync_pane_views(cx);
-        if !cx.has_active_drag() && self.drag_hover.is_some() {
-            self.drag_hover = None;
+        if !cx.has_active_drag() && self.tab_bar.drag_hover.is_some() {
+            self.tab_bar.drag_hover = None;
             // Panes are retained views: they only redraw (dropping the overlay) when notified.
             cx.notify();
         }

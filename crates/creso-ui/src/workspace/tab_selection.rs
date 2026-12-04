@@ -20,6 +20,8 @@ pub(crate) struct TabBarUiState {
     pub(crate) selection_anchor: Option<DocumentId>,
     /// Per-pane horizontal scroll handles (`RefCell` for `&self` render).
     pub(crate) scrolls: RefCell<HashMap<PaneId, ScrollHandle>>,
+    /// Pane and drop zone under an active drag, drawn as an overlay by that pane.
+    pub(crate) drag_hover: Option<crate::split_view::DragHoverTarget>,
     /// One retained view per pane (see [`crate::split_view::PaneView`]).
     pub(crate) pane_views: HashMap<PaneId, gpui_kit::Entity<crate::split_view::PaneView>>,
 }
