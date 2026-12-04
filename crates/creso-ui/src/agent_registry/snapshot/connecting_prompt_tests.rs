@@ -1,8 +1,39 @@
 use std::path::PathBuf;
+use std::time::{Duration, UNIX_EPOCH};
 
 use creso_agents::{AgentRunState, ChatMessageRole, ProviderId};
+use creso_remote::ScheduledPromptDto;
 
 use super::{AgentSessionState, session_to_chat_detail};
+
+#[test]
+fn remote_chat_detail_includes_scheduled_prompts() {
+    let mut session = AgentSessionState::new(
+        1,
+        "chat".into(),
+        PathBuf::from("/workspace"),
+        ProviderId::Codex,
+        None,
+        None,
+        "New chat".into(),
+    );
+    let send_at = UNIX_EPOCH + Duration::from_secs(60);
+    let id = session
+        .scheduled_prompts
+        .enqueue("Wake me".into(), Vec::new(), send_at);
+
+    let detail = session_to_chat_detail("workspace", &session, 0);
+    assert_eq!(
+        detail.scheduled_items,
+        vec![ScheduledPromptDto {
+            id,
+            text: String::from("Wake me"),
+            attachment_count: 0,
+            send_at_secs: 60,
+        }]
+    );
+    assert_eq!(detail.queue_items, []);
+}
 
 #[test]
 fn remote_timeline_previews_only_the_next_prompt_until_the_connection_finishes() {

@@ -9,6 +9,10 @@ new version heading.
 
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
 
+### Remote Companion
+
+- Scheduled agent prompts (clock / send-at time) now appear in the Remote Companion chat, with Send now and Remove.
+
 ## 1.5.0
 
 ### Updates

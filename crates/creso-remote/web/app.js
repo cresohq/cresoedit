@@ -1013,7 +1013,12 @@ function renderChatInto(container, showBackButton) {
   fillApprovalSlot(approvalContainer, workspaceId, chatId, detail);
   container.append(approvalContainer);
 
-  // Queued Prompts Strip
+  // Scheduled + Queued Prompt Strips
+  const scheduledSlot = el("div");
+  scheduledSlot.id = "chat-scheduled-slot";
+  fillScheduledSlot(scheduledSlot, detail);
+  container.append(scheduledSlot);
+
   const queueSlot = el("div");
   queueSlot.id = "chat-queue-slot";
   fillQueueSlot(queueSlot, detail);
@@ -1051,6 +1056,9 @@ function renderChatTimelineOnly() {
 
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
+
+  const scheduledSlot = document.getElementById("chat-scheduled-slot");
+  if (scheduledSlot) fillScheduledSlot(scheduledSlot, detail);
 
   const queueSlot = document.getElementById("chat-queue-slot");
   if (queueSlot) fillQueueSlot(queueSlot, detail);
@@ -1646,14 +1654,100 @@ function fillQueueSlot(container, detail) {
   strip.scrollTop = scrollTop;
 }
 
+function fillScheduledSlot(container, detail) {
+  const chat = state.openChat;
+  const items = detail.scheduled_items || [];
+  const busy = chat.busyScheduledPrompt;
+  const busyId = busy?.id ?? null;
+  const key = JSON.stringify([items, busy]);
+  if (queueRenderKeys.get(container) === key) return;
+  queueRenderKeys.set(container, key);
+
+  const scrollTop = container.firstElementChild?.scrollTop || 0;
+  container.replaceChildren();
+  if (items.length === 0) return;
+
+  const strip = el("div", "queue-strip queue-strip-actions");
+  strip.append(el("div", "queue-count", `Scheduled (${items.length})`));
+  for (const [index, item] of items.entries()) {
+    const row = el("div", "queue-row");
+    const when = formatScheduledSendAt(item.send_at_secs);
+    const preview = item.text || (item.attachment_count ? queuedAttachmentLabel(item.attachment_count) : "Scheduled message");
+    row.append(el("div", "queue-preview", `Send at ${when} · ${preview}`));
+    if (item.id != null) {
+      const rowAction = busyId === item.id ? busy.action : null;
+      const send = el("button", "btn btn-sm btn-secondary queue-action", rowAction === "send" ? "Sending…" : "Send Now");
+      send.type = "button";
+      send.disabled = busyId != null;
+      send.setAttribute("aria-label", `Send scheduled message ${index + 1} now`);
+      send.addEventListener("click", () => sendScheduledPromptFromChat(chat, item.id));
+
+      const remove = el("button", "btn btn-sm btn-secondary queue-action", rowAction === "remove" ? "Removing…" : "Remove");
+      remove.type = "button";
+      remove.disabled = busyId != null;
+      remove.setAttribute("aria-label", `Remove scheduled message ${index + 1}`);
+      remove.addEventListener("click", () => removeScheduledPromptFromChat(chat, item.id));
+      row.append(send, remove);
+    }
+    strip.append(row);
+  }
+  container.append(strip);
+  strip.scrollTop = scrollTop;
+}
+
+function formatScheduledSendAt(sendAtSecs) {
+  if (sendAtSecs == null || Number.isNaN(Number(sendAtSecs))) return "Scheduled";
+  const when = new Date(Number(sendAtSecs) * 1000);
+  if (Number.isNaN(when.getTime())) return "Scheduled";
+  const time = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const today = startOfDay(new Date());
+  const target = startOfDay(when);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const deltaDays = Math.round((target - today) / dayMs);
+  if (deltaDays === 0) return `Today ${time}`;
+  if (deltaDays === 1) return `Tomorrow ${time}`;
+  return `${when.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+}
+
 function queuedAttachmentLabel(count) {
   return count === 1 ? "1 attachment" : `${count} attachments`;
 }
 
 function refreshQueueSlot(chat) {
   if (state.openChat !== chat) return;
+  const scheduledSlot = document.getElementById("chat-scheduled-slot");
+  if (scheduledSlot) fillScheduledSlot(scheduledSlot, chat.detail);
   const slot = document.getElementById("chat-queue-slot");
   if (slot) fillQueueSlot(slot, chat.detail);
+}
+
+async function sendScheduledPromptFromChat(chat, promptId) {
+  if (state.openChat !== chat || chat.busyScheduledPrompt != null) return;
+  chat.busyScheduledPrompt = { id: promptId, action: "send" };
+  refreshQueueSlot(chat);
+  try {
+    await api.sendScheduledPromptNow(chat.workspaceId, chat.chatId, promptId);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    chat.busyScheduledPrompt = null;
+    refreshQueueSlot(chat);
+  }
+}
+
+async function removeScheduledPromptFromChat(chat, promptId) {
+  if (state.openChat !== chat || chat.busyScheduledPrompt != null) return;
+  chat.busyScheduledPrompt = { id: promptId, action: "remove" };
+  refreshQueueSlot(chat);
+  try {
+    await api.removeScheduledPrompt(chat.workspaceId, chat.chatId, promptId);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    chat.busyScheduledPrompt = null;
+    refreshQueueSlot(chat);
+  }
 }
 
 async function sendQueuedPromptFromChat(chat, promptId) {

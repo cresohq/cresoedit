@@ -2,17 +2,22 @@
 //! native companion apps.
 
 mod archive;
+mod queue;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, PromptQueue,
-    ProviderId, UsageSnapshot,
+    AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, ProviderId,
+    UsageSnapshot,
 };
 use serde::{Deserialize, Serialize};
 
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
+pub use queue::{
+    EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
+    ScheduledPromptDto,
+};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -174,35 +179,6 @@ pub struct ChatSummaryDto {
     pub last_error: Option<String>,
 }
 
-/// A waiting prompt with its stable queue identifier and send state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct QueuedPromptDto {
-    /// Queue identifier scoped to the chat.
-    pub id: u64,
-    /// Message text, possibly empty for an attachment-only prompt.
-    pub text: String,
-    /// Number of attachments stored with the message on the host.
-    pub attachment_count: usize,
-    /// Whether this message has been selected to send when the active turn stops.
-    pub sending: bool,
-}
-
-impl QueuedPromptDto {
-    /// Returns waiting prompts in FIFO order without copying attachment contents.
-    #[must_use]
-    pub fn from_queue(queue: &PromptQueue, send_now: Option<u64>) -> Vec<Self> {
-        queue
-            .iter()
-            .map(|prompt| Self {
-                id: prompt.id,
-                text: prompt.text.clone(),
-                attachment_count: prompt.attachments.len(),
-                sending: send_now == Some(prompt.id),
-            })
-            .collect()
-    }
-}
-
 /// Full detail payload for a single chat (active or archived).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatDetailDto {
@@ -223,6 +199,9 @@ pub struct ChatDetailDto {
     /// Queued prompts with identifiers for actions from the companion.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue_items: Vec<QueuedPromptDto>,
+    /// Planned prompts waiting for a wall-clock send time on the host.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled_items: Vec<ScheduledPromptDto>,
     /// Queue item to preview in the timeline while the agent connects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connecting_prompt_id: Option<u64>,
@@ -360,57 +339,6 @@ pub struct SendPromptRequest {
     /// Prompt text.
     pub prompt: String,
 }
-
-/// Replaces the text of one queued prompt, preserving its queue position and attachments.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EditQueuedPromptRequest {
-    /// Text shown when the companion opened the editor, used to detect intervening edits.
-    pub original_text: String,
-    /// Replacement text.
-    pub text: String,
-}
-
-/// Reasons a queued edit can be rejected by the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QueuedPromptEditError {
-    /// The chat or its queued message is gone.
-    Missing,
-    /// Someone edited the message while the companion editor was open.
-    Changed,
-    /// The message is already being sent.
-    Sending,
-    /// The new text and the existing attachments are both empty.
-    Empty,
-}
-
-/// A pending HTTP edit response carried with the corresponding desktop command.
-#[derive(Debug, Clone)]
-pub struct QueuedPromptEditReply(async_channel::Sender<Result<(), QueuedPromptEditError>>);
-
-impl QueuedPromptEditReply {
-    pub(crate) fn new() -> (
-        Self,
-        async_channel::Receiver<Result<(), QueuedPromptEditError>>,
-    ) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Applies an edit and returns its result to the waiting client, if still connected.
-    pub fn respond_with(self, apply: impl FnOnce() -> Result<(), QueuedPromptEditError>) {
-        if !self.0.is_closed() {
-            let _ = self.0.try_send(apply());
-        }
-    }
-}
-
-impl PartialEq for QueuedPromptEditReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for QueuedPromptEditReply {}
 
 /// Request payload for changing a model or config option.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -626,6 +554,24 @@ pub enum RemoteCommand {
         edit: EditQueuedPromptRequest,
         /// Pending HTTP response.
         reply: QueuedPromptEditReply,
+    },
+    /// Sends a planned prompt immediately, preserving its attachments.
+    SendScheduledPromptNow {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable scheduled prompt ID.
+        prompt_id: u64,
+    },
+    /// Removes one planned prompt from the host schedule list.
+    RemoveScheduledPrompt {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable scheduled prompt ID.
+        prompt_id: u64,
     },
     /// Cancel the active turn in the target chat.
     CancelTurn {

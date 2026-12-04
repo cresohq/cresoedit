@@ -81,6 +81,18 @@ export const api = {
       { method: "PATCH", body: { original_text: originalText, text } },
     );
   },
+  sendScheduledPromptNow(workspaceId, chatId, promptId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/scheduled/${encodeURIComponent(promptId)}/send`,
+      { method: "POST" },
+    );
+  },
+  removeScheduledPrompt(workspaceId, chatId, promptId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/scheduled/${encodeURIComponent(promptId)}`,
+      { method: "DELETE" },
+    );
+  },
   cancelTurn(workspaceId, chatId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/cancel`,

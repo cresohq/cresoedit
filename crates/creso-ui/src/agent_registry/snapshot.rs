@@ -13,8 +13,8 @@ use creso_agents::{
 };
 use creso_remote::{
     ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto,
-    QueuedPromptDto, RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
-    git_overview_from_summary,
+    QueuedPromptDto, RemoteRunState, ScheduledPromptDto, WorkspaceOverviewDto, WorkspaceSnapshot,
+    git_dirty_count, git_overview_from_summary,
 };
 
 use super::runtime::WorkspaceAgentRuntime;
@@ -309,6 +309,13 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
         item.id.hash(hasher);
         item.text.hash(hasher);
     }
+    session.scheduled_prompts.len().hash(hasher);
+    for item in session.scheduled_prompts.iter() {
+        item.id.hash(hasher);
+        item.text.hash(hasher);
+        item.send_at.hash(hasher);
+        item.attachments.len().hash(hasher);
+    }
     session.models.len().hash(hasher);
     session.config_options.len().hash(hasher);
     for opt in &session.config_options {
@@ -419,6 +426,7 @@ fn session_to_chat_detail(
         pending_plan: st.pending_plan.clone(),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
         queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
+        scheduled_items: ScheduledPromptDto::from_queue(&st.scheduled_prompts),
         connecting_prompt_id: st.connecting_prompt().map(|prompt| prompt.id),
         usage: st.usage.clone(),
     }
@@ -511,6 +519,7 @@ mod tests {
             pending_plan: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
+            scheduled_items: Vec::new(),
             connecting_prompt_id: None,
             usage: UsageSnapshot::default(),
         }

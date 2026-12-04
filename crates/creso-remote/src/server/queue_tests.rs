@@ -7,10 +7,28 @@ use super::tests::{http_request, pair_device};
 use crate::{
     ChatDetailDto, ChatSummaryDto, EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError,
     RemoteBridge, RemoteCommand, RemoteRunState, RemoteServerConfig, RemoteServerHandle,
-    WorkspaceSnapshot,
+    ScheduledPromptDto, WorkspaceSnapshot,
 };
 
 fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, has_plan: bool) {
+    seed_chat(
+        bridge,
+        QueuedPromptDto::from_queue(queue, sending),
+        Vec::new(),
+        has_plan,
+    );
+}
+
+fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
+    seed_chat(bridge, Vec::new(), scheduled, false);
+}
+
+fn seed_chat(
+    bridge: &RemoteBridge,
+    queue_items: Vec<QueuedPromptDto>,
+    scheduled_items: Vec<ScheduledPromptDto>,
+    has_plan: bool,
+) {
     let chat = ChatDetailDto {
         summary: ChatSummaryDto {
             chat_id: String::from("chat-1"),
@@ -33,8 +51,9 @@ fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, 
         config_options: Vec::new(),
         pending_permission: None,
         pending_plan: None,
-        queued_prompts: queue.iter().map(|item| item.text.clone()).collect(),
-        queue_items: QueuedPromptDto::from_queue(queue, sending),
+        queued_prompts: queue_items.iter().map(|item| item.text.clone()).collect(),
+        queue_items,
+        scheduled_items,
         connecting_prompt_id: None,
         usage: UsageSnapshot::default(),
     };
@@ -192,6 +211,92 @@ fn a_queued_edit_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Er
             handled?;
             assert!(response?.starts_with(&format!("HTTP/1.1 {status}")));
         }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}
+
+fn scheduled_send_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    format!(
+        "POST /api/v1/workspaces/ws-1/chats/chat-1/scheduled/{prompt_id}/send HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+fn scheduled_remove_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    format!(
+        "DELETE /api/v1/workspaces/ws-1/chats/chat-1/scheduled/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+#[test]
+fn sends_and_removes_scheduled_prompts() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    let item = ScheduledPromptDto {
+        id: 9,
+        text: String::from("Later"),
+        attachment_count: 0,
+        send_at_secs: 90,
+    };
+    seed_scheduled(&bridge, vec![item]);
+    let handle = RemoteServerHandle::start(
+        &RemoteServerConfig {
+            bind_addr: String::from("127.0.0.1"),
+            port: 0,
+            public_url: None,
+        },
+        bridge.clone(),
+    )?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        assert!(
+            http_request(addr, &scheduled_send_request(9, None))
+                .await?
+                .starts_with("HTTP/1.1 401")
+        );
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let auth = Some(token.as_str());
+        assert!(
+            http_request(addr, &scheduled_send_request(99, auth))
+                .await?
+                .starts_with("HTTP/1.1 404")
+        );
+        assert!(
+            http_request(addr, &scheduled_send_request(9, auth))
+                .await?
+                .starts_with("HTTP/1.1 202")
+        );
+        assert_eq!(
+            bridge.command_receiver().try_recv()?,
+            RemoteCommand::SendScheduledPromptNow {
+                workspace_id: String::from("ws-1"),
+                chat_id: String::from("chat-1"),
+                prompt_id: 9,
+            }
+        );
+        assert!(
+            http_request(addr, &scheduled_remove_request(9, auth))
+                .await?
+                .starts_with("HTTP/1.1 202")
+        );
+        assert_eq!(
+            bridge.command_receiver().try_recv()?,
+            RemoteCommand::RemoveScheduledPrompt {
+                workspace_id: String::from("ws-1"),
+                chat_id: String::from("chat-1"),
+                prompt_id: 9,
+            }
+        );
         Ok::<(), Box<dyn std::error::Error>>(())
     })?;
     handle.stop();

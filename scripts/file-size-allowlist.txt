@@ -12,7 +12,7 @@ crates/creso-agents/src/protocol/acp/mapping.rs 907
 crates/creso-agents/src/protocol/codex/session.rs 818
 crates/creso-git/src/client/tests.rs 880
 crates/creso-projects/src/tree.rs 849
-crates/creso-remote/src/server.rs 959
+crates/creso-remote/src/server.rs 888
 crates/creso-ui/src/app_state.rs 985
 crates/creso-ui/src/git_panel/changes.rs 888
 crates/creso-ui/src/settings_modal/remote.rs 957
