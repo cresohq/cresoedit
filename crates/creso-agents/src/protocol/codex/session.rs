@@ -1,3 +1,4 @@
+mod commands;
 mod rewind;
 mod title;
 
@@ -15,7 +16,7 @@ use super::mapping::{
     thread_name,
 };
 use super::transport::{initialize_codex_rpc, spawn};
-use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
+use crate::hub::{SessionCommand, SessionLaunchSpec};
 use crate::oneshot::pick_fast_oneshot_model;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
@@ -41,6 +42,7 @@ struct CodexSessionState {
     turn_edits: rewind::TurnEdits,
     title_requested: bool,
     stderr_tail: Vec<String>,
+    commands: commands::CodexCommands,
 }
 
 const fn codex_approval_policy(oneshot_text: bool) -> &'static str {
@@ -144,17 +146,12 @@ pub(crate) fn run_codex_session(
                     break;
                 }
             }
-            SessionInput::Rpc(IncomingRpc::Notification { method, params })
-                if method == "thread/name/updated" =>
-            {
-                if params.get("threadId").and_then(Value::as_str) == Some(&state.thread_id)
-                    && let Some(name) = name_field(&params, "threadName")
-                {
-                    state.title_requested = true;
-                    title::emit(local_id, &state.thread_id, name, event_tx);
-                }
-            }
             SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+                if apply_session_notification(
+                    local_id, spec, &rpc, &method, &params, &mut state, event_tx,
+                ) {
+                    continue;
+                }
                 if let Some(turn_id) = state.active_turn_id.as_deref()
                     && let Some(checkpoint) = state.turn_edits.observe(
                         &method,
@@ -213,6 +210,35 @@ pub(crate) fn run_codex_session(
             }
         }
     }
+}
+
+/// Handles thread-level notifications that do not belong to a turn; returns whether it did.
+fn apply_session_notification(
+    local_id: LocalSessionId,
+    spec: &SessionLaunchSpec,
+    rpc: &JsonRpcProcess,
+    method: &str,
+    params: &Value,
+    state: &mut CodexSessionState,
+    event_tx: &Sender<AgentEvent>,
+) -> bool {
+    match method {
+        "thread/name/updated" => {
+            if params.get("threadId").and_then(Value::as_str) == Some(&state.thread_id)
+                && let Some(name) = name_field(params, "threadName")
+            {
+                state.title_requested = true;
+                title::emit(local_id, &state.thread_id, name, event_tx);
+            }
+        }
+        "skills/changed" if !spec.oneshot_text => {
+            state
+                .commands
+                .refresh(local_id, rpc, &spec.cwd, true, event_tx);
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn initialize_codex_session(
@@ -295,7 +321,7 @@ fn initialize_codex_session(
     if let Some(name) = name {
         title::emit(local_id, &thread_id, name, event_tx);
     }
-    Some(CodexSessionState {
+    let mut state = CodexSessionState {
         thread_id,
         models,
         selected_model,
@@ -309,7 +335,14 @@ fn initialize_codex_session(
         turn_edits: rewind::TurnEdits::default(),
         title_requested: name.is_some(),
         stderr_tail: Vec::new(),
-    })
+        commands: commands::CodexCommands::default(),
+    };
+    if !spec.oneshot_text {
+        state
+            .commands
+            .refresh(local_id, rpc, &spec.cwd, false, event_tx);
+    }
+    Some(state)
 }
 
 fn open_or_resume_codex_thread(
@@ -430,25 +463,7 @@ fn handle_codex_command(
             prompt,
             attachments,
         } => {
-            let text = format_prompt_with_attachments(&prompt, &attachments);
-            let mut input = Vec::new();
-            if !text.is_empty() {
-                input.push(json!({ "type": "text", "text": text }));
-            }
-            input.extend(attachments.iter().filter_map(|attachment| {
-                let image = attachment.image.as_ref()?;
-                let url = format!("data:{};base64,{}", image.mime_type, image.data);
-                Some(json!({ "type": "image", "url": url }))
-            }));
-            send_codex_turn_start(local_id, rpc, state, &input, event_tx);
-            if state.active_turn_id.is_some()
-                && !state.title_requested
-                && !prompt.trim().is_empty()
-                && state.thread_id != "default-thread"
-            {
-                state.title_requested = true;
-                title::generate_async(local_id, spec, rpc, state, &prompt, event_tx);
-            }
+            commands::send_prompt(local_id, spec, rpc, state, &prompt, &attachments, event_tx);
         }
         SessionCommand::SetConfigOption { option_id, value } => {
             match option_id.as_str() {
@@ -514,61 +529,6 @@ fn handle_codex_command(
         }
     }
     false
-}
-
-fn send_codex_turn_start(
-    local_id: LocalSessionId,
-    rpc: &JsonRpcProcess,
-    state: &mut CodexSessionState,
-    input: &[Value],
-    event_tx: &Sender<AgentEvent>,
-) {
-    state.active_turn_id = None;
-    state.turn_edits = rewind::TurnEdits::default();
-    let mut params = json!({
-        "threadId": state.thread_id,
-        "input": input,
-        "approvalPolicy": codex_approval_policy(state.oneshot_text),
-        "sandboxPolicy": codex_sandbox_policy(
-            &state.cwd,
-            state.network_access,
-            state.oneshot_text,
-        ),
-    });
-    if let Some(obj) = params.as_object_mut() {
-        if !state.selected_model.is_empty() {
-            obj.insert(
-                String::from("model"),
-                Value::String(state.selected_model.clone()),
-            );
-        }
-        if !state.selected_effort.is_empty() {
-            obj.insert(
-                String::from("effort"),
-                Value::String(state.selected_effort.clone()),
-            );
-        }
-    }
-    match rpc.call("turn/start", &params, Duration::from_secs(20)) {
-        Ok(res) => {
-            state.active_turn_id = res
-                .get("turn")
-                .and_then(|t| t.get("id"))
-                .or_else(|| res.get("turnId"))
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned);
-        }
-        Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!("Codex turn/start failed: {err}"),
-            });
-            let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
-                local_id,
-                stop_reason: Some(String::from("error")),
-            });
-        }
-    }
 }
 
 fn emit_codex_thread_list(

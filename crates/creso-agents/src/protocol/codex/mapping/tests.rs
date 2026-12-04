@@ -130,3 +130,30 @@ fn offers_only_decisions_supported_by_the_command_approval_request() {
         ["accept", "cancel"]
     );
 }
+
+#[test]
+fn shows_review_output_as_text_and_labels_review_and_compaction() -> Result<(), &'static str> {
+    let item = |item: serde_json::Value| serde_json::json!({ "threadId": "thr-1", "item": item });
+    let exited = item(serde_json::json!({
+        "type": "exitedReviewMode", "id": "r", "review": "  No issues found.\n"
+    }));
+    let Some(AgentEvent::TextDelta { delta, .. }) = map_notification(3, "item/completed", &exited)
+    else {
+        return Err("expected review text");
+    };
+    assert_eq!(delta, "No issues found.");
+    assert!(map_notification(3, "item/started", &exited).is_none());
+
+    let summary =
+        |value| parse_codex_tool_item(&item(value), true).map(|tool_call| tool_call.summary);
+    assert_eq!(
+        summary(serde_json::json!({ "type": "contextCompaction", "id": "c" })).as_deref(),
+        Some("Compact conversation")
+    );
+    assert_eq!(
+        summary(serde_json::json!({ "type": "enteredReviewMode", "id": "e", "review": "current changes" }))
+            .as_deref(),
+        Some("Review current changes")
+    );
+    Ok(())
+}

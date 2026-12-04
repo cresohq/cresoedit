@@ -22,6 +22,7 @@ new version heading.
 - Claude and other ACP agent chats no longer get stuck showing "working" after a reply finishes; Stop now also releases a chat that is stuck this way, so queued and Send now messages go out again.
 - Typing `/` in the agent composer now also lists the agent's own slash commands (for example Claude Code's `/compact` or `/review`, including custom commands); Enter runs a command, or inserts it when it needs arguments.
 - Slash commands keep working when files are attached to the message.
+- Codex chats now offer `/compact`, `/review` (uncommitted changes, or what you describe after it) and your Codex skills in the `/` menu.
 
 ### Remote Companion
 

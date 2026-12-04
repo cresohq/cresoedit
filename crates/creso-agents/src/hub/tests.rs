@@ -174,6 +174,24 @@ for raw in sys.stdin:
         reply(rid, {"turn": {"id": "title-turn"}})
         notify("item/completed", {"threadId": "title-thread", "turnId": "title-turn", "item": {"type": "agentMessage", "text": json.dumps({"title": "Greet Codex"})}})
         notify("turn/completed", {"threadId": "title-thread", "turn": {"id": "title-turn", "status": "completed"}})
+    elif m == "skills/list":
+        skill = lambda name, enabled: {"name": name, "path": f"/skills/{name}/SKILL.md", "enabled": enabled, "scope": "repo", "description": name}
+        reply(rid, {"data": [{"cwd": msg["params"]["cwds"][0], "errors": [], "skills": [skill("deploy", True), skill("old", False)]}]})
+    elif m == "thread/compact/start":
+        assert msg["params"] == {"threadId": "thr-1"}, msg
+        reply(rid, {})
+        notify("item/completed", {"threadId": "thr-1", "turnId": "compact-1", "item": {"type": "contextCompaction", "id": "c1"}})
+        notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "compact-1", "status": "completed"}})
+    elif m == "review/start":
+        assert msg["params"] == {"threadId": "thr-1", "target": {"type": "uncommittedChanges"}, "delivery": "inline"}, msg
+        reply(rid, {"reviewThreadId": "thr-1", "turn": {"id": "review-1"}})
+        notify("item/completed", {"threadId": "thr-1", "turnId": "review-1", "item": {"type": "exitedReviewMode", "id": "r1", "review": "No issues found."}})
+        notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "review-1", "status": "completed"}})
+    elif m == "turn/start" and msg["params"]["input"][0]["type"] == "skill":
+        assert msg["params"]["input"] == [{"type": "skill", "name": "deploy", "path": "/skills/deploy/SKILL.md"}, {"type": "text", "text": "$deploy now"}], msg
+        reply(rid, {"turn": {"id": "skill-1"}})
+        notify("item/agentMessage/delta", {"delta": "Deployed. "})
+        notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "skill-1", "status": "completed"}})
     elif m == "thread/list":
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"data": []}}), flush=True)
     elif m == "thread/turns/list":
@@ -575,5 +593,47 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
     }
     assert!(plan_seen, "Claude did not stream a plan");
     assert!(turn_completed, "Claude did not complete the turn");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn codex_offers_skills_and_runs_slash_commands() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let mut hub = AgentHub::new();
+    let rx = hub.event_receiver();
+    let local = spawn_mock_session(
+        &mut hub,
+        temp.path(),
+        ProviderId::Codex,
+        write_mock_codex(temp.path())?,
+        "gpt-5.4",
+    )?;
+    let mut prompts = ["/review", "/deploy now", "/compact"].into_iter();
+    let (mut commands, mut text, mut tools) = (Vec::new(), String::new(), Vec::new());
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut finished = false;
+    while Instant::now() < deadline && !finished {
+        match rx.try_recv() {
+            Ok(AgentEvent::CommandsUpdated { commands: list, .. }) => {
+                commands = list.iter().map(|command| command.name.clone()).collect();
+                hub.send_prompt(local, prompts.next().unwrap_or_default().into(), Vec::new())?;
+            }
+            Ok(AgentEvent::TextDelta { delta, .. }) => text.push_str(&delta),
+            Ok(AgentEvent::ToolCallUpdated { tool_call, .. }) => tools.push(tool_call.summary),
+            Ok(AgentEvent::TurnCompleted { .. }) => match prompts.next() {
+                Some(prompt) => hub.send_prompt(local, prompt.into(), Vec::new())?,
+                None => finished = true,
+            },
+            Ok(AgentEvent::Error { message, .. }) => return Err(message.into()),
+            Ok(_) => {}
+            Err(_) => thread::sleep(Duration::from_millis(15)),
+        }
+    }
+    hub.shutdown_all();
+    assert!(finished, "Codex commands did not finish");
+    assert_eq!(commands, ["compact", "review", "deploy"]);
+    assert_eq!(text, "No issues found.Deployed. ");
+    assert_eq!(tools, ["Compact conversation"]);
     Ok(())
 }
