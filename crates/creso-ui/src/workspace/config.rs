@@ -1,15 +1,12 @@
 //! Shared vs per-window config apply helpers for the workspace.
 
 use creso_core::{AppConfig, FileDisplay};
-use gpui_kit::{Context, Window, px};
+use gpui_kit::{App, Context, Window};
 
 use super::CresoWorkspace;
 use crate::app_state;
 use crate::modals::ActiveModal;
 use crate::theme::ThemeCatalog;
-
-/// Root rem size at 100% UI scale (`Theme.font_size` stays here; zoom uses `window.rem_size`).
-const BASE_REM_SIZE_PX: f32 = 16.0;
 
 impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
@@ -17,19 +14,11 @@ impl CresoWorkspace {
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
     }
 
-    /// Applies `scale` to this window's `rem_size` only.
+    /// Applies this workspace's UI zoom to its window only (see [`crate::ui_scale`]).
     ///
-    /// Must not touch the global GPUI `Theme::font_size`: `Root` copies that onto every
-    /// window each frame, so a global write would zoom sibling workspaces too. Per-window
-    /// zoom is re-applied in [`Self::apply_window_ui_scale`] during render so it wins over
-    /// `Root`'s theme sync.
-    pub(crate) fn apply_ui_scale_live(scale: f32, window: &mut Window) {
-        window.set_rem_size(px(BASE_REM_SIZE_PX * scale));
-    }
-
-    /// Re-applies this workspace's UI zoom after `Root` resets `rem_size` from the global theme.
-    pub(crate) fn apply_window_ui_scale(&self, window: &mut Window) {
-        Self::apply_ui_scale_live(self.config.ui_scale, window);
+    /// Must not touch the global GPUI `Theme::font_size`, which every window shares.
+    pub(crate) fn apply_window_ui_scale(&self, window: &mut Window, cx: &mut App) {
+        crate::ui_scale::apply(self.config.ui_scale, window, cx);
     }
 
     pub(crate) fn set_file_display(&mut self, display: FileDisplay, cx: &mut Context<'_, Self>) {
@@ -67,7 +56,7 @@ impl CresoWorkspace {
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.sync_agent_panel_config(cx);
-        self.apply_window_ui_scale(window);
+        self.apply_window_ui_scale(window, cx);
         self.sync_all_editor_soft_wrap(window, cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {

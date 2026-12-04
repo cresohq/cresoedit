@@ -8,7 +8,7 @@ use creso_core::{
     },
 };
 use gpui_kit::component::{Theme, ThemeConfig, ThemeRegistry, try_parse_color};
-use gpui_kit::{App, Hsla, Task, Window, px, rgb};
+use gpui_kit::{App, Hsla, Task, Window, rgb};
 use notify::{EventKind, RecursiveMode, Watcher};
 use std::{
     collections::BTreeMap,
@@ -139,14 +139,13 @@ impl ThemeCatalog {
         let family = resolve_mono_font(&config.editor_font_family, installed_fonts(cx));
         // Keep Theme.font_size at the unscaled base rem. Per-window UI zoom lives only in
         // `window.rem_size` / `AppConfig::ui_scale` so sibling workspaces can diverge.
-        let base_rem = px(16.);
-        let window_rem = px(16. * config.ui_scale);
+        let base_rem = crate::ui_scale::rem_for_scale(creso_core::DEFAULT_UI_SCALE);
         Theme::update(cx, |theme| {
             theme.apply_config(scheme_config);
             theme.mono_font_family = family.into();
             theme.font_size = base_rem;
         });
-        window.set_rem_size(window_rem);
+        crate::ui_scale::apply(config.ui_scale, window, cx);
     }
 
     pub(crate) fn replace_custom(&mut self, sets: Vec<(String, CustomThemeSet)>) {

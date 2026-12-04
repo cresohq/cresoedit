@@ -521,7 +521,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let scale = self.config.adjust_ui_scale(delta);
-        Self::apply_ui_scale_live(scale, window);
+        crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
         self.set_info(format!("Interface zoom: {:.0}%", scale * 100.0));
@@ -530,7 +530,7 @@ impl CresoWorkspace {
 
     pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let scale = self.config.reset_ui_scale();
-        Self::apply_ui_scale_live(scale, window);
+        crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
         self.set_info("Interface zoom reset to 100%");
