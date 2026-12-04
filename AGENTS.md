@@ -66,6 +66,13 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - **A `list`/`uniform_list` only reuses its painted rows** while the view that renders it is notified by nothing but the scroll. Keep timers, inputs, and other changing state out of that view (see `agent_panel/conversation/timeline.rs`, `ElapsedClock` in `agent_panel/surface.rs`).
 - **Measure with real events:** a frame drawn after `Window::refresh()` bypasses all retained views and scroll layers. Count renders with `RUST_LOG=creso_render=trace` in debug builds (`docs/performance.md`).
 
+### 3.3 New features: free when unused, configurable
+The last releases were spent on performance. A new feature must not give any of it back.
+- **Unused means free.** A feature that is turned off, hidden, or not in use does no work: no timers, no subscriptions that fire on edits or scrolls, no reads in `render`, no per-frame computation, no eager loading. It is not enough to hide the result.
+- **Per-keystroke and per-frame work** (editor drawing, gutter, overlays, scrolling, typing) is limited to the visible viewport and skipped by a cheap revision check when nothing changed. Count renders before and after (§3.2, `docs/performance.md`) and put the numbers in the PR or the final report.
+- **Settings by default.** Add a setting (Settings modal and config) when a feature has an ongoing cost, changes how the editor looks or behaves, or reasonable users could want it off. When in doubt, add the setting. New behavior that costs something or changes what existing users see starts disabled unless the issue says otherwise.
+- **Pick the faster design** when two designs give the same result, without asking. Do not trade away features to get it.
+
 ## 4. Testing (required)
 - **Library crates:** Every change to non-trivial logic ships new or extended unit tests. Without tests, the task is not done.
 - **Data-structure-heavy code** (rope buffer, cursor, undo/redo, layout, diff/hunk logic, index/search) also uses property tests (`proptest`) where it pays off.
@@ -124,8 +131,40 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 
 When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release).
 
+## 7. Autonomous issue work
+These rules apply when an agent works on a GitHub issue without the user watching (for example the overnight queue). In interactive sessions, the user directs the work and the Git rules below apply as before.
+
+### 7.1 Issues
+- Autonomous work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label. The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
+- An agent that writes an issue fills in every section of the template. It adds `agent:ready` only when the user asked for that.
+- **Decide technical questions yourself** (§3.3). **Do not guess on product questions** (scope, naming, defaults the issue does not settle, UI that users will see in a way the issue does not describe). Ask them in an issue comment, replace `agent:ready` with `agent:blocked`, and stop.
+
+### 7.2 Workflow per issue
+1. Replace `agent:ready` with `agent:working`. Create a branch `agent/<issue-number>-<short-slug>` from the latest `origin/main` in a git worktree, with `CARGO_TARGET_DIR` pointing at the main checkout's `target/` (§6.2).
+2. Post a short plan as an issue comment: files and modules, approach, settings, expected performance impact.
+3. Implement it with tests (§4) and a changelog entry (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find.
+4. Run the full `./scripts/check.sh` until it ends with `CHECKS PASSED.`. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
+5. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `check.sh` again.
+6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers: what changed, new settings and their defaults, performance numbers (§3.3), risk, and the manual test section (§7.3).
+7. Wait for CI. Then merge (§7.3) or hand over to the user.
+8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
+
+Never push to `main` directly in autonomous mode, and never release or package builds (§6.1).
+
+### 7.3 Merge or hand over
+**Merge it yourself** (`gh pr merge --squash --delete-branch`) only when all of these hold: CI is green, `check.sh` passed locally, the review left no open findings, and you have no reason to think the change needs a person to try it.
+
+**Hand over instead** when something can only be judged by using the app. Add the `needs-manual-test` label, do not merge, and write a **Manual test** section in the PR: numbered steps, what should happen, and what would show a regression. Always hand over for changes to:
+- how the editor draws text, cursors, or selections, or how it handles keyboard, mouse, IME, or scrolling
+- window layout, focus, or keyboard shortcuts
+- migration or format changes of user data (config, sessions, chats, local history)
+- Git operations that write (commit, push, merge, rebase, discard)
+- the updater, Remote Companion pairing or auth, and agent CLI protocols
+
+If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
+
 ## Git
-The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.
+The target remote is `cresohq/cresoedit`. In interactive sessions, push changes, including to `main`, when the task is complete. Autonomous issue work goes through PRs (§7).
 
 ### Commit / push identity (required)
 Agents must use **only the active Git profile selected for this workspace** (CresoEdit Git profile picker). Never hardcode a name or email. Never use the global Git identity.
