@@ -36,8 +36,8 @@ impl CresoWorkspace {
                         .into_any_element();
                 }
 
-                if let Some(&source_id) = self.markdown_previews.get(&doc_id) {
-                    return self.render_markdown_preview(doc_id, source_id, cx);
+                if self.markdown_previews.contains_key(&doc_id) {
+                    return self.render_markdown_preview(doc_id, cx);
                 }
 
                 if self.tabs.document(doc_id).is_some_and(Document::is_image) {

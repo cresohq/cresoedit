@@ -122,7 +122,6 @@ impl CresoWorkspace {
             editors: HashMap::new(),
             image_viewers: HashMap::new(),
             markdown_previews: HashMap::new(),
-            markdown_preview_scrolls: std::cell::RefCell::new(HashMap::new()),
             preview_request: 0,
             saving_docs: HashSet::new(),
             resave_needed: HashSet::new(),

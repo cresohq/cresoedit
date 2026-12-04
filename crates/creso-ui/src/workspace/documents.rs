@@ -738,7 +738,6 @@ impl CresoWorkspace {
         self.extensions.forget_document(doc_id);
         self.editors.remove(&doc_id);
         self.image_viewers.remove(&doc_id);
-        self.markdown_preview_scrolls.borrow_mut().remove(&doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);
         self.saving_docs.remove(&doc_id);
         self.resave_needed.remove(&doc_id);
