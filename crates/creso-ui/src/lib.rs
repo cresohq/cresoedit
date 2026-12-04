@@ -51,6 +51,7 @@ mod theme;
 mod theme_picker;
 mod tts_models;
 mod tts_player;
+mod ui_scale;
 #[cfg(target_os = "macos")]
 mod updater;
 mod user_error;
@@ -89,6 +90,7 @@ pub fn run() -> Result<(), UiError> {
     });
     app.run(move |cx| {
         gpui_kit::init(cx);
+        ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
         app_state::bootstrap(metadata, cx);
     });

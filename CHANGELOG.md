@@ -33,6 +33,7 @@ new version heading.
 - Scrolling the agent chat in the side dock no longer redraws the editor panes next to it, and typing or moving the cursor in one split pane no longer redraws the other panes.
 - Typing in the editor and scrolling the agent dock no longer redraw the sidebar, and scrolling the Explorer no longer redraws the editor.
 - Agent chats scroll more smoothly, and typing in the chat input no longer redraws the messages above it.
+- With interface zoom other than 100%, tooltips and the sidebars no longer flicker between a small and a large text size.
 
 - Closing a terminal tab no longer freezes the window briefly while the shell shuts down, and closed shells no longer linger as zombie processes.
 - Open files outside the project folder (for example on a network drive or in iCloud) are checked for outside changes in the background, so a slow drive can no longer stall the editor.
