@@ -8,6 +8,10 @@ use super::CresoWorkspace;
 use crate::actions::{CopyAbsolutePath, CopyRelativePath};
 
 /// Absolute filesystem path suitable for the clipboard (canonical when resolvable).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "legacy UI-thread I/O: realpath per copied path on the Copy Path action"
+)]
 pub(crate) fn absolute_path_text(path: &Path) -> String {
     path.canonicalize()
         .unwrap_or_else(|_| path.to_path_buf())
@@ -16,6 +20,10 @@ pub(crate) fn absolute_path_text(path: &Path) -> String {
 }
 
 /// Path relative to `project_root` when possible; otherwise the absolute path.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "legacy UI-thread I/O: realpath per copied path on the Copy Path action"
+)]
 pub(crate) fn relative_path_text(path: &Path, project_root: Option<&Path>) -> String {
     if let Some(root) = project_root {
         if let Ok(rel) = path.strip_prefix(root) {

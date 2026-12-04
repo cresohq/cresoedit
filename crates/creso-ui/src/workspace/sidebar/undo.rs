@@ -91,6 +91,10 @@ struct SidebarHistoryOutcome {
 }
 
 /// Executes the inverse of a recorded sidebar filesystem operation off the UI thread.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn execute_sidebar_history_op(
     op: SidebarUndoOp,
     root: &Path,

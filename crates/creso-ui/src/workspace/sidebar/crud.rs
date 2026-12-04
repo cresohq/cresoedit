@@ -34,6 +34,10 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "legacy UI-thread I/O: one stat per dropped path"
+        )]
         let file_paths: Vec<PathBuf> = paths.into_iter().filter(|p| p.is_file()).collect();
         if file_paths.is_empty() {
             return;
@@ -124,15 +128,21 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut created = Vec::new();
-                    for src in sources {
-                        if src.exists() {
-                            created.push(import_entry_into_dir(&src, &target_dir, &root)?);
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let mut created = Vec::new();
+                        for src in sources {
+                            if src.exists() {
+                                created.push(import_entry_into_dir(&src, &target_dir, &root)?);
+                            }
                         }
-                    }
-                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                })
+                        Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {
@@ -178,19 +188,26 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut moved = Vec::new();
-                    for src in sources {
-                        if src.exists() {
-                            let canonical_src = src.canonicalize().unwrap_or_else(|_| src.clone());
-                            let new_path = move_entry_into_dir(&src, &target_dir, &root)?;
-                            if new_path != canonical_src {
-                                moved.push((canonical_src, new_path));
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let mut moved = Vec::new();
+                        for src in sources {
+                            if src.exists() {
+                                let canonical_src =
+                                    src.canonicalize().unwrap_or_else(|_| src.clone());
+                                let new_path = move_entry_into_dir(&src, &target_dir, &root)?;
+                                if new_path != canonical_src {
+                                    moved.push((canonical_src, new_path));
+                                }
                             }
                         }
-                    }
-                    Ok::<Vec<(PathBuf, PathBuf)>, creso_projects::ProjectError>(moved)
-                })
+                        Ok::<Vec<(PathBuf, PathBuf)>, creso_projects::ProjectError>(moved)
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {
@@ -251,7 +268,13 @@ impl CresoWorkspace {
                     None
                 }
             })
-            .unwrap_or_else(|| path.is_dir())
+            .unwrap_or_else(
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "legacy UI-thread I/O: fallback when the path has no Explorer row"
+                )]
+                || path.is_dir(),
+            )
     }
 
     pub(crate) fn begin_explorer_prompt(
@@ -489,23 +512,29 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut snapshots = Vec::new();
-                    let mut deleted_paths = Vec::new();
-                    for target in targets {
-                        if target.exists() {
-                            if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
-                                snapshots.push(snap);
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let mut snapshots = Vec::new();
+                        let mut deleted_paths = Vec::new();
+                        for target in targets {
+                            if target.exists() {
+                                if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
+                                    snapshots.push(snap);
+                                }
+                                delete_entry(&target, &root)?;
+                                deleted_paths.push(target);
                             }
-                            delete_entry(&target, &root)?;
-                            deleted_paths.push(target);
                         }
-                    }
-                    Ok::<(Vec<FsSnapshot>, Vec<PathBuf>), creso_projects::ProjectError>((
-                        snapshots,
-                        deleted_paths,
-                    ))
-                })
+                        Ok::<(Vec<FsSnapshot>, Vec<PathBuf>), creso_projects::ProjectError>((
+                            snapshots,
+                            deleted_paths,
+                        ))
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {
@@ -558,15 +587,21 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut created = Vec::new();
-                    for src in sources {
-                        if src.exists() {
-                            created.push(duplicate_entry(&src, &root)?);
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let mut created = Vec::new();
+                        for src in sources {
+                            if src.exists() {
+                                created.push(duplicate_entry(&src, &root)?);
+                            }
                         }
-                    }
-                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                })
+                        Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {

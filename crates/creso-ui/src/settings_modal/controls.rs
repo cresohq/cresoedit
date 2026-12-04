@@ -58,7 +58,15 @@ impl CresoWorkspace {
                 cx.spawn(async move |_, cx| {
                     let result = cx
                         .background_executor()
-                        .spawn(async move { std::fs::create_dir_all(&path).map(|()| path) })
+                        .spawn(
+                            #[expect(
+                                clippy::disallowed_methods,
+                                reason = "runs on the background executor"
+                            )]
+                            async move {
+                                std::fs::create_dir_all(&path).map(|()| path)
+                            },
+                        )
                         .await;
                     match result {
                         Ok(path) => {

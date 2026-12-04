@@ -1,4 +1,3 @@
-
 use std::path::PathBuf;
 
 use creso_git::{BlameCommit, LineBlame, parse_blame_porcelain};

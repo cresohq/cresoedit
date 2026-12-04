@@ -340,12 +340,18 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let ensure_res = cx
                 .background_executor()
-                .spawn(async move {
-                    if !config_path.exists() {
-                        snapshot.save_to(&config_path)?;
-                    }
-                    Ok::<PathBuf, creso_core::CoreError>(config_path)
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        if !config_path.exists() {
+                            snapshot.save_to(&config_path)?;
+                        }
+                        Ok::<PathBuf, creso_core::CoreError>(config_path)
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match ensure_res {

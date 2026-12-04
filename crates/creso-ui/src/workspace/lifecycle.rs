@@ -58,13 +58,19 @@ impl CresoWorkspace {
             cx.spawn_in(window, async move |this, cx| {
                 let (project_ok, files, active) = cx
                     .background_executor()
-                    .spawn(async move {
-                        let project_ok = project_root.is_dir();
-                        let files: Vec<PathBuf> =
-                            files.into_iter().filter(|path| path.is_file()).collect();
-                        let active = active.filter(|path| path.is_file());
-                        (project_ok.then_some(project_root), files, active)
-                    })
+                    .spawn(
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "runs on the background executor"
+                        )]
+                        async move {
+                            let project_ok = project_root.is_dir();
+                            let files: Vec<PathBuf> =
+                                files.into_iter().filter(|path| path.is_file()).collect();
+                            let active = active.filter(|path| path.is_file());
+                            (project_ok.then_some(project_root), files, active)
+                        },
+                    )
                     .await;
                 let Some(project_root) = project_ok else {
                     return;
@@ -80,12 +86,18 @@ impl CresoWorkspace {
             cx.spawn_in(window, async move |this, cx| {
                 let (files, active) = cx
                     .background_executor()
-                    .spawn(async move {
-                        let files: Vec<PathBuf> =
-                            files.into_iter().filter(|path| path.is_file()).collect();
-                        let active = active.filter(|path| path.is_file());
-                        (files, active)
-                    })
+                    .spawn(
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "runs on the background executor"
+                        )]
+                        async move {
+                            let files: Vec<PathBuf> =
+                                files.into_iter().filter(|path| path.is_file()).collect();
+                            let active = active.filter(|path| path.is_file());
+                            (files, active)
+                        },
+                    )
                     .await;
                 if files.is_empty() {
                     return;

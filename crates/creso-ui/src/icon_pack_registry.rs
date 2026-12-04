@@ -46,6 +46,10 @@ impl IconPackRegistry {
         registry
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "only called from background executor tasks or worker threads"
+    )]
     pub(crate) fn load_user_packs(directory: &Path) -> io::Result<Self> {
         fs::create_dir_all(directory)?;
         let mut registry = Self::builtin();
@@ -92,6 +96,10 @@ impl IconPackRegistry {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn read_pack(path: &Path) -> io::Result<Pack> {
     let manifest: IconPackManifest =
         serde_json::from_slice(&fs::read(path.join("manifest.json"))?)?;

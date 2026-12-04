@@ -1,4 +1,3 @@
-
 use super::*;
 
 const PATCH: &str = "@@ -1,3 +1,3 @@\n header\n-before\n+after\n footer\n";

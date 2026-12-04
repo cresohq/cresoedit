@@ -462,17 +462,20 @@ fn load_restored_documents(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    cx.background_executor().spawn(async move {
-        docs.into_iter()
-            .filter(|(_, path)| {
-                restored.contains(path)
-                    || path
-                        .canonicalize()
-                        .is_ok_and(|path| restored.contains(&path))
-            })
-            .map(|(id, path)| (id, path.clone(), Document::from_file(id, path)))
-            .collect()
-    })
+    cx.background_executor().spawn(
+        #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+        async move {
+            docs.into_iter()
+                .filter(|(_, path)| {
+                    restored.contains(path)
+                        || path
+                            .canonicalize()
+                            .is_ok_and(|path| restored.contains(&path))
+                })
+                .map(|(id, path)| (id, path.clone(), Document::from_file(id, path)))
+                .collect()
+        },
+    )
 }
 
 #[cfg(test)]

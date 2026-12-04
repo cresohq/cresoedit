@@ -1,0 +1,46 @@
+# Clippy reads the nearest clippy.toml, so this file replaces ../../clippy.toml for creso-ui.
+# Keep the shared settings below in sync with the workspace file.
+doc-valid-idents = [
+    "CresoEdit",
+    "GPUI",
+    "macOS",
+    "TypeScript",
+    "JavaScript",
+    "GitHub",
+    "..",
+]
+
+# UI-thread guardrail (AGENTS.md §1): blocking filesystem, process, and sleep calls belong on the
+# background executor. A function that only runs off the UI thread may opt out with
+# `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
+disallowed-methods = [
+    { path = "std::fs::read", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::read_to_string", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::write", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::metadata", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::symlink_metadata", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::read_dir", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::create_dir", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::create_dir_all", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::remove_file", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::remove_dir", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::remove_dir_all", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::rename", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::copy", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::canonicalize", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::File::open", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::File::create", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::fs::OpenOptions::open", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::path::Path::exists", reason = "stat can block on network or sleeping drives: run it on the background executor" },
+    { path = "std::path::Path::try_exists", reason = "stat can block on network or sleeping drives: run it on the background executor" },
+    { path = "std::path::Path::is_file", reason = "stat can block on network or sleeping drives: run it on the background executor" },
+    { path = "std::path::Path::is_dir", reason = "stat can block on network or sleeping drives: run it on the background executor" },
+    { path = "std::path::Path::metadata", reason = "stat can block on network or sleeping drives: run it on the background executor" },
+    { path = "std::path::Path::canonicalize", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::path::Path::read_dir", reason = "blocking I/O: run it on the background executor" },
+    { path = "std::thread::sleep", reason = "never sleep on the UI thread; use a background executor timer" },
+    { path = "std::process::Command::output", reason = "waits for a subprocess: run it on the background executor" },
+    { path = "std::process::Command::status", reason = "waits for a subprocess: run it on the background executor" },
+    { path = "std::process::Child::wait", reason = "waits for a subprocess: run it on the background executor" },
+    { path = "std::process::Child::wait_with_output", reason = "waits for a subprocess: run it on the background executor" },
+]

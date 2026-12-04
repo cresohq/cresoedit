@@ -771,6 +771,7 @@ impl CresoWorkspace {
     pub(crate) fn reopen_closed_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         while let Some(entry) = self.tabs.pop_closed_tab() {
             if let Some(path) = entry.path {
+                #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
                 if !path.exists() {
                     continue;
                 }

@@ -1,4 +1,3 @@
-
 use std::path::{Path, PathBuf};
 
 use notify::event::{CreateKind, DataChange, EventAttributes, Flag, ModifyKind, RenameMode};

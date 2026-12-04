@@ -1,4 +1,3 @@
-
 use gpui_kit::AssetSource;
 
 use super::CresoAssets;

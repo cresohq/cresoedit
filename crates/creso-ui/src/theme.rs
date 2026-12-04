@@ -226,6 +226,10 @@ struct CustomScheme {
     terminal_ansi: Option<[Rgb24; 16]>,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn read_themes(dir: &Path) -> io::Result<Vec<(String, CustomThemeSet)>> {
     let mut sets = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -248,54 +252,58 @@ fn read_themes(dir: &Path) -> io::Result<Vec<(String, CustomThemeSet)>> {
 // executor. Keep our built-ins and read complete ThemeSets on the background executor.
 pub(crate) fn watch_themes_app(cx: &App) -> Task<()> {
     let directory = pack_directory("themes");
-    cx.spawn(async move |cx| {
-        let (tx, rx) = async_channel::bounded(1);
-        let dir = directory.clone();
-        let watch = cx
-            .background_executor()
-            .spawn(async move {
-                fs::create_dir_all(&dir)?;
-                let mut watch =
-                    notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                        if event.is_ok_and(|event| {
-                            event.need_rescan()
-                                || matches!(
-                                    event.kind,
-                                    EventKind::Create(_)
-                                        | EventKind::Remove(_)
-                                        | EventKind::Modify(_)
-                                        | EventKind::Any
-                                )
-                        }) {
-                            let _ = tx.try_send(());
-                        }
-                    })?;
-                watch.watch(&dir, RecursiveMode::NonRecursive)?;
-                Ok::<_, notify::Error>(watch)
-            })
-            .await;
-        if let Err(err) = &watch {
-            warn!(?err, "Could not watch user themes");
-        }
-        loop {
+    cx.spawn(
+        #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+        async move |cx| {
+            let (tx, rx) = async_channel::bounded(1);
             let dir = directory.clone();
-            match cx
+            let watch = cx
                 .background_executor()
-                .spawn(async move { read_themes(&dir) })
-                .await
-            {
-                Ok(sets) => {
-                    cx.update(|cx| {
-                        app_state::replace_custom_themes(sets, cx);
-                    });
+                .spawn(async move {
+                    fs::create_dir_all(&dir)?;
+                    let mut watch = notify::recommended_watcher(
+                        move |event: notify::Result<notify::Event>| {
+                            if event.is_ok_and(|event| {
+                                event.need_rescan()
+                                    || matches!(
+                                        event.kind,
+                                        EventKind::Create(_)
+                                            | EventKind::Remove(_)
+                                            | EventKind::Modify(_)
+                                            | EventKind::Any
+                                    )
+                            }) {
+                                let _ = tx.try_send(());
+                            }
+                        },
+                    )?;
+                    watch.watch(&dir, RecursiveMode::NonRecursive)?;
+                    Ok::<_, notify::Error>(watch)
+                })
+                .await;
+            if let Err(err) = &watch {
+                warn!(?err, "Could not watch user themes");
+            }
+            loop {
+                let dir = directory.clone();
+                match cx
+                    .background_executor()
+                    .spawn(async move { read_themes(&dir) })
+                    .await
+                {
+                    Ok(sets) => {
+                        cx.update(|cx| {
+                            app_state::replace_custom_themes(sets, cx);
+                        });
+                    }
+                    Err(err) => warn!(?err, "Could not load user themes"),
                 }
-                Err(err) => warn!(?err, "Could not load user themes"),
+                if watch.is_err() || rx.recv().await.is_err() {
+                    break;
+                }
             }
-            if watch.is_err() || rx.recv().await.is_err() {
-                break;
-            }
-        }
-    })
+        },
+    )
 }
 
 #[cfg(test)]

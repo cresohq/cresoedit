@@ -62,6 +62,10 @@ fn paths_as_text(paths: &[PathBuf]) -> String {
         .join("\n")
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn paste_destination(root: &Path, selection: Option<&Path>) -> PathBuf {
     selection.map_or_else(
         || root.to_path_buf(),

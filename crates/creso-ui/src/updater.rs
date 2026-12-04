@@ -386,6 +386,10 @@ enum SparkleMode {
     InstallAndRelaunch,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
     let (sparkle, bundle) = sparkle_paths()?;
     let output = sparkle_command(&sparkle, &bundle, mode).output()?;
@@ -399,6 +403,10 @@ fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn sparkle_paths() -> Result<(PathBuf, PathBuf), UpdateError> {
     let executable = std::env::current_exe()?;
     let bundle = executable

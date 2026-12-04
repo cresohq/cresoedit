@@ -121,6 +121,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) redo_stack: Vec<SidebarUndoOp>,
     pub(super) watcher: Option<ProjectWatcher>,
     pub(super) watcher_task: Option<Task<()>>,
+    /// Memoized `canonicalize` for Explorer reveal and Git repository lookup.
+    pub(crate) canonical_paths: super::canonical_paths::CanonicalPathCache,
     /// Off-thread mtime/size probe for open tabs outside the project tree.
     pub(super) external_open_probe: super::external_probe::ExternalOpenProbe,
     /// `(byte_len, mtime)` recorded immediately after our own saves to ignore watcher echo reloads.

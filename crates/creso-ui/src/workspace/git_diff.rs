@@ -208,10 +208,16 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let read_result = cx
                 .background_executor()
-                .spawn(async move {
-                    let full = repo.root().join(&rel_for_read);
-                    std::fs::read_to_string(full).map_err(creso_git::GitError::from)
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let full = repo.root().join(&rel_for_read);
+                        std::fs::read_to_string(full).map_err(creso_git::GitError::from)
+                    },
+                )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match read_result {
@@ -278,27 +284,33 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let recomputed = cx
                 .background_executor()
-                .spawn(async move {
-                    if is_conflict {
-                        let full = repo.root().join(&rel_for_git);
-                        std::fs::read_to_string(full)
-                            .map_or(LiveDiffRecompute::Gone, LiveDiffRecompute::Conflict)
-                    } else if refresh_as_image {
-                        match repo.image_diff_bytes(&rel_for_git, staged, untracked) {
-                            Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
-                                LiveDiffRecompute::Gone
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        if is_conflict {
+                            let full = repo.root().join(&rel_for_git);
+                            std::fs::read_to_string(full)
+                                .map_or(LiveDiffRecompute::Gone, LiveDiffRecompute::Conflict)
+                        } else if refresh_as_image {
+                            match repo.image_diff_bytes(&rel_for_git, staged, untracked) {
+                                Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
+                                    LiveDiffRecompute::Gone
+                                }
+                                Ok(bytes) => LiveDiffRecompute::Image(bytes),
+                                Err(_) => LiveDiffRecompute::Unavailable,
                             }
-                            Ok(bytes) => LiveDiffRecompute::Image(bytes),
-                            Err(_) => LiveDiffRecompute::Unavailable,
+                        } else {
+                            match repo.diff_file(&rel_for_git, staged, untracked) {
+                                Ok(patch) if patch.trim().is_empty() => LiveDiffRecompute::Gone,
+                                Ok(patch) => LiveDiffRecompute::Patch(patch),
+                                Err(_) => LiveDiffRecompute::Unavailable,
+                            }
                         }
-                    } else {
-                        match repo.diff_file(&rel_for_git, staged, untracked) {
-                            Ok(patch) if patch.trim().is_empty() => LiveDiffRecompute::Gone,
-                            Ok(patch) => LiveDiffRecompute::Patch(patch),
-                            Err(_) => LiveDiffRecompute::Unavailable,
-                        }
-                    }
-                })
+                    },
+                )
                 .await;
 
             let _ = this.update(cx, |ws, cx| {
@@ -606,6 +618,10 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let full = repo_root.join(rel_path);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "legacy UI-thread I/O: one stat per open-file action"
+        )]
         if full.is_dir() {
             self.reveal_folder_in_explorer(&full, cx);
             return;

@@ -654,13 +654,19 @@ impl TerminalView {
                     cx.spawn_in(window, async move |this, cx| {
                         let resolved = cx
                             .background_executor()
-                            .spawn(async move {
-                                let candidate = urls::resolve_terminal_file_path(
-                                    &raw_path,
-                                    project_root.as_deref(),
-                                );
-                                candidate.is_file().then_some(candidate)
-                            })
+                            .spawn(
+                                #[expect(
+                                    clippy::disallowed_methods,
+                                    reason = "runs on the background executor"
+                                )]
+                                async move {
+                                    let candidate = urls::resolve_terminal_file_path(
+                                        &raw_path,
+                                        project_root.as_deref(),
+                                    );
+                                    candidate.is_file().then_some(candidate)
+                                },
+                            )
                             .await;
                         if let Some(path) = resolved {
                             tracing::debug!(?path, line, column, "opening terminal file link");

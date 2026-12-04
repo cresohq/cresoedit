@@ -287,6 +287,10 @@ impl CresoWorkspace {
         let mut first_dir: Option<PathBuf> = None;
 
         for path in paths.paths() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "legacy UI-thread I/O: one stat per dropped path"
+            )]
             if path.is_dir() {
                 if first_dir.is_none() {
                     first_dir = Some(path.clone());

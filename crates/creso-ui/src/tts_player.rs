@@ -215,6 +215,10 @@ fn worker_run(model_id: &str, text: &str, stop: &AtomicBool, tx: &Sender<WorkerE
     let _ = tx.send_blocking(WorkerEvent::Done(result));
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn play_samples(samples: Vec<f32>, sample_rate: u32, stop: &AtomicBool) -> Result<(), String> {
     if sample_rate == 0 {
         return Err(String::from("invalid sample rate"));

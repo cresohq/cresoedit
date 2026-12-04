@@ -131,9 +131,11 @@ impl CresoWorkspace {
 
     /// Resolves the deepest Git repository (submodule before parent) that owns `file_path`.
     pub(crate) fn git_repo_for_file_path(&self, file_path: &Path) -> Option<GitRepo> {
-        let canonical = file_path
-            .canonicalize()
-            .unwrap_or_else(|_| file_path.to_path_buf());
+        let canonical = self
+            .explorer
+            .canonical_paths
+            .canonicalize(file_path)
+            .unwrap_or_else(|| file_path.to_path_buf());
         let root_path = self.git.repo.as_ref().map(GitRepo::root);
         let picked = pick_repo_root_for_file(
             &canonical,

@@ -1,9 +1,9 @@
 //! Local Whisper [`SpeechRecognizer`] that buffers audio and transcribes on stop.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use creso_speech::{SpeechLanguage, transcribe_i16};
 use gpui_kit::App;
@@ -11,11 +11,16 @@ use gpui_kit::component::speech::{
     AudioFormat, RecognitionSession, SpeechError, SpeechRecognizer, SpeechSink,
 };
 
+/// How long a model-file check stays valid. The composer asks on every render frame.
+const AVAILABILITY_TTL: Duration = Duration::from_secs(2);
+
 /// Buffers microphone PCM and runs Whisper after the user stops dictation.
 #[derive(Debug, Clone)]
 pub(crate) struct WhisperRecognizer {
     model_path: PathBuf,
     language: SpeechLanguage,
+    /// Last model-file check, so rendering does not `stat` the model every frame.
+    availability: Cell<Option<(Instant, bool)>>,
 }
 
 impl WhisperRecognizer {
@@ -23,8 +28,15 @@ impl WhisperRecognizer {
         Self {
             model_path,
             language,
+            availability: Cell::new(None),
         }
     }
+}
+
+/// Returns the cached availability while it is younger than [`AVAILABILITY_TTL`].
+fn fresh_availability(cached: Option<(Instant, bool)>, now: Instant) -> Option<bool> {
+    let (checked_at, available) = cached?;
+    (now.saturating_duration_since(checked_at) < AVAILABILITY_TTL).then_some(available)
 }
 
 impl SpeechRecognizer for WhisperRecognizer {
@@ -32,8 +44,18 @@ impl SpeechRecognizer for WhisperRecognizer {
         AudioFormat::default()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "legacy UI-thread I/O: at most one stat per AVAILABILITY_TTL"
+    )]
     fn is_available(&self, _: &App) -> bool {
-        self.model_path.is_file()
+        let now = Instant::now();
+        if let Some(available) = fresh_availability(self.availability.get(), now) {
+            return available;
+        }
+        let available = self.model_path.is_file();
+        self.availability.set(Some((now, available)));
+        available
     }
 
     fn start(
@@ -41,6 +63,10 @@ impl SpeechRecognizer for WhisperRecognizer {
         sink: SpeechSink,
         cx: &mut App,
     ) -> Result<Box<dyn RecognitionSession>, SpeechError> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "legacy UI-thread I/O: one stat when dictation starts"
+        )]
         if !self.model_path.is_file() {
             return Err(SpeechError::Unsupported);
         }
@@ -106,3 +132,21 @@ impl RecognitionSession for WhisperSession {
 
 /// Stop-timeout while Whisper runs on the background executor.
 pub(crate) const WHISPER_STOP_TIMEOUT: Duration = Duration::from_secs(120);
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::{AVAILABILITY_TTL, fresh_availability};
+
+    #[test]
+    fn availability_is_cached_only_within_the_ttl() {
+        let now = Instant::now();
+        assert_eq!(fresh_availability(None, now), None);
+        assert_eq!(fresh_availability(Some((now, true)), now), Some(true));
+        let later = now + AVAILABILITY_TTL;
+        assert_eq!(fresh_availability(Some((now, false)), later), None);
+        let soon = now + Duration::from_millis(10);
+        assert_eq!(fresh_availability(Some((now, false)), soon), Some(false));
+    }
+}

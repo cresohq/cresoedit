@@ -44,6 +44,26 @@ audit_sources() {
         audit_failed=1
     fi
 
+    # UI-thread blocking debt (crates/creso-ui/clippy.toml `disallowed-methods`): existing
+    # exceptions carry this reason and may only shrink. Lower the limit after every fix.
+    local legacy_ui_io_limit=11 legacy_ui_io
+    legacy_ui_io="$(grep -rho 'legacy UI-thread I/O' crates/creso-ui/src | wc -l | tr -d '[:space:]')"
+    if [ "${legacy_ui_io}" -gt "${legacy_ui_io_limit}" ]; then
+        grep -rn 'legacy UI-thread I/O' crates/creso-ui/src >&2
+        echo "ERROR: New 'legacy UI-thread I/O' exception (${legacy_ui_io} > ${legacy_ui_io_limit}). Move the blocking call to the background executor." >&2
+        audit_failed=1
+    elif [ "${legacy_ui_io}" -lt "${legacy_ui_io_limit}" ]; then
+        echo "ERROR: 'legacy UI-thread I/O' exceptions shrank to ${legacy_ui_io}. Lower legacy_ui_io_limit in scripts/check.sh." >&2
+        audit_failed=1
+    fi
+
+    # Clippy reads only the nearest clippy.toml, so creso-ui must repeat the shared settings.
+    if ! diff <(sed -n '/^doc-valid-idents/,/^]/p' clippy.toml) \
+        <(sed -n '/^doc-valid-idents/,/^]/p' crates/creso-ui/clippy.toml) >/dev/null; then
+        echo "ERROR: doc-valid-idents in crates/creso-ui/clippy.toml differ from clippy.toml" >&2
+        audit_failed=1
+    fi
+
     if [ "${audit_failed}" -ne 0 ]; then
         echo "FAILED: Anti-shortcut audit rejected the codebase." >&2
         return 1

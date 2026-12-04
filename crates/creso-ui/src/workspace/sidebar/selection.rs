@@ -199,11 +199,15 @@ impl CresoWorkspace {
         if path.starts_with(root) {
             return Some(path.to_path_buf());
         }
-        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let canonical = self
+            .explorer
+            .canonical_paths
+            .canonicalize(path)
+            .unwrap_or_else(|| path.to_path_buf());
         if canonical.starts_with(root) {
             return Some(canonical);
         }
-        let canonical_root = root.canonicalize().ok()?;
+        let canonical_root = self.explorer.canonical_paths.canonicalize(root)?;
         let rel = canonical.strip_prefix(&canonical_root).ok()?;
         Some(root.join(rel))
     }

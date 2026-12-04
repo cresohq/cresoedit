@@ -1,4 +1,3 @@
-
 use super::{LineBlame, parse_blame_porcelain};
 
 const SAMPLE_PORCELAIN: &str = "\

@@ -1,4 +1,3 @@
-
 use super::{GitError, GitErrorCode, classify_git_error};
 
 #[test]

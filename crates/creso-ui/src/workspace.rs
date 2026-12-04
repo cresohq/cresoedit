@@ -2,6 +2,7 @@
 mod actions;
 mod autosave;
 mod bootstrap;
+mod canonical_paths;
 mod config;
 pub(crate) mod documents;
 mod editor;

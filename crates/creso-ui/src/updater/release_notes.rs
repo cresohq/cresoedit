@@ -98,6 +98,10 @@ fn open_release_notes(window: &mut Window, cx: &mut App) {
     });
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only called from background executor tasks or worker threads"
+)]
 fn record_release_launch(
     app_support_dir: &Path,
     version: &str,

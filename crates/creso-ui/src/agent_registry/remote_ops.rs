@@ -321,11 +321,17 @@ impl AgentRegistry {
         cx.spawn(async move |cx| {
             let (dir_exists, overview) = cx
                 .background_executor()
-                .spawn(async move {
-                    let exists = probe_path.is_dir();
-                    let overview = exists.then(|| probe_git_overview(&probe_path)).flatten();
-                    (exists, overview)
-                })
+                .spawn(
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "runs on the background executor"
+                    )]
+                    async move {
+                        let exists = probe_path.is_dir();
+                        let overview = exists.then(|| probe_git_overview(&probe_path)).flatten();
+                        (exists, overview)
+                    },
+                )
                 .await;
 
             cx.update(|cx| {
