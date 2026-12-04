@@ -142,3 +142,30 @@ fn account_switch_marks_history_handoff_and_round_trips_through_store() {
     let restored = AgentSessionState::from_stored(11, stored, false);
     assert!(restored.needs_history_handoff);
 }
+
+#[test]
+fn queued_prompts_are_saved_with_the_chat() {
+    let mut session = AgentSessionState::new(
+        1,
+        "chat".into(),
+        PathBuf::from("workspace"),
+        ProviderId::Cursor,
+        None,
+        None,
+        "Example".into(),
+    );
+    assert!(!session.has_persistable_content());
+    assert!(session.queue_user_prompt("first".into(), Vec::new(), AgentRunState::Connecting));
+    assert!(!session.queue_user_prompt("second".into(), Vec::new(), AgentRunState::Connecting));
+    assert!(session.has_persistable_content());
+
+    let stored = session.to_stored_chat(false);
+    let texts: Vec<_> = stored
+        .queue
+        .prompts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect();
+    assert_eq!(texts, ["first", "second"]);
+    assert!(stored.queue.resume);
+}
