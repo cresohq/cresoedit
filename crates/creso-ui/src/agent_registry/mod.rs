@@ -395,6 +395,8 @@ impl AgentRegistry {
                 for local_id in resume_queues {
                     Self::start_prompt_queue(&canonical_cwd, local_id, cx);
                 }
+                // Restored planned messages need the registry timer to send on time.
+                Self::ensure_working_timer_running(cx);
                 Self::reconcile_attached_window_selections(&canonical_cwd, cx);
                 Self::notify_workspace_windows(&canonical_cwd, cx);
                 Self::evict_if_unused(&canonical_cwd, cx);

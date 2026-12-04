@@ -20,7 +20,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, UsageSnapshot};
+use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, ScheduledPrompt, UsageSnapshot};
 
 pub use archive::ArchivedChat;
 
@@ -82,11 +82,15 @@ pub struct StoredChat {
     pub updated_at_secs: u64,
 }
 
-/// Persisted send queue of a chat, so queued prompts survive an app restart.
+/// Persisted send queue and planned messages of a chat, so they survive an app restart.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredPromptQueue {
     /// Queued prompts in dispatch order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prompts: Vec<QueuedPrompt>,
+    /// Prompts planned for a later wall-clock time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled: Vec<ScheduledPrompt>,
     /// When true, the queue was still draining at save time and resumes automatically on reopen.
     /// A paused queue (e.g. after the user stopped a turn) stays paused.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -94,15 +98,15 @@ pub struct StoredPromptQueue {
 }
 
 impl StoredPromptQueue {
-    /// Returns `true` when no prompts are queued.
+    /// Returns `true` when no prompts are queued or planned.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.prompts.is_empty()
+        self.prompts.is_empty() && self.scheduled.is_empty()
     }
 }
 
 impl StoredChat {
-    /// Returns `true` when the chat holds messages or queued prompts worth keeping.
+    /// Returns `true` when the chat holds messages, queued or planned prompts worth keeping.
     #[must_use]
     pub const fn has_content(&self) -> bool {
         !self.messages.is_empty() || !self.queue.is_empty()

@@ -57,7 +57,7 @@ pub(crate) struct AgentSessionState {
     pub(crate) pending_image_pastes: HashSet<u64>,
     pub(crate) supports_images: Option<bool>,
     pub(crate) prompt_queue: PromptQueue,
-    /// In-memory prompts waiting for a wall-clock send time (cleared when the app quits).
+    /// Prompts waiting for a wall-clock send time, saved with the chat.
     pub(crate) scheduled_prompts: ScheduledPromptQueue,
     pub(crate) send_now: Option<u64>,
     pub(crate) text_needs_break: bool,
@@ -105,7 +105,9 @@ impl AgentSessionState {
 
     /// Whether this chat has anything worth writing to the chat store.
     pub(crate) fn has_persistable_content(&self) -> bool {
-        !self.messages.is_empty() || !self.prompt_queue.is_empty()
+        !self.messages.is_empty()
+            || !self.prompt_queue.is_empty()
+            || !self.scheduled_prompts.is_empty()
     }
 
     pub(crate) fn next_queued_prompt(&self) -> Option<&QueuedPrompt> {
@@ -209,7 +211,7 @@ impl AgentSessionState {
             pending_image_pastes: HashSet::new(),
             supports_images: None,
             prompt_queue: PromptQueue::from_prompts(stored.queue.prompts),
-            scheduled_prompts: ScheduledPromptQueue::default(),
+            scheduled_prompts: ScheduledPromptQueue::from_prompts(stored.queue.scheduled),
             send_now: None,
             text_needs_break: false,
             turn_started_at: hub_connected.then(Instant::now),
@@ -360,6 +362,7 @@ impl AgentSessionState {
             needs_history_handoff: self.needs_history_handoff,
             queue: StoredPromptQueue {
                 prompts: self.prompt_queue.iter().cloned().collect(),
+                scheduled: self.scheduled_prompts.iter().cloned().collect(),
                 // A busy chat drains its queue after the turn; an idle one with prompts is paused.
                 resume: !self.prompt_queue.is_empty() && self.run_state.is_busy(),
             },
