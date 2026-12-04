@@ -27,6 +27,13 @@ pub(super) fn map_notification(
                 delta: params.get("delta")?.as_str()?.to_owned(),
             })
         }
+        "item/completed" if item_type(params) == Some("exitedReviewMode") => {
+            let review = params.pointer("/item/review")?.as_str()?.trim();
+            (!review.is_empty()).then(|| AgentEvent::TextDelta {
+                local_id,
+                delta: review.to_owned(),
+            })
+        }
         "item/started" | "item/completed" => Some(AgentEvent::ToolCallUpdated {
             local_id,
             tool_call: parse_codex_tool_item(params, method == "item/completed")?,
@@ -314,10 +321,17 @@ pub(super) fn parse_codex_threads(val: &Value, profile_id: Option<&str>) -> Vec<
         .collect()
 }
 
+fn item_type(params: &Value) -> Option<&str> {
+    params.pointer("/item/type")?.as_str()
+}
+
 fn parse_codex_tool_item(params: &Value, completed: bool) -> Option<ToolCallInfo> {
     let item = params.get("item")?;
     let item_type = item.get("type").and_then(Value::as_str)?;
-    if matches!(item_type, "agentMessage" | "userMessage" | "reasoning") {
+    if matches!(
+        item_type,
+        "agentMessage" | "userMessage" | "reasoning" | "exitedReviewMode"
+    ) {
         return None;
     }
     let call_id = item
@@ -339,13 +353,20 @@ fn parse_codex_tool_item(params: &Value, completed: bool) -> Option<ToolCallInfo
         ToolCallStatus::Running
     };
 
-    let summary = item
-        .get("command")
-        .or_else(|| item.get("tool"))
-        .or_else(|| item.get("query"))
-        .and_then(Value::as_str)
-        .unwrap_or(item_type)
-        .to_owned();
+    let summary = match item_type {
+        "contextCompaction" => String::from("Compact conversation"),
+        "enteredReviewMode" => item.get("review").and_then(Value::as_str).map_or_else(
+            || String::from("Review"),
+            |target| format!("Review {target}"),
+        ),
+        _ => item
+            .get("command")
+            .or_else(|| item.get("tool"))
+            .or_else(|| item.get("query"))
+            .and_then(Value::as_str)
+            .unwrap_or(item_type)
+            .to_owned(),
+    };
 
     let mut touched_files = Vec::new();
     if let Some(changes) = item.get("changes").and_then(Value::as_array) {
