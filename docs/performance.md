@@ -47,3 +47,12 @@ cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-thre
 ## Editor comparison
 
 A side-by-side comparison with other editors will be published together with the next CresoEdit release. It will measure every editor in its normal, signed-in setup with the same project open, using the macOS memory footprint (the *Memory* value in Activity Monitor) of the whole process tree.
+
+Run the comparison from macOS Terminal, with the terminal in this repository. Open one window per editor, match their window sizes and display, and close agent chats and integrated terminals. For the empty-window baseline, use no open project or files. For the project comparison, open the CresoEdit repository and the same files in each editor. Let both editors settle for two minutes before starting each run.
+
+```bash
+python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "Empty window, no project"
+python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "CresoEdit repository, README.md and crates/creso-core/src/lib.rs open"
+```
+
+Attach mode takes three samples from the running processes and writes Markdown and JSON reports to `target/bench/attach-*`. It sums the physical footprint of the main process, its descendants, and detached helpers in the app bundle. Keep the empty-window run separate from the project run. The report uses the scenario label you supply, so confirm the editor state before each run.

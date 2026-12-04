@@ -17,6 +17,9 @@ editor that is already running, so open editor sessions are never touched.
 Usage:
     python3 -I scripts/bench-editors.py [--runs 5] [--mem-runs 3] [--settle 30]
         [--only "Zed,Visual Studio Code"] [--include-cresoedit]
+    python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "Empty window"
+
+Attach mode only samples running apps. It never launches or quits an editor.
 """
 
 from __future__ import annotations
@@ -237,22 +240,19 @@ def footprint_mib(pids: list[int]) -> float:
     return total / (1024 * 1024)
 
 
+def parse_cpu_time(value: str) -> float:
+    days, sep, clock = value.partition("-")
+    total = int(days) * 86400 if sep else 0
+    for column, scale in zip(reversed((clock if sep else value).split(":")), (1, 60, 3600)):
+        total += float(column) * scale
+    return total
+
+
 def cpu_seconds(pids: list[int]) -> float:
     out = subprocess.run(
         ["ps", "-o", "time=", "-p", ",".join(map(str, pids))], capture_output=True, text=True
     )
-    total = 0.0
-    for t in out.stdout.split():
-        days = 0
-        if "-" in t:
-            d, t = t.split("-", 1)
-            days = int(d)
-        bits = [float(x) for x in t.split(":")]
-        while len(bits) < 3:
-            bits.insert(0, 0.0)
-        h, m, s = bits[-3:]
-        total += days * 86400 + h * 3600 + m * 60 + s
-    return total
+    return sum(parse_cpu_time(value) for value in out.stdout.split())
 
 
 def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path) -> Result:
@@ -373,6 +373,193 @@ def machine_label() -> str:
     return f"{chip}, {mem // 2**30} GB RAM, macOS {platform.mac_ver()[0]}"
 
 
+@dataclass(frozen=True)
+class Process:
+    pid: int
+    parent: int
+    started: str
+    executable: str
+    cpu_seconds: float
+
+    @property
+    def identity(self) -> tuple[int, str, str]:
+        return self.pid, self.started, self.executable
+
+
+def process_snapshot() -> dict[int, Process]:
+    out = subprocess.run(
+        ["ps", "-axww", "-o", "pid=,ppid=,lstart=,time=,comm="],
+        capture_output=True, text=True, check=True,
+    )
+    processes = {}
+    for line in out.stdout.splitlines():
+        fields = line.split(maxsplit=8)
+        if len(fields) == 9:
+            pid, parent, *started, cpu, executable = fields
+            processes[int(pid)] = Process(
+                int(pid), int(parent), " ".join(started), executable, parse_cpu_time(cpu)
+            )
+    return processes
+
+
+def editor_processes(
+    processes: dict[int, Process], app: Path, exe: Path
+) -> tuple[set[int], list[Process]]:
+    roots = {p.pid for p in processes.values() if p.executable == str(exe)}
+    if not roots:
+        return roots, []
+    children: dict[int, list[int]] = {}
+    for proc in processes.values():
+        children.setdefault(proc.parent, []).append(proc.pid)
+    detached = [
+        p.pid for p in processes.values()
+        if p.parent == 1 and p.executable.startswith(f"{app}/Contents/")
+    ]
+    pending = list(roots) + detached
+    members: set[int] = set()
+    while pending:
+        pid = pending.pop()
+        if pid not in members:
+            members.add(pid)
+            pending.extend(children.get(pid, []))
+    return roots, [processes[pid] for pid in sorted(members)]
+
+
+def physical_footprints(pids: set[int]) -> dict[int, int]:
+    if not pids:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="bench-footprint-") as work:
+        path = Path(work) / "footprint.json"
+        args = ["footprint", "--noCategories", "-f", "bytes", "-j", str(path)]
+        for pid in sorted(pids):
+            args.extend(["-p", str(pid)])
+        out = subprocess.run(args, capture_output=True, text=True, timeout=30)
+        if not path.is_file():
+            raise RuntimeError(out.stderr.strip() or "footprint did not produce JSON")
+        # A process can exit during sampling while the remaining PIDs still produce data.
+        data = json.loads(path.read_text())
+    return {
+        proc["pid"]: proc["auxiliary"]["phys_footprint"]
+        for proc in data["processes"]
+        if "phys_footprint" in proc.get("auxiliary", {})
+    }
+
+
+def attach_sample(
+    roots: set[int],
+    before: list[Process],
+    after: list[Process],
+    footprints: dict[int, int],
+    elapsed: float,
+) -> dict:
+    after_by_identity = {proc.identity: proc for proc in after}
+    after_by_pid = {proc.pid: proc for proc in after}
+    processes = [
+        {
+            "pid": proc.pid,
+            "name": Path(proc.executable).name,
+            "is_editor_executable": proc.pid in roots,
+            "footprint_bytes": (
+                footprints.get(proc.pid)
+                if after_by_pid.get(proc.pid, proc).identity == proc.identity else None
+            ),
+        }
+        for proc in before
+    ]
+    sizes = [proc["footprint_bytes"] for proc in processes]
+    same_processes = {proc.identity for proc in before} == after_by_identity.keys()
+    complete = bool(before) and all(size is not None for size in sizes)
+    return {
+        "processes": processes,
+        "footprint_bytes": sum(sizes) if complete else None,
+        "cpu_window_seconds": elapsed,
+        "idle_cpu_percent": (
+            100 * sum(after_by_identity[p.identity].cpu_seconds - p.cpu_seconds for p in before)
+            / elapsed
+            if before and same_processes else None
+        ),
+    }
+
+
+def attach_markdown(results: list[dict], scenario: str, machine: str, idle: float) -> str:
+    lines = [
+        f"Running editor comparison - {time.strftime('%Y-%m-%d')}, {machine}",
+        "",
+        f"Scenario (operator supplied): {scenario}",
+        "",
+        "| Editor | Version | Physical footprint (median) | Complete samples | Idle CPU (median) |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for result in results:
+        samples = result["samples"]
+        memory = [s["footprint_bytes"] / 2**20 for s in samples if s["footprint_bytes"] is not None]
+        cpu = [s["idle_cpu_percent"] for s in samples if s["idle_cpu_percent"] is not None]
+        lines.append(
+            f"| {result['name']} | {result['version']} | {med1(memory)} "
+            f"| {len(memory)}/{len(samples)} | {med1(cpu)} |"
+        )
+    lines.extend([
+        "",
+        f"Memory is the sum of per-process physical footprints in MiB. CPU is in percent "
+        f"(100 = one core), measured over {idle:g} s per sample when process membership is stable. "
+        "Three samples are scheduled 20 s apart.",
+    ])
+    for result in results:
+        lines.extend(["", f"### {result['name']}", ""])
+        for index, sample in enumerate(result["samples"], 1):
+            processes = sample["processes"]
+            lines.append(f"- Sample {index}" + ("" if processes else " — no running instance found"))
+            for proc in processes:
+                size = proc["footprint_bytes"]
+                label = f"{size / 2**20:.1f} MiB" if size is not None else "unavailable"
+                lines.append(f"  - {proc['name']} (PID {proc['pid']}) — {label}")
+    return "\n".join(lines) + "\n"
+
+
+def bench_running(editors: list[Editor], args: argparse.Namespace, stamp: str) -> int:
+    bundles = [APPS / ed.app for ed in editors]
+    info = [bundle_info(app) for app in bundles]
+    results = [
+        {"name": ed.name, "version": version, "samples": []}
+        for ed, (_, version) in zip(editors, info)
+    ]
+    targets = [(app, exe) for app, (exe, _) in zip(bundles, info)]
+    machine = machine_label()
+    first = time.monotonic()
+    for index in range(3):
+        time.sleep(max(0, first + index * 20 - time.monotonic()))
+        log(f"Sampling running editors ({index + 1}/3)")
+        before = process_snapshot()
+        start = time.monotonic()
+        groups = [editor_processes(before, app, exe) for app, exe in targets]
+        try:
+            footprints = physical_footprints({proc.pid for _, group in groups for proc in group})
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
+            log(f"Footprint unavailable: {error}")
+            footprints = {}
+        time.sleep(max(0, start + args.idle - time.monotonic()))
+        after = process_snapshot()
+        elapsed = time.monotonic() - start
+        for result, (app, exe), (roots, group) in zip(results, targets, groups):
+            _, current = editor_processes(after, app, exe)
+            result["samples"].append(attach_sample(roots, group, current, footprints, elapsed))
+    report = attach_markdown(results, args.scenario, machine, args.idle)
+    path = args.out / f"attach-{stamp}"
+    path.with_suffix(".md").write_text(report)
+    path.with_suffix(".json").write_text(json.dumps({
+        "machine": machine,
+        "scenario": args.scenario,
+        "sample_interval_seconds": 20,
+        "idle_seconds": args.idle,
+        "results": results,
+    }, indent=2) + "\n")
+    sys.stdout.write(report)
+    log(f"Wrote {path}.md and {path}.json")
+    return int(any(
+        not any(s["footprint_bytes"] is not None for s in r["samples"]) for r in results
+    ))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--runs", type=int, default=5)
@@ -381,7 +568,10 @@ def main() -> int:
     parser.add_argument("--idle", type=float, default=10)
     parser.add_argument("--warmup-settle", type=float, default=10)
     parser.add_argument("--timeout", type=float, default=60)
-    parser.add_argument("--only", default="", help="comma-separated editor names")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", default="", help="comma-separated editor names")
+    selection.add_argument("--attach", help="measure running editors by comma-separated name")
+    parser.add_argument("--scenario", default="Current sessions", help="label for an attach report")
     parser.add_argument("--include-cresoedit", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "target" / "bench")
     args = parser.parse_args()
@@ -390,9 +580,20 @@ def main() -> int:
         log("ERROR: bench-editors.py supports macOS only.")
         return 1
 
-    editors = EDITORS + ([CRESOEDIT] if args.include_cresoedit else [])
-    if args.only:
-        wanted = {n.strip().lower() for n in args.only.split(",")}
+    editors = EDITORS + ([CRESOEDIT] if args.include_cresoedit or args.attach else [])
+    names = args.attach if args.attach is not None else args.only
+    if args.attach is not None:
+        if not 0 < args.idle <= 20:
+            parser.error("--attach requires --idle to be greater than 0 and at most 20")
+        requested = {name.strip().lower() for name in names.split(",")}
+        installed = {
+            name.lower() for editor in editors if (APPS / editor.app).is_dir()
+            for name in (editor.name, editor.app)
+        }
+        if requested - installed:
+            parser.error("editor names unavailable in /Applications: " + ", ".join(sorted(requested - installed)))
+    if names:
+        wanted = {n.strip().lower() for n in names.split(",")}
         editors = [e for e in editors if e.name.lower() in wanted or e.app.lower() in wanted]
     editors = [e for e in editors if (APPS / e.app).is_dir()]
     if not editors:
@@ -401,6 +602,12 @@ def main() -> int:
 
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%S")
+    if args.attach:
+        try:
+            return bench_running(editors, args, stamp)
+        except (OSError, subprocess.CalledProcessError) as error:
+            log(f"Could not sample running editors: {error}")
+            return 1
     # Short base path: Electron editors put a Unix socket in the profile dir, and
     # macOS limits socket paths to ~104 bytes.
     work = Path(tempfile.mkdtemp(prefix="bench-editors-", dir="/tmp"))
