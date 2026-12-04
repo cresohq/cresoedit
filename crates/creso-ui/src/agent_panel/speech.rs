@@ -18,7 +18,7 @@ impl AgentPanelState {
         config: &creso_core::AppConfig,
         window: &Window,
         cx: &mut Context<'_, CresoWorkspace>,
-    ) -> (Entity<SpeechState>, Subscription, Subscription) {
+    ) -> (Entity<SpeechState>, Subscription) {
         let locale = persisted_speech_locale(config.speech_locale.as_deref());
         Self::new_speech_state(
             config.speech_engine,
@@ -35,7 +35,7 @@ impl AgentPanelState {
         locale: Option<&'static str>,
         window: &Window,
         cx: &mut Context<'_, CresoWorkspace>,
-    ) -> (Entity<SpeechState>, Subscription, Subscription) {
+    ) -> (Entity<SpeechState>, Subscription) {
         let model_id = model_id.to_owned();
         let state = cx.new(|cx| {
             let speech = SpeechState::new(cx);
@@ -62,27 +62,17 @@ impl AgentPanelState {
         let events = cx.subscribe_in(&state, window, |this, _, event, window, cx| {
             this.handle_agent_speech_event(event, window, cx);
         });
-        let mut previous_status = state.read(cx).status();
-        let observer = cx.observe(&state, move |_, state, cx| {
-            let status = state.read(cx).status();
-            if status != previous_status {
-                previous_status = status;
-                cx.notify();
-            }
-        });
-        (state, events, observer)
+        (state, events)
     }
 }
 
 impl CresoWorkspace {
     fn rebuild_agent_speech_state(&self, window: &Window, cx: &mut Context<'_, Self>) {
         let speech = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
-        self.update_agent_state(cx, |agents| {
-            (
-                agents.speech_state,
-                agents.speech_sub,
-                agents.speech_observer,
-            ) = speech;
+        self.agent_panel.update(cx, |panel, cx| {
+            (panel.state.speech_state, panel.state.speech_sub) = speech;
+            panel.rebind_speech_ui(cx);
+            cx.notify();
         });
     }
 

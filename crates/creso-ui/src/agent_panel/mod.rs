@@ -10,6 +10,7 @@ mod archive;
 mod cli;
 mod cli_toast;
 mod conversation;
+mod dictation_waveform;
 mod dock;
 mod events;
 mod inline_attachments;
@@ -84,7 +85,6 @@ pub(crate) struct AgentPanelState {
     skill_picker: skills::SkillPicker,
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
-    speech_observer: Subscription,
     speech_locale: Option<&'static str>,
     speech_prefix: InputContent,
     /// How the next [`SpeechEvent::Cancelled`](gpui_kit::component::speech::SpeechEvent::Cancelled) should treat the prompt/status.
@@ -108,7 +108,7 @@ impl AgentPanelState {
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
-        let (speech_state, speech_sub, speech_observer) = Self::new_speech_state(
+        let (speech_state, speech_sub) = Self::new_speech_state(
             config.speech_engine,
             &config.speech_model,
             speech_locale,
@@ -146,7 +146,6 @@ impl AgentPanelState {
             skill_picker: skills::SkillPicker::default(),
             speech_state,
             speech_sub,
-            speech_observer,
             speech_locale,
             speech_prefix: InputContent::new(""),
             speech_cancel_mode: SpeechCancelMode::RestorePrompt,

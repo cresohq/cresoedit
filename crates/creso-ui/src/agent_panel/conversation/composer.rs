@@ -13,11 +13,11 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants},
     input::{Enter, Escape, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
-    speech::{SpeechState, SpeechStatus, SpeechWaveform},
+    speech::{SpeechState, SpeechStatus},
 };
 use gpui_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, WeakEntity, div, px, rems,
+    StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, div, px, rems,
 };
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -64,7 +64,7 @@ impl AgentPanelView {
                 .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
                 .disabled(session.state.rewinding || !session.state.pending_image_pastes.is_empty())
                 .tooltip({
-                    let dictating = self.state.speech_state.read(cx).status().is_active()
+                    let dictating = self.speech_ui.status.is_active()
                         && self.config(cx).speech_engine == SpeechEngine::Local;
                     if dictating {
                         String::from("Stop, transcribe, and send")
@@ -301,10 +301,13 @@ impl AgentPanelView {
                     .status(&self.config(cx).speech_model),
                 SpeechModelState::Installed
             );
-        let state = self.state.speech_state.read(cx);
-        let status = state.status();
+        // Use the mirrored snapshot — never `speech_state.read` here, or level
+        // ticks / waveform animation frames dirty the whole panel and flicker hover.
+        let status = self.speech_ui.status;
         let capturing = status.is_capturing();
-        let available = status.is_active() || state.is_available(cx);
+        // Local Whisper availability tracks the model file; once Settings marks it
+        // installed, treat the control as available even if the snapshot is stale.
+        let available = self.speech_ui.available || (local_engine && !needs_model);
         let (icon, label) = if status == SpeechStatus::Stopping {
             (LucideIcon::RefreshCw, "Transcribing…")
         } else if capturing {
@@ -347,11 +350,18 @@ impl AgentPanelView {
                 }),
         );
         if capturing && local_engine {
+            // Must be `.cached` with a definite size: the agent panel itself is
+            // cached, and GPUI only splices nested dirty views without rebuilding
+            // the panel when those nested views are cached too. Without this,
+            // waveform animation frames rebuild the whole fullscreen composer
+            // and hover/tooltips flicker.
             controls = controls.child(
-                SpeechWaveform::new(&self.state.speech_state)
-                    .liquid()
-                    .xsmall()
-                    .w(px(120.)),
+                self.dictation_waveform.clone().cached(
+                    StyleRefinement::default()
+                        .w(px(120.))
+                        .h(px(12.))
+                        .flex_shrink_0(),
+                ),
             );
         }
         if status.is_active() {
