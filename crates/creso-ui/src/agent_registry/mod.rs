@@ -379,9 +379,16 @@ impl AgentRegistry {
                         reg.persistence
                             .persist_async(canonical_cwd.clone(), snapshot, cx);
                     }
-                    reg.workspaces
-                        .get(&canonical_cwd)
-                        .map_or_else(Vec::new, |rt| rt.sessions_resuming_queue(&newly_added_ids))
+                    let Some(rt) = reg.workspaces.get(&canonical_cwd) else {
+                        return Vec::new();
+                    };
+                    let resume = rt.sessions_resuming_queue(&newly_added_ids);
+                    tracing::info!(
+                        queued = rt.queued_prompt_count(),
+                        resuming_chats = resume.len(),
+                        "Restored agent chat queues"
+                    );
+                    resume
                 });
                 for local_id in resume_queues {
                     Self::start_prompt_queue(&canonical_cwd, local_id, cx);
@@ -534,6 +541,10 @@ impl AgentRegistry {
                     && rt.chat_store.load_error().is_none()
                     && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
                 {
+                    tracing::info!(
+                        queued = rt.queued_prompt_count(),
+                        "Saving agent chats before quit"
+                    );
                     let snapshot = rt.chat_store.take_persist_snapshot();
                     reg.persistence.flush_sync(&path, snapshot);
                 }
