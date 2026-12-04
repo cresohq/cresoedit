@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 - **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
 - **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
 
-![CresoEdit editing its own Rust source, with the project explorer on the left and a Codex chat docked on the right.](docs/media/workspace.webp)
+![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
