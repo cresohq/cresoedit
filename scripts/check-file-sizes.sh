@@ -3,6 +3,8 @@ set -euo pipefail
 
 soft_limit=700
 hard_limit=800
+# Larger `#[cfg(test)]` modules move to a sibling `tests.rs` so the limits measure production code.
+inline_test_limit=100
 allowlist=scripts/file-size-allowlist.txt
 cd "$(dirname "$0")/.."
 
@@ -76,11 +78,46 @@ BASE_LINE_COUNTS="$base_line_counts" awk -v hard="$hard_limit" -v prev_hard="$pr
 ' - "$allowlist" <<< "$previous_allowlist" >&2
 
 failed=0
+
+# Soft-limit warnings only for files changed against $base (plus untracked files), so they stay
+# actionable for whoever touches the file. CRESO_FILE_SIZE_WARN_ALL=1 lists every file.
+changed_files="$(
+    {
+        git diff --name-only ${base:+"$base"} -- crates extensions 2>/dev/null || true
+        git ls-files --others --exclude-standard -- crates extensions 2>/dev/null || true
+    } | sort -u
+)"
+should_warn() {
+    [ "${CRESO_FILE_SIZE_WARN_ALL:-0}" = 1 ] || grep -Fxq -- "$1" <<< "$changed_files"
+}
+
+echo "Checking inline test modules (max $inline_test_limit lines)..."
+if ! find crates extensions -type f -name '*.rs' -print0 | xargs -0 awk -v max="$inline_test_limit" '
+    FNR == 1 { in_mod = 0; test_attr = 0 }
+    !in_mod && /^#\[cfg\((all\()?test/ { test_attr = 1; next }
+    !in_mod && /^#\[/ { next }
+    !in_mod && test_attr && /^(pub(\([^)]*\))? )?mod [A-Za-z0-9_]+ \{[[:space:]]*$/ {
+        in_mod = 1; start = FNR; test_attr = 0; next
+    }
+    !in_mod { test_attr = 0; next }
+    /^\}[[:space:]]*$/ {
+        body = FNR - start - 1
+        if (body > max) {
+            printf "ERROR: %s:%d has a %d-line inline test module (max %d). Move it to a sibling tests.rs (`#[cfg(test)] mod tests;`).\n", FILENAME, start, body, max
+            failed = 1
+        }
+        in_mod = 0
+    }
+    END { exit failed }
+' >&2; then
+    failed=1
+fi
+
 while IFS= read -r -d '' file; do
     lines="$(awk 'END { print NR }' "$file")"
     max="$(awk -v path="$file" '$1 == path { print $2; exit }' "$allowlist")"
 
-    if [ "$lines" -ge "$soft_limit" ]; then
+    if [ "$lines" -ge "$soft_limit" ] && should_warn "$file"; then
         echo "WARN: $file has $lines lines (soft limit $soft_limit)."
     fi
     if [ "$lines" -gt "${max:-$hard_limit}" ]; then
