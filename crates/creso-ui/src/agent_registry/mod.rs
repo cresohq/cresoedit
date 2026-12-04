@@ -617,14 +617,9 @@ impl AgentRegistry {
         if rt.load_state != StoreLoadState::Loaded || rt.chat_store.load_error().is_some() {
             return;
         }
-        let Some(s) = rt.session(local_id) else {
-            return;
-        };
-        if s.ephemeral || !s.has_persistable_content() {
+        if !rt.store_session(local_id) {
             return;
         }
-        let stored = s.to_stored_chat(false);
-        rt.chat_store.upsert(stored);
         let snapshot = rt.chat_store.take_persist_snapshot();
         if throttle {
             self.persistence
