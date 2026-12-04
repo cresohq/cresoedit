@@ -33,12 +33,12 @@ pub use hub::{
 };
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 pub use model::{
-    ALL_PROVIDERS, AccountProfile, AgentPlan, AgentRunState, ApprovalMode, ChatMessage,
-    ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
-    ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
-    PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, ScheduledPrompt,
-    ScheduledPromptQueue, SessionSummary, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow,
-    collect_chat_edited_files,
+    ALL_PROVIDERS, AccountProfile, AgentCommand, AgentPlan, AgentRunState, ApprovalMode,
+    ChatMessage, ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment,
+    InstallMethod, ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest,
+    PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt,
+    ScheduledPrompt, ScheduledPromptQueue, SessionSummary, ToolCallInfo, ToolCallStatus,
+    UsageSnapshot, UsageWindow, collect_chat_edited_files,
 };
 pub use oneshot::{
     CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,

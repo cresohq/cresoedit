@@ -13,7 +13,8 @@ pub const ACCOUNT_SWITCH_HANDOFF_BUDGET: usize = 48_000;
 /// Non-image attachments with a valid [`ContextAttachment::inline_range`] are expanded directly at
 /// their exact position in `prompt`, preserving the user's prose order. Non-image attachments
 /// without a valid inline range (including legacy stored messages) are listed in a leading
-/// `"Attached workspace context:"` block. Image attachments are skipped here because protocols
+/// `"Attached workspace context:"` block, or a trailing one when the prompt starts with a slash
+/// command so the agent still recognizes it. Image attachments are skipped here because protocols
 /// transmit them as structured image content blocks.
 pub fn format_prompt_with_attachments(prompt: &str, attachments: &[ContextAttachment]) -> String {
     let mut header_files: Vec<&ContextAttachment> = Vec::new();
@@ -75,11 +76,24 @@ pub fn format_prompt_with_attachments(prompt: &str, attachments: &[ContextAttach
             out.push('\n');
         }
     }
+    if starts_with_slash_command(&body) {
+        // Agents only recognize a slash command at the very start of the prompt.
+        let mut command = body;
+        command.push_str("\n\n");
+        command.push_str(out.trim_end());
+        return command;
+    }
     if !body.is_empty() {
         out.push('\n');
         out.push_str(&body);
     }
     out
+}
+
+fn starts_with_slash_command(text: &str) -> bool {
+    text.strip_prefix('/')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|ch| !ch.is_whitespace() && ch != '/')
 }
 
 const fn is_valid_inline_range(prompt: &str, start: usize, end: usize) -> bool {

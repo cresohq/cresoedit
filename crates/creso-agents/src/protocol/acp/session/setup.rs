@@ -6,9 +6,11 @@ use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::debug;
 
+use super::super::commands::parse_available_commands;
 use super::super::mapping::{
-    acp_title, acp_title_event, acp_title_update, extract_models_from_config_options,
-    parse_acp_config_options, parse_acp_models, parse_acp_session_list,
+    acp_title, acp_title_event, acp_title_update, acp_update_kind,
+    extract_models_from_config_options, parse_acp_config_options, parse_acp_models,
+    parse_acp_session_list,
 };
 use super::super::transport::{initialize, spawn};
 use super::AcpSession;
@@ -17,8 +19,8 @@ use crate::hub::SessionLaunchSpec;
 use crate::oneshot::pick_fast_oneshot_model;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::{
-    AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
-    ModelInfo, ProviderId, SessionSummary,
+    AccountProfile, AgentCommand, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice,
+    LocalSessionId, ModelInfo, ProviderId, SessionSummary,
 };
 
 const RPC_INIT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -79,9 +81,11 @@ pub(super) fn initialize_acp_session(
         .or(loaded_id)
         .unwrap_or_else(|| String::from("default"));
 
-    let restored_title = loaded
-        .then(|| drain_acp_load_replay(incoming_rx, &remote_session_id))
-        .flatten();
+    let replay = if loaded {
+        drain_acp_load_replay(incoming_rx, &remote_session_id)
+    } else {
+        LoadReplay::default()
+    };
     let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
     let oneshot_model = spec
         .oneshot_text
@@ -113,11 +117,14 @@ pub(super) fn initialize_acp_session(
         account_label: spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
         supports_images,
     });
-    if let Some(title) = restored_title
-        .as_deref()
-        .or_else(|| acp_title(&session_val))
-    {
+    if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
+    }
+    if let Some(commands) = replay.commands {
+        let _ = event_tx.send_blocking(AgentEvent::CommandsUpdated {
+            local_id,
+            commands: commands.into(),
+        });
     }
 
     Some(AcpSession {
@@ -295,17 +302,32 @@ fn open_or_resume_acp_session(
     )
 }
 
-/// Discards replayed messages already persisted by CresoEdit, keeping the provider's title.
+/// Session metadata kept from the frames an agent sends while replaying a loaded session.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LoadReplay {
+    title: Option<String>,
+    commands: Option<Vec<AgentCommand>>,
+}
+
+/// Discards replayed messages already persisted by CresoEdit, keeping the provider's title and
+/// slash commands.
 fn drain_acp_load_replay(
     incoming_rx: &Receiver<IncomingRpc>,
     remote_session_id: &str,
-) -> Option<String> {
-    let mut title = None;
+) -> LoadReplay {
+    let mut replay = LoadReplay::default();
     while let Ok(msg) = incoming_rx.try_recv() {
         match msg {
             IncomingRpc::Notification { method, params } if method == "session/update" => {
                 if let Some(name) = acp_title_update(&params, remote_session_id) {
-                    title = Some(name.to_owned());
+                    replay.title = Some(name.to_owned());
+                }
+                let update = params.get("update").unwrap_or(&params);
+                if matches!(
+                    acp_update_kind(update),
+                    "available_commands_update" | "availableCommandsUpdate"
+                ) {
+                    replay.commands = Some(parse_available_commands(update));
                 }
             }
             other => {
@@ -313,7 +335,7 @@ fn drain_acp_load_replay(
             }
         }
     }
-    title
+    replay
 }
 
 fn resolve_initial_models_and_options(
@@ -412,7 +434,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn load_replay_keeps_only_the_session_title() -> Result<(), Box<dyn std::error::Error>> {
+    fn load_replay_keeps_only_the_session_title_and_commands()
+    -> Result<(), Box<dyn std::error::Error>> {
         let params = serde_json::json!({
             "sessionId": "chat-1",
             "update": { "sessionUpdate": "session_info_update", "title": " Fix parser " }
@@ -429,9 +452,21 @@ mod tests {
             method: String::from("session/update"),
             params,
         })?;
+        replay.try_send(IncomingRpc::Notification {
+            method: String::from("session/update"),
+            params: serde_json::json!({
+                "sessionId": "chat-1",
+                "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": [{ "name": "compact", "description": "Compact" }]
+                }
+            }),
+        })?;
+        let restored = drain_acp_load_replay(&incoming, "chat-1");
+        assert_eq!(restored.title.as_deref(), Some("Fix parser"));
         assert_eq!(
-            drain_acp_load_replay(&incoming, "chat-1").as_deref(),
-            Some("Fix parser")
+            restored.commands.as_deref().map(<[AgentCommand]>::len),
+            Some(1)
         );
         assert!(incoming.is_empty());
         Ok(())
