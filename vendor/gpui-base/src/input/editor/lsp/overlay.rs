@@ -49,6 +49,8 @@ impl CodeActionMenuState {
 pub struct HoverPopoverState {
     pub symbol_range: Range<usize>,
     pub hover: Hover,
+    // CresoEdit patch: the host supplies the tooltip view.
+    pub(super) tooltip: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -104,6 +106,7 @@ impl InputBaseState<EditorMode> {
         self.extras.hover_popover = Some(HoverPopoverState {
             symbol_range,
             hover,
+            tooltip: false,
         });
         cx.notify();
     }
@@ -207,7 +210,18 @@ impl InputBaseState<EditorMode> {
     }
 
     pub fn hover_popover(&self) -> Option<&HoverPopoverState> {
-        self.extras.hover_popover.as_ref()
+        self.extras
+            .hover_popover
+            .as_ref()
+            .filter(|hover| !hover.tooltip)
+    }
+
+    /// The current mouse hover, if its provider selected a host-managed tooltip.
+    pub fn hover_tooltip(&self) -> Option<&HoverPopoverState> {
+        self.extras
+            .hover_popover
+            .as_ref()
+            .filter(|hover| hover.tooltip)
     }
 
     pub fn dismiss_lsp_overlays(&mut self, cx: &mut Context<Self>) {

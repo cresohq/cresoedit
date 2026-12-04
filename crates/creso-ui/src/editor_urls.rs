@@ -1,14 +1,17 @@
 //! Detected buffer URLs: underlined, hover tip with shortcut, Cmd/Ctrl-clickable.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use creso_core::{
     DetectedUrl, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, find_urls_capped, url_at_offset_in_line,
 };
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, Rope, RopeExt as _, TextDecoration};
+use gpui_kit::component::input::{EditorState, InputHitArea, Rope, RopeExt as _, TextDecoration};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    App, Bounds, CursorStyle, HighlightStyle, HitboxBehavior, Pixels, UnderlineStyle, Window, px,
+    AnyTooltip, App, Bounds, CursorStyle, Entity, HighlightStyle, HitboxBehavior, IntoElement,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Styled, UnderlineStyle, Window, canvas, px,
 };
 use lsp_types::{
     Hover, HoverContents, LocationLink, MarkupContent, MarkupKind, Position, Range as LspRange,
@@ -58,8 +61,8 @@ fn definitions_for_detected(text: &Rope, detected: &DetectedUrl) -> Vec<Location
 fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
-            kind: MarkupKind::Markdown,
-            value: format!("**{shortcut}** Open"),
+            kind: MarkupKind::PlainText,
+            value: format!("{shortcut} Open"),
         }),
         range: Some(lsp_range_for_bytes(text, &detected.range)),
     }
@@ -78,6 +81,78 @@ pub(crate) fn url_definitions_at(text: &Rope, offset: usize) -> Vec<LocationLink
 pub(crate) fn url_hover_at(text: &Rope, offset: usize, cx: &App) -> Option<Hover> {
     detected_url_at(text, offset)
         .map(|detected| hover_for_detected(text, &detected, open_link_shortcut_label(cx)))
+}
+
+pub(crate) fn url_hover_label(hover: &Hover) -> Option<&str> {
+    let HoverContents::Markup(MarkupContent {
+        kind: MarkupKind::PlainText,
+        value,
+    }) = &hover.contents
+    else {
+        return None;
+    };
+    Some(value)
+}
+
+fn pointer_over_hover(editor: &EditorState, position: Point<Pixels>) -> bool {
+    editor.hover_tooltip().is_some_and(|hover| {
+        editor.input_bounds().contains(&position)
+            && editor.hit_test(position).is_some_and(|hit| {
+                !hit.spacer
+                    && matches!(hit.area, InputHitArea::Text { offset, .. } if hover.symbol_range.contains(&offset))
+            })
+    })
+}
+
+/// Presents the editor's delayed link hover through GPUI's compact tooltip layer.
+pub(crate) fn render_url_hover_tooltip(editor: Entity<EditorState>) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let state = editor.read(cx);
+            let hover = state.hover_tooltip()?;
+            let position = window.mouse_position();
+            if pointer_over_hover(state, position)
+                && let Some(label) = url_hover_label(&hover.hover)
+            {
+                let view = Tooltip::new(label.to_owned()).build(window, cx);
+                let editor = editor.downgrade();
+                window.set_tooltip(AnyTooltip {
+                    view,
+                    mouse_position: position,
+                    check_visible_and_update: Rc::new(move |_, window, cx| {
+                        editor.upgrade().is_some_and(|editor| {
+                            pointer_over_hover(editor.read(cx), window.mouse_position())
+                        })
+                    }),
+                });
+            }
+            Some(editor)
+        },
+        |_, editor, window, _| {
+            let Some(editor) = editor else {
+                return;
+            };
+            window.on_mouse_event({
+                let editor = editor.clone();
+                move |event: &MouseMoveEvent, phase, _, cx| {
+                    // Clear before the editor requests a hover at the new location.
+                    if phase.capture()
+                        && editor.read(cx).hover_tooltip().is_some()
+                        && !pointer_over_hover(editor.read(cx), event.position)
+                    {
+                        editor.update(cx, EditorState::clear_hover_state);
+                    }
+                }
+            });
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+                if phase.capture() && editor.read(cx).hover_tooltip().is_some() {
+                    editor.update(cx, EditorState::clear_hover_state);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// Returns the normalized URL under the editor caret, if one is detected.
@@ -197,7 +272,7 @@ pub(crate) fn paint_url_link_cursors(
 mod tests {
     use std::error::Error;
 
-    use super::{definitions_for_detected, detected_url_at, hover_for_detected};
+    use super::{definitions_for_detected, detected_url_at, hover_for_detected, url_hover_label};
     use creso_core::find_urls;
     use gpui_kit::component::input::Rope;
     use lsp_types::HoverContents;
@@ -227,12 +302,28 @@ mod tests {
             .find("example")
             .ok_or_else(|| "missing example fixture offset".to_owned())?;
         let detected = detected_url_at(&rope, offset).ok_or_else(|| "expected url".to_owned())?;
-        let hover = hover_for_detected(&rope, &detected, "⌘Click");
-        let HoverContents::Markup(markup) = hover.contents else {
-            return Err("expected markup hover".into());
-        };
-        assert_eq!(markup.value, "**⌘Click** Open");
+        for (shortcut, label) in [("⌘Click", "⌘Click Open"), ("Ctrl+Click", "Ctrl+Click Open")]
+        {
+            let hover = hover_for_detected(&rope, &detected, shortcut);
+            assert_eq!(url_hover_label(&hover), Some(label));
+            assert_eq!(
+                hover.range,
+                Some(super::lsp_range_for_bytes(&rope, &detected.range))
+            );
+        }
         Ok(())
+    }
+
+    #[test]
+    fn markdown_hover_does_not_get_a_tooltip() {
+        let hover = lsp_types::Hover {
+            contents: HoverContents::Markup(lsp_types::MarkupContent {
+                kind: lsp_types::MarkupKind::Markdown,
+                value: "`signature`".into(),
+            }),
+            range: None,
+        };
+        assert_eq!(url_hover_label(&hover), None);
     }
 
     #[test]
