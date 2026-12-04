@@ -138,8 +138,15 @@ These rules apply when an agent works on a GitHub issue without the user watchin
 
 ### 7.1 Issues
 - Autonomous work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label. The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
-- An agent that writes an issue fills in every section of the template. It adds `agent:ready` only when the user asked for that.
 - **Decide technical questions yourself** (§3.3). **Do not guess on product questions** (scope, naming, defaults the issue does not settle, UI that users will see in a way the issue does not describe). Ask them in an issue comment, replace `agent:ready` with `agent:blocked`, and stop.
+
+**Writing an issue.** When the user asks to turn something into an issue (in any chat, or with `/issue`), or you find out-of-scope work during a task:
+1. Search open and closed issues (`gh issue list --state all --search "<keywords>"`). Comment on or update an existing issue instead of opening a duplicate.
+2. Read the code involved so the issue names the real files, the current behavior, and the constraints. Do not implement anything.
+3. One issue is one PR that can be reviewed on its own. Split larger work into several issues, list them in a tracking issue with a task list, and write `Depends on #N` where the order matters.
+4. Fill in every section of the template and create the issue with `gh issue create --title … --body-file …`. Product decisions the user has not made go under **Open questions**; do not answer them yourself.
+5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`. Add `agent:ready` only when the user asks for it and **Open questions** says `None.`
+6. Reply with the issue link and the open questions, if any.
 
 ### 7.2 Workflow per issue
 1. Replace `agent:ready` with `agent:working`. Create a branch `agent/<issue-number>-<short-slug>` from the latest `origin/main` in a git worktree, with `CARGO_TARGET_DIR` pointing at the main checkout's `target/` (§6.2).
