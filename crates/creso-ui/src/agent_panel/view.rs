@@ -352,7 +352,6 @@ impl CresoWorkspace {
         self.config.agent_rail_collapsed = !self.config.agent_rail_collapsed;
         self.agent_panel
             .update(cx, |panel, _| panel.rail_peek = false);
-        self.sync_agent_panel_config(cx);
         self.persist_config_async(cx);
         cx.notify();
     }

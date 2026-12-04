@@ -63,7 +63,7 @@ impl AgentPanelView {
             );
         } else {
             let now = ZonedDateTime::now();
-            let twelve_hour = crate::clock_format::uses_12_hour_clock();
+            let twelve_hour = self.state.config.twelve_hour_clock;
             for (index, item) in filtered.enumerate() {
                 let restoring = runtime.is_some_and(|rt| rt.restoring_chats.contains(&item.id));
                 let archived_at = archived_at_label(item.updated_at_secs, &now, twelve_hour);

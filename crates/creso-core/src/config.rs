@@ -16,8 +16,8 @@ mod persistence;
 mod types;
 
 pub use types::{
-    FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel, SidebarPosition,
-    SpeechEngine, StatusBarItems,
+    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel,
+    SidebarPosition, SpeechEngine, StatusBarItems,
 };
 
 use crate::{
@@ -54,6 +54,13 @@ pub const MIN_AGENT_DOCK_WIDTH: f32 = 260.0;
 pub const MAX_AGENT_DOCK_WIDTH: f32 = 720.0;
 /// Default AI Agent Dock width in logical pixels.
 pub const DEFAULT_AGENT_DOCK_WIDTH: f32 = 320.0;
+
+/// Shortest chat title shown in agent chat tab tooltips, in characters.
+pub const MIN_AGENT_TOOLTIP_TITLE_CHARS: usize = 16;
+/// Longest chat title shown in agent chat tab tooltips, in characters.
+pub const MAX_AGENT_TOOLTIP_TITLE_CHARS: usize = 256;
+/// Default chat title length in agent chat tab tooltips, in characters.
+pub const DEFAULT_AGENT_TOOLTIP_TITLE_CHARS: usize = 64;
 
 /// Minimum allowed per-window UI zoom scale factor.
 pub const MIN_UI_SCALE: f32 = 0.7;
@@ -131,6 +138,10 @@ pub struct AppConfig {
     pub agent_input_font_size: f32,
     /// Whether the agent composer shows Planned Messages (schedule a prompt for later).
     pub planned_messages_enabled: bool,
+    /// Characters of a chat title shown in agent chat tab tooltips before cutting with `…`.
+    pub agent_tooltip_title_chars: usize,
+    /// 12- or 24-hour clock for times of day, or the OS preference.
+    pub clock_format: ClockFormat,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
     /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
@@ -224,6 +235,8 @@ impl Default for AppConfig {
             agent_dock_width: DEFAULT_AGENT_DOCK_WIDTH,
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
+            agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
+            clock_format: ClockFormat::System,
             agent_fullscreen_split: false,
             agent_rail_collapsed: false,
             ui_scale: DEFAULT_UI_SCALE,
@@ -262,6 +275,7 @@ impl AppConfig {
             DEFAULT_FONT_SIZE
         };
         self.set_agent_input_font_size(self.agent_input_font_size);
+        self.set_agent_tooltip_title_chars(self.agent_tooltip_title_chars);
         self.tab_size = self.tab_size.clamp(1, 16);
         self.autosave_delay_ms = self.autosave_delay_ms.min(30_000);
         self.sidebar_width = if self.sidebar_width.is_finite() {
@@ -379,6 +393,18 @@ impl AppConfig {
         } else {
             DEFAULT_FONT_SIZE
         };
+    }
+
+    /// Sets the agent chat tooltip title length, clamped to the supported range.
+    pub const fn set_agent_tooltip_title_chars(&mut self, chars: usize) -> usize {
+        self.agent_tooltip_title_chars = if chars < MIN_AGENT_TOOLTIP_TITLE_CHARS {
+            MIN_AGENT_TOOLTIP_TITLE_CHARS
+        } else if chars > MAX_AGENT_TOOLTIP_TITLE_CHARS {
+            MAX_AGENT_TOOLTIP_TITLE_CHARS
+        } else {
+            chars
+        };
+        self.agent_tooltip_title_chars
     }
 
     /// Resets `font_size` back to [`DEFAULT_FONT_SIZE`].

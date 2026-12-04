@@ -278,6 +278,7 @@ impl AgentPanelView {
             session.provider.display_name(),
             &session.title,
             session.activity_label(),
+            self.state.config.tooltip_title_chars,
         );
         let bg = if is_active {
             theme.primary.opacity(0.28)
@@ -605,14 +606,16 @@ pub(crate) fn run_state_color(
     }
 }
 
-/// Longest chat title shown in a session tab tooltip before it is cut with `…`.
-const TOOLTIP_TITLE_MAX_CHARS: usize = 64;
-
-/// Tooltip for a chat tab: the title flattened to one line and capped at
-/// [`TOOLTIP_TITLE_MAX_CHARS`], so long first prompts do not fill the screen.
-fn session_tab_tooltip(provider: &str, title: &str, activity: &str) -> String {
+/// Tooltip for a chat tab: the title flattened to one line and capped at `max_title_chars`
+/// (a setting), so long first prompts do not fill the screen.
+fn session_tab_tooltip(
+    provider: &str,
+    title: &str,
+    activity: &str,
+    max_title_chars: usize,
+) -> String {
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title = crate::git_blame::truncate_summary(&title, TOOLTIP_TITLE_MAX_CHARS);
+    let title = crate::git_blame::truncate_summary(&title, max_title_chars);
     format!("{provider} · {title} · {activity} · Right-click to rename")
 }
 
@@ -623,12 +626,12 @@ mod tests {
     #[test]
     fn tooltip_flattens_and_caps_long_titles() {
         let long = format!("Fix the\n  parser {}", "x".repeat(200));
-        let tooltip = session_tab_tooltip("Claude", &long, "idle");
+        let tooltip = session_tab_tooltip("Claude", &long, "idle", 64);
         let title = tooltip
             .strip_prefix("Claude · ")
             .and_then(|rest| rest.strip_suffix(" · idle · Right-click to rename"))
             .unwrap_or_default();
-        assert_eq!(title.chars().count(), TOOLTIP_TITLE_MAX_CHARS);
+        assert_eq!(title.chars().count(), 64);
         assert!(title.starts_with("Fix the parser x"));
         assert!(title.ends_with('…'));
     }
@@ -636,7 +639,7 @@ mod tests {
     #[test]
     fn tooltip_keeps_short_titles_intact() {
         assert_eq!(
-            session_tab_tooltip("Codex", "Short title", "2m ago"),
+            session_tab_tooltip("Codex", "Short title", "2m ago", 64),
             "Codex · Short title · 2m ago · Right-click to rename"
         );
     }

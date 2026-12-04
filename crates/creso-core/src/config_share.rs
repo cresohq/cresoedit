@@ -14,8 +14,9 @@ use serde::Serialize;
 use toml::Value;
 
 use crate::{
-    CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition, LogLevel,
-    RemoteAccessConfig, SidebarPosition, SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
+    ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
+    LogLevel, RemoteAccessConfig, SidebarPosition, SpeechEngine, StatusBarItems,
+    WorkspaceGitPanelState,
     config::{AppConfig, SCHEMA_VERSION},
     icon_pack::FolderIconStyle,
     prompt_skills::PromptSkills,
@@ -57,6 +58,8 @@ struct ShareableConfig<'a> {
     agent_input_font_size: f32,
     planned_messages_enabled: bool,
     agent_fullscreen_split: bool,
+    agent_tooltip_title_chars: usize,
+    clock_format: ClockFormat,
     show_tab_icons: bool,
     show_tab_close_button: bool,
     show_tab_bar_new_button: bool,
@@ -125,6 +128,8 @@ impl<'a> ShareableConfig<'a> {
             agent_input_font_size: config.agent_input_font_size,
             planned_messages_enabled: config.planned_messages_enabled,
             agent_fullscreen_split: config.agent_fullscreen_split,
+            agent_tooltip_title_chars: config.agent_tooltip_title_chars,
+            clock_format: config.clock_format,
             show_tab_icons: config.show_tab_icons,
             show_tab_close_button: config.show_tab_close_button,
             show_tab_bar_new_button: config.show_tab_bar_new_button,
