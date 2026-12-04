@@ -128,6 +128,7 @@ pub(crate) fn modal_backdrop(
 
 impl CresoWorkspace {
     pub(crate) fn render_active_modal(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        render_span!("render_active_modal");
         let modal = self.modal.active.as_ref()?;
 
         match modal {

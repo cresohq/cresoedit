@@ -13,9 +13,13 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[features]
+profiler = ["creso-ui/profiler"]
+
 [dependencies]
 anyhow.workspace = true
 creso-core.workspace = true
 creso-ui.workspace = true
 tracing-appender.workspace = true
+tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }

@@ -8,6 +8,13 @@
     )
 )]
 
+macro_rules! render_span {
+    ($name:literal) => {
+        #[cfg(debug_assertions)]
+        let _render_span = tracing::trace_span!(target: "creso_render", $name).entered();
+    };
+}
+
 mod actions;
 mod agent_panel;
 mod agent_registry;

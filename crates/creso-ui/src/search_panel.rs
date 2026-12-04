@@ -14,6 +14,7 @@ use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
     pub(crate) fn render_search_panel(&self, cx: &Context<'_, Self>) -> AnyElement {
+        render_span!("render_search_panel");
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 

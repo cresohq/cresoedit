@@ -130,6 +130,7 @@ impl BugReport {
 
 impl Render for BugReport {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("BugReport");
         let muted = cx.theme().muted_foreground;
         let diagnostic_label = match self.diagnostics {
             Diagnostics::Available => "Add Diagnostics",

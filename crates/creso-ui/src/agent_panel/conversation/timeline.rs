@@ -68,6 +68,7 @@ impl AgentPanelView {
         let panel = cx.weak_entity();
         timeline.child(
             list(session.ui.timeline.0.clone(), move |index, _, cx| {
+                render_span!("timeline_row");
                 panel
                     .update(cx, |this, cx| {
                         let session = this.agent_session_ref(local_id, cx)?;

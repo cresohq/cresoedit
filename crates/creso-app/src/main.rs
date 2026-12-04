@@ -1,5 +1,8 @@
 //! Binary entrypoint for CresoEdit.
 
+#[cfg(debug_assertions)]
+mod render_counts;
+
 use std::io::{self, IsTerminal, Write};
 use std::panic;
 use std::sync::Arc;
@@ -55,6 +58,8 @@ fn init_logging() -> Option<WorkerGuard> {
     let registry = tracing_subscriber::registry()
         .with(filter)
         .with(stdout_layer);
+    #[cfg(debug_assertions)]
+    let registry = registry.with(render_counts::RenderCounts::default());
     if let Some((file_layer, guard)) = file_layer_and_guard {
         registry.with(file_layer).init();
         Some(guard)

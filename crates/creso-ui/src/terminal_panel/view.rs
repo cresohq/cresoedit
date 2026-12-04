@@ -71,6 +71,7 @@ fn indexed_ansi_color(idx: u8, palette: &TerminalAnsiPalette) -> Hsla {
 
 impl Render for TerminalView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("TerminalView");
         self.render_terminal_panel(cx)
     }
 }

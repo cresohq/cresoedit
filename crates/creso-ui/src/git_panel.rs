@@ -295,6 +295,7 @@ pub(crate) enum ChangeBucket {
 
 impl CresoWorkspace {
     pub(crate) fn render_git_panel(&self, cx: &Context<'_, Self>) -> Div {
+        render_span!("render_git_panel");
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 

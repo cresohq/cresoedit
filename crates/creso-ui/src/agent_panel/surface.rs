@@ -256,6 +256,7 @@ impl AgentPanelView {
 
 impl Render for AgentPanelView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("AgentPanelView");
         match self.layout {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
                 .render_agent_dock(window_fullscreen, cx)
