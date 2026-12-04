@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
+
 ## 1.5.0
 
 ### Updates

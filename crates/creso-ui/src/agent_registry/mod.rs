@@ -14,6 +14,7 @@ pub(crate) mod persistence;
 mod provider_switch;
 pub(crate) mod remote_ops;
 pub(crate) mod runtime;
+mod scheduled;
 pub(crate) mod snapshot;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
