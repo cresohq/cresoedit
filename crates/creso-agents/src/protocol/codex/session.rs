@@ -196,6 +196,8 @@ pub(crate) fn run_codex_session(
                 }
                 state.stderr_tail.push(line);
             }
+            // Codex never sends ordered requests; its turns end with `turn/completed`.
+            SessionInput::Rpc(IncomingRpc::Response { .. }) => {}
             SessionInput::Rpc(IncomingRpc::Exited(code)) => {
                 if code.is_some_and(|c| c != 0) && !state.stderr_tail.is_empty() {
                     let _ = event_tx.send_blocking(AgentEvent::Error {
