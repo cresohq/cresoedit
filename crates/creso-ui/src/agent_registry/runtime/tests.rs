@@ -274,3 +274,38 @@ fn reopening_resumes_only_queues_that_were_still_draining() {
             .is_some_and(|s| s.prompt_queue.len() == 1)
     );
 }
+
+#[test]
+fn tmp_new_chat_queue_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+    let project = tempfile::tempdir()?;
+    let cwd = project.path();
+    let store_dir = cwd.join("store");
+    let mut runtime = WorkspaceAgentRuntime::new(cwd, true);
+    runtime.hydrate_from_store(WorkspaceChatStore::default(), || 1);
+    let mut fresh = make_session(5, "claude-new", cwd);
+    fresh.run_state = AgentRunState::Connecting;
+    fresh.hub_connected = true;
+    fresh
+        .prompt_queue
+        .enqueue(String::from("first"), Vec::new());
+    fresh
+        .prompt_queue
+        .enqueue(String::from("second"), Vec::new());
+    runtime.sessions.push(fresh);
+    assert!(runtime.flush_sessions_into_store());
+    runtime
+        .chat_store
+        .take_persist_snapshot()
+        .save_to(&store_dir, cwd)?;
+
+    let reloaded = WorkspaceChatStore::load_from(&store_dir, cwd);
+    let mut reopened = WorkspaceAgentRuntime::new(cwd, true);
+    let mut next = 100;
+    reopened.hydrate_from_store(reloaded, || {
+        next += 1;
+        next
+    });
+    let ids: Vec<_> = reopened.sessions.iter().map(|s| s.local_id).collect();
+    assert_eq!(reopened.sessions_resuming_queue(&ids).len(), 1);
+    Ok(())
+}

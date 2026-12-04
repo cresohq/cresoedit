@@ -312,7 +312,7 @@ impl WorkspaceAgentRuntime {
     pub(crate) fn flush_sessions_into_store(&mut self) -> bool {
         let mut dirty = false;
         for session in &self.sessions {
-            if session.ephemeral || !session.has_persistable_content() {
+            if !should_store_session(&self.chat_store, session) {
                 continue;
             }
             let stored = session.to_stored_chat(false);
@@ -320,6 +320,20 @@ impl WorkspaceAgentRuntime {
             dirty = true;
         }
         dirty
+    }
+
+    /// Writes one session into `chat_store`, refreshing its activity time.
+    /// Returns `false` when the session has nothing worth storing.
+    pub(crate) fn store_session(&mut self, local_id: LocalSessionId) -> bool {
+        let Some(stored) = self
+            .session(local_id)
+            .filter(|session| should_store_session(&self.chat_store, session))
+            .map(|session| session.to_stored_chat(false))
+        else {
+            return false;
+        };
+        self.chat_store.upsert(stored);
+        true
     }
 
     /// Returns `local_id`s of every session whose subprocess can be parked right now.
@@ -334,6 +348,14 @@ impl WorkspaceAgentRuntime {
             .map(|session| session.local_id)
             .collect()
     }
+}
+
+/// A chat is stored once it has content, and stays updated after that so emptying its queue is
+/// saved too. Ephemeral helper sessions are never stored.
+fn should_store_session(store: &WorkspaceChatStore, session: &AgentSessionState) -> bool {
+    !session.ephemeral
+        && (session.has_persistable_content()
+            || store.chats.iter().any(|chat| chat.id == session.chat_id))
 }
 
 /// Normalizes a workspace root path consistently across the registry and windows.
