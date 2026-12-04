@@ -24,11 +24,15 @@ pub(in crate::agent_panel) struct Timeline(ListState);
 /// Renders the active chat's timeline apart from the rest of the agent panel.
 pub(in crate::agent_panel) struct TimelineView {
     panel: WeakEntity<AgentPanelView>,
+    probe: super::layer_stats::Probe,
 }
 
 impl TimelineView {
     pub(in crate::agent_panel) const fn new(panel: WeakEntity<AgentPanelView>) -> Self {
-        Self { panel }
+        Self {
+            panel,
+            probe: super::layer_stats::Probe::new(),
+        }
     }
 
     /// The slot the conversation column gives the timeline: the space its other rows leave.
@@ -43,7 +47,7 @@ impl TimelineView {
 impl Render for TimelineView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("TimelineView");
-        super::layer_stats::sample(window);
+        super::layer_stats::sample(&mut self.probe, &self.panel, window, cx);
         let Some(panel) = self.panel.upgrade() else {
             return div().into_any_element();
         };
