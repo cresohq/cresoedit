@@ -111,7 +111,7 @@ impl CresoWorkspace {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
             metadata,
-            icon_packs: IconPackRegistry::builtin(),
+            icon_packs: std::sync::Arc::new(IconPackRegistry::builtin()),
             _window_subscriptions: window_subscriptions,
             agent_fullscreen_open: false,
             agent_layout: None,

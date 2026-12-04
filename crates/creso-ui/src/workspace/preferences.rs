@@ -30,7 +30,7 @@ impl CresoWorkspace {
             match loaded {
                 Ok(packs) => {
                     let _ = this.update(cx, |ws, cx| {
-                        ws.icon_packs = packs;
+                        ws.icon_packs = std::sync::Arc::new(packs);
                         cx.notify();
                     });
                 }

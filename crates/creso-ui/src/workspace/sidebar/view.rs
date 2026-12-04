@@ -1,9 +1,9 @@
 //! The sidebar (Explorer, Git, Search, Projects, Extensions) as retained views.
 //!
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
-//! reads the workspace, so it is rebuilt only when what it shows changes. The active tab's body is
-//! a cached [`SidebarBodyView`] of its own. The body still renders through the workspace and is
-//! rebuilt when the workspace notifies; tabs move to state entities of their own one at a time.
+//! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
+//! [`FilesView`] drawn from a pushed [`ExplorerModel`]; the other tabs are a cached
+//! [`SidebarBodyView`] that still renders through the workspace and is rebuilt when it notifies.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -18,6 +18,7 @@ use creso_extensions::ExtensionIcon;
 
 use super::chrome::SidebarChrome;
 use crate::git_panel::SidebarTab;
+use crate::sidebar::{ExplorerModel, FilesView};
 use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
 
@@ -25,6 +26,8 @@ pub(crate) struct SidebarView {
     workspace: WeakEntity<CresoWorkspace>,
     chrome: Option<SidebarChrome>,
     body: Entity<SidebarBodyView>,
+    /// The Explorer, which renders from a pushed model instead of the workspace.
+    files: Entity<FilesView>,
 }
 
 impl SidebarView {
@@ -33,10 +36,12 @@ impl SidebarView {
         let body = cx.new(|_| SidebarBodyView {
             workspace: workspace.clone(),
         });
+        let files = cx.new(|_| FilesView::new(workspace.clone()));
         cx.new(|_| Self {
             workspace,
             chrome: None,
             body,
+            files,
         })
     }
 
@@ -52,7 +57,13 @@ impl SidebarView {
 
     fn sync(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
         let chrome = SidebarChrome::from_workspace(ws);
+        // Only the shown Explorer needs its model; switching to the tab notifies and syncs it.
+        let explorer = (chrome.tab == SidebarTab::Files).then(|| ExplorerModel::from_workspace(ws));
         ws.sidebar_view.update(cx, |view, cx| {
+            if let Some(model) = explorer {
+                view.files
+                    .update(cx, |files, cx| files.set_model(model, cx));
+            }
             if view.chrome.as_ref() != Some(&chrome) {
                 view.chrome = Some(chrome);
                 cx.notify();
@@ -194,14 +205,17 @@ impl Render for SidebarView {
         container
             .child(self.render_tab_switcher(chrome))
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
-            .child(
-                self.body.clone().cached(
-                    StyleRefinement::default()
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .min_w(px(0.0)),
-                ),
-            )
+            .child({
+                let slot = StyleRefinement::default()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .min_w(px(0.0));
+                if chrome.tab == SidebarTab::Files {
+                    self.files.clone().cached(slot).into_any_element()
+                } else {
+                    self.body.clone().cached(slot).into_any_element()
+                }
+            })
             .into_any_element()
     }
 }

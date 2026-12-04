@@ -14,6 +14,7 @@ mod session;
 mod state;
 mod status_bar;
 pub(crate) use editor::EditorSlot;
+pub(crate) use explorer::ExplorerListing;
 mod explorer;
 mod extensions;
 mod external_probe;
@@ -129,7 +130,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) window_id: WindowId,
     pub(crate) metadata: AppMetadata,
     pub(crate) config: AppConfig,
-    pub(crate) icon_packs: IconPackRegistry,
+    pub(crate) icon_packs: std::sync::Arc<IconPackRegistry>,
     _window_subscriptions: Vec<Subscription>,
     focus_handle: FocusHandle,
     pub(crate) tabs: TabManager,
