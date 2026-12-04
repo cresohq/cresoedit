@@ -5,6 +5,7 @@ use std::{collections::HashSet, path::Path, time::Duration};
 use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
+use super::runtime::WorkspaceAgentRuntime;
 use crate::app_state::{AppState, SharedAgentProfiles};
 
 /// Coalesced desktop UI updates accumulated for one workspace across a batch of agent events.
@@ -130,16 +131,17 @@ impl AgentRegistry {
         });
     }
 
-    /// Starts a timer while a desktop workspace has a live turn or planned messages.
+    /// Starts a timer while a desktop workspace has a live turn or any workspace has planned
+    /// messages.
     pub(crate) fn ensure_working_timer_running(cx: &mut App) {
         let Some(registry) = cx.try_global::<Self>() else {
             return;
         };
         if registry.timer_task.is_some()
-            || !registry.workspaces.values().any(|runtime| {
-                runtime.is_window_open()
-                    && (runtime.has_active_work() || runtime.has_scheduled_prompts())
-            })
+            || !registry
+                .workspaces
+                .values()
+                .any(WorkspaceAgentRuntime::needs_registry_timer)
         {
             return;
         }
@@ -160,10 +162,10 @@ impl AgentRegistry {
         let Some(registry) = cx.try_global::<Self>() else {
             return false;
         };
-        let needs_timer = registry.workspaces.values().any(|runtime| {
-            runtime.is_window_open()
-                && (runtime.has_active_work() || runtime.has_scheduled_prompts())
-        });
+        let needs_timer = registry
+            .workspaces
+            .values()
+            .any(WorkspaceAgentRuntime::needs_registry_timer);
         if !needs_timer {
             cx.update_global::<Self, _>(|registry, _| registry.timer_task = None);
             return false;
