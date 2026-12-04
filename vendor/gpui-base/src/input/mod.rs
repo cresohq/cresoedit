@@ -53,6 +53,9 @@ mod language;
 pub mod language_config;
 #[path = "base/layout.rs"]
 mod layout;
+// CresoEdit patch: windowed shaping of long monospace lines.
+#[path = "base/long_lines.rs"]
+mod long_lines;
 #[path = "editor/line_decorations.rs"]
 mod line_decorations;
 #[path = "editor/lsp/mod.rs"]

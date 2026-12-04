@@ -17,6 +17,7 @@ new version heading.
 
 ### Performance
 
+- Updated the UI toolkit to gpui-kit 0.12, which brings editor fixes for code folding, hover popovers and IME input, and keeps screen-reader support fast in large files.
 - Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
 - Typing in very large files no longer drops frames, and each open file keeps one copy of its text in memory instead of three. Saving writes large files straight to disk without building them in memory first.
 - Large agent chat archives use less memory at startup. The archive list loads from metadata, and CresoEdit reads a chat's messages when you open it on desktop or in Remote Companion.

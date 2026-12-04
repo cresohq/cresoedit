@@ -6,7 +6,7 @@ the anti-shortcut audit do not apply to them. Keep every change minimal, marked 
 `CresoEdit patch` comment, and listed here, so the crate can be re-synced with (or upstreamed to)
 a newer release.
 
-## `gpui-base` 0.11.0 (`longbridge/gpui-kit`, Apache-2.0)
+## `gpui-base` 0.12.0 (`longbridge/gpui-kit`, Apache-2.0)
 
 Files that differ from the published crate:
 
@@ -31,6 +31,9 @@ under 2 KB keep the original full-shaping path.
 ```bash
 CARGO_TARGET_DIR="$PWD/target" cargo test --manifest-path vendor/gpui-base/Cargo.toml --features test-support --lib
 ```
+
+**History:** patched 0.11.0 (`152a88d` → `cfcfb08`), re-applied to 0.12.0. The 0.12 re-apply
+needed hand-resolving only the import, relayout, module and state-field hunks.
 
 **Upstream:** the windowing change is proposed as
 [longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
