@@ -20,6 +20,43 @@ Repeat with the Git sidebar visible using the same working tree. For scrolling,
 use the same conversation and window size in dock and fullscreen mode. Record
 the median and 95th-percentile frame times separately for each run.
 
+### December 4, 2026 measurements
+
+On an Apple M3 Pro, a local debug build with the profiler enabled opened this
+checkout (1,038 tracked files) with two editor panes and the agent dock visible.
+GPUI dispatched 200 individual keystrokes to a fresh untitled tab in each
+sample. The final document contained 200 characters and the draw histogram
+recorded 200 frames in all four samples.
+
+| Sidebar | Agent panel configuration | GPUI draw p50 | GPUI draw p95 | Agent panel renders per key, approximately |
+| --- | --- | ---: | ---: | ---: |
+| Files | Workspace read | 12.35 ms | 13.87 ms | 1.00 |
+| Files | Panel snapshot | 4.98 ms | 9.55 ms | 0.12 |
+| Git | Workspace read | 14.53 ms | 19.19 ms | 1.00 |
+| Git | Panel snapshot | 1.99 ms | 3.28 ms | 0.11 |
+
+Both panes rendered on each keypress. The workspace, active sidebar and status
+bar each rendered about once per keypress. Each timing is from one run, and the
+Git working tree changed between builds. The Git samples used the working tree
+available during development rather than a large prepared change list.
+
+For the scroll samples, a temporary driver populated the same in-memory
+conversation with 160 Markdown messages, started at row 80, and dispatched
+180 wheel events of 40 pixels, reversing direction halfway. It requested one
+GPUI draw per event and verified that the first visible row changed. These
+are draw durations. Display refresh rate and input-to-display latency were
+unmeasured.
+
+| Scroll sample | Workspace read, draw p50 / p95 | Panel snapshot, draw p50 / p95 |
+| --- | ---: | ---: |
+| Dock, editor focused | 6.20 / 9.35 ms | 9.53 / 13.51 ms |
+| Dock, composer focused | 6.10 / 8.05 ms | 2.73 / 12.46 ms |
+| Fullscreen, composer focused | 11.92 / 13.23 ms | 11.43 / 13.16 ms |
+
+With the editor focused, the dock rebuilt about four timeline rows per frame
+in both builds. The two editor panes and Files sidebar still rendered during
+dock scrolling. The typing improvement did not carry over to dock scroll p95.
+
 ## Release budgets
 
 `./scripts/bench.sh` builds a release binary, launches it several times, and records startup time and process-tree memory. With `--check-budgets` it fails when a budget is exceeded:

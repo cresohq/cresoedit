@@ -26,6 +26,8 @@ new version heading.
 
 ### Performance
 
+- Typing in the editor triggers fewer redraws of the open agent chat.
+
 - Closing a terminal tab no longer freezes the window briefly while the shell shuts down, and closed shells no longer linger as zombie processes.
 - Open files outside the project folder (for example on a network drive or in iCloud) are checked for outside changes in the background, so a slow drive can no longer stall the editor.
 - Color swatches stay in place while you type instead of flickering on every keystroke.

@@ -9,6 +9,7 @@
 mod archive;
 mod cli;
 mod cli_toast;
+mod config;
 mod conversation;
 mod dictation_waveform;
 mod dock;
@@ -59,6 +60,7 @@ use state::SpeechCancelMode;
 /// Window-local multi-agent UI state (composer, selection, scroll timelines, voice dictation,
 /// option picker, and profile input boxes).
 pub(crate) struct AgentPanelState {
+    config: config::AgentPanelConfig,
     pub(crate) profiles: AgentProfilesConfig,
     /// Canonical workspace path currently attached in [`AgentRegistry`] for this window.
     pub(crate) attached_cwd: Option<PathBuf>,
@@ -127,6 +129,7 @@ impl AgentPanelState {
         }
 
         Self {
+            config: config.into(),
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
             active_chat_id: None,
