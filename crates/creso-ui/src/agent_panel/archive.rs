@@ -63,9 +63,10 @@ impl AgentPanelView {
             );
         } else {
             let now = ZonedDateTime::now();
+            let twelve_hour = crate::clock_format::uses_12_hour_clock();
             for (index, item) in filtered.enumerate() {
                 let restoring = runtime.is_some_and(|rt| rt.restoring_chats.contains(&item.id));
-                let archived_at = archived_at_label(item.updated_at_secs, &now);
+                let archived_at = archived_at_label(item.updated_at_secs, &now, twelve_hour);
                 list = list.child(self.render_archive_row(
                     scope,
                     index,
@@ -231,8 +232,9 @@ impl AgentPanelView {
 }
 
 /// Local date and time of an archived chat's last change: `Today 14:32`, `Yesterday 09:05`,
-/// `03 Dec 14:32` within the current year, `03 Dec 2025 14:32` before it.
-fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime) -> String {
+/// `03 Dec 14:32` within the current year, `03 Dec 2025 14:32` before it. With `twelve_hour`
+/// the time reads `2:32 PM`.
+fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime, twelve_hour: bool) -> String {
     let Some(at) = i64::try_from(updated_at_secs)
         .ok()
         .and_then(|secs| Timestamp::from_second(secs).ok())
@@ -240,7 +242,7 @@ fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime) -> String {
     else {
         return String::new();
     };
-    let time = at.strftime("%H:%M");
+    let time = at.strftime(crate::clock_format::time_of_day_pattern(twelve_hour));
     let day = at.date();
     let today = now.date();
     if day == today {
@@ -248,9 +250,9 @@ fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime) -> String {
     } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
         format!("Yesterday {time}")
     } else if day.year() == today.year() {
-        at.strftime("%d %b %H:%M").to_string()
+        format!("{} {time}", at.strftime("%d %b"))
     } else {
-        at.strftime("%d %b %Y %H:%M").to_string()
+        format!("{} {time}", at.strftime("%d %b %Y"))
     }
 }
 
@@ -279,12 +281,26 @@ mod tests {
         };
         let label = |year, month, day, hour, minute| {
             zoned(year, month, day, hour, minute)
-                .map_or_else(String::new, |at| archived_at_label(secs(&at), &now))
+                .map_or_else(String::new, |at| archived_at_label(secs(&at), &now, false))
         };
         assert_eq!(label(2026, 12, 4, 14, 32), "Today 14:32");
         assert_eq!(label(2026, 12, 3, 9, 5), "Yesterday 09:05");
         assert_eq!(label(2026, 11, 30, 23, 59), "30 Nov 23:59");
         assert_eq!(label(2025, 12, 31, 8, 0), "31 Dec 2025 08:00");
+    }
+
+    #[test]
+    fn follows_a_12_hour_clock() {
+        let Some(now) = zoned(2026, 12, 4, 18, 0) else {
+            return;
+        };
+        let label = |year, month, day, hour, minute| {
+            zoned(year, month, day, hour, minute)
+                .map_or_else(String::new, |at| archived_at_label(secs(&at), &now, true))
+        };
+        assert_eq!(label(2026, 12, 4, 14, 32), "Today 2:32 PM");
+        assert_eq!(label(2026, 12, 3, 0, 5), "Yesterday 12:05 AM");
+        assert_eq!(label(2025, 12, 31, 8, 0), "31 Dec 2025 8:00 AM");
     }
 
     #[test]
@@ -300,7 +316,7 @@ mod tests {
         let Some(at) = zoned(2026, 12, 3, 23, 30) else {
             return;
         };
-        assert_eq!(archived_at_label(secs(&at), &now), "Today 01:30");
+        assert_eq!(archived_at_label(secs(&at), &now, false), "Today 01:30");
     }
 
     #[test]
@@ -308,6 +324,6 @@ mod tests {
         let Some(now) = zoned(2026, 12, 4, 18, 0) else {
             return;
         };
-        assert_eq!(archived_at_label(u64::MAX, &now), "");
+        assert_eq!(archived_at_label(u64::MAX, &now, true), "");
     }
 }

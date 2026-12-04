@@ -38,6 +38,8 @@ impl AgentPanelView {
         .child(
             div()
                 .id("ai-full-rail-peek-edge")
+                // Keeps the stage's close-on-move fallback from firing on the opening move.
+                .occlude()
                 .absolute()
                 .left_0()
                 .top_0()

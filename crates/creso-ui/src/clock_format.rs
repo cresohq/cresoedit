@@ -1,0 +1,75 @@
+//! Whether times are shown on a 12- or 24-hour clock, following the OS preference.
+
+use std::sync::OnceLock;
+
+/// `true` when the OS formats hours on a 12-hour clock with AM/PM.
+///
+/// Read once per process: on macOS from the user's locale and the
+/// "24-hour time" setting, elsewhere a 24-hour clock is assumed.
+pub(crate) fn uses_12_hour_clock() -> bool {
+    static TWELVE_HOUR: OnceLock<bool> = OnceLock::new();
+    *TWELVE_HOUR.get_or_init(|| os_hour_pattern().is_some_and(|p| pattern_is_12_hour(&p)))
+}
+
+/// `jiff` strftime pattern for a time of day on the OS clock: `14:32` or `2:32 PM`.
+pub(crate) const fn time_of_day_pattern(twelve_hour: bool) -> &'static str {
+    if twelve_hour { "%-I:%M %p" } else { "%H:%M" }
+}
+
+#[cfg(target_os = "macos")]
+fn os_hour_pattern() -> Option<String> {
+    use objc2_foundation::{NSDateFormatter, NSLocale, NSString};
+
+    let locale = NSLocale::autoupdatingCurrentLocale();
+    NSDateFormatter::dateFormatFromTemplate_options_locale(
+        &NSString::from_str("j"),
+        0,
+        Some(&locale),
+    )
+    .map(|pattern| pattern.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+const fn os_hour_pattern() -> Option<String> {
+    None
+}
+
+/// Whether a Unicode date pattern (e.g. `h a`, `HH`) uses 12-hour hour fields.
+/// Quoted literal text is ignored.
+fn pattern_is_12_hour(pattern: &str) -> bool {
+    let mut quoted = false;
+    for ch in pattern.chars() {
+        match ch {
+            '\'' => quoted = !quoted,
+            'h' | 'K' if !quoted => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_12_hour_patterns_from_locale_templates() {
+        assert!(pattern_is_12_hour("h a"));
+        assert!(pattern_is_12_hour("a h"));
+        assert!(pattern_is_12_hour("K a"));
+        assert!(!pattern_is_12_hour("HH"));
+        assert!(!pattern_is_12_hour("H 'h'"));
+        assert!(!pattern_is_12_hour(""));
+    }
+
+    #[test]
+    fn os_clock_query_is_stable() {
+        assert_eq!(uses_12_hour_clock(), uses_12_hour_clock());
+    }
+
+    #[test]
+    fn time_pattern_matches_clock() {
+        assert_eq!(time_of_day_pattern(false), "%H:%M");
+        assert_eq!(time_of_day_pattern(true), "%-I:%M %p");
+    }
+}
