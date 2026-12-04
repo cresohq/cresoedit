@@ -48,6 +48,7 @@ pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -56,8 +57,8 @@ use creso_projects::FsSnapshot;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render, Styled,
-    Subscription, Task, Window, WindowId,
+    App, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render, ScrollHandle,
+    Styled, Subscription, Task, Window, WindowId,
 };
 
 use crate::agent_panel::{AgentPanelLayout, AgentPanelView};
@@ -125,6 +126,8 @@ pub(crate) struct CresoWorkspace {
     pub(crate) editors: HashMap<DocumentId, EditorSlot>,
     pub(crate) image_viewers: HashMap<DocumentId, ImageViewerState>,
     pub(crate) markdown_previews: HashMap<DocumentId, DocumentId>,
+    /// Per-preview vertical scroll (`RefCell` for `&self` render).
+    pub(crate) markdown_preview_scrolls: RefCell<HashMap<DocumentId, ScrollHandle>>,
     preview_request: u64,
     saving_docs: HashSet<DocumentId>,
     resave_needed: HashSet<DocumentId>,
