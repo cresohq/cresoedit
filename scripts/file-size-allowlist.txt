@@ -10,4 +10,3 @@ crates/creso-git/src/client/tests.rs 880
 crates/creso-ui/src/app_state.rs 984
 crates/creso-ui/src/git_panel/changes.rs 888
 crates/creso-ui/src/settings_modal/remote.rs 912
-crates/creso-ui/src/sidebar.rs 867

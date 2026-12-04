@@ -1,34 +1,223 @@
-//! The sidebar (Explorer, Git, Search, Projects, Extensions) as one retained view.
+//! The sidebar (Explorer, Git, Search, Projects, Extensions) as retained views.
 //!
-//! Rendered inline, the sidebar was rebuilt whenever the workspace was dirty — on every keystroke
-//! in an editor and every frame of scrolling the agent dock. As its own view it is rebuilt only
-//! when the workspace notifies or an entity it read changes (its inputs, its own scrolling).
+//! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
+//! reads the workspace, so it is rebuilt only when what it shows changes. The active tab's body is
+//! a cached [`SidebarBodyView`] of its own. The body still renders through the workspace and is
+//! rebuilt when the workspace notifies; tabs move to state entities of their own one at a time.
 
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, WeakEntity, Window, div};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement,
+    Styled, Subscription, WeakEntity, Window, div, px,
+};
 
+use creso_core::SidebarPosition;
+use creso_extensions::ExtensionIcon;
+
+use super::chrome::SidebarChrome;
+use crate::git_panel::SidebarTab;
+use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct SidebarView {
     workspace: WeakEntity<CresoWorkspace>,
+    chrome: Option<SidebarChrome>,
+    body: Entity<SidebarBodyView>,
 }
 
 impl SidebarView {
     pub(crate) fn create(cx: &mut Context<'_, CresoWorkspace>) -> Entity<Self> {
         let workspace = cx.weak_entity();
-        cx.new(|_| Self { workspace })
+        let body = cx.new(|_| SidebarBodyView {
+            workspace: workspace.clone(),
+        });
+        cx.new(|_| Self {
+            workspace,
+            chrome: None,
+            body,
+        })
+    }
+
+    /// Keeps the frame in sync with every workspace notification, starting after mount.
+    pub(crate) fn install(
+        subscriptions: &mut Vec<Subscription>,
+        window: &Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) {
+        subscriptions.push(cx.observe_self(Self::sync));
+        cx.defer_in(window, |ws, _, cx| Self::sync(ws, cx));
+    }
+
+    fn sync(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
+        let chrome = SidebarChrome::from_workspace(ws);
+        ws.sidebar_view.update(cx, |view, cx| {
+            if view.chrome.as_ref() != Some(&chrome) {
+                view.chrome = Some(chrome);
+                cx.notify();
+            }
+        });
+    }
+
+    fn listener<E: ?Sized>(
+        &self,
+        handler: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
+        + 'static,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+        let workspace = self.workspace.clone();
+        move |event, window, cx| {
+            let _ = workspace.update(cx, |ws, cx| handler(ws, event, window, cx));
+        }
+    }
+
+    fn render_tab_switcher(&self, chrome: &SidebarChrome) -> impl IntoElement {
+        let button = |id: String, icon: Icon, label: String, active: bool| {
+            Button::new(id)
+                .icon(icon)
+                .tooltip(label)
+                .ghost()
+                .small()
+                .selected(active)
+                .flex_1()
+        };
+        let tab = chrome.tab;
+        let file_icon = |path: &'static str| Icon::default().path(path);
+        let extensions = chrome.extensions.iter().map(|extension| {
+            let icon = match extension.icon {
+                ExtensionIcon::Puzzle => IconName::Puzzle,
+                ExtensionIcon::Notebook => IconName::NotebookPen,
+            };
+            let id = extension.id.clone();
+            button(
+                format!("sidebar-extension-{}", extension.id),
+                Icon::new(icon),
+                extension.name.clone(),
+                extension.selected,
+            )
+            .min_w(px(30.0))
+            .on_click(self.listener(move |ws, _, window, cx| {
+                ws.select_extension_id(&id, window, cx);
+            }))
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(
+                button(
+                    "sidebar-tab-files".into(),
+                    file_icon("sidebar/files.svg"),
+                    "Files".into(),
+                    tab == SidebarTab::Files,
+                )
+                .on_click(self.listener(|ws, _, _, cx| {
+                    ws.sidebar_tab = SidebarTab::Files;
+                    cx.notify();
+                })),
+            )
+            .child(
+                button(
+                    "sidebar-tab-search".into(),
+                    file_icon("sidebar/search.svg"),
+                    "Search (⌘⇧F)".into(),
+                    tab == SidebarTab::Search,
+                )
+                .on_click(self.listener(|ws, _, window, cx| ws.focus_project_search(window, cx))),
+            )
+            .child(
+                button(
+                    "sidebar-tab-projects".into(),
+                    file_icon("sidebar/folder.svg"),
+                    "Projects (⌘⇧P)".into(),
+                    tab == SidebarTab::Projects,
+                )
+                .on_click(self.listener(|ws, _, window, cx| ws.open_project_manager(window, cx))),
+            )
+            .child(
+                button(
+                    "sidebar-tab-git".into(),
+                    file_icon("sidebar/source-control.svg"),
+                    chrome.git_tab_label(),
+                    tab == SidebarTab::Git,
+                )
+                .on_click(self.listener(|ws, _, window, cx| ws.open_git_panel(window, cx))),
+            )
+            .child(
+                button(
+                    "sidebar-extensions".into(),
+                    Icon::new(IconName::Package),
+                    "Extensions".into(),
+                    tab == SidebarTab::Extensions,
+                )
+                .min_w(px(30.0))
+                .on_click(
+                    self.listener(|ws, _, window, cx| ws.open_extensions_manager(window, cx)),
+                ),
+            )
+            .children(extensions)
     }
 }
 
 impl Render for SidebarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("SidebarView");
-        let is_fullscreen = window.is_fullscreen();
-        // Updating (not just reading) gives the render helpers the workspace context their
-        // listeners need; it records the same dependency on the workspace as a read.
-        self.workspace
-            .update(cx, |ws, cx| {
-                ws.render_sidebar(is_fullscreen, cx).into_any_element()
+        let Some(chrome) = self.chrome.as_ref() else {
+            return div().into_any_element();
+        };
+        let theme = cx.theme();
+        let reserve_left_drag_strip =
+            !window.is_fullscreen() && chrome.position == SidebarPosition::Left;
+        let mut container = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .w(px(chrome.width))
+            .h_full()
+            .bg(theme.sidebar)
+            .border_color(theme.border)
+            .px_2p5()
+            .pb_2p5()
+            .pt(if reserve_left_drag_strip {
+                px(0.0)
+            } else {
+                px(8.0)
             })
+            .gap_2();
+        container = match chrome.position {
+            SidebarPosition::Right => container.border_l_1(),
+            SidebarPosition::Left => container.border_r_1(),
+        };
+        if reserve_left_drag_strip {
+            container = container.child(left_panel_drag_strip("sidebar-window-drag-strip"));
+        }
+        container
+            .child(self.render_tab_switcher(chrome))
+            // Its slot is the height the switcher leaves; the cache does not stretch the body.
+            .child(
+                self.body.clone().cached(
+                    StyleRefinement::default()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .min_w(px(0.0)),
+                ),
+            )
+            .into_any_element()
+    }
+}
+
+/// The active sidebar tab's content.
+pub(crate) struct SidebarBodyView {
+    workspace: WeakEntity<CresoWorkspace>,
+}
+
+impl Render for SidebarBodyView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("SidebarBodyView");
+        // Updating (not just reading) gives the render helpers the workspace context their
+        // listeners need. Like a read, it rebuilds the body whenever the workspace notifies.
+        self.workspace
+            .update(cx, |ws, cx| ws.render_sidebar_body(cx).into_any_element())
             .unwrap_or_else(|_| div().into_any_element())
     }
 }

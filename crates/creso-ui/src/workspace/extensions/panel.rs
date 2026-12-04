@@ -1,9 +1,8 @@
-use creso_extensions::ExtensionIcon;
 use creso_extensions::protocol::{Action, Item, ItemKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, px, rems,
@@ -11,44 +10,9 @@ use gpui_kit::{
 
 use crate::sidebar::depth_indent_rems;
 
-use super::{ConnectionView, CresoWorkspace, ExtensionList, SidebarTab};
+use super::{ConnectionView, CresoWorkspace, ExtensionList};
 
 impl CresoWorkspace {
-    pub(crate) fn render_extension_buttons(&self, cx: &Context<'_, Self>) -> Vec<Button> {
-        let mut buttons = vec![
-            Button::new("sidebar-extensions")
-                .icon(Icon::new(IconName::Package))
-                .tooltip("Extensions")
-                .ghost()
-                .small()
-                .flex_1()
-                .min_w(px(30.0))
-                .selected(self.sidebar_tab == SidebarTab::Extensions)
-                .on_click(cx.listener(|ws, _, window, cx| ws.open_extensions_manager(window, cx))),
-        ];
-        buttons.extend(self.extensions.panel_extensions().map(|extension| {
-            let selected = self.sidebar_tab == SidebarTab::Extension
-                && self.extensions.active.as_ref() == Some(&extension.id);
-            let icon = match extension.icon {
-                ExtensionIcon::Puzzle => IconName::Puzzle,
-                ExtensionIcon::Notebook => IconName::NotebookPen,
-            };
-            let extension = extension.clone();
-            Button::new(format!("sidebar-extension-{}", extension.id))
-                .icon(Icon::new(icon))
-                .tooltip(extension.name.clone())
-                .ghost()
-                .small()
-                .flex_1()
-                .min_w(px(30.0))
-                .selected(selected)
-                .on_click(cx.listener(move |ws, _, window, cx| {
-                    ws.select_extension(&extension, window, cx);
-                }))
-        }));
-        buttons
-    }
-
     pub(crate) fn render_extensions_panel(&self, cx: &Context<'_, Self>) -> Div {
         let state = &self.extensions;
         let header = header("Extensions").child(
