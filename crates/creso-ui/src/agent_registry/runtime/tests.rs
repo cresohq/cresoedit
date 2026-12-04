@@ -200,3 +200,39 @@ fn parkable_session_ids_skips_busy_rewinding_and_except() {
     assert_eq!(rt.parkable_session_ids(Some(1)), vec![4]);
     assert_eq!(rt.parkable_session_ids(None), vec![1, 4]);
 }
+
+#[test]
+fn new_chats_show_the_commands_their_provider_reported_last() {
+    let cwd = PathBuf::from("/nonexistent/creso-commands");
+    let mut runtime = WorkspaceAgentRuntime::new(&cwd, false);
+    let compact: std::sync::Arc<[creso_agents::AgentCommand]> = [creso_agents::AgentCommand {
+        name: String::from("compact"),
+        description: String::new(),
+        input_hint: None,
+    }]
+    .into();
+    let mut reporting = make_session(1, "codex-1", &cwd);
+    reporting.commands = Some(std::sync::Arc::clone(&compact));
+    let waiting = make_session(2, "codex-2", &cwd);
+    let mut other = make_session(3, "claude-1", &cwd);
+    other.provider = ProviderId::Claude;
+    let mut silent = make_session(4, "codex-3", &cwd);
+    silent.commands = Some(std::sync::Arc::from([]));
+    runtime.sessions = vec![reporting, waiting, other, silent];
+
+    let names = |runtime: &WorkspaceAgentRuntime, index: usize| {
+        runtime
+            .sessions
+            .get(index)
+            .map_or(0, |s| runtime.session_commands(s).len())
+    };
+    assert_eq!(names(&runtime, 1), 0);
+    runtime.remember_commands(1);
+    assert_eq!(names(&runtime, 1), 1);
+    assert_eq!(names(&runtime, 2), 0, "other providers keep their own list");
+    assert_eq!(
+        names(&runtime, 3),
+        0,
+        "a reported empty list wins over the cache"
+    );
+}

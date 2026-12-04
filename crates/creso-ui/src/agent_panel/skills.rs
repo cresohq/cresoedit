@@ -35,9 +35,10 @@ impl SkillPicker {
 
 impl CresoWorkspace {
     fn active_agent_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
+        let runtime = self.agent_runtime(cx);
         self.active_agent_session_id(cx)
-            .and_then(|id| self.agent_session(id, cx))
-            .map_or(&[], |session| &session.commands)
+            .and_then(|id| runtime?.session(id).zip(runtime))
+            .map_or(&[], |(session, runtime)| runtime.session_commands(session))
     }
 
     fn expanded_skill_draft_is_current(&self, draft: &str, cx: &Context<'_, Self>) -> bool {
@@ -269,9 +270,10 @@ impl AgentPanelView {
     }
 
     fn active_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
+        let runtime = self.runtime(cx);
         self.active_agent_session_id(cx)
-            .and_then(|id| self.runtime(cx)?.session(id))
-            .map_or(&[], |session| &session.commands)
+            .and_then(|id| runtime?.session(id).zip(runtime))
+            .map_or(&[], |(session, runtime)| runtime.session_commands(session))
     }
 
     pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
@@ -314,7 +316,7 @@ impl AgentPanelView {
         let session = self
             .active_agent_session_id(cx)
             .and_then(|id| self.runtime(cx)?.session(id));
-        let commands = session.map_or(&[][..], |session| &session.commands);
+        let commands = self.active_commands(cx);
         let agent_label = session.map_or("Agent", |session| session.provider.display_name());
         let skills = &self.state.config.prompt_skills;
         let (_, choices) = picker.options(commands, skills)?;

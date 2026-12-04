@@ -23,6 +23,7 @@ new version heading.
 - Typing `/` in the agent composer now also lists the agent's own slash commands (for example Claude Code's `/compact` or `/review`, including custom commands); Enter runs a command, or inserts it when it needs arguments.
 - Slash commands keep working when files are attached to the message.
 - Codex chats now offer `/compact`, `/review` (uncommitted changes, or what you describe after it) and your Codex skills in the `/` menu.
+- The `/` menu lists an agent's commands right away in new or reconnecting chats, using the list that agent last reported in the project.
 
 ### Remote Companion
 
