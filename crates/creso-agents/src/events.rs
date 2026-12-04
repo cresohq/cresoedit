@@ -1,8 +1,10 @@
 //! Asynchronous events streamed from background agent processes and CLI tasks to the UI.
 
+use std::sync::Arc;
+
 use crate::{
-    AgentPlan, CliStatus, ConfigOption, ModelInfo, PermissionRequest, PlanTodo, ProviderId,
-    SessionSummary, ToolCallInfo, UsageSnapshot,
+    AgentCommand, AgentPlan, CliStatus, ConfigOption, ModelInfo, PermissionRequest, PlanTodo,
+    ProviderId, SessionSummary, ToolCallInfo, UsageSnapshot,
 };
 
 /// Local numeric session identifier assigned by [`crate::AgentHub`].
@@ -92,6 +94,13 @@ pub enum AgentEvent {
         local_id: LocalSessionId,
         /// Updated configuration controls.
         options: Vec<ConfigOption>,
+    },
+    /// The agent replaced its list of available slash commands.
+    CommandsUpdated {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// Complete command list in the provider's order.
+        commands: Arc<[AgentCommand]>,
     },
     /// Updated session token counters or account quota telemetry arrived.
     UsageUpdated {

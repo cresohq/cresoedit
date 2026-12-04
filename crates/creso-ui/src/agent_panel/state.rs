@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use creso_agents::{
-    AccountProfile, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOption,
-    ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision, PromptQueue,
-    ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, ToolCallStatus, UsageSnapshot,
-    collect_chat_edited_files,
+    AccountProfile, AgentCommand, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole,
+    ConfigOption, ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision,
+    PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, ToolCallStatus,
+    UsageSnapshot, collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -44,6 +44,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) selected_model: Option<String>,
     pub(crate) models: Vec<ModelInfo>,
     pub(crate) config_options: Vec<ConfigOption>,
+    /// Slash commands the connected agent advertised, in the provider's order.
+    pub(crate) commands: Arc<[AgentCommand]>,
     pub(crate) usage: UsageSnapshot,
     pub(crate) messages: Vec<Arc<ChatMessage>>,
     next_message_id: u64,
@@ -112,6 +114,7 @@ impl AgentSessionState {
             selected_model: initial_model,
             models: Vec::new(),
             config_options: Vec::new(),
+            commands: Arc::default(),
             usage: UsageSnapshot::default(),
             messages: Vec::new(),
             next_message_id: 1,
@@ -170,6 +173,7 @@ impl AgentSessionState {
             selected_model: stored.model_id,
             models: Vec::new(),
             config_options: Vec::new(),
+            commands: Arc::default(),
             usage: stored.usage,
             messages: stored.messages,
             next_message_id: next_id,

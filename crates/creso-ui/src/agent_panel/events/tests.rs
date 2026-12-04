@@ -518,3 +518,26 @@ fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
         Some(PlanDecision::Cancelled)
     );
 }
+
+#[test]
+fn commands_update_replaces_the_list_but_keeps_an_identical_one() {
+    let command = |name: &str| creso_agents::AgentCommand {
+        name: name.into(),
+        description: String::new(),
+        input_hint: None,
+    };
+    let update = |names: &[&str]| AgentEvent::CommandsUpdated {
+        local_id: SESSION_ID,
+        commands: names.iter().map(|name| command(name)).collect(),
+    };
+    let mut session = session();
+    apply(&mut session, update(&["review", "compact"]));
+    let first = Arc::clone(&session.commands);
+    assert_eq!(first.len(), 2);
+
+    apply(&mut session, update(&["review", "compact"]));
+    assert!(Arc::ptr_eq(&first, &session.commands));
+
+    apply(&mut session, update(&[]));
+    assert!(session.commands.is_empty());
+}

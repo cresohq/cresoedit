@@ -300,3 +300,19 @@ fn history_handoff_keeps_inline_attachments_in_the_current_prompt() {
     assert!(formatted.contains("### User\nPrevious request"));
     assert!(formatted.ends_with("### User\nÄndere `src/main.rs` bitte"));
 }
+
+#[test]
+fn keeps_a_leading_slash_command_first_and_appends_context() {
+    let file = attachment("main.rs", "src/main.rs", None, None, None);
+    assert_eq!(
+        format_prompt_with_attachments("/review focus on errors", std::slice::from_ref(&file)),
+        "/review focus on errors\n\nAttached workspace context:\n- src/main.rs"
+    );
+    for prompt in ["/ not a command", "//comment", "Run /review"] {
+        assert!(
+            format_prompt_with_attachments(prompt, std::slice::from_ref(&file))
+                .starts_with("Attached workspace context:\n"),
+            "{prompt}"
+        );
+    }
+}

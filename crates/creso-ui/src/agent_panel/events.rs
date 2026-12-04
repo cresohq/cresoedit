@@ -55,6 +55,7 @@ pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionI
         | AgentEvent::TodosUpdated { local_id, .. }
         | AgentEvent::AcpPlanUpdated { local_id, .. }
         | AgentEvent::ConfigOptionsUpdated { local_id, .. }
+        | AgentEvent::CommandsUpdated { local_id, .. }
         | AgentEvent::UsageUpdated { local_id, .. }
         | AgentEvent::AccountUpdated { local_id, .. }
         | AgentEvent::CodexCheckpointRecorded { local_id, .. }
@@ -154,6 +155,12 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
         AgentEvent::ConfigOptionsUpdated { options, .. } => {
             session.config_options = options;
             session.sync_selected_model_from_options();
+            Effect::None
+        }
+        AgentEvent::CommandsUpdated { commands, .. } => {
+            if session.commands != commands {
+                session.commands = commands;
+            }
             Effect::None
         }
         AgentEvent::UsageUpdated { usage, .. } => {

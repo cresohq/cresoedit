@@ -9,6 +9,7 @@
 mod archive;
 mod cli;
 mod cli_toast;
+mod command_menu;
 mod config;
 mod conversation;
 mod dictation_waveform;
@@ -106,7 +107,7 @@ impl AgentPanelState {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Ask the agent… Type / for skills")
+                .placeholder("Ask the agent… Type / for commands and skills")
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());

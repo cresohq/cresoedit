@@ -1,4 +1,7 @@
+use serde_json::json;
+
 use super::*;
+use crate::{PlanDecision, PlanTodoStatus};
 
 #[test]
 fn maps_documented_tool_call() -> Result<(), Box<dyn std::error::Error>> {
@@ -138,4 +141,21 @@ fn extracts_acp_diff_content_paths_as_edits() {
         call.touched_files,
         vec![PathBuf::from("/project/src/app.rs")]
     );
+}
+
+#[test]
+fn maps_available_commands_update() -> Result<(), Box<dyn std::error::Error>> {
+    let frame: Value = serde_json::from_str(include_str!(
+        "../../fixtures/acp/available-commands-update.json"
+    ))?;
+    let params = frame.get("params").ok_or("missing notification params")?;
+    let Some(AgentEvent::CommandsUpdated { local_id, commands }) =
+        map_session_update(7, "sess_abc123def456", params)
+    else {
+        return Err("expected CommandsUpdated".into());
+    };
+    assert_eq!(local_id, 7);
+    let names: Vec<_> = commands.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["web", "test"]);
+    Ok(())
 }

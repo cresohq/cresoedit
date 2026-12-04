@@ -1,80 +1,45 @@
 use crate::agent_panel::AgentPanelView;
 use std::{ops::Range, path::PathBuf};
 
-use creso_agents::ContextAttachment;
+use creso_agents::{AgentCommand, ContextAttachment};
 use creso_core::prompt_skills::{PromptSkillCommand, PromptSkills};
 use gpui_kit::component::{ActiveTheme, input::TextareaState};
 use gpui_kit::{
-    Context, Div, Entity, InteractiveElement, ParentElement, ScrollHandle,
+    App, Context, Div, Entity, InteractiveElement, ParentElement, ScrollHandle,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
+use super::command_menu::{MenuChoice, MenuQuery, MenuRow, PickedChoice};
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
 use crate::workspace::CresoWorkspace;
 
 #[derive(Default)]
 pub(super) struct SkillPicker {
-    query: Option<SkillQuery>,
+    query: Option<MenuQuery>,
     selected: usize,
     dismissed: bool,
     scroll: ScrollHandle,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct SkillQuery {
-    range: Range<usize>,
-    prefix: String,
-}
-
-impl SkillQuery {
-    fn at(draft: &str, selection: Range<usize>) -> Option<Self> {
-        if !selection.is_empty() {
-            return None;
-        }
-        let before = draft.get(..selection.start)?;
-        let after = draft.get(selection.end..)?;
-        let line = before.rsplit('\n').next()?.trim_start();
-        let prefix = line.strip_prefix('/')?;
-        if !after.split('\n').next()?.trim().is_empty()
-            || !prefix
-                .bytes()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
-        {
-            return None;
-        }
-        Some(Self {
-            range: before.len() - line.len()..before.len(),
-            prefix: prefix.to_ascii_lowercase(),
-        })
-    }
-
-    fn matches<'a>(&self, skills: &'a PromptSkills) -> Vec<SkillChoice<'a>> {
-        let mut choices: Vec<_> = skills
-            .iter()
-            .filter(|(name, _)| name.starts_with(&self.prefix))
-            .map(|(name, _)| SkillChoice::Insert(name))
-            .collect();
-        if "create".starts_with(&self.prefix) {
-            choices.push(SkillChoice::Create);
-        }
-        choices
-    }
-}
-
-enum SkillChoice<'a> {
-    Insert(&'a str),
-    Create,
-}
-
 impl SkillPicker {
-    fn options<'a>(&self, skills: &'a PromptSkills) -> Option<(&SkillQuery, Vec<SkillChoice<'a>>)> {
+    fn options<'a>(
+        &self,
+        commands: &'a [AgentCommand],
+        skills: &'a PromptSkills,
+    ) -> Option<(&MenuQuery, Vec<MenuChoice<'a>>)> {
         let query = self.query.as_ref().filter(|_| !self.dismissed)?;
-        let choices = query.matches(skills);
+        let choices = query.matches(commands, skills);
         (!choices.is_empty()).then_some((query, choices))
     }
 }
 
 impl CresoWorkspace {
+    fn active_agent_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
+        self.active_agent_session_id(cx)
+            .and_then(|id| self.agent_session(id, cx))
+            .map_or(&[], |session| &session.commands)
+    }
+
     fn expanded_skill_draft_is_current(&self, draft: &str, cx: &Context<'_, Self>) -> bool {
         let active_id = self.active_agent_session_id(cx);
         self.agent_state(cx)
@@ -132,29 +97,60 @@ impl CresoWorkspace {
         let Some((query, choices)) = self
             .agent_state(cx)
             .skill_picker
-            .options(&self.config.prompt_skills)
+            .options(self.active_agent_commands(cx), &self.config.prompt_skills)
         else {
             return false;
         };
         let state = self.agent_state(cx).prompt_input.read(cx);
-        if SkillQuery::at(&state.value(), state.selected_range()).as_ref() != Some(query) {
+        if MenuQuery::at(&state.value(), state.selected_range()).as_ref() != Some(query) {
             return false;
         }
         let range = query.range.clone();
-        let name = match choices.get(index) {
-            Some(SkillChoice::Insert(name)) => (*name).to_owned(),
-            Some(SkillChoice::Create) => {
-                return self.apply_skill_command(
-                    range,
-                    PromptSkillCommand::Create(""),
-                    plain,
-                    window,
-                    cx,
-                );
-            }
-            None => return false,
+        let Some(choice) = choices.get(index).map(|choice| choice.pick()) else {
+            return false;
         };
-        self.apply_skill_command(range, PromptSkillCommand::Insert(&name), plain, window, cx)
+        let command = match &choice {
+            PickedChoice::Agent {
+                invocation,
+                takes_input,
+            } => {
+                let send = !plain && !takes_input;
+                return self.apply_agent_command(range, invocation.clone(), send, window, cx);
+            }
+            PickedChoice::Skill(name) => PromptSkillCommand::Insert(name),
+            PickedChoice::Create => PromptSkillCommand::Create(""),
+        };
+        self.apply_skill_command(range, command, plain, window, cx)
+    }
+
+    /// Replaces the `/query` with an agent command and sends it unless it needs arguments.
+    fn apply_agent_command(
+        &mut self,
+        range: Range<usize>,
+        invocation: String,
+        send: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(local_id) = self.active_agent_session_id(cx) else {
+            return false;
+        };
+        let input = self.agent_state(cx).prompt_input.clone();
+        input.update(cx, |state, cx| {
+            state.set_selected_range(range, cx);
+            state.replace(invocation, window, cx);
+        });
+        self.update_agent_state(cx, |agents| {
+            agents.skill_command_error = None;
+            agents.skill_picker = SkillPicker::default();
+        });
+        if send {
+            self.send_agent_prompt(local_id, window, cx);
+        } else {
+            self.focus_agent_prompt_input(window, cx);
+        }
+        cx.notify();
+        true
     }
 
     fn apply_skill_command(
@@ -261,7 +257,7 @@ impl AgentPanelView {
         let query = if expanded {
             None
         } else {
-            SkillQuery::at(&draft, input.selected_range())
+            MenuQuery::at(&draft, input.selected_range())
         };
         if self.state.skill_picker.query != query {
             self.state.skill_picker = SkillPicker {
@@ -272,14 +268,24 @@ impl AgentPanelView {
         }
     }
 
+    fn active_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
+        self.active_agent_session_id(cx)
+            .and_then(|id| self.runtime(cx)?.session(id))
+            .map_or(&[], |session| &session.commands)
+    }
+
     pub(super) fn move_skill_selection(&mut self, delta: isize, cx: &mut Context<'_, Self>) {
-        let skills = &self.state.config.prompt_skills;
+        let choice_count = self
+            .state
+            .skill_picker
+            .options(self.active_commands(cx), &self.state.config.prompt_skills)
+            .map(|(_, choices)| choices.len());
         let picker = &mut self.state.skill_picker;
-        if let Some((_, choices)) = picker.options(skills) {
+        if let Some(count) = choice_count {
             picker.selected = picker
                 .selected
                 .saturating_add_signed(delta)
-                .min(choices.len() - 1);
+                .min(count.saturating_sub(1));
             picker.scroll.scroll_to_item(picker.selected);
             cx.stop_propagation();
             cx.notify();
@@ -292,7 +298,7 @@ impl AgentPanelView {
         if self
             .state
             .skill_picker
-            .options(&self.state.config.prompt_skills)
+            .options(self.active_commands(cx), &self.state.config.prompt_skills)
             .is_some()
         {
             self.state.skill_picker.dismissed = true;
@@ -305,26 +311,29 @@ impl AgentPanelView {
 
     pub(super) fn render_skill_picker(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let picker = &self.state.skill_picker;
-        let (_, choices) = picker.options(&self.state.config.prompt_skills)?;
+        let session = self
+            .active_agent_session_id(cx)
+            .and_then(|id| self.runtime(cx)?.session(id));
+        let commands = session.map_or(&[][..], |session| &session.commands);
+        let agent_label = session.map_or("Agent", |session| session.provider.display_name());
+        let skills = &self.state.config.prompt_skills;
+        let (_, choices) = picker.options(commands, skills)?;
         let theme = cx.theme();
-        let show_shortcuts = choices
-            .iter()
-            .any(|choice| matches!(choice, SkillChoice::Insert(_)));
+        let shortcuts = choices
+            .get(picker.selected)
+            .map_or(&[][..], |choice| choice.shortcuts());
         let list = div()
             .id("agent-skill-picker")
             .track_scroll(&picker.scroll)
             .overflow_y_scroll()
             .max_h(px(144.0))
             .children(choices.into_iter().enumerate().map(|(index, choice)| {
-                let (command, description) = match choice {
-                    SkillChoice::Insert(name) => (
-                        format!("/{name}"),
-                        self.state.config.prompt_skills.get(name).and_then(|text| {
-                            text.lines().map(str::trim).find(|line| !line.is_empty())
-                        }),
-                    ),
-                    SkillChoice::Create => ("/create".to_owned(), Some("Create skill…")),
-                };
+                let MenuRow {
+                    command,
+                    hint,
+                    description,
+                    source,
+                } = choice.row(skills, agent_label);
                 let selected = index == picker.selected;
                 let highlight = theme.list_active;
                 div()
@@ -338,16 +347,32 @@ impl AgentPanelView {
                     .cursor_pointer()
                     .bg(if selected { highlight } else { theme.tab_bar })
                     .hover(move |style| style.bg(highlight))
-                    .child(div().max_w(px(180.0)).truncate().child(command))
-                    .children(description.map(|description| {
+                    .child(div().flex_none().max_w(px(180.0)).truncate().child(command))
+                    .children(hint.map(|hint| {
+                        div()
+                            .flex_none()
+                            .max_w(px(120.0))
+                            .truncate()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(hint)
+                    }))
+                    .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child(description.to_owned())
-                    }))
+                            .children(description.map(ToOwned::to_owned)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(source),
+                    )
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.accept_skill_choice(index, false, window, cx);
                     }))
@@ -358,7 +383,7 @@ impl AgentPanelView {
                 .border_1()
                 .border_color(theme.border)
                 .child(list)
-                .children(show_shortcuts.then(|| {
+                .children((!shortcuts.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_wrap()
@@ -369,52 +394,8 @@ impl AgentPanelView {
                         .text_color(theme.muted_foreground)
                         .border_t_1()
                         .border_color(theme.border)
-                        .child("Enter  Attach skill")
-                        .child("Shift+Enter  Insert text")
+                        .children(shortcuts.iter().copied())
                 })),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SkillChoice, SkillQuery};
-    use creso_core::prompt_skills::{PromptSkillError, PromptSkills};
-
-    #[test]
-    fn finds_only_a_standalone_slash_at_the_caret() -> Result<(), &'static str> {
-        let before = "Prüfen\n  /Re";
-        let draft = format!("{before}  \nKeep this.");
-        let query = SkillQuery::at(&draft, before.len()..before.len()).ok_or("missing query")?;
-        assert_eq!(query.prefix, "re");
-        assert_eq!(draft.get(query.range), Some("/Re"));
-
-        for text in ["Review /src", "/src/file", "/review more"] {
-            assert!(SkillQuery::at(text, text.len()..text.len()).is_none());
-        }
-        assert!(SkillQuery::at("/review", 4..4).is_none());
-        assert!(SkillQuery::at("/review", 0..7).is_none());
-        assert!(SkillQuery::at("/", 1..1).is_some());
-        Ok(())
-    }
-
-    #[test]
-    fn filters_and_orders_saved_skills_and_exposes_creation() -> Result<(), PromptSkillError> {
-        let mut skills = PromptSkills::default();
-        skills.save("review-tests", "Check tests".into(), None)?;
-        skills.save("review", "Check changes".into(), None)?;
-        skills.save("explain", "Explain changes".into(), None)?;
-        let names = SkillQuery::at("/RE", 3..3).map(|query| query.matches(&skills));
-        assert!(matches!(
-            names.as_deref(),
-            Some([
-                SkillChoice::Insert("review"),
-                SkillChoice::Insert("review-tests")
-            ])
-        ));
-        let all =
-            SkillQuery::at("/", 1..1).map(|query| query.matches(&PromptSkills::default()).len());
-        assert_eq!(all, Some(1));
-        Ok(())
     }
 }
