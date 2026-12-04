@@ -26,6 +26,12 @@ assignees: ''
 
 <!-- Hot paths this touches (typing, scrolling, editor drawing, startup, idle) and what must stay unchanged. -->
 
+## Open questions
+
+<!-- Product decisions the user still has to make. Must be empty before `agent:ready`. -->
+
+None.
+
 ## Notes
 
-<!-- Links, prior art, constraints, open questions. -->
+<!-- Current behavior, relevant files, prior art, constraints. "Depends on #N" if another issue must land first. -->
