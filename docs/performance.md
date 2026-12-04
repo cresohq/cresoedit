@@ -13,16 +13,6 @@ log record grouped by view or render function. The `timeline_row` count
 measures calls to the virtual list's row builder. The app's optional
 `profiler` Cargo feature also enables GPUI frame profiling.
 
-To see why the agent chat list redraws rows while scrolling, build with the
-`layer-stats` feature (`cargo run -p creso-app --features layer-stats`). While
-the chat timeline renders, it logs a `scroll layers` record to `creso_render`
-once a second: frames drawn, frames that composited the list's cached layer,
-frames that painted it again, and demoted layers. Composited frames with many
-`timeline_row` renders mean the view holding the list rendered again for
-something other than the scroll; repainted or demoted layers mean the rows'
-content changed. Draw sample frames from real wheel events: a frame drawn after
-`Window::refresh()` never uses layers.
-
 For the typing baseline, open this repository, show the Files sidebar, split
 the editor into two panes, and type 200 characters in one pane. Record the
 display refresh rate, sum each counter over the sample, and divide by 200.

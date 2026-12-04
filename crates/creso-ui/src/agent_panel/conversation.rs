@@ -5,7 +5,6 @@ mod attachments;
 mod changed_files;
 mod composer;
 mod formatting;
-mod layer_stats;
 mod markdown;
 mod messages;
 mod permission;
