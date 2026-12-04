@@ -159,6 +159,7 @@ impl Focusable for CresoWorkspace {
 
 impl Render for CresoWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("CresoWorkspace");
         // Root syncs rem_size from the shared Theme each frame; restore this window's zoom.
         self.apply_window_ui_scale(window);
         if self.terminal_open {
@@ -187,7 +188,10 @@ impl Render for CresoWorkspace {
         .bg(bg_canvas)
         .text_color(text_primary)
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
-        .child(self.render_status_bar(cx));
+        .child({
+            render_span!("status_bar");
+            self.render_status_bar(cx)
+        });
 
         if let Some(modal) = self.render_active_modal(cx) {
             root = root.child(modal);

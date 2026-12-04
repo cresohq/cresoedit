@@ -56,6 +56,7 @@ pub(crate) struct EmptyDragView;
 
 impl Render for EmptyDragView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("EmptyDragView");
         div()
     }
 }
@@ -75,6 +76,7 @@ impl DragBadgeView {
 
 impl Render for DragBadgeView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("DragBadgeView");
         let theme = cx.theme();
         div()
             .px_2p5()
@@ -104,6 +106,7 @@ impl CresoWorkspace {
         reserve_top_left_traffic_lights: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        render_span!("render_split_editor_tree");
         let mut rendered_docs = HashSet::new();
         self.render_split_node(
             self.layout.root(),
@@ -122,6 +125,7 @@ impl CresoWorkspace {
     ) -> AnyElement {
         match node {
             SplitNode::Leaf(pane) => {
+                render_span!("editor_pane");
                 self.render_editor_pane(pane, reserve_top_left_traffic_lights, rendered_docs, cx)
             }
             SplitNode::Split {

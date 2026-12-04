@@ -43,6 +43,7 @@ impl AgentPanelView {
         compact: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        render_span!("render_agent_conversation");
         let connecting_prompt_id = session.connecting_prompt().map(|prompt| prompt.id);
         let queued_count =
             session.state.prompt_queue.len() - usize::from(connecting_prompt_id.is_some());

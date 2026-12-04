@@ -2,6 +2,24 @@
 
 CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. File I/O, project indexing, text search, Git, Tree-sitter setup, and subprocesses run on a background executor, so the editor keeps responding while they work.
 
+## Workspace rendering
+
+The starting coordinator has 35 fields and inherent implementations in 117 UI
+source files. `scripts/check-workspace-structure.py` checks both counts.
+
+Debug builds collect render counts when `RUST_LOG=creso_render=trace` is set
+(`CRESO_LOG` takes precedence). Each active one-second window produces a
+log record grouped by view or render function. The `timeline_row` count
+measures calls to the virtual list's row builder. The app's optional
+`profiler` Cargo feature also enables GPUI frame profiling.
+
+For the typing baseline, open this repository, show the Files sidebar, split
+the editor into two panes, and type 200 characters in one pane. Record the
+display refresh rate, sum each counter over the sample, and divide by 200.
+Repeat with the Git sidebar visible using the same working tree. For scrolling,
+use the same conversation and window size in dock and fullscreen mode. Record
+the median and 95th-percentile frame times separately for each run.
+
 ## Release budgets
 
 `./scripts/bench.sh` builds a release binary, launches it several times, and records startup time and process-tree memory. With `--check-budgets` it fails when a budget is exceeded:

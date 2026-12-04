@@ -96,6 +96,7 @@ lint() {
 
     echo "==> Checking Rust source file sizes"
     ./scripts/check-file-sizes.sh
+    python3 scripts/check-workspace-structure.py
 
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh

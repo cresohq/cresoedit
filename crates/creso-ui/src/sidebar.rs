@@ -3,6 +3,10 @@
 //! files.
 
 mod delete_confirmation;
+mod indent;
+
+pub(crate) use indent::depth_indent_rems;
+use indent::{TREE_ROW_HEIGHT_REMS, indent_guide_rems};
 
 use std::path::{Path, PathBuf};
 
@@ -44,33 +48,6 @@ pub(crate) const fn explorer_row_has_accent(row_selected: bool, is_active_file: 
     row_selected || is_active_file
 }
 
-/// Horizontal step per tree nesting level in `rem`.
-const DEPTH_STEP_REMS: f32 = 0.875;
-/// Uniform row height for explorer tree rows.
-const TREE_ROW_HEIGHT_REMS: f32 = 1.625;
-/// Base left inset for depth-0 rows in `rem`.
-const BASE_INDENT_REMS: f32 = 0.375;
-
-/// Converts a tree nesting depth into a scalable horizontal indentation offset in `rem`.
-pub(crate) fn depth_indent_rems(depth: usize) -> gpui_kit::Rems {
-    let clamped = u16::try_from(depth.min(16)).unwrap_or(16);
-    rems(f32::mul_add(
-        f32::from(clamped),
-        DEPTH_STEP_REMS,
-        BASE_INDENT_REMS,
-    ))
-}
-
-/// Horizontal offset in `rem` for the vertical indent guide line belonging to ancestor `level`.
-fn indent_guide_rems(level: usize) -> gpui_kit::Rems {
-    let clamped = u16::try_from(level.min(16)).unwrap_or(16);
-    rems(f32::mul_add(
-        f32::from(clamped),
-        DEPTH_STEP_REMS,
-        BASE_INDENT_REMS + 0.4375,
-    ))
-}
-
 impl CresoWorkspace {
     pub(crate) fn toggle_explorer_gitignore(&mut self, cx: &mut Context<'_, Self>) {
         self.config.explorer_respect_gitignore = !self.config.explorer_respect_gitignore;
@@ -85,6 +62,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn render_sidebar(&self, is_fullscreen: bool, cx: &Context<'_, Self>) -> Div {
+        render_span!("render_sidebar");
         let theme = cx.theme();
         let sidebar_surface = theme.sidebar;
         let border_color = theme.border;
@@ -325,6 +303,7 @@ impl CresoWorkspace {
     }
 
     fn render_file_tree_section(&self, cx: &Context<'_, Self>) -> Div {
+        render_span!("render_file_tree_section");
         let muted_color = cx.theme().muted_foreground;
 
         let Some(tree) = &self.explorer.tree else {

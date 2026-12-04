@@ -28,6 +28,7 @@ impl DictationWaveformView {
 
 impl Render for DictationWaveformView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("DictationWaveformView");
         // Layout size comes from the parent's `.cached(...)` style; fill it.
         // SpeechWaveform reads `speech` under this view's identity.
         div().size_full().child(
