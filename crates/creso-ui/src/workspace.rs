@@ -12,6 +12,7 @@ mod keyboard;
 mod preferences;
 mod session;
 mod state;
+mod status_bar;
 pub(crate) use editor::EditorSlot;
 mod explorer;
 mod extensions;
@@ -59,7 +60,7 @@ use gpui_kit::{
     Subscription, Task, Window, WindowId,
 };
 
-use crate::agent_panel::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
+use crate::agent_panel::{AgentPanelLayout, AgentPanelView};
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::split_view::DragHoverTarget;
@@ -78,7 +79,7 @@ enum StatusLevel {
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct StatusNotice {
     level: StatusLevel,
     message: String,
@@ -135,8 +136,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) agent_fullscreen_open: bool,
     pub(crate) agent_layout: Option<AgentPanelLayout>,
     pub(crate) agent_panel: Entity<AgentPanelView>,
-    pub(crate) agent_badge: AgentStatusBadge,
-    status: Option<StatusNotice>,
+    pub(crate) status: status_bar::WorkspaceStatus,
     pub(crate) modal: ModalWorkspaceState,
     pub(crate) explorer: ExplorerWorkspaceState,
     pub(crate) search: SearchWorkspaceState,
@@ -188,10 +188,14 @@ impl Render for CresoWorkspace {
         .bg(bg_canvas)
         .text_color(text_primary)
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
-        .child({
-            render_span!("status_bar");
-            self.render_status_bar(cx)
-        });
+        .child(
+            self.status.view.clone().cached(
+                gpui_kit::StyleRefinement::default()
+                    .h(gpui_kit::rems(1.75))
+                    .w_full()
+                    .flex_shrink_0(),
+            ),
+        );
 
         if let Some(modal) = self.render_active_modal(cx) {
             root = root.child(modal);

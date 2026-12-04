@@ -1,14 +1,6 @@
 //! Bottom status-bar Sync / Publish button model & renderer matching VS Code / Cursor `SyncStatusBar`.
 
 use creso_git::RepoSummary;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-};
-
-use super::{GitOperationStatus, SidebarTab};
-use crate::workspace::CresoWorkspace;
 
 /// Action executed when clicking the status-bar Sync button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,82 +103,6 @@ pub(crate) fn sync_tooltip(upstream: &str, behind: u32, ahead: u32) -> String {
             format!("Push {a} {noun} to {upstream}")
         }
         (b, a) => format!("Pull {b} and push {a} commits between {upstream}"),
-    }
-}
-
-impl CresoWorkspace {
-    /// Renders the Git branch pill, clickable Sync / Publish button, and changes badge in the status bar.
-    pub(crate) fn render_status_git_badges(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let summary = self.git.summary.as_ref()?;
-        let root_repo_root = self.root_git_repo_root()?;
-        let theme = cx.theme();
-        let active_text = theme.foreground;
-        let hover_surface = theme.secondary_hover;
-        let warning_color = theme.warning;
-        let change_count = self.total_git_changes();
-        let syncing = self
-            .git
-            .operation_status
-            .as_ref()
-            .is_some_and(GitOperationStatus::is_remote_running);
-        let busy = self
-            .git
-            .operation_status
-            .as_ref()
-            .is_some_and(GitOperationStatus::is_busy);
-
-        let mut row = div().flex().flex_row().items_center().gap_1().child(
-            div()
-                .id("status-git-branch")
-                .px_1p5()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_color(active_text)
-                .hover(move |s| s.bg(hover_surface))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_branch_switcher(window, cx);
-                }))
-                .child(format!("⎇ {}", summary.branch)),
-        );
-
-        if self.config.git.enable_status_bar_sync
-            && let Some(sync_btn) = status_bar_sync_model(summary, syncing, busy)
-        {
-            row = row.child(
-                Button::new("status-git-sync")
-                    .xsmall()
-                    .ghost()
-                    .compact()
-                    .loading(syncing)
-                    .disabled(sync_btn.disabled)
-                    .label(sync_btn.label)
-                    .tooltip(sync_btn.tooltip)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.trigger_git_sync(root_repo_root.clone(), None, false, window, cx);
-                    })),
-            );
-        }
-
-        if change_count > 0 {
-            row = row.child(
-                div()
-                    .id("status-git-changes")
-                    .px_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_color(warning_color)
-                    .hover(move |s| s.bg(hover_surface))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.config.sidebar_visible = true;
-                        this.sidebar_tab = SidebarTab::Git;
-                        this.refresh_git_async(window, cx);
-                        cx.notify();
-                    }))
-                    .child(format!("±{change_count}")),
-            );
-        }
-
-        Some(row)
     }
 }
 

@@ -338,7 +338,7 @@ impl CresoWorkspace {
         if visibility_changed {
             self.reconcile_agent_visibility(cx);
         }
-        self.agent_badge = self.agent_panel.read(cx).status_badge(cx);
+        self.status.badge = self.agent_panel.read(cx).status_badge(cx);
         cx.notify();
     }
 

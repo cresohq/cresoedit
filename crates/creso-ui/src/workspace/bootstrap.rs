@@ -106,6 +106,7 @@ impl CresoWorkspace {
         let initial_sidebar_tab =
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
+        super::status_bar::WorkspaceStatus::install(&mut window_subscriptions, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
@@ -115,7 +116,6 @@ impl CresoWorkspace {
             agent_fullscreen_open: false,
             agent_layout: None,
             agent_panel,
-            agent_badge: crate::agent_panel::AgentStatusBadge::Idle(0),
             config,
             focus_handle,
             tabs: TabManager::new(),
@@ -129,7 +129,10 @@ impl CresoWorkspace {
             drag_hover: None,
             terminal_open: false,
             terminal,
-            status: crash_notice.map(|_| StatusNotice::crash()),
+            status: super::status_bar::WorkspaceStatus::new(
+                crash_notice.map(|_| StatusNotice::crash()),
+                cx,
+            ),
             git: GitWorkspaceState::new(git_commit_input),
             search: SearchWorkspaceState {
                 inputs: project_search_inputs,

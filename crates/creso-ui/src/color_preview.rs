@@ -740,40 +740,4 @@ impl CresoWorkspace {
         let lit = color_at_offset(&slot.color_previews, editor.cursor())?;
         Some((doc_id, lit.clone()))
     }
-
-    pub(crate) fn render_status_color_chip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (doc_id, lit) = self.active_color_under_cursor(cx)?;
-        let color = literal_to_hsla(&lit);
-        let border = cx.theme().border;
-        let hover_surface = cx.theme().secondary_hover;
-        Some(
-            div()
-                .id(("status-color-chip", doc_id.raw()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .px_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover_surface))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_color_picker_at_cursor(doc_id, window, cx);
-                }))
-                .child(
-                    div()
-                        .w(px(12.0))
-                        .h(px(12.0))
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(border)
-                        .bg(color),
-                )
-                .child(div().text_xs().child({
-                    let [red, green, blue, _] = lit.rgba;
-                    format!("#{red:02X}{green:02X}{blue:02X}")
-                }))
-                .into_any_element(),
-        )
-    }
 }

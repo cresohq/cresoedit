@@ -130,14 +130,14 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn set_info(&mut self, message: impl Into<String>) {
-        self.status = Some(StatusNotice {
+        self.status.notice = Some(StatusNotice {
             level: StatusLevel::Info,
             message: message.into(),
         });
     }
 
     pub(crate) fn set_error(&mut self, message: impl Into<String>) {
-        self.status = Some(StatusNotice {
+        self.status.notice = Some(StatusNotice {
             level: StatusLevel::Error,
             message: message.into(),
         });

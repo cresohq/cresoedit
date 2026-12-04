@@ -1,0 +1,375 @@
+use super::{
+    StatusBarView,
+    model::{GitBadges, StatusBarModel},
+};
+use crate::{
+    agent_panel::AgentStatusBadge, color_preview::literal_to_hsla, git_panel::SidebarTab,
+    workspace::StatusLevel,
+};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    button::{Button, ButtonVariants},
+};
+use gpui_kit::{
+    AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px, rems,
+};
+impl Render for StatusBarView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("status_bar");
+        self.model.as_ref().map_or_else(
+            || div().into_any_element(),
+            |model| self.render_status_bar(model, cx).into_any_element(),
+        )
+    }
+}
+impl StatusBarView {
+    fn render_status_right_toggles(&self, model: &StatusBarModel, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        let hover_surface = theme.secondary_hover;
+        let items = model.items;
+
+        let mut row = div().flex().flex_row().items_center().gap_2();
+
+        if items.autosave {
+            row = row.child(
+                div()
+                    .id("status-autosave-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, _, cx| {
+                        this.toggle_autosave(cx);
+                    }))
+                    .child(if model.autosave {
+                        "Auto: On"
+                    } else {
+                        "Auto: Off"
+                    }),
+            );
+        }
+
+        if items.soft_wrap {
+            let wrap_label = model.wrap_label;
+            row = row.child(
+                div()
+                    .id("status-wrap-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.toggle_soft_wrap(window, cx);
+                    }))
+                    .child(wrap_label),
+            );
+        }
+
+        if items.file_display {
+            let labels = format!("Labels: {}", model.file_display.display_name());
+            row = row.child(
+                div()
+                    .id("status-file-display-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, _, cx| {
+                        this.toggle_file_display(cx);
+                    }))
+                    .child(labels),
+            );
+        }
+
+        if let Some(theme_name) = &model.theme_name {
+            row = row.child(
+                div()
+                    .id("status-theme-picker")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.open_theme_picker(window, cx);
+                    }))
+                    .child(theme_name.clone()),
+            );
+        }
+
+        if items.settings {
+            row = row.child(
+                div()
+                    .id("status-settings-btn")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p_0p5()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.open_settings_modal(window, cx);
+                    }))
+                    .child(Icon::new(IconName::Settings).small()),
+            );
+        }
+
+        row
+    }
+
+    fn render_status_right_controls(&self, model: &StatusBarModel, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        let hover_surface = theme.secondary_hover;
+        let items = model.items;
+
+        let mut row = div().flex().flex_row().items_center().gap_2p5();
+
+        if items.cursor_position {
+            let (line, column) = self.cursor.position.unwrap_or_default();
+            let cursor_label = format!("Ln {}, Col {}", line + 1, column + 1);
+            row = row.child(div().child(cursor_label));
+        }
+        row = row.children(self.render_status_color_chip(cx));
+
+        if let Some(label) = &model.zoom_label {
+            row = row.child(div().child(label.clone()));
+        }
+
+        if items.encoding {
+            row = row.child(div().child("UTF-8"));
+        }
+
+        if items.line_ending {
+            let line_ending_label = model.line_ending.label();
+            row = row.child(
+                div()
+                    .id("status-eol-toggle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.toggle_active_line_ending(window, cx);
+                    }))
+                    .child(line_ending_label),
+            );
+        }
+
+        if items.language {
+            let language_label = model.language;
+            row = row.child(
+                div()
+                    .id("status-lang-cycle")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_click(self.listener(|this, _, _, cx| {
+                        this.cycle_active_language(cx);
+                    }))
+                    .child(language_label),
+            );
+        }
+
+        let ai_status_label = match model.agent_badge {
+            AgentStatusBadge::Approval(count) => format!("✦ AI ({count}!)"),
+            AgentStatusBadge::Working(count) | AgentStatusBadge::Idle(count) if count > 0 => {
+                format!("✦ AI ({count})")
+            }
+            _ => String::from("✦ AI"),
+        };
+        let ai_color = match model.agent_badge {
+            AgentStatusBadge::Approval(_) => theme.warning,
+            AgentStatusBadge::Working(_) => theme.primary,
+            AgentStatusBadge::Idle(_) if model.agent_visible => theme.primary,
+            AgentStatusBadge::Idle(_) => theme.muted_foreground,
+        };
+        row = row.child(
+            div()
+                .id("status-ai-dock-toggle")
+                .px_1p5()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_color(ai_color)
+                .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                .on_click(self.listener(|this, _, window, cx| {
+                    this.toggle_agent_dock(window, cx);
+                }))
+                .child(ai_status_label),
+        );
+
+        row.child(self.render_status_right_toggles(model, cx))
+    }
+
+    fn render_status_bar(
+        &self,
+        model: &StatusBarModel,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let bar_surface = theme.sidebar;
+        let border_color = theme.border;
+        let muted_text = theme.muted_foreground;
+        let active_text = theme.foreground;
+        let error_text = theme.danger;
+
+        let mut left = div().flex().flex_row().items_center().gap_3();
+
+        if let Some(git_badges) = &model.git {
+            left = left.child(self.render_git_badges(git_badges, cx));
+        }
+
+        if let Some(identity_label) = &model.identity {
+            let hover_surface = cx.theme().secondary_hover;
+            left = left.child(
+                div()
+                    .id("status-git-identity")
+                    .px_1p5()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .text_color(active_text)
+                    .hover(move |s| s.bg(hover_surface))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.open_git_profile_picker(window, cx);
+                    }))
+                    .child(identity_label.clone()),
+            );
+        }
+
+        if let Some(path) = &model.path {
+            left = left.child(div().text_color(active_text).child(path.clone()));
+        }
+
+        if let Some(notice) = &model.notice {
+            let color = match notice.level {
+                StatusLevel::Info => muted_text,
+                StatusLevel::Error | StatusLevel::Crash => error_text,
+            };
+            left = left.child(div().text_color(color).child(notice.message.clone()));
+            if notice.level == StatusLevel::Crash {
+                left = left.child(crate::bug_report::crash_link(active_text, cx));
+            }
+        }
+
+        div()
+            .id("workspace-status-bar")
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .h(rems(1.75))
+            .px_3()
+            .bg(bar_surface)
+            .border_t_1()
+            .border_color(border_color)
+            .text_xs()
+            .text_color(muted_text)
+            .on_mouse_down(
+                MouseButton::Right,
+                self.listener(|this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_status_bar_context_menu(event.position, window, cx);
+                }),
+            )
+            .child(left)
+            .child(self.render_status_right_controls(model, cx))
+    }
+
+    fn render_git_badges(&self, git: &GitBadges, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        let hover_surface = theme.secondary_hover;
+        let warning_color = theme.warning;
+        let mut row = div().flex().flex_row().items_center().gap_1().child(
+            div()
+                .id("status-git-branch")
+                .px_1p5()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_color(active_text)
+                .hover(move |s| s.bg(hover_surface))
+                .on_click(self.listener(|this, _, window, cx| {
+                    this.open_branch_switcher(window, cx);
+                }))
+                .child(format!("⎇ {}", git.branch)),
+        );
+
+        if let Some(sync_btn) = &git.sync_button {
+            let root_repo_root = git.root.clone();
+            row = row.child(
+                Button::new("status-git-sync")
+                    .xsmall()
+                    .ghost()
+                    .compact()
+                    .loading(git.syncing)
+                    .disabled(sync_btn.disabled)
+                    .label(sync_btn.label.clone())
+                    .tooltip(sync_btn.tooltip.clone())
+                    .on_click(self.listener(move |this, _, window, cx| {
+                        this.trigger_git_sync(root_repo_root.clone(), None, false, window, cx);
+                    })),
+            );
+        }
+
+        let change_count = git.changes;
+        if change_count > 0 {
+            row = row.child(
+                div()
+                    .id("status-git-changes")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .text_color(warning_color)
+                    .hover(move |s| s.bg(hover_surface))
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.config.sidebar_visible = true;
+                        this.sidebar_tab = SidebarTab::Git;
+                        this.refresh_git_async(window, cx);
+                        cx.notify();
+                    }))
+                    .child(format!("±{change_count}")),
+            );
+        }
+
+        row
+    }
+    pub(crate) fn render_status_color_chip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let (doc_id, lit) = self.cursor.color.as_ref()?;
+        let doc_id = *doc_id;
+        let color = literal_to_hsla(lit);
+        let border = cx.theme().border;
+        let hover_surface = cx.theme().secondary_hover;
+        Some(
+            div()
+                .id(("status-color-chip", doc_id.raw()))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .rounded_sm()
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_surface))
+                .on_click(self.listener(move |this, _, window, cx| {
+                    this.open_color_picker_at_cursor(doc_id, window, cx);
+                }))
+                .child(
+                    div()
+                        .w(px(12.0))
+                        .h(px(12.0))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(border)
+                        .bg(color),
+                )
+                .child(div().text_xs().child({
+                    let [red, green, blue, _] = lit.rgba;
+                    format!("#{red:02X}{green:02X}{blue:02X}")
+                }))
+                .into_any_element(),
+        )
+    }
+}
