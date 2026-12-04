@@ -19,7 +19,7 @@ Files that differ from the published crate:
 | `src/input/editor/display_map/text_wrapper.rs` | Whitespace indicators of a windowed row only cover its shaped window. |
 | `src/input/base/state.rs` | `long_lines` cache field, `EditorState::default_rope` (O(1) shared initial text), and integration tests for line windowing, modifier-hover and modifier-click navigation. |
 | `src/input/mod.rs`, `src/input/editor/display_map/mod.rs` | Module registration. |
-| `src/input/editor/lsp/hover.rs`, `src/input/editor/lsp/overlay.rs` | Let hover providers opt into a host-managed tooltip for short mouse hints. |
+| `src/input/editor/lsp/hover.rs`, `src/input/editor/lsp/overlay.rs` | Let hover providers opt into a host-managed tooltip for short mouse hints, and show hovers they know at once (`immediate_hover`, links) without the mouse delay. |
 | `src/input/editor/lsp/definitions.rs`, `src/input/editor/mod.rs` | Resolve immediate links at the mouse click offset and let providers show compact tooltips on modifier-hover. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
