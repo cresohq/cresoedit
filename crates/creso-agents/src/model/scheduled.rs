@@ -1,12 +1,14 @@
-//! Time-gated prompts waiting for a wall-clock send time (in-memory only).
+//! Time-gated prompts waiting for a wall-clock send time.
 
 use std::collections::VecDeque;
 use std::time::SystemTime;
 
+use serde::{Deserialize, Serialize};
+
 use super::message::{ContextAttachment, preserve_inline_attachments};
 
-/// User prompt scheduled to send at a future wall-clock time while the app is running.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// User prompt scheduled to send at a future wall-clock time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledPrompt {
     /// Monotonic local identifier within the session.
     pub id: u64,
@@ -18,7 +20,7 @@ pub struct ScheduledPrompt {
     pub send_at: SystemTime,
 }
 
-/// In-memory list of scheduled prompts, ordered by enqueue time (not by `send_at`).
+/// Scheduled prompts of one chat, ordered by enqueue time (not by `send_at`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScheduledPromptQueue {
     next_id: u64,
@@ -26,6 +28,18 @@ pub struct ScheduledPromptQueue {
 }
 
 impl ScheduledPromptQueue {
+    /// Rebuilds the list from persisted prompts, keeping their order and IDs.
+    ///
+    /// New prompts get IDs above every restored ID so they never collide.
+    #[must_use]
+    pub fn from_prompts(prompts: Vec<ScheduledPrompt>) -> Self {
+        let next_id = prompts.iter().map(|item| item.id).max().unwrap_or(0);
+        Self {
+            next_id,
+            items: prompts.into(),
+        }
+    }
+
     /// Appends a scheduled prompt and returns its assigned local ID.
     pub fn enqueue(
         &mut self,
@@ -160,5 +174,19 @@ mod tests {
         assert_eq!(item.map(|p| p.send_at), Some(send_at));
         assert!(queue.remove(id).is_some());
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn restored_list_keeps_send_times_and_never_reuses_ids() {
+        let mut queue = ScheduledPromptQueue::default();
+        let send_at = SystemTime::UNIX_EPOCH + Duration::from_secs(9_001);
+        let first = queue.enqueue("First".into(), Vec::new(), send_at);
+        let second = queue.enqueue("Second".into(), Vec::new(), send_at);
+        queue.remove(first);
+
+        let mut restored = ScheduledPromptQueue::from_prompts(queue.iter().cloned().collect());
+        assert_eq!(restored, queue);
+        assert!(restored.enqueue("Third".into(), Vec::new(), send_at) > second);
+        assert_eq!(restored.next_send_at(), Some(send_at));
     }
 }

@@ -416,6 +416,7 @@ impl CresoWorkspace {
                 s.attachments.clear();
                 s.scheduled_prompts.enqueue(prompt, attachments, send_at);
             });
+            AgentRegistry::persist_live_session(&cwd, local_id, cx);
             self.clear_agent_schedule_picker(cx);
             AgentRegistry::ensure_working_timer_running(cx);
         } else if run_state.is_busy() {

@@ -310,3 +310,22 @@ fn new_chat_queue_survives_save_and_reload() -> Result<(), Box<dyn std::error::E
     assert_eq!(reopened.sessions_resuming_queue(&ids).len(), 1);
     Ok(())
 }
+
+#[test]
+fn planned_messages_survive_a_restart_and_restart_the_timer() {
+    let cwd = PathBuf::from("/nonexistent/creso-planned-restore");
+    let send_at = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(9_001);
+    let mut planned = make_session(1, "planned", &cwd);
+    planned
+        .scheduled_prompts
+        .enqueue(String::from("later"), Vec::new(), send_at);
+    assert!(planned.has_persistable_content());
+    let mut store = WorkspaceChatStore::default();
+    store.upsert(planned.to_stored_chat(false));
+
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    rt.hydrate_from_store(store, || 100);
+    let restored = rt.session_by_chat_id("planned");
+    assert!(restored.is_some_and(|s| s.scheduled_prompts.next_send_at() == Some(send_at)));
+    assert!(rt.needs_registry_timer());
+}

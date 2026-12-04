@@ -448,11 +448,18 @@ fn queued_prompts_survive_a_reload_even_before_the_first_reply()
     let mut queue = crate::PromptQueue::default();
     queue.enqueue(String::from("Run the tests"), Vec::new());
     queue.enqueue(String::from("Then fix lint"), Vec::new());
+    let mut planned = crate::ScheduledPromptQueue::default();
+    planned.enqueue(
+        String::from("Tomorrow morning"),
+        Vec::new(),
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_001),
+    );
     let queued = StoredChat {
         id: String::from("agy-queued"),
         messages: Vec::new(),
         queue: StoredPromptQueue {
             prompts: queue.iter().cloned().collect(),
+            scheduled: planned.iter().cloned().collect(),
             resume: true,
         },
         ..sample_chat("unused", "Queued", &project, false)
