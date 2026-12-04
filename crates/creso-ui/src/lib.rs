@@ -23,6 +23,7 @@ mod assets;
 mod breadcrumbs;
 mod bug_report;
 mod clipboard;
+mod clock_format;
 mod color_preview;
 mod command_palette;
 mod completion;
