@@ -15,6 +15,7 @@ new version heading.
 
 ### Agents
 
+- AI commit messages with Cursor are much faster: they now use a small, fast model (such as Luna, Haiku, or Flash) instead of the first high-effort model in Cursor's list.
 - Skills inserted with `/` show a skill icon in the prompt and the chat instead of a file icon.
 - Stopping a running agent turn leaves a “Stopped by user.” note in the chat that is kept after reopening it.
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
