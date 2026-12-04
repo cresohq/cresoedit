@@ -134,10 +134,10 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release).
 
 ## 7. Autonomous issue work
-These rules apply when an agent works on a GitHub issue without the user watching (for example the overnight queue). In interactive sessions, the user directs the work and the Git rules below apply as before.
+These rules apply whenever an agent implements a GitHub issue: unattended (for example the overnight queue) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
 
 ### 7.1 Issues
-- Autonomous work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label. The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
+- Unattended work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label (in a chat, the user's request is enough). The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
 - **Decide technical questions yourself** (§3.3). **Do not guess on product questions** (scope, naming, defaults the issue does not settle, UI that users will see in a way the issue does not describe). Ask them in an issue comment, replace `agent:ready` with `agent:blocked`, and stop.
 
 **Writing an issue.** When the user asks to turn something into an issue (in any chat, or with `/issue`), or you find out-of-scope work during a task:
@@ -174,7 +174,7 @@ Never push to `main` directly in autonomous mode, and never release or package b
 If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
 
 ## Git
-The target remote is `cresohq/cresoedit`. In interactive sessions, push changes, including to `main`, when the task is complete. Autonomous issue work goes through PRs (§7).
+The target remote is `cresohq/cresoedit`. In interactive sessions, push changes, including to `main`, when the task is complete. Work on a GitHub issue goes through a PR (§7).
 
 ### Commit / push identity (required)
 Agents must use **only the active Git profile selected for this workspace** (CresoEdit Git profile picker). Never hardcode a name or email. Never use the global Git identity.
