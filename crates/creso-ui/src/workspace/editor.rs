@@ -226,8 +226,9 @@ impl CresoWorkspace {
         state: &Entity<EditorState>,
         cx: &mut Context<'_, Self>,
     ) -> Subscription {
-        // Keep selection highlights, breadcrumbs, and the status-bar cursor/color chip in sync
-        // with caret movement without re-rendering the whole workspace on unrelated editor notifies.
+        // Keep selection-occurrence highlights in sync with caret movement. No workspace notify:
+        // breadcrumbs and inline blame read the editor while their pane renders (so the pane
+        // redraws from the editor's own notification), and the status bar observes the editor.
         cx.observe(state, move |this, editor_state, cx| {
             let current_selection = editor_state.read(cx).selected_range();
             let changed = this.editors.get_mut(&doc_id).is_some_and(|slot| {
@@ -240,7 +241,6 @@ impl CresoWorkspace {
             });
             if changed {
                 this.refresh_selection_occurrences(doc_id, cx);
-                cx.notify();
             }
         })
     }
@@ -266,18 +266,54 @@ impl CresoWorkspace {
             return;
         };
         let is_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
-        if is_dirty {
-            self.pin_edited_preview(doc_id, cx);
-        }
+        let preview_pinned = is_dirty && self.pin_edited_preview(doc_id, cx);
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
+        let had_swatches = self.has_color_previews(doc_id);
         self.rescan_color_previews(doc_id, window, cx);
         self.schedule_autosave(doc_id, window, cx);
         // The title (and session snapshot) only depend on the dirty marker, not on the text.
         if was_dirty != is_dirty {
             self.update_window_title(window, cx);
         }
-        cx.notify();
+        // Panes redraw from their editor's own notification. Notify the workspace only for what
+        // it renders itself: the tab's unsaved marker, a pinned preview tab, a Markdown preview of
+        // this document, or swatches dropped because the buffer outgrew the preview limit.
+        // Notifying on every keystroke would rebuild every pane and the status bar model.
+        let swatches_cleared = had_swatches && !self.has_color_previews(doc_id);
+        if was_dirty != is_dirty
+            || preview_pinned
+            || swatches_cleared
+            || self
+                .markdown_previews
+                .values()
+                .any(|&source| source == doc_id)
+        {
+            cx.notify();
+        }
+    }
+
+    /// Turns a preview tab of `id` into a regular tab. Returns `true` if one was pinned.
+    pub(super) fn pin_edited_preview(
+        &mut self,
+        id: DocumentId,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let pinned = self.layout.all_pane_ids().into_iter().any(|pid| {
+            self.layout
+                .pane_mut(pid)
+                .is_some_and(|pane| pane.pin_preview(id))
+        });
+        if pinned {
+            self.save_active_project_session(cx);
+        }
+        pinned
+    }
+
+    fn has_color_previews(&self, doc_id: DocumentId) -> bool {
+        self.editors
+            .get(&doc_id)
+            .is_some_and(|slot| !slot.color_previews.is_empty())
     }
 
     /// Runs symbol extraction, Git gutter/blame diffs, and URL link scanning off the UI thread
