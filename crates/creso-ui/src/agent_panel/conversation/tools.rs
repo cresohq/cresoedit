@@ -10,8 +10,8 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants},
 };
 use gpui_kit::{
-    ClipboardItem, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Pixels,
-    Stateful, StatefulInteractiveElement, Styled, div, px,
+    App, ClipboardItem, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Pixels, Stateful,
+    StatefulInteractiveElement, Styled, div, px,
 };
 
 impl AgentPanelView {
@@ -19,7 +19,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let local_id = session.state.local_id;
@@ -102,7 +102,7 @@ impl AgentPanelView {
         msg_id: u64,
         index: usize,
         call: &ToolCallInfo,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let local_id = session.state.local_id;
@@ -169,7 +169,7 @@ impl AgentPanelView {
         call: &ToolCallInfo,
         description: Option<(&'static str, &str)>,
         output: Option<&str>,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let mut details = div().flex().flex_col().min_w_0().gap_1().px_2().pb_2();
         if let Some((label, text)) = description {
@@ -207,7 +207,7 @@ impl AgentPanelView {
         label: &'static str,
         text: &str,
         max_height: Pixels,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let copy = text.to_owned();
@@ -277,10 +277,7 @@ fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
     .text_color(color)
 }
 
-fn tool_status_style(
-    status: ToolCallStatus,
-    cx: &Context<'_, AgentPanelView>,
-) -> (LucideIcon, &'static str, Hsla) {
+fn tool_status_style(status: ToolCallStatus, cx: &App) -> (LucideIcon, &'static str, Hsla) {
     let theme = cx.theme();
     match status {
         ToolCallStatus::Pending => (LucideIcon::Clock, "Queued", theme.muted_foreground),

@@ -17,7 +17,7 @@ mod tools;
 
 pub(super) use changed_files::ChatFileStatsCache;
 pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
-pub(super) use timeline::Timeline;
+pub(super) use timeline::{Timeline, TimelineView};
 
 use self::formatting::chat_profile_chip_label;
 use self::markdown::agent_markdown_view;
@@ -71,11 +71,8 @@ impl AgentPanelView {
                 },
             ))
             .child(self.render_session_meta_strip(session, queued_count, cx))
-            .child(Self::render_session_timeline(
-                session,
-                connecting_prompt_id.is_some(),
-                cx,
-            ));
+            // The timeline view renders the active chat, which is the one shown here.
+            .child(self.timeline_view.clone().cached(TimelineView::slot_style()));
 
         if let Some(error_msg) = &session.state.last_error {
             root = root.child(self.render_session_error_banner(session, error_msg, cx));
