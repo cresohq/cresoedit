@@ -41,8 +41,9 @@ impl TimelineView {
 }
 
 impl Render for TimelineView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("TimelineView");
+        super::layer_stats::sample(window);
         let Some(panel) = self.panel.upgrade() else {
             return div().into_any_element();
         };
