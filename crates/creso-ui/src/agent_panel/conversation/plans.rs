@@ -1,20 +1,15 @@
 use super::formatting::{plan_step_count, truncate_plan_overview};
-use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
+use crate::agent_panel::AgentPanelView;
 use creso_agents::{AgentPlan, PlanDecision};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    App, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder as _, px,
 };
 
 impl AgentPanelView {
-    pub(super) fn render_pending_plan_bar(
-        &self,
-        local_id: u64,
-        plan: &AgentPlan,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    pub(super) fn render_pending_plan_bar(&self, local_id: u64, plan: &AgentPlan, cx: &App) -> Div {
         self.render_plan_card(local_id, plan, true, cx)
     }
 
@@ -24,7 +19,7 @@ impl AgentPanelView {
         local_id: u64,
         plan: &AgentPlan,
         show_actions: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -133,7 +128,7 @@ impl AgentPanelView {
         local_id: u64,
         request_id: &str,
         interactive: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let open_id = request_id.to_owned();
@@ -154,11 +149,8 @@ impl AgentPanelView {
                     .text_xs()
                     .text_color(theme.foreground)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(AgentPanelEvent::OpenPlanDocument {
-                            session: local_id,
-                            request_id: open_id.clone(),
-                        });
+                    .on_click(self.workspace_listener(move |this, _, window, cx| {
+                        this.open_agent_plan_preview(local_id, &open_id, window, cx);
                     }))
                     .child("Open Preview"),
             );

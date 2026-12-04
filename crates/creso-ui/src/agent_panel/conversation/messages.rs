@@ -14,7 +14,7 @@ use gpui_kit::component::{
     input::Textarea,
 };
 use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    App, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
 impl AgentPanelView {
@@ -22,7 +22,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
@@ -73,7 +73,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         prompt: &QueuedPrompt,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let local_id = session.state.local_id;
         let id = prompt.id;
@@ -125,7 +125,7 @@ impl AgentPanelView {
         card
     }
 
-    fn user_message_card(cx: &Context<'_, Self>) -> Div {
+    fn user_message_card(cx: &App) -> Div {
         div()
             .flex()
             .flex_col()
@@ -136,10 +136,7 @@ impl AgentPanelView {
             .bg(cx.theme().secondary.opacity(0.65))
     }
 
-    fn render_message_header_chips(
-        header_chips: Vec<&ContextAttachment>,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
+    fn render_message_header_chips(header_chips: Vec<&ContextAttachment>, cx: &App) -> Option<Div> {
         if header_chips.is_empty() {
             return None;
         }
@@ -169,7 +166,7 @@ impl AgentPanelView {
         msg: &ChatMessage,
         is_user: bool,
         body_blocks: Vec<MessageBlock<'_>>,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let local_id = session.state.local_id;
         let msg_id = msg.id;
@@ -259,7 +256,7 @@ impl AgentPanelView {
         local_id: u64,
         msg_id: u64,
         body_blocks: Vec<MessageBlock<'_>>,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -317,7 +314,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let local_id = session.state.local_id;
@@ -404,12 +401,7 @@ impl AgentPanelView {
             }))
     }
 
-    fn message_header(
-        role_label: &'static str,
-        is_user: bool,
-        header_right: Div,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    fn message_header(role_label: &'static str, is_user: bool, header_right: Div, cx: &App) -> Div {
         let theme = cx.theme();
         div()
             .flex()
@@ -436,7 +428,7 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         copied: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         if msg.text.is_empty() {
             return header_right;
@@ -498,7 +490,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;

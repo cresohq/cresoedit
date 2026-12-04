@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use gpui_kit::component::input::InputEvent;
 
+use super::conversation::TimelineView;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
@@ -25,10 +26,6 @@ pub(crate) enum AgentPanelLayout {
 pub(super) enum AgentPanelEvent {
     OpenFile(PathBuf),
     OpenGitDiff(PathBuf),
-    OpenPlanDocument {
-        session: LocalSessionId,
-        request_id: String,
-    },
     RequestAttachActiveTab,
     RefreshChangedFiles,
     SendPrompt(LocalSessionId),
@@ -43,6 +40,8 @@ pub(crate) struct AgentPanelView {
     pub(super) speech_ui: SpeechUiSnapshot,
     /// Waveform entity: owns animation-frame / level redraws away from this panel.
     pub(super) dictation_waveform: Entity<DictationWaveformView>,
+    /// The active chat's message list, cached apart from the rest of the panel.
+    pub(super) timeline_view: Entity<TimelineView>,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
     speech_ui_sub: Subscription,
@@ -92,12 +91,15 @@ impl AgentPanelView {
         let speech_ui = SpeechUiSnapshot::from_state(state.speech_state.read(cx), cx);
         let dictation_waveform = cx.new(|_| DictationWaveformView::new(state.speech_state.clone()));
         let speech_ui_sub = Self::observe_speech_ui(&state.speech_state, cx);
+        let panel = cx.weak_entity();
+        let timeline_view = cx.new(|_| TimelineView::new(panel));
         Self {
             state,
             workspace,
             layout: None,
             speech_ui,
             dictation_waveform,
+            timeline_view,
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
             speech_ui_sub,
@@ -293,10 +295,6 @@ impl CresoWorkspace {
                 AgentPanelEvent::OpenGitDiff(path) => {
                     this.open_agent_edited_file_diff(path.clone(), window, cx);
                 }
-                AgentPanelEvent::OpenPlanDocument {
-                    session,
-                    request_id,
-                } => this.open_agent_plan_preview(*session, request_id, window, cx),
                 AgentPanelEvent::RequestAttachActiveTab => {
                     this.attach_active_editor_context_to_agent(window, cx);
                 }
