@@ -35,6 +35,14 @@ pub trait HoverProvider {
     ) -> Option<lsp_types::Hover> {
         None
     }
+
+    // CresoEdit patch: cheap hints (links) show without the mouse delay.
+    /// Returns a hover that is known at once, shown without the mouse delay.
+    ///
+    /// Called on every mouse move to a new position, so it must be cheap.
+    fn immediate_hover(&self, _text: &Rope, _offset: usize, _cx: &App) -> Option<lsp_types::Hover> {
+        None
+    }
 }
 
 impl InputBaseState<EditorMode> {
@@ -59,8 +67,16 @@ impl InputBaseState<EditorMode> {
             }
         }
 
-        let text = self.text.clone();
         let symbol_range = self.text.word_range(offset).unwrap_or(offset..offset);
+        // CresoEdit patch: cheap hints (links) show without the mouse delay.
+        if let Some(hover) = provider.immediate_hover(&self.text, offset, cx) {
+            self.extras.lsp._hover_task = Task::ready(Ok(()));
+            let tooltip = provider.use_hover_tooltip(&hover);
+            self.apply_hover_result(Some(hover), symbol_range, tooltip, cx);
+            return;
+        }
+
+        let text = self.text.clone();
         let editor = cx.entity();
         let should_delay = self.extras.hover_popover.is_none();
         // Ask the provider only after the delay: every mouse move replaces this
