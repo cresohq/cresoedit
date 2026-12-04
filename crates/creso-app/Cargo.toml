@@ -15,7 +15,6 @@ workspace = true
 
 [features]
 profiler = ["creso-ui/profiler"]
-layer-stats = ["creso-ui/layer-stats"]
 
 [dependencies]
 anyhow.workspace = true
