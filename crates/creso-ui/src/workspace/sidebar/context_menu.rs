@@ -3,8 +3,9 @@ use super::super::external_terminal::terminal_cwd_for_entry;
 use super::CresoWorkspace;
 use crate::actions::{
     CopyAbsolutePath, CopyRelativePath, OpenExternalTerminal, OpenIntegratedTerminal,
-    SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarNewFile,
-    SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected, SidebarRevealInFinder,
+    ShowLocalHistory, SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected,
+    SidebarNewFile, SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected,
+    SidebarRevealInFinder,
 };
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{Context, Pixels, Point, Window};
@@ -64,6 +65,9 @@ impl CresoWorkspace {
             menu = menu
                 .separator()
                 .menu("Rename", Box::new(SidebarRenameSelected));
+            if !self.explorer_path_is_dir(path) {
+                menu = menu.menu("Local History…", Box::new(ShowLocalHistory));
+            }
         }
         menu = menu
             .separator()

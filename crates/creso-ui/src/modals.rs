@@ -90,6 +90,8 @@ pub(crate) enum ActiveModal {
         theme_scroll: ScrollHandle,
         focus_handle: FocusHandle,
     },
+    /// Recorded versions of one file with a diff preview (Local History).
+    LocalHistory(Box<crate::local_history::LocalHistoryModal>),
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
     DefinitionPicker {
         symbol: String,
@@ -201,6 +203,10 @@ impl CresoWorkspace {
             }
             ActiveModal::Onboarding { .. } => {
                 let card = self.render_onboarding_modal(cx);
+                Some(Self::wrap_modal_backdrop(card, cx))
+            }
+            ActiveModal::LocalHistory(modal) => {
+                let card = Self::render_local_history_card(modal, cx).into_any_element();
                 Some(Self::wrap_modal_backdrop(card, cx))
             }
             ActiveModal::DefinitionPicker {

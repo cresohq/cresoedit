@@ -49,6 +49,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::focus_file_explorer,
     },
     PaletteCommand {
+        label: "Files: Show Local History",
+        keywords: "timeline versions restore undo agent changes",
+        execute: CresoWorkspace::show_active_file_history,
+    },
+    PaletteCommand {
         label: "Files: Collapse All Folders",
         keywords: "explorer tree fold",
         execute: CresoWorkspace::collapse_all_explorer_folders,

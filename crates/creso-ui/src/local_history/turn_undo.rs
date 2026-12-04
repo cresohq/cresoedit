@@ -1,0 +1,143 @@
+//! "Undo changes" on a user prompt: restores the files that prompt's agent turn changed while
+//! keeping edits made by other agents and by the user.
+
+use std::sync::Arc;
+
+use creso_agents::{ChatMessageRole, LocalSessionId};
+use creso_history::{RevertOutcome, TurnRef};
+use gpui_kit::{Context, PromptLevel, Window};
+
+use super::LocalHistory;
+use super::format::{describe_conflicts, describe_undo_plan, undo_summary};
+use crate::agent_registry::AgentRegistry;
+use crate::workspace::CresoWorkspace;
+
+impl CresoWorkspace {
+    /// Previews and, after confirmation, undoes the file changes of the turn started by the user
+    /// prompt `prompt_id`. The conversation itself is left unchanged.
+    pub(crate) fn undo_agent_turn_changes(
+        &self,
+        local_id: LocalSessionId,
+        prompt_id: u64,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(chat_id) = self
+            .agent_session(local_id, cx)
+            .map(|session| session.chat_id.clone())
+        else {
+            return;
+        };
+        let cwd = self.bound_agent_cwd(cx);
+        let store = LocalHistory::store(&cwd, cx);
+        let turn = TurnRef { chat_id, prompt_id };
+        let protected = self.rewind_protected_paths();
+        cx.spawn_in(window, async move |this, cx| {
+            let executor = cx.background_executor().clone();
+            let planner = Arc::clone(&store);
+            let plan = executor
+                .spawn(async move { planner.plan_turn_revert(&turn, &protected) })
+                .await;
+            let plan = match plan {
+                Ok(plan) => plan,
+                Err(err) => {
+                    let _ = this.update(cx, |ws, cx| {
+                        ws.set_error(format!("Could not read the local history. {err}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            if plan.file_count() == 0 {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    if plan.conflicts().is_empty() {
+                        ws.set_info("No recorded file changes to undo for this message.");
+                    } else {
+                        let notice = window.prompt(
+                            PromptLevel::Warning,
+                            "These changes cannot be undone automatically",
+                            Some(&describe_conflicts(plan.conflicts())),
+                            &["OK"],
+                            cx,
+                        );
+                        cx.spawn(async move |_, _| {
+                            let _ = notice.await;
+                        })
+                        .detach();
+                    }
+                    cx.notify();
+                });
+                return;
+            }
+            let Ok(answer) = this.update_in(cx, |_, window, cx| {
+                let title = if plan.file_count() == 1 {
+                    String::from("Undo this message's changes in 1 file?")
+                } else {
+                    format!(
+                        "Undo this message's changes in {} files?",
+                        plan.file_count()
+                    )
+                };
+                window.prompt(
+                    PromptLevel::Warning,
+                    &title,
+                    Some(&describe_undo_plan(&plan)),
+                    &["Cancel", "Undo Changes"],
+                    cx,
+                )
+            }) else {
+                return;
+            };
+            if !matches!(answer.await, Ok(1)) {
+                return;
+            }
+            let Ok(protected) = this.update(cx, |ws, _| ws.rewind_protected_paths()) else {
+                return;
+            };
+            let outcome = executor
+                .spawn(async move { store.apply_revert(plan, &protected) })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.finish_turn_undo(local_id, &outcome, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn finish_turn_undo(
+        &mut self,
+        local_id: LocalSessionId,
+        outcome: &RevertOutcome,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let summary = undo_summary(outcome);
+        let cwd = self.bound_agent_cwd(cx);
+        let noted = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |session| {
+            session.push_message(ChatMessageRole::System, summary.clone(), Vec::new(), false);
+        });
+        if noted.is_some() {
+            AgentRegistry::persist_live_session(&cwd, local_id, cx);
+        }
+        if !outcome.restored.is_empty() {
+            self.refresh_git_async(window, cx);
+        }
+        if outcome.late_conflicts.is_empty() {
+            self.set_info(summary);
+        } else {
+            self.set_error(summary);
+            let notice = window.prompt(
+                PromptLevel::Warning,
+                "Some files changed during the undo",
+                Some(&describe_conflicts(&outcome.late_conflicts)),
+                &["OK"],
+                cx,
+            );
+            cx.spawn(async move |_, _| {
+                let _ = notice.await;
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+}

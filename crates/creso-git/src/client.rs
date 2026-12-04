@@ -3,6 +3,7 @@
 mod blame;
 mod branches;
 mod commit;
+mod history;
 mod merge;
 mod numstat;
 mod stash;

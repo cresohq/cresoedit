@@ -10,8 +10,8 @@ use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat, ReopenClosedTab,
-    ReportBug, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment,
-    ZoomWindow,
+    ReportBug, ShowLocalHistory, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen,
+    ToggleLineComment, ZoomWindow,
 };
 
 impl CresoWorkspace {
@@ -21,6 +21,9 @@ impl CresoWorkspace {
             .track_focus(&self.focus_handle)
             // Capture modal navigation and Escape before editors or completion menus swallow them.
             .capture_key_down(cx.listener(|this, event, window, cx| {
+                if this.handle_local_history_key_down(event, window, cx) {
+                    return;
+                }
                 if this.handle_definition_picker_key_down(event, window, cx) {
                     return;
                 }
@@ -107,6 +110,9 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_duplicate_line_up))
             .on_action(cx.listener(Self::on_duplicate_line_down))
             .on_action(cx.listener(Self::on_toggle_line_comment))
+            .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| {
+                this.show_context_file_history(window, cx);
+            }))
             .on_action(cx.listener(Self::on_workspace_undo))
             .on_action(cx.listener(Self::on_workspace_redo))
     }

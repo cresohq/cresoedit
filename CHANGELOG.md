@@ -5,10 +5,15 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Open Local History to compare earlier versions of a file and restore a version.
+
 ### Agents
 
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
 - Planned messages now also send when the project's window is closed, as long as CresoEdit is running (for example for projects pinned for Remote Companion).
+- Undo the file changes from a single agent message across all providers, preserving later edits where possible.
 
 ### Remote Companion
 

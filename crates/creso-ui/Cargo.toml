@@ -18,6 +18,7 @@ num-traits.workspace = true
 async-channel.workspace = true
 creso-core.workspace = true
 creso-git.workspace = true
+creso-history.workspace = true
 creso-projects.workspace = true
 creso-terminal.workspace = true
 creso-agents.workspace = true

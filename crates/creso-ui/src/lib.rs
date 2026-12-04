@@ -26,6 +26,7 @@ mod git_blame;
 mod git_panel;
 mod icon_pack_registry;
 mod language_addons;
+mod local_history;
 mod menu;
 mod modals;
 mod onboarding;
