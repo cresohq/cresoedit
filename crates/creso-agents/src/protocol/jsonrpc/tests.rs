@@ -1,0 +1,130 @@
+
+use std::io::Read as _;
+
+use super::*;
+
+fn pending_call(pending: &PendingMap, id: u64, method: &str) -> Result<PendingCall, AgentError> {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    pending
+        .lock()
+        .map_err(|_| AgentError::Protocol("test pending lock poisoned".into()))?
+        .insert(id, sender);
+    Ok(PendingCall {
+        id,
+        method: method.into(),
+        receiver,
+        pending: Arc::clone(pending),
+    })
+}
+
+#[test]
+fn buffers_split_frames_and_skips_malformed_or_truncated_lines() -> Result<(), AgentError> {
+    let pending = PendingMap::default();
+    let call = pending_call(&pending, 7, "status")?;
+    let (tx, rx) = async_channel::unbounded();
+    let first = b"\nstartup log\n{\"id\":7,\n{\"method\":\"up".as_slice();
+    let second = concat!(
+        "date\",\"params\":{\"text\":\"one\\ntwo\"}}\r\n",
+        "{\"method\":\"approve\",\"id\":\"server-1\"}\n",
+        "{\"id\":7,\"result\":\"ready\"}\n",
+        "{\"method\":\"truncated",
+    );
+    read_stdout_loop(first.chain(second.as_bytes()), &pending, &tx);
+
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(IncomingRpc::Notification { method, params })
+            if method == "update" && params == json!({"text": "one\ntwo"})
+    ));
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(IncomingRpc::ServerRequest { method, id, params })
+            if method == "approve" && id == "server-1" && params.is_null()
+    ));
+    assert!(rx.is_empty());
+    assert_eq!(call.wait(Duration::ZERO)?, json!("ready"));
+    Ok(())
+}
+
+#[test]
+fn correlates_out_of_order_responses_and_delivers_rpc_errors() -> Result<(), AgentError> {
+    let pending = PendingMap::default();
+    let first = pending_call(&pending, 1, "first")?;
+    let second = pending_call(&pending, 2, "second")?;
+    let (tx, rx) = async_channel::unbounded();
+    let frames = concat!(
+        "{\"id\":\"2\",\"error\":{\"code\":-32601,\"message\":\"method not found\"}}\n",
+        "{\"id\":99,\"result\":\"unrelated\"}\n",
+        "{\"id\":2,\"result\":\"duplicate\"}\n",
+        "{\"id\":1,\"result\":{\"ok\":true}}\n",
+    );
+    read_stdout_loop(frames.as_bytes(), &pending, &tx);
+
+    assert_eq!(first.wait(Duration::ZERO)?, json!({"ok": true}));
+    assert!(matches!(
+        second.wait(Duration::ZERO),
+        Err(AgentError::Protocol(message)) if message == "[-32601] method not found"
+    ));
+    assert!(rx.is_empty());
+    Ok(())
+}
+
+#[test]
+fn timeout_and_process_exit_clear_pending_calls() -> Result<(), AgentError> {
+    let pending = PendingMap::default();
+    let timed_out = pending_call(&pending, 1, "slow")?;
+    let exited = pending_call(&pending, 2, "running")?;
+
+    assert!(matches!(
+        timed_out.wait(Duration::ZERO),
+        Err(AgentError::Timeout(method)) if method == "slow"
+    ));
+    assert!(
+        pending
+            .lock()
+            .is_ok_and(|calls| { calls.len() == 1 && calls.contains_key(&2) })
+    );
+
+    fail_all_pending(&pending, Some(17));
+    assert!(matches!(
+        exited.wait(Duration::ZERO),
+        Err(AgentError::ProcessExited(detail)) if detail == "exit code 17"
+    ));
+    assert!(pending.lock().is_ok_and(|calls| calls.is_empty()));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn writes_one_line_per_message_and_flushes_to_subprocess() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let (process, incoming) = JsonRpcProcess::spawn(
+        Path::new("/bin/sh"),
+        &[
+            "-c",
+            r#"for i in 1 2; do IFS= read -r line || exit 1; printf '%s\n' "$line"; done"#,
+        ],
+        dir.path(),
+        &[],
+    )?;
+    let params = json!({"text": "first\nsecond"});
+    let call = process.begin_call("write", &params)?;
+    process.notify("done", &Value::Null)?;
+
+    assert!(matches!(
+        call.wait(Duration::from_secs(5)),
+        Err(AgentError::ProcessExited(detail)) if detail == "exit code 0"
+    ));
+    assert!(matches!(
+        incoming.try_recv(),
+        Ok(IncomingRpc::ServerRequest { id, method, params: echoed })
+            if id == 1 && method == "write" && echoed == params
+    ));
+    assert!(matches!(
+        incoming.try_recv(),
+        Ok(IncomingRpc::Notification { method, params })
+            if method == "done" && params.is_null()
+    ));
+    Ok(())
+}
