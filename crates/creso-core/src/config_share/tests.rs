@@ -1,0 +1,133 @@
+
+use std::collections::BTreeMap;
+use std::error::Error;
+
+use super::{DONT_SHARE_BANNER, SHARE_BANNER};
+use crate::{AppConfig, GitProfile, SCHEMA_VERSION};
+
+#[test]
+fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig {
+        theme_id: "creso-abyssal".into(),
+        font_size: 12.0,
+        sidebar_width: 300.0,
+        ui_scale: 1.25,
+        onboarding_completed: true,
+        ..AppConfig::default()
+    };
+    cfg.git_profiles
+        .push(GitProfile::new("Work", "Ada", "ada@example.com"));
+    let profile_id = cfg
+        .git_profiles
+        .first()
+        .map_or_else(String::new, |profile| profile.id.clone());
+    cfg.git_profile_bindings
+        .insert("/tmp/demo".into(), profile_id);
+    cfg.prompt_skills
+        .save("jira", "use noformat".into(), None)?;
+
+    let rendered = cfg.render_toml()?;
+    let share_at = rendered.find(SHARE_BANNER).ok_or("missing share banner")?;
+    let dont_at = rendered
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(share_at < dont_at);
+
+    let share = &rendered[..dont_at];
+    let local = &rendered[dont_at..];
+    assert!(share.contains("creso-abyssal"));
+    assert!(share.contains("git = {") || share.contains("git={"));
+    assert!(share.contains("status_bar = {") || share.contains("status_bar={"));
+    assert!(share.contains("jira"));
+    assert!(
+        !share.contains("\n[") && !share.contains("\n[["),
+        "share block must not open TOML headers: {share}"
+    );
+    assert!(!share.contains("ada@example.com"));
+    assert!(!share.contains("sidebar_width"));
+
+    assert!(local.contains("sidebar_width"));
+    assert!(local.contains("ada@example.com"));
+    assert!(local.contains("[[git_profiles]]") || local.contains("git_profiles"));
+    assert!(!local.contains("creso-abyssal"));
+
+    let loaded: AppConfig = toml::from_str(&rendered)?;
+    assert_eq!(loaded.schema_version, SCHEMA_VERSION);
+    assert_eq!(loaded.theme_id, cfg.theme_id);
+    assert!((loaded.font_size - cfg.font_size).abs() < f32::EPSILON);
+    assert!((loaded.sidebar_width - cfg.sidebar_width).abs() < f32::EPSILON);
+    assert!((loaded.ui_scale - cfg.ui_scale).abs() < f32::EPSILON);
+    assert_eq!(loaded.git_profiles, cfg.git_profiles);
+    assert_eq!(loaded.git_profile_bindings, cfg.git_profile_bindings);
+    assert_eq!(loaded.prompt_skills, cfg.prompt_skills);
+    assert_eq!(loaded.git, cfg.git);
+    assert_eq!(loaded.status_bar, cfg.status_bar);
+    assert!(loaded.onboarding_completed);
+    Ok(())
+}
+
+#[test]
+fn render_shareable_toml_omits_identities_and_paths() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig {
+        theme_id: "creso-daylight".into(),
+        soft_wrap: true,
+        ..AppConfig::default()
+    };
+    cfg.git_profiles
+        .push(GitProfile::new("Private", "Ada", "ada@example.com"));
+    cfg.git_profile_bindings
+        .insert("/Users/ada/code".into(), "profile-id".into());
+    cfg.git_panel_workspaces.insert(
+        "/Users/ada/code".into(),
+        crate::WorkspaceGitPanelState::default(),
+    );
+
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(shareable.contains(SHARE_BANNER));
+    assert!(!shareable.contains(DONT_SHARE_BANNER));
+    assert!(shareable.contains("creso-daylight"));
+    assert!(!shareable.contains("ada@example.com"));
+    assert!(!shareable.contains("git_profiles"));
+    assert!(!shareable.contains("/Users/ada/code"));
+    assert!(!shareable.contains("sidebar_width"));
+    assert!(!shareable.contains("onboarding_completed"));
+    assert!(!shareable.contains("[remote]"));
+    Ok(())
+}
+
+#[test]
+fn save_to_writes_contiguous_share_then_local() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    let cfg = AppConfig {
+        font_size: 13.0,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    let raw = std::fs::read_to_string(&path)?;
+    let share_at = raw.find(SHARE_BANNER).ok_or("missing share banner")?;
+    let dont_at = raw
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(share_at < dont_at);
+    assert!(
+        !raw[..dont_at].contains("\n[") && !raw[..dont_at].contains("\n[["),
+        "share block must stay free of table headers"
+    );
+    let loaded = AppConfig::load(&path)?;
+    assert!((loaded.font_size - 13.0).abs() < f32::EPSILON);
+    assert!((loaded.sidebar_width - cfg.sidebar_width).abs() < f32::EPSILON);
+    assert_eq!(loaded.git, cfg.git);
+    Ok(())
+}
+
+#[test]
+fn empty_bindings_still_serialize_under_share() -> Result<(), Box<dyn Error>> {
+    let cfg = AppConfig {
+        keybindings: BTreeMap::new(),
+        ..AppConfig::default()
+    };
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(shareable.contains("keybindings = {"));
+    Ok(())
+}
