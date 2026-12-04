@@ -57,6 +57,10 @@ The script saves the ZIP, signed appcast, and release notes under `dist/release/
 
 Open the printed URL, review the draft, and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
 
+## Update the Homebrew cask
+
+Once the stable release is public, update `version` and `sha256` in the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb). Compute the checksum from the published `CresoEdit-vX.Y.Z-macOS-arm64.zip` with `shasum -a 256`. Publish the cask update, refresh the tap with `brew update`, and verify it with `brew audit --cask --strict cresohq/tap/cresoedit`.
+
 ## Announce the release
 
-Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion.
+Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
