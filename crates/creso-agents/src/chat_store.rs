@@ -519,6 +519,17 @@ impl WorkspaceChatStore {
         removed_archive || active_before != self.chats.len()
     }
 
+    /// Permanently deletes every archived chat whose id is in `chat_ids`, leaving active chats
+    /// alone. Returns how many archived chats were removed.
+    pub fn delete_archived<'a>(&mut self, chat_ids: impl IntoIterator<Item = &'a str>) -> usize {
+        let ids: std::collections::HashSet<&str> = chat_ids.into_iter().collect();
+        let before = self.archive.len();
+        self.archive.retain(|chat| !ids.contains(chat.id.as_str()));
+        let removed = before - self.archive.len();
+        self.archive_dirty |= removed > 0;
+        removed
+    }
+
     /// Renames `chat_id` and locks the title against future provider updates.
     ///
     /// Returns `true` when the chat existed and the trimmed title was non-empty.

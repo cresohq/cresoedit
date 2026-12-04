@@ -606,17 +606,23 @@ pub(crate) fn run_state_color(
     }
 }
 
-/// Tooltip for a chat tab: the title flattened to one line and capped at `max_title_chars`
-/// (a setting), so long first prompts do not fill the screen.
+/// Tooltip for a chat tab: the title and the activity (which can be a running tool's
+/// multi-line command) flattened to one line and capped at `max_title_chars` (a setting),
+/// so long first prompts and shell scripts do not fill the screen.
 fn session_tab_tooltip(
     provider: &str,
     title: &str,
     activity: &str,
     max_title_chars: usize,
 ) -> String {
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title = crate::git_blame::truncate_summary(&title, max_title_chars);
+    let title = one_line_capped(title, max_title_chars);
+    let activity = one_line_capped(activity, max_title_chars);
     format!("{provider} · {title} · {activity} · Right-click to rename")
+}
+
+fn one_line_capped(text: &str, max_chars: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    crate::git_blame::truncate_summary(&flat, max_chars)
 }
 
 #[cfg(test)]
@@ -634,6 +640,23 @@ mod tests {
         assert_eq!(title.chars().count(), 64);
         assert!(title.starts_with("Fix the parser x"));
         assert!(title.ends_with('…'));
+    }
+
+    #[test]
+    fn tooltip_flattens_and_caps_long_tool_activity() {
+        let command = format!(
+            "`# Cap incremental\nrm -rf target/debug/incremental\n{}`",
+            "y".repeat(200)
+        );
+        let tooltip = session_tab_tooltip("Cursor", "Free Up Space", &command, 64);
+        let activity = tooltip
+            .strip_prefix("Cursor · Free Up Space · ")
+            .and_then(|rest| rest.strip_suffix(" · Right-click to rename"))
+            .unwrap_or_default();
+        assert!(!activity.contains('\n'));
+        assert_eq!(activity.chars().count(), 64);
+        assert!(activity.starts_with("`# Cap incremental rm -rf"));
+        assert!(activity.ends_with('…'));
     }
 
     #[test]

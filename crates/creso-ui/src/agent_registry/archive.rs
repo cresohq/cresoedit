@@ -241,4 +241,33 @@ impl AgentRegistry {
         }
         deleted
     }
+
+    /// Permanently deletes the archived chats in `chat_ids`, skipping any being restored.
+    /// Persists once and returns how many were removed.
+    pub(crate) fn delete_archived_chats(cwd: &Path, chat_ids: &[String], cx: &mut App) -> usize {
+        if !cx.has_global::<Self>() || chat_ids.is_empty() {
+            return 0;
+        }
+        let cwd = normalize_workspace_path(cwd);
+        let deleted = cx.update_global::<Self, _>(|reg, cx| {
+            let Some(rt) = reg.workspaces.get_mut(&cwd) else {
+                return 0;
+            };
+            let restoring = &rt.restoring_chats;
+            let ids = chat_ids
+                .iter()
+                .map(String::as_str)
+                .filter(|id| !restoring.contains(*id));
+            let deleted = rt.chat_store.delete_archived(ids);
+            if deleted > 0 {
+                let snapshot = rt.chat_store.take_persist_snapshot();
+                reg.persistence.persist_async(cwd.clone(), snapshot, cx);
+            }
+            deleted
+        });
+        if deleted > 0 {
+            Self::notify_workspace_windows(&cwd, cx);
+        }
+        deleted
+    }
 }

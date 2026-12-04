@@ -5,7 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, px,
+    Styled, div, prelude::FluentBuilder as _, px,
 };
 use jiff::{Timestamp, ZonedDateTime};
 
@@ -53,6 +53,7 @@ impl AgentPanelView {
                         .then(|| String::from("No archived chats in this workspace yet."))
                 }
             });
+        let has_rows = status.is_none();
         if let Some(status) = status {
             list = list.child(
                 div()
@@ -84,7 +85,7 @@ impl AgentPanelView {
             .flex_1()
             .min_h(px(0.0))
             .gap_2()
-            .child(self.render_archive_filter_bar(scope, cx))
+            .child(self.render_archive_filter_bar(scope, has_rows, cx))
             .child(list)
     }
 
@@ -175,7 +176,12 @@ impl AgentPanelView {
             )
     }
 
-    fn render_archive_filter_bar(&self, scope: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_archive_filter_bar(
+        &self,
+        scope: &'static str,
+        show_delete_all: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let all_active = self.state.archive_filter.is_none();
@@ -227,7 +233,16 @@ impl AgentPanelView {
             );
         }
 
-        filter_pills
+        div()
+            .flex()
+            .flex_row()
+            .items_start()
+            .justify_between()
+            .gap_1()
+            .child(filter_pills)
+            .when(show_delete_all, |bar| {
+                bar.child(Self::render_delete_all_archived_button(scope, cx))
+            })
     }
 }
 
