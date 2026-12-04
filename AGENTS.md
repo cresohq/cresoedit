@@ -110,6 +110,10 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
 - **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` only after packaging work that was explicitly allowed).
 
+### 6.3 Announce stable app releases
+
+When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release).
+
 ## Git
 The target remote is `cresohq/cresoedit`. Push changes, including to `main`, when the task is complete.
 

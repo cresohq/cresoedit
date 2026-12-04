@@ -56,3 +56,7 @@ The script saves the ZIP, signed appcast, and release notes under `dist/release/
 ```
 
 Open the printed URL, review the draft, and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
+
+## Announce the release
+
+Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion.
