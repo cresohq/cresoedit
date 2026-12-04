@@ -16,12 +16,11 @@ impl AgentRegistry {
         let now = SystemTime::now();
         let ready = cx.update_global::<Self, _>(|registry, _| {
             let mut ready = Vec::new();
+            // Planned messages send while the app runs, with or without an open window.
             for (cwd, runtime) in &mut registry.workspaces {
-                if runtime.is_window_open() {
-                    for session in &mut runtime.sessions {
-                        if queue_due_prompts(session, now) {
-                            ready.push((cwd.clone(), session.local_id));
-                        }
+                for session in &mut runtime.sessions {
+                    if queue_due_prompts(session, now) {
+                        ready.push((cwd.clone(), session.local_id));
                     }
                 }
             }

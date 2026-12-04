@@ -102,6 +102,15 @@ impl WorkspaceAgentRuntime {
             .any(|session| !session.scheduled_prompts.is_empty())
     }
 
+    /// True while the one-second registry timer must keep running for this workspace.
+    ///
+    /// Planned messages send while CresoEdit runs, even if no window shows the workspace (for
+    /// example a project pinned for Remote Companion); live elapsed timers need a window.
+    #[must_use]
+    pub(crate) fn needs_registry_timer(&self) -> bool {
+        self.has_scheduled_prompts() || (self.is_window_open() && self.has_active_work())
+    }
+
     /// True when this runtime can safely be dropped from memory without interrupting remote access
     /// or in-flight agent turns.
     #[must_use]
@@ -302,6 +311,29 @@ mod tests {
         s.run_state = AgentRunState::Idle;
         s.hub_connected = false;
         s
+    }
+
+    #[test]
+    fn planned_messages_keep_the_timer_running_without_a_window() {
+        let cwd = PathBuf::from("/nonexistent/creso-timer");
+        let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
+        let mut busy = make_session(1, "codex-1", &cwd);
+        busy.run_state = AgentRunState::Working;
+        rt.sessions.push(busy);
+        // Live elapsed counters are only drawn in a window.
+        assert!(!rt.needs_registry_timer());
+        rt.attached_windows.insert(7);
+        assert!(rt.needs_registry_timer());
+        rt.attached_windows.clear();
+
+        let mut planned = make_session(2, "codex-2", &cwd);
+        planned.scheduled_prompts.enqueue(
+            String::from("later"),
+            Vec::new(),
+            std::time::SystemTime::UNIX_EPOCH,
+        );
+        rt.sessions.push(planned);
+        assert!(rt.needs_registry_timer());
     }
 
     #[test]
