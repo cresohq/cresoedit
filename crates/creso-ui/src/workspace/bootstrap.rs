@@ -10,7 +10,6 @@ use crate::icon_pack_registry::IconPackRegistry;
 use crate::language_addons::LanguageAddons;
 use crate::theme::ThemeCatalog;
 use creso_core::{AppConfig, AppMetadata, SplitTree, TabManager, WindowSession};
-use creso_projects::PathStampProbe;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext, Context, Entity, FocusHandle, Subscription, UniformListScrollHandle, Window,
@@ -162,7 +161,7 @@ impl CresoWorkspace {
                 redo_stack: Vec::new(),
                 watcher: None,
                 watcher_task: None,
-                external_open_probe: PathStampProbe::new(),
+                external_open_probe: super::external_probe::ExternalOpenProbe::default(),
                 recent_save_stamps: HashMap::new(),
             },
             modal: ModalWorkspaceState {

@@ -19,7 +19,7 @@ pub use content_search::{
     search_project_text_filtered, search_project_text_with_filters,
     search_project_text_with_progress,
 };
-pub use disk_probe::{PathStampProbe, open_paths_outside_root};
+pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
 pub use error::ProjectError;
 pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{

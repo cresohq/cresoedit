@@ -7,8 +7,7 @@ use std::time::Duration;
 use creso_core::{Document, DocumentId, SplitTree};
 use creso_projects::{
     ChangedPaths, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError,
-    ProjectSearchSession, ProjectWatcher, open_paths_outside_root, read_explorer_directory,
-    scan_project_files,
+    ProjectSearchSession, ProjectWatcher, read_explorer_directory, scan_project_files,
 };
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
@@ -617,7 +616,7 @@ impl CresoWorkspace {
     ) {
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
-        self.explorer.external_open_probe.clear();
+        self.explorer.external_open_probe.reset();
 
         let watcher = match watcher {
             Ok(watcher) => watcher,
@@ -633,21 +632,29 @@ impl CresoWorkspace {
 
         self.explorer.watcher = Some(watcher);
         let task = cx.spawn_in(window, async move |this, cx| {
+            // Survives ticks skipped while Git is busy so external edits are never dropped.
+            let mut pending_external = false;
             loop {
                 cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
-                let still_alive = this.update_in(cx, |ws, window, cx| {
+                // Open tabs outside the project tree are not covered by the recursive project
+                // watch. Their `stat` calls run off the UI thread (network mounts can block).
+                let Ok(job) = this.update(cx, |ws, _| ws.prepare_external_open_probe()) else {
+                    break;
+                };
+                if let Some(job) = job {
+                    pending_external |= cx.background_executor().spawn(async { job.run() }).await;
+                }
+                let external_dirty = pending_external;
+                let consumed = this.update_in(cx, |ws, window, cx| {
                     if ws.git_repo_is_busy(cx) {
-                        return;
+                        return false;
                     }
                     let Some(watcher) = &ws.explorer.watcher else {
-                        return;
+                        return false;
                     };
                     let dirty = watcher.take_dirty();
                     let changes = watcher.take_explorer_changes();
                     let changed_paths = watcher.take_changed_paths();
-                    // Open tabs outside the project tree are not covered by the recursive
-                    // project watch — probe mtime/size for those few paths only.
-                    let external_dirty = ws.poll_external_open_documents();
                     let docs_dirty = dirty || external_dirty;
                     // `git init` / `git clone` touch `.git` (skipped by the dirty flag).
                     // Only rediscover when we still have no repo — never while one is live
@@ -686,32 +693,27 @@ impl CresoWorkspace {
                         ws.refresh_explorer(Some(&changes), cx);
                         cx.notify();
                     }
+                    true
                 });
-                if still_alive.is_err() {
-                    break;
+                match consumed {
+                    Err(_) => break,
+                    Ok(true) => pending_external = false,
+                    Ok(false) => {}
                 }
             }
         });
         self.explorer.watcher_task = Some(task);
     }
 
-    /// Syncs and polls mtime/size for open tabs that live outside the project root.
-    fn poll_external_open_documents(&mut self) -> bool {
-        let Some(root) = self
+    /// Syncs tracked out-of-project tab paths; returns a background `stat` job if any exist.
+    fn prepare_external_open_probe(&mut self) -> Option<super::external_probe::ProbeJob> {
+        let root = self
             .explorer
             .tree
             .as_ref()
-            .map(|tree| tree.root_path.clone())
-        else {
-            self.explorer.external_open_probe.clear();
-            return false;
-        };
-        let outside = open_paths_outside_root(
-            &root,
-            self.tabs.documents().iter().filter_map(|doc| doc.path()),
-        );
-        self.explorer.external_open_probe.set_paths(outside);
-        self.explorer.external_open_probe.poll_changed()
+            .map(|tree| tree.root_path.as_path());
+        let open = self.tabs.documents().iter().filter_map(Document::path);
+        self.explorer.external_open_probe.prepare(root, open)
     }
 }
 

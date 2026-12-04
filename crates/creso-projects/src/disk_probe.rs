@@ -30,14 +30,17 @@ impl PathStampProbe {
     /// Replaces the tracked path set.
     ///
     /// New paths seed their stamp from the current metadata (so opening a tab is not a "change").
-    /// Paths that leave the set drop their stamps.
-    pub fn set_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
-        let next: HashSet<PathBuf> = paths.into_iter().collect();
+    /// Paths that leave the set drop their stamps. An unchanged set returns without allocating.
+    pub fn set_paths(&mut self, paths: &[PathBuf]) {
+        if self.stamps.len() == paths.len() && paths.iter().all(|p| self.stamps.contains_key(p)) {
+            return;
+        }
+        let next: HashSet<&PathBuf> = paths.iter().collect();
         self.stamps.retain(|path, _| next.contains(path));
         for path in next {
-            self.stamps
-                .entry(path.clone())
-                .or_insert_with(|| read_stamp(&path));
+            if !self.stamps.contains_key(path) {
+                self.stamps.insert(path.clone(), read_stamp(path));
+            }
         }
     }
 
@@ -75,6 +78,21 @@ pub fn open_paths_outside_root<'a>(
         .collect()
 }
 
+/// Returns `true` when the open paths outside `project_root` equal `tracked` (same order).
+///
+/// Allocation-free, so periodic watcher ticks can skip rebuilding the tracked list when no tab
+/// was opened or closed.
+pub fn outside_root_paths_match<'a>(
+    project_root: &Path,
+    open_paths: impl IntoIterator<Item = &'a Path>,
+    tracked: &[PathBuf],
+) -> bool {
+    open_paths
+        .into_iter()
+        .filter(|path| !path.starts_with(project_root))
+        .eq(tracked.iter().map(PathBuf::as_path))
+}
+
 fn read_stamp(path: &Path) -> Option<FileStamp> {
     let meta = fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?;
@@ -90,7 +108,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::{PathStampProbe, open_paths_outside_root};
+    use super::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
 
     fn temp_dir(label: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
         let nonce = SystemTime::now()
@@ -122,13 +140,48 @@ mod tests {
     }
 
     #[test]
+    fn outside_root_match_detects_opened_and_closed_tabs() {
+        let root = Path::new("/p");
+        let tracked = vec![PathBuf::from("/x/a.rs")];
+        let same = [Path::new("/p/in.rs"), Path::new("/x/a.rs")];
+        let opened = [Path::new("/x/a.rs"), Path::new("/y/b.rs")];
+        assert!(outside_root_paths_match(root, same, &tracked));
+        assert!(!outside_root_paths_match(root, opened, &tracked));
+        assert!(!outside_root_paths_match(
+            root,
+            [Path::new("/p/in.rs")],
+            &tracked
+        ));
+        assert!(outside_root_paths_match(root, [Path::new("/p/in.rs")], &[]));
+    }
+
+    #[test]
+    fn unchanged_path_set_keeps_existing_stamps() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = temp_dir("keep")?;
+        let file = dir.join("a.txt");
+        fs::write(&file, "one")?;
+
+        let mut probe = PathStampProbe::new();
+        let paths = [file.clone()];
+        probe.set_paths(&paths);
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(&file, "two")?;
+        // Re-applying the same set must not re-seed the stamp and hide the change.
+        probe.set_paths(&paths);
+        assert!(probe.poll_changed());
+
+        fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
     fn opening_a_path_does_not_count_as_change() -> Result<(), Box<dyn std::error::Error>> {
         let dir = temp_dir("open")?;
         let file = dir.join("a.txt");
         fs::write(&file, "one")?;
 
         let mut probe = PathStampProbe::new();
-        probe.set_paths([file]);
+        probe.set_paths(&[file]);
         assert!(!probe.poll_changed());
 
         fs::remove_dir_all(dir)?;
@@ -142,7 +195,7 @@ mod tests {
         fs::write(&file, "one")?;
 
         let mut probe = PathStampProbe::new();
-        probe.set_paths([file.clone()]);
+        probe.set_paths(std::slice::from_ref(&file));
         assert!(!probe.poll_changed());
 
         // Ensure mtime can move forward on coarse filesystems.
@@ -162,7 +215,7 @@ mod tests {
         fs::write(&file, "one")?;
 
         let mut probe = PathStampProbe::new();
-        probe.set_paths([file.clone()]);
+        probe.set_paths(std::slice::from_ref(&file));
         assert!(!probe.poll_changed());
 
         fs::remove_file(&file)?;
@@ -184,8 +237,8 @@ mod tests {
         fs::write(&file, "one")?;
 
         let mut probe = PathStampProbe::new();
-        probe.set_paths([file.clone()]);
-        probe.set_paths(Vec::<PathBuf>::new());
+        probe.set_paths(std::slice::from_ref(&file));
+        probe.set_paths(&[]);
         probe.clear();
 
         std::thread::sleep(Duration::from_millis(20));

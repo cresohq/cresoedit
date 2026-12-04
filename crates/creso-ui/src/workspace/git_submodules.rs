@@ -146,7 +146,7 @@ impl CresoWorkspace {
     /// Returns the status summary for the repository rooted at `root`.
     pub(crate) fn git_summary_for_root(&self, root: &Path) -> Option<&RepoSummary> {
         if self.is_root_git_repo(root) {
-            return self.git.summary.as_ref();
+            return self.git.summary.as_deref();
         }
         self.git
             .submodules
@@ -158,7 +158,8 @@ impl CresoWorkspace {
     /// Mutable status summary for the repository rooted at `root` (optimistic UI updates).
     pub(crate) fn git_summary_mut_for_root(&mut self, root: &Path) -> Option<&mut RepoSummary> {
         if self.is_root_git_repo(root) {
-            return self.git.summary.as_mut();
+            // Copy-on-write: only clones while a remote snapshot still shares the summary.
+            return self.git.summary.as_mut().map(std::sync::Arc::make_mut);
         }
         self.git
             .submodules
@@ -170,7 +171,7 @@ impl CresoWorkspace {
     /// Replaces the status summary for the repository rooted at `root`.
     pub(crate) fn set_git_summary_for_root(&mut self, root: &Path, summary: RepoSummary) {
         if self.is_root_git_repo(root) {
-            self.git.summary = Some(summary);
+            self.git.summary = Some(std::sync::Arc::new(summary));
         } else if let Some(sub) = self
             .git
             .submodules

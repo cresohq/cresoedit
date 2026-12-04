@@ -14,6 +14,7 @@ mod state;
 pub(crate) use editor::EditorSlot;
 mod explorer;
 mod extensions;
+mod external_probe;
 mod external_terminal;
 mod formatting;
 mod git_commit_history;

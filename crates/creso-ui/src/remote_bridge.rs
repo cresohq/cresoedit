@@ -396,8 +396,11 @@ fn sync_all_workspaces_now(cx: &mut App) {
     sync_all_workspaces_if_needed(true, cx);
 }
 
-fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, creso_git::RepoSummary> {
-    let mut open_window_git: HashMap<PathBuf, creso_git::RepoSummary> = HashMap::new();
+fn collect_open_window_git(
+    cx: &mut App,
+) -> HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>> {
+    let mut open_window_git: HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>> =
+        HashMap::new();
     if cx.has_global::<AppState>() {
         let tracked: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
             .global::<AppState>()

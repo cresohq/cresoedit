@@ -260,11 +260,11 @@ impl CresoWorkspace {
             {
                 head_changed = true;
             }
-            if self.git.summary.as_ref() != Some(&summary) {
+            if self.git.summary.as_deref() != Some(&summary) {
                 summary_changed = true;
                 let valid: HashSet<GitChangeKey> = ordered_git_keys(&summary).into_iter().collect();
                 self.git.selected.retain(|key| valid.contains(key));
-                self.git.summary = Some(summary);
+                self.git.summary = Some(std::sync::Arc::new(summary));
             }
         }
         let meta_changed = self.git.branches != branches
