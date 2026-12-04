@@ -35,13 +35,32 @@ pub(crate) enum IncomingRpc {
         /// JSON parameter payload.
         params: Value,
     },
+    /// Response to a request sent with [`JsonRpcProcess::send_ordered`].
+    ///
+    /// Queued behind every frame the agent wrote before it, so consumers see a turn's final
+    /// notifications before the turn's result.
+    Response {
+        /// Request ID returned by [`JsonRpcProcess::send_ordered`].
+        id: u64,
+        /// The `result` payload, or the formatted JSON-RPC error.
+        outcome: Result<Value, String>,
+    },
     /// Diagnostic line emitted on the child's `stderr`.
     StderrLine(String),
     /// The child process stdout closed and the process terminated.
     Exited(Option<i32>),
 }
 
-type PendingMap = Arc<Mutex<HashMap<u64, mpsc::SyncSender<Result<Value, AgentError>>>>>;
+/// Where the stdout reader delivers the response to an outstanding request.
+#[derive(Debug)]
+enum Waiter {
+    /// A thread blocks on the matching [`PendingCall`].
+    Blocking(mpsc::SyncSender<Result<Value, AgentError>>),
+    /// The response is queued on the incoming stream as [`IncomingRpc::Response`].
+    Ordered,
+}
+
+type PendingMap = Arc<Mutex<HashMap<u64, Waiter>>>;
 
 /// A request already written to the child process, with its response still pending.
 pub(super) struct PendingCall {
@@ -161,23 +180,41 @@ impl JsonRpcProcess {
         params: &Value,
         timeout: Duration,
     ) -> Result<Value, AgentError> {
-        self.begin_call(method, params)?.wait(timeout)
+        let (tx, receiver) = mpsc::sync_channel(1);
+        let id = self.send_request(method, params, Waiter::Blocking(tx))?;
+        PendingCall {
+            id,
+            method: method.to_owned(),
+            receiver,
+            pending: Arc::clone(&self.pending),
+        }
+        .wait(timeout)
     }
 
-    pub(super) fn begin_call(
+    /// Sends a JSON-RPC request without blocking and returns its ID.
+    ///
+    /// The response arrives as [`IncomingRpc::Response`] on the incoming stream, strictly after
+    /// every notification the agent wrote before it. If the process exits first, only
+    /// [`IncomingRpc::Exited`] follows.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError`] if writing to subprocess `stdin` fails.
+    pub(super) fn send_ordered(&self, method: &str, params: &Value) -> Result<u64, AgentError> {
+        self.send_request(method, params, Waiter::Ordered)
+    }
+
+    fn send_request(
         &self,
         method: &str,
         params: &Value,
-    ) -> Result<PendingCall, AgentError> {
+        waiter: Waiter,
+    ) -> Result<u64, AgentError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = mpsc::sync_channel(1);
-        {
-            let mut guard = self
-                .pending
-                .lock()
-                .map_err(|_| AgentError::Protocol(String::from("pending RPC lock poisoned")))?;
-            guard.insert(id, tx);
-        }
+        self.pending
+            .lock()
+            .map_err(|_| AgentError::Protocol(String::from("pending RPC lock poisoned")))?
+            .insert(id, waiter);
 
         let payload = json!({
             "jsonrpc": "2.0",
@@ -185,14 +222,13 @@ impl JsonRpcProcess {
             "method": method,
             "params": params,
         });
-        let call = PendingCall {
-            id,
-            method: method.to_owned(),
-            receiver: rx,
-            pending: Arc::clone(&self.pending),
-        };
-        self.write_message(&payload)?;
-        Ok(call)
+        if let Err(err) = self.write_message(&payload) {
+            if let Ok(mut pending) = self.pending.lock() {
+                pending.remove(&id);
+            }
+            return Err(err);
+        }
+        Ok(id)
     }
 
     /// Sends a JSON-RPC notification (no response expected).
@@ -329,14 +365,25 @@ fn read_stdout_loop<R: std::io::Read>(
                                 .get("message")
                                 .and_then(Value::as_str)
                                 .unwrap_or("unknown JSON-RPC error");
-                            Err(AgentError::Protocol(format!("[{code}] {msg}")))
+                            Err(format!("[{code}] {msg}"))
                         },
                     );
 
-                    if let Ok(mut guard) = pending.lock()
-                        && let Some(waiter) = guard.remove(&numeric_id)
-                    {
-                        let _ = waiter.send(outcome);
+                    let waiter = pending
+                        .lock()
+                        .ok()
+                        .and_then(|mut guard| guard.remove(&numeric_id));
+                    match waiter {
+                        Some(Waiter::Blocking(waiter)) => {
+                            let _ = waiter.send(outcome.map_err(AgentError::Protocol));
+                        }
+                        Some(Waiter::Ordered) => {
+                            let _ = incoming_tx.send_blocking(IncomingRpc::Response {
+                                id: numeric_id,
+                                outcome,
+                            });
+                        }
+                        None => {}
                     }
                 }
             }
@@ -359,8 +406,11 @@ fn fail_all_pending(pending: &PendingMap, exit_code: Option<i32>) {
         |code| format!("exit code {code}"),
     );
     if let Ok(mut guard) = pending.lock() {
+        // Ordered requests learn about the exit from the `Exited` frame that follows.
         for (_, waiter) in guard.drain() {
-            let _ = waiter.send(Err(AgentError::ProcessExited(detail.clone())));
+            if let Waiter::Blocking(waiter) = waiter {
+                let _ = waiter.send(Err(AgentError::ProcessExited(detail.clone())));
+            }
         }
     }
 }

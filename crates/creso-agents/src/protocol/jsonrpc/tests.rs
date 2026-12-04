@@ -7,7 +7,7 @@ fn pending_call(pending: &PendingMap, id: u64, method: &str) -> Result<PendingCa
     pending
         .lock()
         .map_err(|_| AgentError::Protocol("test pending lock poisoned".into()))?
-        .insert(id, sender);
+        .insert(id, Waiter::Blocking(sender));
     Ok(PendingCall {
         id,
         method: method.into(),
@@ -69,10 +69,52 @@ fn correlates_out_of_order_responses_and_delivers_rpc_errors() -> Result<(), Age
 }
 
 #[test]
+fn queues_ordered_responses_behind_earlier_notifications() -> Result<(), AgentError> {
+    let pending = PendingMap::default();
+    let blocking = pending_call(&pending, 1, "status")?;
+    for id in [2, 3] {
+        pending
+            .lock()
+            .map_err(|_| AgentError::Protocol("test pending lock poisoned".into()))?
+            .insert(id, Waiter::Ordered);
+    }
+    let (tx, rx) = async_channel::unbounded();
+    let frames = concat!(
+        "{\"method\":\"session/update\",\"params\":{\"text\":\"last chunk\"}}\n",
+        "{\"id\":2,\"result\":{\"stopReason\":\"end_turn\"}}\n",
+        "{\"id\":1,\"result\":\"ready\"}\n",
+        "{\"id\":3,\"error\":{\"code\":-32603,\"message\":\"boom\"}}\n",
+    );
+    read_stdout_loop(frames.as_bytes(), &pending, &tx);
+
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(IncomingRpc::Notification { method, .. }) if method == "session/update"
+    ));
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(IncomingRpc::Response { id: 2, outcome: Ok(result) })
+            if result == json!({"stopReason": "end_turn"})
+    ));
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(IncomingRpc::Response { id: 3, outcome: Err(message) }) if message == "[-32603] boom"
+    ));
+    assert!(rx.is_empty());
+    assert_eq!(blocking.wait(Duration::ZERO)?, json!("ready"));
+    assert!(pending.lock().is_ok_and(|calls| calls.is_empty()));
+    Ok(())
+}
+
+#[test]
 fn timeout_and_process_exit_clear_pending_calls() -> Result<(), AgentError> {
     let pending = PendingMap::default();
     let timed_out = pending_call(&pending, 1, "slow")?;
     let exited = pending_call(&pending, 2, "running")?;
+    pending
+        .lock()
+        .map_err(|_| AgentError::Protocol("test pending lock poisoned".into()))?
+        .insert(3, Waiter::Ordered);
 
     assert!(matches!(
         timed_out.wait(Duration::ZERO),
@@ -81,7 +123,7 @@ fn timeout_and_process_exit_clear_pending_calls() -> Result<(), AgentError> {
     assert!(
         pending
             .lock()
-            .is_ok_and(|calls| { calls.len() == 1 && calls.contains_key(&2) })
+            .is_ok_and(|calls| { calls.len() == 2 && calls.contains_key(&2) })
     );
 
     fail_all_pending(&pending, Some(17));
@@ -108,22 +150,24 @@ fn writes_one_line_per_message_and_flushes_to_subprocess() -> Result<(), Box<dyn
         &[],
     )?;
     let params = json!({"text": "first\nsecond"});
-    let call = process.begin_call("write", &params)?;
+    let id = process.send_ordered("write", &params)?;
     process.notify("done", &Value::Null)?;
 
+    assert_eq!(id, 1);
     assert!(matches!(
-        call.wait(Duration::from_secs(5)),
-        Err(AgentError::ProcessExited(detail)) if detail == "exit code 0"
-    ));
-    assert!(matches!(
-        incoming.try_recv(),
+        incoming.recv_blocking(),
         Ok(IncomingRpc::ServerRequest { id, method, params: echoed })
             if id == 1 && method == "write" && echoed == params
     ));
     assert!(matches!(
-        incoming.try_recv(),
+        incoming.recv_blocking(),
         Ok(IncomingRpc::Notification { method, params })
             if method == "done" && params.is_null()
+    ));
+    // The unanswered ordered request ends with the exit frame, not a synthetic response.
+    assert!(matches!(
+        incoming.recv_blocking(),
+        Ok(IncomingRpc::Exited(Some(0)))
     ));
     Ok(())
 }

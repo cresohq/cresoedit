@@ -17,6 +17,8 @@ new version heading.
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
 - Planned messages now also send when the project's window is closed, as long as CresoEdit is running (for example for projects pinned for Remote Companion).
 - Undo the file changes from a single agent message across all providers, preserving later edits where possible.
+- Composer buttons no longer flicker on hover while a voice dictation is recording.
+- Claude and other ACP agent chats no longer get stuck showing "working" after a reply finishes; Stop now also releases a chat that is stuck this way, so queued and Send now messages go out again.
 
 ### Remote Companion
 

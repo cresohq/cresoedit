@@ -2,9 +2,8 @@ mod setup;
 
 pub(crate) use setup::list_acp_sessions_once;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
@@ -24,8 +23,6 @@ use crate::{AgentError, AgentEvent, ContextAttachment, LocalSessionId, UsageSnap
 
 use setup::{emit_acp_session_list, initialize_acp_session};
 
-const RPC_PROMPT_TIMEOUT: Duration = Duration::from_secs(3600);
-
 struct AcpSession {
     remote_id: String,
     supports_images: bool,
@@ -35,6 +32,8 @@ struct AcpSession {
 struct AcpEventLoopState {
     pending_permissions: HashMap<String, Value>,
     usage: Arc<Mutex<UsageSnapshot>>,
+    /// `session/prompt` request IDs whose response has not arrived yet.
+    prompts_in_flight: HashSet<u64>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -115,6 +114,11 @@ fn run_acp_event_loop(
                     event_tx,
                 );
             }
+            SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
+                if state.prompts_in_flight.remove(&id) {
+                    finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
+                }
+            }
             SessionInput::Rpc(IncomingRpc::StderrLine(line)) => {
                 if stderr_tail.len() >= 12 {
                     stderr_tail.remove(0);
@@ -152,17 +156,22 @@ fn handle_acp_command(
         SessionCommand::SendPrompt {
             prompt,
             attachments,
-        } => match acp_prompt_content(&prompt, &attachments, session.supports_images) {
-            Ok(content) => spawn_acp_prompt_turn(
-                local_id,
-                remote_session_id,
-                &content,
-                rpc,
-                Arc::clone(&state.usage),
-                event_tx,
-            ),
-            Err(err) => report_acp_turn_error(local_id, &err, event_tx),
-        },
+        } => {
+            let sent = acp_prompt_content(&prompt, &attachments, session.supports_images).and_then(
+                |content| {
+                    rpc.send_ordered(
+                        "session/prompt",
+                        &json!({ "sessionId": remote_session_id, "prompt": content }),
+                    )
+                },
+            );
+            match sent {
+                Ok(id) => {
+                    state.prompts_in_flight.insert(id);
+                }
+                Err(err) => report_acp_turn_error(local_id, &err, event_tx),
+            }
+        }
         SessionCommand::SetConfigOption { option_id, value } => {
             apply_acp_config_option(
                 local_id,
@@ -213,7 +222,15 @@ fn handle_acp_command(
         }
         SessionCommand::SetCodexNetworkAccess(_) => {}
         SessionCommand::CancelTurn => {
-            let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
+            if state.prompts_in_flight.is_empty() {
+                // Nothing to interrupt: end the turn locally so a chat stuck as busy recovers.
+                let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
+                    local_id,
+                    stop_reason: Some(String::from("cancelled")),
+                });
+            } else {
+                let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
+            }
         }
         SessionCommand::Rewind { result, .. } => {
             let _ = result.try_send(Err(AgentError::Protocol(String::from(
@@ -263,56 +280,41 @@ fn acp_prompt_content(
     Ok(content)
 }
 
-fn spawn_acp_prompt_turn(
+/// Emits usage and `TurnCompleted` for a `session/prompt` response.
+///
+/// Runs on the event loop, so every `session/update` the agent sent before responding has
+/// already been forwarded and no late delta can mark the finished turn busy again.
+fn finish_acp_prompt_turn(
     local_id: LocalSessionId,
-    session_id: &str,
-    content: &[Value],
-    rpc: &JsonRpcProcess,
-    usage: Arc<Mutex<UsageSnapshot>>,
+    outcome: Result<Value, String>,
+    usage: &Mutex<UsageSnapshot>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let params = json!({
-        "sessionId": session_id,
-        "prompt": content
-    });
-    // Write the prompt on the command loop before it can handle a subsequent session/cancel.
-    let call = match rpc.begin_call("session/prompt", &params) {
-        Ok(call) => call,
-        Err(err) => {
-            report_acp_turn_error(local_id, &err, event_tx);
+    let result = match outcome {
+        Ok(result) => result,
+        Err(message) => {
+            report_acp_turn_error(local_id, &AgentError::Protocol(message), event_tx);
             return;
         }
     };
-    let turn_tx = event_tx.clone();
-    if let Err(err) = thread::Builder::new()
-        .name(format!("creso-acp-turn-{local_id}"))
-        .spawn(move || match call.wait(RPC_PROMPT_TIMEOUT) {
-            Ok(result) => {
-                if let Some(usage_val) = extract_usage_payload(&result)
-                    && let Ok(mut guard) = usage.lock()
-                    && apply_acp_usage(usage_val, &mut guard, true)
-                {
-                    let _ = turn_tx.send_blocking(AgentEvent::UsageUpdated {
-                        local_id,
-                        usage: guard.clone(),
-                    });
-                }
-                let stop_reason = result
-                    .get("stopReason")
-                    .or_else(|| result.get("stop_reason"))
-                    .and_then(Value::as_str)
-                    .map(ToOwned::to_owned);
-                let _ = turn_tx.send_blocking(AgentEvent::TurnCompleted {
-                    local_id,
-                    stop_reason,
-                });
-            }
-            Err(err) => report_acp_turn_error(local_id, &err, &turn_tx),
-        })
+    if let Some(usage_val) = extract_usage_payload(&result)
+        && let Ok(mut guard) = usage.lock()
+        && apply_acp_usage(usage_val, &mut guard, true)
     {
-        let _ = rpc.notify("session/cancel", &json!({ "sessionId": session_id }));
-        report_acp_turn_error(local_id, &err, event_tx);
+        let _ = event_tx.send_blocking(AgentEvent::UsageUpdated {
+            local_id,
+            usage: guard.clone(),
+        });
     }
+    let stop_reason = result
+        .get("stopReason")
+        .or_else(|| result.get("stop_reason"))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
+    let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
+        local_id,
+        stop_reason,
+    });
 }
 
 fn report_acp_turn_error(
@@ -466,32 +468,4 @@ fn handle_acp_server_request(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> {
-        let params = json!({
-            "sessionId": "chat-1",
-            "update": {
-                "sessionUpdate": "agent_message_chunk",
-                "content": { "type": "text", "text": "Done." },
-                "_meta": { "usage": { "inputTokens": 23, "outputTokens": 2 } }
-            }
-        });
-
-        let usage = Arc::default();
-        let (events, received) = async_channel::unbounded();
-        handle_acp_notification(7, "chat-1", "session/update", &params, &usage, &events);
-        assert!(matches!(
-            received.try_recv()?,
-            AgentEvent::TextDelta { local_id: 7, delta } if delta == "Done."
-        ));
-        assert!(matches!(
-            received.try_recv()?,
-            AgentEvent::UsageUpdated { local_id: 7, usage } if usage.total_tokens() == 25
-        ));
-        assert!(received.is_empty());
-        Ok(())
-    }
-}
+mod tests;
