@@ -12,11 +12,17 @@ use crate::agent_panel::{AgentDockResizeDrag, AgentPanelLayout};
 use crate::split_view::{EmptyDragView, SidebarResizeDrag, TerminalResizeDrag};
 
 impl CresoWorkspace {
-    fn render_center_column(
-        &self,
-        reserve_traffic_lights: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    /// Whether the editor's top-left corner sits under the macOS window controls: no left panel
+    /// (sidebar or agent dock) covers that corner and the window is not fullscreen.
+    pub(crate) fn reserve_editor_traffic_lights(&self, is_fullscreen: bool) -> bool {
+        let show_agent_dock = self.config.agent_dock_visible && !self.agent_fullscreen_open;
+        let left_panel_visible = (self.config.sidebar_visible
+            && self.config.sidebar_position == SidebarPosition::Left)
+            || (show_agent_dock && self.config.agent_dock_position() == SidebarPosition::Left);
+        !is_fullscreen && !left_panel_visible
+    }
+
+    fn render_center_column(&self, cx: &Context<'_, Self>) -> impl IntoElement {
         let mut center_column = div()
             .id("center-editor-terminal-col")
             .flex()
@@ -62,7 +68,7 @@ impl CresoWorkspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .size_full()
-                    .child(self.render_split_editor_tree(reserve_traffic_lights, cx)),
+                    .child(self.render_split_editor_tree(cx)),
             );
         }
 
@@ -87,10 +93,7 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let show_agent_dock = self.config.agent_dock_visible && !self.agent_fullscreen_open;
         let agent_dock_side = self.config.agent_dock_position();
-        let left_panel_visible = (self.config.sidebar_visible
-            && self.config.sidebar_position == SidebarPosition::Left)
-            || (show_agent_dock && agent_dock_side == SidebarPosition::Left);
-        let reserve_editor_traffic_lights = !is_fullscreen && !left_panel_visible;
+        let reserve_editor_traffic_lights = self.reserve_editor_traffic_lights(is_fullscreen);
         let agent_layout = if self.agent_fullscreen_open {
             Some(AgentPanelLayout::Fullscreen {
                 reserve_traffic_lights: reserve_editor_traffic_lights,
@@ -103,7 +106,7 @@ impl CresoWorkspace {
             None
         };
         self.mount_agent_panel(agent_layout, cx);
-        let center_column = self.render_center_column(reserve_editor_traffic_lights, cx);
+        let center_column = self.render_center_column(cx);
 
         let mut main_row = Self::render_resizable_workspace_row(cx);
         let theme = cx.theme();

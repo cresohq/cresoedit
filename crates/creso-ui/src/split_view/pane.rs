@@ -12,7 +12,6 @@ use gpui_kit::{
     IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
-use std::collections::HashSet;
 
 /// Horizontal scroll step (logical pixels) when clicking the tab-bar `‹` / `›` buttons.
 const TAB_SCROLL_STEP_PX: f32 = 180.0;
@@ -53,9 +52,10 @@ impl CresoWorkspace {
         &self,
         pane: &EditorPane,
         reserve_top_left_traffic_lights: bool,
-        rendered_docs: &mut HashSet<DocumentId>,
+        duplicate: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        render_span!("editor_pane");
         let pane_id = pane.id;
         let is_focused = self.layout.focused_pane() == pane_id;
         let multi_pane = self.layout.pane_count() > 1;
@@ -64,7 +64,7 @@ impl CresoWorkspace {
             .filter(|hover| hover.pane_id == pane_id)
             .map(|hover| hover.zone);
 
-        let body = self.render_pane_body(pane.id, pane.active_doc, rendered_docs, cx);
+        let body = self.render_pane_body(pane.id, pane.active_doc, duplicate, cx);
 
         let mut content_area = div()
             .id(("pane-drop-area", pane_id.raw()))
