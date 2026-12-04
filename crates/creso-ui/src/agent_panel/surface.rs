@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EventEmitter, IntoElement, Render, Subscription,
-    WeakEntity, Window,
+    App, AppContext as _, Context, Entity, EntityId, EventEmitter, IntoElement, Render,
+    Subscription, WeakEntity, Window,
 };
 
 use gpui_kit::component::input::InputEvent;
@@ -42,12 +42,28 @@ pub(crate) struct AgentPanelView {
     pub(super) dictation_waveform: Entity<DictationWaveformView>,
     /// The active chat's message list, cached apart from the rest of the panel.
     pub(super) timeline_view: Entity<TimelineView>,
+    /// Notified once a second while a turn runs or prompts are scheduled. Drawn inside the
+    /// conversation, it makes the panel render again for its elapsed and countdown labels without
+    /// notifying the panel itself, which the cached timeline would rebuild for.
+    pub(super) clock: Entity<ElapsedClock>,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
     speech_ui_sub: Subscription,
 }
 
 impl EventEmitter<AgentPanelEvent> for AgentPanelView {}
+
+/// An empty view the registry's second timer notifies; see [`AgentPanelView::clock`].
+///
+/// A notified view marks the views around it dirty. It is not cached, so the panel around it is
+/// rendered again rather than spliced, while the cached timeline beside it is reused.
+pub(crate) struct ElapsedClock;
+
+impl Render for ElapsedClock {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        gpui_kit::div()
+    }
+}
 
 impl AgentPanelView {
     fn new(
@@ -93,6 +109,7 @@ impl AgentPanelView {
         let speech_ui_sub = Self::observe_speech_ui(&state.speech_state, cx);
         let panel = cx.weak_entity();
         let timeline_view = cx.new(|_| TimelineView::new(panel));
+        let clock = cx.new(|_| ElapsedClock);
         Self {
             state,
             workspace,
@@ -100,6 +117,7 @@ impl AgentPanelView {
             speech_ui,
             dictation_waveform,
             timeline_view,
+            clock,
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
             speech_ui_sub,
@@ -135,6 +153,11 @@ impl AgentPanelView {
 
     pub(crate) fn is_attached_to(&self, cwd: &std::path::Path) -> bool {
         self.state.attached_cwd.as_deref() == Some(cwd)
+    }
+
+    /// The entity to notify when the elapsed and countdown labels advance.
+    pub(crate) fn clock_id(&self) -> EntityId {
+        self.clock.entity_id()
     }
 
     pub(crate) fn shows_live_elapsed(&self, cx: &App) -> bool {

@@ -170,17 +170,19 @@ impl AgentRegistry {
             cx.update_global::<Self, _>(|registry, _| registry.timer_task = None);
             return false;
         }
-        let panels: Vec<_> = registry
+        // Only the panels' clocks: notifying a panel would rebuild its chat timeline every second.
+        let clocks: Vec<_> = registry
             .desktop_panels
             .values()
             .filter_map(gpui_kit::WeakEntity::upgrade)
-            .filter(|panel| {
+            .filter_map(|panel| {
                 let panel = panel.read(cx);
-                panel.shows_live_elapsed(cx) || panel.shows_scheduled_prompts(cx)
+                (panel.shows_live_elapsed(cx) || panel.shows_scheduled_prompts(cx))
+                    .then(|| panel.clock_id())
             })
             .collect();
-        for panel in panels {
-            cx.notify(panel.entity_id());
+        for clock in clocks {
+            cx.notify(clock);
         }
         true
     }
