@@ -43,6 +43,8 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 - **Local-first.** No telemetry. The Remote Companion runs on your own network and is off until you turn it on.
 - **Open source.** MIT licensed.
 
+![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
+
 ## Agents
 
 **Two ways to work with an agent.** Open the sidebar dock with `⌘L` to keep chat next to your code, or press `⌘I` to give the agent the entire workspace. Attach the current file or a selection to either view.
@@ -100,8 +102,6 @@ Use it over your local Wi-Fi without extra infrastructure, or behind an HTTPS re
 - **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
 - **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
 - **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
-
-![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
