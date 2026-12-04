@@ -2,15 +2,51 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use creso_projects::{ExplorerChanges, ExplorerRows, FlatTreeRow, read_explorer_directory};
+use creso_projects::{ExplorerChanges, ExplorerTree, FlatTreeRow, read_explorer_directory};
 use gpui_kit::{Context, ScrollStrategy, Task};
 
 use super::CresoWorkspace;
 
+/// The visible rows and the status line under each expanded folder, rebuilt together whenever
+/// the outline changes and shared with the Explorer view, which compares them by pointer.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ExplorerListing {
+    pub(crate) rows: Vec<FlatTreeRow>,
+    /// Per row: why an expanded folder shows no children (a listing error, or still loading).
+    pub(crate) statuses: Vec<Option<String>>,
+    /// Why the project root could not be listed, if it could not.
+    pub(crate) root_error: Option<String>,
+}
+
+impl ExplorerListing {
+    fn new(rows: Vec<FlatTreeRow>, tree: &ExplorerTree) -> Self {
+        let statuses = rows
+            .iter()
+            .map(|row| {
+                if !row.is_expanded {
+                    return None;
+                }
+                tree.listing_error(&row.path).map_or_else(
+                    || (!tree.has_listing(&row.path)).then(|| "Loading…".to_owned()),
+                    |error| Some(error.to_string()),
+                )
+            })
+            .collect();
+        Self {
+            rows,
+            statuses,
+            root_error: tree.listing_error(&tree.root_path).map(ToString::to_string),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ExplorerState {
-    outline: ExplorerRows,
+    listing: Arc<ExplorerListing>,
+    /// Visible directories whose children are needed.
+    open_directories: Vec<PathBuf>,
     dirty: HashSet<PathBuf>,
     loading: HashSet<PathBuf>,
     task: Option<Task<()>>,
@@ -19,7 +55,11 @@ pub(crate) struct ExplorerState {
 
 impl ExplorerState {
     pub(crate) fn rows(&self) -> &[FlatTreeRow] {
-        &self.outline.rows
+        &self.listing.rows
+    }
+
+    pub(crate) const fn listing(&self) -> &Arc<ExplorerListing> {
+        &self.listing
     }
 
     pub(super) fn scroll_to_path(&self, path: &Path) -> Option<usize> {
@@ -45,7 +85,6 @@ impl CresoWorkspace {
         let open: HashSet<&Path> = self
             .explorer
             .visible_rows
-            .outline
             .open_directories
             .iter()
             .map(PathBuf::as_path)
@@ -113,7 +152,10 @@ impl CresoWorkspace {
         let Some(tree) = &self.explorer.tree else {
             return;
         };
-        self.explorer.visible_rows.outline = tree.visible_rows(&self.explorer.expanded_dirs);
+        let outline = tree.visible_rows(&self.explorer.expanded_dirs);
+        let rows = &mut self.explorer.visible_rows;
+        rows.listing = Arc::new(ExplorerListing::new(outline.rows, tree));
+        rows.open_directories = outline.open_directories;
         self.load_explorer_directories(cx);
     }
 
@@ -124,7 +166,6 @@ impl CresoWorkspace {
         let requested: Vec<_> = self
             .explorer
             .visible_rows
-            .outline
             .open_directories
             .iter()
             .filter(|dir| self.explorer.visible_rows.dirty.contains(*dir) || !tree.has_listing(dir))

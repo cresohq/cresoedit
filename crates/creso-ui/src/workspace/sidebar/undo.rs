@@ -15,21 +15,11 @@ impl CresoWorkspace {
     }
 
     /// Copies Finder / external drops into `target_dir` inside the open project.
-    pub(crate) fn on_sidebar_undo(
-        &mut self,
-        _: &Undo,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn on_sidebar_undo(&mut self, _: &Undo, window: &Window, cx: &Context<'_, Self>) {
         self.apply_sidebar_history(true, window, cx);
     }
 
-    pub(crate) fn on_sidebar_redo(
-        &mut self,
-        _: &Redo,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn on_sidebar_redo(&mut self, _: &Redo, window: &Window, cx: &Context<'_, Self>) {
         self.apply_sidebar_history(false, window, cx);
     }
 
