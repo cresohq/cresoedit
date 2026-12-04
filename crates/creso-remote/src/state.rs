@@ -492,6 +492,7 @@ fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
         && left.pending_plan == right.pending_plan
         && left.queued_prompts == right.queued_prompts
         && left.queue_items == right.queue_items
+        && left.scheduled_items == right.scheduled_items
         && left.connecting_prompt_id == right.connecting_prompt_id
         && left.usage == right.usage
         && left.messages.len() == right.messages.len()
@@ -672,6 +673,7 @@ mod tests {
             pending_plan: None,
             queued_prompts: Vec::new(),
             queue_items: Vec::new(),
+            scheduled_items: Vec::new(),
             connecting_prompt_id: None,
             usage: UsageSnapshot::default(),
         };

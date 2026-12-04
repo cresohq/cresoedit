@@ -66,6 +66,12 @@ impl AgentRegistry {
                 allow_plan_rejection,
                 cx,
             ),
+            RemoteCommand::SendScheduledPromptNow {
+                chat_id, prompt_id, ..
+            } => Self::send_remote_scheduled_prompt_now(cwd, &chat_id, prompt_id, cx),
+            RemoteCommand::RemoveScheduledPrompt {
+                chat_id, prompt_id, ..
+            } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
                     let _ = Self::cancel_turn(cwd, local_id, cx);
@@ -182,6 +188,31 @@ impl AgentRegistry {
                 Self::send_queued_prompt_now(cwd, local_id, prompt_id, allow_plan_rejection, cx)
         {
             warn!(%err, local_id, "Remote send of queued prompt failed");
+        }
+    }
+
+    fn send_remote_scheduled_prompt_now(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+        // Share the desktop path: it honors rewinds and reconnects parked chats before sending.
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
+            && !Self::send_scheduled_prompt_now(cwd, local_id, prompt_id, cx)
+        {
+            warn!(
+                local_id,
+                prompt_id, "Remote send of scheduled prompt was not queued"
+            );
+        }
+    }
+
+    fn remove_remote_scheduled_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+        let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
+            return;
+        };
+        let removed = Self::with_session_mut(cwd, local_id, false, cx, |session| {
+            session.scheduled_prompts.remove(prompt_id).is_some()
+        })
+        .unwrap_or(false);
+        if removed {
+            Self::notify_workspace_windows(cwd, cx);
         }
     }
 
@@ -429,6 +460,8 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         RemoteCommand::SendPrompt { workspace_id, .. }
         | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
         | RemoteCommand::EditQueuedPrompt { workspace_id, .. }
+        | RemoteCommand::SendScheduledPromptNow { workspace_id, .. }
+        | RemoteCommand::RemoveScheduledPrompt { workspace_id, .. }
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }

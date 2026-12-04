@@ -24,9 +24,10 @@ pub use protocol::{
     ClientWsCommand, CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto,
     MeResponse, PairRequest, PairResponse, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
-    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SendPromptRequest,
-    ServerEvent, SetConfigOptionRequest, WorkspaceChatsResponse, WorkspaceOverviewDto,
-    WorkspaceSnapshot, git_dirty_count, git_overview_from_summary, workspace_id_for_path,
+    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, ScheduledPromptDto,
+    SendPromptRequest, ServerEvent, SetConfigOptionRequest, WorkspaceChatsResponse,
+    WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count, git_overview_from_summary,
+    workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
