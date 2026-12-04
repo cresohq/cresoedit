@@ -111,6 +111,27 @@ fn pointer_over_hover(editor: &EditorState, position: Point<Pixels>) -> bool {
     })
 }
 
+/// Where the link tooltip sits: just below the start of the link when that is on screen.
+///
+/// Anchoring to the link instead of the pointer keeps the tip still. The pane is redrawn at
+/// unrelated moments (caret blink, syntax updates), and a pointer anchor made the tip jump to
+/// wherever the mouse happened to be then, trailing it in steps.
+fn url_tooltip_anchor(
+    link_start: Option<Bounds<Pixels>>,
+    viewport: Bounds<Pixels>,
+    pointer: Point<Pixels>,
+) -> Point<Pixels> {
+    link_start
+        .map(|bounds| bounds.bottom_left())
+        .filter(|anchor| {
+            anchor.x >= viewport.left()
+                && anchor.x < viewport.right()
+                && anchor.y > viewport.top()
+                && anchor.y <= viewport.bottom()
+        })
+        .unwrap_or(pointer)
+}
+
 /// Presents the editor's delayed link hover through GPUI's compact tooltip layer.
 pub(crate) fn render_url_hover_tooltip(editor: Entity<EditorState>) -> impl IntoElement {
     canvas(
@@ -121,11 +142,17 @@ pub(crate) fn render_url_hover_tooltip(editor: Entity<EditorState>) -> impl Into
             if pointer_over_hover(state, position)
                 && let Some(label) = url_hover_label(&hover.hover)
             {
+                let start = hover.symbol_range.start;
+                let anchor = url_tooltip_anchor(
+                    state.range_to_bounds(&(start..start)),
+                    state.input_bounds(),
+                    position,
+                );
                 let view = Tooltip::new(label.to_owned()).build(window, cx);
                 let editor = editor.downgrade();
                 window.set_tooltip(AnyTooltip {
                     view,
-                    mouse_position: position,
+                    mouse_position: anchor,
                     check_visible_and_update: Rc::new(move |_, window, cx| {
                         editor.upgrade().is_some_and(|editor| {
                             pointer_over_hover(editor.read(cx), window.mouse_position())
@@ -324,6 +351,22 @@ mod tests {
             range: None,
         };
         assert_eq!(url_hover_label(&hover), None);
+    }
+
+    #[test]
+    fn tooltip_anchors_below_link_start_or_falls_back_to_pointer() {
+        use gpui_kit::{Bounds, point, px, size};
+        let viewport = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(300.)));
+        let pointer = point(px(250.), px(42.));
+        let link = Bounds::new(point(px(40.), px(30.)), size(px(0.), px(18.)));
+        assert_eq!(
+            super::url_tooltip_anchor(Some(link), viewport, pointer),
+            point(px(40.), px(48.))
+        );
+        let scrolled_left = Bounds::new(point(px(-20.), px(30.)), size(px(0.), px(18.)));
+        for start in [None, Some(scrolled_left)] {
+            assert_eq!(super::url_tooltip_anchor(start, viewport, pointer), pointer);
+        }
     }
 
     #[test]

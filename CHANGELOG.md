@@ -9,7 +9,7 @@ new version heading.
 
 - Markdown preview keeps its scroll position when you switch tabs and come back.
 - Open Local History to compare earlier versions of a file and restore a version.
-- Hovering over a URL shows a compact shortcut tooltip next to the pointer.
+- Hovering over a URL shows a compact shortcut tooltip just below the link; it stays put instead of trailing the pointer.
 - The URL tooltip follows the hovered link while holding Cmd/Ctrl.
 - Cmd/Ctrl-click opens only the URL you clicked, even when the text cursor is on another link.
 
