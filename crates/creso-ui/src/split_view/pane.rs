@@ -60,6 +60,7 @@ impl CresoWorkspace {
         let is_focused = self.layout.focused_pane() == pane_id;
         let multi_pane = self.layout.pane_count() > 1;
         let hover_zone = self
+            .tab_bar
             .drag_hover
             .filter(|hover| hover.pane_id == pane_id)
             .map(|hover| hover.zone);
@@ -89,20 +90,22 @@ impl CresoWorkspace {
             .on_drop::<DraggedSidebarFiles>(cx.listener(
                 move |this, drag: &DraggedSidebarFiles, window, cx| {
                     let zone = this
+                        .tab_bar
                         .drag_hover
                         .filter(|h| h.pane_id == pane_id)
                         .map_or(DropZone::Center, |h| h.zone);
-                    this.drag_hover = None;
+                    this.tab_bar.drag_hover = None;
                     Self::handle_sidebar_files_drop(pane_id, zone, drag.paths.clone(), window, cx);
                 },
             ))
             .on_drop::<DraggedEditorTab>(cx.listener(
                 move |this, drag: &DraggedEditorTab, window, cx| {
                     let zone = this
+                        .tab_bar
                         .drag_hover
                         .filter(|h| h.pane_id == pane_id)
                         .map_or(DropZone::Center, |h| h.zone);
-                    this.drag_hover = None;
+                    this.tab_bar.drag_hover = None;
                     this.handle_tab_drop(pane_id, zone, drag.source_pane, drag.doc_id, window, cx);
                 },
             ))
@@ -276,7 +279,7 @@ impl CresoWorkspace {
     ) -> Stateful<Div> {
         bar.on_drop::<DraggedSidebarFiles>(cx.listener(
             move |this, drag: &DraggedSidebarFiles, window, cx| {
-                this.drag_hover = None;
+                this.tab_bar.drag_hover = None;
                 Self::handle_sidebar_files_drop(
                     pane_id,
                     DropZone::Center,
@@ -288,7 +291,7 @@ impl CresoWorkspace {
         ))
         .on_drop::<DraggedEditorTab>(cx.listener(
             move |this, drag: &DraggedEditorTab, window, cx| {
-                this.drag_hover = None;
+                this.tab_bar.drag_hover = None;
                 this.handle_tab_drop(
                     pane_id,
                     DropZone::Center,

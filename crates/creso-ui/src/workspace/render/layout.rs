@@ -126,7 +126,7 @@ impl CresoWorkspace {
         // Mount left-side panel first (either Sidebar or mirrored Agent Dock).
         if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Left {
             main_row = main_row
-                .child(self.render_sidebar(is_fullscreen, cx))
+                .child(self.mounted_sidebar())
                 .child(Self::render_dock_resizer(
                     "sidebar-resize-handle",
                     SidebarResizeDrag,
@@ -155,7 +155,7 @@ impl CresoWorkspace {
                     border_color,
                     accent_color,
                 ))
-                .child(self.render_sidebar(is_fullscreen, cx));
+                .child(self.mounted_sidebar());
         } else if show_agent_dock && agent_dock_side == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
@@ -168,6 +168,16 @@ impl CresoWorkspace {
         }
 
         main_row
+    }
+
+    /// The retained sidebar view, laid out at the configured width without measuring it.
+    fn mounted_sidebar(&self) -> impl IntoElement {
+        self.sidebar_view.clone().cached(
+            StyleRefinement::default()
+                .w(px(self.config.sidebar_width * self.config.ui_scale))
+                .h_full()
+                .flex_shrink_0(),
+        )
     }
 
     fn render_resizable_workspace_row(cx: &Context<'_, Self>) -> gpui_kit::Stateful<Div> {

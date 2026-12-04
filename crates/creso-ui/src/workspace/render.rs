@@ -464,5 +464,7 @@ impl CresoWorkspace {
         }
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Git;
+        // Runs during render; the retained sidebar only switches tabs once notified.
+        cx.notify();
     }
 }

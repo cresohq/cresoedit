@@ -126,7 +126,7 @@ impl CresoWorkspace {
             saving_docs: HashSet::new(),
             resave_needed: HashSet::new(),
             layout: SplitTree::new(),
-            drag_hover: None,
+            sidebar_view: super::sidebar::SidebarView::create(cx),
             terminal_open: false,
             terminal,
             status: super::status_bar::WorkspaceStatus::new(

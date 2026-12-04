@@ -301,8 +301,12 @@ impl CresoWorkspace {
     ) {
         let inside = bounds.contains(&pos);
         if !inside {
-            if self.drag_hover.is_some_and(|h| h.pane_id == pane_id) {
-                self.drag_hover = None;
+            if self
+                .tab_bar
+                .drag_hover
+                .is_some_and(|h| h.pane_id == pane_id)
+            {
+                self.tab_bar.drag_hover = None;
                 cx.notify();
             }
             return;
@@ -314,8 +318,8 @@ impl CresoWorkspace {
         let height = f32::from(bounds.size.height);
         let zone = detect_drop_zone(rel_x, rel_y, width, height);
         let next = Some(DragHoverTarget { pane_id, zone });
-        if self.drag_hover != next {
-            self.drag_hover = next;
+        if self.tab_bar.drag_hover != next {
+            self.tab_bar.drag_hover = next;
             cx.notify();
         }
     }
