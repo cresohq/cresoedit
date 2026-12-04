@@ -21,6 +21,7 @@
   · <a href="#extensions">Extensions</a>
   · <a href="#privacy">Privacy</a>
   · <a href="#build-from-source">Build from source</a>
+  · <a href="https://github.com/cresohq/cresoedit/discussions">Feedback / Questions → Discussions</a>
 </p>
 
 <p align="center">
