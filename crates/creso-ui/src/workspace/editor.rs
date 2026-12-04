@@ -281,14 +281,8 @@ impl CresoWorkspace {
         // this document, or swatches dropped because the buffer outgrew the preview limit.
         // Notifying on every keystroke would rebuild every pane and the status bar model.
         let swatches_cleared = had_swatches && !self.has_color_previews(doc_id);
-        if was_dirty != is_dirty
-            || preview_pinned
-            || swatches_cleared
-            || self
-                .markdown_previews
-                .values()
-                .any(|&source| source == doc_id)
-        {
+        let markdown_preview_synced = self.sync_markdown_previews_for_source(doc_id, cx);
+        if was_dirty != is_dirty || preview_pinned || swatches_cleared || markdown_preview_synced {
             cx.notify();
         }
     }
