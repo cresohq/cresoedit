@@ -4,9 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{
-    AgentRunState, AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES,
-};
+use creso_agents::{AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES};
 use creso_core::{DocumentId, copy_line};
 use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan};
 use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Window};
@@ -423,12 +421,11 @@ impl CresoWorkspace {
         } else if run_state.is_busy() {
             let first_while_connecting =
                 AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                    let first_while_connecting =
-                        run_state == AgentRunState::Connecting && s.prompt_queue.is_empty();
-                    s.attachments.clear();
-                    s.prompt_queue.enqueue(prompt, attachments);
-                    first_while_connecting
+                    s.queue_user_prompt(prompt, attachments, run_state)
                 });
+            if first_while_connecting.is_none() {
+                tracing::warn!(local_id, cwd = %cwd.display(), "Queued prompt has no chat");
+            }
             if first_while_connecting == Some(true) {
                 self.update_agent_ui(local_id, cx, |ui| ui.pin_timeline_to_bottom());
             }

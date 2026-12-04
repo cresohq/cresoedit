@@ -384,6 +384,8 @@ impl AgentRegistry {
                     };
                     let resume = rt.sessions_resuming_queue(&newly_added_ids);
                     tracing::info!(
+                        cwd = %canonical_cwd.display(),
+                        chats = rt.sessions.len(),
                         queued = rt.queued_prompt_count(),
                         resuming_chats = resume.len(),
                         "Restored agent chat queues"
@@ -542,6 +544,8 @@ impl AgentRegistry {
                     && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
                 {
                     tracing::info!(
+                        cwd = %path.display(),
+                        chats = rt.chat_store.chats.len(),
                         queued = rt.queued_prompt_count(),
                         "Saving agent chats before quit"
                     );

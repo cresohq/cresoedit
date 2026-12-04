@@ -83,6 +83,26 @@ impl AgentSessionState {
         self.next_queued_prompt()
     }
 
+    /// Queues a prompt typed while the agent is busy and clears the composer attachments.
+    /// Returns `true` when this is the first prompt waiting for the connection.
+    pub(crate) fn queue_user_prompt(
+        &mut self,
+        prompt: String,
+        attachments: Vec<ContextAttachment>,
+        run_state: AgentRunState,
+    ) -> bool {
+        let first_while_connecting =
+            run_state == AgentRunState::Connecting && self.prompt_queue.is_empty();
+        self.attachments.clear();
+        self.prompt_queue.enqueue(prompt, attachments);
+        tracing::info!(
+            chat_id = %self.chat_id,
+            queued = self.prompt_queue.len(),
+            "Queued agent prompt"
+        );
+        first_while_connecting
+    }
+
     /// Whether this chat has anything worth writing to the chat store.
     pub(crate) fn has_persistable_content(&self) -> bool {
         !self.messages.is_empty() || !self.prompt_queue.is_empty()
