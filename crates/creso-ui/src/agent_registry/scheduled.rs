@@ -27,7 +27,7 @@ impl AgentRegistry {
             ready
         });
         for (cwd, local_id) in ready {
-            Self::start_scheduled_queue(&cwd, local_id, cx);
+            Self::start_prompt_queue(&cwd, local_id, cx);
         }
     }
 
@@ -41,12 +41,13 @@ impl AgentRegistry {
             queue_selected_prompt(session, id)
         }) == Some(true);
         if queued {
-            Self::start_scheduled_queue(cwd, local_id, cx);
+            Self::start_prompt_queue(cwd, local_id, cx);
         }
         queued
     }
 
-    fn start_scheduled_queue(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+    /// Connects a parked chat if needed and starts sending its queued prompts.
+    pub(super) fn start_prompt_queue(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
         let needs_connection = cx
             .global::<Self>()
             .workspaces

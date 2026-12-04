@@ -27,6 +27,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         usage: UsageSnapshot::default(),
         archived,
         needs_history_handoff: false,
+        queue: StoredPromptQueue::default(),
         updated_at_secs: 0,
     }
 }
@@ -434,4 +435,45 @@ fn clamp_chat_title_trims_and_caps_length() {
     let clamped = clamp_chat_title(&long);
     assert_eq!(clamped.chars().count(), MAX_CHAT_TITLE_CHARS);
     assert_eq!(clamped, "x".repeat(MAX_CHAT_TITLE_CHARS));
+}
+
+#[test]
+fn queued_prompts_survive_a_reload_even_before_the_first_reply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let store_dir = root.path().join("store");
+    let project = root.path().join("proj");
+    fs::create_dir_all(&project)?;
+
+    let mut queue = crate::PromptQueue::default();
+    queue.enqueue(String::from("Run the tests"), Vec::new());
+    queue.enqueue(String::from("Then fix lint"), Vec::new());
+    let queued = StoredChat {
+        id: String::from("agy-queued"),
+        messages: Vec::new(),
+        queue: StoredPromptQueue {
+            prompts: queue.iter().cloned().collect(),
+            resume: true,
+        },
+        ..sample_chat("unused", "Queued", &project, false)
+    };
+    let mut store = WorkspaceChatStore::load_from(&store_dir, &project);
+    store.upsert(queued.clone());
+    store.upsert(sample_chat("agy-plain", "Plain", &project, false));
+    store.save_to(&store_dir, &project)?;
+
+    let reloaded = WorkspaceChatStore::load_from(&store_dir, &project);
+    let restored = reloaded
+        .chats
+        .iter()
+        .find(|chat| chat.id == "agy-queued")
+        .ok_or("queued chat dropped")?;
+    assert_eq!(restored.queue, queued.queue);
+    let plain = reloaded
+        .chats
+        .iter()
+        .find(|chat| chat.id == "agy-plain")
+        .ok_or("plain chat dropped")?;
+    assert_eq!(plain.queue, StoredPromptQueue::default());
+    Ok(())
 }

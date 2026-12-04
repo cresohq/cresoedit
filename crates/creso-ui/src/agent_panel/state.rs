@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use creso_agents::{
     AccountProfile, AgentCommand, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole,
     ConfigOption, ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision,
-    PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, ToolCallStatus,
-    UsageSnapshot, collect_chat_edited_files,
+    PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, StoredPromptQueue,
+    ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -81,6 +81,11 @@ impl AgentSessionState {
             return None;
         }
         self.next_queued_prompt()
+    }
+
+    /// Whether this chat has anything worth writing to the chat store.
+    pub(crate) fn has_persistable_content(&self) -> bool {
+        !self.messages.is_empty() || !self.prompt_queue.is_empty()
     }
 
     pub(crate) fn next_queued_prompt(&self) -> Option<&QueuedPrompt> {
@@ -183,7 +188,7 @@ impl AgentSessionState {
             attachments: Vec::new(),
             pending_image_pastes: HashSet::new(),
             supports_images: None,
-            prompt_queue: PromptQueue::default(),
+            prompt_queue: PromptQueue::from_prompts(stored.queue.prompts),
             scheduled_prompts: ScheduledPromptQueue::default(),
             send_now: None,
             text_needs_break: false,
@@ -333,6 +338,11 @@ impl AgentSessionState {
             usage: self.usage.clone(),
             archived,
             needs_history_handoff: self.needs_history_handoff,
+            queue: StoredPromptQueue {
+                prompts: self.prompt_queue.iter().cloned().collect(),
+                // A busy chat drains its queue after the turn; an idle one with prompts is paused.
+                resume: !self.prompt_queue.is_empty() && self.run_state.is_busy(),
+            },
             updated_at_secs: 0,
         }
     }

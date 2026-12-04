@@ -20,7 +20,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
+use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, UsageSnapshot};
 
 pub use archive::ArchivedChat;
 
@@ -75,8 +75,38 @@ pub struct StoredChat {
     /// CLI session was recreated under a different provider or account.
     #[serde(default)]
     pub needs_history_handoff: bool,
+    /// Prompts still waiting in this chat's send queue.
+    #[serde(default, skip_serializing_if = "StoredPromptQueue::is_empty")]
+    pub queue: StoredPromptQueue,
     /// Last modification timestamp in seconds since UNIX epoch.
     pub updated_at_secs: u64,
+}
+
+/// Persisted send queue of a chat, so queued prompts survive an app restart.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredPromptQueue {
+    /// Queued prompts in dispatch order.
+    pub prompts: Vec<QueuedPrompt>,
+    /// When true, the queue was still draining at save time and resumes automatically on reopen.
+    /// A paused queue (e.g. after the user stopped a turn) stays paused.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resume: bool,
+}
+
+impl StoredPromptQueue {
+    /// Returns `true` when no prompts are queued.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.prompts.is_empty()
+    }
+}
+
+impl StoredChat {
+    /// Returns `true` when the chat holds messages or queued prompts worth keeping.
+    #[must_use]
+    pub const fn has_content(&self) -> bool {
+        !self.messages.is_empty() || !self.queue.is_empty()
+    }
 }
 
 /// Immutable persistence payload containing only the slices of [`WorkspaceChatStore`] that need
@@ -305,7 +335,7 @@ impl WorkspaceChatStore {
                 if let Some(import) = &mut import {
                     import.stage(&chat, false)?;
                 }
-            } else if !chat.messages.is_empty() {
+            } else if chat.has_content() {
                 self.chats.push(chat);
             }
             Ok(())
