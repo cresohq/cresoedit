@@ -14,9 +14,9 @@
 
 <p align="center">
   <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Apple Silicon</a></strong>
-  · <a href="#editor">Editor</a>
   · <a href="#agents">Agents</a>
   · <a href="#remote-companion">Remote Companion</a>
+  · <a href="#editor">Editor</a>
   · <a href="#themes">Themes</a>
   · <a href="#extensions">Extensions</a>
   · <a href="#privacy">Privacy</a>
@@ -42,32 +42,6 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
 - **Local-first.** No telemetry. The Remote Companion runs on your own network and is off until you turn it on.
 - **Open source.** MIT licensed.
-
-## A workspace for the whole change
-
-- **Find the file.** Jump straight to a tab or project file with Quick Open, or search and replace across the project.
-- **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
-- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
-- **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
-
-![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
-
-![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
-
-| Sidebar on the right | Icon pack settings |
-| --- | --- |
-| ![The project explorer on the right and the agent dock on the left.](docs/media/sidebar-right.webp) | ![Icon settings showing the selected pack and folder icon style.](docs/media/icon-pack-settings.webp) |
-
-## Editor
-
-- **Quick Open does more than files.** Press `⌘T` and type `:42` or `file:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
-- **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview, and use the breadcrumb bar to see where you are.
-- **Fast everyday editing.** Select the next occurrence with `⌘D`, toggle comments with `⌘/`, fold code, and reopen closed tabs with `⌘⇧W`.
-- **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
-- **Preview, not just text.** Preview Markdown and images, and compare changed images before and after in the Git sidebar.
-- **Terminal that links back.** `⌘`-click a `file:line` path or stack trace in the integrated terminal to open that line in the editor.
-- **Git without leaving the window.** Stage, commit, sync, and publish; work with submodules; read inline blame; and generate commit messages with your agent.
-- **Explorer that keeps up.** Drag files in from Finder, paste screenshots straight into a folder, and copy absolute or relative paths from the context menu.
 
 ## Agents
 
@@ -106,7 +80,7 @@ CLIs installed from CresoEdit live in their default locations, for example `~/.o
 
 **Continue your agent sessions from your phone or another browser.** Enable **Settings → Remote** and pair a device with a one-time QR code or 12-character code. The Remote Companion is off by default and opens no port until you enable it.
 
-**Work on multiple projects in parallel.** Every open project window appears in the project switcher with live working and approval badges. Stream replies, approve tool permissions and plans, switch models, start new chats, browse archived chats, and check uncommitted Git files.
+**Work on multiple projects in parallel.** The project switcher lists open and pinned projects as well as projects with ongoing agent work. Badges show background projects (**BG**), active work, and pending approvals. Pin a project under **Settings → Remote → Always-Available Projects** to keep it available while CresoEdit is running, even when its window is closed. Stream replies, approve tool permissions and plans, switch models, start new chats, browse archived chats, and check uncommitted Git files.
 
 **Secure pairing.** Pairing codes expire after two minutes and work once. Each paired device gets its own random token, CresoEdit stores only its hash, and you can revoke devices at any time.
 
@@ -119,6 +93,32 @@ Use it over your local Wi-Fi without extra infrastructure, or behind an HTTPS re
 | ![Mobile chat list showing open projects, live working badge, and bottom navigation.](docs/media/remote-mobile-chats.webp) | ![Mobile live chat view with provider/model subtitle and composer.](docs/media/remote-mobile-chat.webp) |
 | **New agent chat** | **Git status** |
 | ![Mobile new agent chat sheet with provider, profile, and model selection.](docs/media/remote-mobile-new-chat.webp) | ![Mobile Git tab listing current branch, staged changes, and modified files.](docs/media/remote-mobile-git.webp) |
+
+## A workspace for the whole change
+
+- **Find the file.** Jump straight to a tab or project file with Quick Open, or search and replace across the project.
+- **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
+- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
+- **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
+
+![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
+
+![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
+
+| Sidebar on the right | Icon pack settings |
+| --- | --- |
+| ![The project explorer on the right and the agent dock on the left.](docs/media/sidebar-right.webp) | ![Icon settings showing the selected pack and folder icon style.](docs/media/icon-pack-settings.webp) |
+
+## Editor
+
+- **Quick Open does more than files.** Press `⌘T` and type `:42` or `file:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
+- **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview, and use the breadcrumb bar to see where you are.
+- **Fast everyday editing.** Select the next occurrence with `⌘D`, toggle comments with `⌘/`, fold code, and reopen closed tabs with `⌘⇧W`.
+- **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
+- **Preview, not just text.** Preview Markdown and images, and compare changed images before and after in the Git sidebar.
+- **Terminal that links back.** `⌘`-click a `file:line` path or stack trace in the integrated terminal to open that line in the editor.
+- **Git without leaving the window.** Stage, commit, sync, and publish; work with submodules; read inline blame; and generate commit messages with your agent.
+- **Explorer that keeps up.** Drag files in from Finder, paste screenshots straight into a folder, and copy absolute or relative paths from the context menu.
 
 ## Themes
 
