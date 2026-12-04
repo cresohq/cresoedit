@@ -11,6 +11,8 @@ workspace = true
 
 [features]
 profiler = ["gpui-kit/profiler"]
+# Logs gpui-fast scroll-layer counters once a second while the agent chat timeline renders.
+layer-stats = ["gpui-kit/test-support"]
 
 [dependencies]
 serde.workspace = true
