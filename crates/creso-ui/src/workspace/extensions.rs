@@ -124,7 +124,12 @@ impl ExtensionSidebar {
         }
     }
 
-    fn panel_extensions(&self) -> impl Iterator<Item = &Extension> {
+    /// The id of the extension whose panel is (or was last) open.
+    pub(super) fn active_id(&self) -> Option<&str> {
+        self.active.as_deref()
+    }
+
+    pub(super) fn panel_extensions(&self) -> impl Iterator<Item = &Extension> {
         self.addons.document_providers().chain(
             self.catalog
                 .extensions
@@ -242,7 +247,11 @@ impl CresoWorkspace {
         .detach();
     }
 
-    fn open_extensions_manager(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_extensions_manager(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.sidebar_tab = SidebarTab::Extensions;
         self.refresh_addon_catalog_if_needed(window, cx);
         self.extensions.request = self.extensions.request.wrapping_add(1);
@@ -252,6 +261,18 @@ impl CresoWorkspace {
             .secret
             .update(cx, |input, cx| input.clean(window, cx));
         cx.notify();
+    }
+
+    /// Opens the panel of the extension `id`, if it still contributes one.
+    pub(super) fn select_extension_id(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(extension) = self.extensions.find_extension(id).cloned() {
+            self.select_extension(&extension, window, cx);
+        }
     }
 
     fn select_extension(

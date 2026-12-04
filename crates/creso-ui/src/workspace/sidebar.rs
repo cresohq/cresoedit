@@ -6,6 +6,7 @@ use creso_core::SidebarPosition;
 use gpui_kit::Context;
 use std::path::Path;
 
+mod chrome;
 mod context_menu;
 mod crud;
 mod selection;

@@ -67,6 +67,17 @@ use crate::terminal_panel::TerminalView;
 pub(crate) use search::ProjectSearchInputs;
 use state::{ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState, SearchWorkspaceState};
 
+/// Keeps the retained views that render from pushed models (status bar, sidebar frame) in sync
+/// with every workspace notification, starting after mount.
+fn install_view_syncs(
+    subscriptions: &mut Vec<gpui_kit::Subscription>,
+    window: &gpui_kit::Window,
+    cx: &mut gpui_kit::Context<'_, CresoWorkspace>,
+) {
+    status_bar::WorkspaceStatus::install(subscriptions, window, cx);
+    sidebar::SidebarView::install(subscriptions, window, cx);
+}
+
 const MAX_PROJECT_SEARCH_HITS: usize = 200; // project search sidebar cap
 
 /// Severity of transient feedback shown in the status bar.

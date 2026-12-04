@@ -106,7 +106,7 @@ impl CresoWorkspace {
         let initial_sidebar_tab =
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
-        super::status_bar::WorkspaceStatus::install(&mut window_subscriptions, window, cx);
+        super::install_view_syncs(&mut window_subscriptions, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,

@@ -10,7 +10,7 @@ use indent::{TREE_ROW_HEIGHT_REMS, indent_guide_rems};
 
 use std::path::{Path, PathBuf};
 
-use creso_core::{Document, SidebarPosition};
+use creso_core::Document;
 use creso_projects::FlatTreeRow;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -25,7 +25,6 @@ use gpui_kit::{
 use crate::actions::{SIDEBAR_TREE_CONTEXT, SidebarPasteFiles};
 use crate::git_panel::SidebarTab;
 use crate::split_view::{DragBadgeView, DraggedSidebarFiles};
-use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::sidebar::{inline_prompt_placement, sidebar_drop_destination};
 use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
 
@@ -61,123 +60,27 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn render_sidebar(&self, is_fullscreen: bool, cx: &Context<'_, Self>) -> Div {
+    /// The active tab's content, drawn by [`crate::workspace::sidebar::SidebarView`]'s body.
+    pub(crate) fn render_sidebar_body(&self, cx: &Context<'_, Self>) -> Div {
         render_span!("render_sidebar");
-        let theme = cx.theme();
-        let sidebar_surface = theme.sidebar;
-        let border_color = theme.border;
-        let scaled_width = px(self.config.sidebar_width * self.config.ui_scale);
-
-        let reserve_left_drag_strip =
-            !is_fullscreen && self.config.sidebar_position == SidebarPosition::Left;
-
-        let mut container = div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .w(scaled_width)
-            .h_full()
-            .bg(sidebar_surface)
-            .border_color(border_color)
-            .px_2p5()
-            .pb_2p5()
-            .pt(if reserve_left_drag_strip {
-                px(0.0)
-            } else {
-                px(8.0)
-            })
-            .gap_2();
-
-        container = match self.config.sidebar_position {
-            SidebarPosition::Right => container.border_l_1(),
-            SidebarPosition::Left => container.border_r_1(),
-        };
-
-        if reserve_left_drag_strip {
-            container = container.child(left_panel_drag_strip("sidebar-window-drag-strip"));
-        }
-
-        container = container.child(self.render_sidebar_tab_switcher(cx));
-
+        // The cached body slot does not stretch its content: fill it.
+        let body = div().flex().flex_col().gap_2().size_full();
         match self.sidebar_tab {
             SidebarTab::Files => {
-                if self.explorer.tree.is_some() {
-                    container = container.child(self.render_explorer_toolbar(cx));
+                let body = if self.explorer.tree.is_some() {
+                    body.child(self.render_explorer_toolbar(cx))
                 } else {
-                    container = container.child(self.render_no_project_actions(cx));
-                }
-                if let Some(delete_bar) = self.render_delete_confirm_bar(cx) {
-                    container = container.child(delete_bar);
-                }
-                container.child(self.render_file_tree_section(cx))
+                    body.child(self.render_no_project_actions(cx))
+                };
+                body.children(self.render_delete_confirm_bar(cx))
+                    .child(self.render_file_tree_section(cx))
             }
-            SidebarTab::Search => container.child(self.render_search_panel(cx)),
-            SidebarTab::Projects => container.child(self.render_projects_panel(cx)),
-            SidebarTab::Git => container.child(self.render_git_panel(cx)),
-            SidebarTab::Extensions => container.child(self.render_extensions_panel(cx)),
-            SidebarTab::Extension => container.child(self.render_extension_panel(cx)),
+            SidebarTab::Search => body.child(self.render_search_panel(cx)),
+            SidebarTab::Projects => body.child(self.render_projects_panel(cx)),
+            SidebarTab::Git => body.child(self.render_git_panel(cx)),
+            SidebarTab::Extensions => body.child(self.render_extensions_panel(cx)),
+            SidebarTab::Extension => body.child(self.render_extension_panel(cx)),
         }
-    }
-
-    fn render_sidebar_tab_switcher(&self, cx: &Context<'_, Self>) -> Div {
-        let button = |id, icon, label: String, active| {
-            Button::new(id)
-                .icon(Icon::default().path(icon))
-                .tooltip(label)
-                .ghost()
-                .small()
-                .selected(active)
-                .flex_1()
-        };
-        let changes = self.total_git_changes();
-        div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .child(
-                button(
-                    "sidebar-tab-files",
-                    "sidebar/files.svg",
-                    "Files".into(),
-                    self.sidebar_tab == SidebarTab::Files,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.sidebar_tab = SidebarTab::Files;
-                    cx.notify();
-                })),
-            )
-            .child(
-                button(
-                    "sidebar-tab-search",
-                    "sidebar/search.svg",
-                    "Search (⌘⇧F)".into(),
-                    self.sidebar_tab == SidebarTab::Search,
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.focus_project_search(window, cx))),
-            )
-            .child(
-                button(
-                    "sidebar-tab-projects",
-                    "sidebar/folder.svg",
-                    "Projects (⌘⇧P)".into(),
-                    self.sidebar_tab == SidebarTab::Projects,
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.open_project_manager(window, cx))),
-            )
-            .child(
-                button(
-                    "sidebar-tab-git",
-                    "sidebar/source-control.svg",
-                    if changes == 1 {
-                        "Source Control (1 change)".into()
-                    } else {
-                        format!("Source Control ({changes} changes)")
-                    },
-                    self.sidebar_tab == SidebarTab::Git,
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.open_git_panel(window, cx))),
-            )
-            .children(self.render_extension_buttons(cx))
     }
 
     fn render_no_project_actions(&self, cx: &Context<'_, Self>) -> Div {
