@@ -19,6 +19,7 @@ Files that differ from the published crate:
 | `src/input/editor/display_map/text_wrapper.rs` | Whitespace indicators of a windowed row only cover its shaped window. |
 | `src/input/base/state.rs` | `long_lines` cache field, `EditorState::default_rope` (O(1) shared initial text), and an integration test. |
 | `src/input/mod.rs`, `src/input/editor/display_map/mod.rs` | Module registration. |
+| `src/input/editor/lsp/hover.rs`, `src/input/editor/lsp/overlay.rs` | Let hover providers opt into a host-managed tooltip for short mouse hints. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible

@@ -19,6 +19,12 @@ pub trait HoverProvider {
         _window: &mut Window,
         _cx: &mut App,
     ) -> Task<Result<Option<lsp_types::Hover>>>;
+
+    // CresoEdit patch: let a host render brief hints in its tooltip layer.
+    /// Return true to render this mouse hover as a host-managed tooltip.
+    fn use_hover_tooltip(&self, _hover: &lsp_types::Hover) -> bool {
+        false
+    }
 }
 
 impl InputBaseState<EditorMode> {
@@ -60,9 +66,12 @@ impl InputBaseState<EditorMode> {
                 provider.hover(&text, offset, window, cx)
             })?;
             let result = task.await?;
+            let tooltip = result
+                .as_ref()
+                .is_some_and(|hover| provider.use_hover_tooltip(hover));
 
             _ = editor.update(cx, |editor, cx| {
-                editor.apply_hover_result(result, symbol_range, cx);
+                editor.apply_hover_result(result, symbol_range, tooltip, cx);
             });
 
             Ok(())
@@ -75,6 +84,7 @@ impl InputBaseState<EditorMode> {
         &mut self,
         result: Option<lsp_types::Hover>,
         mut symbol_range: std::ops::Range<usize>,
+        tooltip: bool,
         cx: &mut Context<Self>,
     ) {
         match result {
@@ -87,6 +97,7 @@ impl InputBaseState<EditorMode> {
                 self.extras.hover_popover = Some(HoverPopoverState {
                     symbol_range,
                     hover,
+                    tooltip,
                 });
             }
             None => {
@@ -146,7 +157,7 @@ impl InputBaseState<EditorMode> {
                 {
                     return;
                 }
-                editor.apply_hover_result(result, symbol_range, cx);
+                editor.apply_hover_result(result, symbol_range, false, cx);
             })?;
             Ok(())
         });

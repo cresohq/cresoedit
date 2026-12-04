@@ -8,6 +8,7 @@ new version heading.
 ### Editor
 
 - Open Local History to compare earlier versions of a file and restore a version.
+- Hovering over a URL shows a compact shortcut tooltip next to the pointer.
 
 ### Agents
 

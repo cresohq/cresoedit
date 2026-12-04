@@ -136,7 +136,10 @@ impl CresoWorkspace {
                             )
                             .children(self.render_color_swatches(doc_id, cx))
                             .children(self.render_inline_blame(pane_id, doc_id, cx))
-                            .children(self.render_url_link_cursors(doc_id, cx)),
+                            .children(self.render_url_link_cursors(doc_id, cx))
+                            .child(crate::editor_urls::render_url_hover_tooltip(
+                                slot.state.clone(),
+                            )),
                     )
                     .into_any_element()
             },
