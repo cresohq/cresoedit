@@ -158,8 +158,8 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
             Effect::None
         }
         AgentEvent::CommandsUpdated { commands, .. } => {
-            if session.commands != commands {
-                session.commands = commands;
+            if session.commands.as_ref() != Some(&commands) {
+                session.commands = Some(commands);
             }
             Effect::None
         }

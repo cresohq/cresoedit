@@ -520,7 +520,7 @@ fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
 }
 
 #[test]
-fn commands_update_replaces_the_list_but_keeps_an_identical_one() {
+fn commands_update_replaces_the_list_but_keeps_an_identical_one() -> Result<(), &'static str> {
     let command = |name: &str| creso_agents::AgentCommand {
         name: name.into(),
         description: String::new(),
@@ -531,13 +531,20 @@ fn commands_update_replaces_the_list_but_keeps_an_identical_one() {
         commands: names.iter().map(|name| command(name)).collect(),
     };
     let mut session = session();
+    assert!(session.commands.is_none());
     apply(&mut session, update(&["review", "compact"]));
-    let first = Arc::clone(&session.commands);
+    let first = session.commands.clone().ok_or("missing commands")?;
     assert_eq!(first.len(), 2);
 
     apply(&mut session, update(&["review", "compact"]));
-    assert!(Arc::ptr_eq(&first, &session.commands));
+    assert!(
+        session
+            .commands
+            .as_ref()
+            .is_some_and(|commands| Arc::ptr_eq(&first, commands))
+    );
 
     apply(&mut session, update(&[]));
-    assert!(session.commands.is_empty());
+    assert_eq!(session.commands.as_deref().map(<[_]>::len), Some(0));
+    Ok(())
 }

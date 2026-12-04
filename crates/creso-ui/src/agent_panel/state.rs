@@ -44,8 +44,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) selected_model: Option<String>,
     pub(crate) models: Vec<ModelInfo>,
     pub(crate) config_options: Vec<ConfigOption>,
-    /// Slash commands the connected agent advertised, in the provider's order.
-    pub(crate) commands: Arc<[AgentCommand]>,
+    /// Slash commands the agent advertised in the provider's order; `None` until it reports any.
+    pub(crate) commands: Option<Arc<[AgentCommand]>>,
     pub(crate) usage: UsageSnapshot,
     pub(crate) messages: Vec<Arc<ChatMessage>>,
     next_message_id: u64,
@@ -114,7 +114,7 @@ impl AgentSessionState {
             selected_model: initial_model,
             models: Vec::new(),
             config_options: Vec::new(),
-            commands: Arc::default(),
+            commands: None,
             usage: UsageSnapshot::default(),
             messages: Vec::new(),
             next_message_id: 1,
@@ -173,7 +173,7 @@ impl AgentSessionState {
             selected_model: stored.model_id,
             models: Vec::new(),
             config_options: Vec::new(),
-            commands: Arc::default(),
+            commands: None,
             usage: stored.usage,
             messages: stored.messages,
             next_message_id: next_id,

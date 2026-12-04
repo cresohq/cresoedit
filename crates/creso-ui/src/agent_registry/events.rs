@@ -67,6 +67,7 @@ impl AgentRegistry {
                 AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
             );
             let claim = edit_claim(&event);
+            let commands_reported = matches!(event, AgentEvent::CommandsUpdated { .. });
             let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
                 let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
                 let mut session = reg
@@ -82,6 +83,9 @@ impl AgentRegistry {
                     now,
                 );
                 let history = TurnActivity::after_event(session.as_deref(), was_busy, claim);
+                if commands_reported && let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) {
+                    runtime.remember_commands(local_id);
+                }
                 (effect, history)
             });
             if let Some(history) = history {

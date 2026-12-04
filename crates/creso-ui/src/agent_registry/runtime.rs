@@ -4,13 +4,13 @@
 //! [`super::AgentRegistry`], acting as the single source of truth for both open desktop windows
 //! and headless Remote Companion sessions.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId, StoredChat,
-    WorkspaceChatStore,
+    AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId,
+    StoredChat, WorkspaceChatStore,
 };
 use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
@@ -47,6 +47,8 @@ pub(crate) struct WorkspaceAgentRuntime {
     pub(crate) root_dir_exists: bool,
     /// Memoized Remote Companion DTOs for archived chats keyed by a zero-alloc archive fingerprint.
     pub(crate) archived_dto_cache: Option<(u64, Arc<Vec<ArchivedChatSnapshot>>)>,
+    /// Last slash command list each provider reported here, shown until a chat reports its own.
+    known_commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
 }
 
 impl WorkspaceAgentRuntime {
@@ -69,6 +71,7 @@ impl WorkspaceAgentRuntime {
             git_refreshing: false,
             root_dir_exists: true,
             archived_dto_cache: None,
+            known_commands: HashMap::new(),
         }
     }
 
@@ -169,6 +172,36 @@ impl WorkspaceAgentRuntime {
     #[must_use]
     pub(crate) fn session(&self, local_id: LocalSessionId) -> Option<&AgentSessionState> {
         self.sessions.iter().find(|s| s.local_id == local_id)
+    }
+
+    /// Slash commands for `session`: its own list once reported, otherwise the last list a chat
+    /// of the same provider reported in this workspace.
+    pub(crate) fn session_commands<'a>(
+        &'a self,
+        session: &'a AgentSessionState,
+    ) -> &'a [AgentCommand] {
+        session
+            .commands
+            .as_deref()
+            .or_else(|| {
+                self.known_commands
+                    .get(&session.provider)
+                    .map(AsRef::as_ref)
+            })
+            .unwrap_or_default()
+    }
+
+    /// Remembers the command list `local_id` reported for later chats of its provider.
+    pub(crate) fn remember_commands(&mut self, local_id: LocalSessionId) {
+        let Some(session) = self.sessions.iter().find(|s| s.local_id == local_id) else {
+            return;
+        };
+        if let Some(commands) = &session.commands
+            && self.known_commands.get(&session.provider) != Some(commands)
+        {
+            self.known_commands
+                .insert(session.provider, Arc::clone(commands));
+        }
     }
 
     pub(crate) fn session_mut(
