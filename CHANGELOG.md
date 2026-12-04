@@ -9,6 +9,7 @@ new version heading.
 
 - Open Local History to compare earlier versions of a file and restore a version.
 - Hovering over a URL shows a compact shortcut tooltip next to the pointer.
+- The URL tooltip follows the hovered link while holding Cmd/Ctrl.
 - Cmd/Ctrl-click opens only the URL you clicked, even when the text cursor is on another link.
 
 ### Agents

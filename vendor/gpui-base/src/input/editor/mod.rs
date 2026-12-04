@@ -245,7 +245,7 @@ impl InputModeKind for EditorMode {
         window: &mut Window,
         cx: &mut gpui::Context<InputBaseState<Self>>,
     ) {
-        state.handle_hover_definition(offset, window, cx);
+        state.handle_hover_definition(offset, false, window, cx);
     }
 
     fn on_mouse_move(

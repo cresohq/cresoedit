@@ -11380,48 +11380,117 @@ mod tests {
         });
     }
 
-    // CresoEdit patch: cover immediate navigation with the caret on a different link.
-    #[gpui::test]
-    fn modifier_click_navigates_at_the_pointer_without_hover(cx: &mut TestAppContext) {
-        struct Links;
+    // CresoEdit patch: fixture for pointer-based navigation between two links.
+    struct TestLinks;
 
-        impl crate::input::DefinitionProvider for Links {
-            fn immediate_definition(
-                &self,
-                _: &Rope,
-                offset: usize,
-            ) -> Option<lsp_types::LocationLink> {
-                let url = match offset {
-                    0..=20 => "https://first.example",
-                    22..=43 => "https://second.example",
-                    _ => return None,
-                };
-                Some(lsp_types::LocationLink {
-                    origin_selection_range: None,
-                    target_uri: url.parse().unwrap(),
-                    target_range: lsp_types::Range::default(),
-                    target_selection_range: lsp_types::Range::default(),
-                })
-            }
-
-            fn definitions(
-                &self,
-                _: &Rope,
-                _: usize,
-                _: &mut Window,
-                _: &mut App,
-            ) -> gpui::Task<anyhow::Result<Vec<lsp_types::LocationLink>>> {
-                gpui::Task::ready(Ok(Vec::new()))
-            }
+    impl crate::input::DefinitionProvider for TestLinks {
+        fn immediate_definition(
+            &self,
+            text: &Rope,
+            offset: usize,
+        ) -> Option<lsp_types::LocationLink> {
+            let (url, range) = match offset {
+                0..=20 => ("https://first.example", 0..21),
+                22..=43 => ("https://second.example", 22..44),
+                _ => return None,
+            };
+            Some(lsp_types::LocationLink {
+                origin_selection_range: Some(lsp_types::Range::new(
+                    text.offset_to_position(range.start),
+                    text.offset_to_position(range.end),
+                )),
+                target_uri: url.parse().unwrap(),
+                target_range: lsp_types::Range::default(),
+                target_selection_range: lsp_types::Range::default(),
+            })
         }
 
+        fn definitions(
+            &self,
+            text: &Rope,
+            offset: usize,
+            _: &mut Window,
+            _: &mut App,
+        ) -> gpui::Task<anyhow::Result<Vec<lsp_types::LocationLink>>> {
+            let locations = self.immediate_definition(text, offset).into_iter().collect();
+            gpui::Task::ready(Ok(locations))
+        }
+    }
+
+    impl crate::input::HoverProvider for TestLinks {
+        fn hover(
+            &self,
+            _: &Rope,
+            _: usize,
+            _: &mut Window,
+            _: &mut App,
+        ) -> gpui::Task<anyhow::Result<Option<lsp_types::Hover>>> {
+            gpui::Task::ready(Ok(None))
+        }
+
+        fn definition_hover_tooltip(
+            &self,
+            link: &lsp_types::LocationLink,
+            _: &App,
+        ) -> Option<lsp_types::Hover> {
+            Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Scalar(lsp_types::MarkedString::String(
+                    link.target_uri.as_str().to_owned(),
+                )),
+                range: link.origin_selection_range,
+            })
+        }
+    }
+
+    fn secondary_modifier(cx: &App) -> gpui::Modifiers {
+        let mac = cx.platform_info().is_mac();
+        gpui::Modifiers {
+            platform: mac,
+            control: !mac,
+            ..Default::default()
+        }
+    }
+
+    #[gpui::test]
+    fn modifier_hover_tooltip_follows_the_pointer_between_links(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
+                state.lsp_mut().hover_provider = Some(Rc::new(TestLinks));
+            });
+        });
+        setup_cursors(
+            &mut cx,
+            &view.input,
+            "https://fi|rst.example\nhttps://second.example",
+        );
+        let modifiers = cx.update(|_, cx| secondary_modifier(cx));
+
+        for (target, expected) in [(7..9, 0..21), (30..33, 22..44), (7..9, 0..21)] {
+            let point = view.input.read_with(&cx, |state, _| {
+                state.range_to_bounds(&target).unwrap().center()
+            });
+            cx.simulate_mouse_move(point, None, modifiers);
+            cx.run_until_parked();
+            view.input.read_with(&cx, |state, _| {
+                assert_eq!(state.hover_tooltip().unwrap().symbol_range, expected);
+                assert!(state.extras.hover_definition.is_same(target.start));
+            });
+        }
+    }
+
+    #[gpui::test]
+    fn modifier_click_navigates_at_the_pointer_without_hover(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let view = InputView::<EditorMode>::new(cx);
         let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
         let shown = Rc::new(std::cell::RefCell::new(Vec::new()));
         cx.update(|_, cx| {
             view.input.update(cx, |state, _| {
-                state.lsp_mut().definition_provider = Some(Rc::new(Links));
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
                 let shown = shown.clone();
                 state.lsp_mut().show_document = Some(Rc::new(move |params, _, _| {
                     shown.borrow_mut().push(params.uri.as_str().to_owned());
@@ -11434,14 +11503,7 @@ mod tests {
         let point = view.input.read_with(&cx, |state, _| {
             state.range_to_bounds(&(30..33)).unwrap().center()
         });
-        let modifiers = cx.update(|_, cx| {
-            let mac = cx.platform_info().is_mac();
-            gpui::Modifiers {
-                platform: mac,
-                control: !mac,
-                ..Default::default()
-            }
-        });
+        let modifiers = cx.update(|_, cx| secondary_modifier(cx));
         cx.simulate_mouse_down(point, MouseButton::Left, modifiers);
         cx.simulate_mouse_up(point, MouseButton::Left, modifiers);
 
