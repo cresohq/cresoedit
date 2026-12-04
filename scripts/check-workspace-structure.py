@@ -12,8 +12,8 @@ impl_files = sum(
     for path in src.rglob("*.rs")
 )
 for label, count, limit in [
-    ("CresoWorkspace fields", fields, 35),
-    ("Files implementing CresoWorkspace", impl_files, 117),
+    ("CresoWorkspace fields", fields, 34),
+    ("Files implementing CresoWorkspace", impl_files, 116),
 ]:
     print(f"{label}: {count}/{limit}")
     if not 0 < count <= limit:

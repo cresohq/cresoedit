@@ -109,13 +109,13 @@ impl AgentRegistry {
                     cx.notify(panel.entity_id());
                 }
                 let badge = panel.read(cx).status_badge(cx);
-                let refresh_badge = workspace.read(cx).agent_badge != badge;
+                let refresh_badge = workspace.read(cx).status.badge != badge;
                 let refresh_stats = update.refresh_changed_files || update.bump_changed_files;
                 if refresh_badge || refresh_stats {
                     let _ = window.update(cx, |_, window, cx| {
                         workspace.update(cx, |workspace, cx| {
                             if refresh_badge {
-                                workspace.agent_badge = badge;
+                                workspace.status.badge = badge;
                                 cx.notify();
                             }
                             if update.bump_changed_files {
