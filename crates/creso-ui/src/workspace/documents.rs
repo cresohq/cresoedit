@@ -473,16 +473,6 @@ impl CresoWorkspace {
         id
     }
 
-    pub(super) fn pin_edited_preview(&mut self, id: DocumentId, cx: &mut Context<'_, Self>) {
-        if self.layout.all_pane_ids().into_iter().any(|pid| {
-            self.layout
-                .pane_mut(pid)
-                .is_some_and(|pane| pane.pin_preview(id))
-        }) {
-            self.save_active_project_session(cx);
-        }
-    }
-
     pub(super) fn drop_inactive_preview_in_pane(&mut self, pane_id: PaneId) {
         let Some(preview_id) = self
             .layout
