@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 1.6.0
+
 ### Editor
 
 - Markdown preview keeps its scroll position when you switch tabs and come back.
@@ -16,11 +18,14 @@ new version heading.
 ### Agents
 
 - AI commit messages with Cursor are much faster: they now use a small, fast model (such as Luna, Haiku, or Flash) instead of the first high-effort model in Cursor's list.
+- Pasted text, terminal selections, code snippets, and plan checklists show their icons again instead of an empty space.
 - Skills inserted with `/` show a skill icon in the prompt and the chat instead of a file icon.
+- Agent tab tooltips stay on one short line while a long, multi-line tool call (such as a shell script) is running.
 - Stopping a running agent turn leaves a “Stopped by user.” note in the chat that is kept after reopening it.
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
 - Hovering a chat tab shows its title on one line, cut after 64 characters by default; change the length under Settings → Agents → Chat tooltip length.
 - Archived chats show the date and time of their last change. Settings → Agents → Clock format picks a 12- or 24-hour clock or follows your system.
+- Delete all archived chats in the archive view (or only those for the selected provider filter) after a confirmation.
 - Planned messages survive closing and reopening CresoEdit. Any whose send time passed while the app was closed are sent right after you reopen the project.
 - Queued messages survive closing and reopening CresoEdit. If the agent was still working through the queue, it picks up where it left off; a paused queue stays paused until you send it.
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.

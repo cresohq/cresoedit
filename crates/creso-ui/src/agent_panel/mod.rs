@@ -7,6 +7,7 @@
 //! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 mod archive;
+mod archive_clear;
 mod cli;
 mod cli_toast;
 mod command_menu;

@@ -116,3 +116,53 @@ fn additional_control_icons_are_embedded() -> gpui_kit::Result<()> {
     }
     Ok(())
 }
+
+/// Every icon named in the UI sources must load, or it renders as an empty slot.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test scans the crate sources on the test thread"
+)]
+fn every_icon_used_in_the_ui_is_embedded() -> Result<(), Box<dyn std::error::Error>> {
+    use gpui_kit::assets::IconName;
+
+    fn collect(dir: &std::path::Path, out: &mut Vec<String>) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                collect(&path, out)?;
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(std::fs::read_to_string(&path)?);
+            }
+        }
+        Ok(())
+    }
+
+    let mut sources = Vec::new();
+    collect(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut sources,
+    )?;
+    let mut missing = Vec::new();
+    for icon in IconName::ALL {
+        let name = format!("{icon:?}");
+        let used = sources.iter().any(|source| {
+            ["LucideIcon::", "IconName::"].iter().any(|prefix| {
+                source
+                    .match_indices(&format!("{prefix}{name}"))
+                    .any(|(at, hit)| {
+                        !source[at + hit.len()..]
+                            .starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_')
+                    })
+            })
+        });
+        if used && CresoAssets.load(icon.path().as_ref())?.is_none() {
+            missing.push(name);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "icons used but not embedded: {missing:?}"
+    );
+    Ok(())
+}

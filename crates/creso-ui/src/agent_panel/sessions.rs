@@ -388,6 +388,20 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn delete_archived_chats(
+        &mut self,
+        chat_ids: &[String],
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self.bound_agent_cwd(cx);
+        match AgentRegistry::delete_archived_chats(&cwd, chat_ids, cx) {
+            0 => {}
+            1 => self.set_info("Deleted 1 archived chat."),
+            n => self.set_info(format!("Deleted {n} archived chats.")),
+        }
+        cx.notify();
+    }
+
     pub(super) fn active_agent_cwd(&self) -> PathBuf {
         self.explorer
             .tree

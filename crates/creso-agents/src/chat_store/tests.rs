@@ -415,6 +415,37 @@ fn rename_locks_title_and_rejects_blank_names() -> Result<(), Box<dyn std::error
 }
 
 #[test]
+fn delete_archived_removes_only_listed_archived_chats() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let store_dir = root.path().join("store");
+    let project = root.path().join("proj");
+    fs::create_dir_all(&project)?;
+
+    let mut store = WorkspaceChatStore::load_from(&store_dir, &project);
+    for id in ["a", "b", "c", "live"] {
+        store.upsert(sample_chat(id, id, &project, false));
+    }
+    for id in ["a", "b", "c"] {
+        assert!(store.archive(id));
+    }
+
+    assert_eq!(store.delete_archived(["a", "c", "live", "missing"]), 2);
+    let left: Vec<&str> = store
+        .archived_chats()
+        .iter()
+        .map(|chat| chat.id.as_str())
+        .collect();
+    assert_eq!(left, ["b"]);
+    assert_eq!(store.active_chats().len(), 1);
+    assert_eq!(store.delete_archived(std::iter::empty()), 0);
+
+    store.save_to(&store_dir, &project)?;
+    let reloaded = WorkspaceChatStore::load_from(&store_dir, &project);
+    assert_eq!(reloaded.archived_chats().len(), 1);
+    Ok(())
+}
+
+#[test]
 fn chat_creation_order_reads_the_id_independently_of_the_provider() {
     assert_eq!(
         WorkspaceChatStore::chat_creation_order("codex-1700000000-10"),

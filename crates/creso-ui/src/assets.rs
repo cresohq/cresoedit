@@ -12,20 +12,25 @@ struct PackAssets;
 gpui_kit::assets::icon_assets!(
     MinimalAssets,
     [
+        ClipboardPaste,
         Clock,
         File,
+        FileCode,
         FilePlus,
         Folder,
         FolderOpen,
         FolderPlus,
         KeyRound,
         ListCollapse,
+        ListTodo,
         NotebookPen,
         Package,
         Pencil,
         Puzzle,
+        Terminal,
         Trash,
         Volume2,
+        WandSparkles,
         X,
     ]
 );

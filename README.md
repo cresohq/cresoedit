@@ -57,7 +57,7 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 **Review what the agent changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Click a file to open its diff. With Codex, you can also rewind a chat to an earlier message and roll back its file edits.
 
-**Reuse your prompts.** Type `/` in the composer to insert a saved skill or create a new one.
+**Reuse your prompts.** Type `/` in the composer to insert a saved skill, run an agent slash command (for example Claude Code's `/compact` or Codex `/review`), or create a new skill.
 
 **Schedule a prompt for later.** Use the clock in the desktop composer to set a time (type the hour and minute, or nudge with ↑/↓). Planned messages send automatically while CresoEdit is running, even if the project's window is closed. Turn the feature off under **Settings → Agents**.
 
@@ -118,6 +118,7 @@ Use it over your local Wi-Fi without extra infrastructure, or behind an HTTPS re
 - **Fast everyday editing.** Select the next occurrence with `⌘D`, toggle comments with `⌘/`, fold code, and reopen closed tabs with `⌘⇧W`.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Preview, not just text.** Preview Markdown and images, and compare changed images before and after in the Git sidebar.
+- **Local History.** Compare earlier versions of a file and restore one when you need to.
 - **Terminal that links back.** `⌘`-click a `file:line` path or stack trace in the integrated terminal to open that line in the editor.
 - **Git without leaving the window.** Stage, commit, sync, and publish; work with submodules; read inline blame; and generate commit messages with your agent.
 - **Explorer that keeps up.** Drag files in from Finder, paste screenshots straight into a folder, and copy absolute or relative paths from the context menu.
