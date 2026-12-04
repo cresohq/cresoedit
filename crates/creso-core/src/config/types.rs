@@ -165,6 +165,19 @@ impl LogLevel {
     }
 }
 
+/// Whether times of day use a 12- or 24-hour clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockFormat {
+    /// Follow the operating system's time format.
+    #[default]
+    System,
+    /// `2:32 PM`.
+    TwelveHour,
+    /// `14:32`.
+    TwentyFourHour,
+}
+
 /// Last-used layout of the Find in File panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -6,10 +6,12 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{
-    AppConfig, DEFAULT_FONT_SIZE, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE,
-    ImageToolbarPosition, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE,
-    MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION,
-    SidebarPosition, SpeechEngine, StatusBarItems, UI_SCALE_STEP,
+    AppConfig, ClockFormat, DEFAULT_AGENT_TOOLTIP_TITLE_CHARS, DEFAULT_FONT_SIZE,
+    DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, ImageToolbarPosition,
+    MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT,
+    MAX_UI_SCALE, MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH,
+    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine,
+    StatusBarItems, UI_SCALE_STEP,
 };
 use crate::{CoreError, LanguageId};
 
@@ -61,6 +63,42 @@ fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn E
     };
     cfg.save_to(&path)?;
     assert!(AppConfig::load(&path)?.onboarding_completed);
+    Ok(())
+}
+
+#[test]
+fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    let loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded.clock_format, ClockFormat::System);
+    assert_eq!(
+        loaded.agent_tooltip_title_chars,
+        DEFAULT_AGENT_TOOLTIP_TITLE_CHARS
+    );
+
+    let cfg = AppConfig {
+        clock_format: ClockFormat::TwelveHour,
+        agent_tooltip_title_chars: 96,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    let loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded.clock_format, ClockFormat::TwelveHour);
+    assert_eq!(loaded.agent_tooltip_title_chars, 96);
+
+    let mut cfg = AppConfig {
+        agent_tooltip_title_chars: 100_000,
+        ..AppConfig::default()
+    };
+    cfg.clamp_values();
+    assert_eq!(cfg.agent_tooltip_title_chars, MAX_AGENT_TOOLTIP_TITLE_CHARS);
+    assert_eq!(
+        cfg.set_agent_tooltip_title_chars(0),
+        MIN_AGENT_TOOLTIP_TITLE_CHARS
+    );
     Ok(())
 }
 

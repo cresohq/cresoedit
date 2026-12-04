@@ -2,11 +2,22 @@
 
 use std::sync::OnceLock;
 
+use creso_core::ClockFormat;
+
+/// `true` when `format` shows a 12-hour clock, asking the OS for [`ClockFormat::System`].
+pub(crate) fn is_12_hour(format: ClockFormat) -> bool {
+    match format {
+        ClockFormat::System => uses_12_hour_clock(),
+        ClockFormat::TwelveHour => true,
+        ClockFormat::TwentyFourHour => false,
+    }
+}
+
 /// `true` when the OS formats hours on a 12-hour clock with AM/PM.
 ///
 /// Read once per process: on macOS from the user's locale and the
 /// "24-hour time" setting, elsewhere a 24-hour clock is assumed.
-pub(crate) fn uses_12_hour_clock() -> bool {
+fn uses_12_hour_clock() -> bool {
     static TWELVE_HOUR: OnceLock<bool> = OnceLock::new();
     *TWELVE_HOUR.get_or_init(|| os_hour_pattern().is_some_and(|p| pattern_is_12_hour(&p)))
 }
@@ -65,6 +76,13 @@ mod tests {
     #[test]
     fn os_clock_query_is_stable() {
         assert_eq!(uses_12_hour_clock(), uses_12_hour_clock());
+    }
+
+    #[test]
+    fn explicit_formats_override_the_os() {
+        assert!(is_12_hour(ClockFormat::TwelveHour));
+        assert!(!is_12_hour(ClockFormat::TwentyFourHour));
+        assert_eq!(is_12_hour(ClockFormat::System), uses_12_hour_clock());
     }
 
     #[test]

@@ -2,6 +2,10 @@ use super::section::SettingsSection;
 use crate::agent_panel::provider_icon;
 use crate::workspace::CresoWorkspace;
 use creso_agents::ALL_PROVIDERS;
+use creso_core::ClockFormat;
+
+/// Characters added or removed per click on the chat tooltip length stepper.
+const TOOLTIP_CHARS_STEP: usize = 8;
 use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch, tooltip::Tooltip};
 use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rems,
@@ -18,6 +22,16 @@ impl CresoWorkspace {
             "Chat input font size",
             &["agent input font size", "composer"],
             |label| self.render_agent_input_font_setting_row(label, cx),
+        );
+        section.row(
+            "Chat tooltip length",
+            &["tooltip", "hover", "title", "characters", "truncate"],
+            |label| self.render_agent_tooltip_length_setting_row(label, cx),
+        );
+        section.row(
+            "Clock format",
+            &["time", "12 hour", "24 hour", "am pm", "archive", "date"],
+            |label| self.render_clock_format_setting_row(label, cx),
         );
         section.row(
             "Planned messages",
@@ -218,6 +232,90 @@ impl CresoWorkspace {
         };
 
         self.render_setting_row(label, &hint, pills, cx)
+    }
+
+    fn render_agent_tooltip_length_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let chars = self.config.agent_tooltip_title_chars;
+        let steps = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                "settings-agent-tooltip-chars-dec",
+                "−",
+                cx,
+                |this, _, cx| this.step_agent_tooltip_title_chars(false, cx),
+            ))
+            .child(
+                div()
+                    .w(rems(3.25))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .child(chars.to_string()),
+            )
+            .child(Self::render_step_button(
+                "settings-agent-tooltip-chars-inc",
+                "+",
+                cx,
+                |this, _, cx| this.step_agent_tooltip_title_chars(true, cx),
+            ));
+        self.render_setting_row(
+            label,
+            "Characters of a chat title shown when hovering a chat tab",
+            steps,
+            cx,
+        )
+    }
+
+    fn render_clock_format_setting_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let current = self.config.clock_format;
+        let choices = [
+            (ClockFormat::System, "settings-clock-system", "System"),
+            (ClockFormat::TwelveHour, "settings-clock-12h", "12-hour"),
+            (ClockFormat::TwentyFourHour, "settings-clock-24h", "24-hour"),
+        ]
+        .into_iter()
+        .fold(
+            div().flex().flex_row().gap_1(),
+            |row, (format, id, label)| {
+                row.child(Self::render_pill_choice(
+                    id,
+                    label,
+                    current == format,
+                    cx,
+                    move |this, _, cx| this.set_clock_format(format, cx),
+                ))
+            },
+        );
+        self.render_setting_row(
+            label,
+            "Times of archived agent chats; System follows your OS time format",
+            choices,
+            cx,
+        )
+    }
+
+    fn step_agent_tooltip_title_chars(&mut self, grow: bool, cx: &mut Context<'_, Self>) {
+        let current = self.config.agent_tooltip_title_chars;
+        let next = if grow {
+            current.saturating_add(TOOLTIP_CHARS_STEP)
+        } else {
+            current.saturating_sub(TOOLTIP_CHARS_STEP)
+        };
+        self.config.set_agent_tooltip_title_chars(next);
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    fn set_clock_format(&mut self, format: ClockFormat, cx: &mut Context<'_, Self>) {
+        self.config.clock_format = format;
+        self.persist_config_async(cx);
+        cx.notify();
     }
 
     fn adjust_agent_input_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {

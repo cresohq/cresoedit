@@ -16,8 +16,8 @@ new version heading.
 ### Agents
 
 - The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
-- Hovering a chat tab shows at most 64 characters of its title on one line.
-- Archived chats show the date and time of their last change, on a 12- or 24-hour clock as set in your system settings.
+- Hovering a chat tab shows its title on one line, cut after 64 characters by default; change the length under Settings → Agents → Chat tooltip length.
+- Archived chats show the date and time of their last change. Settings → Agents → Clock format picks a 12- or 24-hour clock or follows your system.
 - Queued messages survive closing and reopening CresoEdit. If the agent was still working through the queue, it picks up where it left off; a paused queue stays paused until you send it.
 - Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
 - Planned messages now also send when the project's window is closed, as long as CresoEdit is running (for example for projects pinned for Remote Companion).
