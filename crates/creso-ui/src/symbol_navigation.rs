@@ -22,7 +22,7 @@ use lsp_types::{
 };
 
 use crate::editor_urls::{
-    open_link_shortcut_label, url_definitions_at, url_hover_at, url_hover_label,
+    open_link_shortcut_label, url_definition_at, url_hover_at, url_hover_label,
 };
 use crate::modals::{ActiveModal, modal_card};
 use crate::workspace::CresoWorkspace;
@@ -82,6 +82,10 @@ impl EditorNavigationProvider {
 }
 
 impl DefinitionProvider for EditorNavigationProvider {
+    fn immediate_definition(&self, text: &Rope, offset: usize) -> Option<LocationLink> {
+        url_definition_at(text, offset)
+    }
+
     fn definitions(
         &self,
         text: &Rope,
@@ -89,9 +93,8 @@ impl DefinitionProvider for EditorNavigationProvider {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Vec<LocationLink>>> {
-        let url_links = url_definitions_at(text, offset);
-        if !url_links.is_empty() {
-            return Task::ready(Ok(url_links));
+        if let Some(link) = self.immediate_definition(text, offset) {
+            return Task::ready(Ok(vec![link]));
         }
 
         let Some((index, current_file, language)) = self.snapshot_context(cx) else {

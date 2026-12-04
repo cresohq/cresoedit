@@ -115,16 +115,6 @@ impl CresoWorkspace {
                                     }
                                 },
                             ))
-                            // Bubble after the editor places the caret so Cmd/Ctrl-click can open
-                            // the URL under the new cursor without waiting for a hover definition.
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                                    this.try_open_editor_url_on_modifier_click(
-                                        doc_id, event, window, cx,
-                                    );
-                                }),
-                            )
                             .child(
                                 editor
                                     .bordered(false)

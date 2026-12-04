@@ -44,18 +44,21 @@ fn lsp_range_for_bytes(text: &Rope, range: &Range<usize>) -> LspRange {
     )
 }
 
-fn definitions_for_detected(text: &Rope, detected: &DetectedUrl) -> Vec<LocationLink> {
+/// Resolves an external definition at a byte offset in the editor buffer.
+#[must_use]
+pub(crate) fn url_definition_at(text: &Rope, offset: usize) -> Option<LocationLink> {
+    let detected = detected_url_at(text, offset)?;
     let Ok(target_uri) = detected.open_url.parse() else {
         debug!(url = %detected.open_url, "skipping unparseable editor URL");
-        return Vec::new();
+        return None;
     };
     let origin = lsp_range_for_bytes(text, &detected.range);
-    vec![LocationLink {
+    Some(LocationLink {
         origin_selection_range: Some(origin),
         target_uri,
         target_range: LspRange::new(Position::new(0, 0), Position::new(0, 0)),
         target_selection_range: LspRange::new(Position::new(0, 0), Position::new(0, 0)),
-    }]
+    })
 }
 
 fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Hover {
@@ -66,14 +69,6 @@ fn hover_for_detected(text: &Rope, detected: &DetectedUrl, shortcut: &str) -> Ho
         }),
         range: Some(lsp_range_for_bytes(text, &detected.range)),
     }
-}
-
-/// Returns URL definition links at `offset`, or an empty list if no URL is there.
-#[must_use]
-pub(crate) fn url_definitions_at(text: &Rope, offset: usize) -> Vec<LocationLink> {
-    detected_url_at(text, offset).map_or_else(Vec::new, |detected| {
-        definitions_for_detected(text, &detected)
-    })
 }
 
 /// Returns URL hover tooltip at `offset`, if a URL is under the pointer.
@@ -153,12 +148,6 @@ pub(crate) fn render_url_hover_tooltip(editor: Entity<EditorState>) -> impl Into
     )
     .absolute()
     .inset_0()
-}
-
-/// Returns the normalized URL under the editor caret, if one is detected.
-#[must_use]
-pub(crate) fn url_under_editor_cursor(editor: &EditorState) -> Option<String> {
-    detected_url_at(editor.text(), editor.cursor()).map(|detected| detected.open_url)
 }
 
 /// Returns the visible buffer byte range for `editor`, or `None` before initial layout.
@@ -272,25 +261,25 @@ pub(crate) fn paint_url_link_cursors(
 mod tests {
     use std::error::Error;
 
-    use super::{definitions_for_detected, detected_url_at, hover_for_detected, url_hover_label};
+    use super::{detected_url_at, hover_for_detected, url_definition_at, url_hover_label};
     use creso_core::find_urls;
     use gpui_kit::component::input::Rope;
     use lsp_types::HoverContents;
 
     #[test]
-    fn builds_external_location_for_bare_url() -> Result<(), Box<dyn Error>> {
-        let rope = Rope::from("open https://example.com/docs now");
-        let offset = rope
-            .to_string()
-            .find("example")
-            .ok_or_else(|| "missing example fixture offset".to_owned())?;
-        let detected = detected_url_at(&rope, offset).ok_or_else(|| "expected url".to_owned())?;
-        let links = definitions_for_detected(&rope, &detected);
-        assert_eq!(links.len(), 1);
-        let link = links
-            .first()
-            .ok_or_else(|| "expected location link".to_owned())?;
-        assert_eq!(link.target_uri.to_string(), "https://example.com/docs");
+    fn resolves_only_the_url_at_the_supplied_offset() -> Result<(), Box<dyn Error>> {
+        let line = "open https://first.example/docs or www.second.example/guide";
+        let rope = Rope::from(line);
+        for (marker, expected) in [
+            ("first", "https://first.example/docs"),
+            ("second", "https://www.second.example/guide"),
+        ] {
+            let offset = line.find(marker).ok_or("missing fixture URL")?;
+            let destination = url_definition_at(&rope, offset).ok_or("expected location link")?;
+            assert_eq!(destination.target_uri.as_str(), expected);
+        }
+        let between = line.find(" or ").ok_or("missing separator")? + 1;
+        assert!(url_definition_at(&rope, between).is_none());
         Ok(())
     }
 

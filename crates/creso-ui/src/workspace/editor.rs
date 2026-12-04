@@ -476,39 +476,6 @@ impl CresoWorkspace {
         )
     }
 
-    /// Opens a buffer URL under the caret when the user Cmd/Ctrl-clicks.
-    pub(crate) fn try_open_editor_url_on_modifier_click(
-        &self,
-        doc_id: DocumentId,
-        event: &gpui_kit::MouseDownEvent,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if event.button != gpui_kit::MouseButton::Left
-            || event.click_count != 1
-            || !event.modifiers.secondary(cx)
-            || event.modifiers.alt
-            || !self.editors.contains_key(&doc_id)
-        {
-            return;
-        }
-        // After the editor places the caret for this click.
-        let workspace = cx.weak_entity();
-        window.defer(cx, move |_, cx| {
-            _ = workspace.update(cx, |this, cx| {
-                let Some(slot) = this.editors.get(&doc_id) else {
-                    return;
-                };
-                let Some(url) = crate::editor_urls::url_under_editor_cursor(slot.state.read(cx))
-                else {
-                    return;
-                };
-                tracing::debug!(%url, "opening editor URL");
-                cx.open_url(&url);
-            });
-        });
-    }
-
     /// Closes the completion menu again if it reopens at a caret the user just dismissed.
     pub(super) fn observe_completion_dismiss(
         state: &Entity<EditorState>,
