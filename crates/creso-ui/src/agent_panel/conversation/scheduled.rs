@@ -6,7 +6,7 @@ use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use creso_agents::ScheduledPrompt;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable,
+    ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
@@ -122,6 +122,7 @@ impl AgentPanelView {
                     .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
                     .tooltip("Send now")
                     .accessibility_label("Send planned message now")
+                    .disabled(session.state.rewinding)
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.send_scheduled_prompt_now(local_id, id, window, cx);
                     })),
