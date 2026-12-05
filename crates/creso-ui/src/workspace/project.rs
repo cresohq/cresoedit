@@ -38,9 +38,8 @@ fn existing_file_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.into_iter().filter(|p| p.is_file()).collect()
 }
 
-/// Open editor tabs after a workspace switch: always the restored set alone.
-///
-/// Previous tabs are never merged in — each project owns its own tab list.
+/// Open editor tabs after a workspace switch: always the restored set alone. Previous tabs
+/// are never merged in — each project owns its own tab list.
 const fn tabs_for_workspace_switch(
     _previous_open: &[PathBuf],
     restored: Vec<PathBuf>,
@@ -628,6 +627,7 @@ impl CresoWorkspace {
         drop(self.explorer.watcher_task.take());
         self.explorer.external_open_probe.reset();
         self.explorer.canonical_paths.clear();
+        self.explorer.editorconfig.forget_files();
 
         let watcher = match watcher {
             Ok(watcher) => watcher,

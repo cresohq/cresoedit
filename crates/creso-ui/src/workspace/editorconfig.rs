@@ -5,7 +5,7 @@
 //! Nothing here runs while typing, scrolling, or rendering. The workspace glue lives in
 //! `preferences.rs` (indentation, resolution) and `documents/save.rs` (save rules).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 use creso_core::{DocumentId, LineEnding};
@@ -26,8 +26,8 @@ pub(crate) struct EditorConfigState {
     applied: HashMap<DocumentId, Indentation>,
     /// Bumped whenever cached files are invalidated; older resolutions are dropped.
     generation: u64,
-    /// Documents whose explicit-save transforms are computing.
-    transforming: HashSet<DocumentId>,
+    /// Documents whose explicit-save transforms are computing, with the pending `close_after`.
+    transforming: HashMap<DocumentId, bool>,
 }
 
 /// A background resolution started by [`EditorConfigState::begin_resolve`].
@@ -62,7 +62,7 @@ impl EditorConfigState {
     pub(crate) fn retain_open(&mut self, is_open: impl Fn(&DocumentId) -> bool) {
         self.resolved.retain(|id, _| is_open(id));
         self.applied.retain(|id, _| is_open(id));
-        self.transforming.retain(|id| is_open(id));
+        self.transforming.retain(|id, _| is_open(id));
     }
 
     /// Forgets the properties of `doc_id` (it has no file on disk).
@@ -111,6 +111,13 @@ impl EditorConfigState {
         true
     }
 
+    /// Forgets every cached file, e.g. when the project (and so the watched tree) changes.
+    /// Files outside the watched tree are re-read the next time a document resolves.
+    /// Resolutions already running keep their result (tabs restored by the switch).
+    pub(crate) fn forget_files(&self) {
+        self.cache.clear();
+    }
+
     /// Follows the `editorconfig` setting: turning it off drops every resolved property.
     pub(crate) fn set_enabled(&mut self, enabled: bool) {
         self.generation = self.generation.wrapping_add(1);
@@ -125,29 +132,30 @@ impl EditorConfigState {
         self.properties(enabled, doc_id)?.end_of_line
     }
 
-    /// Save transforms for an explicit save of `doc_id`, or `None` when there is nothing to do
-    /// or a transform for it is already computing.
+    /// Save transforms for an explicit save of `doc_id`, or `None` when there is nothing to do.
     pub(crate) fn save_transforms(
         &self,
         enabled: bool,
         doc_id: DocumentId,
     ) -> Option<SaveTransforms> {
-        if self.transforming.contains(&doc_id) {
-            return None;
-        }
         self.properties(enabled, doc_id)?.save_transforms()
     }
 
-    pub(crate) fn is_transforming(&self, doc_id: DocumentId) -> bool {
-        self.transforming.contains(&doc_id)
+    /// Adds a save request to the transform running for `doc_id`. Returns `false` when none runs.
+    pub(crate) fn join_transform(&mut self, doc_id: DocumentId, close_after: bool) -> bool {
+        self.transforming
+            .get_mut(&doc_id)
+            .map(|close| *close |= close_after)
+            .is_some()
     }
 
-    pub(crate) fn set_transforming(&mut self, doc_id: DocumentId, transforming: bool) {
-        if transforming {
-            self.transforming.insert(doc_id);
-        } else {
-            self.transforming.remove(&doc_id);
-        }
+    pub(crate) fn begin_transform(&mut self, doc_id: DocumentId, close_after: bool) {
+        self.transforming.insert(doc_id, close_after);
+    }
+
+    /// Ends the transform of `doc_id`; returns whether any joined request asked to close.
+    pub(crate) fn finish_transform(&mut self, doc_id: DocumentId) -> bool {
+        self.transforming.remove(&doc_id).unwrap_or(false)
     }
 }
 

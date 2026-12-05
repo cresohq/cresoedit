@@ -61,7 +61,7 @@ impl Glob {
             relative
         };
         let text: Vec<char> = subject.chars().collect();
-        match_tokens(&self.tokens, None, &text)
+        match_tokens(&self.tokens, None, &text, &mut { MATCH_STEP_BUDGET })
     }
 }
 
@@ -252,29 +252,42 @@ struct Continuation<'a> {
     next: Option<&'a Self>,
 }
 
-fn match_tokens(tokens: &[Token], cont: Option<&Continuation<'_>>, text: &[char]) -> bool {
+/// Backtracking steps one match may take. Pathological globs from an untrusted
+/// `.editorconfig` (`*a*a*a*a…b`) give up instead of running for exponential time.
+const MATCH_STEP_BUDGET: u32 = 100_000;
+
+fn match_tokens(
+    tokens: &[Token],
+    cont: Option<&Continuation<'_>>,
+    text: &[char],
+    budget: &mut u32,
+) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
     let Some((first, rest)) = tokens.split_first() else {
         return cont.map_or(text.is_empty(), |cont| {
-            match_tokens(cont.tokens, cont.next, text)
+            match_tokens(cont.tokens, cont.next, text, budget)
         });
     };
     match first {
         Token::Literal(expected) => text
             .split_first()
-            .is_some_and(|(ch, tail)| ch == expected && match_tokens(rest, cont, tail)),
+            .is_some_and(|(ch, tail)| ch == expected && match_tokens(rest, cont, tail, budget)),
         Token::AnyChar => text
             .split_first()
-            .is_some_and(|(ch, tail)| *ch != '/' && match_tokens(rest, cont, tail)),
+            .is_some_and(|(ch, tail)| *ch != '/' && match_tokens(rest, cont, tail, budget)),
         Token::Class { negated, ranges } => text.split_first().is_some_and(|(ch, tail)| {
             let in_class = ranges.iter().any(|(lo, hi)| (lo..=hi).contains(&ch));
-            *ch != '/' && in_class != *negated && match_tokens(rest, cont, tail)
+            *ch != '/' && in_class != *negated && match_tokens(rest, cont, tail, budget)
         }),
-        Token::Star => match_run(rest, cont, text, false),
-        Token::DoubleStar => match_run(rest, cont, text, true),
+        Token::Star => match_run(rest, cont, text, false, budget),
+        Token::DoubleStar => match_run(rest, cont, text, true, budget),
         Token::AnyDirs => {
             let mut remaining = text;
             loop {
-                if match_tokens(rest, cont, remaining) {
+                if match_tokens(rest, cont, remaining, budget) {
                     return true;
                 }
                 let Some(slash) = remaining.iter().position(|c| *c == '/') else {
@@ -290,17 +303,26 @@ fn match_tokens(tokens: &[Token], cont: Option<&Continuation<'_>>, text: &[char]
             };
             alternatives
                 .iter()
-                .any(|alt| match_tokens(alt, Some(&after), text))
+                .any(|alt| match_tokens(alt, Some(&after), text, budget))
         }
-        Token::Range(lo, hi) => match_range(*lo, *hi, rest, cont, text),
+        Token::Range(lo, hi) => match_range((*lo, *hi), rest, cont, text, budget),
     }
 }
 
-fn match_run(rest: &[Token], cont: Option<&Continuation<'_>>, text: &[char], cross: bool) -> bool {
+fn match_run(
+    rest: &[Token],
+    cont: Option<&Continuation<'_>>,
+    text: &[char],
+    cross: bool,
+    budget: &mut u32,
+) -> bool {
     let mut remaining = text;
     loop {
-        if match_tokens(rest, cont, remaining) {
+        if match_tokens(rest, cont, remaining, budget) {
             return true;
+        }
+        if *budget == 0 {
+            return false;
         }
         match remaining.split_first() {
             Some((ch, tail)) if cross || *ch != '/' => remaining = tail,
@@ -310,11 +332,11 @@ fn match_run(rest: &[Token], cont: Option<&Continuation<'_>>, text: &[char], cro
 }
 
 fn match_range(
-    lo: i64,
-    hi: i64,
+    (lo, hi): (i64, i64),
     rest: &[Token],
     cont: Option<&Continuation<'_>>,
     text: &[char],
+    budget: &mut u32,
 ) -> bool {
     let sign = usize::from(text.first() == Some(&'-'));
     let digits = text
@@ -331,7 +353,7 @@ fn match_range(
         let leading_zero = len > 1 && text.get(sign) == Some(&'0');
         !leading_zero
             && number.parse::<i64>().is_ok_and(|n| (lo..=hi).contains(&n))
-            && match_tokens(rest, cont, text.get(end..).unwrap_or_default())
+            && match_tokens(rest, cont, text.get(end..).unwrap_or_default(), budget)
     })
 }
 
