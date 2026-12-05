@@ -234,7 +234,7 @@ pub(crate) const AGENT_COMPOSER_CONTEXT: &str = "AgentComposer";
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 
 /// Tracked `(keystroke, context)` pair registered by customizable shortcut rules so changing a
-/// binding can cleanly disable the previous keystroke via [`NoAction`].
+/// binding can cleanly disable the previous keystroke via [`NoAction`](gpui_kit::NoAction).
 pub(crate) type BoundShortcutKey = (String, Option<&'static str>);
 
 /// Metadata and default binding for one user-customizable shortcut.
