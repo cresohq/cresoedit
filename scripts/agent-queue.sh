@@ -6,7 +6,8 @@
 #   ./scripts/agent-queue.sh --once                      run one issue, then stop
 #   ./scripts/agent-queue.sh --dry-run                   show the order, run nothing
 #
-# Order: issues labeled `priority` first, then oldest first. Logs: target/agent-queue/.
+# Order: issues labeled `priority` first, then oldest first. An issue whose body says
+# "Depends on #N" waits until #N is closed (its PR merged). Logs: target/agent-queue/.
 #
 # Environment:
 #   CRESO_QUEUE_CLAUDE   Claude Code binary (default: the one bundled with claude-agent-acp, else `claude`)
@@ -61,6 +62,30 @@ queue_order() {
     gh issue list -R "${repo}" --label agent:ready --state open --limit 100 \
         --json number,createdAt,labels \
         --jq 'sort_by([([.labels[].name] | index("priority") | not), .createdAt]) | .[].number'
+}
+
+# Open issues that `issue` names as "Depends on #N" in its body (merged PRs close their issue).
+open_dependencies() {
+    local dep
+    for dep in $(gh issue view "$1" -R "${repo}" --json body --jq '.body' \
+        | grep -oiE 'depends on #[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+        if [ "$(gh issue view "${dep}" -R "${repo}" --json state --jq '.state' 2>/dev/null)" = "OPEN" ]; then
+            printf '#%s ' "${dep}"
+        fi
+    done
+}
+
+# First issue in queue order whose dependencies are all closed.
+next_issue() {
+    local issue waiting
+    for issue in $(queue_order); do
+        waiting="$(open_dependencies "${issue}")"
+        if [ -z "${waiting}" ]; then
+            echo "${issue}"
+            return
+        fi
+        say "#${issue}: waiting for ${waiting}" >&2
+    done
 }
 
 labels_of() {
@@ -139,9 +164,9 @@ fi
 
 failures=0
 while true; do
-    issue="$(queue_order | head -1)"
+    issue="$(next_issue)"
     if [ -z "${issue}" ]; then
-        say "No more agent:ready issues. Done."
+        say "No agent:ready issue can start (queue empty, or all wait for open dependencies). Done."
         break
     fi
 
