@@ -18,7 +18,7 @@ impl CresoWorkspace {
                     if enabled { "On" } else { "Off" },
                     enabled,
                     cx,
-                    |this, _, cx| this.toggle_autosave(cx),
+                    Self::toggle_autosave,
                 ),
                 cx,
             )

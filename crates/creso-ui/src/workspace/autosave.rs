@@ -64,7 +64,7 @@ impl CresoWorkspace {
         }
     }
 
-    pub(crate) fn toggle_autosave(&mut self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn toggle_autosave(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
         if self.config.autosave {
             self.config.autosave_delay_ms = 0;
@@ -75,16 +75,18 @@ impl CresoWorkspace {
         } else {
             "Autosave: Off"
         });
+        // Autosave hides or shows the unsaved marker, which the title also carries.
+        self.update_window_title(window, cx);
         cx.notify();
     }
 
     pub(super) fn on_toggle_autosave(
         &mut self,
         _: &ToggleAutosave,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.toggle_autosave(cx);
+        self.toggle_autosave(window, cx);
     }
 }
 

@@ -40,8 +40,8 @@ impl StatusBarView {
                     .rounded_sm()
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover_surface).text_color(active_text))
-                    .on_click(self.listener(|this, _, _, cx| {
-                        this.toggle_autosave(cx);
+                    .on_click(self.listener(|this, _, window, cx| {
+                        this.toggle_autosave(window, cx);
                     }))
                     .child(if model.autosave {
                         "Auto: On"

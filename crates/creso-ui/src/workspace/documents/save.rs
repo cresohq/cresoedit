@@ -243,13 +243,14 @@ impl CresoWorkspace {
             if close_after {
                 self.set_info("Saved the earlier revision. The tab still has unsaved changes.");
             }
+            let pending_close_cleared = self.modal.pending_close.take().is_some();
             let change = SavedStateChange {
                 dirty_marker: showed_dirty != self.shows_dirty_indicator(doc_id),
                 path: previous_language.is_some(),
                 other: previous_notice != self.status.notice
                     || close_after
                     || config_reloaded
-                    || self.modal.pending_close.take().is_some(),
+                    || pending_close_cleared,
             };
             if change.affects_title() {
                 self.update_window_title(window, cx);
