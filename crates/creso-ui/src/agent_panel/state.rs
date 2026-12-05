@@ -72,6 +72,10 @@ pub(crate) struct AgentSessionState {
     pub(crate) rewinding: bool,
     /// Next outbound prompt should seed the new CLI session with the local transcript.
     pub(crate) needs_history_handoff: bool,
+    /// Unattended chat (Creso Pilot): approvals are granted and plans accepted automatically.
+    pub(crate) full_auto: bool,
+    /// Extra environment for the CLI of an unattended chat (kept for reconnects).
+    pub(crate) run_env: Vec<(String, String)>,
 }
 
 impl AgentSessionState {
@@ -162,6 +166,8 @@ impl AgentSessionState {
             owner_window_id: None,
             rewinding: false,
             needs_history_handoff: false,
+            full_auto: false,
+            run_env: Vec::new(),
         }
     }
 
@@ -221,6 +227,8 @@ impl AgentSessionState {
             owner_window_id: None,
             rewinding: false,
             needs_history_handoff: stored.needs_history_handoff,
+            full_auto: false,
+            run_env: Vec::new(),
         }
     }
 

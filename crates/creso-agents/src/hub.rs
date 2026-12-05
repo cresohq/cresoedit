@@ -95,6 +95,10 @@ pub struct SessionLaunchSpec {
     pub codex_network_access: bool,
     /// Lightweight text-only turn (commit message): fast model, low effort, read-only Codex.
     pub oneshot_text: bool,
+    /// Unattended run (Creso Pilot): Codex runs with full access and never asks for approval.
+    pub unattended: bool,
+    /// Extra environment variables for the agent process (e.g. a shared `CARGO_TARGET_DIR`).
+    pub extra_env: Vec<(String, String)>,
 }
 
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.

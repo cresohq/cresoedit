@@ -152,6 +152,7 @@ impl AgentPanelView {
             .border_color(theme.border)
             .p_2p5()
             .gap_3()
+            .child(self.render_stage_switcher(cx))
             .child(active_list)
             .child(
                 div()

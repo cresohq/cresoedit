@@ -20,6 +20,11 @@ impl UsageWindow {
         self.label.split_whitespace().next().unwrap_or(&self.label)
     }
 
+    /// Reset time as Unix seconds, when the provider reported a parseable one.
+    pub fn reset_epoch_secs(&self) -> Option<u64> {
+        parse_reset_epoch_secs(self.reset_at.as_deref()?.trim())
+    }
+
     /// Formats the remaining time until this quota window resets (e.g. `"2h 14m"`, `"3d 6h"`).
     pub fn format_reset_countdown(&self) -> Option<String> {
         let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
@@ -146,6 +151,15 @@ pub struct UsageSnapshot {
 }
 
 impl UsageSnapshot {
+    /// Latest reset time among fully used quota windows: the account is limited until then.
+    pub fn exhausted_until(&self) -> Option<u64> {
+        self.quota_windows
+            .iter()
+            .filter(|window| window.used_percent >= 100.0)
+            .filter_map(UsageWindow::reset_epoch_secs)
+            .max()
+    }
+
     /// Total tokens processed in the active session (input + output, falling back to reported context used).
     pub fn total_tokens(&self) -> u64 {
         let sum = self.input_tokens.saturating_add(self.output_tokens);
@@ -195,6 +209,22 @@ fn format_scaled_tokens(tokens: u64, scale: f64, suffix: char) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exhausted_until_uses_full_windows_only() {
+        let window = |used: f32, reset: &str| UsageWindow {
+            label: String::from("5h"),
+            used_percent: used,
+            reset_at: Some(reset.to_owned()),
+        };
+        let mut usage = UsageSnapshot {
+            quota_windows: vec![window(100.0, "1700000000"), window(40.0, "1800000000")],
+            ..UsageSnapshot::default()
+        };
+        assert_eq!(usage.exhausted_until(), Some(1_700_000_000));
+        usage.quota_windows.clear();
+        assert_eq!(usage.exhausted_until(), None);
+    }
 
     #[test]
     fn formats_rate_limit_reset_countdowns_from_epoch_and_iso() {

@@ -21,6 +21,7 @@ use creso_extensions::ExtensionIcon;
 use super::chrome::SidebarChrome;
 use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
+use crate::pilot::{PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
@@ -36,6 +37,9 @@ pub(crate) struct SidebarView {
     /// The Outline, fed only while its tab is shown.
     outline: Entity<OutlineView>,
     outline_shown: bool,
+    /// Creso Pilot status, created once this window opens the Pilot (free until then) and
+    /// drawn only while the Pilot runs or is paused.
+    pilot: Option<Entity<PilotIndicator>>,
 }
 
 impl SidebarView {
@@ -55,7 +59,22 @@ impl SidebarView {
             git,
             outline,
             outline_shown: false,
+            pilot: None,
         })
+    }
+
+    /// Follows the window's Creso Pilot runner.
+    pub(crate) fn set_pilot(&mut self, pilot: Entity<PilotProject>, cx: &mut Context<'_, Self>) {
+        let indicator = if let Some(indicator) = &self.pilot {
+            indicator.clone()
+        } else {
+            let workspace = self.workspace.clone();
+            let indicator = cx.new(|_| PilotIndicator::new(workspace));
+            self.pilot = Some(indicator.clone());
+            cx.notify();
+            indicator
+        };
+        indicator.update(cx, |indicator, cx| indicator.set_pilot(pilot, cx));
     }
 
     /// Keeps the frame in sync with every workspace notification, starting after mount.
@@ -239,6 +258,7 @@ impl Render for SidebarView {
         }
         container
             .child(self.render_tab_switcher(chrome))
+            .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.
             .child({
                 let slot = StyleRefinement::default()

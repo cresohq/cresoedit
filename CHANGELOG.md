@@ -5,6 +5,16 @@ new version heading.
 
 ## Unreleased
 
+### Creso Pilot and pull requests
+
+- New **Pull requests** view in the fullscreen AI workspace (rail entry above the chats): the repository's open PRs with author, branches, checks, review state, and draft flag. Open a PR to read its description, checks, reviews, and comments, open its changed files in the diff view, comment, approve, request changes, merge (squash, merge commit, or rebase, optionally deleting the branch), or check out its branch (open editors with unsaved edits are protected). Everything goes through the GitHub CLI (`gh`); nothing runs while the view is closed.
+- **Review with agent** on a PR starts a normal agent chat that reviews it (Codex uses its `/review`). When the review is done, its findings are posted to the PR as one review comment marked as written by an agent. Turn this off under Settings → Agents → GitHub → **Post agent reviews to GitHub** (on by default).
+- Settings → Agents → GitHub shows whether `gh` is installed and signed in, installs it with Homebrew, and runs `gh auth login` in the built-in terminal.
+- New **Creso Pilot** view in the fullscreen AI workspace works through a project's agent-ready GitHub issues on its own, one at a time: press Play and it picks issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each in its own Git worktree outside the project as a normal full-auto agent chat you can follow live, and ends with an open PR (default) or a merge into the base branch. Agents post product questions on the issue and label it `agent:blocked`; the Pilot then moves on. Results, the queue, and a per-project manual test list written by the agent are shown in the view.
+- Pilot settings per project (Pilot view → Settings): ordered provider list with fallback when a provider fails or hits its usage limit (retry every 5 minutes when none is available), per-issue provider override from the queue, pickup label, base branch, what happens when an issue is done, environment variables for runs (e.g. a shared `CARGO_TARGET_DIR`), and an editable workflow prompt with **Reset to default**. A warning must be confirmed once per project before agents run without asking; it can be revoked in the settings.
+- Desktop notifications when an issue is done, the queue is empty, or no provider is available (can be turned off), and a small status indicator in the sidebar while the Pilot runs or is paused.
+- The Remote Companion has a **Pilot** tab per workspace: state, the current issue with phase, provider, and elapsed time (linking to its live chat), the queue, recent results with GitHub links, and the manual test list. Finished issues and "no provider available" show up as alerts.
+
 ### Performance
 
 - Typing in one split pane really no longer redraws the other panes. Typing with instant autosave also no longer redraws the workspace and the Git sidebar on every keystroke.

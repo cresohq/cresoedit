@@ -1,0 +1,23 @@
+//! GitHub integration through the `gh` CLI for CresoEdit.
+//!
+//! Everything goes through `gh` (no own API client): detection and sign-in status, pull request
+//! listing, details, diffs and actions, and the issue queries Creso Pilot needs. Parsing of `gh`
+//! JSON output and state mapping are pure functions with unit tests. No UI dependencies: callers
+//! run every command on a background thread.
+
+pub mod cli;
+pub mod error;
+pub mod issues;
+pub mod patch;
+pub mod pr;
+pub mod review;
+
+pub use cli::{GhCli, GhStatus, detect_gh, gh_install_command, homebrew_available};
+pub use error::GhError;
+pub use issues::{IssueState, IssueSummary, RepoInfo};
+pub use patch::{FilePatch, split_patch_by_file};
+pub use pr::{
+    CheckState, CheckSummary, MergeMethod, PrComment, PrFile, PullRequestDetail, PullRequestState,
+    PullRequestSummary, ReviewAction, ReviewState, ReviewSummary,
+};
+pub use review::{AGENT_REVIEW_MARKER, agent_review_body, review_prompt};

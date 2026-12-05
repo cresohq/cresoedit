@@ -409,7 +409,7 @@ pub(crate) fn list_acp_sessions_once(
     profile: Option<&AccountProfile>,
     cwd: &Path,
 ) -> Result<Vec<SessionSummary>, AgentError> {
-    let (rpc, _rx) = spawn(provider, binary, cwd, profile)?;
+    let (rpc, _rx) = spawn(provider, binary, cwd, profile, &[])?;
     let init_result = initialize(&rpc, &json!({}), Duration::from_secs(10));
     if let Err(err) = init_result {
         rpc.shutdown();

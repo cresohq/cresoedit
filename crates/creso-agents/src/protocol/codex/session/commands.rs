@@ -279,11 +279,12 @@ fn send_turn_start(
     let mut params = json!({
         "threadId": state.thread_id,
         "input": input,
-        "approvalPolicy": codex_approval_policy(state.oneshot_text),
+        "approvalPolicy": codex_approval_policy(state.oneshot_text, state.unattended),
         "sandboxPolicy": codex_sandbox_policy(
             &state.cwd,
             state.network_access,
             state.oneshot_text,
+            state.unattended,
         ),
     });
     if let Some(obj) = params.as_object_mut() {

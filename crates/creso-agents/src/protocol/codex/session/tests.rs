@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn sandbox_policy_enables_network_for_workspace_write() {
     let cwd = PathBuf::from("/tmp/project");
-    let policy = codex_sandbox_policy(&cwd, true, false);
+    let policy = codex_sandbox_policy(&cwd, true, false, false);
     assert_eq!(
         policy.get("type").and_then(Value::as_str),
         Some("workspaceWrite")
@@ -23,7 +23,7 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         Some("/tmp/project")
     );
 
-    let thread = codex_thread_start_params(&cwd, false);
+    let thread = codex_thread_start_params(&cwd, false, false);
     assert_eq!(
         thread.get("sandbox").and_then(Value::as_str),
         Some("workspace-write")
@@ -33,7 +33,7 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         Some("on-request")
     );
 
-    let oneshot = codex_thread_start_params(&cwd, true);
+    let oneshot = codex_thread_start_params(&cwd, true, false);
     assert_eq!(
         oneshot.get("sandbox").and_then(Value::as_str),
         Some("read-only")
@@ -43,11 +43,33 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         Some("never")
     );
     assert_eq!(
-        codex_sandbox_policy(&cwd, true, true)
+        codex_sandbox_policy(&cwd, true, true, false)
             .get("type")
             .and_then(Value::as_str),
         Some("readOnly")
     );
+}
+
+#[test]
+fn unattended_runs_with_full_access_and_never_asks() {
+    let cwd = PathBuf::from("/tmp/worktree");
+    let thread = codex_thread_start_params(&cwd, false, true);
+    assert_eq!(
+        thread.get("sandbox").and_then(Value::as_str),
+        Some("danger-full-access")
+    );
+    assert_eq!(
+        thread.get("approvalPolicy").and_then(Value::as_str),
+        Some("never")
+    );
+    assert_eq!(
+        codex_sandbox_policy(&cwd, false, false, true)
+            .get("type")
+            .and_then(Value::as_str),
+        Some("dangerFullAccess")
+    );
+    assert_eq!(codex_approval_policy(false, true), "never");
+    assert_eq!(codex_approval_policy(false, false), "on-request");
 }
 
 #[test]
@@ -63,6 +85,8 @@ fn initial_effort_prefers_saved_reasoning_value() {
         approval_mode: crate::ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
+        unattended: false,
+        extra_env: Vec::new(),
     };
     assert_eq!(resolve_codex_initial_effort(&spec), "medium");
     spec.initial_config

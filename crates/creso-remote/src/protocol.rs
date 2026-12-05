@@ -318,6 +318,9 @@ pub struct WorkspaceChatsResponse {
     pub archived: Vec<ChatSummaryDto>,
     /// Available providers/profiles for creating a new chat.
     pub providers: Vec<ProviderOptionDto>,
+    /// Creso Pilot overview, when the Pilot was used in this workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pilot: Option<crate::pilot::PilotStatusDto>,
 }
 
 /// Request payload for `POST /api/v1/workspaces/{id}/chats`.
@@ -417,6 +420,13 @@ pub enum ServerEvent {
         kind: String,
         /// Short summary text.
         message: String,
+    },
+    /// Creso Pilot state of a workspace changed (older clients ignore this event).
+    PilotUpdated {
+        /// Owning workspace ID.
+        workspace_id: String,
+        /// Current Pilot overview.
+        pilot: Box<crate::pilot::PilotStatusDto>,
     },
     /// Host setting change (e.g. `allow_approvals` toggled).
     HostSettingsUpdated {
@@ -649,43 +659,6 @@ pub enum RemoteCommand {
         /// Target workspace ID.
         workspace_id: String,
     },
-}
-
-/// Converts a `creso_git::RepoSummary` into a serializable lightweight [`GitOverviewDto`].
-#[must_use]
-pub fn git_overview_from_summary(summary: &creso_git::RepoSummary) -> GitOverviewDto {
-    let map_entries = |entries: &[creso_git::StatusEntry]| -> Vec<GitFileDto> {
-        entries
-            .iter()
-            .map(|entry| GitFileDto {
-                path: entry.path.clone(),
-                original_path: entry.original_path.clone(),
-                badge: entry.kind.badge().to_owned(),
-                is_submodule: entry.is_submodule,
-            })
-            .collect()
-    };
-
-    GitOverviewDto {
-        is_repo: true,
-        branch: summary.branch.clone(),
-        detached: summary.detached,
-        upstream: summary.upstream.clone(),
-        ahead: summary.ahead,
-        behind: summary.behind,
-        in_merge: summary.in_merge,
-        in_rebase: summary.in_rebase,
-        staged: map_entries(&summary.staged),
-        unstaged: map_entries(&summary.unstaged),
-        untracked: map_entries(&summary.untracked),
-        conflicted: map_entries(&summary.conflicted),
-    }
-}
-
-/// Computes total dirty entry count for a [`GitOverviewDto`].
-#[must_use]
-pub const fn git_dirty_count(git: &GitOverviewDto) -> usize {
-    git.staged.len() + git.unstaged.len() + git.untracked.len() + git.conflicted.len()
 }
 
 #[cfg(test)]

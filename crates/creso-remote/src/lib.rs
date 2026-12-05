@@ -8,6 +8,8 @@
 mod assets;
 mod auth;
 mod error;
+mod git_dto;
+mod pilot;
 mod protocol;
 mod qr;
 mod server;
@@ -19,6 +21,12 @@ pub use auth::{
     PairedDeviceInfo,
 };
 pub use error::RemoteError;
+pub use git_dto::{git_dirty_count, git_overview_from_summary};
+pub use pilot::{
+    HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotCurrentDto, PilotCurrentSource,
+    PilotQueueItemDto, PilotResultDto, PilotRunState, PilotSource, PilotStatusDto, pilot_hints,
+    pilot_status_dto,
+};
 pub use protocol::{
     API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto,
     ClientWsCommand, CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto,
@@ -26,8 +34,7 @@ pub use protocol::{
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
     RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, ScheduledPromptDto,
     SendPromptRequest, ServerEvent, SetConfigOptionRequest, WorkspaceChatsResponse,
-    WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count, git_overview_from_summary,
-    workspace_id_for_path,
+    WorkspaceOverviewDto, WorkspaceSnapshot, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use server::{RemoteServerConfig, RemoteServerHandle};

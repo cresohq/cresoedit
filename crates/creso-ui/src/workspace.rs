@@ -40,6 +40,7 @@ pub(crate) mod markdown_preview;
 mod modals;
 mod path_clipboard;
 mod project;
+pub(crate) mod pull_requests;
 mod render;
 mod search;
 mod select_all_occurrences;

@@ -1,0 +1,41 @@
+//! Creso Pilot: works through a project's agent-ready GitHub issues one at a time.
+//!
+//! This crate holds everything that does not need the UI: per-project settings and storage,
+//! queue order and `Depends on #N` parsing, provider fallback and retry timing, the run state
+//! machine, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
+
+pub mod fallback;
+pub mod finish;
+pub mod machine;
+pub mod manual_tests;
+pub mod naming;
+pub mod notify;
+pub mod outcome;
+pub mod prompt;
+pub mod queue;
+pub mod settings;
+pub mod store;
+
+pub use fallback::{
+    FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
+};
+pub use finish::{FinishFacts, FinishPlan, plan_finish};
+pub use machine::{PilotAction, PilotEvent, PilotState, RunPhase, transition};
+pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
+pub use naming::{issue_branch_name, worktree_path};
+pub use notify::send_desktop_notification;
+pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
+pub use prompt::{DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, takeover_prompt};
+pub use queue::{QueueEntry, build_queue, parse_dependencies};
+pub use settings::{EnvVar, FinishMode, PilotProvider, PilotSettings, provider_block_reason};
+pub use store::{IssueResult, PilotStore, ResultKind, StoreError};
+
+/// Label the Pilot sets while it works on an issue.
+pub const WORKING_LABEL: &str = "agent:working";
+/// Label the agent sets when it has a product question.
+pub const BLOCKED_LABEL: &str = "agent:blocked";
+/// Label the Pilot sets when an issue failed, so it is not picked again.
+pub const FAILED_LABEL: &str = "agent:failed";
+/// Label that moves an issue to the front of the queue.
+pub const PRIORITY_LABEL: &str = "priority";

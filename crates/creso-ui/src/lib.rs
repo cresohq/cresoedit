@@ -42,7 +42,9 @@ mod modals;
 mod onboarding;
 #[cfg(test)]
 mod perf_harness;
+mod pilot;
 mod projects_panel;
+mod pull_requests;
 mod quick_open_query;
 mod remote_bridge;
 mod search_panel;

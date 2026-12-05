@@ -133,6 +133,8 @@ impl AgentRegistry {
             approval_mode: profiles.approval_mode_for_workspace(&stored.cwd),
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
+            unattended: false,
+            extra_env: Vec::new(),
         };
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))

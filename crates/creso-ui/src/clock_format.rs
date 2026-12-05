@@ -22,6 +22,21 @@ fn uses_12_hour_clock() -> bool {
     *TWELVE_HOUR.get_or_init(|| os_hour_pattern().is_some_and(|p| pattern_is_12_hour(&p)))
 }
 
+/// Time of day of a Unix timestamp on the OS clock (`14:32` / `2:32 PM`); empty when invalid.
+pub(crate) fn format_unix_time(secs: u64) -> String {
+    let Ok(secs) = i64::try_from(secs) else {
+        return String::new();
+    };
+    jiff::Timestamp::from_second(secs).map_or_else(
+        |_| String::new(),
+        |ts| {
+            ts.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime(time_of_day_pattern(is_12_hour(ClockFormat::System)))
+                .to_string()
+        },
+    )
+}
+
 /// `jiff` strftime pattern for a time of day on the OS clock: `14:32` or `2:32 PM`.
 pub(crate) const fn time_of_day_pattern(twelve_hour: bool) -> &'static str {
     if twelve_hour { "%-I:%M %p" } else { "%H:%M" }

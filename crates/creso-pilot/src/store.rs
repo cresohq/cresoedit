@@ -1,0 +1,265 @@
+//! Per-project storage under CresoEdit's app data (never inside the repository).
+//!
+//! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `manual-tests.md`,
+//! `results.json`, `github.json` (PR view preferences), and `worktrees/`.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use creso_agents::ProviderId;
+use creso_github::MergeMethod;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+use crate::{ManualTestList, PilotSettings};
+
+/// Results kept in `results.json`.
+const MAX_RESULTS: usize = 50;
+
+/// Storage failure.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    /// File system error.
+    #[error("could not access Pilot data: {0}")]
+    Io(#[from] io::Error),
+    /// Corrupt JSON.
+    #[error("could not read Pilot data: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// How an issue ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultKind {
+    /// Merged into the base branch.
+    Merged,
+    /// Pull request open.
+    PrOpen,
+    /// Blocked with a question.
+    Blocked,
+    /// Failed.
+    Failed,
+}
+
+impl ResultKind {
+    /// Label for lists and notifications.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Merged => "Merged",
+            Self::PrOpen => "PR open",
+            Self::Blocked => "Blocked",
+            Self::Failed => "Failed",
+        }
+    }
+}
+
+/// One finished issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueResult {
+    /// Issue number.
+    pub issue: u64,
+    /// Issue title.
+    pub title: String,
+    /// Outcome.
+    pub kind: ResultKind,
+    /// PR, commit, or issue link.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Short explanation (failure reason, PR number, …).
+    #[serde(default)]
+    pub detail: String,
+    /// Provider that finished the issue.
+    #[serde(default)]
+    pub provider: Option<ProviderId>,
+    /// Unix time when the issue ended.
+    #[serde(default)]
+    pub finished_at: u64,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct GithubPrefs {
+    merge_method: Option<MergeMethod>,
+}
+
+/// Handle to one project's Pilot folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PilotStore {
+    dir: PathBuf,
+}
+
+impl PilotStore {
+    /// Store for `project` under the app support folder.
+    pub fn for_project(project: &Path) -> Self {
+        Self::in_base(&creso_core::paths::app_support_dir().join("pilot"), project)
+    }
+
+    /// Store for `project` under `base` (tests).
+    pub fn in_base(base: &Path, project: &Path) -> Self {
+        let digest = Sha256::digest(project.to_string_lossy().as_bytes());
+        let hash = digest.iter().take(6).fold(String::new(), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        });
+        let name: String = project
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .take(40)
+            .collect();
+        Self {
+            dir: base.join(format!("{name}-{hash}")),
+        }
+    }
+
+    /// The project's Pilot folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Folder that holds issue worktrees.
+    pub fn worktrees_dir(&self) -> PathBuf {
+        self.dir.join("worktrees")
+    }
+
+    /// The manual test list file.
+    pub fn manual_tests_path(&self) -> PathBuf {
+        self.dir.join("manual-tests.md")
+    }
+
+    /// Loads settings; `None` when the project never saved Pilot settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be read.
+    pub fn load_settings(&self) -> Result<Option<PilotSettings>, StoreError> {
+        read_json(&self.dir.join("settings.json"))
+    }
+
+    /// Saves settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when writing fails.
+    pub fn save_settings(&self, settings: &PilotSettings) -> Result<(), StoreError> {
+        write_json(&self.dir.join("settings.json"), settings)
+    }
+
+    /// Loads the manual test list (empty when missing).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be read.
+    pub fn load_manual_tests(&self) -> Result<ManualTestList, StoreError> {
+        match fs::read_to_string(self.manual_tests_path()) {
+            Ok(text) => Ok(ManualTestList::parse(&text)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(ManualTestList::default()),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Saves the manual test list.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when writing fails.
+    pub fn save_manual_tests(&self, list: &ManualTestList) -> Result<(), StoreError> {
+        write_atomic(&self.manual_tests_path(), list.render().as_bytes())
+    }
+
+    /// Applies `op` to the file's current contents and saves it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when reading or writing fails.
+    pub fn update_manual_tests(
+        &self,
+        op: &crate::manual_tests::ManualTestOp,
+    ) -> Result<ManualTestList, StoreError> {
+        let mut list = self.load_manual_tests()?;
+        if list.apply(op) {
+            self.save_manual_tests(&list)?;
+        }
+        Ok(list)
+    }
+
+    /// Loads recent results, newest last.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be read.
+    pub fn load_results(&self) -> Result<Vec<IssueResult>, StoreError> {
+        Ok(read_json(&self.dir.join("results.json"))?.unwrap_or_default())
+    }
+
+    /// Appends a result, keeping the newest 50.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when reading or writing fails.
+    pub fn append_result(&self, result: IssueResult) -> Result<Vec<IssueResult>, StoreError> {
+        let mut results = self.load_results()?;
+        results.push(result);
+        let excess = results.len().saturating_sub(MAX_RESULTS);
+        results.drain(..excess);
+        write_json(&self.dir.join("results.json"), &results)?;
+        Ok(results)
+    }
+
+    /// Last merge method used in the PR view for this repository.
+    pub fn merge_method(&self) -> Option<MergeMethod> {
+        read_json::<GithubPrefs>(&self.dir.join("github.json"))
+            .ok()
+            .flatten()
+            .and_then(|prefs| prefs.merge_method)
+    }
+
+    /// Remembers the merge method.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when writing fails.
+    pub fn save_merge_method(&self, method: MergeMethod) -> Result<(), StoreError> {
+        write_json(
+            &self.dir.join("github.json"),
+            &GithubPrefs {
+                merge_method: Some(method),
+            },
+        )
+    }
+}
+
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+    write_atomic(path, &serde_json::to_vec_pretty(value)?)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

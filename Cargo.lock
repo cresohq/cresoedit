@@ -1803,6 +1803,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-github"
+version = "1.6.0"
+dependencies = [
+ "dirs 6.0.0",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "wait-timeout",
+]
+
+[[package]]
 name = "creso-history"
 version = "1.6.0"
 dependencies = [
@@ -1847,6 +1860,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-pilot"
+version = "1.6.0"
+dependencies = [
+ "creso-agents",
+ "creso-core",
+ "creso-github",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "creso-projects"
 version = "1.6.0"
 dependencies = [
@@ -1875,6 +1904,8 @@ dependencies = [
  "creso-agents",
  "creso-core",
  "creso-git",
+ "creso-github",
+ "creso-pilot",
  "dirs 6.0.0",
  "futures-util",
  "getrandom 0.4.3",
@@ -1924,7 +1955,9 @@ dependencies = [
  "creso-core",
  "creso-extensions",
  "creso-git",
+ "creso-github",
  "creso-history",
+ "creso-pilot",
  "creso-projects",
  "creso-remote",
  "creso-speech",

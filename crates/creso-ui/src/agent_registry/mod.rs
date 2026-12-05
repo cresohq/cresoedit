@@ -9,6 +9,7 @@ mod archive;
 pub(crate) mod cli_cache;
 pub(crate) mod commands;
 mod desktop;
+mod ephemeral;
 pub(crate) mod events;
 pub(crate) mod persistence;
 mod provider_switch;
@@ -16,6 +17,7 @@ pub(crate) mod remote_ops;
 pub(crate) mod runtime;
 mod scheduled;
 pub(crate) mod snapshot;
+pub(crate) mod unattended;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,6 +36,7 @@ pub(crate) use events::sanitize_ai_commit_message;
 pub(crate) use persistence::ChatPersistenceTracker;
 pub(crate) use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub(crate) use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
+pub(crate) use unattended::{TurnEnd, UnattendedChat};
 
 /// Maximum number of queued agent events processed in a single UI-thread turn before yielding
 /// back to the native event loop so scrolling, dragging, and typing remain responsive under heavy

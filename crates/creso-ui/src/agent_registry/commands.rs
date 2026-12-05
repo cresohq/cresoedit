@@ -10,9 +10,9 @@ use std::time::Instant;
 use creso_agents::{
     AccountProfile, AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment,
     LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title,
-    format_history_handoff, oneshot_low_effort_config,
+    format_history_handoff,
 };
-use gpui_kit::{App, BorrowAppContext, WindowId};
+use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;
@@ -82,6 +82,8 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
+            unattended: false,
+            extra_env: Vec::new(),
         };
 
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
@@ -120,98 +122,6 @@ impl AgentRegistry {
         Ok(created)
     }
 
-    /// Spawns a dock-hidden ephemeral session (e.g. AI commit message generation) owned by
-    /// `owner_window`.
-    pub(crate) fn spawn_ephemeral_session(
-        cwd: &Path,
-        owner_window: WindowId,
-        provider: ProviderId,
-        prompt: String,
-        cx: &mut App,
-    ) -> Result<LocalSessionId, String> {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
-        }
-        let profiles = cx.global::<SharedAgentProfiles>().config.clone();
-        if !profiles.is_provider_enabled(provider) {
-            return Err(format!(
-                "{} is disabled — enable it in Settings → Agents.",
-                provider.display_name()
-            ));
-        }
-        let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(format!(
-                "{} CLI is not installed yet — install it in Settings → Agents.",
-                provider.display_name()
-            ));
-        };
-
-        let canonical_cwd = normalize_workspace_path(cwd);
-        let profile = profiles.active_profile(provider).cloned();
-        let initial_config = oneshot_low_effort_config(std::collections::BTreeMap::new());
-        let spec = SessionLaunchSpec {
-            provider,
-            binary,
-            profile: profile.clone(),
-            cwd: canonical_cwd.clone(),
-            resume_remote_id: None,
-            initial_model: None,
-            initial_config,
-            approval_mode: ApprovalMode::AutoApprove,
-            codex_network_access: false,
-            oneshot_text: true,
-        };
-
-        let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {
-            let local_id = reg
-                .hub
-                .spawn_session(spec)
-                .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
-            let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
-            let chat_id = runtime.alloc_chat_id(provider);
-            let mut state = AgentSessionState::new(
-                local_id,
-                chat_id,
-                canonical_cwd.clone(),
-                provider,
-                profile.as_ref(),
-                None,
-                String::from("Commit message"),
-            );
-            state.ephemeral = true;
-            state.owner_window_id = Some(owner_window.as_u64());
-            state.prompt_queue.enqueue(prompt, Vec::new());
-            runtime.sessions.push(state);
-            reg.session_index.insert(local_id, canonical_cwd.clone());
-            Ok(local_id)
-        })?;
-        info!(local_id, provider = %provider, "Spawned ephemeral agent session");
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        Self::ensure_working_timer_running(cx);
-        Ok(local_id)
-    }
-
-    /// Closes and removes a hidden ephemeral session without persisting it to the chat store.
-    pub(crate) fn discard_ephemeral_session(local_id: LocalSessionId, cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        let cwd = cx.update_global::<Self, _>(|reg, _| {
-            reg.hub.close_session(local_id);
-            let cwd = reg.session_index.remove(&local_id);
-            if let Some(ref path) = cwd
-                && let Some(rt) = reg.workspaces.get_mut(path)
-            {
-                rt.sessions.retain(|s| s.local_id != local_id);
-            }
-            cwd
-        });
-        if let Some(cwd) = cwd {
-            Self::evict_if_unused(&cwd, cx);
-            Self::notify_workspace_windows(&cwd, cx);
-        }
-    }
-
     /// Ensures a dormant session is connected to a live CLI subprocess and returns its live
     /// `LocalSessionId`.
     pub(crate) fn ensure_session_connected(
@@ -237,22 +147,20 @@ impl AgentRegistry {
                     return None;
                 }
                 Some((
-                    s.provider,
-                    s.profile_id.clone(),
-                    s.cwd.clone(),
+                    (s.provider, s.profile_id.clone(), s.cwd.clone()),
                     s.remote_session_id.clone(),
                     s.selected_model.clone(),
                     s.thought_config_overrides(),
+                    (s.full_auto, s.run_env.clone()),
                 ))
             });
 
         let Some((
-            provider,
-            profile_id,
-            session_cwd,
+            (provider, profile_id, session_cwd),
             resume_remote_id,
             initial_model,
             initial_config,
+            (full_auto, extra_env),
         )) = connect_info
         else {
             return local_id;
@@ -281,7 +189,11 @@ impl AgentRegistry {
         } else {
             initial_config
         };
-        let approval_mode = profiles.approval_mode_for_workspace(&session_cwd);
+        let approval_mode = if full_auto {
+            ApprovalMode::AutoApprove
+        } else {
+            profiles.approval_mode_for_workspace(&session_cwd)
+        };
         let spec = SessionLaunchSpec {
             provider,
             binary,
@@ -291,8 +203,10 @@ impl AgentRegistry {
             initial_model,
             initial_config: merged_config,
             approval_mode,
-            codex_network_access: profiles.codex_network_access,
+            codex_network_access: full_auto || profiles.codex_network_access,
             oneshot_text: false,
+            unattended: full_auto,
+            extra_env,
         };
 
         Self::spawn_reconnected_session(
@@ -703,6 +617,8 @@ impl AgentRegistry {
             return None;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        let closed = Some(String::from("The chat was closed."));
+        Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
         let archived_title = cx.update_global::<Self, _>(|reg, cx| {
             let rt = reg.workspaces.get_mut(&canonical_cwd)?;
             if rt.load_state != super::StoreLoadState::Loaded

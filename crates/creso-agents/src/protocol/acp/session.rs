@@ -44,7 +44,13 @@ pub(crate) fn run_acp_session(
     event_tx: &Sender<AgentEvent>,
 ) {
     let provider = spec.provider;
-    let (rpc, incoming_rx) = match spawn(provider, &spec.binary, &spec.cwd, spec.profile.as_ref()) {
+    let (rpc, incoming_rx) = match spawn(
+        provider,
+        &spec.binary,
+        &spec.cwd,
+        spec.profile.as_ref(),
+        &spec.extra_env,
+    ) {
         Ok(pair) => pair,
         Err(err) => {
             let _ = event_tx.send_blocking(AgentEvent::Error {

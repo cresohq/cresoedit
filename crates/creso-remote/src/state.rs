@@ -11,6 +11,7 @@ use tokio::sync::broadcast;
 
 use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
+use crate::pilot::{PilotStatusDto, pilot_hints};
 use crate::protocol::{
     ArchivedChatSnapshot, ChatDetailDto, GitOverviewDto, RemoteCommand, RemoteServerStatus,
     ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
@@ -28,6 +29,8 @@ pub struct RemoteBridge {
 #[derive(Debug)]
 struct RemoteBridgeInner {
     workspaces: RwLock<BTreeMap<String, WorkspaceSnapshot>>,
+    /// Creso Pilot overviews by workspace ID (only workspaces whose Pilot was used).
+    pilots: RwLock<BTreeMap<String, PilotStatusDto>>,
     auth: RwLock<AuthManager>,
     status: RwLock<RemoteServerStatus>,
     allow_approvals: AtomicBool,
@@ -49,6 +52,7 @@ impl RemoteBridge {
         Self {
             inner: Arc::new(RemoteBridgeInner {
                 workspaces: RwLock::new(BTreeMap::new()),
+                pilots: RwLock::new(BTreeMap::new()),
                 auth: RwLock::new(AuthManager::load_or_empty(devices_store_path)),
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
@@ -205,6 +209,11 @@ impl RemoteBridge {
         {
             guard.clear();
         }
+        if let Ok(mut guard) = self.inner.pilots.write()
+            && !guard.is_empty()
+        {
+            guard.clear();
+        }
     }
 
     /// Returns overviews for all currently open and pinned workspaces (open windows first).
@@ -228,12 +237,56 @@ impl RemoteBridge {
             .iter()
             .map(|c| c.summary.clone())
             .collect();
+        let pilot = self.pilot_status(workspace_id);
         Some(WorkspaceChatsResponse {
             workspace,
             active,
             archived,
             providers: ws.providers.clone(),
+            pilot,
         })
+    }
+
+    /// Last Creso Pilot overview of a workspace.
+    #[must_use]
+    pub fn pilot_status(&self, workspace_id: &str) -> Option<PilotStatusDto> {
+        self.inner.pilots.read().ok()?.get(workspace_id).cloned()
+    }
+
+    /// Stores a workspace's Pilot overview. When it changed and clients are connected, sends
+    /// [`ServerEvent::PilotUpdated`] and notification hints for finished issues and for waiting
+    /// on a provider.
+    pub fn sync_pilot(&self, workspace_id: &str, workspace_name: &str, next: PilotStatusDto) {
+        let previous = {
+            let Ok(mut guard) = self.inner.pilots.write() else {
+                return;
+            };
+            if guard.get(workspace_id) == Some(&next) {
+                return;
+            }
+            guard.insert(workspace_id.to_owned(), next.clone())
+        };
+        if self.connected_clients() == 0 {
+            return;
+        }
+        for (kind, message) in pilot_hints(previous.as_ref(), &next) {
+            self.broadcast(ServerEvent::NotificationHint {
+                workspace_id: workspace_id.to_owned(),
+                workspace_name: workspace_name.to_owned(),
+                chat_id: next
+                    .current
+                    .as_ref()
+                    .and_then(|c| c.chat_id.clone())
+                    .unwrap_or_default(),
+                chat_title: String::from("Creso Pilot"),
+                kind: kind.to_owned(),
+                message,
+            });
+        }
+        self.broadcast(ServerEvent::PilotUpdated {
+            workspace_id: workspace_id.to_owned(),
+            pilot: Box::new(next),
+        });
     }
 
     /// Returns the full detail payload for an active chat.

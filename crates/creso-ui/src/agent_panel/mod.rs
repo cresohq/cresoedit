@@ -28,6 +28,7 @@ mod sessions;
 mod settings_view;
 mod skills;
 mod speech;
+pub(crate) mod stage;
 mod state;
 mod surface;
 mod view;
@@ -47,7 +48,9 @@ use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use dock::provider_icon;
-pub(crate) use events::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
+pub(crate) use events::{
+    Effect, TurnOutcome, event_session_id, is_cancel_reason, reduce_agent_event,
+};
 use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;

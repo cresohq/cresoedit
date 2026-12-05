@@ -8,8 +8,7 @@ use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::agent_panel::CliTaskProgress;
-use crate::agent_panel::provider_icon;
+use crate::agent_panel::{CliTaskProgress, provider_icon};
 use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
@@ -54,6 +53,7 @@ impl CresoWorkspace {
         settings_page([
             providers.finish(cx.theme().muted_foreground),
             self.render_agent_preferences(query, cx),
+            self.render_github_settings(query, cx),
         ])
     }
 
@@ -238,7 +238,6 @@ impl CresoWorkspace {
         if provider == ProviderId::Codex {
             card = card.child(self.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
         }
-
         card = card.child(self.render_provider_accounts_block(provider, installed, cx));
 
         if let Some(t) = task

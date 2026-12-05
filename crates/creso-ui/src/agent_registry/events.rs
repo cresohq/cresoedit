@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use creso_agents::{AgentError, AgentEvent, AgentRunState, ChatMessageRole, LocalSessionId};
+use creso_agents::{
+    AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
+};
 use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
@@ -69,11 +71,15 @@ impl AgentRegistry {
             let claim = edit_claim(&event);
             let commands_reported = matches!(event, AgentEvent::CommandsUpdated { .. });
             let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
-                let mode = profiles.approval_mode_for_workspace(&canonical_cwd);
                 let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
                     .and_then(|rt| rt.session_mut(local_id));
+                let mode = if session.as_ref().is_some_and(|s| s.full_auto) {
+                    ApprovalMode::AutoApprove
+                } else {
+                    profiles.approval_mode_for_workspace(&canonical_cwd)
+                };
                 let was_busy = session.as_ref().is_some_and(|s| s.run_state.is_busy());
                 let effect = reduce_agent_event(
                     session.as_deref_mut(),
@@ -156,6 +162,7 @@ impl AgentRegistry {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
                 });
                 Self::ensure_working_timer_running(cx);
+                Self::accept_plan_if_unattended(canonical_cwd, local_id, cx);
             }
             Effect::Approve {
                 request_id,
@@ -178,6 +185,7 @@ impl AgentRegistry {
                 cx,
             ),
             Effect::Error(message) => {
+                Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
@@ -190,6 +198,13 @@ impl AgentRegistry {
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
                 });
+                Self::fire_turn_watcher(
+                    canonical_cwd,
+                    local_id,
+                    Some(String::from("The agent CLI exited.")),
+                    false,
+                    cx,
+                );
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
@@ -236,6 +251,10 @@ impl AgentRegistry {
         });
         if !Self::dispatch_plan_continue_if_needed(canonical_cwd, local_id, cx) {
             Self::continue_prompt_queue(canonical_cwd, local_id, stop_reason, cx);
+        }
+        if outcome == TurnOutcome::Finished {
+            let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
+            Self::fire_turn_watcher(canonical_cwd, local_id, None, cancelled, cx);
         }
         let is_headless = cx
             .global::<Self>()

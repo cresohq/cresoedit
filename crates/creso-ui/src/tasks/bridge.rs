@@ -71,6 +71,33 @@ pub(crate) fn open_run_task_picker(
     picker.update(cx, |picker, cx| picker.focus(window, cx));
 }
 
+/// Runs a one-off command (e.g. `gh auth login`) in its own terminal tab of the built-in
+/// terminal, leaving the fullscreen AI workspace so the terminal is visible.
+pub(crate) fn run_command_in_terminal(
+    ws: &mut CresoWorkspace,
+    name: &str,
+    command: &str,
+    window: &mut Window,
+    cx: &mut WorkspaceCx<'_>,
+) {
+    let project = active_project_root(ws)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
+    let run = TaskRun {
+        name: name.to_owned(),
+        project: project.clone(),
+        cwd: project,
+        spec: creso_terminal::CommandSpec {
+            command: command.to_owned(),
+            env: Vec::new(),
+        },
+    };
+    if ws.agent_fullscreen_open {
+        ws.toggle_agent_fullscreen(window, cx);
+    }
+    run_task(ws, run, window, cx);
+}
+
 /// Runs `run` in its own terminal tab, opening the terminal panel if it is hidden.
 fn run_task(ws: &mut CresoWorkspace, run: TaskRun, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
     let props = ws.terminal_layout_props();
