@@ -1,0 +1,163 @@
+//! Choose the formatter executable, its arguments, and the file name it sees for stdin.
+
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::FormatError;
+use super::project_lookup::{JsFormatter, find_local_prettier, js_formatter};
+use crate::LanguageId;
+
+/// Builds the formatter command for `language`.
+///
+/// `directory` is the folder the formatter runs in (the file's folder, else the project root).
+/// Project lookups (Rust edition, Biome/Prettier config, local Prettier) walk up from there.
+pub(super) fn formatter_command(
+    language: LanguageId,
+    path: Option<&Path>,
+    directory: Option<&Path>,
+    project_root: Option<&Path>,
+) -> Result<(&'static str, Command), FormatError> {
+    let web_tool = || match js_formatter(directory, project_root) {
+        JsFormatter::Biome => "biome",
+        JsFormatter::Prettier => "prettier",
+    };
+    let (tool, default_name) = match language {
+        LanguageId::Rust => ("rustfmt", "untitled.rs"),
+        LanguageId::Go => ("gofmt", "untitled.go"),
+        LanguageId::Shell => ("shfmt", "untitled.bash"),
+        LanguageId::Python => ("ruff", "untitled.py"),
+        LanguageId::C => ("clang-format", "untitled.c"),
+        LanguageId::Cpp => ("clang-format", "untitled.cpp"),
+        LanguageId::Css => ("prettier", "untitled.css"),
+        LanguageId::Html => ("prettier", "untitled.html"),
+        LanguageId::Markdown => ("prettier", "untitled.md"),
+        LanguageId::Yaml => ("prettier", "untitled.yaml"),
+        LanguageId::JavaScript => (web_tool(), "untitled.js"),
+        LanguageId::Jsx => (web_tool(), "untitled.jsx"),
+        LanguageId::TypeScript => (web_tool(), "untitled.ts"),
+        LanguageId::Tsx => (web_tool(), "untitled.tsx"),
+        LanguageId::Json => (web_tool(), "untitled.json"),
+        _ => return Err(FormatError::Unsupported(language.display_name())),
+    };
+    let filename = stdin_filename(language, tool, path, default_name);
+
+    let mut command = match tool {
+        "prettier" => Command::new(
+            find_local_prettier(directory, project_root).unwrap_or_else(|| PathBuf::from(tool)),
+        ),
+        _ => Command::new(tool),
+    };
+    match tool {
+        "rustfmt" => {
+            command.args(["--emit", "stdout", "--edition", &rust_edition(directory)]);
+        }
+        "shfmt" => {
+            command.arg("--filename").arg(&filename);
+        }
+        "ruff" => {
+            command
+                .args(["format", "--stdin-filename"])
+                .arg(&filename)
+                .arg("-");
+        }
+        "biome" => {
+            command.args(["format", "--stdin-file-path"]).arg(&filename);
+        }
+        "prettier" => {
+            command.arg("--stdin-filepath").arg(&filename);
+        }
+        "clang-format" => {
+            let mut arg = std::ffi::OsString::from("--assume-filename=");
+            arg.push(&filename);
+            command.arg(arg);
+        }
+        _ => {}
+    }
+    Ok((tool, command))
+}
+
+/// The file name the formatter uses to pick a parser and match project settings.
+///
+/// Falls back to `default_name` when the buffer has no path or its file kind does not
+/// match the manually selected language.
+fn stdin_filename(
+    language: LanguageId,
+    tool: &str,
+    path: Option<&Path>,
+    default_name: &str,
+) -> PathBuf {
+    match path.and_then(Path::file_name).map(Path::new) {
+        Some(name) if name == Path::new("composer.lock") && language == LanguageId::Json => {
+            PathBuf::from("composer.json")
+        }
+        // Prettier cannot infer a parser for SVG, which CresoEdit treats as HTML.
+        Some(name)
+            if tool == "prettier"
+                && name
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case(OsStr::new("svg"))) =>
+        {
+            name.with_extension("html")
+        }
+        Some(name) if LanguageId::from_path(name) == language => name.to_path_buf(),
+        _ => PathBuf::from(default_name),
+    }
+}
+
+pub(super) fn rust_edition(directory: Option<&Path>) -> String {
+    let Some((package_dir, manifest)) =
+        directory
+            .into_iter()
+            .flat_map(Path::ancestors)
+            .find_map(|dir| {
+                let manifest = read_cargo_manifest(dir)?;
+                manifest.get("package").is_some().then_some((dir, manifest))
+            })
+    else {
+        return "2024".to_owned();
+    };
+    let package = manifest.get("package");
+    let edition = package.and_then(|p| p.get("edition"));
+    if let Some(edition) = edition.and_then(toml::Value::as_str) {
+        return edition.to_owned();
+    }
+    if edition
+        .and_then(|e| e.get("workspace"))
+        .and_then(toml::Value::as_bool)
+        == Some(true)
+    {
+        let workspace_dir = package
+            .and_then(|p| p.get("workspace"))
+            .and_then(toml::Value::as_str)
+            .map(|relative| package_dir.join(relative));
+        let workspace = workspace_dir.as_deref().map_or_else(
+            || {
+                package_dir.ancestors().find_map(|dir| {
+                    let manifest = read_cargo_manifest(dir)?;
+                    manifest.get("workspace").is_some().then_some(manifest)
+                })
+            },
+            read_cargo_manifest,
+        );
+        if let Some(edition) = workspace
+            .as_ref()
+            .and_then(|m| m.get("workspace"))
+            .and_then(|w| w.get("package"))
+            .and_then(|p| p.get("edition"))
+            .and_then(toml::Value::as_str)
+        {
+            return edition.to_owned();
+        }
+    }
+    // Cargo uses edition 2015 when a package leaves the edition unspecified.
+    "2015".to_owned()
+}
+
+fn read_cargo_manifest(directory: &Path) -> Option<toml::Value> {
+    fs::read_to_string(directory.join("Cargo.toml"))
+        .ok()?
+        .parse()
+        .ok()
+}

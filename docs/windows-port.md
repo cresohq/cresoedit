@@ -67,7 +67,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
   - Extend `antigravity_manifest_platform()` if a Windows binary is published (it returns `None` for anything but macOS and Linux).
 - [ ] **Formatter lookup on Windows**
   - File: `crates/creso-core/src/formatter.rs`
-  - `run_formatter` spawns `rustfmt`, `gofmt`, `shfmt`, `ruff`, and `biome` with `Command::new(tool)` and only adds Unix directories to `PATH` (`~/.cargo/bin`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/local/go/bin`). Add Windows directories and run `.cmd` shims (an npm-installed `biome`) through `cmd /c`.
+  - `run_formatter` spawns `rustfmt`, `gofmt`, `shfmt`, `ruff`, `clang-format`, `prettier`, and `biome` with `Command::new(tool)` and only adds Unix directories to `PATH` (`~/.cargo/bin`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/local/go/bin`). Add Windows directories and run `.cmd` shims (an npm-installed `biome` or `prettier`; the project-local lookup already uses `node_modules/.bin/prettier.cmd`) through `cmd /c`.
 - [ ] **Improve the default terminal shell on Windows**
   - File: `crates/creso-terminal/src/session.rs`
   - Prefer `pwsh.exe` or `powershell.exe` when available before falling back to `COMSPEC` / `cmd.exe`. Note that `$SHELL` wins first, which picks up Git Bash/MSYS shells when they export it.
