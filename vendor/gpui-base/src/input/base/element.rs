@@ -1378,6 +1378,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 input_height_f64,
                 f64::from(f32::from(top_bottom_margin)),
             );
+            // CresoEdit patch: keep the caret clear of the sticky scroll lines.
+            let pinned_height = line_height_f64 * state.sticky_hits.len() as f64;
+            if scroll_y + cursor_y_f64 < pinned_height {
+                scroll_y = pinned_height - cursor_y_f64;
+            }
             resize_reveal_owned = reveal_on_resize;
 
             if selection.reversed {
@@ -5101,7 +5106,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     .unwrap_or(editor_background),
                 separator: editor_style.border,
             };
-            sticky.paint(&frame, line_height, window, cx);
+            sticky.paint(&self.state, &frame, line_height, window, cx);
         }
 
         self.paint_mouse_listeners(&prepaint.hitbox, window, cx);

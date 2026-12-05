@@ -116,7 +116,7 @@ fn typing_with_sticky_scroll(cx: &mut TestAppContext) {
 /// The long file with sticky scroll on and two nested scopes in every 100 lines, the way a
 /// highlighter would report them (the harness has no grammar installed). `whole_file` adds a
 /// scope around everything.
-fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &mut TestAppContext) -> Harness {
+fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) -> Harness {
     let harness = Harness::boot_with(
         scenario,
         OpenFile::Long,
@@ -140,7 +140,7 @@ fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &mut TestAppConte
 }
 
 /// Scrolls the editor down 40 px per step.
-fn scroll_steps(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle, steps: usize) {
+fn scroll_steps(cx: &TestAppContext, window: gpui_kit::AnyWindowHandle, steps: usize) {
     let mut window_cx = VisualTestContext::from_window(window, cx);
     for _ in 0..steps {
         window_cx.simulate_event(ScrollEvent {

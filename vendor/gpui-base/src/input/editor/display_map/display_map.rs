@@ -339,14 +339,14 @@ impl DisplayMap {
         self.rebuild_fold_projection();
     }
 
-    /// Get all fold candidates (the ranges that can be folded)
-    #[inline]
     /// CresoEdit patch: a number that changes whenever the fold candidates
     /// are replaced or updated after an edit. Compare for equality only.
     pub fn fold_candidates_version(&self) -> usize {
         self.fold_candidates_version
     }
 
+    /// Get all fold candidates (the ranges that can be folded)
+    #[inline]
     pub(crate) fn fold_candidates(&self) -> &[FoldRange] {
         self.fold_map.fold_candidates()
     }
