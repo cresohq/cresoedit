@@ -120,6 +120,8 @@ Use it over your local Wi-Fi without extra infrastructure, or behind an HTTPS re
 - **Quick Open does more than files.** Press `⌘T` and type `:42` or `file:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
 - **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview, and use the breadcrumb bar to see where you are.
 - **Fast everyday editing.** Select the next occurrence with `⌘D`, toggle comments with `⌘/`, fold code, and reopen closed tabs with `⌘⇧W`.
+- **See the whole file.** Outline sidebar, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
+- **Run project tasks.** Save commands such as `cargo test` in `.cresoedit/tasks.toml` and run them with `⌘⌥R`.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Preview, not just text.** Preview Markdown and images, and compare changed images before and after in the Git sidebar.
 - **Local History.** Compare earlier versions of a file and restore one when you need to.
