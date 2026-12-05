@@ -9,13 +9,13 @@ use super::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     EDITOR_CONTEXT, EditColorAtCursor, FocusProjectSearch, FormatDocument, MoveLineDown,
     MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher, OpenFile, OpenFolder, OpenSettings,
-    OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, SIDEBAR_TREE_CONTEXT,
-    SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected,
-    SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected,
-    TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel,
-    ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
-    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
-    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
+    OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask,
+    SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence,
+    SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles,
+    SidebarRenameSelected, TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel,
+    ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default binding for one user-customizable shortcut.
@@ -395,6 +395,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_key: "cmd-y",
         contexts: CTX_GLOBAL,
         build_action: || Box::new(ToggleTerminal),
+    },
+    ShortcutSpec {
+        id: "run_task",
+        category: "View & Panels",
+        label: "Run Task",
+        default_key: "cmd-alt-r",
+        contexts: CTX_GLOBAL_EDITOR_AND_TERMINAL,
+        build_action: || Box::new(RunTask),
     },
     ShortcutSpec {
         id: "toggle_split_editor",

@@ -75,6 +75,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ToggleTerminal,
         #[derive(Eq)]
+        RunTask,
+        #[derive(Eq)]
         ToggleFullscreen,
         #[derive(Eq)]
         MinimizeWindow,

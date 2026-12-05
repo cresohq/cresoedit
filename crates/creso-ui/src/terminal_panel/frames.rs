@@ -6,8 +6,8 @@ use std::time::Duration;
 use creso_terminal::{TerminalSession, TerminalSnapshot};
 use gpui_kit::{Context, Window};
 
-use super::TerminalView;
 use super::urls::{TerminalUrlHit, urls_in_row};
+use super::{TerminalTab, TerminalView};
 
 /// Bound display work even when programs continuously fill the PTY.
 const FRAME_INTERVAL: Duration = Duration::from_millis(33);
@@ -58,7 +58,23 @@ impl TerminalView {
                 });
                 match request {
                     Err(_) => break,
-                    Ok(None) => {}
+                    Ok(None) => {
+                        // Background task tabs ending only change their label in the strip.
+                        let ended = this.read_with(cx, |view, _| {
+                            view.visible && view.tabs.iter().any(TerminalTab::task_ended_unseen)
+                        });
+                        if matches!(ended, Ok(true))
+                            && this
+                                .update(cx, |view, cx| {
+                                    if view.sync_task_liveness() {
+                                        cx.notify();
+                                    }
+                                })
+                                .is_err()
+                        {
+                            break;
+                        }
+                    }
                     Ok(Some((tab_id, session))) => {
                         let frame = cx
                             .background_executor()
@@ -88,6 +104,7 @@ impl TerminalView {
         if !self.selecting {
             self.selection = None;
         }
+        self.sync_task_liveness();
         cx.notify();
     }
 }

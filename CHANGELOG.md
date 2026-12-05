@@ -27,6 +27,11 @@ new version heading.
 - The status bar names the formatter that ran, for example "Formatted with rustfmt" or "Saved: main.rs (formatted with rustfmt)".
 - Escape in the editor collapses extra cursors back to one again, after ⌘D, Select All Occurrences, or Alt-click.
 - New Outline sidebar tab (Cmd+Shift+E, or "Outline: Show Sidebar" in the command palette): it lists the classes, functions, methods, and constants of the active file, highlights the one the cursor is in, filters by name, and jumps to a symbol on click.
+### Tasks
+
+- Save commands such as `cargo test` or `npm run dev` as named tasks for each project and run them with Run Task (⌘⌥R, the command palette, or the ▶ Run Task button in the terminal panel). Add, edit, rename, and delete tasks right in the picker; they are stored in `.cresoedit/tasks.toml` in the project.
+- Each task runs in its own terminal tab with its working directory and environment variables. The tab shows whether the task is running or how it ended (with the exit code), Stop ends it, and running it again restarts it in the same tab.
+- Settings → Tasks lists the project's tasks and can open the tasks file in the editor or copy its path.
 
 ### Security
 

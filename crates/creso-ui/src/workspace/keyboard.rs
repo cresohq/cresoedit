@@ -283,6 +283,9 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
+        if crate::tasks::close_task_form(self, window, cx) {
+            return;
+        }
         if self.modal.active.is_some()
             || self.modal.explorer_prompt.is_some()
             || !self.modal.pending_delete.is_empty()

@@ -5,6 +5,7 @@ use super::frames::TerminalFrame;
 use super::urls::TerminalUrlHit;
 use crate::actions::TERMINAL_CONTEXT;
 use crate::split_view::{EmptyDragView, TerminalResizeDrag};
+use crate::tasks::TaskTabState;
 use creso_core::theme::{DEFAULT_DARK, TerminalAnsiPalette};
 use creso_terminal::{TerminalColor, TerminalSnapshot, TerminalSpan};
 use gpui_kit::base::ElementExt as _;
@@ -137,7 +138,7 @@ impl TerminalView {
         for tab in &self.tabs {
             tab_strip = tab_strip.child(Self::render_terminal_session_tab(
                 tab.id,
-                &tab.label,
+                tab.display_label(),
                 active_id == Some(tab.id),
                 cx,
             ));
@@ -159,10 +160,15 @@ impl TerminalView {
                 .child("+"),
         );
 
-        let status_hint = match (snapshot, &self.error) {
-            (_, Some(_)) => "Error",
-            (Some(snap), None) if !snap.is_alive => "Exited (press Enter to restart)",
-            _ => "",
+        let task_state = self.active_tab().and_then(super::TerminalTab::task_state);
+        let task_running = task_state.as_ref().is_some_and(TaskTabState::is_running);
+        let status_hint = match (snapshot, &self.error, &task_state) {
+            (_, Some(_), _) => "Error".to_owned(),
+            (_, None, Some(state)) => state.status_hint(),
+            (Some(snap), None, None) if !snap.is_alive => {
+                "Exited (press Enter to restart)".to_owned()
+            }
+            _ => String::new(),
         };
 
         div()
@@ -177,12 +183,16 @@ impl TerminalView {
             .border_b_1()
             .border_color(border_color)
             .child(tab_strip)
-            .child(Self::render_terminal_header_actions(status_hint, cx))
+            .child(Self::render_terminal_header_actions(
+                status_hint,
+                task_running,
+                cx,
+            ))
     }
 
     fn render_terminal_session_tab(
         tab_id: u64,
-        label: &str,
+        label: String,
         is_active: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -224,7 +234,7 @@ impl TerminalView {
                 this.select_tab(tab_id, window, cx);
             }))
             .child(Icon::new(IconName::SquareTerminal).xsmall())
-            .child(label.to_owned())
+            .child(label)
             .child(
                 div()
                     .id(("terminal-session-kill", tab_id))
@@ -241,7 +251,11 @@ impl TerminalView {
             )
     }
 
-    fn render_terminal_header_actions(status_hint: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_terminal_header_actions(
+        status_hint: String,
+        task_running: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let default_text = theme.foreground;
         let muted_text = theme.muted_foreground;
@@ -251,6 +265,19 @@ impl TerminalView {
         if !status_hint.is_empty() {
             row = row.child(div().text_xs().text_color(muted_text).child(status_hint));
         }
+        if task_running {
+            row = row.child(
+                Self::header_button("terminal-stop-task-btn", "■ Stop", cx)
+                    .on_click(cx.listener(|this, _, _window, _cx| this.stop_active_task())),
+            );
+        }
+        row = row.child(
+            Self::header_button("terminal-run-task-btn", "▶ Run Task", cx).on_click(cx.listener(
+                |_, _, _window, cx| {
+                    cx.emit(super::TerminalViewEvent::RunTaskRequested);
+                },
+            )),
+        );
 
         row.child(
             div()
@@ -267,6 +294,27 @@ impl TerminalView {
                 }))
                 .child("×"),
         )
+    }
+
+    /// Small text button used in the panel header (Run Task, Stop).
+    fn header_button(
+        id: &'static str,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> gpui_kit::Stateful<Div> {
+        let theme = cx.theme();
+        let default_text = theme.foreground;
+        let hover_surface = theme.secondary_hover;
+        div()
+            .id(id)
+            .px_1p5()
+            .py_0p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .hover(move |s| s.bg(hover_surface).text_color(default_text))
+            .child(label)
     }
 
     fn render_terminal_grid(
