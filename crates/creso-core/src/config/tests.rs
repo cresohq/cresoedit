@@ -22,6 +22,7 @@ fn defaults_match_expected_layout_and_scale_values() {
     assert_eq!(cfg.autosave_delay_ms, 0);
     assert!(!cfg.soft_wrap);
     assert_eq!(cfg.soft_wrap_extensions, vec!["md", "txt"]);
+    assert!(!cfg.show_whitespace);
     assert!(cfg.confirm_delete);
     assert!(cfg.explorer_respect_gitignore);
     assert!(cfg.keybindings.is_empty());
@@ -381,5 +382,22 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
         })
         .count();
     assert_eq!(backups, 1);
+    Ok(())
+}
+
+#[test]
+fn show_whitespace_round_trips_and_defaults_off_for_old_configs() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+    let cfg = AppConfig {
+        show_whitespace: true,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(fs::read_to_string(&path)?.contains("show_whitespace = true"));
+    assert!(AppConfig::load(&path)?.show_whitespace);
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(!AppConfig::load(&path)?.show_whitespace);
     Ok(())
 }

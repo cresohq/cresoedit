@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- New **Show whitespace** setting (Settings → Editor, off by default) draws faint markers for spaces and tabs. Toggle it from the View menu or with **Editor: Toggle Show Whitespace** in Quick Open (`>`).
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

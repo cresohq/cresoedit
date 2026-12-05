@@ -3,8 +3,8 @@ use super::CresoWorkspace;
 use crate::actions::{
     CloseTab, DismissModal, FocusProjectSearch, MoveLineDown, MoveLineUp, NewTab, NextTab,
     OpenBranchSwitcher, OpenSettings, PrevTab, QuickOpen, SaveFile, SaveFileAs, ToggleGitPanel,
-    ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
-    ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
+    ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
 };
 use crate::git_panel::SidebarTab;
 use crate::modals::ActiveModal;
@@ -126,6 +126,15 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.toggle_soft_wrap(window, cx);
+    }
+
+    pub(super) fn on_toggle_show_whitespace(
+        &mut self,
+        _: &ToggleShowWhitespace,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.toggle_show_whitespace(window, cx);
     }
 
     pub(super) fn on_toggle_split_editor(

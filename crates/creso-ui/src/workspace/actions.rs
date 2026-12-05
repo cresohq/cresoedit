@@ -52,6 +52,7 @@ impl CresoWorkspace {
                 }),
             )
             .on_action(cx.listener(Self::on_toggle_soft_wrap))
+            .on_action(cx.listener(Self::on_toggle_show_whitespace))
             .on_action(cx.listener(Self::on_toggle_autosave))
             .on_action(cx.listener(Self::on_toggle_split_editor))
             .on_action(cx.listener(Self::on_toggle_sidebar))
