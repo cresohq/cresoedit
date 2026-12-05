@@ -12,8 +12,8 @@ use gpui_kit::component::input::{EditorState, Input, InputEvent, InputState, Rop
 use gpui_kit::component::{ActiveTheme, Sizable as _};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, div, px, rems, uniform_list,
+    ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, StyleRefinement, Styled,
+    Subscription, UniformListScrollHandle, WeakEntity, Window, div, px, rems, uniform_list,
 };
 
 use super::depth_indent_rems;
@@ -92,7 +92,7 @@ pub(crate) struct OutlineView {
     active: Option<usize>,
     cursor_line: Option<usize>,
     filter: String,
-    filter_input: Option<Entity<InputState>>,
+    filter_input: Option<Entity<OutlineFilterView>>,
     scroll: UniformListScrollHandle,
     editor_observation: Option<Subscription>,
     filter_subscription: Option<Subscription>,
@@ -183,11 +183,13 @@ impl OutlineView {
         active_row(&self.rows, self.symbols(), self.cursor_line?)
     }
 
+    /// The filter field, created on first render. It is its own cached view, so typing in it or
+    /// its caret blinking does not rebuild the list.
     fn filter_input(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> Entity<InputState> {
+    ) -> Entity<OutlineFilterView> {
         if let Some(input) = &self.filter_input {
             return input.clone();
         }
@@ -214,8 +216,9 @@ impl OutlineView {
                 _ => {}
             },
         ));
-        self.filter_input = Some(input.clone());
-        input
+        let view = cx.new(|_| OutlineFilterView { input });
+        self.filter_input = Some(view.clone());
+        view
     }
 
     /// Moves the editor caret to the row's symbol and focuses the editor.
@@ -288,6 +291,22 @@ impl OutlineView {
     }
 }
 
+/// The Outline's filter field.
+pub(crate) struct OutlineFilterView {
+    input: Entity<InputState>,
+}
+
+impl Render for OutlineFilterView {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        // The cached slot has a fixed height: fill it.
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .child(Input::new(&self.input).small().cleanable(true))
+    }
+}
+
 /// The 1-based line of the editor's cursor.
 fn cursor_line(editor: &Entity<EditorState>, cx: &App) -> usize {
     let editor = editor.read(cx);
@@ -301,12 +320,14 @@ impl Render for OutlineView {
         let filter_input = self.filter_input(window, cx);
         let theme = cx.theme();
         // The cached body slot does not stretch its content: fill it.
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .size_full()
-            .child(Input::new(&filter_input).small().cleanable(true));
+        let body = div().flex().flex_col().gap_2().size_full().child(
+            filter_input.cached(
+                StyleRefinement::default()
+                    .w_full()
+                    .h(rems(1.75))
+                    .flex_shrink_0(),
+            ),
+        );
         let Some(source) = self.source.as_ref() else {
             return body;
         };
