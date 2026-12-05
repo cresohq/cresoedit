@@ -78,6 +78,8 @@ impl CresoWorkspace {
         if brackets_changed {
             self.sync_all_bracket_colors(cx);
         }
+        // Another window may have switched the shared theme.
+        self.refresh_bracket_palette(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }
@@ -154,6 +156,7 @@ impl CresoWorkspace {
             return;
         };
         let current = slot.bracket_colors.take();
+        let had_colorizer = current.is_some();
         let language = self
             .tabs
             .document(doc_id)
@@ -173,6 +176,10 @@ impl CresoWorkspace {
         let text_len = slot.state.read(cx).text().len();
         let colorizer =
             BracketColorizer::new(language, self.bracket_palette(cx), text_len).map(Rc::new);
+        if colorizer.is_none() && !had_colorizer {
+            // A language without bracket colors and nothing to detach: no notify.
+            return;
+        }
         let provider = colorizer.clone().map(|c| c as Rc<dyn VisibleStyleProvider>);
         slot.state.update(cx, |editor, cx| {
             editor.set_visible_style_provider(provider, cx);

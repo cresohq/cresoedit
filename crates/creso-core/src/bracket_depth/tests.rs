@@ -113,11 +113,25 @@ fn javascript_template_strings_span_lines() -> TestResult {
 }
 
 #[test]
-fn shell_hash_only_starts_a_comment_after_whitespace() -> TestResult {
+fn yaml_hash_only_starts_a_comment_after_whitespace() -> TestResult {
     assert_eq!(
-        brackets_only(LanguageId::Shell, "echo $# ${#a[@]} # )")?,
-        "{[]}"
+        brackets_only(LanguageId::Yaml, "a: [x#y, {b: 1}] # )")?,
+        "[{}]"
     );
+    Ok(())
+}
+
+#[test]
+fn csharp_verbatim_strings_ignore_backslashes() -> TestResult {
+    let text = "Path.Combine(@\"C:\\temp\\\", name);\nf(\"a\\\"(\")";
+    assert_eq!(brackets_only(LanguageId::CSharp, text)?, "()()");
+    Ok(())
+}
+
+#[test]
+fn php_attributes_are_code_but_hash_comments_are_not() -> TestResult {
+    let text = "#[Route(\n  '/x',\n)]\nf(); # (";
+    assert_eq!(brackets_only(LanguageId::Php, text)?, "[()]()");
     Ok(())
 }
 
@@ -147,6 +161,7 @@ fn markup_and_prose_have_no_bracket_colors() {
         LanguageId::Html,
         LanguageId::Xml,
         LanguageId::Xliff,
+        LanguageId::Shell,
     ] {
         assert!(BracketDepthCache::for_language(language).is_none());
     }
@@ -253,7 +268,7 @@ const LANGUAGES: [LanguageId; 6] = [
     LanguageId::Rust,
     LanguageId::Python,
     LanguageId::JavaScript,
-    LanguageId::Shell,
+    LanguageId::Yaml,
     LanguageId::Sql,
     LanguageId::Lua,
 ];

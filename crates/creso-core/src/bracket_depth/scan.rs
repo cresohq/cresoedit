@@ -141,13 +141,24 @@ fn code_step(
         || i.checked_sub(1)
             .and_then(|prev| line.get(prev))
             .is_none_or(u8::is_ascii_whitespace);
+    let is_attribute = rules.hash_attribute && byte == b'#' && byte_is(line, i + 1, b'[');
     if comment_may_start
+        && !is_attribute
         && rules
             .line_comments
             .iter()
             .any(|marker| starts_with(line, i, marker))
     {
         return None;
+    }
+    if rules.verbatim_at && byte == b'@' && byte_is(line, i + 1, b'"') {
+        state.lex = Lex::Str {
+            quote: b'"',
+            triple: false,
+            escapes: false,
+            multiline: true,
+        };
+        return Some(i + 2);
     }
     match byte {
         b'(' | b'[' | b'{' => {
