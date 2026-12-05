@@ -311,6 +311,14 @@ impl Document {
         self.refresh_dirty();
     }
 
+    /// Sets the line ending style used when saving; marks the document dirty if it changed.
+    pub fn set_line_ending(&mut self, line_ending: LineEnding) {
+        if self.line_ending != line_ending {
+            self.line_ending = line_ending;
+            self.refresh_dirty();
+        }
+    }
+
     /// Returns `true` if the buffer differs from the last saved snapshot.
     pub const fn is_dirty(&self) -> bool {
         self.dirty

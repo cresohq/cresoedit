@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot};
+use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot, compute_minimal_edit};
 use gpui_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
@@ -42,6 +42,59 @@ impl CresoWorkspace {
         } else {
             self.prompt_save_as(doc_id, close_after, window, cx);
         }
+    }
+
+    /// Explicit save (Cmd+S, Save & Close): trims trailing whitespace and fixes the final
+    /// newline as one undo step when `.editorconfig` asks for it, then saves.
+    ///
+    /// Instant autosave skips these edits: they would remove the space just typed and come back
+    /// right after an undo.
+    pub(in crate::workspace) fn save_document_explicit(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.explorer.editorconfig.is_transforming(doc_id) {
+            return;
+        }
+        let editorconfig = &self.explorer.editorconfig;
+        let transforms = editorconfig.save_transforms(self.config.editorconfig, doc_id);
+        let editor = self.editors.get(&doc_id).map(|slot| slot.state.clone());
+        let plain =
+            self.extensions.has_document(doc_id) || self.markdown_previews.contains_key(&doc_id);
+        let (Some(transforms), Some(editor), false) = (transforms, editor, plain) else {
+            self.save_document(doc_id, close_after, window, cx);
+            return;
+        };
+        let snapshot = editor.read(cx).text().clone();
+        self.explorer.editorconfig.set_transforming(doc_id, true);
+        cx.spawn_in(window, async move |this, cx| {
+            let (snapshot, edit) = cx
+                .background_executor()
+                .spawn(async move {
+                    let source = snapshot.to_string();
+                    let edit = compute_minimal_edit(&source, &transforms.apply(&source));
+                    (snapshot, edit)
+                })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.explorer.editorconfig.set_transforming(doc_id, false);
+                let unchanged = ws.editors.get(&doc_id).is_some_and(|slot| {
+                    slot.state == editor && slot.state.read(cx).text() == &snapshot
+                });
+                if unchanged && let Some(edit) = edit {
+                    editor.update(cx, |editor, cx| {
+                        crate::workspace::formatting::replace_preserving_selection(
+                            editor, edit, window, cx,
+                        );
+                    });
+                }
+                ws.save_document(doc_id, close_after, window, cx);
+            });
+        })
+        .detach();
     }
 
     pub(in crate::workspace) fn prompt_save_as(
@@ -116,6 +169,15 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
+        let editorconfig = &self.explorer.editorconfig;
+        if let Some(line_ending) = editorconfig.line_ending(self.config.editorconfig, doc_id)
+            && let Some(doc) = self.tabs.document_mut(doc_id)
+        {
+            doc.set_line_ending(line_ending);
+        }
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
         let path_for_io = target_path.clone();
@@ -214,6 +276,7 @@ impl CresoWorkspace {
         });
         if let Some(previous_language) = previous_language {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
+            self.resolve_editorconfig(doc_id, window, cx);
             self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
         }

@@ -648,8 +648,7 @@ impl CresoWorkspace {
             let mut pending_external = false;
             loop {
                 cx.background_executor().timer(WATCHER_POLL_INTERVAL).await;
-                // Open tabs outside the project tree are not covered by the recursive project
-                // watch. Their `stat` calls run off the UI thread (network mounts can block).
+                // Tabs outside the project watch: `stat` off the UI thread (mounts can block).
                 let Ok(job) = this.update(cx, |ws, _| ws.prepare_external_open_probe()) else {
                     break;
                 };
@@ -668,9 +667,8 @@ impl CresoWorkspace {
                     let changes = watcher.take_explorer_changes();
                     let changed_paths = watcher.take_changed_paths();
                     let docs_dirty = dirty || external_dirty;
-                    // `git init` / `git clone` touch `.git` (skipped by the dirty flag).
-                    // Only rediscover when we still have no repo — never while one is live
-                    // or a discovery is already in flight (that cleared `git_repo` briefly).
+                    // `git init` / `git clone` touch `.git` (skipped by the dirty flag). Only
+                    // rediscover with no repo and no discovery in flight (it clears `git_repo`).
                     let needs_git_rediscovery = ws.git.discover_epoch == 0
                         && changes.needs_git_rediscovery(ws.git.repo.is_some());
                     if docs_dirty {
@@ -696,6 +694,7 @@ impl CresoWorkspace {
                     if changes.affects_quick_open() {
                         ws.queue_quick_open_index(cx);
                     }
+                    ws.editorconfig_paths_changed(&changed_paths, window, cx);
                     if !changed_paths.is_empty() {
                         ws.queue_symbol_index_changes(&changed_paths, cx);
                     } else if dirty || changes.affects_quick_open() {
