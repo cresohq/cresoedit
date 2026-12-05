@@ -267,14 +267,21 @@ impl CresoWorkspace {
                 self.git.summary = Some(std::sync::Arc::new(summary));
             }
         }
+        let history_changed = *self.git.history != history;
+        let stashes_changed = *self.git.stashes != stashes;
         let meta_changed = self.git.branches != branches
             || self.git.identity != identity
-            || self.git.history != history
-            || self.git.stashes != stashes;
+            || history_changed
+            || stashes_changed;
         self.git.branches = branches;
         self.git.identity = identity;
-        self.git.history = history;
-        self.git.stashes = stashes;
+        // Replaced only on change: the Git panel redraws when these pointers change.
+        if history_changed {
+            self.git.history = std::sync::Arc::new(history);
+        }
+        if stashes_changed {
+            self.git.stashes = std::sync::Arc::new(stashes);
+        }
         let (sub_changed, sub_head_changed) =
             self.apply_submodule_snapshots(submodules, window, cx);
         if head_changed || sub_head_changed {

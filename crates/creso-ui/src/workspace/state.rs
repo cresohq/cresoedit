@@ -34,8 +34,9 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
     pub(crate) operation_status: Option<GitOperationStatus>,
     pub(crate) identity: Option<GitIdentity>,
-    pub(crate) history: Vec<CommitNode>,
-    pub(crate) stashes: Vec<StashEntry>,
+    /// Shared with the Git panel's pushed model, which compares it by pointer.
+    pub(crate) history: std::sync::Arc<Vec<CommitNode>>,
+    pub(crate) stashes: std::sync::Arc<Vec<StashEntry>>,
     pub(crate) section: GitPanelSection,
     pub(crate) collapse: GitPanelCollapseState,
     pub(crate) commit_input: Entity<TextareaState>,
@@ -66,8 +67,8 @@ impl GitWorkspaceState {
             queue: git_queue::GitOpQueue::default(),
             operation_status: None,
             identity: None,
-            history: Vec::new(),
-            stashes: Vec::new(),
+            history: std::sync::Arc::default(),
+            stashes: std::sync::Arc::default(),
             section: GitPanelSection::default(),
             collapse: GitPanelCollapseState::default(),
             commit_input,
@@ -82,6 +83,21 @@ impl GitWorkspaceState {
             context_menu_repo: None,
             diff_mode: DiffMode::Unified,
         }
+    }
+
+    /// Forgets the repository's status, history and pending operations before discovery.
+    pub(super) fn clear_repository(&mut self) {
+        self.summary = None;
+        self.branches.clear();
+        self.submodules.clear();
+        self.commit_history_nav.clear();
+        self.context_menu_repo = None;
+        self.collapse = GitPanelCollapseState::default();
+        self.queue.clear();
+        self.operation_status = None;
+        self.identity = None;
+        self.history = std::sync::Arc::default();
+        self.stashes = std::sync::Arc::default();
     }
 }
 
