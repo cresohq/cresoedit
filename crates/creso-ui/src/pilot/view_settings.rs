@@ -1,6 +1,7 @@
 //! Pilot settings form (per project) and the view's navigation helpers.
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
+use creso_git::GitRepo;
 use creso_pilot::{
     DEFAULT_WORKFLOW, EnvVar, FinishMode, PLACEHOLDERS, PilotProvider, PilotSettings,
     provider_block_reason,
@@ -10,9 +11,12 @@ use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Selectable as _, Sizable};
-use gpui_kit::{App, AppContext as _, Context, Div, Entity, ParentElement, Styled, Window, div};
+use gpui_kit::{
+    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Window, div,
+};
 
 use super::PilotProject;
+use super::choices::{ModelChoice, base_branch_choices, model_choices};
 use super::view::PilotView;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
@@ -22,19 +26,25 @@ use crate::pull_requests::ui::{card, muted, section_title};
 pub(crate) struct SettingsForm {
     draft: PilotSettings,
     pickup: Entity<InputState>,
-    base: Entity<InputState>,
     env: Entity<TextareaState>,
     prompt: Entity<TextareaState>,
-    /// One model input per provider row.
-    models: Vec<Entity<InputState>>,
+    /// Base branch choices, loaded in the background when the form opens (`None` = loading).
+    branches: Option<Vec<String>>,
 }
 
-fn model_input(value: Option<&str>, window: &mut Window, cx: &mut App) -> Entity<InputState> {
-    let input = cx.new(|cx| InputState::new(window, cx).placeholder("Default model"));
-    if let Some(value) = value {
-        input.update(cx, |state, cx| state.set_value(value, window, cx));
-    }
-    input
+/// Models the provider's chats in this session reported (read when the menu opens).
+fn known_models(provider: ProviderId, cx: &App) -> Vec<ModelChoice> {
+    let Some(registry) = cx.try_global::<AgentRegistry>() else {
+        return Vec::new();
+    };
+    model_choices(
+        registry
+            .workspaces
+            .values()
+            .flat_map(|runtime| runtime.sessions.iter())
+            .filter(|session| session.provider == provider)
+            .map(|session| (session.config_options.as_slice(), session.models.as_slice())),
+    )
 }
 
 impl SettingsForm {
@@ -42,11 +52,6 @@ impl SettingsForm {
         let pickup = cx.new(|cx| InputState::new(window, cx).placeholder("agent:ready"));
         pickup.update(cx, |s, cx| {
             s.set_value(settings.pickup_label.clone(), window, cx);
-        });
-        let base =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Repository default branch"));
-        base.update(cx, |s, cx| {
-            s.set_value(settings.base_branch.clone().unwrap_or_default(), window, cx);
         });
         let env = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -60,18 +65,12 @@ impl SettingsForm {
         prompt.update(cx, |s, cx| {
             s.set_value(settings.workflow().to_owned(), window, cx);
         });
-        let models = settings
-            .providers
-            .iter()
-            .map(|p| model_input(p.model.as_deref(), window, cx))
-            .collect();
         Self {
             draft: settings,
             pickup,
-            base,
             env,
             prompt,
-            models,
+            branches: None,
         }
     }
 
@@ -83,17 +82,11 @@ impl SettingsForm {
             .value()
             .trim()
             .clone_into(&mut settings.pickup_label);
-        let base = self.base.read(cx).value().trim().to_owned();
-        settings.base_branch = (!base.is_empty()).then_some(base);
         settings.env = EnvVar::parse_lines(&self.env.read(cx).value());
         let prompt = self.prompt.read(cx).value().to_string();
         settings.workflow_prompt = (prompt.trim() != DEFAULT_WORKFLOW.trim()
             && !prompt.trim().is_empty())
         .then_some(prompt);
-        for (entry, input) in settings.providers.iter_mut().zip(&self.models) {
-            let model = input.read(cx).value().trim().to_owned();
-            entry.model = (!model.is_empty()).then_some(model);
-        }
         settings
     }
 }
@@ -114,8 +107,29 @@ impl PilotView {
         if self.form.take().is_none() {
             let settings = self.pilot.read(cx).settings.clone().unwrap_or_default();
             self.form = Some(SettingsForm::new(settings, window, cx));
+            self.load_branches(cx);
         }
         cx.notify();
+    }
+
+    /// Lists the repository's branches for the base branch menu (off the UI thread).
+    fn load_branches(&self, cx: &Context<'_, Self>) {
+        let project = self.pilot.read(cx).project.clone();
+        let task = cx.background_executor().spawn(async move {
+            GitRepo::discover(&project)
+                .and_then(|repo| repo.branches())
+                .map_or_else(|_| Vec::new(), |branches| base_branch_choices(&branches))
+        });
+        cx.spawn(async move |view, cx| {
+            let branches = task.await;
+            let _ = view.update(cx, |view, cx| {
+                if let Some(form) = view.form.as_mut() {
+                    form.branches = Some(branches);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn save_form(&mut self, cx: &mut Context<'_, Self>) {
@@ -135,18 +149,9 @@ impl PilotView {
         }
     }
 
-    fn add_provider(
-        &mut self,
-        provider: ProviderId,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let input = model_input(None, window, cx);
+    fn add_provider(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
         self.edit_draft(
-            |form| {
-                form.draft.providers.push(PilotProvider::new(provider));
-                form.models.push(input);
-            },
+            |form| form.draft.providers.push(PilotProvider::new(provider)),
             cx,
         );
     }
@@ -163,7 +168,6 @@ impl PilotView {
                     && index < form.draft.providers.len()
                 {
                     form.draft.providers.swap(index, other);
-                    form.models.swap(index, other);
                 }
             },
             cx,
@@ -175,7 +179,6 @@ impl PilotView {
             |form| {
                 if index < form.draft.providers.len() {
                     form.draft.providers.remove(index);
-                    form.models.remove(index);
                 }
             },
             cx,
@@ -316,7 +319,7 @@ impl PilotView {
             .child(label("Pickup label"))
             .child(Input::new(&form.pickup).small())
             .child(label("Base branch"))
-            .child(Input::new(&form.base).small())
+            .child(Self::base_branch_menu(form, cx))
             .child(label("When an issue is done"))
             .child(
                 div()
@@ -415,6 +418,103 @@ impl PilotView {
             )
     }
 
+    /// Base branch: the repository default or one of its branches.
+    fn base_branch_menu(form: &SettingsForm, cx: &Context<'_, Self>) -> impl IntoElement {
+        let current = form.draft.base_branch.clone();
+        let branches = form.branches.clone();
+        let view = cx.weak_entity();
+        let label = current
+            .clone()
+            .unwrap_or_else(|| String::from("Repository default branch"));
+        Button::new("pilot-base-branch")
+            .xsmall()
+            .ghost()
+            .label(format!("{label} ▾"))
+            .dropdown_menu(move |mut menu, _, _| {
+                let choices = std::iter::once(None)
+                    .chain(branches.iter().flatten().map(|name| Some(name.clone())));
+                for choice in choices {
+                    let text = choice
+                        .clone()
+                        .unwrap_or_else(|| String::from("Repository default branch"));
+                    let checked = choice == current;
+                    let view = view.clone();
+                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
+                        move |_, _, cx| {
+                            let choice = choice.clone();
+                            let _ = view.update(cx, |view, cx| {
+                                view.edit_draft(|form| form.draft.base_branch = choice, cx);
+                            });
+                        },
+                    ));
+                }
+                if branches.is_none() {
+                    menu = menu.item(PopupMenuItem::new("Loading branches…").disabled(true));
+                }
+                menu
+            })
+    }
+
+    /// Model of one provider row: the provider's default or a model its chats reported.
+    fn model_menu(index: usize, entry: &PilotProvider, cx: &Context<'_, Self>) -> impl IntoElement {
+        let provider = entry.provider;
+        let current = entry.model.clone();
+        let view = cx.weak_entity();
+        let label = current
+            .clone()
+            .unwrap_or_else(|| String::from("Default model"));
+        Button::new(("pilot-provider-model", index))
+            .xsmall()
+            .ghost()
+            .label(format!("{label} ▾"))
+            .dropdown_menu(move |mut menu, _, cx| {
+                let known = known_models(provider, cx);
+                let mut choices: Vec<Option<ModelChoice>> = vec![None];
+                choices.extend(known.into_iter().map(Some));
+                // Keep a saved model selectable even when no chat reported it yet.
+                if let Some(saved) = current.as_ref()
+                    && !choices.iter().flatten().any(|c| &c.id == saved)
+                {
+                    choices.push(Some(ModelChoice {
+                        id: saved.clone(),
+                        label: saved.clone(),
+                    }));
+                }
+                let only_default = choices.len() == 1;
+                for choice in choices {
+                    let id = choice.as_ref().map(|c| c.id.clone());
+                    let text = choice.map_or_else(|| String::from("Default model"), |c| c.label);
+                    let checked = id == current;
+                    let view = view.clone();
+                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
+                        move |_, _, cx| {
+                            let id = id.clone();
+                            let _ = view.update(cx, |view, cx| {
+                                view.edit_draft(
+                                    |form| {
+                                        if let Some(entry) = form.draft.providers.get_mut(index) {
+                                            entry.model = id;
+                                        }
+                                    },
+                                    cx,
+                                );
+                            });
+                        },
+                    ));
+                }
+                if only_default {
+                    menu = menu.item(
+                        PopupMenuItem::new(format!(
+                            "Open a {} chat once to list its models",
+                            provider.display_name()
+                        ))
+                        .disabled(true),
+                    );
+                }
+                menu
+            })
+    }
+
     fn render_providers(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let count = form.draft.providers.len();
@@ -430,7 +530,6 @@ impl PilotView {
             ));
         }
         for (index, entry) in form.draft.providers.iter().enumerate() {
-            let model = form.models.get(index).cloned();
             section = section.child(
                 div()
                     .flex()
@@ -442,7 +541,7 @@ impl PilotView {
                         index + 1,
                         entry.provider.display_name()
                     )))
-                    .children(model.map(|input| div().flex_1().child(Input::new(&input).xsmall())))
+                    .child(div().flex_1().child(Self::model_menu(index, entry, cx)))
                     .child(
                         Button::new(("pilot-provider-up", index))
                             .xsmall()
@@ -492,9 +591,9 @@ impl PilotView {
                             menu = menu.item(
                                 PopupMenuItem::new(label)
                                     .disabled(reason.is_some())
-                                    .on_click(move |_, window, cx| {
+                                    .on_click(move |_, _, cx| {
                                         let _ = view.update(cx, |view, cx| {
-                                            view.add_provider(provider, window, cx);
+                                            view.add_provider(provider, cx);
                                         });
                                     }),
                             );

@@ -2,6 +2,7 @@
 //! the fullscreen AI workspace, and the sidebar indicator.
 
 mod actions;
+mod choices;
 mod indicator;
 mod ops;
 pub(crate) mod project;
