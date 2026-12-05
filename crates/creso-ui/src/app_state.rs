@@ -537,29 +537,21 @@ fn cascaded_window_bounds(
 }
 
 /// Updates the tracked session snapshot for `window_id` and persists `session.toml` off the UI thread.
+///
+/// Compares before writing: every `update_global` counts as a change and rebuilds the views that
+/// read `AppState` (AGENTS.md §3.2), and instant autosave syncs the snapshot on every keystroke.
 pub(crate) fn update_window_snapshot(window_id: WindowId, snapshot: WindowSession, cx: &mut App) {
-    if !cx.has_global::<AppState>() {
-        return;
-    }
-    let should_persist = cx.update_global::<AppState, _>(|state, _| {
-        if state.quitting {
-            return false;
-        }
-        if let Some(tracked) = state
-            .windows
-            .iter_mut()
-            .find(|tracked| tracked.window_id == window_id)
-        {
-            if tracked.last_snapshot == snapshot {
-                return false;
-            }
-            tracked.last_snapshot = snapshot;
-            return true;
-        }
-        false
+    let changed = cx.try_global::<AppState>().is_some_and(|state| {
+        let tracked = state.windows.iter().find(|t| t.window_id == window_id);
+        !state.quitting && tracked.is_some_and(|tracked| tracked.last_snapshot != snapshot)
     });
-
-    if should_persist {
+    if changed {
+        cx.update_global::<AppState, _>(|state, _| {
+            let tracked = state.windows.iter_mut().find(|t| t.window_id == window_id);
+            if let Some(tracked) = tracked {
+                tracked.last_snapshot = snapshot;
+            }
+        });
         persist_current_session_async(cx);
     }
 }
