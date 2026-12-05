@@ -2937,10 +2937,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         if window.default_prevented() {
             return;
         }
-        // CresoEdit patch: a press on a sticky scroll line goes to that line.
-        if event.button == MouseButton::Left && self.click_sticky_line(event.position, window, cx) {
-            return;
-        }
         // A tap asks for the virtual keyboard. Focus alone does not when it
         // moves from another input, or stays here, after the user hid it.
         if event.button == MouseButton::Left
@@ -3390,6 +3386,11 @@ impl<M: InputModeKind> InputBaseState<M> {
             f64::from(f32::from(bounds.size.height)),
             f64::from(f32::from(edge_height)),
         );
+        // CresoEdit patch: keep the target clear of the sticky scroll lines.
+        let pinned_height = line_height_f64 * self.sticky_hits.len() as f64;
+        if target_y_f64 + row_offset_y_f64 < pinned_height {
+            target_y_f64 = pinned_height - row_offset_y_f64;
+        }
 
         // Avoid necessary scroll, when it was already in the correct position.
         if direction == Some(MoveDirection::Up) {

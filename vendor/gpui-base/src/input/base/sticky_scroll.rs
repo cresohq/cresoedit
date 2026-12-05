@@ -8,8 +8,9 @@
 use std::{fmt, ops::Range, rc::Rc};
 
 use gpui::{
-    App, Bounds, ContentMask, CursorStyle, Hitbox, HitboxBehavior, Hsla, Pixels, Point, ShapedLine,
-    SharedString, TextAlign, TextRun, TextStyle, Window, fill, point, px, size,
+    App, Bounds, ContentMask, CursorStyle, Entity, Hitbox, HitboxBehavior, Hsla, MouseButton,
+    MouseDownEvent, Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun, TextStyle, Window,
+    fill, point, px, size,
 };
 use smallvec::SmallVec;
 
@@ -163,15 +164,18 @@ impl<M: InputModeKind> InputBaseState<M> {
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) -> bool {
+        // Outermost first: an outer pin is painted over an inner one sliding under it.
         let Some(hit) = self
             .sticky_hits
             .iter()
-            .rev()
             .find(|hit| hit.bounds.contains(&position))
             .copied()
         else {
             return false;
         };
+        if self.disabled {
+            return true;
+        }
         let Some(line_height) = self.last_layout.as_ref().map(|layout| layout.line_height) else {
             return false;
         };
@@ -180,6 +184,10 @@ impl<M: InputModeKind> InputBaseState<M> {
             .buffer_line_to_display_row_range(hit.line)
             .map_or(0, |rows| rows.start);
         let line = u32::try_from(hit.line).unwrap_or(u32::MAX);
+        self.undo_manager.break_transaction_coalescing();
+        M::clear_inline_completion(self, cx);
+        // The pins below the clicked one belong to scopes that start after it.
+        self.sticky_hits.truncate(hit.slot);
         self.set_cursor_position(crate::input::Position::new(line, 0), window, cx);
         let top_row = row.saturating_sub(hit.slot) as f64;
         self.set_scroll_y_f64(-top_row * f64::from(f32::from(line_height)), cx);
@@ -322,12 +330,14 @@ pub(crate) fn layout_sticky_scroll<M: InputModeKind, R: EditorLineNumberRenderer
         return None;
     }
     let area = Bounds::new(viewport.origin, size(viewport.size.width, bottom));
-    let hitbox = window.insert_hitbox(area, HitboxBehavior::Normal);
+    // Presses on the pins must not reach fold icons, placeholders, or tokens
+    // under them; the wheel still scrolls the editor.
+    let hitbox = window.insert_hitbox(area, HitboxBehavior::BlockMouseExceptScroll);
     Some(StickyScrollLayout { rows, hitbox })
 }
 
 impl StickyScrollLayout {
-    /// Where each line lies in the window, deepest first as painted.
+    /// Where each line lies in the window, outermost first.
     pub(crate) fn hits(&self, viewport: Bounds<Pixels>, line_height: Pixels) -> Vec<StickyHit> {
         self.rows
             .iter()
@@ -344,14 +354,35 @@ impl StickyScrollLayout {
     }
 
     /// Paints the pinned lines over the text, outermost on top.
-    pub(crate) fn paint(
+    pub(crate) fn paint<M: InputModeKind>(
         &self,
+        state: &Entity<InputBaseState<M>>,
         frame: &StickyPaintFrame<'_>,
         line_height: Pixels,
         window: &mut Window,
         cx: &mut App,
     ) {
         window.set_cursor_style(CursorStyle::PointingHand, &self.hitbox);
+        // The pins block the text's own press handling, so they take presses here.
+        window.on_mouse_event({
+            let state = state.clone();
+            let hitbox = self.hitbox.clone();
+            move |event: &MouseDownEvent, phase, window, cx| {
+                if !phase.bubble()
+                    || event.button != MouseButton::Left
+                    || !hitbox.is_hovered(window)
+                {
+                    return;
+                }
+                let clicked = state.update(cx, |state, cx| {
+                    state.click_sticky_line(event.position, window, cx)
+                });
+                if clicked {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            }
+        });
         let viewport = frame.viewport;
         window.with_content_mask(Some(ContentMask { bounds: viewport }), |window| {
             for row in self.rows.iter().rev() {

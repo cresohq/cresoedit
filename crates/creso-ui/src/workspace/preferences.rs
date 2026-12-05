@@ -406,16 +406,17 @@ impl CresoWorkspace {
                 .tabs
                 .document(doc_id)
                 .is_some_and(|doc| !doc.exceeds_syntax_highlight_limits());
-        let max_lines = self.config.sticky_scroll_max_lines;
-        slot.state.update(cx, |editor, cx| {
-            let current = editor
-                .sticky_scroll()
-                .map(gpui_kit::base::input::StickyScroll::max_lines);
-            let wanted = enabled.then_some(max_lines);
-            if current != wanted {
+        let wanted = enabled.then_some(self.config.sticky_scroll_max_lines);
+        let current = slot
+            .state
+            .read(cx)
+            .sticky_scroll()
+            .map(gpui_kit::base::input::StickyScroll::max_lines);
+        if current != wanted {
+            slot.state.update(cx, |editor, cx| {
                 editor.set_sticky_scroll(wanted.map(crate::sticky_scroll::sticky_scroll), cx);
-            }
-        });
+            });
+        }
     }
 
     pub(super) fn sync_all_editor_sticky_scroll(&self, cx: &mut Context<'_, Self>) {

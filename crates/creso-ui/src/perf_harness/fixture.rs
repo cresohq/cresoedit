@@ -146,7 +146,7 @@ impl Harness {
     /// Runs `edit` on the focused editor's state.
     pub(super) fn update_focused_editor(
         &self,
-        cx: &mut TestAppContext,
+        cx: &TestAppContext,
         edit: impl FnOnce(
             &mut gpui_kit::component::input::EditorState,
             &mut gpui_kit::Window,
