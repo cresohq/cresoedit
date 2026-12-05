@@ -1,6 +1,7 @@
 //! Multi-pane Drag & Drop `SplitView` (horizontal & vertical) with per-pane tab bars,
 //! live drop-zone previews, and draggable split dividers.
 
+mod drop_zone_overlay;
 mod image_annotation;
 mod image_preview;
 mod image_selection;
@@ -18,7 +19,7 @@ use gpui_kit::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
 
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 use layout::split_ratio_at;
 pub(crate) use pane_view::PaneView;
 use pane_view::{shown_in_earlier_pane, top_left_pane};
@@ -127,7 +128,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         is_fullscreen: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         let Some(pane) = self.layout.pane(pane_id) else {
             return div().into_any_element();

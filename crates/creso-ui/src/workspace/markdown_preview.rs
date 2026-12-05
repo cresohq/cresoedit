@@ -11,7 +11,7 @@ use gpui_kit::{
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
 };
 
-use super::CresoWorkspace;
+use super::{CresoWorkspace, WorkspaceCx};
 
 /// Live preview tab: source document, retained render state, and scroll offset.
 pub(crate) struct MarkdownPreview {
@@ -194,7 +194,7 @@ impl CresoWorkspace {
     pub(crate) fn render_markdown_preview(
         &self,
         preview_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         let Some(preview) = self.markdown_previews.get(&preview_id) else {
             return div().size_full().into_any_element();

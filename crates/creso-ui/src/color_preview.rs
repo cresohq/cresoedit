@@ -15,6 +15,7 @@
 
 mod shift;
 mod swatch;
+mod swatch_layer;
 
 use std::time::Duration;
 
@@ -27,17 +28,16 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, AvailableSpace, Context, Entity, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement,
-    Styled, WeakEntity, Window, canvas, div, hsla, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder as _, px, size,
+    AnyElement, App, AppContext as _, Context, Entity, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
+    Window, div, hsla, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 
 use crate::actions::EditColorAtCursor;
 use crate::modals::{ActiveModal, modal_backdrop};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 pub(crate) use shift::shift_color_matches;
-use swatch::{byte_channels, color_at_offset, place_swatch};
+use swatch::{byte_channels, color_at_offset};
 
 /// Discrete stops used to paint rainbow / lightness tracks behind HSLA sliders.
 const SLIDER_TRACK_STEPS: u8 = 48;
@@ -622,94 +622,14 @@ impl CresoWorkspace {
     pub(crate) fn render_color_swatches(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<AnyElement> {
         if !self.color_picker_enabled_for_doc(doc_id)
             || self.editors.get(&doc_id)?.color_previews.is_empty()
         {
             return None;
         }
-        let workspace = cx.weak_entity();
-        Some(
-            canvas(
-                move |bounds, window, cx| {
-                    let Some(entity) = workspace.upgrade() else {
-                        return Vec::new();
-                    };
-                    let Some(slot) = entity.read(cx).editors.get(&doc_id) else {
-                        return Vec::new();
-                    };
-                    let revision = slot.revision;
-                    let editor_id = slot.state.entity_id();
-                    let editor = slot.state.read(cx);
-                    let viewport = bounds.intersect(&editor.input_bounds());
-                    let border = cx.theme().border;
-                    let text = editor.text();
-                    let visible: Vec<_> = crate::editor_urls::visible_editor_slice(
-                        editor,
-                        &slot.color_previews,
-                        |literal| &literal.range,
-                    )
-                    .iter()
-                    .filter_map(|literal| {
-                        place_swatch(editor, text, viewport, literal.range.start)
-                            .map(|swatch| (swatch, literal.clone()))
-                    })
-                    .collect();
-
-                    visible
-                        .into_iter()
-                        .map(|(swatch, literal)| {
-                            let workspace = workspace.clone();
-                            let color = literal_to_hsla(&literal);
-                            let width = swatch.size.width;
-                            let mut element = div()
-                                .id((
-                                    "color-swatch",
-                                    (doc_id.raw() << 32)
-                                        ^ u64::try_from(literal.range.start).unwrap_or(0),
-                                ))
-                                .size(width)
-                                .rounded(px(2.0))
-                                .border_1()
-                                .border_color(border)
-                                .bg(color)
-                                .cursor_pointer()
-                                .block_mouse_except_scroll()
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .on_click(move |_, window, cx| {
-                                    let _ = workspace.update(cx, |ws, cx| {
-                                        if ws.editors.get(&doc_id).is_some_and(|slot| {
-                                            slot.revision == revision
-                                                && slot.state.entity_id() == editor_id
-                                        }) {
-                                            ws.open_color_picker_for_literal(
-                                                doc_id,
-                                                literal.clone(),
-                                                window,
-                                                cx,
-                                            );
-                                        }
-                                    });
-                                })
-                                .into_any_element();
-                            let extent = AvailableSpace::Definite(width);
-                            element.layout_as_root(size(extent, extent), window, cx);
-                            element.prepaint_at(swatch.origin, window, cx);
-                            element
-                        })
-                        .collect::<Vec<_>>()
-                },
-                |_, elements, window, cx| {
-                    for mut element in elements {
-                        element.paint(window, cx);
-                    }
-                },
-            )
-            .absolute()
-            .inset_0()
-            .into_any_element(),
-        )
+        Some(swatch_layer::render_swatch_layer(cx.weak_entity(), doc_id))
     }
 
     pub(crate) fn render_color_picker_modal(

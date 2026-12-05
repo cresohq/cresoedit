@@ -39,6 +39,7 @@ mod modals;
 mod path_clipboard;
 mod project;
 mod render;
+mod render_cx;
 mod search;
 mod selection_occurrences;
 pub(crate) mod sidebar;
@@ -47,6 +48,7 @@ mod toasts;
 
 pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
+pub(crate) use render_cx::WorkspaceCx;
 pub(crate) use tab_selection::TabBarUiState;
 
 use std::collections::{HashMap, HashSet};

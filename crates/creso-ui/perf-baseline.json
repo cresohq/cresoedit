@@ -1,24 +1,24 @@
 {
   "moving_the_cursor": {
     "AgentPanelView": 1,
-    "CresoWorkspace": 26,
+    "CresoWorkspace": 1,
     "FilesView": 1,
     "PaneView": 51,
     "SidebarView": 1,
     "editor_pane": 51,
-    "render_active_modal": 26,
+    "render_active_modal": 1,
     "render_file_tree_section": 1,
-    "render_split_editor_tree": 26,
+    "render_split_editor_tree": 1,
     "status_bar": 1
   },
   "scrolling_the_editor": {
     "AgentPanelView": 1,
-    "CresoWorkspace": 25,
+    "CresoWorkspace": 1,
     "PaneView": 50,
     "SidebarView": 1,
     "editor_pane": 50,
-    "render_active_modal": 25,
-    "render_split_editor_tree": 25
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
   },
   "typing_single_pane": {
     "AgentPanelView": 2,
@@ -36,9 +36,9 @@
     "AgentPanelView": 2,
     "CresoWorkspace": 102,
     "FilesView": 1,
-    "PaneView": 304,
+    "PaneView": 254,
     "SidebarView": 2,
-    "editor_pane": 304,
+    "editor_pane": 254,
     "render_active_modal": 102,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 102,

@@ -7,11 +7,11 @@ use creso_projects::active_symbols_at_line;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::RopeExt as _;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
+    AnyElement, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, rems,
 };
 
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 
 /// A single path segment displayed in the editor breadcrumb strip.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +76,7 @@ impl CresoWorkspace {
     pub(crate) fn render_editor_breadcrumbs(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<AnyElement> {
         let doc = self.tabs.document(doc_id)?;
         let slot = self.editors.get(&doc_id)?;

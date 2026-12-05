@@ -13,7 +13,7 @@ use gpui_kit::{
     Styled as _, Window, canvas, div, point, px, size,
 };
 
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 
 /// Skip running `git blame` on unusually large tracked files.
 const MAX_BLAME_FILE_BYTES: usize = creso_core::MAX_GUTTER_DIFF_BYTES;
@@ -340,7 +340,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<AnyElement> {
         if !self.config.git.inline_blame || self.layout.focused_pane() != pane_id {
             return None;

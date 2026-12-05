@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use crate::workspace::{CresoWorkspace, ImageViewMode, ImageViewerState};
+use crate::workspace::{CresoWorkspace, ImageViewMode, ImageViewerState, WorkspaceCx};
 use creso_core::{Document, DocumentId, ImageToolbarPosition, PaneId, format_image_size_label};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable};
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
+    AnyElement, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
     ParentElement, PinchEvent, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled,
     StyledImage, div, img, px, relative, rems,
 };
@@ -15,7 +15,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         let theme = cx.theme();
         let viewer = self.image_viewers.get(&doc_id);
@@ -75,7 +75,7 @@ impl CresoWorkspace {
         is_svg: bool,
         show_code: bool,
         zoom: f32,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let toolbar_at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
@@ -156,7 +156,7 @@ impl CresoWorkspace {
     fn render_image_zoom_controls(
         doc_id: DocumentId,
         zoom: f32,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> [AnyElement; 4] {
         let zoom_pct = f64::from(zoom).mul_add(100.0, 0.0).round();
         let zoom_label = format!("{zoom_pct}%");
@@ -200,7 +200,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         doc_id: DocumentId,
         zoom: f32,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         let theme = cx.theme();
         let Some(path) = self

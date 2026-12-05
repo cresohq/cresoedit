@@ -1,6 +1,6 @@
 use super::{DragBadgeView, DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
 use gpui_kit::component::InteractiveElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -8,9 +8,9 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableMask;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    AnyElement, AppContext, ClickEvent, Context, Div, DragMoveEvent, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
+    AnyElement, AppContext, ClickEvent, Div, DragMoveEvent, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
 
 /// Horizontal scroll step (logical pixels) when clicking the tab-bar `‹` / `›` buttons.
@@ -53,7 +53,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         reserve_top_left_traffic_lights: bool,
         duplicate: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         render_span!("editor_pane");
         let pane_id = pane.id;
@@ -112,7 +112,8 @@ impl CresoWorkspace {
             .child(body);
 
         if let Some(zone) = hover_zone {
-            content_area = content_area.child(Self::render_drop_zone_overlay(zone, cx));
+            content_area =
+                content_area.child(super::drop_zone_overlay::render_drop_zone_overlay(zone, cx));
         }
 
         div()
@@ -138,7 +139,7 @@ impl CresoWorkspace {
             .into_any_element()
     }
 
-    fn render_new_tab_button(pane_id: PaneId, cx: &Context<'_, Self>) -> Div {
+    fn render_new_tab_button(pane_id: PaneId, cx: &WorkspaceCx<'_>) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
         let inactive_text = theme.muted_foreground;
@@ -172,7 +173,7 @@ impl CresoWorkspace {
         is_focused: bool,
         multi_pane: bool,
         reserve_top_left_traffic_lights: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let pane_id = pane.id;
@@ -217,7 +218,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         pane_focused: bool,
         scroll_handle: &ScrollHandle,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let pane_id = pane.id;
         let mut tabs_row = div()
@@ -275,7 +276,7 @@ impl CresoWorkspace {
     fn attach_tab_bar_drops(
         bar: Stateful<Div>,
         pane_id: PaneId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Stateful<Div> {
         bar.on_drop::<DraggedSidebarFiles>(cx.listener(
             move |this, drag: &DraggedSidebarFiles, window, cx| {
@@ -345,7 +346,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         multi_pane: bool,
         scroll_handle: &ScrollHandle,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -399,7 +400,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         scroll_left: bool,
         enabled: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -443,7 +444,7 @@ impl CresoWorkspace {
         &self,
         pane: &EditorPane,
         has_overflow: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<impl IntoElement> {
         let pane_id = pane.id;
         let open_tabs: Vec<(DocumentId, String, bool)> = pane
@@ -494,7 +495,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         doc: &Document,
         appearance: TabAppearance,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let bar_surface = theme.tab_bar;
@@ -604,7 +605,7 @@ impl CresoWorkspace {
         doc: &Document,
         title: &str,
         is_preview: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         let dirty_color = cx.theme().warning;
         let mut content = div().flex().flex_row().items_center().gap_1p5();
@@ -630,7 +631,7 @@ impl CresoWorkspace {
         inactive_text: gpui_kit::Hsla,
         active_text: gpui_kit::Hsla,
         hover_surface: gpui_kit::Hsla,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> impl IntoElement {
         div()
             .id(("tab-close", tab_key))
@@ -644,49 +645,6 @@ impl CresoWorkspace {
                 this.request_close_selected_or_tab(pane_id, doc_id, window, cx);
             }))
             .child("×")
-    }
-
-    fn render_drop_zone_overlay(zone: DropZone, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let accent = theme.primary;
-        let fill = accent.opacity(0.18);
-        let label = match zone {
-            DropZone::Center => "Open here",
-            DropZone::Left => "Split left",
-            DropZone::Right => "Split right",
-            DropZone::Top => "Split above",
-            DropZone::Bottom => "Split below",
-        };
-
-        let mut overlay = div()
-            .absolute()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(fill)
-            .border_2()
-            .border_color(accent)
-            .rounded_md()
-            .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .bg(theme.popover)
-                    .text_xs()
-                    .text_color(theme.popover_foreground)
-                    .child(label),
-            );
-
-        overlay = match zone {
-            DropZone::Center => overlay.inset_1(),
-            DropZone::Left => overlay.top_1().bottom_1().left_1().w(relative(0.49)),
-            DropZone::Right => overlay.top_1().bottom_1().right_1().w(relative(0.49)),
-            DropZone::Top => overlay.top_1().left_1().right_1().h(relative(0.49)),
-            DropZone::Bottom => overlay.bottom_1().left_1().right_1().h(relative(0.49)),
-        };
-
-        overlay
     }
 }
 

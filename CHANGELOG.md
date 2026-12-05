@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Scrolling or moving the cursor in an editor redraws only that editor instead of the whole window.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

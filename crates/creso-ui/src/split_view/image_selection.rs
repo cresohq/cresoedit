@@ -8,19 +8,19 @@ use creso_extensions::image_api::{
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable};
 use gpui_kit::{
-    AnyElement, BorderStyle, Bounds, Context, CursorStyle, InteractiveElement, IntoElement,
+    AnyElement, App, BorderStyle, Bounds, Context, CursorStyle, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement,
     PathBuilder, Pixels, Point, Styled, StyledImage, Window, canvas, div, fill, img, outline,
     point, px, relative, rgb, size,
 };
 
-use crate::workspace::{CresoWorkspace, EditPreview};
+use crate::workspace::{CresoWorkspace, EditPreview, WorkspaceCx};
 
 impl CresoWorkspace {
     pub(super) fn render_image_actions(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Vec<AnyElement> {
         if let Some(edit) = self
             .image_viewers
@@ -94,7 +94,7 @@ impl CresoWorkspace {
         doc: DocumentId,
         preview: &EditPreview,
         scale: f32,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> AnyElement {
         let fit_bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
         let (down_bounds, move_bounds, up_bounds, out_bounds) = (
@@ -207,7 +207,7 @@ impl CresoWorkspace {
 fn selection_overlay(
     preview: &EditPreview,
     fit_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &App,
 ) -> impl IntoElement {
     let selection = preview.crop_selection();
     let marks = preview.visible_annotations();

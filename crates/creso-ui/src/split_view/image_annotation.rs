@@ -4,14 +4,14 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable, Selectable, Sizable};
 use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px, rgb};
 
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 
 impl CresoWorkspace {
     pub(super) fn render_image_annotation_controls(
         &self,
         id: DocumentId,
         at_bottom: bool,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<AnyElement> {
         let edit = self.image_viewers.get(&id)?.edit.as_ref()?;
         let marks = edit.preview.as_ref()?.annotations()?;

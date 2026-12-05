@@ -12,7 +12,7 @@ use gpui_kit::{
     img, px, rems,
 };
 
-use super::{CresoWorkspace, ExplorerPromptKind};
+use super::{CresoWorkspace, ExplorerPromptKind, WorkspaceCx};
 use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ModalSelectNext, ModalSelectPrev, SidebarExtendNext,
     SidebarExtendPrev, SidebarNewFile, SidebarNewFolder, SidebarSelectNext, SidebarSelectPrev,
@@ -112,7 +112,7 @@ impl CresoWorkspace {
         )
     }
 
-    pub(crate) fn render_welcome_screen(&self, cx: &Context<'_, Self>) -> Div {
+    pub(crate) fn render_welcome_screen(&self, cx: &WorkspaceCx<'_>) -> Div {
         let theme = cx.theme();
         let heading_text = theme.foreground;
         let muted_text = theme.muted_foreground;
@@ -165,7 +165,7 @@ impl CresoWorkspace {
             )
     }
 
-    fn render_welcome_actions(cx: &Context<'_, Self>) -> Div {
+    fn render_welcome_actions(cx: &WorkspaceCx<'_>) -> Div {
         let theme = cx.theme();
         let cta_surface = theme.primary;
         let cta_text = theme.primary_foreground;

@@ -15,9 +15,9 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::{App, AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
 
-use super::CresoWorkspace;
 use super::editor_sync::LineFeedTracker;
 use super::selection_occurrences::SelectionOccurrences;
+use super::{CresoWorkspace, WorkspaceCx};
 
 /// Debounce window before running off-thread editor analysis (symbols, Git gutter/blame diffs,
 /// and URL link scanning) after a keystroke so rapid typing stays zero-jank on the UI thread.
@@ -480,7 +480,7 @@ impl CresoWorkspace {
     pub(crate) fn render_url_link_cursors(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<gpui_kit::AnyElement> {
         let slot = self.editors.get(&doc_id)?;
         if slot.url_links.get_ranges(cx).is_empty() {

@@ -12,7 +12,7 @@ use gpui_kit::{
 use num_traits::ToPrimitive as _;
 
 use crate::actions::{CloseFileFind, CycleFindField};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, WorkspaceCx};
 
 /// Large enough that gpui-base clamps surrounding padding to half the viewport,
 /// so search jumps land near the vertical center instead of the bottom edge.
@@ -236,7 +236,7 @@ impl CresoWorkspace {
     pub(crate) fn render_file_find(
         &self,
         id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Option<gpui_kit::Stateful<Div>> {
         let slot = self.editors.get(&id)?;
         let find = slot.find.as_ref()?;
@@ -313,7 +313,7 @@ impl CresoWorkspace {
         id: DocumentId,
         slot: &crate::workspace::EditorSlot,
         find: &FileFind,
-        cx: &Context<'_, Self>,
+        cx: &WorkspaceCx<'_>,
     ) -> Div {
         let session = slot.state.read(cx).search_session();
         let button = |key: &'static str, icon, tip| {
