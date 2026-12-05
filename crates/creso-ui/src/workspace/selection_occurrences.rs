@@ -211,7 +211,9 @@ impl CresoWorkspace {
         slot.state.update(cx, |editor, cx| {
             unfold_range(editor, &plan.primary, cx);
             editor.set_selected_range_with_direction(plan.primary.clone(), reversed, cx);
-            for range in &plan.others {
+            // `add_selection` scrolls to each new range. Adding them in reverse leaves the view
+            // on the first match after the primary selection.
+            for range in plan.others.iter().rev() {
                 unfold_range(editor, range, cx);
                 editor.add_selection(range.clone(), cx);
             }

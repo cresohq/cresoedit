@@ -254,7 +254,24 @@ pub(crate) fn bind_initial_keys(
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
     cx.bind_keys(fixed_key_bindings());
-    apply_customizable_keybindings(overrides, &[], cx)
+    apply_customizable_keybindings(overrides, &overridden_default_keys(overrides), cx)
+}
+
+/// Default keys replaced by a user override. Some defaults (Add Cursor Above/Below) are also
+/// bound by the editor component itself, so they must be disabled at startup the same way a live
+/// rebinding disables them.
+fn overridden_default_keys(overrides: &BTreeMap<String, String>) -> Vec<BoundShortcutKey> {
+    SHORTCUT_SPECS
+        .iter()
+        .filter(|spec| {
+            !spec.default_key.is_empty() && effective_shortcut(spec, overrides) != spec.default_key
+        })
+        .flat_map(|spec| {
+            spec.contexts
+                .iter()
+                .map(|&ctx| (spec.default_key.to_owned(), ctx))
+        })
+        .collect()
 }
 
 /// Applies updated customizable shortcut bindings live, unbinding previously bound keys via
@@ -320,5 +337,32 @@ fn load_binding(
             warn!(keystroke, ?err, "Ignoring invalid shortcut keystroke");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{EDITOR_CONTEXT, overridden_default_keys};
+
+    #[test]
+    fn startup_disables_only_overridden_defaults() {
+        assert_eq!(overridden_default_keys(&BTreeMap::new()), Vec::new());
+
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            String::from("add_cursor_above"),
+            String::from("ctrl-shift-up"),
+        );
+        overrides.insert(String::from("add_cursor_below"), String::new());
+        overrides.insert(String::from("save_file"), String::from(" cmd-s "));
+        assert_eq!(
+            overridden_default_keys(&overrides),
+            vec![
+                (String::from("cmd-alt-up"), Some(EDITOR_CONTEXT)),
+                (String::from("cmd-alt-down"), Some(EDITOR_CONTEXT)),
+            ]
+        );
     }
 }
