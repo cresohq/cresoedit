@@ -10,7 +10,7 @@ use thiserror::Error;
 use wait_timeout::ChildExt as _;
 
 use crate::LanguageId;
-use command::formatter_command;
+use command::{default_tool, formatter_command};
 
 mod command;
 mod project_lookup;
@@ -42,6 +42,15 @@ pub enum FormatError {
     Io(#[from] io::Error),
 }
 
+/// Name of the formatter executable used for `language`, or `None` when it has no formatter.
+///
+/// For JavaScript, TypeScript, and JSON this is Biome; a project with only a Prettier config is
+/// formatted with Prettier instead, and errors name the tool that actually ran.
+#[must_use]
+pub const fn formatter_tool(language: LanguageId) -> Option<&'static str> {
+    default_tool(language)
+}
+
 /// Formats a text snapshot without saving it. A path lets the formatter find project settings.
 ///
 /// Run this on a background thread because it waits for an external process.
@@ -55,6 +64,21 @@ pub fn format_document(
     project_root: Option<&Path>,
     source: &str,
 ) -> Result<String, FormatError> {
+    format_document_within(language, path, project_root, source, FORMAT_TIMEOUT)
+}
+
+/// Like [`format_document`], but stops the formatter after `timeout`.
+///
+/// # Errors
+///
+/// Returns an error for unsupported languages, missing or failing tools, timeouts, and I/O errors.
+pub fn format_document_within(
+    language: LanguageId,
+    path: Option<&Path>,
+    project_root: Option<&Path>,
+    source: &str,
+    timeout: Duration,
+) -> Result<String, FormatError> {
     let directory = path
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -63,13 +87,14 @@ pub fn format_document(
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
-    run_formatter(tool, &mut command, source)
+    run_formatter(tool, &mut command, source, timeout)
 }
 
 fn run_formatter(
     tool: &'static str,
     command: &mut Command,
     source: &str,
+    timeout: Duration,
 ) -> Result<String, FormatError> {
     // Files keep stdin, stdout and stderr independent of pipe buffer limits while we wait.
     let mut stdin = tempfile::tempfile()?;
@@ -100,7 +125,7 @@ fn run_formatter(
             io::ErrorKind::NotFound => FormatError::MissingTool(tool),
             _ => FormatError::Io(err),
         })?;
-    let Some(status) = child.wait_timeout(FORMAT_TIMEOUT)? else {
+    let Some(status) = child.wait_timeout(timeout)? else {
         let _ = child.kill();
         child.wait()?;
         return Err(FormatError::Timeout(tool));

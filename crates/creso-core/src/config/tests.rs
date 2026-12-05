@@ -38,6 +38,7 @@ fn defaults_match_expected_layout_and_scale_values() {
     assert!(!cfg.show_tab_close_button);
     assert!(!cfg.show_tab_bar_new_button);
     assert!(cfg.preview_tabs);
+    assert!(!cfg.format_on_save);
     assert_eq!(cfg.image_toolbar_position, ImageToolbarPosition::Top);
     assert_eq!(cfg.file_display, super::FileDisplay::Path);
     assert_eq!(cfg.status_bar, StatusBarItems::default());
@@ -227,6 +228,7 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         find_mode: super::FindMode::FindOnly,
         autosave: true,
         autosave_delay_ms: 800,
+        format_on_save: true,
         sidebar_position: SidebarPosition::Left,
         sidebar_width: 320.0,
         sidebar_visible: false,

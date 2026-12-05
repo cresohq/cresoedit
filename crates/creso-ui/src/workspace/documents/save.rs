@@ -44,12 +44,13 @@ impl CresoWorkspace {
         }
     }
 
-    /// Explicit save (Cmd+S, Save & Close): trims trailing whitespace and fixes the final
-    /// newline as one undo step when `.editorconfig` asks for it, then saves.
+    /// Last step of an explicit save (Cmd+S, Save & Close), after Format on save: trims trailing
+    /// whitespace and fixes the final newline as one undo step when `.editorconfig` asks for it,
+    /// then saves.
     ///
     /// Instant autosave skips these edits: they would remove the space just typed and come back
     /// right after an undo.
-    pub(in crate::workspace) fn save_document_explicit(
+    pub(in crate::workspace) fn save_with_editorconfig_rules(
         &mut self,
         doc_id: DocumentId,
         close_after: bool,
@@ -95,7 +96,7 @@ impl CresoWorkspace {
                 });
                 if !unchanged {
                     // Edited while computing: run the rules again on the current text.
-                    ws.save_document_explicit(doc_id, close_after, window, cx);
+                    ws.save_with_editorconfig_rules(doc_id, close_after, window, cx);
                     return;
                 }
                 if let Some(edit) = edit {
@@ -245,6 +246,7 @@ impl CresoWorkspace {
                     }
                     Err(err) => {
                         ws.resave_needed.remove(&doc_id);
+                        ws.take_save_format_note(doc_id);
                         error!(path = %target_path.display(), ?err, "Atomic save failed");
                         ws.set_error(format!("Save failed: {err}"));
                         cx.notify();
@@ -310,7 +312,11 @@ impl CresoWorkspace {
         }
 
         info!(path = %target_path.display(), "Saved document");
-        self.set_info(format!("Saved: {display_name}"));
+        let note = self.take_save_format_note(doc_id);
+        self.set_info(crate::workspace::formatting::saved_message(
+            &display_name,
+            note.as_deref(),
+        ));
         if self.git_repo_for_file_path(target_path).is_some() {
             self.refresh_git_async(window, cx);
         }

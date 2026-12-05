@@ -23,6 +23,7 @@ new version heading.
 - The Tab size setting now applies to the editor; before, the editor always indented with 2 spaces.
 - Format Document now formats C and C++ with clang-format (using the project's `.clang-format`) and CSS, SCSS, HTML, Markdown, and YAML with Prettier, using the project's own Prettier from `node_modules` when there is one.
 - JavaScript, TypeScript, and JSON are formatted with Prettier when the project has a Prettier config and no Biome config; Biome is still the default.
+- New **Format on save** setting (Settings → Editor, off by default): ⌘S and Save & Close format the file first, while autosave never does. If the formatter is missing, slow, or fails, the file is saved unformatted and the status bar says why.
 
 ### Security
 

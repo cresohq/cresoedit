@@ -6,7 +6,7 @@ use std::process::Command;
 
 use super::command::{formatter_command, rust_edition};
 use super::project_lookup::{JsFormatter, find_local_prettier, js_formatter, search_dirs};
-use super::{FormatError, LanguageId, run_formatter};
+use super::{FORMAT_TIMEOUT, FormatError, LanguageId, formatter_tool, run_formatter};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -176,7 +176,7 @@ fn project_config_picks_biome_or_prettier_for_scripts_and_json() -> TestResult {
 fn missing_tool_names_the_formatter() {
     let mut command = Command::new("creso-missing-prettier-for-tests");
     assert!(matches!(
-        run_formatter("prettier", &mut command, "a"),
+        run_formatter("prettier", &mut command, "a", FORMAT_TIMEOUT),
         Err(FormatError::MissingTool("prettier"))
     ));
     assert_eq!(
@@ -210,16 +210,41 @@ fn detects_cargo_edition_for_workspace_members_and_legacy_packages() -> TestResu
 fn reads_large_buffers_and_rejects_failed_or_empty_output() -> Result<(), FormatError> {
     let source = "// 🦀\n".repeat(16_384);
     assert_eq!(
-        run_formatter("cat", &mut Command::new("cat"), &source)?,
+        run_formatter("cat", &mut Command::new("cat"), &source, FORMAT_TIMEOUT)?,
         source
     );
     assert!(matches!(
-        run_formatter("false", &mut Command::new("false"), &source),
+        run_formatter("false", &mut Command::new("false"), &source, FORMAT_TIMEOUT),
         Err(FormatError::Failed { .. })
     ));
     assert!(matches!(
-        run_formatter("true", &mut Command::new("true"), &source),
+        run_formatter("true", &mut Command::new("true"), &source, FORMAT_TIMEOUT),
         Err(FormatError::Failed { .. })
     ));
     Ok(())
+}
+
+#[test]
+fn names_the_default_formatter_per_language() {
+    assert_eq!(formatter_tool(LanguageId::Rust), Some("rustfmt"));
+    assert_eq!(formatter_tool(LanguageId::Tsx), Some("biome"));
+    assert_eq!(formatter_tool(LanguageId::Cpp), Some("clang-format"));
+    assert_eq!(formatter_tool(LanguageId::Css), Some("prettier"));
+    assert_eq!(formatter_tool(LanguageId::Sql), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn stops_formatters_that_exceed_the_timeout() {
+    let mut command = Command::new("sleep");
+    command.arg("5");
+    assert!(matches!(
+        run_formatter(
+            "sleep",
+            &mut command,
+            "",
+            std::time::Duration::from_millis(50)
+        ),
+        Err(FormatError::Timeout("sleep"))
+    ));
 }
