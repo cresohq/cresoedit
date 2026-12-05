@@ -127,6 +127,11 @@ pub struct AppConfig {
     pub symbol_navigation: bool,
     /// Whether brackets in code are colored by nesting depth (off by default).
     pub bracket_pair_colors: bool,
+    /// Whether the first lines of the scopes around the top visible line stay pinned at the top
+    /// of the editor while scrolling.
+    pub sticky_scroll: bool,
+    /// Most lines sticky scroll pins at once (1–10).
+    pub sticky_scroll_max_lines: usize,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -244,6 +249,8 @@ impl Default for AppConfig {
             minimap_width: DEFAULT_MINIMAP_WIDTH,
             symbol_navigation: true,
             bracket_pair_colors: false,
+            sticky_scroll: false,
+            sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),
@@ -300,6 +307,10 @@ impl AppConfig {
         self.set_agent_tooltip_title_chars(self.agent_tooltip_title_chars);
         self.tab_size = self.tab_size.clamp(1, 16);
         self.set_minimap_width(self.minimap_width);
+        self.sticky_scroll_max_lines = self.sticky_scroll_max_lines.clamp(
+            crate::sticky_scroll::MIN_STICKY_SCROLL_LINES,
+            crate::sticky_scroll::MAX_STICKY_SCROLL_LINES,
+        );
         self.autosave_delay_ms = self.autosave_delay_ms.min(30_000);
         self.sidebar_width = if self.sidebar_width.is_finite() {
             self.sidebar_width

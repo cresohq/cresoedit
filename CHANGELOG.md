@@ -10,6 +10,7 @@ new version heading.
 - Code editors show indent guides: a faint vertical line per indentation level that follows the file's indentation width and runs through blank lines, with the guide of the block at the cursor drawn stronger. Turn them off under Settings → Editor → Indent guides.
 - New setting **Bracket pair colors** (Settings → Editor, off by default): matching `()`, `[]` and `{}` in code are colored by nesting depth using the theme's colors, and a closing bracket with no opener stands out. Brackets in strings and comments are left alone. Large files are skipped.
 - A minimap at the right edge of each editor shows the whole file in syntax colors, with the visible area, Git changes, Find in File matches, and the selection. Click it to jump, or drag the visible area to scroll. Turn it off or change its width in Settings → Editor, or use **Toggle Minimap**. Very large files and files with very long lines don't show it.
+- Sticky scroll: while you scroll through a long function or class, its first line stays pinned at the top of the editor, outermost scope first. Click a pinned line to jump to it. Turn it on in Settings → Editor (**Sticky scroll**), and set how many lines can be pinned with **Sticky scroll max lines** (default 5).
 
 ### Security
 

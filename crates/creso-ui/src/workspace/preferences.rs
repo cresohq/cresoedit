@@ -11,6 +11,7 @@ use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
 use crate::theme::pack_directory;
+use creso_core::sticky_scroll::{MAX_STICKY_SCROLL_LINES, MIN_STICKY_SCROLL_LINES};
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
@@ -82,6 +83,7 @@ impl CresoWorkspace {
             editor.set_soft_wrap(wrap, window, cx);
         });
         self.sync_bracket_colors(doc_id, cx);
+        self.apply_sticky_scroll(doc_id, cx);
     }
 
     pub(super) fn editor_syntax_key(&self, language: LanguageId) -> &'static str {
@@ -405,6 +407,69 @@ impl CresoWorkspace {
         self.config.theme_id = id;
         self.refresh_appearance(window, cx);
         self.persist_config_async(cx);
+    }
+
+    /// Gives the editor of `doc_id` sticky scroll when the setting is on and the file is not over
+    /// the large-file limits; removes it otherwise.
+    pub(super) fn apply_sticky_scroll(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        let enabled = self.config.sticky_scroll
+            && self
+                .tabs
+                .document(doc_id)
+                .is_some_and(|doc| !doc.exceeds_syntax_highlight_limits());
+        let wanted = enabled.then_some(self.config.sticky_scroll_max_lines);
+        let current = slot
+            .state
+            .read(cx)
+            .sticky_scroll()
+            .map(gpui_kit::base::input::StickyScroll::max_lines);
+        if current != wanted {
+            slot.state.update(cx, |editor, cx| {
+                editor.set_sticky_scroll(wanted.map(crate::sticky_scroll::sticky_scroll), cx);
+            });
+        }
+    }
+
+    pub(super) fn sync_all_editor_sticky_scroll(&self, cx: &mut Context<'_, Self>) {
+        let doc_ids: Vec<DocumentId> = self.editors.keys().copied().collect();
+        for doc_id in doc_ids {
+            self.apply_sticky_scroll(doc_id, cx);
+        }
+    }
+
+    pub(crate) fn toggle_sticky_scroll(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.sticky_scroll = !self.config.sticky_scroll;
+        self.sync_all_editor_sticky_scroll(cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.sticky_scroll {
+            "Sticky scroll: On"
+        } else {
+            "Sticky scroll: Off"
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn adjust_sticky_scroll_max_lines(
+        &mut self,
+        delta: isize,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let lines = self
+            .config
+            .sticky_scroll_max_lines
+            .saturating_add_signed(delta)
+            .clamp(MIN_STICKY_SCROLL_LINES, MAX_STICKY_SCROLL_LINES);
+        if lines == self.config.sticky_scroll_max_lines {
+            return;
+        }
+        self.config.sticky_scroll_max_lines = lines;
+        self.sync_all_editor_sticky_scroll(cx);
+        self.persist_config_async(cx);
+        self.set_info(format!("Sticky scroll max lines: {lines}"));
+        cx.notify();
     }
 
     pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {

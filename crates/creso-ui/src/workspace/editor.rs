@@ -165,6 +165,7 @@ impl CresoWorkspace {
             },
         );
         self.sync_bracket_colors(doc_id, cx);
+        self.apply_sticky_scroll(doc_id, cx);
         self.schedule_editor_analysis(doc_id, initial_rope, Duration::ZERO, window, cx);
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);

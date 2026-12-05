@@ -24,6 +24,9 @@ Files that differ from the published crate:
 | `src/input/editor/lsp/definitions.rs`, `src/input/editor/mod.rs` | Resolve immediate links at the mouse click offset and let providers show compact tooltips on modifier-hover. |
 | `src/input/editor/visible_styles.rs` (new), `src/input/base/kind.rs`, `src/input/editor/mod.rs`, `src/input/base/element.rs` | `VisibleStyleProvider`: application text styles asked during layout for the visible lines only (also without a highlighter), composed over syntax and semantic styles. Used for bracket pair colors. Test: `visible_style_provider_is_asked_for_the_visible_lines_only`. |
 | `src/input/base/state.rs` (`syntax_styles`) | Read-only access to the highlighter's style runs for a byte range, so the minimap beside the editor can color its rows by syntax. |
+| `src/input/base/sticky_scroll.rs` (new) | Sticky scroll: `EditorState::set_sticky_scroll` takes a provider that picks the pinned lines from the rows at the top of the viewport; the editor shapes them with the highlighter's styles, paints them over the text with line numbers and a separator, and moves the caret to a pinned line when it is clicked. Does nothing without a provider. |
+| `src/input/base/element.rs`, `src/input/base/state.rs`, `src/input/mod.rs` | Sticky scroll hooks: layout in prepaint (above the text's hitbox), paint after the text, click handling at the start of `on_mouse_down`, module registration and exports. |
+| `src/input/editor/display_map/display_map.rs` | `DisplayMap::fold_candidates_version`, so caches can tell when the fold candidates changed (sticky scroll). |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible

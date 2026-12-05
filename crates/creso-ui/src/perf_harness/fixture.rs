@@ -158,6 +158,34 @@ impl Harness {
         })
     }
 
+    /// Runs `edit` on the focused editor's state.
+    pub(super) fn update_focused_editor(
+        &self,
+        cx: &TestAppContext,
+        edit: impl FnOnce(
+            &mut gpui_kit::component::input::EditorState,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<'_, gpui_kit::component::input::EditorState>,
+        ),
+    ) {
+        let workspace = self.workspace(cx);
+        let updated = cx.update(|cx| {
+            self.window.update(cx, |_, window, cx| {
+                let editor = workspace
+                    .read(cx)
+                    .active_focused_doc_id()
+                    .and_then(|id| workspace.read(cx).editors.get(&id))
+                    .map(|slot| slot.state.clone());
+                editor.map(|editor| editor.update(cx, |state, cx| edit(state, window, cx)))
+            })
+        });
+        assert!(
+            matches!(updated, Ok(Some(()))),
+            "no focused editor to update"
+        );
+        cx.run_until_parked();
+    }
+
     /// Text of the focused editor.
     pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
         self.read_workspace(cx, |workspace, cx| {
