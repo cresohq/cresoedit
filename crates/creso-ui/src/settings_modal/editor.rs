@@ -166,6 +166,25 @@ impl CresoWorkspace {
             },
         );
         text.row(
+            "Bracket pair colors",
+            &["bracket", "brackets", "pair", "parentheses", "nesting", "rainbow", "color"],
+            |label| {
+                let enabled = self.config.bracket_pair_colors;
+                self.render_setting_row(
+                    label,
+                    "Color matching ( ), [ ] and { } in code by nesting depth, using the theme's colors",
+                    Self::render_pill_choice(
+                        "settings-bracket-pair-colors",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        |this, _, cx| this.toggle_bracket_pair_colors(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
             "Git inline blame",
             &["git", "blame", "author", "history", "commit"],
             |label| {

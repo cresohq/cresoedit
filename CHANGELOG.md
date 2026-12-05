@@ -8,6 +8,7 @@ new version heading.
 ### Editor
 
 - Code editors show indent guides: a faint vertical line per indentation level that follows the file's indentation width and runs through blank lines, with the guide of the block at the cursor drawn stronger. Turn them off under Settings → Editor → Indent guides.
+- New setting **Bracket pair colors** (Settings → Editor, off by default): matching `()`, `[]` and `{}` in code are colored by nesting depth using the theme's colors, and a closing bracket with no opener stands out. Brackets in strings and comments are left alone. Large files are skipped.
 
 ### Security
 

@@ -20,6 +20,7 @@ mod agent_panel;
 mod agent_registry;
 mod app_state;
 mod assets;
+mod bracket_colors;
 mod breadcrumbs;
 mod bug_report;
 mod clipboard;

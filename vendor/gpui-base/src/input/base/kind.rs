@@ -30,6 +30,7 @@ use super::decorations::DecorationCollections;
 use super::line_decorations::LineDecorationProviders;
 use super::lsp::{ContextMenuContent, HoverDefinition, InlineCompletion};
 use super::spacers::SpacerProvider;
+use super::visible_styles::VisibleStyleProvider;
 use crate::input::{
     GutterDecoration, HighlightStyleResolver, InputEdit, InputHighlighter, LineDecoration,
     OverviewRulerDecoration, RangeDecoration, SyntaxContext, TextDecoration,
@@ -140,6 +141,11 @@ pub trait InputExtras: Default + 'static {
 
     /// The provider of the spacers, if one is set.
     fn spacer_provider(&self) -> Option<Rc<dyn SpacerProvider>> {
+        None
+    }
+
+    /// CresoEdit patch: the provider of visible-line styles, if one is set.
+    fn visible_style_provider(&self) -> Option<Rc<dyn VisibleStyleProvider>> {
         None
     }
 
@@ -463,6 +469,8 @@ pub struct EditorExtras {
     pub(crate) overview_ruler_decorations: DecorationCollections<OverviewRulerDecoration>,
     pub(crate) line_decorations: LineDecorationProviders,
     pub(crate) spacer_provider: Option<Rc<dyn SpacerProvider>>,
+    /// CresoEdit patch: application styles for the visible lines.
+    pub(crate) visible_style_provider: Option<Rc<dyn VisibleStyleProvider>>,
     pub(crate) inline_completion: InlineCompletion,
     pub(crate) context_menu_content: ContextMenuContent,
     pub(crate) hover_popover: Option<HoverPopoverState>,
@@ -481,6 +489,7 @@ impl Default for EditorExtras {
             overview_ruler_decorations: DecorationCollections::default(),
             line_decorations: LineDecorationProviders::default(),
             spacer_provider: None,
+            visible_style_provider: None,
             inline_completion: InlineCompletion::default(),
             context_menu_content: ContextMenuContent::default(),
             hover_popover: None,

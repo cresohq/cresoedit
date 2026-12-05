@@ -80,6 +80,9 @@ mod search;
 mod selection;
 #[path = "editor/spacers.rs"]
 mod spacers;
+// CresoEdit patch: application styles for the visible lines.
+#[path = "editor/visible_styles.rs"]
+mod visible_styles;
 #[path = "base/spelling.rs"]
 mod spelling;
 #[path = "base/state.rs"]
@@ -146,6 +149,7 @@ pub use rope_ext::{InputEdit, Point, RopeExt, RopeLines};
 pub use ropey::Rope;
 pub use search::{SearchMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
+pub use visible_styles::VisibleStyleProvider;
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
 pub use textarea::{Textarea, TextareaState};

@@ -1,10 +1,16 @@
-//! Shared vs per-window config apply helpers for the workspace.
+//! Shared vs per-window config apply helpers for the workspace, including attaching bracket
+//! pair colorizers to editors in line with the setting, language, large-file mode, and theme.
 
-use creso_core::{AppConfig, FileDisplay};
+use std::rc::Rc;
+
+use creso_core::theme::DEFAULT_DARK;
+use creso_core::{AppConfig, DocumentId, FileDisplay};
+use gpui_kit::base::input::VisibleStyleProvider;
 use gpui_kit::{App, Context, Window};
 
 use super::CresoWorkspace;
 use crate::app_state;
+use crate::bracket_colors::{BracketColorizer, BracketPalette};
 use crate::modals::ActiveModal;
 use crate::theme::ThemeCatalog;
 
@@ -54,6 +60,7 @@ impl CresoWorkspace {
             next.color_picker_extensions != self.config.color_picker_extensions;
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
+        let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.sync_agent_panel_config(cx);
@@ -73,6 +80,11 @@ impl CresoWorkspace {
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);
         }
+        if brackets_changed {
+            self.sync_all_bracket_colors(cx);
+        }
+        // Another window may have switched the shared theme.
+        self.refresh_bracket_palette(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }
@@ -91,6 +103,7 @@ impl CresoWorkspace {
             next.color_picker_extensions != self.config.color_picker_extensions;
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
+        let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         self.config = next;
         self.sync_all_editor_soft_wrap(window, cx);
         if show_whitespace_changed {
@@ -105,6 +118,9 @@ impl CresoWorkspace {
         }
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);
+        }
+        if brackets_changed {
+            self.sync_all_bracket_colors(cx);
         }
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
@@ -129,6 +145,106 @@ impl CresoWorkspace {
         for id in self.editors.keys().copied() {
             self.recompute_editor_gutter_in_memory(id, cx);
         }
+        self.refresh_bracket_palette(cx);
+        cx.notify();
+    }
+}
+
+// Bracket pair colors.
+impl CresoWorkspace {
+    fn bracket_palette(&self, cx: &Context<'_, Self>) -> Rc<BracketPalette> {
+        let ansi = app_state::themes(cx)
+            .get(self.active_theme_id())
+            .map_or(&DEFAULT_DARK.ansi, |scheme| &scheme.ansi);
+        Rc::new(BracketPalette::from_ansi(ansi))
+    }
+
+    /// Attaches, replaces, or removes the colorizer of one editor. Costs nothing while the
+    /// setting is off and no colorizer is attached.
+    pub(super) fn sync_bracket_colors(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        let current = slot.bracket_colors.take();
+        let had_colorizer = current.is_some();
+        let language = self
+            .tabs
+            .document(doc_id)
+            .filter(|doc| self.config.bracket_pair_colors && !doc.exceeds_syntax_highlight_limits())
+            .map(creso_core::Document::language);
+        let Some(language) = language else {
+            if current.is_some() {
+                slot.state
+                    .update(cx, |editor, cx| editor.set_visible_style_provider(None, cx));
+            }
+            return;
+        };
+        if let Some(existing) = current.filter(|c| c.language() == language) {
+            slot.bracket_colors.set(Some(existing));
+            return;
+        }
+        let text_len = slot.state.read(cx).text().len();
+        let colorizer =
+            BracketColorizer::new(language, self.bracket_palette(cx), text_len).map(Rc::new);
+        if colorizer.is_none() && !had_colorizer {
+            // A language without bracket colors and nothing to detach: no notify.
+            return;
+        }
+        let provider = colorizer.clone().map(|c| c as Rc<dyn VisibleStyleProvider>);
+        slot.state.update(cx, |editor, cx| {
+            editor.set_visible_style_provider(provider, cx);
+        });
+        slot.bracket_colors.set(colorizer);
+    }
+
+    /// Forgets the bracket depths of an editor whose whole text was replaced without edit
+    /// events (reload from disk, project-wide replace), and re-checks large-file mode.
+    pub(super) fn reset_bracket_colors(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        self.sync_bracket_colors(doc_id, cx);
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+        if let Some(colorizer) = slot.bracket_colors.take() {
+            colorizer.edited(0, slot.state.read(cx).text().len());
+            slot.bracket_colors.set(Some(colorizer));
+        }
+    }
+
+    /// Applies the bracket pair colors setting to every open editor.
+    pub(crate) fn sync_all_bracket_colors(&self, cx: &mut Context<'_, Self>) {
+        let ids: Vec<DocumentId> = self.editors.keys().copied().collect();
+        for id in ids {
+            self.sync_bracket_colors(id, cx);
+        }
+    }
+
+    /// Recolors attached colorizers after a theme change; editors whose colors stay the same
+    /// are not notified.
+    pub(super) fn refresh_bracket_palette(&self, cx: &mut Context<'_, Self>) {
+        if !self.config.bracket_pair_colors {
+            return;
+        }
+        let palette = self.bracket_palette(cx);
+        for slot in self.editors.values() {
+            let Some(colorizer) = slot.bracket_colors.take() else {
+                continue;
+            };
+            if colorizer.set_palette(palette.clone()) {
+                slot.state.update(cx, |_, cx| cx.notify());
+            }
+            slot.bracket_colors.set(Some(colorizer));
+        }
+    }
+
+    pub(crate) fn toggle_bracket_pair_colors(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.bracket_pair_colors = !self.config.bracket_pair_colors;
+        self.sync_all_bracket_colors(cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.bracket_pair_colors {
+            "Bracket pair colors: On"
+        } else {
+            "Bracket pair colors: Off"
+        });
         cx.notify();
     }
 }

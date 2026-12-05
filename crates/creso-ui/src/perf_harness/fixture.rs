@@ -48,6 +48,16 @@ impl Harness {
     ///
     /// Panics outside the sandbox `HOME` or when the fixture cannot be written.
     pub(super) fn boot(scenario: &str, open: OpenFile, cx: &TestAppContext) -> Self {
+        Self::boot_with(scenario, open, |_| {}, cx)
+    }
+
+    /// Like [`Self::boot`], with `configure` applied to the saved config first.
+    pub(super) fn boot_with(
+        scenario: &str,
+        open: OpenFile,
+        configure: impl FnOnce(&mut AppConfig),
+        cx: &TestAppContext,
+    ) -> Self {
         let home = sandbox_home();
         let project = write_project(&home.join("projects").join(scenario));
         let main = project.join("src/main.rs");
@@ -57,7 +67,7 @@ impl Harness {
             OpenFile::Long => vec![long],
             OpenFile::MainAndLong => vec![main, long],
         };
-        write_user_files(&project, &files);
+        write_user_files(&project, &files, configure);
 
         let counter = RenderCounter::default();
         let subscriber =
@@ -133,6 +143,21 @@ impl Harness {
             .unwrap_or_else(|| panic!("window does not show a CresoWorkspace"))
     }
 
+    /// Whether the focused editor has a bracket pair colorizer attached.
+    pub(super) fn focused_editor_has_bracket_colors(&self, cx: &TestAppContext) -> bool {
+        self.read_workspace(cx, |workspace, _| {
+            workspace
+                .active_focused_doc_id()
+                .and_then(|id| workspace.editors.get(&id))
+                .is_some_and(|slot| {
+                    let colorizer = slot.bracket_colors.take();
+                    let attached = colorizer.is_some();
+                    slot.bracket_colors.set(colorizer);
+                    attached
+                })
+        })
+    }
+
     /// Text of the focused editor.
     pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
         self.read_workspace(cx, |workspace, cx| {
@@ -196,13 +221,14 @@ fn write_project(project: &Path) -> PathBuf {
 
 /// Writes config and session files so the app restores `files` in `project` on boot, with the
 /// first one active.
-fn write_user_files(project: &Path, files: &[PathBuf]) {
-    let config = AppConfig {
+fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&mut AppConfig)) {
+    let mut config = AppConfig {
         onboarding_completed: true,
         sidebar_visible: true,
         agent_dock_visible: true,
         ..AppConfig::default()
     };
+    configure(&mut config);
     config
         .save_default()
         .unwrap_or_else(|err| panic!("config: {err}"));

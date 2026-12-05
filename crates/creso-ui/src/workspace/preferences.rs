@@ -81,6 +81,7 @@ impl CresoWorkspace {
             }
             editor.set_soft_wrap(wrap, window, cx);
         });
+        self.sync_bracket_colors(doc_id, cx);
     }
 
     pub(super) fn editor_syntax_key(&self, language: LanguageId) -> &'static str {

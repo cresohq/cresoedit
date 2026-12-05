@@ -529,6 +529,7 @@ impl CresoWorkspace {
                         slot.git_gutter.clear(cx);
                     }
                     self.refresh_editor_url_links(id, cx);
+                    self.reset_bracket_colors(id, cx);
                     self.refresh_color_previews(id, window, cx);
                 }
                 if drop_image_cache {
