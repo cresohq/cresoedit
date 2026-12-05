@@ -8,16 +8,15 @@
 //! ever required.
 
 mod bindings;
+mod registration;
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
+use gpui_kit::Action;
 use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
-use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
-use tracing::warn;
 
-use self::bindings::fixed_key_bindings;
 pub(crate) use self::bindings::{format_shortcut_display, keystroke_to_binding_string};
+pub(crate) use self::registration::{apply_customizable_keybindings, bind_initial_keys};
 
 gpui_kit::actions!(
     creso,
@@ -72,6 +71,8 @@ gpui_kit::actions!(
         AttachSelectionToAgent,
         #[derive(Eq)]
         ToggleTerminal,
+        #[derive(Eq)]
+        RunTask,
         #[derive(Eq)]
         ToggleFullscreen,
         #[derive(Eq)]
@@ -232,7 +233,7 @@ pub(crate) const AGENT_COMPOSER_CONTEXT: &str = "AgentComposer";
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 
 /// Tracked `(keystroke, context)` pair registered by customizable shortcut rules so changing a
-/// binding can cleanly disable the previous keystroke via [`NoAction`].
+/// binding can cleanly disable the previous keystroke via [`gpui_kit::NoAction`].
 pub(crate) type BoundShortcutKey = (String, Option<&'static str>);
 
 /// Metadata and default binding for one user-customizable shortcut.
@@ -564,6 +565,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(ToggleTerminal),
     },
     ShortcutSpec {
+        id: "run_task",
+        category: "View & Panels",
+        label: "Run Task",
+        default_key: "cmd-alt-r",
+        contexts: CTX_GLOBAL_EDITOR_AND_TERMINAL,
+        build_action: || Box::new(RunTask),
+    },
+    ShortcutSpec {
         id: "toggle_split_editor",
         category: "View & Panels",
         label: "Toggle Split Editor",
@@ -654,79 +663,4 @@ pub(crate) fn effective_shortcut(
     overrides
         .get(spec.id)
         .map_or_else(|| spec.default_key.to_owned(), |v| v.trim().to_owned())
-}
-
-/// Registers fixed internal keybindings plus all customizable shortcuts (with user overrides).
-pub(crate) fn bind_initial_keys(
-    overrides: &BTreeMap<String, String>,
-    cx: &mut App,
-) -> Vec<BoundShortcutKey> {
-    cx.bind_keys(fixed_key_bindings());
-    apply_customizable_keybindings(overrides, &[], cx)
-}
-
-/// Applies updated customizable shortcut bindings live, unbinding previously bound keys via
-/// [`NoAction`] so changed shortcuts take effect immediately without restarting.
-pub(crate) fn apply_customizable_keybindings(
-    overrides: &BTreeMap<String, String>,
-    previously_bound: &[BoundShortcutKey],
-    cx: &mut App,
-) -> Vec<BoundShortcutKey> {
-    let mut bindings = Vec::new();
-
-    for (old_key, ctx) in previously_bound {
-        if let Some(binding) = load_binding(old_key, Box::new(NoAction), *ctx, cx) {
-            bindings.push(binding);
-        }
-    }
-
-    let mut newly_bound = Vec::new();
-    for spec in SHORTCUT_SPECS {
-        let key = effective_shortcut(spec, overrides);
-        if key.is_empty() {
-            continue;
-        }
-        for &ctx in spec.contexts {
-            if let Some(binding) = load_binding(&key, (spec.build_action)(), ctx, cx) {
-                bindings.push(binding);
-                newly_bound.push((key.clone(), ctx));
-            }
-        }
-    }
-
-    // Keep convenient secondary alias `cmd-p` for Quick Open when user hasn't customized it.
-    if !overrides.contains_key("quick_open")
-        && let Some(binding) = load_binding("cmd-p", Box::new(QuickOpen), None, cx)
-    {
-        bindings.push(binding);
-        newly_bound.push((String::from("cmd-p"), None));
-    }
-
-    cx.bind_keys(bindings);
-    newly_bound
-}
-
-fn load_binding(
-    keystroke: &str,
-    action: Box<dyn Action>,
-    context: Option<&str>,
-    cx: &App,
-) -> Option<KeyBinding> {
-    let predicate = match context {
-        Some(raw) => match KeyBindingContextPredicate::parse(raw) {
-            Ok(parsed) => Some(Rc::new(parsed)),
-            Err(err) => {
-                warn!(context = raw, ?err, "Invalid keybinding context predicate");
-                return None;
-            }
-        },
-        None => None,
-    };
-    match KeyBinding::load(keystroke, action, predicate, false, None, cx) {
-        Ok(binding) => Some(binding),
-        Err(err) => {
-            warn!(keystroke, ?err, "Ignoring invalid shortcut keystroke");
-            None
-        }
-    }
 }

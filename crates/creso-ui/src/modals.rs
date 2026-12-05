@@ -92,6 +92,11 @@ pub(crate) enum ActiveModal {
     },
     /// Recorded versions of one file with a diff preview (Local History).
     LocalHistory(Box<crate::local_history::LocalHistoryModal>),
+    /// Run Task picker with the project's saved tasks.
+    RunTask {
+        picker: Entity<crate::tasks::TaskPicker>,
+        _subscription: Subscription,
+    },
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
     DefinitionPicker {
         symbol: String,
@@ -131,21 +136,18 @@ impl CresoWorkspace {
         render_span!("render_active_modal");
         let modal = self.modal.active.as_ref()?;
 
-        match modal {
+        let card = match modal {
             ActiveModal::ColorPicker { doc_id, picker, .. } => {
-                Some(Self::render_color_picker_modal(*doc_id, picker, cx))
+                return Some(Self::render_color_picker_modal(*doc_id, picker, cx));
             }
             ActiveModal::QuickOpen {
                 input,
                 selected_index,
                 scroll,
                 ..
-            } => {
-                let card = self
-                    .render_spotlight_quick_open_card(input, *selected_index, scroll, cx)
-                    .into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
-            }
+            } => self
+                .render_spotlight_quick_open_card(input, *selected_index, scroll, cx)
+                .into_any_element(),
             ActiveModal::BranchSwitcher {
                 input,
                 selected_index,
@@ -153,82 +155,58 @@ impl CresoWorkspace {
                 mode,
                 repo_root,
                 ..
-            } => {
-                let card = self
-                    .render_branch_switcher_card(
-                        input,
-                        *selected_index,
-                        scroll,
-                        mode,
-                        repo_root,
-                        cx,
-                    )
-                    .into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
-            }
+            } => self
+                .render_branch_switcher_card(input, *selected_index, scroll, mode, repo_root, cx)
+                .into_any_element(),
             ActiveModal::CreateBranch(form) => {
-                let card = self.render_create_branch_card(form, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                self.render_create_branch_card(form, cx).into_any_element()
             }
             ActiveModal::RenameAgentChat { input, .. } => {
-                let card = Self::render_rename_agent_chat_card(input, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                Self::render_rename_agent_chat_card(input, cx).into_any_element()
             }
             ActiveModal::GitProfilePicker {
                 label_input,
                 name_input,
                 email_input,
-            } => {
-                let card = self
-                    .render_git_profile_picker_card(label_input, name_input, email_input, cx)
-                    .into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
-            }
+            } => self
+                .render_git_profile_picker_card(label_input, name_input, email_input, cx)
+                .into_any_element(),
             ActiveModal::ThemePicker {
                 input,
                 selected,
                 scroll,
                 ..
             } => {
-                let card = Self::render_theme_picker(input, selected.as_deref(), scroll, cx)
-                    .into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                Self::render_theme_picker(input, selected.as_deref(), scroll, cx).into_any_element()
             }
             ActiveModal::Settings(settings) => {
-                let card = self.render_settings_card(settings, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                self.render_settings_card(settings, cx).into_any_element()
             }
             ActiveModal::GitDialog(dialog) => {
-                let card = Self::render_git_dialog_card(dialog, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                Self::render_git_dialog_card(dialog, cx).into_any_element()
             }
-            ActiveModal::Onboarding { .. } => {
-                let card = self.render_onboarding_modal(cx);
-                Some(Self::wrap_modal_backdrop(card, cx))
-            }
+            ActiveModal::Onboarding { .. } => self.render_onboarding_modal(cx),
             ActiveModal::LocalHistory(modal) => {
-                let card = Self::render_local_history_card(modal, cx).into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
+                Self::render_local_history_card(modal, cx).into_any_element()
             }
+            ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
             ActiveModal::DefinitionPicker {
                 symbol,
                 targets,
                 selected_index,
                 scroll,
                 focus_handle,
-            } => {
-                let card = Self::render_definition_picker_card(
-                    symbol,
-                    targets,
-                    *selected_index,
-                    scroll,
-                    focus_handle,
-                    cx,
-                )
-                .into_any_element();
-                Some(Self::wrap_modal_backdrop(card, cx))
-            }
-        }
+            } => Self::render_definition_picker_card(
+                symbol,
+                targets,
+                *selected_index,
+                scroll,
+                focus_handle,
+                cx,
+            )
+            .into_any_element(),
+        };
+        Some(Self::wrap_modal_backdrop(card, cx))
     }
 
     fn wrap_modal_backdrop(card: AnyElement, cx: &Context<'_, Self>) -> AnyElement {

@@ -5,6 +5,12 @@ new version heading.
 
 ## Unreleased
 
+### Tasks
+
+- Save commands such as `cargo test` or `npm run dev` as named tasks for each project and run them with Run Task (⌘⌥R, the command palette, or the ▶ Run Task button in the terminal panel). Add, edit, rename, and delete tasks right in the picker; they are stored in `.cresoedit/tasks.toml` in the project.
+- Each task runs in its own terminal tab with its working directory and environment variables. The tab shows whether the task is running or how it ended (with the exit code), Stop ends it, and running it again restarts it in the same tab.
+- Settings → Tasks lists the project's tasks and can open the tasks file in the editor or copy its path.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

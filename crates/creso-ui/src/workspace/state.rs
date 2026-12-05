@@ -138,4 +138,6 @@ pub(crate) struct ModalWorkspaceState {
     pub(crate) active: Option<ActiveModal>,
     pub(crate) explorer_prompt: Option<ExplorerPrompt>,
     pub(crate) pending_delete: Vec<PathBuf>,
+    /// Saved tasks of the active project for the Run Task picker and Settings → Tasks.
+    pub(crate) tasks: Entity<crate::tasks::ProjectTasks>,
 }

@@ -177,6 +177,7 @@ impl CresoWorkspace {
                 active: Self::initial_onboarding_modal(onboarding_completed, window, cx),
                 explorer_prompt: None,
                 pending_delete: Vec::new(),
+                tasks: cx.new(|_| crate::tasks::ProjectTasks::default()),
             },
             tab_bar: TabBarUiState::default(),
             pending_project_path,
