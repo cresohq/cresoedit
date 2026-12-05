@@ -3,7 +3,7 @@ use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
-    input::{Editor, EditorState, Escape},
+    input::{Editor, EditorState, Escape, IndentInline, OutdentInline, Redo, Undo},
 };
 use gpui_kit::{
     AnyElement, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
@@ -66,7 +66,20 @@ impl CresoWorkspace {
                     .flex()
                     .flex_col()
                     .capture_action(cx.listener(move |this, _: &Escape, window, cx| {
+                        crate::snippets::escape_snippet_session(this, doc_id, window, cx);
                         this.escape_occurrence_selection(doc_id, window, cx);
+                    }))
+                    .capture_action(cx.listener(move |this, _: &IndentInline, window, cx| {
+                        crate::snippets::move_snippet_stop(this, doc_id, true, window, cx);
+                    }))
+                    .capture_action(cx.listener(move |this, _: &OutdentInline, window, cx| {
+                        crate::snippets::move_snippet_stop(this, doc_id, false, window, cx);
+                    }))
+                    .capture_action(cx.listener(move |this, _: &Undo, _, _| {
+                        crate::snippets::end_snippet_session(this, doc_id);
+                    }))
+                    .capture_action(cx.listener(move |this, _: &Redo, _, _| {
+                        crate::snippets::end_snippet_session(this, doc_id);
                     }))
                     .capture_action(cx.listener(
                         move |this, _: &gpui_kit::component::input::Copy, _, cx| {

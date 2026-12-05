@@ -29,6 +29,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_skills_settings,
     },
     PaletteCommand {
+        label: "Snippets: Configure Snippets",
+        keywords: "user snippet file templates placeholders",
+        execute: crate::snippets::configure_snippets,
+    },
+    PaletteCommand {
         label: "Projects: Show Sidebar",
         keywords: "project manager",
         execute: CresoWorkspace::open_project_manager,
@@ -191,6 +196,7 @@ mod tests {
             (">multi cursor", "Editor: Select All Occurrences"),
             (">run task", "Tasks: Run Task"),
             (">tasks", "Tasks: Run Task"),
+            (">configure snippets", "Snippets: Configure Snippets"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

@@ -27,6 +27,8 @@ Files that differ from the published crate:
 | `src/input/base/sticky_scroll.rs` (new) | Sticky scroll: `EditorState::set_sticky_scroll` takes a provider that picks the pinned lines from the rows at the top of the viewport; the editor shapes them with the highlighter's styles, paints them over the text with line numbers and a separator, and moves the caret to a pinned line when it is clicked. Does nothing without a provider. |
 | `src/input/base/element.rs`, `src/input/base/state.rs`, `src/input/mod.rs` | Sticky scroll hooks: layout in prepaint (above the text's hitbox), paint after the text, click handling at the start of `on_mouse_down`, module registration and exports. |
 | `src/input/editor/display_map/display_map.rs` | `DisplayMap::fold_candidates_version`, so caches can tell when the fold candidates changed (sticky scroll). |
+| `src/input/mod.rs`, `src/input/editor/lsp/mod.rs`, `src/input/editor/lsp/overlay.rs` | `Lsp::completion_insert_handler`: the host can expand an accepted completion item itself (text plus selections, one undo step), used for snippets. |
+| `src/input/editor/indent.rs` | `indent_tab_size()`: public getter for the editor's indent settings. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible

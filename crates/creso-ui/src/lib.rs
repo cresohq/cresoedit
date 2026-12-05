@@ -48,6 +48,7 @@ mod remote_bridge;
 mod search_panel;
 mod settings_modal;
 mod sidebar;
+mod snippets;
 mod speech_models;
 mod split_view;
 mod sticky_scroll;

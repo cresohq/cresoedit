@@ -212,6 +212,48 @@ impl CresoWorkspace {
         );
     }
 
+    /// Toggles for bracket pair colors and snippets in the completion menu.
+    fn add_code_toggle_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
+        text.row(
+            "Bracket pair colors",
+            &["bracket", "brackets", "pair", "parentheses", "nesting", "rainbow", "color"],
+            |label| {
+                let enabled = self.config.bracket_pair_colors;
+                self.render_setting_row(
+                    label,
+                    "Color matching ( ), [ ] and { } in code by nesting depth, using the theme's colors",
+                    Self::render_pill_choice(
+                        "settings-bracket-pair-colors",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        |this, _, cx| this.toggle_bracket_pair_colors(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Snippets in completion",
+            &["snippets", "snippet", "completion", "placeholders", "templates"],
+            |label| {
+                let enabled = self.config.snippets;
+                self.render_setting_row(
+                    label,
+                    "Offer user and project snippets in the completion menu (Snippets: Configure Snippets)",
+                    Self::render_pill_choice(
+                        "settings-snippets",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_snippets,
+                    ),
+                    cx,
+                )
+            },
+        );
+    }
+
     fn add_editor_feature_rows(
         &self,
         text: &mut SettingsSection<'_>,
@@ -269,25 +311,7 @@ impl CresoWorkspace {
             },
         );
         self.add_minimap_rows(text, cx);
-        text.row(
-            "Bracket pair colors",
-            &["bracket", "brackets", "pair", "parentheses", "nesting", "rainbow", "color"],
-            |label| {
-                let enabled = self.config.bracket_pair_colors;
-                self.render_setting_row(
-                    label,
-                    "Color matching ( ), [ ] and { } in code by nesting depth, using the theme's colors",
-                    Self::render_pill_choice(
-                        "settings-bracket-pair-colors",
-                        if enabled { "On" } else { "Off" },
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_bracket_pair_colors(cx),
-                    ),
-                    cx,
-                )
-            },
-        );
+        self.add_code_toggle_rows(text, cx);
         text.row(
             "Git inline blame",
             &["git", "blame", "author", "history", "commit"],

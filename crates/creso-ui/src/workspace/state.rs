@@ -145,6 +145,15 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) recent_save_stamps: HashMap<PathBuf, (u64, std::time::SystemTime)>,
     /// Cached `.editorconfig` files and the resolved properties of open documents.
     pub(super) editorconfig: super::editorconfig::EditorConfigState,
+    /// User and project snippets, loaded on the first completion request.
+    pub(crate) snippets: crate::snippets::SnippetLibraryHandle,
+}
+
+impl ExplorerWorkspaceState {
+    /// Root of the open project, if any.
+    pub(crate) fn root_path(&self) -> Option<&std::path::Path> {
+        self.tree.as_ref().map(|tree| tree.root_path.as_path())
+    }
 }
 
 pub(crate) struct ModalWorkspaceState {
