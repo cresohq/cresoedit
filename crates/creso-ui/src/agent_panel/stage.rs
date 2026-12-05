@@ -121,6 +121,7 @@ impl AgentPanelView {
             .flex()
             .flex_row()
             .gap_1p5()
+            .pt_1()
             .child(
                 stage_tile(
                     "ai-stage-prs",
@@ -167,8 +168,9 @@ fn stage_tile(
         .flex_1()
         .items_center()
         .justify_center()
-        .gap_1()
-        .h(px(52.0))
+        .gap_1p5()
+        .pt_2p5()
+        .pb_2()
         .rounded_md()
         .border_1()
         .border_color(border)
