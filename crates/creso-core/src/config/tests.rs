@@ -182,6 +182,7 @@ fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
     assert!(cfg.symbol_navigation);
     assert!(!cfg.bracket_pair_colors);
     assert!(cfg.editorconfig);
+    assert!(cfg.snippets);
     assert!(cfg.color_picker_enabled_for_path(Some(Path::new("theme.json"))));
     assert!(cfg.color_picker_enabled_for_path(None));
 
@@ -223,6 +224,7 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         sticky_scroll: true,
         sticky_scroll_max_lines: 3,
         editorconfig: false,
+        snippets: false,
         confirm_delete: false,
         keybindings,
         find_mode: super::FindMode::FindOnly,

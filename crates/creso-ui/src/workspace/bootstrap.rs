@@ -156,6 +156,7 @@ impl CresoWorkspace {
                 external_open_probe: super::external_probe::ExternalOpenProbe::default(),
                 recent_save_stamps: HashMap::new(),
                 editorconfig: super::editorconfig::EditorConfigState::default(),
+                snippets: crate::snippets::SnippetLibraryHandle::default(),
             },
             modal: ModalWorkspaceState {
                 agent_option_picker: None,

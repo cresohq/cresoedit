@@ -173,6 +173,25 @@ impl InputBaseState<EditorMode> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // CresoEdit patch: the host may expand the item itself (snippets).
+        if let Some(handler) = self.extras.lsp.completion_insert_handler.clone()
+            && let Some(insertion) = handler(item, fallback_range.clone(), self)
+        {
+            self.completion_inserting = true;
+            let range = self.range_to_utf16(&fallback_range);
+            self.replace_text_in_range_silent(Some(range), &insertion.text, window, cx);
+            self.completion_inserting = false;
+            let mut selections = insertion.selections.into_iter();
+            if let Some(first) = selections.next() {
+                self.set_selected_range(first, cx);
+            }
+            for range in selections {
+                self.add_selection(range, cx);
+            }
+            self.focus(window, cx);
+            return;
+        }
+
         let mut range = fallback_range;
         let mut new_text = item.label.clone();
         if let Some(edit) = item.text_edit.as_ref() {

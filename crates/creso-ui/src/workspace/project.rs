@@ -204,11 +204,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let previous_root = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.clone());
+        let previous_root = self.explorer.root_path().map(Path::to_path_buf);
         let previous_open = self.open_file_paths();
         self.save_active_project_session(cx);
 
@@ -355,12 +351,7 @@ impl CresoWorkspace {
     }
 
     fn queue_quick_open_index(&mut self, cx: &Context<'_, Self>) {
-        let Some(root) = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.clone())
-        else {
+        let Some(root) = self.explorer.root_path().map(Path::to_path_buf) else {
             return;
         };
         self.explorer.quick_open_index_dirty = self.explorer.quick_open_index_task.is_some();
@@ -390,12 +381,7 @@ impl CresoWorkspace {
         if !self.config.symbol_navigation {
             return;
         }
-        let Some(root) = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.clone())
-        else {
+        let Some(root) = self.explorer.root_path().map(Path::to_path_buf) else {
             return;
         };
         self.symbols.pending_paths.clear();
@@ -431,12 +417,7 @@ impl CresoWorkspace {
         if !self.config.symbol_navigation {
             return;
         }
-        let Some(root) = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.clone())
-        else {
+        let Some(root) = self.explorer.root_path().map(Path::to_path_buf) else {
             return;
         };
         let index_matches_root = self
@@ -518,11 +499,7 @@ impl CresoWorkspace {
             .iter()
             .filter_map(|doc| doc.path().map(|path| (doc.id(), path.to_path_buf())))
             .collect();
-        let project_root = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.as_path());
+        let project_root = self.explorer.root_path();
         let open_files = filter_open_documents_for_reload(
             open_files,
             project_root,
@@ -664,6 +641,10 @@ impl CresoWorkspace {
                     }
                     ws.editorconfig_paths_changed(&changed_paths, window, cx);
                     if !changed_paths.is_empty() {
+                        ws.explorer
+                            .snippets
+                            .borrow_mut()
+                            .note_changes(&changed_paths);
                         ws.queue_symbol_index_changes(&changed_paths, cx);
                     } else if dirty || changes.affects_quick_open() {
                         ws.queue_symbol_index(cx);

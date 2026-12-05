@@ -5,13 +5,15 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
+use super::complete::{EMPTY_SNIPPET_FILE, user_snippet_file_name};
 use super::file::{
     Snippet, SnippetError, SnippetLoad, SnippetSource, parse_global_snippet_file,
     parse_language_snippet_file,
 };
+use crate::LanguageId;
 use crate::paths::app_support_dir;
 
 /// Name of the user snippet directory inside the app support directory.
@@ -47,6 +49,33 @@ pub fn load_project_snippets(project_root: &Path) -> SnippetLoad {
         SnippetSource::Project,
         false,
     )
+}
+
+/// Returns `<dir>/<language>.json`, creating the directory and the file with
+/// an empty `{}` object first when the file does not exist. Existing files are
+/// never touched.
+///
+/// # Errors
+/// [`SnippetError::Io`] when the directory or file cannot be created.
+pub fn ensure_user_snippet_file(dir: &Path, language: LanguageId) -> Result<PathBuf, SnippetError> {
+    let path = dir.join(user_snippet_file_name(language));
+    let io_error = |source| SnippetError::Io {
+        path: path.clone(),
+        source,
+    };
+    fs::create_dir_all(dir).map_err(io_error)?;
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(mut file) => file
+            .write_all(EMPTY_SNIPPET_FILE.as_bytes())
+            .map_err(io_error)?,
+        Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+        Err(err) => return Err(io_error(err)),
+    }
+    Ok(path)
 }
 
 /// Combines project and user snippets. A project snippet replaces every user

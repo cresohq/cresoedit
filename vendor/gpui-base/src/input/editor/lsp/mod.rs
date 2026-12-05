@@ -33,6 +33,29 @@ pub use semantic_tokens::*;
 pub type ShowDocumentHandler =
     Rc<dyn Fn(&lsp_types::ShowDocumentParams, &mut Window, &mut App) -> bool>;
 
+/// CresoEdit patch: text and selections a host computes for an accepted
+/// completion item (see [`CompletionInsertHandler`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionInsertion {
+    /// Text that replaces the completed range.
+    pub text: String,
+    /// Byte ranges to select after the insertion; the first one becomes the
+    /// primary selection, the others are added as extra cursors.
+    pub selections: Vec<std::ops::Range<usize>>,
+}
+
+/// CresoEdit patch: lets the host expand an accepted completion item itself
+/// (for example a snippet with placeholders). Receives the item, the byte
+/// range it replaces, and the editor before the edit. Returning `None` keeps
+/// the default insertion.
+pub type CompletionInsertHandler = Rc<
+    dyn Fn(
+        &lsp_types::CompletionItem,
+        std::ops::Range<usize>,
+        &InputBaseState<EditorMode>,
+    ) -> Option<CompletionInsertion>,
+>;
+
 /// LSP ServerCapabilities
 ///
 /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#serverCapabilities
@@ -54,6 +77,9 @@ pub struct Lsp {
     ///
     /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#window_showDocument
     pub show_document: Option<ShowDocumentHandler>,
+    /// CresoEdit patch: host hook for accepted completion items
+    /// (see [`CompletionInsertHandler`]).
+    pub completion_insert_handler: Option<CompletionInsertHandler>,
 
     /// Display options for the completion popover.
     pub completion_menu: CompletionMenuOptions,
@@ -89,6 +115,7 @@ impl Default for Lsp {
             completion_highlighter: Rc::new(highlight_prefix),
             semantic_tokens_provider: None,
             show_document: None,
+            completion_insert_handler: None,
             document_colors: vec![],
             semantic_tokens: vec![],
             _hover_task: Task::ready(Ok(())),

@@ -518,6 +518,8 @@ impl CresoWorkspace {
                     if let Some(slot) = self.editors.get_mut(&id) {
                         // Drop HEAD snapshot before set_value so a Change handler cannot paint
                         // gutters against the previous branch.
+                        // Replaced text without edit events: a snippet session cannot follow it.
+                        slot.snippet_session.borrow_mut().end();
                         slot.head_text = None;
                         slot.revision = slot.revision.wrapping_add(1);
                         slot.synced_revision = slot.revision;

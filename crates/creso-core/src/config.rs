@@ -135,6 +135,8 @@ pub struct AppConfig {
     /// Whether a project's `.editorconfig` sets indentation per file and the line endings,
     /// final newline, and trailing whitespace on save.
     pub editorconfig: bool,
+    /// Whether user and project snippets are offered in the completion menu.
+    pub snippets: bool,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -257,6 +259,7 @@ impl Default for AppConfig {
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
             editorconfig: true,
+            snippets: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),
