@@ -111,9 +111,16 @@ impl PullRequestsView {
             return;
         };
         let generation = self.model.begin_list();
-        let task = cx
-            .background_executor()
-            .spawn(async move { gh.list_open_prs().map_err(|err| err.to_string()) });
+        let project = self.project.clone();
+        let task = cx.background_executor().spawn(async move {
+            let prs = gh.list_open_prs().map_err(|err| err.to_string());
+            // Fix worktrees of PRs that were merged or closed meanwhile are no longer needed.
+            if let Ok(prs) = &prs {
+                let open: Vec<u64> = prs.iter().map(|pr| pr.number).collect();
+                super::fix::prune_fix_worktrees(&project, &open);
+            }
+            prs
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -191,7 +198,11 @@ impl PullRequestsView {
             let result = task.await;
             let _ = this.update_in(cx, |view, window, cx| {
                 let ok = result.is_ok();
-                view.model.finish_action(result);
+                if action == PrAction::Merge {
+                    view.model.finish_merge(result);
+                } else {
+                    view.model.finish_action(result);
+                }
                 if ok {
                     if action != PrAction::Merge {
                         view.message

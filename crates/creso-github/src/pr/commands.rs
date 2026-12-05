@@ -64,6 +64,16 @@ impl GhCli {
         Ok(parse_pr_detail(&out, inline.as_deref())?)
     }
 
+    /// Current state of a PR (open / closed / merged).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GhError`] when `gh` fails or prints unexpected JSON.
+    pub fn pr_state(&self, number: u64) -> Result<super::PullRequestState, GhError> {
+        let out = self.run(&["pr", "view", &number.to_string(), "--json", "number,state"])?;
+        Ok(parse_pr_detail(&out, None)?.summary.state)
+    }
+
     /// Returns the PR's unified diff.
     ///
     /// # Errors

@@ -2,6 +2,7 @@
 //! through the `gh` CLI.
 
 mod detail;
+mod fix;
 pub(crate) mod gh_status;
 pub(crate) mod model;
 mod render;

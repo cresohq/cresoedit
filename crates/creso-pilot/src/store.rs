@@ -132,6 +132,11 @@ impl PilotStore {
         self.dir.join("worktrees")
     }
 
+    /// Folder that holds worktrees where agents fix pull requests (`pr-<number>`).
+    pub fn pr_worktrees_dir(&self) -> PathBuf {
+        self.dir.join("pr-worktrees")
+    }
+
     /// The manual test list file.
     pub fn manual_tests_path(&self) -> PathBuf {
         self.dir.join("manual-tests.md")

@@ -20,4 +20,6 @@ pub use pr::{
     CheckState, CheckSummary, MergeMethod, PrComment, PrFile, PullRequestDetail, PullRequestState,
     PullRequestSummary, ReviewAction, ReviewState, ReviewSummary,
 };
-pub use review::{AGENT_REVIEW_MARKER, agent_review_body, review_prompt};
+pub use review::{
+    AGENT_REVIEW_MARKER, FixMerge, agent_review_body, fix_merge_prompt, review_prompt,
+};

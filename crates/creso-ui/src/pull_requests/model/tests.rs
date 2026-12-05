@@ -78,6 +78,10 @@ fn only_one_action_at_a_time() {
             .is_some_and(|n| !n.ok && n.text == "boom")
     );
     assert!(model.begin_action("Approving…"));
+    model.finish_merge(Err(String::from("not mergeable")));
+    assert!(model.notice.as_ref().is_some_and(|n| n.failed_merge));
+    model.finish_action(Err(String::from("no")));
+    assert!(model.notice.as_ref().is_some_and(|n| !n.failed_merge));
 }
 
 #[test]
