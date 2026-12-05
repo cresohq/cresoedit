@@ -267,7 +267,9 @@ impl AgentPanelView {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let local_id = session.local_id;
-        let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str());
+        // In the fullscreen rail, no chat is highlighted while the PR or Pilot view is shown.
+        let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str())
+            && (!full_width || self.stage_views.stage == super::stage::AiStage::Chat);
         let dot_color = run_state_color(session.run_state, cx);
         let tab_id = if full_width {
             "full-rail-session"

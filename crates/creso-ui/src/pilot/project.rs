@@ -59,6 +59,8 @@ pub(crate) struct PilotProject {
     /// Unix seconds of the next retry while waiting for a provider.
     pub(crate) retry_at: Option<u64>,
     pub(crate) repo: Option<RepoInfo>,
+    /// Edited workflow prompt from `workflow.md` (`None` = built-in default).
+    pub(crate) workflow: Option<String>,
     /// Bumped on every visible change (cheap fingerprint for the Remote Companion).
     pub(crate) revision: u64,
     pub(super) retry_task: Option<Task<()>>,
@@ -89,6 +91,7 @@ impl PilotProject {
             error: None,
             retry_at: None,
             repo: None,
+            workflow: None,
             revision: 0,
             retry_task: None,
             loading: false,
@@ -114,10 +117,11 @@ impl PilotProject {
                 store.load_settings(),
                 store.load_results(),
                 store.load_manual_tests(),
+                store.load_workflow(),
             )
         });
         cx.spawn(async move |this, cx| {
-            let (settings, results, tests) = task.await;
+            let (settings, results, tests, workflow) = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.loading = false;
                 match settings {
@@ -129,6 +133,7 @@ impl PilotProject {
                 }
                 pilot.results = results.unwrap_or_default();
                 pilot.manual_tests = tests.unwrap_or_default();
+                pilot.workflow = workflow.ok().flatten();
                 // First open: show the queue (only when `gh` is ready; otherwise the view says why).
                 if pilot.state == PilotState::Idle && pilot.gh(cx).is_some() {
                     pilot.refresh_queue(cx);

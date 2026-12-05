@@ -33,6 +33,31 @@ fn settings_round_trip_and_missing_means_none() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn workflow_file_overrides_the_default_until_reset() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let store = PilotStore::in_base(temp.path(), Path::new("/p"));
+    assert_eq!(store.load_workflow()?, None);
+    let path = store.ensure_workflow_file()?;
+    // A fresh file holds the default, which counts as an edited prompt from now on.
+    assert_eq!(
+        store.load_workflow()?.as_deref(),
+        Some(crate::DEFAULT_WORKFLOW)
+    );
+    std::fs::write(&path, "Custom {issue_number}")?;
+    store.ensure_workflow_file()?;
+    assert_eq!(
+        store.load_workflow()?.as_deref(),
+        Some("Custom {issue_number}")
+    );
+    std::fs::write(&path, "  \n")?;
+    assert_eq!(store.load_workflow()?, None);
+    store.reset_workflow()?;
+    store.reset_workflow()?;
+    assert!(!path.exists());
+    Ok(())
+}
+
+#[test]
 fn results_are_capped() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let store = PilotStore::in_base(temp.path(), Path::new("/p"));

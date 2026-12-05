@@ -1,7 +1,8 @@
 //! Per-project storage under CresoEdit's app data (never inside the repository).
 //!
-//! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `manual-tests.md`,
-//! `results.json`, `github.json` (PR view preferences), and `worktrees/`.
+//! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `workflow.md` (an edited
+//! workflow prompt), `manual-tests.md`, `results.json`, `github.json` (PR view preferences),
+//! and `worktrees/`.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -135,6 +136,51 @@ impl PilotStore {
     /// Folder that holds worktrees where agents fix pull requests (`pr-<number>`).
     pub fn pr_worktrees_dir(&self) -> PathBuf {
         self.dir.join("pr-worktrees")
+    }
+
+    /// The edited workflow prompt (absent = built-in default).
+    pub fn workflow_path(&self) -> PathBuf {
+        self.dir.join("workflow.md")
+    }
+
+    /// Edited workflow prompt, or `None` for the built-in default (missing or empty file).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be read.
+    pub fn load_workflow(&self) -> Result<Option<String>, StoreError> {
+        match fs::read_to_string(self.workflow_path()) {
+            Ok(text) if text.trim().is_empty() => Ok(None),
+            Ok(text) => Ok(Some(text)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Creates `workflow.md` with the built-in default if it does not exist yet, so it can be
+    /// edited, and returns its path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when writing fails.
+    pub fn ensure_workflow_file(&self) -> Result<PathBuf, StoreError> {
+        let path = self.workflow_path();
+        if !path.exists() {
+            write_atomic(&path, crate::DEFAULT_WORKFLOW.as_bytes())?;
+        }
+        Ok(path)
+    }
+
+    /// Goes back to the built-in workflow by removing `workflow.md`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be removed.
+    pub fn reset_workflow(&self) -> Result<(), StoreError> {
+        match fs::remove_file(self.workflow_path()) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err.into()),
+            _ => Ok(()),
+        }
     }
 
     /// The manual test list file.

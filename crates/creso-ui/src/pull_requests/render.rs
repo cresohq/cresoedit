@@ -62,6 +62,7 @@ impl PullRequestsView {
                     .child("Pull requests"),
             )
             .child(div().flex_1())
+            .child(crate::pilot::docs_button("pr-docs"))
             .child(
                 Button::new("pr-refresh")
                     .xsmall()

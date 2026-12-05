@@ -170,6 +170,7 @@ impl PilotView {
                             .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx));
                     })),
             )
+            .child(super::docs_button("pilot-docs"))
             .child(
                 Button::new("pilot-settings")
                     .small()

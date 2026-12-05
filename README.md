@@ -59,6 +59,8 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 
 **Review what the agent changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Click a file to open its diff. With Codex, you can also rewind a chat to an earlier message and roll back its file edits.
 
+**Pull requests and Creso Pilot.** In the AI workspace, review and merge the repository's pull requests (or let an agent review them, or fix a failed merge), and let Creso Pilot work through your `agent:ready` GitHub issues one at a time, ending in pull requests. See the [guide](docs/creso-pilot.md).
+
 **Reuse your prompts.** Type `/` in the composer to insert a saved skill, run an agent slash command (for example Claude Code's `/compact` or Codex `/review`), or create a new skill.
 
 **Schedule a prompt for later.** Use the clock in the desktop composer to set a time (type the hour and minute, or nudge with ↑/↓). Planned messages send automatically while CresoEdit is running, even if the project's window is closed. Turn the feature off under **Settings → Agents**.
