@@ -1,12 +1,16 @@
 //! Sidebar tab content. The Explorer (Files tab) is its own view, [`FilesView`], drawn from a
-//! pushed [`ExplorerModel`]; the other tabs still render through the workspace.
+//! pushed [`ExplorerModel`], and the Outline is [`OutlineView`], drawn from a pushed
+//! [`OutlineSource`]; the other tabs still render through the workspace.
 
 mod explorer_model;
 mod files_view;
 mod indent;
+mod outline_tree;
+mod outline_view;
 
 pub(crate) use explorer_model::ExplorerModel;
 pub(crate) use files_view::FilesView;
+pub(crate) use outline_view::{OutlineSource, OutlineStatus, OutlineView};
 
 pub(crate) use indent::depth_indent_rems;
 use indent::indent_guide_rems;
@@ -44,8 +48,8 @@ impl CresoWorkspace {
         // The cached body slot does not stretch its content: fill it.
         let body = div().flex().flex_col().gap_2().size_full();
         match self.sidebar_tab {
-            // Drawn by the sidebar's own `FilesView`, which does not read the workspace.
-            SidebarTab::Files => body,
+            // Drawn by their own views, which do not read the workspace.
+            SidebarTab::Files | SidebarTab::Outline => body,
             SidebarTab::Search => body.child(self.render_search_panel(cx)),
             SidebarTab::Projects => body.child(self.render_projects_panel(cx)),
             SidebarTab::Git => body.child(self.render_git_panel(cx)),

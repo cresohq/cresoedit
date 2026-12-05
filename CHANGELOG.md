@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- New Outline sidebar tab (Cmd+Shift+E, or "Outline: Show Sidebar" in the command palette): it lists the classes, functions, methods, and constants of the active file, highlights the one the cursor is in, filters by name, and jumps to a symbol on click.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

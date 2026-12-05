@@ -39,6 +39,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_git_panel,
     },
     PaletteCommand {
+        label: "Outline: Show Sidebar",
+        keywords: "symbols structure functions classes",
+        execute: CresoWorkspace::open_outline_panel,
+    },
+    PaletteCommand {
         label: "Search: Find in Project",
         keywords: "workspace sidebar",
         execute: CresoWorkspace::focus_project_search,

@@ -45,3 +45,4 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 tracing-subscriber.workspace = true
 image.workspace = true
 tempfile.workspace = true
+proptest.workspace = true
