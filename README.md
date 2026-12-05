@@ -7,13 +7,14 @@
 <p align="center"><strong>Native Mac editing. Your choice of coding agent.</strong></p>
 
 <p align="center">
-  A GPU-rendered code editor built in Rust. Edit in splits, work with Git,
-  run your terminal, and talk to Codex, Claude Code, Cursor, and more agents
-  in the same workspace.
+  A GPU-rendered code editor built in Rust. Write code with Codex, Claude Code,
+  Cursor, and more agents side by side, or let Creso Pilot turn your GitHub
+  issues into pull requests while you do something else.
 </p>
 
 <p align="center">
   <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Apple Silicon</a></strong>
+  · <a href="#creso-pilot">Creso Pilot</a>
   · <a href="#agents">Agents</a>
   · <a href="#remote-companion">Remote Companion</a>
   · <a href="#editor">Editor</a>
@@ -42,36 +43,46 @@ https://github.com/user-attachments/assets/d42b5bc1-7b9b-43e2-8300-92ff779b2e4b
 ## Why CresoEdit?
 
 - **Truly native.** Written in Rust on [GPUI](https://www.gpui.rs/) and rendered on the GPU. No Electron, no WebView, and not a VS Code fork.
-- **Bring your own agent.** Six agent CLIs in one chat UI. Switch provider or account mid-conversation and keep using the subscriptions you already have.
+- **Bring your own agent.** Six agent CLIs in one chat UI. Turn on the ones you use, switch provider or account mid-conversation, and keep the subscriptions you already have.
+- **Agents that ship.** Creso Pilot works through your `agent:ready` issues one by one and ends each with a pull request. Agents review PRs, fix merge conflicts, and write test notes for you.
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
-- **Local-first.** No telemetry. The Remote Companion runs on your own network and is off until you turn it on.
-- **Open source.** MIT licensed.
+- **Local-first and open source.** No telemetry, MIT licensed. The Remote Companion runs on your own network and is off until you turn it on.
 
-![CresoEdit editing its own Rust source, with a Claude Code chat on the left and the project explorer on the right.](docs/media/workspace.webp)
+![CresoEdit with a Claude Code chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
+
+## Creso Pilot
+
+**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
+
+![Creso Pilot running: the current issue is being prepared, one issue waits for its dependency, two pull requests are open, and the agents' manual test notes are listed below.](docs/media/creso-pilot.webp)
+
+- **Provider fallback.** Put several agents in order. If one hits its usage limit or fails, the next continues the same issue; when none is available, the Pilot waits and retries.
+- **Product questions stay yours.** When an issue leaves something open, the agent asks on the issue, labels it `agent:blocked`, and the Pilot moves on.
+- **Manual test notes.** After each issue, the agent writes down how to try the change. Tick them off in the Pilot view.
+- **Control it from your phone.** Start, pause, and stop the Pilot from the Remote Companion, and get a desktop notification when an issue is done.
+
+**Review and merge in the same window.** The **Pull requests** view lists the repository's open PRs with checks and review state. Read the description and changed files, comment, approve, or merge. **Review with agent** has any agent review the PR and posts its findings as one review comment. When a merge fails because of conflicts, **Fix and merge with agent** resolves them in a separate worktree, runs the checks, and merges.
+
+![A pull request in CresoEdit with the Review with agent menu open, listing Antigravity, Codex, Cursor, and Claude Code.](docs/media/pull-requests.webp)
+
+Everything goes through the GitHub CLI (`gh`), and nothing runs while the views are closed. See the [Creso Pilot guide](docs/creso-pilot.md).
 
 ## Agents
 
-**Two ways to work with an agent.** Open the sidebar dock with `⌘L` to keep chat next to your code, or press `⌘I` to give the agent the entire workspace. Attach the current file or a selection to either view.
+**Two ways to work with an agent.** Open the dock with `⌘L` to keep the chat next to your code, or press `⌘I` to give the agent the whole window. Attach the current file or a selection with `⌘⇧L`.
 
-**Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, and Claude Code also support isolated profiles, so you can sign into each account once and choose it from the chat's account menu.
+**Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, and Claude Code also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
-![The full-window AI workspace with four provider tabs and the Codex menu open to switch between two account profiles.](docs/media/agents.webp)
+![The full-window AI workspace with a finished agent chat and the provider menu open to switch to Antigravity, Codex, or Cursor.](docs/media/agents.webp)
 
-**Review what the agent changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Click a file to open its diff. With Codex, you can also rewind a chat to an earlier message and roll back its file edits.
-
-**Pull requests and Creso Pilot.** In the AI workspace, review and merge the repository's pull requests (or let an agent review them, or fix a failed merge), and let Creso Pilot work through your `agent:ready` GitHub issues one at a time, ending in pull requests. See the [guide](docs/creso-pilot.md).
-
-**Reuse your prompts.** Type `/` in the composer to insert a saved skill, run an agent slash command (for example Claude Code's `/compact` or Codex `/review`), or create a new skill.
-
-**Schedule a prompt for later.** Use the clock in the desktop composer to set a time (type the hour and minute, or nudge with ↑/↓). Planned messages send automatically while CresoEdit is running, even if the project's window is closed. Turn the feature off under **Settings → Agents**.
-
-**Dictate a prompt. Listen to the reply.** Use the composer microphone for dictation, with a downloadable Whisper model for offline transcription. In **Settings → Speech**, download a Piper voice, then click the speaker icon on a completed assistant reply to hear it read aloud.
-
-![Speech settings with the local Whisper engine, downloadable models, and Piper read-aloud voices.](docs/media/speech-settings.webp)
+- **See what changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Undo the edits of a single message, or rewind a Codex chat.
+- **Reuse your prompts.** Type `/` to insert a saved skill or run an agent command such as Claude Code's `/compact` or Codex `/review`.
+- **Out of usage? Schedule the next message.** Use the clock in the composer to pick a time. Planned messages send on their own while CresoEdit is running, even when the project's window is closed.
+- **Dictate a prompt, listen to the reply.** Offline dictation with a downloadable Whisper model, and Piper voices that read replies aloud (**Settings → Speech**).
 
 ### Supported agents
 
-Install, update, or locate every CLI under **Settings → Agents**. CresoEdit checks for CLI updates on startup and every four hours, and **Update All** applies them at once. Sign in with your provider and start a chat from any open project.
+Install, update, enable, or disable every CLI under **Settings → Agents**. CresoEdit checks for CLI updates on startup and every four hours, and **Update All** applies them at once.
 
 | Provider | CLI | Multiple accounts | Notes |
 | --- | --- | :---: | --- |
@@ -82,52 +93,30 @@ Install, update, or locate every CLI under **Settings → Agents**. CresoEdit ch
 | OpenCode | `opencode acp` | | Free models work without an account; run `opencode auth login` for other providers |
 | Pi | `pi-acp` + `pi` | | Needs Node.js 22.19+, `npm`, and a configured [model](https://docs.pi.dev/latest/models); tools run through Pi's own permissions |
 
-CLIs installed from CresoEdit live in their default locations, for example `~/.opencode/bin/opencode` and `~/.npm-global/bin/pi`. Available models, permissions, and account features depend on the provider.
+Available models, permissions, and account features depend on the provider.
 
 ## Remote Companion
 
-**Continue your agent sessions from your phone or another browser.** Enable **Settings → Remote** and pair a device with a one-time QR code or 12-character code. The Remote Companion is off by default and opens no port until you enable it.
+**Your agents, in your pocket.** Enable **Settings → Remote** and pair your phone or another browser with a one-time QR code. Stream replies, approve tool permissions and plans, start new chats, check uncommitted Git files, and run the Creso Pilot. Pin a project under **Settings → Remote → Always-Available Projects** to reach it while CresoEdit is running, even with its window closed.
 
-**Work on multiple projects in parallel.** The project switcher lists open and pinned projects as well as projects with ongoing agent work. Badges show background projects (**BG**), active work, and pending approvals. Pin a project under **Settings → Remote → Always-Available Projects** to keep it available while CresoEdit is running, even when its window is closed. Stream replies, approve tool permissions and plans, switch models, start new chats, browse archived chats, and check uncommitted Git files.
+| Creso Pilot | Active chats | Live chat | Git status |
+| --- | --- | --- | --- |
+| ![The Pilot tab on the phone: running, the current issue, and pull requests that are open.](docs/media/remote-mobile-pilot.webp) | ![The chat list on the phone with Pilot, review, and fix chats.](docs/media/remote-mobile-chats.webp) | ![A finished agent reply on the phone with the message composer.](docs/media/remote-mobile-chat.webp) | ![The Git tab on the phone with the branch and changed files.](docs/media/remote-mobile-git.webp) |
 
-**Secure pairing.** Pairing codes expire after two minutes and work once. Each paired device gets its own random token, CresoEdit stores only its hash, and you can revoke devices at any time.
-
-Use it over your local Wi-Fi without extra infrastructure, or behind an HTTPS reverse proxy (`nginx`, `tailscale serve`) as an installable full-screen web app. See the [Remote Companion guide](docs/remote-companion.md).
-
-![CresoEdit Remote Companion desktop two-pane layout with project sidebar, active chat list, and live Codex conversation.](docs/media/remote-desktop.webp)
-
-| Active chats & projects | Live chat |
-| --- | --- |
-| ![Mobile chat list showing open projects, live working badge, and bottom navigation.](docs/media/remote-mobile-chats.webp) | ![Mobile live chat view with provider/model subtitle and composer.](docs/media/remote-mobile-chat.webp) |
-| **New agent chat** | **Git status** |
-| ![Mobile new agent chat sheet with provider, profile, and model selection.](docs/media/remote-mobile-new-chat.webp) | ![Mobile Git tab listing current branch, staged changes, and modified files.](docs/media/remote-mobile-git.webp) |
-
-## A workspace for the whole change
-
-- **Find the file.** Jump straight to a tab or project file with Quick Open, or search and replace across the project.
-- **Stay in context.** Keep related files side by side and run your project's commands in the integrated terminal.
-- **Switch branches and review changes.** Open the Git branch switcher with `⌘⇧B`, sync or publish from the status bar, review diffs in the Git sidebar, and toggle inline blame on the active line.
-- **Make it yours.** Move the project sidebar to either side and customize keyboard shortcuts, type size, UI zoom, file icons, and themes.
-
-![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
-
-| Sidebar on the right | Icon pack settings |
-| --- | --- |
-| ![The project explorer on the right and the agent dock on the left.](docs/media/sidebar-right.webp) | ![Icon settings showing the selected pack and folder icon style.](docs/media/icon-pack-settings.webp) |
+**Private by design.** The Companion is off by default and opens no port until you enable it. Pairing codes expire after two minutes and work once, each device gets its own token (CresoEdit stores only its hash), and you can revoke devices at any time. Use it on your Wi-Fi, or behind an HTTPS reverse proxy (`nginx`, `tailscale serve`) as an installable web app. See the [Remote Companion guide](docs/remote-companion.md).
 
 ## Editor
 
-- **Quick Open does more than files.** Press `⌘T` and type `:42` or `file:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
-- **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview, and use the breadcrumb bar to see where you are.
-- **Fast everyday editing.** Select the next occurrence with `⌘D`, toggle comments with `⌘/`, fold code, and reopen closed tabs with `⌘⇧W`.
-- **See the whole file.** Outline sidebar, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
-- **Run project tasks.** Save commands such as `cargo test` in `.cresoedit/tasks.toml` and run them with `⌘⌥R`.
+- **Quick Open does more than files.** Press `⌘T` and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
+- **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview.
+- **Fast everyday editing.** Multi-cursor with `⌘D` and Select All Occurrences, comments with `⌘/`, folding, snippets, and Format on save.
+- **See the whole file.** Outline, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
-- **Preview, not just text.** Preview Markdown and images, and compare changed images before and after in the Git sidebar.
-- **Local History.** Compare earlier versions of a file and restore one when you need to.
-- **Terminal that links back.** `⌘`-click a `file:line` path or stack trace in the integrated terminal to open that line in the editor.
-- **Git without leaving the window.** Stage, commit, sync, and publish; work with submodules; read inline blame; and generate commit messages with your agent.
-- **Explorer that keeps up.** Drag files in from Finder, paste screenshots straight into a folder, and copy absolute or relative paths from the context menu.
+- **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B`; read inline blame; and let your agent write the commit message.
+- **Terminal and tasks.** `⌘`-click a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R`.
+- **And more.** Split view, Markdown and image previews, Local History, `.editorconfig` support, and customizable shortcuts, fonts, and file icons.
+
+![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
 ## Themes
 
