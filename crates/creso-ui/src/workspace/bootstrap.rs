@@ -97,9 +97,7 @@ impl CresoWorkspace {
             Self::new_agent_option_picker_input(window, cx);
         let crash_notice = app_state::take_crash_notice(cx);
         let git_commit_input = Self::create_git_commit_input(window, cx);
-        let project_search_inputs = Self::create_search_inputs(window, cx);
-        let (project_filter_input, project_filter_sub) =
-            Self::create_project_filter_input(window, cx);
+        let search = Self::create_search_state(window, cx);
         let focus_handle = Self::schedule_startup_tasks(window, cx);
         let (pending_project_path, pending_restore_files, pending_restore_active) =
             Self::schedule_initial_restore(initial_session, window, cx);
@@ -134,17 +132,7 @@ impl CresoWorkspace {
                 cx,
             ),
             git: GitWorkspaceState::new(git_commit_input),
-            search: SearchWorkspaceState {
-                inputs: project_search_inputs,
-                task: None,
-                project_filter_input,
-                _project_filter_sub: project_filter_sub,
-                prefs: search::ProjectSearchPrefs::default(),
-                results: None,
-                selected_hit: None,
-                pending_replace: None,
-                project_exists: HashMap::new(),
-            },
+            search,
             explorer: ExplorerWorkspaceState {
                 focus_handle: cx.focus_handle(),
                 scroll: UniformListScrollHandle::new(),
@@ -178,6 +166,7 @@ impl CresoWorkspace {
                 active: Self::initial_onboarding_modal(onboarding_completed, window, cx),
                 explorer_prompt: None,
                 pending_delete: Vec::new(),
+                tasks: cx.new(|_| crate::tasks::ProjectTasks::default()),
             },
             tab_bar: TabBarUiState::default(),
             pending_project_path,
@@ -187,6 +176,27 @@ impl CresoWorkspace {
             symbols: crate::symbol_navigation::SymbolIndexState::default(),
             sidebar_tab: initial_sidebar_tab,
             extensions: extensions::ExtensionSidebar::new(window, cx),
+        }
+    }
+
+    /// Project search inputs and an empty result state.
+    fn create_search_state(
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> SearchWorkspaceState {
+        let inputs = Self::create_search_inputs(window, cx);
+        let (project_filter_input, project_filter_sub) =
+            Self::create_project_filter_input(window, cx);
+        SearchWorkspaceState {
+            inputs,
+            task: None,
+            project_filter_input,
+            _project_filter_sub: project_filter_sub,
+            prefs: search::ProjectSearchPrefs::default(),
+            results: None,
+            selected_hit: None,
+            pending_replace: None,
+            project_exists: HashMap::new(),
         }
     }
 

@@ -74,6 +74,7 @@ impl CresoWorkspace {
                 this.attach_active_editor_context_to_agent(window, cx);
             }))
             .on_action(cx.listener(Self::on_toggle_terminal))
+            .on_action(cx.listener(crate::tasks::on_run_task))
             .on_action(cx.listener(|_this, _: &ToggleFullscreen, window, _cx| {
                 window.toggle_fullscreen();
             }))

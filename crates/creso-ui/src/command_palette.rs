@@ -108,6 +108,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: |workspace, _, cx| workspace.toggle_minimap(cx),
     },
     PaletteCommand {
+        label: "Tasks: Run Task",
+        keywords: "run command script build test terminal",
+        execute: crate::tasks::open_run_task_picker,
+    },
+    PaletteCommand {
         label: "Editor: Toggle Split",
         keywords: "pane layout",
         execute: CresoWorkspace::toggle_split_editor,
@@ -184,6 +189,8 @@ mod tests {
             (">invisibles", "Editor: Toggle Show Whitespace"),
             (">occurrences", "Editor: Select All Occurrences"),
             (">multi cursor", "Editor: Select All Occurrences"),
+            (">run task", "Tasks: Run Task"),
+            (">tasks", "Tasks: Run Task"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

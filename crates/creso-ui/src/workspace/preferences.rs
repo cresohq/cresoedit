@@ -245,6 +245,9 @@ impl CresoWorkspace {
         if let Some(search) = search {
             search.update(cx, |input, cx| input.set_value("", window, cx));
         }
+        if category == SettingsCategory::Tasks {
+            crate::tasks::reload_project_tasks(self, cx);
+        }
         cx.notify();
     }
 
