@@ -3,7 +3,7 @@
 //! Properties are resolved once per opened file on the background executor through a shared
 //! per-directory cache and re-resolved only when the watcher reports a changed `.editorconfig`.
 //! Nothing here runs while typing, scrolling, or rendering. The workspace glue lives in
-//! `preferences.rs` (indentation, resolution) and `documents/save.rs` (save rules).
+//! `config.rs` (indentation, resolution) and `documents/save.rs` (save rules).
 
 use std::collections::HashMap;
 use std::path::Path;

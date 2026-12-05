@@ -1,11 +1,14 @@
 //! Shared vs per-window config apply helpers for the workspace, including attaching bracket
-//! pair colorizers to editors in line with the setting, language, large-file mode, and theme.
+//! pair colorizers to editors in line with the setting, language, large-file mode, and theme, and
+//! applying `.editorconfig` indentation to open editors.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use creso_core::theme::DEFAULT_DARK;
-use creso_core::{AppConfig, DocumentId, FileDisplay};
+use creso_core::{AppConfig, Document, DocumentId, FileDisplay};
 use gpui_kit::base::input::VisibleStyleProvider;
+use gpui_kit::component::input::TabSize;
 use gpui_kit::{App, Context, Window};
 
 use super::CresoWorkspace;
@@ -258,6 +261,125 @@ impl CresoWorkspace {
             "Bracket pair colors: On"
         } else {
             "Bracket pair colors: Off"
+        });
+        cx.notify();
+    }
+}
+
+/// `.editorconfig` glue: resolve properties off the UI thread and apply the indentation to open
+/// editors. Save rules live in `documents/save.rs`.
+impl CresoWorkspace {
+    /// Tab settings for the editor of `doc_id`: its `.editorconfig` over the global tab size.
+    pub(in crate::workspace) fn editor_tab_size(&self, doc_id: DocumentId) -> TabSize {
+        let enabled = self.config.editorconfig;
+        (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size)
+    }
+
+    /// Re-applies indentation to every open editor whose effective value changed.
+    pub(crate) fn sync_all_editor_indentation(&mut self, cx: &mut Context<'_, Self>) {
+        for (&doc_id, slot) in &self.editors {
+            let enabled = self.config.editorconfig;
+            let tab = (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size);
+            if self.explorer.editorconfig.mark_applied(doc_id, tab) {
+                slot.state
+                    .update(cx, |editor, cx| editor.set_tab_size(tab, cx));
+            }
+        }
+    }
+
+    /// Resolves the `.editorconfig` properties of `doc_id` off the UI thread and applies them.
+    pub(in crate::workspace) fn resolve_editorconfig(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let editors = &self.editors;
+        self.explorer
+            .editorconfig
+            .retain_open(|id| editors.contains_key(id));
+        if !self.config.editorconfig {
+            return;
+        }
+        let Some(path) = self
+            .tabs
+            .document(doc_id)
+            .and_then(|doc| doc.path().map(Path::to_path_buf))
+        else {
+            self.explorer.editorconfig.forget(doc_id);
+            return;
+        };
+        let ticket = self.explorer.editorconfig.begin_resolve();
+        cx.spawn_in(window, async move |this, cx| {
+            let cache = ticket.cache;
+            let (path, props) = cx
+                .background_executor()
+                .spawn(async move {
+                    let props = cache.resolve(&path);
+                    (path, props)
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                let current_path = ws.tabs.document(doc_id).and_then(Document::path);
+                let current = ws.config.editorconfig
+                    && current_path == Some(path.as_path())
+                    && ws.editors.contains_key(&doc_id);
+                if current
+                    && (ws.explorer.editorconfig).finish_resolve(doc_id, ticket.generation, props)
+                {
+                    ws.sync_all_editor_indentation(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn resolve_all_editorconfig(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        let ids: Vec<DocumentId> = self.editors.keys().copied().collect();
+        for doc_id in ids {
+            self.resolve_editorconfig(doc_id, window, cx);
+        }
+    }
+
+    /// Re-resolves open documents after the watcher reported a changed `.editorconfig`.
+    pub(in crate::workspace) fn editorconfig_paths_changed(
+        &mut self,
+        changed: &creso_projects::ChangedPaths,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.config.editorconfig
+            && !changed.is_empty()
+            && self.explorer.editorconfig.invalidate(changed)
+        {
+            self.resolve_all_editorconfig(window, cx);
+        }
+    }
+
+    /// Applies the `editorconfig` setting live.
+    pub(crate) fn apply_editorconfig_setting(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.explorer
+            .editorconfig
+            .set_enabled(self.config.editorconfig);
+        if self.config.editorconfig {
+            self.resolve_all_editorconfig(window, cx);
+        } else {
+            self.sync_all_editor_indentation(cx);
+        }
+    }
+
+    pub(crate) fn toggle_editorconfig(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.editorconfig = !self.config.editorconfig;
+        self.apply_editorconfig_setting(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.editorconfig {
+            "EditorConfig: On"
+        } else {
+            "EditorConfig: Off"
         });
         cx.notify();
     }

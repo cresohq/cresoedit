@@ -11,11 +11,10 @@ use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
 use crate::theme::pack_directory;
-use creso_core::sticky_scroll::{MAX_STICKY_SCROLL_LINES, MIN_STICKY_SCROLL_LINES};
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
-use gpui_kit::component::input::{EditorState, InputEvent, InputState, TabSize};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{AppContext, Context, Entity, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
@@ -150,109 +149,6 @@ impl CresoWorkspace {
         for slot in self.editors.values() {
             slot.state
                 .update(cx, |ed, cx| ed.set_show_whitespaces(show, window, cx));
-        }
-    }
-
-    /// Tab settings for the editor of `doc_id`: its `.editorconfig` over the global tab size.
-    pub(super) fn editor_tab_size(&self, doc_id: DocumentId) -> TabSize {
-        let enabled = self.config.editorconfig;
-        (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size)
-    }
-
-    /// Re-applies indentation to every open editor whose effective value changed.
-    pub(crate) fn sync_all_editor_indentation(&mut self, cx: &mut Context<'_, Self>) {
-        for (&doc_id, slot) in &self.editors {
-            let enabled = self.config.editorconfig;
-            let tab = (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size);
-            if self.explorer.editorconfig.mark_applied(doc_id, tab) {
-                slot.state
-                    .update(cx, |editor, cx| editor.set_tab_size(tab, cx));
-            }
-        }
-    }
-
-    /// Resolves the `.editorconfig` properties of `doc_id` off the UI thread and applies them.
-    pub(super) fn resolve_editorconfig(
-        &mut self,
-        doc_id: DocumentId,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let editors = &self.editors;
-        self.explorer
-            .editorconfig
-            .retain_open(|id| editors.contains_key(id));
-        if !self.config.editorconfig {
-            return;
-        }
-        let Some(path) = self
-            .tabs
-            .document(doc_id)
-            .and_then(|doc| doc.path().map(Path::to_path_buf))
-        else {
-            self.explorer.editorconfig.forget(doc_id);
-            return;
-        };
-        let ticket = self.explorer.editorconfig.begin_resolve();
-        cx.spawn_in(window, async move |this, cx| {
-            let cache = ticket.cache;
-            let (path, props) = cx
-                .background_executor()
-                .spawn(async move {
-                    let props = cache.resolve(&path);
-                    (path, props)
-                })
-                .await;
-            let _ = this.update(cx, |ws, cx| {
-                let current_path = ws.tabs.document(doc_id).and_then(Document::path);
-                let current = ws.config.editorconfig
-                    && current_path == Some(path.as_path())
-                    && ws.editors.contains_key(&doc_id);
-                if current
-                    && (ws.explorer.editorconfig).finish_resolve(doc_id, ticket.generation, props)
-                {
-                    ws.sync_all_editor_indentation(cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn resolve_all_editorconfig(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        let ids: Vec<DocumentId> = self.editors.keys().copied().collect();
-        for doc_id in ids {
-            self.resolve_editorconfig(doc_id, window, cx);
-        }
-    }
-
-    /// Re-resolves open documents after the watcher reported a changed `.editorconfig`.
-    pub(super) fn editorconfig_paths_changed(
-        &mut self,
-        changed: &creso_projects::ChangedPaths,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        if self.config.editorconfig
-            && !changed.is_empty()
-            && self.explorer.editorconfig.invalidate(changed)
-        {
-            self.resolve_all_editorconfig(window, cx);
-        }
-    }
-
-    /// Applies the `editorconfig` setting live.
-    pub(crate) fn apply_editorconfig_setting(
-        &mut self,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.explorer
-            .editorconfig
-            .set_enabled(self.config.editorconfig);
-        if self.config.editorconfig {
-            self.resolve_all_editorconfig(window, cx);
-        } else {
-            self.sync_all_editor_indentation(cx);
         }
     }
 
@@ -430,18 +326,6 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn toggle_editorconfig(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.config.editorconfig = !self.config.editorconfig;
-        self.apply_editorconfig_setting(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.editorconfig {
-            "EditorConfig: On"
-        } else {
-            "EditorConfig: Off"
-        });
-        cx.notify();
-    }
-
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
         self.config.confirm_delete = !self.config.confirm_delete;
         if !self.config.confirm_delete {
@@ -524,69 +408,6 @@ impl CresoWorkspace {
         self.config.theme_id = id;
         self.refresh_appearance(window, cx);
         self.persist_config_async(cx);
-    }
-
-    /// Gives the editor of `doc_id` sticky scroll when the setting is on and the file is not over
-    /// the large-file limits; removes it otherwise.
-    pub(super) fn apply_sticky_scroll(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-        let enabled = self.config.sticky_scroll
-            && self
-                .tabs
-                .document(doc_id)
-                .is_some_and(|doc| !doc.exceeds_syntax_highlight_limits());
-        let wanted = enabled.then_some(self.config.sticky_scroll_max_lines);
-        let current = slot
-            .state
-            .read(cx)
-            .sticky_scroll()
-            .map(gpui_kit::base::input::StickyScroll::max_lines);
-        if current != wanted {
-            slot.state.update(cx, |editor, cx| {
-                editor.set_sticky_scroll(wanted.map(crate::sticky_scroll::sticky_scroll), cx);
-            });
-        }
-    }
-
-    pub(super) fn sync_all_editor_sticky_scroll(&self, cx: &mut Context<'_, Self>) {
-        let doc_ids: Vec<DocumentId> = self.editors.keys().copied().collect();
-        for doc_id in doc_ids {
-            self.apply_sticky_scroll(doc_id, cx);
-        }
-    }
-
-    pub(crate) fn toggle_sticky_scroll(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
-        self.config.sticky_scroll = !self.config.sticky_scroll;
-        self.sync_all_editor_sticky_scroll(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.sticky_scroll {
-            "Sticky scroll: On"
-        } else {
-            "Sticky scroll: Off"
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn adjust_sticky_scroll_max_lines(
-        &mut self,
-        delta: isize,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let lines = self
-            .config
-            .sticky_scroll_max_lines
-            .saturating_add_signed(delta)
-            .clamp(MIN_STICKY_SCROLL_LINES, MAX_STICKY_SCROLL_LINES);
-        if lines == self.config.sticky_scroll_max_lines {
-            return;
-        }
-        self.config.sticky_scroll_max_lines = lines;
-        self.sync_all_editor_sticky_scroll(cx);
-        self.persist_config_async(cx);
-        self.set_info(format!("Sticky scroll max lines: {lines}"));
-        cx.notify();
     }
 
     pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {
