@@ -22,20 +22,29 @@
   },
   "scrolling_with_bracket_colors": {
     "AgentPanelView": 1,
-    "CresoWorkspace": 25,
+    "CresoWorkspace": 1,
     "PaneView": 50,
     "SidebarView": 1,
     "editor_pane": 50,
-    "render_active_modal": 25,
-    "render_split_editor_tree": 25
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
   },
   "scrolling_with_minimap": {
     "AgentPanelView": 1,
-    "CresoWorkspace": 25,
+    "CresoWorkspace": 1,
     "PaneView": 50,
     "editor_pane": 50,
-    "render_active_modal": 25,
-    "render_split_editor_tree": 25
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
+  "scrolling_with_sticky_scroll": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "PaneView": 50,
+    "SidebarView": 1,
+    "editor_pane": 50,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
   },
   "typing_single_pane": {
     "AgentPanelView": 2,
@@ -63,14 +72,14 @@
   },
   "typing_with_bracket_colors": {
     "AgentPanelView": 2,
-    "CresoWorkspace": 102,
+    "CresoWorkspace": 3,
     "FilesView": 1,
-    "PaneView": 102,
+    "PaneView": 53,
     "SidebarView": 2,
-    "editor_pane": 102,
-    "render_active_modal": 102,
+    "editor_pane": 53,
+    "render_active_modal": 3,
     "render_file_tree_section": 1,
-    "render_split_editor_tree": 102,
+    "render_split_editor_tree": 3,
     "status_bar": 3
   },
   "typing_with_git_sidebar": {
@@ -87,14 +96,26 @@
   },
   "typing_with_minimap": {
     "AgentPanelView": 2,
-    "CresoWorkspace": 111,
+    "CresoWorkspace": 8,
     "FilesView": 2,
-    "PaneView": 168,
+    "PaneView": 119,
     "SidebarView": 2,
-    "editor_pane": 168,
-    "render_active_modal": 111,
+    "editor_pane": 119,
+    "render_active_modal": 8,
     "render_file_tree_section": 2,
-    "render_split_editor_tree": 111,
+    "render_split_editor_tree": 8,
+    "status_bar": 3
+  },
+  "typing_with_sticky_scroll": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 3,
+    "FilesView": 1,
+    "PaneView": 103,
+    "SidebarView": 2,
+    "editor_pane": 103,
+    "render_active_modal": 3,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 3,
     "status_bar": 3
   }
 }
