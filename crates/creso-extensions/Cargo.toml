@@ -22,7 +22,7 @@ thiserror.workspace = true
 toml.workspace = true
 ureq.workspace = true
 wait-timeout.workspace = true
-wasmtime = { version = "36.0.23", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmtime = { version = "36.0.24", default-features = false, features = ["cranelift", "runtime", "std"] }
 zip.workspace = true
 
 [dev-dependencies]

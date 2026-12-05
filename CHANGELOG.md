@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Security
+
+- Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.
+
 ## 1.6.0
 
 ### Editor
