@@ -16,7 +16,7 @@ use crate::actions::{
 
 impl CresoWorkspace {
     pub(super) fn render_workspace_root(&self, cx: &Context<'_, Self>) -> Div {
-        div()
+        let root = div()
             .relative()
             .track_focus(&self.focus_handle)
             // Capture modal navigation and Escape before editors or completion menus swallow them.
@@ -104,19 +104,25 @@ impl CresoWorkspace {
                 this.refresh_active_project(window, cx);
             }))
             .on_action(cx.listener(Self::on_dismiss_modal))
-            .on_action(cx.listener(Self::on_format_document))
+            .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| {
+                this.show_context_file_history(window, cx);
+            }))
+            .on_action(cx.listener(Self::on_workspace_undo))
+            .on_action(cx.listener(Self::on_workspace_redo));
+        Self::with_editor_actions(root, cx)
+    }
+
+    /// Editing commands that act on the focused editor (formatting, cursors, line moves).
+    fn with_editor_actions(root: Div, cx: &Context<'_, Self>) -> Div {
+        root.on_action(cx.listener(Self::on_format_document))
             .on_action(cx.listener(Self::on_select_next_occurrence))
+            .on_action(cx.listener(Self::on_select_all_occurrences))
             .on_action(cx.listener(Self::on_edit_color_at_cursor))
             .on_action(cx.listener(Self::on_move_line_up))
             .on_action(cx.listener(Self::on_move_line_down))
             .on_action(cx.listener(Self::on_duplicate_line_up))
             .on_action(cx.listener(Self::on_duplicate_line_down))
             .on_action(cx.listener(Self::on_toggle_line_comment))
-            .on_action(cx.listener(|this, _: &ShowLocalHistory, window, cx| {
-                this.show_context_file_history(window, cx);
-            }))
-            .on_action(cx.listener(Self::on_workspace_undo))
-            .on_action(cx.listener(Self::on_workspace_redo))
     }
 
     pub(super) fn on_duplicate_line_up(

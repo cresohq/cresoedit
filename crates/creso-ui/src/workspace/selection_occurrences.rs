@@ -4,12 +4,16 @@ use std::ops::Range;
 
 use creso_core::DocumentId;
 use gpui_kit::component::input::{
-    EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt as _,
+    EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
 };
 use gpui_kit::{Context, Focusable as _, Task, Window};
 
+use super::select_all_occurrences::{
+    AllOccurrencesSource, OccurrencePlan, all_occurrences_plan, unfold_range,
+};
 use super::{CresoWorkspace, EditorSlot};
-use crate::actions::SelectNextOccurrence;
+use crate::actions::{SelectAllOccurrences, SelectNextOccurrence};
+use creso_core::{MAX_SELECTION_OCCURRENCE_BYTES, MAX_SELECTION_OCCURRENCES};
 
 #[derive(Clone, PartialEq, Eq)]
 struct SourceSelection {
@@ -25,6 +29,8 @@ pub(super) struct SelectionOccurrences {
     candidates: Vec<Range<usize>>,
     added: usize,
     has_added_occurrences: bool,
+    /// Pending Select All Occurrences scan; dropping it cancels the scan.
+    pub(super) select_all: Option<Task<()>>,
 }
 
 impl SelectionOccurrences {
@@ -36,6 +42,7 @@ impl SelectionOccurrences {
             candidates: Vec::new(),
             added: 0,
             has_added_occurrences: false,
+            select_all: None,
         }
     }
 
@@ -55,6 +62,11 @@ impl SelectionOccurrences {
                 .collect(),
             cx,
         );
+    }
+
+    /// Lets Escape collapse cursors added by another occurrence command, as after ⌘D.
+    pub(super) const fn mark_added(&mut self) {
+        self.has_added_occurrences = true;
     }
 
     fn finish(&mut self) -> bool {
@@ -79,10 +91,7 @@ impl EditorSlot {
             occurrences.added += 1;
             occurrences.has_added_occurrences = true;
             self.state.update(cx, |editor, cx| {
-                let start = editor.text().offset_to_position(range.start);
-                let end = editor.text().offset_to_position(range.end);
-                editor.unfold_at(start, cx);
-                editor.unfold_at(end, cx);
+                unfold_range(editor, &range, cx);
                 editor.add_selection(range, cx);
             });
         }
@@ -121,6 +130,102 @@ impl CresoWorkspace {
                 }
             }
             slot.add_next_occurrence(cx);
+        }
+    }
+
+    pub(super) fn on_select_all_occurrences(
+        &mut self,
+        _: &SelectAllOccurrences,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.select_all_occurrences(window, cx);
+    }
+
+    /// Selects every occurrence in the active editor. Matching runs on the background executor.
+    pub(crate) fn select_all_occurrences(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc_id) = self.active_focused_doc_id() else {
+            return;
+        };
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        let editor = slot.state.read(cx);
+        if editor.text().len() > MAX_SELECTION_OCCURRENCE_BYTES {
+            self.set_info(format!(
+                "File is too large to select all occurrences (over {} MiB)",
+                MAX_SELECTION_OCCURRENCE_BYTES / (1024 * 1024)
+            ));
+            cx.notify();
+            return;
+        }
+        let text = editor.text().clone();
+        let selection = editor.selected_range();
+        let reversed = editor.is_selection_reversed();
+        let revision = slot.revision;
+        slot.state.update(cx, |editor, cx| editor.focus(window, cx));
+
+        let state = slot.state.downgrade();
+        let search = selection.clone();
+        slot.selection_occurrences.select_all = Some(cx.spawn(async move |workspace, cx| {
+            let plan = cx
+                .background_executor()
+                .spawn(async move {
+                    all_occurrences_plan(&text.to_string(), search, MAX_SELECTION_OCCURRENCES)
+                })
+                .await;
+            let _ = workspace.update(cx, |workspace, cx| {
+                let source = AllOccurrencesSource {
+                    state,
+                    revision,
+                    selection,
+                    reversed,
+                };
+                workspace.apply_occurrence_plan(doc_id, &source, plan, cx);
+            });
+        }));
+    }
+
+    fn apply_occurrence_plan(
+        &mut self,
+        doc_id: DocumentId,
+        source: &AllOccurrencesSource,
+        plan: Option<OccurrencePlan>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        slot.selection_occurrences.select_all = None;
+        if !source.matches(&slot.state, slot.revision, cx) {
+            return;
+        }
+        let Some(plan) = plan else {
+            return;
+        };
+        let reversed = source.reversed && plan.primary == source.selection;
+        slot.state.update(cx, |editor, cx| {
+            unfold_range(editor, &plan.primary, cx);
+            editor.set_selected_range_with_direction(plan.primary.clone(), reversed, cx);
+            // `add_selection` scrolls to each new range. Adding them in reverse leaves the view
+            // on the first match after the primary selection.
+            for range in plan.others.iter().rev() {
+                unfold_range(editor, range, cx);
+                editor.add_selection(range.clone(), cx);
+            }
+        });
+        if !plan.others.is_empty() {
+            slot.selection_occurrences.mark_added();
+        }
+        if plan.truncated {
+            self.set_info(format!(
+                "Selected the first {MAX_SELECTION_OCCURRENCES} occurrences (limit reached)"
+            ));
+            cx.notify();
         }
     }
 
@@ -204,7 +309,7 @@ impl CresoWorkspace {
 }
 
 /// Find non-overlapping literal matches after the selection, then wrap to the start.
-fn matching_ranges(text: &str, selected: Range<usize>) -> Vec<Range<usize>> {
+pub(super) fn matching_ranges(text: &str, selected: Range<usize>) -> Vec<Range<usize>> {
     let Some(needle) = text
         .get(selected.clone())
         .filter(|needle| !needle.is_empty())
@@ -231,7 +336,10 @@ fn matching_ranges(text: &str, selected: Range<usize>) -> Vec<Range<usize>> {
         .collect()
 }
 
-fn selectable_ranges(matches: &[Range<usize>], selected: Range<usize>) -> Vec<Range<usize>> {
+pub(super) fn selectable_ranges(
+    matches: &[Range<usize>],
+    selected: Range<usize>,
+) -> Vec<Range<usize>> {
     // gpui-kit merges touching selections. Keep a gap so each edit replaces one match.
     let mut last_end = None;
     matches

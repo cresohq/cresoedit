@@ -350,6 +350,7 @@ fn start_check(cx: &mut App, kind: CheckKind) {
                 info!("CresoEdit update available");
                 set_phase(UpdatePhase::Available, cx);
             }
+            
             Ok(false) => {
                 if kind == CheckKind::Manual {
                     set_phase(UpdatePhase::UpToDate, cx);

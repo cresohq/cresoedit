@@ -73,6 +73,11 @@ const COMMANDS: &[PaletteCommand] = &[
         },
     },
     PaletteCommand {
+        label: "Editor: Select All Occurrences",
+        keywords: "multi cursor multiple selections matches",
+        execute: CresoWorkspace::select_all_occurrences,
+    },
+    PaletteCommand {
         label: "Git: Switch Branch",
         keywords: "checkout",
         execute: CresoWorkspace::open_branch_switcher,
@@ -172,6 +177,8 @@ mod tests {
             (">collapse folders", "Files: Collapse All Folders"),
             (">whitespace", "Editor: Toggle Show Whitespace"),
             (">invisibles", "Editor: Toggle Show Whitespace"),
+            (">occurrences", "Editor: Select All Occurrences"),
+            (">multi cursor", "Editor: Select All Occurrences"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())
