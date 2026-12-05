@@ -62,6 +62,7 @@ impl CresoWorkspace {
         if show_whitespace_changed {
             self.sync_all_editor_show_whitespace(window, cx);
         }
+        self.sync_all_editor_indent_guides(window, cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
             self.recompute_editor_gutter_in_memory(id, cx);
@@ -95,6 +96,7 @@ impl CresoWorkspace {
         if show_whitespace_changed {
             self.sync_all_editor_show_whitespace(window, cx);
         }
+        self.sync_all_editor_indent_guides(window, cx);
         self.reapply_keybindings(cx);
         self.sync_terminal_grid_size(window, cx);
         self.refresh_appearance(window, cx);

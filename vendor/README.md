@@ -20,6 +20,7 @@ Files that differ from the published crate:
 | `src/input/base/state.rs` | `long_lines` cache field, `EditorState::default_rope` (O(1) shared initial text), and integration tests for line windowing, modifier-hover and modifier-click navigation. |
 | `src/input/mod.rs`, `src/input/editor/display_map/mod.rs` | Module registration. |
 | `src/input/editor/lsp/hover.rs`, `src/input/editor/lsp/overlay.rs` | Let hover providers opt into a host-managed tooltip for short mouse hints, and show hovers they know at once (`immediate_hover`, links) without the mouse delay. |
+| `src/input/editor/indent_guides.rs` (new), `src/input/editor/indent.rs`, `src/input/base/mode.rs`, `src/input/base/element.rs` | Indent guides: GPUI-free row layout (whitespace-only and `\r` lines bridge a block, guides cover wrapped rows), the active guide of the block at the cursor painted stronger, the Explorer's guide color (`border.opacity(0.65)`), an optional guide width (`indent_guide_size` / `set_indent_guide_size`, falls back to the tab size), and `indent_guides_enabled`. |
 | `src/input/editor/lsp/definitions.rs`, `src/input/editor/mod.rs` | Resolve immediate links at the mouse click offset and let providers show compact tooltips on modifier-hover. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked

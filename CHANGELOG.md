@@ -1,0 +1,509 @@
+# Changelog
+
+Upcoming changes go under **Unreleased**. Each release moves them under the
+new version heading.
+
+## Unreleased
+
+### Editor
+
+- Code editors show indent guides: a faint vertical line per indentation level that follows the file's indentation width and runs through blank lines, with the guide of the block at the cursor drawn stronger. Turn them off under Settings → Editor → Indent guides.
+
+### Security
+
+- Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.
+
+## 1.6.0
+
+### Editor
+
+- Markdown preview keeps its scroll position when you switch tabs and come back.
+- Open Local History to compare earlier versions of a file and restore a version.
+- Hovering over a URL shows a compact shortcut tooltip right away, just above the link; it stays put instead of trailing the pointer.
+- The URL tooltip follows the hovered link while holding Cmd/Ctrl.
+- Cmd/Ctrl-click opens only the URL you clicked, even when the text cursor is on another link.
+
+### Agents
+
+- AI commit messages with Cursor are much faster: they now use a small, fast model (such as Luna, Haiku, or Flash) instead of the first high-effort model in Cursor's list.
+- Pasted text, terminal selections, code snippets, and plan checklists show their icons again instead of an empty space.
+- Skills inserted with `/` show a skill icon in the prompt and the chat instead of a file icon.
+- Agent tab tooltips stay on one short line while a long, multi-line tool call (such as a shell script) is running.
+- Stopping a running agent turn leaves a “Stopped by user.” note in the chat that is kept after reopening it.
+- The chat sidebar in the fullscreen AI Workspace can be collapsed; hovering the left edge slides it back out until you move away.
+- Hovering a chat tab shows its title on one line, cut after 64 characters by default; change the length under Settings → Agents → Chat tooltip length.
+- Archived chats show the date and time of their last change. Settings → Agents → Clock format picks a 12- or 24-hour clock or follows your system.
+- Delete all archived chats in the archive view (or only those for the selected provider filter) after a confirmation.
+- Planned messages survive closing and reopening CresoEdit. Any whose send time passed while the app was closed are sent right after you reopen the project.
+- Queued messages survive closing and reopening CresoEdit. If the agent was still working through the queue, it picks up where it left off; a paused queue stays paused until you send it.
+- Scheduled prompts reconnect to idle agent chats before sending and wait their turn if the agent is busy.
+- Planned messages now also send when the project's window is closed, as long as CresoEdit is running (for example for projects pinned for Remote Companion).
+- Undo the file changes from a single agent message across all providers, preserving later edits where possible.
+- Composer buttons no longer flicker on hover while a voice dictation is recording.
+- Claude and other ACP agent chats no longer get stuck showing "working" after a reply finishes; Stop now also releases a chat that is stuck this way, so queued and Send now messages go out again.
+- Typing `/` in the agent composer now also lists the agent's own slash commands (for example Claude Code's `/compact` or `/review`, including custom commands); Enter runs a command, or inserts it when it needs arguments.
+- Slash commands keep working when files are attached to the message.
+- Codex chats now offer `/compact`, `/review` (uncommitted changes, or what you describe after it) and your Codex skills in the `/` menu.
+- The `/` menu lists an agent's commands right away in new or reconnecting chats, using the list that agent last reported in the project.
+
+### Remote Companion
+
+- Scheduled agent prompts (clock / send-at time) now appear in the Remote Companion chat, with Send now and Remove.
+
+### Performance
+
+- Typing in the editor triggers fewer redraws of the open agent chat.
+- Scrolling the agent chat in the side dock no longer redraws the editor panes next to it, and typing or moving the cursor in one split pane no longer redraws the other panes.
+- Typing in the editor and scrolling the agent dock no longer redraw the sidebar, and scrolling the Explorer no longer redraws the editor.
+- Agent chats scroll more smoothly, and typing in the chat input no longer redraws the messages above it.
+- With interface zoom other than 100%, tooltips and the sidebars no longer flicker between a small and a large text size.
+
+- Closing a terminal tab no longer freezes the window briefly while the shell shuts down, and closed shells no longer linger as zombie processes.
+- Open files outside the project folder (for example on a network drive or in iCloud) are checked for outside changes in the background, so a slow drive can no longer stall the editor.
+- Color swatches stay in place while you type instead of flickering on every keystroke.
+- Typing stays smooth when the active file lives outside the project folder or behind a symlink, and the agent composer no longer checks the dictation model file on every frame.
+- Remote Companion uses less CPU while a phone is connected to a repository with many changed files, and typing no longer updates the window title on every keystroke.
+
+## 1.5.0
+
+### Updates
+
+- Automatic update checks now run every hour while CresoEdit is open (was every 4 hours).
+
+### Performance
+
+- Updated the UI toolkit to gpui-kit 0.12, which brings editor fixes for code folding, hover popovers and IME input, and keeps screen-reader support fast in large files.
+- Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
+- Typing in very large files no longer drops frames, and each open file keeps one copy of its text in memory instead of three. Saving writes large files straight to disk without building them in memory first.
+- Large agent chat archives use less memory at startup. The archive list loads from metadata, and CresoEdit reads a chat's messages when you open it on desktop or in Remote Companion.
+- Eliminated multi-second editor freezes while scrolling or typing with multiple windows and active agents by batching/yielding agent stream events, checking persistence throttle before cloning chat stores, coalescing background chat saves into compact JSON, offloading Remote Companion snapshot syncing with shared `Arc` messages, and removing full-file string copies on editor scroll/render and keystroke completions.
+- Split active and archived agent chats into separate per-workspace files (`<hash>.json` and `<hash>.archive.json`) with automatic migration so live chat saves only write active conversations instead of rewriting unchanged archived history.
+- Made opening, scrolling, hovering, and editing very large files (such as multi-megabyte SQL dumps) smooth by automatically switching oversized or very-long-line buffers to plain text without soft wrap, bounding URL/color/symbol/completion/selection-occurrence work, culling color-swatch and URL-cursor overlays to the visible viewport, and moving hover/definition copies off the UI thread.
+- Eliminated per-frame filesystem syscalls in inline Git blame, the Explorer tree, and the Projects panel, stopped `Shift` keystrokes from re-rendering the full workspace, eliminated redundant `projects.toml` writes and watcher self-reload echoes on autosave, and gated periodic Git status polls so unchanged ticks do zero UI work or redundant gutter/blame diffs.
+
+### Editor
+
+- Added a **Color picker file extensions** setting (under Settings → Editor) to restrict inline color previews and the color picker to specific file formats (e.g. `json, css`), or leave empty for all files.
+- Added a **Symbol search & Go to Definition** toggle (under Settings → Editor) to disable project symbol indexing, Quick Open symbol search (`@` / `#`), symbol hover previews, and `⌘Click` / `F12` Go-to-Definition.
+- Clicking a Project Search result centers the match in the editor even when the file is already open.
+
+### Agents
+
+- Plan agent prompts for later with a clock in the composer (desktop): type hour and minute, or nudge with ↑/↓. Scheduled messages send automatically while CresoEdit stays open; turn the feature off under Settings → Agents.
+- Switch providers from the chat header and keep working in the same tab. Your next message includes recent conversation history to give the new provider context.
+- The first prompt appears in the chat while the agent connects, on desktop and in the Remote Companion. Later prompts wait in the queue.
+- Long own prompts in agent chat start collapsed (~5 lines) with Show more / Show less, on desktop and in the mobile Remote Companion.
+
+### Explorer
+
+- Clicking the first folder in a compacted path (`folder/nested`) collapses the chain again when it is expanded.
+- Right-click a file or folder in the Explorer (or an editor tab) to copy its absolute or project-relative path.
+- Right-click a file or folder in the Explorer, or a terminal session tab, to open Terminal.app or a new integrated terminal tab in that folder.
+
+### Git
+
+- Switching or merging branches now matches standard Git (and Cursor / VS Code) by allowing tracked files on the target branch to overwrite locally gitignored files (such as build artifacts like `mix-manifest.json` after removing them from Git and adding them to `.gitignore`), while still protecting modified and non-ignored untracked files.
+
+### Themes
+
+- Added six low-glare **Matte** light themes (Creso Linen, Creso Mist, Creso Sage, Creso Dusk Rose, Creso E-Ink, and Creso Sand) with a `Matte` category badge and category filtering in the theme picker.
+
+## 1.4.0
+
+### Performance
+
+- Keep typing and editing normally while the integrated terminal streams output. Terminal frames are prepared in the background, the terminal refreshes up to about 30 times per second, and plain text is drawn in runs.
+- In three 15-second `seq` runs on an Apple M3 Pro with the CresoEdit project open, the new build used about 383 MiB of macOS memory footprint under load, down from 427–428 MiB in 1.3.0. App CPU use fell from 109–110% to 105–106% of one core. Both builds processed about 22 million numbers in the final run.
+- Reduced editor and sidebar redraws by updating streaming replies and the elapsed timer directly in the Agent Dock and fullscreen chat.
+- Cut language-pack startup memory by ~98% (~334 MB down to ~5 MB when all 28 language packs are installed) and startup loading time from ~2 s to ~10 ms by loading Tree-sitter grammars on demand when you first open a language, while also sharing one WebAssembly engine across editor add-ons.
+- Reduced the macOS ARM64 app binary from 97.0 MiB to 58.7 MiB (39% smaller) and logo texture memory from ~16 MB to ~256 KB by moving unused branding variants out of the bundle and optimizing the embedded app icon.
+- Made typing in large files noticeably smoother by moving symbol updates, Git gutter/blame diffs, and URL link scanning off the UI thread with a single shared buffer snapshot, and cutting unnecessary full-window re-renders.
+- Made project symbol indexing more memory-efficient and incremental on file edits, limited automatic disk reloads to only the open tabs that actually changed, and eliminated idle Remote Companion background cloning and diffing when nothing changed or no device is connected.
+
+### Extensions
+
+- The sidebar shows a flush-left Languages heading and compact rows with file types, installed versions, and Remove in the row menu.
+
+### Agents
+
+- Pressing ⌘L once in the fullscreen AI workspace returns to the editor with the Agent Dock open.
+- Codex rewind shows when only the chat can be rewound and warns about unrecorded file changes. Codex prefers edits that CresoEdit can restore.
+- Desktop agent chats now show a collapsible “Changed files” bar above the composer listing files edited in that chat with live Git `+added / -removed` counts; click a file to open its Git diff in the center viewer (or open the file directly in the editor).
+- After switching Codex/Cursor/Claude accounts mid-chat, the next message (e.g. “continue”) includes the prior conversation so the new CLI session still has context.
+- Agent chats keep recent in-progress replies across app crashes by checkpointing while a turn is still streaming.
+- Desktop tool-call groups use less indentation. Expand a row to read the full command, and scroll its details independently of the chat.
+- In desktop chats, short sequences of tool calls appear directly and longer ones show a compact progress summary. Expand a call to see its output and open affected files.
+
+### Remote Companion
+
+- In Settings → Remote, the project-add buttons sit together on the right below the Always-Available Projects description.
+- Keep the newest chats at the top of the mobile chat list after restarting CresoEdit.
+- Pin projects as always-available in Settings → Remote (or via the globe toggle in the Projects sidebar) so you can start chats, send prompts, approve plans/permissions, and inspect Git status from your phone even when no desktop window is open for that project — with seamless live handover when opening or closing desktop windows.
+- Send any queued message immediately from the phone, stopping the current agent turn if needed.
+- See every waiting message in the mobile queue and edit it before it sends.
+- Agent replies display local file references with compact filenames and line ranges on mobile.
+- Numbered and nested checklists show their checkboxes and hierarchy on mobile.
+- The mobile chat stays responsive while streaming code blocks with extra formatting information.
+
+## 1.3.0
+
+### Settings
+
+- `config.toml` is saved as one contiguous `# share` block (nested prefs inline) then `# don't share` (identities, paths, layout). Settings → Application can copy shareable settings or the full file to the clipboard.
+
+### Help
+
+- Report a bug from Help, Quick Open, or Settings → Application and review optional app diagnostics before sharing. After a crash, open the report directly from the recovery notice.
+
+### Agents
+
+- Paste files copied in Finder or screenshots from the macOS clipboard into the agent prompt with ⌘V or Ctrl+V.
+- Type `/` in agent chat to find saved skills or create one. Press Enter to add a compact skill chip or Shift+Enter to insert editable text.
+- Open Skills settings from Quick Open with `⌘T` → `>Skills`.
+- All agent provider logos share the same 64×64 frame and padding, so OpenCode/Pi no longer look oversized.
+
+### Explorer
+
+- Paste Finder files or folders and clipboard screenshots into the selected Explorer folder with ⌘V.
+- Switching to a tab whose file is off-screen in the sidebar scrolls that file to the middle of the tree (instead of only to the edge).
+
+### Git
+
+- Background auto-fetch now refreshes the current branch’s upstream often, and runs a full `fetch --all` only about every 5 minutes (and when opening the branch picker). That keeps ahead/behind on other branches useful without spamming “Automatic git fetch failed” on remotes with case-colliding branch names (common on macOS).
+- Clicking a changed image in the Git sidebar shows a before/after preview instead of a binary-file stub. New or deleted images open a single-side preview.
+- Repository/submodule reorder arrows (`↑`/`↓`) only appear when you hover the section header, with “Move section up/down” tooltips, so they are less easy to mistake for sync ahead/behind markers.
+- The collapsible **SUBMODULES** list under the root repository always shows every initialized submodule (with **Open**), even when clean; full submodule Git sections still appear only when that submodule has changes or other activity.
+- The Git branch switcher and create-branch modals now open centered in the window like every other modal.
+- The commit-actions dropdown caret (`▾`) is slightly larger so it reads more clearly next to the commit button.
+
+### Editor
+
+- Open tabs whose files live outside the project folder also reload when those files change on disk (same automatic refresh as in-project tabs).
+- Cmd-click or press `F12` on classes, traits, interfaces, functions, methods, or imports/paths to jump straight to their definition across the project without a language server (with full PHP `namespace`, `use`, and `composer.json` PSR-4 support alongside Rust, TypeScript/JavaScript, Python, Go, and more), plus hover signature previews and a picker when multiple definitions match.
+- Jump to `:line`, `file:line`, `@symbol` (current file), or `#symbol` (whole project) directly from Quick Open (`⌘T`).
+- A compact breadcrumb bar above the editor shows the current file path and enclosing class/method; click a folder to reveal it in the Explorer or click a symbol to jump within the file.
+- Toggle line comments on the current line or selection with `⌘/` (including `⇧⌘7` on German keyboards).
+- Reopen recently closed tabs with `⌘⇧W` (`Close Window` moves to `⌥⌘W`), switch tabs with `⌥⌘←` / `⌥⌘→`, scroll overflowing tab bars with `‹` / `›` arrows or the open-tabs menu (`▾`), and keep the active tab scrolled into view. The redundant `✦ AI` button in the tab bar has been removed.
+- Cmd-click `file:line` paths (including PHP stack traces) in the integrated terminal to jump straight to that file and line in the editor.
+- Replacing an image file on disk (same path) refreshes the preview after reload or reopen, instead of keeping the old cached pixels until restart.
+
+## 1.2.2
+
+### Agents
+
+- Start OpenCode and Pi chats from CresoEdit and install their CLIs in Settings → Agents.
+- OpenCode and Pi show their logos alongside the other agent providers, with clearer model setup instructions.
+- Last-used model, thinking/effort, and approval mode (Ask / Auto / Full Auto) are
+  remembered per project (and still per provider), so private and work workspaces
+  can keep different defaults.
+
+### Git
+
+- Staging or unstaging a file (`+` / `−`) moves it in the Changes list immediately;
+  if the Git command fails, the list rolls back.
+- After `git init` / `git clone` in the open folder, the repository (and any bound
+  Git profile) is picked up automatically — no workspace switch required. Ongoing
+  Git status refreshes no longer tear down and rebuild the Git UI.
+- The AI commit-message button is wider so its loading spinner is no longer clipped.
+- ↑/↓ in the commit message field recalls recent messages for that repository from
+  saved history and, when needed, from the repo’s own git log — not from other
+  projects.
+
+### Editor
+
+- The empty-editor welcome actions (`Open Project Folder`, `Project Manager`) stay
+  inside the editor column and wrap when space is tight, so they no longer draw
+  over the agent dock.
+
+### Explorer
+
+- Dragging files or folders from Finder onto the sidebar copies them into the
+  hovered project folder (or the parent of a hovered file) instead of only
+  opening them in the editor.
+- The Explorer toolbar has a Collapse All Folders button (also available as
+  Files: Collapse All Folders in the command palette) that folds every open
+  directory in the current project.
+
+## 1.2.1
+
+### Quick Open
+
+- Quick Open (`⌘T`) keeps matching files when the query contains uppercase
+  letters (search is always case-insensitive).
+
+### Updates
+
+- The bottom-right update toast stays open with a loading spinner while an update
+  downloads and installs, instead of disappearing until relaunch.
+
+### macOS
+
+- Release builds are now signed with an Apple Developer ID certificate and
+  notarized, so macOS opens CresoEdit without a Gatekeeper warning and preserves
+  microphone permissions across updates.
+
+## 1.2.0
+
+### Git
+
+- Opening a change from the Git sidebar now live-updates when an agent or other
+  process edits that file on disk (same automatic refresh as open editor tabs).
+
+### Agents
+
+- Agent chat titles from providers or rename are capped at 255 characters and truncated when longer.
+- Agent dock chat tabs use a compact equal title width with slightly smaller type; longer names truncate instead of stretching the tab.
+- New installs open the agent dock a bit narrower by default (still resizable).
+- Sending a follow-up message while a Cursor plan is waiting for Accept/Reject
+  dismisses the plan and sends the prompt instead of quietly queueing it forever.
+
+### Remote
+
+- Connect a phone or mobile browser in **Settings → Remote** via QR-code pairing to monitor live agent chats across all open projects, approve permissions and plans, switch models, start new chats, browse archived chats, and view uncommitted Git files over your local network or an optional HTTPS reverse proxy.
+
+### Onboarding
+
+- First launch opens a short setup wizard: welcome, color theme, open a project, agents and shortcuts, then tips for speech, settings, Remote Companion, and starring the GitHub repo.
+
+### Updates
+
+- See what's changed when CresoEdit relaunches after an update, with a direct link
+  to the release on GitHub.
+
+### Image Editor
+
+- Install the Image Editor add-on to select and crop part of a PNG or JPEG
+  directly in the image preview, then save the result as a new file.
+- Crop starts with the entire image selected and lets you drag any edge or corner.
+- Resize PNG and JPEG images proportionally in the Image Editor. Compress PNGs
+  losslessly or adjust JPEG quality, then see the file size after saving a copy.
+- Resize & Compress shows the original image at full detail while you adjust
+  the export settings.
+- Add colored arrows, rectangles, and circles to images with Annotate.
+
+## 1.1.5
+
+### Agents
+
+- Press ⌘I repeatedly to switch between the Fullscreen AI Workspace and an
+  open Git diff without closing the diff.
+- Pasted text, editor/terminal selections, and attached files now insert as
+  inline chips at the cursor position inside the agent prompt, expand in place
+  when sent, and stay inline in the chat history (while screenshots remain as
+  thumbnail previews above the composer).
+
+### Terminal
+
+- Long terminal lines wrap at the visible panel width again: column count now
+  accounts for the sidebar, agent dock, and panel padding instead of clipping
+  text past the right edge.
+- Narrowing and then widening the terminal reflows soft-wrapped lines instead of
+  permanently truncating text that no longer fit.
+
+### Git
+
+- Browse recent commit messages with ↑ and ↓ in the Source Control commit
+  field. Each repository and submodule remembers its own history across branch
+  switches and app restarts.
+- Opening a change, conflict, or commit from the Git sidebar leaves the
+  Fullscreen AI Workspace so the diff pane is visible again (same as opening a
+  file from the explorer).
+- Submodules with local changes, unpushed/unpulled commits, unpublished
+  branches, merges/rebases, or stashes now appear as full collapsible
+  repository sections in the Source Control sidebar (with Commit, Publish
+  Branch, Sync, Branch Switcher, History, Stashes, and AI commit messages),
+  detected directly inside each submodule regardless of `.gitmodules` ignore
+  rules.
+- Each workspace now remembers which Git repository/submodule sections,
+  `STASHES`, and `SUBMODULES` drawers are collapsed, and lets you reorder
+  repository and submodule sections via drag-and-drop or `↑`/`↓` controls
+  (persisted per workspace across restarts).
+- Staging a submodule update (`+`) now moves it into **STAGED CHANGES** (and
+  conflicted submodules appear in **CONFLICTS**), while **SUBMODULES** only
+  lists unstaged/untracked submodule entries — avoiding duplicate staged and
+  unstaged rows in the same group.
+- Clicking **Open** on a submodule entry (or in a submodule repository header)
+  now switches to the Files sidebar and reveals and expands that submodule
+  folder instead of trying to open it as a text file.
+- Fixed right-click context menu actions (**Discard…**, **Stage**, **Unstage**,
+  **Ours**, **Theirs**, **Open**) in the Git sidebar silently doing nothing
+  because the sidebar focus handle was only mounted in the Files tab.
+- Fixed a Git operation queue deadlock where queueing a Discard, Branch Switch,
+  or Pull behind a background refresh left the panel stuck indefinitely (and
+  falsely displayed **Publishing…** on branches without an upstream); automatic
+  background fetches now run only on their periodic interval with a 15-second
+  timeout and never block on stdin.
+
+### Quick Open
+
+- Quick Open (`⌘T`) includes Git-tracked files even when their path is listed in
+  `.gitignore`, and keeps those tracked files when the index hits its size cap
+  so searches like `LocalConfiguration` still work in large TYPO3 trees.
+- Quick Open result rows use the full card width for the path and truncate with
+  an ellipsis instead of wrapping early and leaving empty space on the right.
+
+## 1.1.4
+
+### Agents
+
+- Pasting more than 40 lines into an agent prompt attaches the text as a
+  context chip named from the first word (e.g. `@error (52 lines)`) instead of
+  dumping it into the input; `⌘⇧V` still pastes plain text.
+- Right-click an agent chat tab to rename it; the name is saved with the
+  workspace chat and won’t be overwritten by later provider title updates.
+- Switching projects unloads the previous workspace’s agent chats and restores
+  only that project’s tabs, so the dock no longer keeps showing the old
+  conversation.
+
+### Editor
+
+- Switching projects replaces open editor tabs with that project’s saved files
+  instead of keeping the previous workspace’s tabs open.
+- Opening a file updates the tab multi-select to that tab, so the previous file
+  is no longer left highlighted and Shift-click ranges from the newly opened
+  tab instead of jumping back.
+
+### Explorer
+
+- Multi-selected Explorer rows show the accent again, and the open file stays
+  marked. Switching tabs syncs the Explorer selection to the active file so a
+  leftover selection cannot leave a second file highlighted.
+
+### Project Search
+
+- Clicking a Project Search result selects the match in the editor and keeps
+  that result highlighted in the sidebar.
+- Project Search can show Replace (same toggle as in-file Find) with a
+  Replace All action that updates open editors and writes matching files on
+  disk after confirmation. The Replace All button matches the replace field
+  height.
+
+### Git
+
+- Inline Git blame shows the author, relative date, and commit summary at the
+  end of the active cursor line in tracked files (marking unsaved or new lines
+  as uncommitted). Toggle it in Settings → Editor, the Git panel menu, or the
+  command palette (`Git: Toggle Inline Blame`).
+- Git Sync, Pull, Push, and Commit now match VS Code / Cursor behavior: Sync
+  runs `git pull` cleanly (respecting Git config, optional Auto-Stash and Rebase
+  when Sync), skips pushing when already up to date, auto-publishes branches
+  without an upstream, retries transient Git locks, and queues operations so
+  background auto-fetch never collides with user actions.
+- Added VS Code / Cursor-style error and confirmation modals (with expandable
+  full Git command output, Smart Commit, Confirm Sync, and rebased-branch
+  warnings), and unsaved editor tabs no longer block Pull or Sync.
+- Added a clickable Sync / Publish button with incoming/outgoing arrows
+  (`↻ ↓N ↑M` / `☁↑`) beside the branch name in the bottom status bar.
+- Cleaned up the Git sidebar header into a single compact row (branch pill,
+  Changes / History toggle, refresh, and `···` More Actions menu including
+  Create Branch From…), aligned the AI and Commit action buttons, expanded
+  untracked folders to show individual files (`-uall`), made Stashes and
+  Submodules collapsible, and fixed full-row hover highlights in the branch
+  switcher.
+- Fixed Git Changes context-menu actions (such as right-click → Discard…) not
+  firing until the sidebar had focus, and clicking `+`, `−`, or `↶` on any
+  selected row now stages, unstages, or discards all selected files in that
+  group.
+
+## 1.1.3
+
+### Git
+
+- Branch switcher ··· menu can delete a remote branch (`git push --delete`).
+
+### Terminal
+
+- Shrinking the bottom terminal keeps history: lines above the prompt move into
+  scrollback instead of being deleted, and row count follows the real panel
+  chrome so the last visible line is not clipped.
+- Text selection in the terminal tracks the mouse again: cells use the measured
+  monospace width for painting and hit-testing, so the highlight no longer runs
+  ahead of the cursor.
+- Click an underlined `http(s)` or `www.` link in the terminal to open it in
+  your browser (**⌘-click** / Ctrl-click also works).
+
+### Explorer
+
+- The Explorer accent highlight follows only the file open in the active
+  editor. Multi-select still works for drag and delete, but no longer paints
+  extra selected rows beside the current file.
+- The Explorer `.gitignore` toggle is remembered across restarts.
+- Saving a file no longer briefly flashes the internal `.creso-tmp-` write
+  copy in the Explorer.
+
+## 1.1.1
+
+- Fixed a Sparkle error that prevented manual and automatic update checks on macOS.
+- If you use CresoEdit 1.0.0 or 1.1.0, download the macOS ZIP below, quit
+  CresoEdit, and replace `CresoEdit.app` in Applications. Future update checks
+  work from CresoEdit 1.1.1 onward.
+
+## 1.1.0
+
+CresoEdit 1.1.0 brings multi-cursor editing, a faster Explorer and Project
+Search, and redesigned Settings with search across categories.
+
+### Editor
+
+- Press **⌘D** to select the next occurrence of the current selection and edit
+  matches together. Matching text is highlighted, and **Esc** returns to the
+  primary cursor.
+- **Shift-click** to select a range of tabs in a split and close them together.
+  CresoEdit still prompts for unsaved changes as needed.
+- **⌘-click** links in Markdown and plain-text files to open them in your browser.
+- Open `.xml`, `.xlf`, and `.xliff` files with XML syntax highlighting available
+  through the XML language add-on.
+- Instant autosave now saves Joplin notes and other editable extension documents.
+- Switching from a preview to an already-open tab dismisses the preview and
+  highlights the active file in the Explorer.
+
+### Explorer and Project Search
+
+- The Explorer loads folders as you expand them and puts **New File** and
+  **New Folder** in its toolbar.
+- Create and rename items directly in the file tree. Press **Return** to rename
+  a selected file with its base name highlighted. The inline field scrolls with
+  the tree and keeps your place in the list. Drag items onto a file to move them
+  into that file’s folder.
+- Project Search shows matches as it finds them and remembers each project's
+  last query, include and exclude filters, and recent search history. Use the
+  up and down arrow keys in the search fields to revisit earlier entries.
+- The Explorer and Project Search have separate `.gitignore` toggles. Project
+  indexing skips large build directories even when ignored files are shown.
+
+### Settings and workspace
+
+- Search all Settings categories from one field. The new **Files** category
+  groups autosave, deletion confirmation, and file labels.
+- Choose relative paths or file names for the Git changes list and Project Search
+  in **Settings → Files**. Right-click the status bar to show the **File Labels**
+  toggle or the **Git Profile** indicator.
+- Sidebar and agent dock visibility are tracked per window. The integrated
+  terminal keeps its bottom line visible.
+
+### Git and agents
+
+- The Git panel groups submodule changes. Open editors refresh more reliably
+  after Git operations update files on disk.
+- AI commit-message generation gathers staged changes in fewer Git calls.
+- Codex sends command and file-change approval requests to CresoEdit. **Auto**
+  prompts for requests that cross the sandbox boundary. **Full Auto** approves
+  permission requests without prompting.
+- **⌘⇧V** pastes plain text into the agent composer. Idle agent processes can
+  shut down and restart when needed.
+- File links in agent chats open project files in the editor and reveal folders,
+  app bundles, and files outside the project in Finder.
+
+## 1.0.0
+
+First stable release for Apple Silicon on macOS 13+.
+
+- Native editor with split view, tabs, quick open, project search, Git panel,
+  and integrated terminal.
+- AI agents for Codex, Antigravity, Cursor, and Claude Code with CLI management,
+  chat history, and speech input.
+- Signed extension catalog for syntax highlighting and add-ons. The color
+  picker ships with the app bundle.
+- Versioned settings, sessions, chat data, and agent profiles. Pre-1.0 `0.x`
+  formats are not migrated.
+- File and crash logs for debugging, plus signed app updates via Sparkle.
