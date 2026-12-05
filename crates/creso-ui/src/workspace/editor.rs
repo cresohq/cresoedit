@@ -34,7 +34,10 @@ struct EditorAnalysisOutput {
 pub(crate) struct EditorSlot {
     pub(crate) state: Entity<EditorState>,
     pub(crate) find: Option<crate::file_find::FileFind>,
-    pub(super) formatting: bool,
+    /// Why a formatter is running for this editor, if one is.
+    pub(super) formatting: Option<super::formatting::FormatTrigger>,
+    /// Format-on-save problems already shown for this document.
+    pub(super) save_format_notes: super::formatting::SaveFormatNotes,
     pub(super) git_gutter: GutterDecorationCollection,
     pub(crate) url_links: TextDecorationCollection,
     pub(super) selection_occurrences: SelectionOccurrences,
@@ -121,7 +124,8 @@ impl CresoWorkspace {
             EditorSlot {
                 state,
                 find: None,
-                formatting: false,
+                formatting: None,
+                save_format_notes: super::formatting::SaveFormatNotes::default(),
                 git_gutter,
                 url_links,
                 selection_occurrences,

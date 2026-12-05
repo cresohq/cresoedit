@@ -124,6 +124,8 @@ pub struct AppConfig {
     pub autosave: bool,
     /// Debounce delay (in milliseconds) before autosave writes to disk.
     pub autosave_delay_ms: u64,
+    /// Whether explicit saves (⌘S, Save & Close) run the document formatter first.
+    pub format_on_save: bool,
     /// Which side of the workspace the sidebar is docked to.
     pub sidebar_position: SidebarPosition,
     /// Sidebar panel width in logical pixels.
@@ -228,6 +230,7 @@ impl Default for AppConfig {
             find_mode: FindMode::default(),
             autosave: true,
             autosave_delay_ms: DEFAULT_AUTOSAVE_DELAY_MS,
+            format_on_save: false,
             sidebar_position: SidebarPosition::Right,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             sidebar_visible: false,

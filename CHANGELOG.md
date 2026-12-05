@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- New **Format on save** setting (Settings → Editor, off by default): ⌘S and Save & Close format the file first, while autosave never does. If the formatter is missing, slow, or fails, the file is saved unformatted and the status bar says why.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

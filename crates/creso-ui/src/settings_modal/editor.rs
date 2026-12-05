@@ -56,6 +56,25 @@ impl CresoWorkspace {
             )
         });
         text.row(
+            "Format on save",
+            &["formatter", "format document"],
+            |label| {
+                let enabled = self.config.format_on_save;
+                self.render_setting_row(
+                    label,
+                    "Format the document with its formatter when you save it (not on autosave)",
+                    Self::render_pill_choice(
+                        "settings-format-on-save",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        |this, _, cx| this.toggle_format_on_save(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
             "Always wrap file extensions",
             &["always wrap extensions", "soft wrap", "md", "txt"],
             |label| {

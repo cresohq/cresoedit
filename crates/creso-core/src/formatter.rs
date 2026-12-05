@@ -39,6 +39,30 @@ pub enum FormatError {
     Io(#[from] io::Error),
 }
 
+/// Name of the formatter executable used for `language`, or `None` when it has no formatter.
+#[must_use]
+pub const fn formatter_tool(language: LanguageId) -> Option<&'static str> {
+    match formatter_spec(language) {
+        Some((tool, _)) => Some(tool),
+        None => None,
+    }
+}
+
+const fn formatter_spec(language: LanguageId) -> Option<(&'static str, &'static str)> {
+    Some(match language {
+        LanguageId::Rust => ("rustfmt", "untitled.rs"),
+        LanguageId::Go => ("gofmt", "untitled.go"),
+        LanguageId::Shell => ("shfmt", "untitled.bash"),
+        LanguageId::Python => ("ruff", "untitled.py"),
+        LanguageId::JavaScript => ("biome", "untitled.js"),
+        LanguageId::Jsx => ("biome", "untitled.jsx"),
+        LanguageId::TypeScript => ("biome", "untitled.ts"),
+        LanguageId::Tsx => ("biome", "untitled.tsx"),
+        LanguageId::Json => ("biome", "untitled.json"),
+        _ => return None,
+    })
+}
+
 /// Formats a text snapshot without saving it. A path lets the formatter find project settings.
 ///
 /// Run this on a background thread because it waits for an external process.
@@ -52,6 +76,21 @@ pub fn format_document(
     project_root: Option<&Path>,
     source: &str,
 ) -> Result<String, FormatError> {
+    format_document_within(language, path, project_root, source, FORMAT_TIMEOUT)
+}
+
+/// Like [`format_document`], but stops the formatter after `timeout`.
+///
+/// # Errors
+///
+/// Returns an error for unsupported languages, missing or failing tools, timeouts, and I/O errors.
+pub fn format_document_within(
+    language: LanguageId,
+    path: Option<&Path>,
+    project_root: Option<&Path>,
+    source: &str,
+    timeout: Duration,
+) -> Result<String, FormatError> {
     let directory = path
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -60,7 +99,7 @@ pub fn format_document(
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
-    run_formatter(tool, &mut command, source)
+    run_formatter(tool, &mut command, source, timeout)
 }
 
 fn formatter_command(
@@ -68,18 +107,8 @@ fn formatter_command(
     path: Option<&Path>,
     directory: Option<&Path>,
 ) -> Result<(&'static str, Command), FormatError> {
-    let (tool, default_name) = match language {
-        LanguageId::Rust => ("rustfmt", "untitled.rs"),
-        LanguageId::Go => ("gofmt", "untitled.go"),
-        LanguageId::Shell => ("shfmt", "untitled.bash"),
-        LanguageId::Python => ("ruff", "untitled.py"),
-        LanguageId::JavaScript => ("biome", "untitled.js"),
-        LanguageId::Jsx => ("biome", "untitled.jsx"),
-        LanguageId::TypeScript => ("biome", "untitled.ts"),
-        LanguageId::Tsx => ("biome", "untitled.tsx"),
-        LanguageId::Json => ("biome", "untitled.json"),
-        _ => return Err(FormatError::Unsupported(language.display_name())),
-    };
+    let (tool, default_name) = formatter_spec(language)
+        .ok_or_else(|| FormatError::Unsupported(language.display_name()))?;
     let filename = match path.and_then(Path::file_name).map(Path::new) {
         Some(name) if name == Path::new("composer.lock") && language == LanguageId::Json => {
             Path::new("composer.json")
@@ -170,6 +199,7 @@ fn run_formatter(
     tool: &'static str,
     command: &mut Command,
     source: &str,
+    timeout: Duration,
 ) -> Result<String, FormatError> {
     // Files keep stdin, stdout and stderr independent of pipe buffer limits while we wait.
     let mut stdin = tempfile::tempfile()?;
@@ -200,7 +230,7 @@ fn run_formatter(
             io::ErrorKind::NotFound => FormatError::MissingTool(tool),
             _ => FormatError::Io(err),
         })?;
-    let Some(status) = child.wait_timeout(FORMAT_TIMEOUT)? else {
+    let Some(status) = child.wait_timeout(timeout)? else {
         let _ = child.kill();
         child.wait()?;
         return Err(FormatError::Timeout(tool));
@@ -238,8 +268,12 @@ fn run_formatter(
 #[cfg(test)]
 mod tests {
     use std::process::Command;
+    use std::time::Duration;
 
-    use super::{FormatError, LanguageId, formatter_command, run_formatter, rust_edition};
+    use super::{
+        FORMAT_TIMEOUT, FormatError, LanguageId, formatter_command, formatter_tool, run_formatter,
+        rust_edition,
+    };
 
     #[test]
     fn uses_file_kind_for_stdin_and_honors_manual_language_selection()
@@ -258,6 +292,9 @@ mod tests {
             formatter_command(LanguageId::Sql, None, None),
             Err(FormatError::Unsupported("SQL"))
         ));
+        assert_eq!(formatter_tool(LanguageId::Rust), Some("rustfmt"));
+        assert_eq!(formatter_tool(LanguageId::Tsx), Some("biome"));
+        assert_eq!(formatter_tool(LanguageId::Sql), None);
         Ok(())
     }
 
@@ -289,17 +326,28 @@ mod tests {
     fn reads_large_buffers_and_rejects_failed_or_empty_output() -> Result<(), FormatError> {
         let source = "// 🦀\n".repeat(16_384);
         assert_eq!(
-            run_formatter("cat", &mut Command::new("cat"), &source)?,
+            run_formatter("cat", &mut Command::new("cat"), &source, FORMAT_TIMEOUT)?,
             source
         );
         assert!(matches!(
-            run_formatter("false", &mut Command::new("false"), &source),
+            run_formatter("false", &mut Command::new("false"), &source, FORMAT_TIMEOUT),
             Err(FormatError::Failed { .. })
         ));
         assert!(matches!(
-            run_formatter("true", &mut Command::new("true"), &source),
+            run_formatter("true", &mut Command::new("true"), &source, FORMAT_TIMEOUT),
             Err(FormatError::Failed { .. })
         ));
         Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stops_formatters_that_exceed_the_timeout() {
+        let mut command = Command::new("sleep");
+        command.arg("5");
+        assert!(matches!(
+            run_formatter("sleep", &mut command, "", Duration::from_millis(50)),
+            Err(FormatError::Timeout("sleep"))
+        ));
     }
 }
