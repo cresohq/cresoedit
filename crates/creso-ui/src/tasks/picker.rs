@@ -21,8 +21,8 @@ pub(crate) enum TaskPickerEvent {
 
 /// Inputs of the add/edit form.
 pub(super) struct TaskForm {
-    /// Index of the task being edited, `None` when adding.
-    pub(super) editing: Option<usize>,
+    /// Name of the task being edited, `None` when adding (names survive reloads, indices don't).
+    pub(super) editing: Option<String>,
     pub(super) name: Entity<InputState>,
     pub(super) command: Entity<InputState>,
     pub(super) cwd: Entity<InputState>,
@@ -38,8 +38,8 @@ pub(crate) struct TaskPicker {
     pub(super) selected: usize,
     pub(super) scroll: ScrollHandle,
     pub(super) form: Option<TaskForm>,
-    /// Index of a task whose delete button was clicked once (click again to confirm).
-    pub(super) confirm_delete: Option<usize>,
+    /// Name of a task whose delete button was clicked once (click again to confirm).
+    pub(super) confirm_delete: Option<String>,
     pub(super) focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -74,6 +74,7 @@ impl TaskPicker {
         );
         let tasks_sub = cx.observe(&tasks, |this, _, cx| {
             this.clamp_selection(cx);
+            this.confirm_delete = None;
             cx.notify();
         });
         Self {
@@ -86,6 +87,11 @@ impl TaskPicker {
             focus_handle: cx.focus_handle(),
             _subscriptions: vec![filter_sub, tasks_sub],
         }
+    }
+
+    /// `true` once the tasks file was read, so edits never overwrite tasks that are not loaded.
+    pub(super) fn can_edit(&self, cx: &gpui_kit::App) -> bool {
+        self.tasks.read(cx).is_editable()
     }
 
     /// Focuses the filter input (or the first form field while editing).
@@ -149,9 +155,12 @@ impl TaskPicker {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let draft = editing
-            .and_then(|index| self.tasks.read(cx).tasks().get(index))
-            .map_or_else(TaskDraft::default, TaskDraft::from_task);
+        if !self.can_edit(cx) {
+            return;
+        }
+        let task = editing.and_then(|index| self.tasks.read(cx).tasks().get(index));
+        let editing = task.map(|task| task.name.clone());
+        let draft = task.map_or_else(TaskDraft::default, TaskDraft::from_task);
         let mut field = |value: String, placeholder: &'static str, cx: &mut Context<'_, Self>| {
             cx.new(|cx| {
                 InputState::new(window, cx)
@@ -202,14 +211,28 @@ impl TaskPicker {
         let Some(form) = &self.form else {
             return;
         };
+        if !self.tasks.read(cx).is_editable() {
+            return;
+        }
         let draft = TaskDraft {
             name: form.name.read(cx).value().to_string(),
             command: form.command.read(cx).value().to_string(),
             cwd: form.cwd.read(cx).value().to_string(),
             env: form.env.read(cx).value().to_string(),
         };
-        let editing = form.editing;
         let current = self.tasks.read(cx).tasks().to_vec();
+        let editing = form
+            .editing
+            .as_ref()
+            .map(|name| current.iter().position(|task| &task.name == name));
+        if editing == Some(None) {
+            if let Some(form) = &mut self.form {
+                form.error = Some("This task was renamed or removed in the tasks file.".to_owned());
+            }
+            cx.notify();
+            return;
+        }
+        let editing = editing.flatten();
         match draft.to_task(&current, editing) {
             Ok(task) => {
                 let name = task.name.clone();
@@ -232,13 +255,20 @@ impl TaskPicker {
 
     /// First click arms the delete button of `index`; the second click deletes the task.
     pub(super) fn delete_clicked(&mut self, index: usize, cx: &mut Context<'_, Self>) {
-        if self.confirm_delete != Some(index) {
-            self.confirm_delete = Some(index);
+        let state = self.tasks.read(cx);
+        if !state.is_editable() {
+            return;
+        }
+        let Some(name) = state.tasks().get(index).map(|task| task.name.clone()) else {
+            return;
+        };
+        if self.confirm_delete.as_ref() != Some(&name) {
+            self.confirm_delete = Some(name);
             cx.notify();
             return;
         }
         self.confirm_delete = None;
-        let next = remove_task(self.tasks.read(cx).tasks(), index);
+        let next = remove_task(state.tasks(), index);
         self.tasks.update(cx, |tasks, cx| tasks.replace(next, cx));
     }
 }

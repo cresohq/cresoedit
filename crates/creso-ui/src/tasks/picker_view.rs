@@ -3,7 +3,7 @@
 use creso_projects::ProjectTask;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
     AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
@@ -134,6 +134,7 @@ impl TaskPicker {
                         .small()
                         .primary()
                         .label("Add Task")
+                        .disabled(!state.is_editable())
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_form(None, window, cx);
                         })),
@@ -167,7 +168,8 @@ impl TaskPicker {
     ) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let selected_surface = theme.sidebar_accent;
-        let arming = self.confirm_delete == Some(index);
+        let arming = self.confirm_delete.as_ref() == Some(&task.name);
+        let editable = self.can_edit(cx);
         div()
             .id(("task-picker-row", index))
             .flex()
@@ -217,6 +219,7 @@ impl TaskPicker {
                             .xsmall()
                             .ghost()
                             .label("Edit")
+                            .disabled(!editable)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.open_form(Some(index), window, cx);
@@ -227,6 +230,7 @@ impl TaskPicker {
                             .xsmall()
                             .ghost()
                             .label(if arming { "Confirm delete" } else { "Delete" })
+                            .disabled(!editable)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.delete_clicked(index, cx);

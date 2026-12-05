@@ -183,3 +183,49 @@ fn command_session_refuses_missing_working_directory() {
         "expected a missing-directory error, got {result:?}"
     );
 }
+
+#[test]
+fn command_ends_when_process_exits_even_if_a_descendant_keeps_the_pty()
+-> Result<(), Box<dyn std::error::Error>> {
+    let spec = CommandSpec {
+        command: "(sleep 20 &); exit 4".to_owned(),
+        env: Vec::new(),
+    };
+    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping descendant PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(
+        wait_until_ended(&session),
+        "session waited for the background descendant"
+    );
+    assert_eq!(session.exit_status().map(|exit| exit.code), Some(4));
+    Ok(())
+}
+
+#[test]
+fn terminate_stops_a_running_command_at_once() -> Result<(), Box<dyn std::error::Error>> {
+    let spec = CommandSpec {
+        command: "trap '' INT; sleep 30".to_owned(),
+        env: Vec::new(),
+    };
+    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping terminate PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    thread::sleep(Duration::from_millis(300));
+    session.terminate();
+    assert!(
+        wait_until_ended(&session),
+        "terminate did not stop the command"
+    );
+    Ok(())
+}

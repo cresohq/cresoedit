@@ -19,7 +19,7 @@ pub const TASKS_DIR: &str = ".cresoedit";
 pub const TASKS_FILE: &str = "tasks.toml";
 
 /// Header written above the task list so hand-editing users know the format.
-const FILE_HEADER: &str = "# CresoEdit tasks for this project. Run them with Run Task (⌘⌥R).\n\
+const FILE_HEADER: &str = "# CresoEdit tasks for this project. Run them with Run Task.\n\
 # Each [[task]] has a name, a command (run through your shell), an optional\n\
 # cwd (relative to the project root) and an optional [task.env] table.\n\n";
 
@@ -234,16 +234,46 @@ pub fn is_valid_env_key(key: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Splits the env field into entries at unescaped `;` and newlines, resolving `\;` and `\\`.
+fn split_env_entries(text: &str) -> Vec<String> {
+    let mut entries = vec![String::new()];
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some(next @ (';' | '\\')) => push_char(&mut entries, next),
+                Some(other) => {
+                    push_char(&mut entries, '\\');
+                    push_char(&mut entries, other);
+                }
+                None => push_char(&mut entries, '\\'),
+            },
+            ';' | '\n' => entries.push(String::new()),
+            other => push_char(&mut entries, other),
+        }
+    }
+    entries
+}
+
+fn push_char(entries: &mut Vec<String>, c: char) {
+    match entries.last_mut() {
+        Some(last) => last.push(c),
+        None => entries.push(c.to_string()),
+    }
+}
+
 /// Parses the env field of the task form: `KEY=value` entries separated by `;` or newlines.
 ///
-/// Whitespace around keys and entries is ignored; values keep inner spaces.
+/// Whitespace around keys and entries is ignored; values keep inner spaces. A literal `;` in a
+/// value is written `\;` (and a literal backslash before `;` as `\\`).
 ///
 /// # Errors
 ///
 /// Returns [`TaskError::InvalidEnv`] for an entry without `=` or with an invalid key.
 pub fn parse_env_assignments(text: &str) -> Result<BTreeMap<String, String>, TaskError> {
     let mut env = BTreeMap::new();
-    for entry in text.split([';', '\n']).map(str::trim) {
+    for entry in split_env_entries(text) {
+        let entry = entry.trim();
         if entry.is_empty() {
             continue;
         }
@@ -262,7 +292,10 @@ pub fn parse_env_assignments(text: &str) -> Result<BTreeMap<String, String>, Tas
 /// Formats env vars for the task form (inverse of [`parse_env_assignments`]).
 pub fn format_env_assignments(env: &BTreeMap<String, String>) -> String {
     env.iter()
-        .map(|(key, value)| format!("{key}={value}"))
+        .map(|(key, value)| {
+            let escaped = value.replace('\\', "\\\\").replace(';', "\\;");
+            format!("{key}={escaped}")
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
