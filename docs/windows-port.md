@@ -16,7 +16,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 
 ## Already Windows-Ready
 
-- **UI runtime:** `gpui-kit` (`0.12`, `gpui-fast` runtime) supports Windows through `gpui-fast-windows` (Direct3D 11, DirectComposition, DirectWrite, Win32). `gpui-fast-platform` enables `windows-manifest` for it. The `speech` feature adds WinRT `Media.SpeechRecognition` and `cpal` (WASAPI) microphone capture.
+- **UI runtime:** `gpui-kit` (`0.12`, `gpui-fast` runtime) supports Windows through `gpui-fast-windows` (Direct3D 11, DirectComposition, DirectWrite, Win32). `gpui-kit` enables `windows-manifest-provided-by-host` on `gpui-fast`, so GPUI embeds no manifest and the app must provide one (Phase 1). The `speech` feature adds WinRT `Media.SpeechRecognition` and `cpal` (WASAPI) microphone capture.
 - **Storage paths:** `dirs::config_dir()` and `dirs::data_dir()` both map to `%APPDATA%` (Roaming) on Windows, so config, logs, local history, chats, and speech models all end up in `%APPDATA%\cresoedit` (see Phase 2).
 - **Terminal PTY:** `portable-pty` 0.9 uses ConPTY. `resolve_shell` in `crates/creso-terminal/src/session.rs` uses `$SHELL` if set, otherwise `COMSPEC` / `cmd.exe` (`#[cfg(windows)]`); `configure_shell_args` adds no flags on non-Unix.
 - **Native extension binaries:** In `crates/creso-extensions/src/host.rs`, `temporary_executable` appends `std::env::consts::EXE_SUFFIX` (`.exe`), local extension manifests get `.exe` added to an `executable` without an extension (`cfg!(windows)`), and the `PermissionsExt` checks are behind `#[cfg(unix)]`.
@@ -31,7 +31,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - [ ] **Configure `creso-app` as a Windows GUI app with manifest & icon**
   - Files: `crates/creso-app/src/main.rs`, a new `crates/creso-app/build.rs`, a new Windows manifest and `.ico` asset (the only icon today is `crates/creso-app/assets/CresoEdit.icns`)
   - Add `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` so launching CresoEdit does not open a console window. Logging already goes to a daily rolling file in `creso_core::logs_dir()` as well as stderr.
-  - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`. Check whether the `windows-manifest` feature of `gpui-fast` already embeds a manifest, so the two do not collide.
+  - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`. `gpui-fast` skips its own manifest because `gpui-kit` sets `windows-manifest-provided-by-host`, so there is no collision; `gpui-fast`'s `resources/windows/gpui.manifest.xml` can serve as a template.
 - [ ] **Verify the `creso-speech` MSVC build (`whisper-rs` + `piper-rs`)**
   - File: `crates/creso-speech/Cargo.toml`
   - Verify that `whisper.cpp` (CPU backend once Metal is gated), `espeak-rs`, and `ort` 2.0.0-rc.12 (ONNX Runtime) compile and link with MSVC + CMake.
@@ -42,7 +42,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - [ ] **Add a Windows CI job**
   - File: `.github/workflows/ci.yml`
   - Add a `windows-latest` build/clippy/test job. `scripts/check.sh` and its guards are Bash/Python, so either run them under Git Bash or call the `cargo` steps directly.
-  - `#[cfg(unix)]` tests are skipped on Windows. Check whether they need Windows counterparts: `creso-agents` (`cli_manager/detection_tests.rs`), `creso-extensions` (`addons.rs`, `host.rs`, `image_api.rs`), `creso-projects` (`tree/import.rs`), `creso-core` (`formatter.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
+  - `#[cfg(unix)]` tests are skipped on Windows. Check whether they need Windows counterparts: `creso-agents` (`cli_manager/detection_tests.rs`, `rewind/tests.rs`; `hub/tests.rs`, `protocol/jsonrpc/tests.rs`, and `protocol/acp/session/tests.rs` spawn shell-script fake agents and most need Windows versions), `creso-git` (`tests/worktree_safety.rs`, symlinks), `creso-extensions` (`addons.rs`, `host.rs`, `image_api.rs`), `creso-projects` (`tree/import.rs`), `creso-core` (`formatter.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
   - Many tests use Unix paths such as `/tmp/…` as plain strings (for example in `creso-ui` and `creso-agents`). Expect assertion failures where those paths are joined, normalized, or compared with `Path::is_absolute`.
 
 ---
@@ -65,6 +65,9 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
   - `enriched_path_env` only adds Unix directories (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, …). Add `%APPDATA%\npm`, `%LOCALAPPDATA%\Programs`, `%USERPROFILE%\.cargo\bin`, and similar.
   - `infer_install_method` matches `/opt/homebrew/` and `/Cellar/` with forward slashes; add Windows install paths.
   - Extend `antigravity_manifest_platform()` if a Windows binary is published (it returns `None` for anything but macOS and Linux).
+- [ ] **Formatter lookup on Windows**
+  - File: `crates/creso-core/src/formatter.rs`
+  - `run_formatter` spawns `rustfmt`, `gofmt`, `shfmt`, `ruff`, and `biome` with `Command::new(tool)` and only adds Unix directories to `PATH` (`~/.cargo/bin`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/local/go/bin`). Add Windows directories and run `.cmd` shims (an npm-installed `biome`) through `cmd /c`.
 - [ ] **Improve the default terminal shell on Windows**
   - File: `crates/creso-terminal/src/session.rs`
   - Prefer `pwsh.exe` or `powershell.exe` when available before falling back to `COMSPEC` / `cmd.exe`. Note that `$SHELL` wins first, which picks up Git Bash/MSYS shells when they export it.

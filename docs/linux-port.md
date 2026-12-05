@@ -20,11 +20,11 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - **Vendored `gpui-base`:** `vendor/gpui-base` (patched via `[patch.crates-io]`, see `vendor/README.md`) only changes long-line shaping and hover/definition handling in the editor. It adds no platform-specific code.
 - **Storage paths:** All crates use `dirs::config_dir()` (`~/.config/cresoedit` on Linux), directly or through `creso_core::app_support_dir()`. Speech and TTS models use `dirs::data_dir()` (`~/.local/share/cresoedit/speech-models` and `tts-models`). See Phase 2 for logs and local history.
 - **Terminal:** `resolve_shell` in `crates/creso-terminal/src/session.rs` uses `$SHELL`, then `/bin/sh` on non-macOS Unix, and adds `-l` for `zsh`/`bash`/`fish`.
-- **Agent CLIs:** `crates/creso-agents/src/cli_manager.rs` runs install/update/login commands through `/bin/sh -c` (works on Linux). It searches `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, `~/.cargo/bin`, `/usr/local/bin`, `/usr/bin`, and the inherited `PATH`, and maps the Antigravity manifest to `linux_amd64` / `linux_arm64` (`antigravity_manifest_platform`). The install commands in `crates/creso-agents/src/model/provider.rs` (`curl … | sh`/`bash`, `npm install -g`) work on Linux. `infer_install_method` only recognizes Homebrew paths, so CLIs installed by a Linux package manager show as "Standalone".
+- **Agent CLIs:** `crates/creso-agents/src/cli_manager.rs` runs install/update/login commands through `/bin/sh -c` (works on Linux). It searches `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, `~/.cargo/bin`, `/usr/local/bin`, `/usr/bin`, and the inherited `PATH`, and maps the Antigravity manifest to `linux_amd64` / `linux_arm64` (`antigravity_manifest_platform`). The install commands in `crates/creso-agents/src/model/provider.rs` (`curl … | sh`/`bash`, `npm install -g`) work on Linux. `infer_install_method` only recognizes npm and Homebrew paths (Linuxbrew counts as Homebrew), so CLIs installed by a distro package manager show as "Standalone". The Codex Homebrew update runs `brew upgrade --cask codex` (`cli_manager/update_command.rs`), and casks do not exist on Linuxbrew.
 - **Language add-ons:** Tree-sitter language packs are WebAssembly modules and run on any platform (shared Wasmtime engine). Only their build in `.github/workflows/extension-release.yml` downloads macOS `tree-sitter` and `wasi-sdk` binaries; the output is platform-independent.
 - **Local history (`creso-history`):** Pure Rust plus `flate2`; Unix permission bits are behind `#[cfg(unix)]`.
 - **Remote Companion (`creso-remote`):** The `axum`/`tokio` server, QR codes, and embedded web app are cross-platform. `remote-devices.json` gets `0600` permissions on Unix.
-- **Speech capture:** `gpui-component`'s `speech` feature captures microphone audio via `cpal` on non-macOS targets (the `objc2-speech` system recognizer is macOS-only). CresoEdit transcribes offline with its own `WhisperRecognizer` (`crates/creso-ui/src/whisper_recognizer.rs`) and plays Piper TTS through `rodio` (`crates/creso-ui/src/tts_player.rs`).
+- **Speech capture:** `gpui-component`'s `speech` feature captures microphone audio via `cpal` on all desktop targets. Its system recognizer exists only on macOS (`objc2-speech`) and Windows (WinRT), so Linux relies on CresoEdit's own recognizer. CresoEdit transcribes offline with its own `WhisperRecognizer` (`crates/creso-ui/src/whisper_recognizer.rs`) and plays Piper TTS through `rodio` (`crates/creso-ui/src/tts_player.rs`).
 - **Sparkle updater:** Compiled out on non-macOS targets. The `mod updater` declaration (`crates/creso-ui/src/lib.rs`) and every use are gated: `app_state.rs`, `menu.rs`, `settings_modal.rs` (`mod updates`), `settings_modal/application.rs`, `workspace/bootstrap.rs`, `workspace/preferences.rs`, `workspace/toasts.rs`.
 - **Clock format:** `crates/creso-ui/src/clock_format.rs` has a non-macOS fallback: there is no OS 12/24-hour preference, so it uses the app setting.
 - **Profiler feature:** The optional `profiler` Cargo feature (`creso-app` → `creso-ui` → `gpui-kit/profiler`, see `docs/performance.md`) only adds GPUI frame histograms and is platform-independent. The perf tooling around it (`scripts/bench.sh`, `scripts/bench-winwait.swift`) is macOS-only.
@@ -54,7 +54,7 @@ Goal: `cargo build --workspace` and `cargo test --workspace` succeed on Linux (x
   - File: `.github/workflows/ci.yml`
   - The `lint` and `test` jobs run `./scripts/check.sh lint` / `./scripts/check.sh test` on `macos-15`; only `deny` runs on `ubuntu-latest`.
   - Add an `ubuntu-latest` job that runs the same `check.sh` stages, or at least `cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test --locked --workspace`. The render-count check (`scripts/perf-check.sh`) and the size/asset guards are plain Bash/Python and should work unchanged.
-  - The `#[cfg(unix)]` tests also run on Linux; check them there: `creso-agents` (`cli_manager/detection_tests.rs`), `creso-core` (`formatter.rs`), `creso-extensions` (`addons.rs`, `host.rs`, `image_api.rs`), `creso-projects` (`tree/import.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
+  - The `#[cfg(unix)]` tests also run on Linux; check them there: `creso-agents` (`cli_manager/detection_tests.rs`, `hub/tests.rs`, `rewind/tests.rs`, `protocol/jsonrpc/tests.rs`, `protocol/acp/session/tests.rs`), `creso-git` (`tests/worktree_safety.rs`), `creso-core` (`formatter.rs`), `creso-extensions` (`addons.rs`, `host.rs`, `image_api.rs`), `creso-projects` (`tree/import.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
 
 ---
 
@@ -64,10 +64,11 @@ Goal: CresoEdit feels native on Linux desktops (GNOME, KDE, tiling WMs) rather t
 
 ### Keybindings & Shortcut Display
 - [ ] **Switch default shortcuts from `cmd-*` to `secondary-*`**
-  - Files: `crates/creso-ui/src/actions.rs` (37 `"cmd-…"` defaults in `SHORTCUT_SPECS` and the `"cmd-p"` Quick Open alias), `crates/creso-ui/src/actions/bindings.rs` (`fixed_key_bindings`)
+  - Files: `crates/creso-ui/src/actions.rs` (35 `"cmd-…"` defaults in `SHORTCUT_SPECS` plus the `"cmd-p"` Quick Open alias), `crates/creso-ui/src/actions/bindings.rs` (`fixed_key_bindings`)
   - Replace the hardcoded `"cmd-…"` strings with GPUI's platform-aware `"secondary-…"` (Cmd on macOS, Ctrl on Linux) where appropriate. No `secondary-` binding exists yet.
   - Review the macOS-only fixed bindings (`cmd-q`, `cmd-m`, `ctrl-cmd-f`, `shift-cmd-left/right`, `cmd-alt-left/right`, and `cmd-z`/`cmd-shift-z` in the editor and sidebar contexts) and define Linux equivalents (for example `F11` for fullscreen, `ctrl-q` to quit, `home`/`end` and `ctrl-left/right`, `ctrl-pagedown`/`ctrl-pageup`).
-  - The `ctrl-v` → `Paste` binding for `AgentComposer > Input` is already macOS-only. Check `ctrl-c` / `ctrl-v` / `ctrl-shift-v` in the terminal panel and agent composer (`crates/creso-ui/src/agent_panel/input.rs`, `crates/creso-ui/src/terminal_panel.rs`) so terminal `Ctrl+C` (SIGINT) and clipboard copy/paste do not conflict.
+  - The `ctrl-v` → `Paste` binding for `AgentComposer > Input` is already macOS-only. Check `ctrl-c` / `ctrl-v` / `ctrl-shift-v` in the agent composer (`crates/creso-ui/src/agent_panel/input.rs`).
+  - Terminal copy/paste/clear are not key bindings: `TerminalPanel::handle_key_down` (`crates/creso-ui/src/terminal_panel.rs`) checks `modifiers.platform` with `c`/`v`/`k`. On Linux (and Windows) that modifier is Super/Win, so add `Ctrl+Shift+C` / `Ctrl+Shift+V` and a clear shortcut while keeping `Ctrl+C` as SIGINT.
   - Decide how keybinding overrides that users saved as `cmd-…` in their config are treated on Linux.
 - [ ] **Make shortcut display formatting platform-aware**
   - File: `crates/creso-ui/src/actions/bindings.rs` (`format_shortcut_display`)
@@ -85,6 +86,7 @@ Goal: CresoEdit feels native on Linux desktops (GNOME, KDE, tiling WMs) rather t
     - `crates/creso-ui/src/modals/quick_open.rs`
     - `crates/creso-ui/src/settings_modal/{appearance,editor,files,sidebar}.rs`
     - `crates/creso-ui/src/agent_panel/{dock,view,conversation/composer,conversation/timeline}.rs`
+  - Also replace the macOS-only fallback hint `"Uses macOS Keychain sign-in"` in `crates/creso-ui/src/agent_panel/settings_view.rs` with platform-neutral or per-platform wording.
   - Follow the pattern in `crates/creso-ui/src/editor_urls.rs` (`open_link_shortcut_label`), or build the labels from `SHORTCUT_SPECS` with `format_shortcut_display`.
 
 ### Window Chrome & Application Menu
