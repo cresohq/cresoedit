@@ -69,14 +69,7 @@ impl PullRequestsView {
 
     fn render_detail_header(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
-        let mut header = div().flex().flex_col().gap_1().child(
-            Button::new("pr-back")
-                .xsmall()
-                .ghost()
-                .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                .label("All pull requests")
-                .on_click(cx.listener(|view, _, _, cx| view.back_to_list(cx))),
-        );
+        let mut header = div().flex().flex_col().gap_1();
         let Some(pr) = self.model.selected_summary() else {
             return header;
         };
