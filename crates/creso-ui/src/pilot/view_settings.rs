@@ -16,7 +16,8 @@ use gpui_kit::{
 };
 
 use super::PilotProject;
-use super::choices::{ModelChoice, base_branch_choices, model_choices};
+use super::choices::{ModelChoice, base_branch_choices};
+use super::models::ModelCatalog;
 use super::view::PilotView;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
@@ -30,21 +31,6 @@ pub(crate) struct SettingsForm {
     prompt: Entity<TextareaState>,
     /// Base branch choices, loaded in the background when the form opens (`None` = loading).
     branches: Option<Vec<String>>,
-}
-
-/// Models the provider's chats in this session reported (read when the menu opens).
-fn known_models(provider: ProviderId, cx: &App) -> Vec<ModelChoice> {
-    let Some(registry) = cx.try_global::<AgentRegistry>() else {
-        return Vec::new();
-    };
-    model_choices(
-        registry
-            .workspaces
-            .values()
-            .flat_map(|runtime| runtime.sessions.iter())
-            .filter(|session| session.provider == provider)
-            .map(|session| (session.config_options.as_slice(), session.models.as_slice())),
-    )
 }
 
 impl SettingsForm {
@@ -106,6 +92,9 @@ impl PilotView {
     pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.form.take().is_none() {
             let settings = self.pilot.read(cx).settings.clone().unwrap_or_default();
+            for entry in &settings.providers {
+                ModelCatalog::ensure(entry.provider, cx);
+            }
             self.form = Some(SettingsForm::new(settings, window, cx));
             self.load_branches(cx);
         }
@@ -150,6 +139,7 @@ impl PilotView {
     }
 
     fn add_provider(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
+        ModelCatalog::ensure(provider, cx);
         self.edit_draft(
             |form| form.draft.providers.push(PilotProvider::new(provider)),
             cx,
@@ -468,9 +458,9 @@ impl PilotView {
             .ghost()
             .label(format!("{label} ▾"))
             .dropdown_menu(move |mut menu, _, cx| {
-                let known = known_models(provider, cx);
+                let known = ModelCatalog::menu(provider, cx);
                 let mut choices: Vec<Option<ModelChoice>> = vec![None];
-                choices.extend(known.into_iter().map(Some));
+                choices.extend(known.choices.into_iter().map(Some));
                 // Keep a saved model selectable even when no chat reported it yet.
                 if let Some(saved) = current.as_ref()
                     && !choices.iter().flatten().any(|c| &c.id == saved)
@@ -503,13 +493,14 @@ impl PilotView {
                     ));
                 }
                 if only_default {
-                    menu = menu.item(
-                        PopupMenuItem::new(format!(
-                            "Open a {} chat once to list its models",
-                            provider.display_name()
-                        ))
-                        .disabled(true),
-                    );
+                    let note = if known.loading {
+                        String::from("Loading models…")
+                    } else if let Some(err) = known.error {
+                        format!("Could not load models: {err}")
+                    } else {
+                        format!("{} reported no models", provider.display_name())
+                    };
+                    menu = menu.item(PopupMenuItem::new(note).disabled(true));
                 }
                 menu
             })
