@@ -1521,8 +1521,9 @@ button {
 .pilot-section { margin-top: 12px; }
 .pilot-section > .chat-card-meta { padding: 10px 12px; }
 .pilot-current { cursor: default; margin: 8px; }
-.pilot-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.pilot-blocker { color: var(--text-muted); font-size: 13px; }
+.pilot-controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.pilot-controls .btn { flex: 1 1 0; min-width: 0; }
+.pilot-blocker { color: var(--text-muted); font-size: 13px; margin-top: 6px; }
 .pilot-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .pilot-link { color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .pilot-state-running { background: var(--ok-soft); color: var(--ok); }

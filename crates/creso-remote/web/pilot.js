@@ -49,28 +49,29 @@ function button(label, className, onClick) {
   return btn;
 }
 
-/** Start when the Pilot is set up and idle/paused; Pause and Stop while it runs. */
+/** Start, Pause, and Stop in one row; buttons that do not apply are disabled. */
 function renderControls(pilot, control) {
+  const wrap = el("div");
   const row = el("div", "pilot-controls");
-  if (pilot.can_start) {
-    const label = pilot.state === "paused" ? "Resume" : "Start";
-    row.append(button(label, "btn-primary", () => control("play")));
-  } else if (pilot.state === "running" || pilot.state === "waiting") {
-    if (pilot.state === "waiting") {
-      row.append(button("Retry now", "btn-primary", () => control("play")));
+  const running = pilot.state === "running" || pilot.state === "waiting";
+  const startLabel =
+    pilot.state === "waiting" ? "Retry now" : pilot.state === "paused" ? "Resume" : "Start";
+  const start = button(startLabel, "btn-primary", () => control("play"));
+  start.disabled = !(pilot.can_start || pilot.state === "waiting");
+  const pause = button("Pause", "btn-secondary", () => control("pause"));
+  pause.disabled = !running;
+  const stop = button("Stop", "btn-secondary", () => {
+    if (confirm("Stop Creso Pilot? The current issue goes back to the queue.")) {
+      control("stop");
     }
-    row.append(button("Pause", "btn-secondary", () => control("pause")));
-    row.append(
-      button("Stop", "btn-secondary", () => {
-        if (confirm("Stop Creso Pilot? The current issue goes back to the queue.")) {
-          control("stop");
-        }
-      }),
-    );
-  } else if (pilot.start_blocker) {
-    row.append(el("span", "pilot-blocker", pilot.start_blocker));
+  });
+  stop.disabled = pilot.state === "idle";
+  row.append(start, pause, stop);
+  wrap.append(row);
+  if (!pilot.can_start && pilot.start_blocker) {
+    wrap.append(el("div", "pilot-blocker", pilot.start_blocker));
   }
-  return row;
+  return wrap;
 }
 
 function section(title) {

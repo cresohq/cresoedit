@@ -4,6 +4,7 @@ use creso_pilot::{PilotEvent, PilotState};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
@@ -176,7 +177,8 @@ impl PilotView {
             .child(
                 Button::new("pilot-settings")
                     .small()
-                    .ghost()
+                    .when(self.form.is_some(), ButtonVariants::danger)
+                    .when(self.form.is_none(), ButtonVariants::ghost)
                     .icon(Icon::new(LucideIcon::Settings).xsmall())
                     .label(if self.form.is_some() {
                         "Close settings"
@@ -318,7 +320,13 @@ impl Render for PilotView {
         if pilot.settings.is_none() {
             body = body.child(muted("Loading Pilot settings…", cx));
         } else if let Some(form) = &self.form {
-            body = body.child(Self::render_settings(form, pilot, cx));
+            body = body.child(
+                div()
+                    .flex()
+                    .justify_center()
+                    .w_full()
+                    .child(Self::render_settings(form, pilot, cx)),
+            );
         } else {
             body = body
                 .child(Self::render_current(pilot, cx))

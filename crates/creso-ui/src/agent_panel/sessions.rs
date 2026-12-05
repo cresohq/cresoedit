@@ -34,6 +34,9 @@ impl CresoWorkspace {
         };
         self.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id.clone()));
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+        // Leave the PR / Pilot view of the fullscreen workspace so the chat is visible.
+        self.agent_panel
+            .update(cx, super::AgentPanelView::show_chat_stage);
         self.update_agent_state(cx, |agents| {
             agents.ui_for_chat_mut(&chat_id).pin_timeline_to_bottom();
         });
@@ -171,6 +174,8 @@ impl CresoWorkspace {
                     agents.ui_for_chat_mut(&created.chat_id);
                 });
                 self.update_agent_state(cx, |agents| agents.active_chat_id = Some(created.chat_id));
+                self.agent_panel
+                    .update(cx, super::AgentPanelView::show_chat_stage);
                 self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
                 if !self.agent_fullscreen_open && !self.config.agent_dock_visible {
                     self.config.agent_dock_visible = true;
