@@ -157,8 +157,6 @@ pub(crate) struct FormatOutcome {
     pub(crate) message: FormatMessage,
     /// `Some(close_after)` when the document is saved now.
     pub(crate) save: Option<bool>,
-    /// Problem to note on the next save status (Format on save only).
-    pub(crate) save_problem: Option<FormatProblem>,
 }
 
 /// Decides how a formatter result is applied. `active` is whether the document is the focused
@@ -170,15 +168,10 @@ pub(crate) fn plan_outcome(
 ) -> FormatOutcome {
     let apply_edit = result == FormatResult::Edit;
     if let Some(close_after) = trigger.save_after() {
-        let save_problem = match result {
-            FormatResult::Failed(problem) => Some(problem),
-            _ => None,
-        };
         return FormatOutcome {
             apply_edit,
             message: FormatMessage::None,
             save: Some(close_after),
-            save_problem,
         };
     }
     let message = if active {
@@ -202,7 +195,6 @@ pub(crate) fn plan_outcome(
         apply_edit,
         message,
         save: None,
-        save_problem: None,
     }
 }
 
@@ -216,8 +208,9 @@ pub(crate) struct SaveFormatNotes {
 
 impl SaveFormatNotes {
     /// Records the result of a format-on-save run. A first-time problem becomes the pending note
-    /// for the following save status.
+    /// for the following save status; any older note is dropped.
     pub(crate) fn record(&mut self, result: FormatResult) {
+        self.pending = None;
         match result {
             FormatResult::Edit | FormatResult::AlreadyFormatted => self.shown.clear(),
             FormatResult::BufferChanged => {}
