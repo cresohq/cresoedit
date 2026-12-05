@@ -86,12 +86,14 @@ impl CresoWorkspace {
         let initial_rope = doc.rope().clone();
         let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
+        let tab_size = self.editor_tab_size(doc_id);
+        self.explorer.editorconfig.mark_applied(doc_id, tab_size);
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
         let state = Self::new_editor_state(
             doc_id,
             syntax_key,
             initial_rope.clone(),
-            soft_wrap,
+            (soft_wrap, tab_size),
             dismiss_guard.clone(),
             window,
             cx,
@@ -149,6 +151,7 @@ impl CresoWorkspace {
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
+        self.resolve_editorconfig(doc_id, window, cx);
     }
 
     fn subscribe_editor_changes(
@@ -426,7 +429,7 @@ impl CresoWorkspace {
         doc_id: DocumentId,
         syntax_key: &'static str,
         initial_text: Rope,
-        soft_wrap: bool,
+        (soft_wrap, tab_size): (bool, gpui_kit::component::input::TabSize),
         dismiss_guard: crate::completion::CompletionDismissGuard,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -452,6 +455,7 @@ impl CresoWorkspace {
                 .line_number(true)
                 .searchable(false)
                 .soft_wrap(soft_wrap)
+                .tab_size(tab_size)
                 .smart_indent(true)
                 .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);

@@ -110,6 +110,9 @@ pub struct AppConfig {
     /// Whether lightweight project symbol indexing, Quick Open symbol search (`@` / `#`),
     /// hover previews, and Go-to-Definition (`Cmd+Click` / `F12`) are enabled.
     pub symbol_navigation: bool,
+    /// Whether a project's `.editorconfig` sets indentation per file and the line endings,
+    /// final newline, and trailing whitespace on save.
+    pub editorconfig: bool,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -222,6 +225,7 @@ impl Default for AppConfig {
             soft_wrap_extensions: default_soft_wrap_extensions(),
             color_picker_extensions: Vec::new(),
             symbol_navigation: true,
+            editorconfig: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),

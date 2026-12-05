@@ -127,6 +127,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) external_open_probe: super::external_probe::ExternalOpenProbe,
     /// `(byte_len, mtime)` recorded immediately after our own saves to ignore watcher echo reloads.
     pub(super) recent_save_stamps: HashMap<PathBuf, (u64, std::time::SystemTime)>,
+    /// Cached `.editorconfig` files and the resolved properties of open documents.
+    pub(super) editorconfig: super::editorconfig::EditorConfigState,
 }
 
 pub(crate) struct ModalWorkspaceState {

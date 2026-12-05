@@ -5,6 +5,11 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- The editor follows a project's `.editorconfig`: indentation (spaces or tabs, and width) per file, line endings on every save, and trailing whitespace and the final newline when you save with Cmd+S or Save & Close. Turn it off under Settings → Editor → EditorConfig.
+- The Tab size setting now applies to the editor; before, the editor always indented with 2 spaces.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

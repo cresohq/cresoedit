@@ -53,6 +53,7 @@ impl CresoWorkspace {
         let color_exts_changed =
             next.color_picker_extensions != self.config.color_picker_extensions;
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
+        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.sync_agent_panel_config(cx);
@@ -68,6 +69,10 @@ impl CresoWorkspace {
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);
         }
+        if editorconfig_changed {
+            self.apply_editorconfig_setting(window, cx);
+        }
+        self.sync_all_editor_indentation(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }
@@ -85,6 +90,7 @@ impl CresoWorkspace {
         let color_exts_changed =
             next.color_picker_extensions != self.config.color_picker_extensions;
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
+        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         self.config = next;
         self.sync_all_editor_soft_wrap(window, cx);
         self.reapply_keybindings(cx);
@@ -96,6 +102,10 @@ impl CresoWorkspace {
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);
         }
+        if editorconfig_changed {
+            self.apply_editorconfig_setting(window, cx);
+        }
+        self.sync_all_editor_indentation(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }

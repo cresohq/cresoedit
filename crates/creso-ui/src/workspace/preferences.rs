@@ -14,7 +14,7 @@ use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, TabSize};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{AppContext, Context, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
@@ -132,6 +132,109 @@ impl CresoWorkspace {
             slot.soft_wrap.set(wrap);
             slot.state
                 .update(cx, |ed, cx| ed.set_soft_wrap(wrap, window, cx));
+        }
+    }
+
+    /// Tab settings for the editor of `doc_id`: its `.editorconfig` over the global tab size.
+    pub(super) fn editor_tab_size(&self, doc_id: DocumentId) -> TabSize {
+        let enabled = self.config.editorconfig;
+        (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size)
+    }
+
+    /// Re-applies indentation to every open editor whose effective value changed.
+    pub(crate) fn sync_all_editor_indentation(&mut self, cx: &mut Context<'_, Self>) {
+        for (&doc_id, slot) in &self.editors {
+            let enabled = self.config.editorconfig;
+            let tab = (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size);
+            if self.explorer.editorconfig.mark_applied(doc_id, tab) {
+                slot.state
+                    .update(cx, |editor, cx| editor.set_tab_size(tab, cx));
+            }
+        }
+    }
+
+    /// Resolves the `.editorconfig` properties of `doc_id` off the UI thread and applies them.
+    pub(super) fn resolve_editorconfig(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let editors = &self.editors;
+        self.explorer
+            .editorconfig
+            .retain_open(|id| editors.contains_key(id));
+        if !self.config.editorconfig {
+            return;
+        }
+        let Some(path) = self
+            .tabs
+            .document(doc_id)
+            .and_then(|doc| doc.path().map(Path::to_path_buf))
+        else {
+            self.explorer.editorconfig.forget(doc_id);
+            return;
+        };
+        let ticket = self.explorer.editorconfig.begin_resolve();
+        cx.spawn_in(window, async move |this, cx| {
+            let cache = ticket.cache;
+            let (path, props) = cx
+                .background_executor()
+                .spawn(async move {
+                    let props = cache.resolve(&path);
+                    (path, props)
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                let current_path = ws.tabs.document(doc_id).and_then(Document::path);
+                let current = ws.config.editorconfig
+                    && current_path == Some(path.as_path())
+                    && ws.editors.contains_key(&doc_id);
+                if current
+                    && (ws.explorer.editorconfig).finish_resolve(doc_id, ticket.generation, props)
+                {
+                    ws.sync_all_editor_indentation(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn resolve_all_editorconfig(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        let ids: Vec<DocumentId> = self.editors.keys().copied().collect();
+        for doc_id in ids {
+            self.resolve_editorconfig(doc_id, window, cx);
+        }
+    }
+
+    /// Re-resolves open documents after the watcher reported a changed `.editorconfig`.
+    pub(super) fn editorconfig_paths_changed(
+        &mut self,
+        changed: &creso_projects::ChangedPaths,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.config.editorconfig
+            && !changed.is_empty()
+            && self.explorer.editorconfig.invalidate(changed)
+        {
+            self.resolve_all_editorconfig(window, cx);
+        }
+    }
+
+    /// Applies the `editorconfig` setting live.
+    pub(crate) fn apply_editorconfig_setting(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.explorer
+            .editorconfig
+            .set_enabled(self.config.editorconfig);
+        if self.config.editorconfig {
+            self.resolve_all_editorconfig(window, cx);
+        } else {
+            self.sync_all_editor_indentation(cx);
         }
     }
 
@@ -309,6 +412,18 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_editorconfig(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.editorconfig = !self.config.editorconfig;
+        self.apply_editorconfig_setting(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.editorconfig {
+            "EditorConfig: On"
+        } else {
+            "EditorConfig: Off"
+        });
+        cx.notify();
+    }
+
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
         self.config.confirm_delete = !self.config.confirm_delete;
         if !self.config.confirm_delete {
@@ -395,6 +510,7 @@ impl CresoWorkspace {
 
     pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {
         self.config.tab_size = size.clamp(1, 16);
+        self.sync_all_editor_indentation(cx);
         self.persist_config_async(cx);
         self.set_info(format!("Tab size: {}", self.config.tab_size));
         cx.notify();

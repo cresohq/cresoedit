@@ -1,7 +1,7 @@
 //! Run document formatting off the UI thread and apply it as one editor edit.
 
-use creso_core::{Document, compute_minimal_edit, formatter::format_document};
-use gpui_kit::component::input::RopeExt as _;
+use creso_core::{Document, TextEdit, compute_minimal_edit, formatter::format_document};
+use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{Context, Focusable as _, Window};
 
 use super::CresoWorkspace;
@@ -86,15 +86,7 @@ impl CresoWorkspace {
                 match result {
                     Ok(Some(edit)) => {
                         editor.update(cx, |editor, cx| {
-                            let selection = editor.selected_range();
-                            let start = editor.text().offset_to_position(selection.start);
-                            let end = editor.text().offset_to_position(selection.end);
-                            let reversed = editor.is_selection_reversed();
-                            editor.set_selected_range(edit.byte_range, cx);
-                            editor.replace(edit.replacement, window, cx);
-                            let start = editor.text().position_to_offset(&start);
-                            let end = editor.text().position_to_offset(&end);
-                            editor.set_selected_range_with_direction(start..end, reversed, cx);
+                            replace_preserving_selection(editor, edit, window, cx);
                         });
                         if active {
                             workspace.set_info("Formatted document");
@@ -111,4 +103,22 @@ impl CresoWorkspace {
         })
         .detach();
     }
+}
+
+/// Applies `edit` as one undo step and restores the selection at the same line and column.
+pub(in crate::workspace) fn replace_preserving_selection(
+    editor: &mut EditorState,
+    edit: TextEdit,
+    window: &mut Window,
+    cx: &mut Context<'_, EditorState>,
+) {
+    let selection = editor.selected_range();
+    let start = editor.text().offset_to_position(selection.start);
+    let end = editor.text().offset_to_position(selection.end);
+    let reversed = editor.is_selection_reversed();
+    editor.set_selected_range(edit.byte_range, cx);
+    editor.replace(edit.replacement, window, cx);
+    let start = editor.text().position_to_offset(&start);
+    let end = editor.text().position_to_offset(&end);
+    editor.set_selected_range_with_direction(start..end, reversed, cx);
 }
