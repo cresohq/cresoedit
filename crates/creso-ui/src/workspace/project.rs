@@ -468,38 +468,6 @@ impl CresoWorkspace {
         self.start_incremental_symbol_update(cx);
     }
 
-    /// Applies the `symbol_navigation` preference live: clears index/caches when turned off,
-    /// or kicks off background indexing and refreshes open-editor symbols when turned on.
-    pub(crate) fn apply_symbol_navigation_setting(
-        &mut self,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        if !self.config.symbol_navigation {
-            self.symbols.task = None;
-            self.symbols.dirty = false;
-            self.symbols.pending_paths.clear();
-            self.symbols.pending_pick = None;
-            if let Ok(mut guard) = self.symbols.index.write() {
-                *guard = creso_projects::SymbolIndex::default();
-            }
-            for slot in self.editors.values_mut() {
-                slot.cached_symbols.clear();
-            }
-            return;
-        }
-        self.queue_symbol_index(cx);
-        let doc_ids: Vec<DocumentId> = self.editors.keys().copied().collect();
-        for doc_id in doc_ids {
-            if let Some(slot) = self.editors.get(&doc_id)
-                && slot.state.read(cx).text().len() <= creso_core::MAX_SYMBOL_NAVIGATION_BYTES
-            {
-                let text = slot.state.read(cx).text().clone();
-                self.schedule_editor_analysis(doc_id, text, std::time::Duration::ZERO, window, cx);
-            }
-        }
-    }
-
     fn flush_pending_symbol_updates(&mut self, cx: &Context<'_, Self>) {
         if self.symbols.dirty {
             self.symbols.dirty = false;
