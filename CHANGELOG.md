@@ -5,8 +5,14 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Typing in one split pane really no longer redraws the other panes. Typing with instant autosave also no longer redraws the workspace and the Git sidebar on every keystroke.
+- Typing with the Git sidebar open no longer redraws the sidebar on every keystroke; it redraws only when the Git state it shows changes.
+
 ### Editor
 
+- New **Show whitespace** setting (Settings → Editor, off by default) draws faint markers for spaces and tabs. Toggle it from the View menu or with **Editor: Toggle Show Whitespace** in Quick Open (`>`).
 - Code editors show indent guides: a faint vertical line per indentation level that follows the file's indentation width and runs through blank lines, with the guide of the block at the cursor drawn stronger. Turn them off under Settings → Editor → Indent guides.
 - New setting **Bracket pair colors** (Settings → Editor, off by default): matching `()`, `[]` and `{}` in code are colored by nesting depth using the theme's colors, and a closing bracket with no opener stands out. Brackets in strings and comments are left alone. Large files are skipped.
 - A minimap at the right edge of each editor shows the whole file in syntax colors, with the visible area, Git changes, Find in File matches, and the selection. Click it to jump, or drag the visible area to scroll. Turn it off or change its width in Settings → Editor, or use **Toggle Minimap**. Very large files and files with very long lines don't show it.

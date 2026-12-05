@@ -254,6 +254,8 @@ fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&m
         onboarding_completed: true,
         sidebar_visible: true,
         agent_dock_visible: true,
+        // Scenarios that measure the minimap turn it on in `configure`.
+        minimap: false,
         ..AppConfig::default()
     };
     configure(&mut config);
