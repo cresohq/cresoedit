@@ -14,6 +14,18 @@ const MAX_RESULTS: usize = 10;
 /// Queue entries shown on the phone.
 const MAX_QUEUE: usize = 20;
 
+/// Pilot button pressed in the Companion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PilotControl {
+    /// Start (or continue) working through the queue.
+    Play,
+    /// Finish the current issue, then pause.
+    Pause,
+    /// Stop and give the current issue back.
+    Stop,
+}
+
 /// Coarse Pilot state for the Companion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +121,12 @@ pub struct PilotStatusDto {
     pub results: Vec<PilotResultDto>,
     /// Manual test list.
     pub manual_tests: Vec<ManualTestDto>,
+    /// The Pilot can be started from the Companion (set up and confirmed on the desktop).
+    #[serde(default)]
+    pub can_start: bool,
+    /// Why it cannot be started, when it is idle or paused.
+    #[serde(default)]
+    pub start_blocker: Option<String>,
 }
 
 /// The issue being worked on, as the desktop knows it.
@@ -139,6 +157,8 @@ pub struct PilotSource<'a> {
     pub results: &'a [IssueResult],
     /// Manual test list.
     pub manual_tests: &'a ManualTestList,
+    /// Why Play is not possible (not set up, not confirmed, `gh` missing), if it is not.
+    pub start_blocker: Option<&'a str>,
 }
 
 /// Maps the desktop's Pilot state to the Companion DTO.
@@ -159,7 +179,13 @@ pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
         PilotState::Working { phase, .. } => phase.label(),
         other => other.label(),
     };
+    let startable = matches!(source.state, PilotState::Idle | PilotState::Paused);
     PilotStatusDto {
+        can_start: startable && source.start_blocker.is_none(),
+        start_blocker: startable
+            .then_some(source.start_blocker)
+            .flatten()
+            .map(ToOwned::to_owned),
         state,
         state_label: source.state.label().to_owned(),
         current: source.current.map(|current| PilotCurrentDto {

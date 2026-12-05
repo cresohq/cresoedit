@@ -118,6 +118,13 @@ fn require_approvals(allow_approvals: bool) -> Result<(), String> {
     }
 }
 
+const fn pilot_command(workspace_id: String, action: crate::pilot::PilotControl) -> RemoteCommand {
+    RemoteCommand::PilotControl {
+        workspace_id,
+        action,
+    }
+}
+
 fn convert_ws_command(
     cmd: ClientWsCommand,
     allow_approvals: bool,
@@ -213,6 +220,10 @@ fn convert_ws_command(
             workspace_id,
             chat_id,
         }),
+        ClientWsCommand::PilotControl {
+            workspace_id: id,
+            action,
+        } => Ok(pilot_command(id, action)),
         ClientWsCommand::RefreshGit { workspace_id } => {
             Ok(RemoteCommand::RefreshGit { workspace_id })
         }

@@ -65,6 +65,8 @@ pub(crate) struct PilotProject {
     pub(crate) revision: u64,
     pub(super) retry_task: Option<Task<()>>,
     loading: bool,
+    /// The Pilot view asked for the queue before the settings were loaded.
+    pub(crate) queue_on_load: bool,
 }
 
 impl EventEmitter<PilotChanged> for PilotProject {}
@@ -95,6 +97,7 @@ impl PilotProject {
             revision: 0,
             retry_task: None,
             loading: false,
+            queue_on_load: false,
         }
     }
 
@@ -134,8 +137,11 @@ impl PilotProject {
                 pilot.results = results.unwrap_or_default();
                 pilot.manual_tests = tests.unwrap_or_default();
                 pilot.workflow = workflow.ok().flatten();
-                // First open: show the queue (only when `gh` is ready; otherwise the view says why).
-                if pilot.state == PilotState::Idle && pilot.gh(cx).is_some() {
+                // The Pilot view is open and waited for the settings: show the queue now.
+                if std::mem::take(&mut pilot.queue_on_load)
+                    && pilot.state == PilotState::Idle
+                    && pilot.gh(cx).is_some()
+                {
                     pilot.refresh_queue(cx);
                 }
                 pilot.changed(cx);
@@ -182,6 +188,18 @@ impl PilotProject {
     pub(crate) fn gh(&self, cx: &gpui_kit::App) -> Option<GhCli> {
         let binary = SharedGhStatus::cached(cx)?.ready_binary()?.to_path_buf();
         Some(GhCli::new(binary, Some(self.project.clone())))
+    }
+
+    /// Why the Pilot cannot be started without the desktop (Companion), if it cannot.
+    pub(crate) fn remote_start_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+        if let Some(blocker) = self.play_blocker(cx) {
+            return Some(blocker);
+        }
+        let confirmed = self
+            .settings
+            .as_ref()
+            .is_some_and(|s| s.full_auto_confirmed);
+        (!confirmed).then_some("Confirm the full-auto warning once on the desktop.")
     }
 
     /// Why Play is disabled, if it is.

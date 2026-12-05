@@ -917,9 +917,10 @@ function renderGitTab(container, workspaceId) {
 }
 
 function renderPilotInto(container, workspaceId) {
-  renderPilotTab(container, state.pilotByWs.get(workspaceId), (chatId) =>
-    openChatView(workspaceId, chatId),
-  );
+  renderPilotTab(container, state.pilotByWs.get(workspaceId), {
+    openChat: (chatId) => openChatView(workspaceId, chatId),
+    control: (action) => socket.send({ type: "pilot_control", workspace_id: workspaceId, action }),
+  });
 }
 
 /** Untested manual tests, shown as the Pilot tab badge. */

@@ -4,12 +4,62 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use std::path::Path;
+
+use creso_pilot::PilotEvent;
 use creso_remote::{
-    PilotCurrentSource, PilotSource, RemoteBridge, pilot_status_dto, workspace_id_for_path,
+    PilotControl, PilotCurrentSource, PilotSource, RemoteBridge, pilot_status_dto,
+    workspace_id_for_path,
 };
 use gpui_kit::App;
 
 use super::PilotHub;
+use crate::agent_registry::AgentRegistry;
+use crate::pull_requests::gh_status::SharedGhStatus;
+
+/// While a Companion client is connected, loads the Pilot of every open project (settings only,
+/// once) so the phone can show and start it after an app restart too.
+pub(crate) fn ensure_projects(cx: &mut App) {
+    let missing: Vec<PathBuf> =
+        cx.try_global::<AgentRegistry>()
+            .map_or_else(Vec::new, |registry| {
+                // Collecting an empty iterator does not allocate, so idle ticks stay free.
+                registry
+                    .workspaces
+                    .keys()
+                    .filter(|path| PilotHub::get(path, cx).is_none())
+                    .cloned()
+                    .collect()
+            });
+    if missing.is_empty() {
+        return;
+    }
+    if SharedGhStatus::cached(cx).is_none() {
+        SharedGhStatus::refresh(cx).detach();
+    }
+    for path in missing {
+        let pilot = PilotHub::project(&path, cx);
+        pilot.update(cx, |pilot, cx| pilot.ensure_loaded(cx));
+    }
+}
+
+/// Applies a Pilot button pressed in the Companion.
+pub(crate) fn handle_control(project: &Path, action: PilotControl, cx: &mut App) {
+    let Some(pilot) = PilotHub::get(project, cx) else {
+        return;
+    };
+    pilot.update(cx, |pilot, cx| match action {
+        PilotControl::Play => {
+            if let Some(blocker) = pilot.remote_start_blocker(cx) {
+                tracing::info!(blocker, "Companion could not start Creso Pilot");
+                return;
+            }
+            pilot.dispatch(PilotEvent::Play, cx);
+        }
+        PilotControl::Pause => pilot.dispatch(PilotEvent::Pause, cx),
+        PilotControl::Stop => pilot.dispatch(PilotEvent::Stop, cx),
+    });
+}
 
 /// `true` when some Pilot changed since it was last sent (read-only, no allocation).
 pub(crate) fn needs_sync(revisions: &HashMap<PathBuf, u64>, cx: &App) -> bool {
@@ -38,6 +88,7 @@ pub(crate) fn sync_pilots(bridge: &RemoteBridge, revisions: &mut HashMap<PathBuf
             started_at: run.started_at,
             chat_id: run.chat_id.as_deref(),
         });
+        let blocker = pilot.remote_start_blocker(cx);
         let dto = pilot_status_dto(&PilotSource {
             state: pilot.state,
             current,
@@ -45,6 +96,7 @@ pub(crate) fn sync_pilots(bridge: &RemoteBridge, revisions: &mut HashMap<PathBuf
             queue: &pilot.queue,
             results: &pilot.results,
             manual_tests: &pilot.manual_tests,
+            start_blocker: blocker,
         });
         let name = project
             .file_name()
