@@ -23,7 +23,7 @@ members = [
 exclude = ["vendor/gpui-base"]
 
 [workspace.package]
-version = "1.6.0"
+version = "2.0.0"
 edition = "2024"
 license = "MIT"
 # CresoEdit is an application: MSRV == pinned toolchain in rust-toolchain.toml.

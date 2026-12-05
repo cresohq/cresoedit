@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.0.0
+
 ### Creso Pilot and pull requests
 
 - New **Pull requests** view in the fullscreen AI workspace (rail entry above the chats): the repository's open PRs with author, branches, checks, review state, and draft flag. Open a PR to read its description, checks, reviews, and comments, open its changed files in the diff view, comment, approve, request changes, merge (squash, merge commit, or rebase, optionally deleting the branch), or check out its branch (open editors with unsaved edits are protected). Everything goes through the GitHub CLI (`gh`); nothing runs while the view is closed.
@@ -38,6 +40,7 @@ new version heading.
 - The status bar names the formatter that ran, for example "Formatted with rustfmt" or "Saved: main.rs (formatted with rustfmt)".
 - Escape in the editor collapses extra cursors back to one again, after ⌘D, Select All Occurrences, or Alt-click.
 - New Outline sidebar tab (Cmd+Shift+E, or "Outline: Show Sidebar" in the command palette): it lists the classes, functions, methods, and constants of the active file, highlights the one the cursor is in, filters by name, and jumps to a symbol on click.
+
 ### Tasks
 
 - Save commands such as `cargo test` or `npm run dev` as named tasks for each project and run them with Run Task (⌘⌥R, the command palette, or the ▶ Run Task button in the terminal panel). Add, edit, rename, and delete tasks right in the picker; they are stored in `.cresoedit/tasks.toml` in the project.
