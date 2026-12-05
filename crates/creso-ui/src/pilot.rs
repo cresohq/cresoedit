@@ -1,0 +1,50 @@
+//! Creso Pilot in the UI: one runner entity per project ([`PilotProject`]), the Pilot view of
+//! the fullscreen AI workspace, and the sidebar indicator.
+
+mod actions;
+mod indicator;
+mod ops;
+pub(crate) mod project;
+pub(crate) mod remote;
+mod view;
+mod view_sections;
+mod view_settings;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
+
+pub(crate) use indicator::PilotIndicator;
+pub(crate) use project::PilotProject;
+pub(crate) use view::PilotView;
+
+/// Pilot runners by project. Only contains projects whose Pilot view was opened.
+#[derive(Default)]
+pub(crate) struct PilotHub {
+    projects: HashMap<PathBuf, Entity<PilotProject>>,
+}
+
+impl Global for PilotHub {}
+
+impl PilotHub {
+    /// The project's runner, created on first use.
+    pub(crate) fn project(project: &Path, cx: &mut App) -> Entity<PilotProject> {
+        if let Some(existing) = Self::get(project, cx) {
+            return existing;
+        }
+        let entity = cx.new(|_| PilotProject::new(project.to_path_buf()));
+        if !cx.has_global::<Self>() {
+            cx.set_global(Self::default());
+        }
+        cx.update_global::<Self, _>(|hub, _| {
+            hub.projects.insert(project.to_path_buf(), entity.clone());
+        });
+        entity
+    }
+
+    /// The project's runner if it exists.
+    pub(crate) fn get(project: &Path, cx: &App) -> Option<Entity<PilotProject>> {
+        cx.try_global::<Self>()?.projects.get(project).cloned()
+    }
+}

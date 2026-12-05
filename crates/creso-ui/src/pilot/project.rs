@@ -1,0 +1,259 @@
+//! One project's Creso Pilot: settings, state machine, queue, current run, results.
+//!
+//! The entity does nothing until the user opens the Pilot view or presses Play: settings are
+//! loaded on first open, the queue only on open/refresh/Play, and while running exactly one
+//! issue is in flight. The only timer is the retry timer while waiting for a provider.
+
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use creso_agents::ProviderId;
+use creso_github::{GhCli, IssueSummary, RepoInfo};
+use creso_pilot::{
+    FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings, PilotState,
+    PilotStore, ProviderAvailability, QueueEntry, transition,
+};
+use gpui_kit::{Context, EventEmitter, Task};
+
+use crate::pull_requests::gh_status::SharedGhStatus;
+
+/// The issue being worked on.
+#[derive(Debug, Clone)]
+pub(crate) struct CurrentRun {
+    pub(crate) issue: IssueSummary,
+    pub(crate) base: String,
+    pub(crate) branch: String,
+    pub(crate) worktree: PathBuf,
+    /// Unix seconds when work on the issue started.
+    pub(crate) started_at: u64,
+    pub(crate) providers: Vec<creso_pilot::PilotProvider>,
+    /// Per provider: availability for this round (cleared on retry, limits kept).
+    pub(crate) availability: Vec<ProviderAvailability>,
+    /// Chat of the current agent run.
+    pub(crate) chat_id: Option<String>,
+    /// Provider of the current agent run.
+    pub(crate) provider: Option<ProviderId>,
+    /// Why the previous provider stopped (for the takeover prompt).
+    pub(crate) last_failure: Option<(ProviderId, FailureKind)>,
+    /// Final message of the finished agent run.
+    pub(crate) final_text: String,
+    /// Why preparing the issue failed.
+    pub(crate) prepare_error: Option<String>,
+}
+
+/// Notifies remote observers that something visible changed.
+pub(crate) struct PilotChanged;
+
+pub(crate) struct PilotProject {
+    pub(crate) project: PathBuf,
+    pub(crate) store: PilotStore,
+    /// `None` until loaded from disk.
+    pub(crate) settings: Option<PilotSettings>,
+    pub(crate) state: PilotState,
+    pub(crate) queue: Vec<QueueEntry>,
+    pub(crate) queue_loading: bool,
+    pub(crate) current: Option<CurrentRun>,
+    pub(crate) results: Vec<IssueResult>,
+    pub(crate) manual_tests: ManualTestList,
+    pub(crate) error: Option<String>,
+    /// Unix seconds of the next retry while waiting for a provider.
+    pub(crate) retry_at: Option<u64>,
+    pub(crate) repo: Option<RepoInfo>,
+    /// Bumped on every visible change (cheap fingerprint for the Remote Companion).
+    pub(crate) revision: u64,
+    pub(super) retry_task: Option<Task<()>>,
+    loading: bool,
+}
+
+impl EventEmitter<PilotChanged> for PilotProject {}
+
+pub(crate) fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl PilotProject {
+    pub(crate) fn new(project: PathBuf) -> Self {
+        let store = PilotStore::for_project(&project);
+        Self {
+            project,
+            store,
+            settings: None,
+            state: PilotState::Idle,
+            queue: Vec::new(),
+            queue_loading: false,
+            current: None,
+            results: Vec::new(),
+            manual_tests: ManualTestList::default(),
+            error: None,
+            retry_at: None,
+            repo: None,
+            revision: 0,
+            retry_task: None,
+            loading: false,
+        }
+    }
+
+    /// Marks a visible change.
+    pub(crate) fn changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.revision = self.revision.wrapping_add(1);
+        cx.emit(PilotChanged);
+        cx.notify();
+    }
+
+    /// Loads settings, results, and the manual test list once (first open).
+    pub(crate) fn ensure_loaded(&mut self, cx: &Context<'_, Self>) {
+        if self.settings.is_some() || self.loading {
+            return;
+        }
+        self.loading = true;
+        let store = self.store.clone();
+        let task = cx.background_executor().spawn(async move {
+            (
+                store.load_settings(),
+                store.load_results(),
+                store.load_manual_tests(),
+            )
+        });
+        cx.spawn(async move |this, cx| {
+            let (settings, results, tests) = task.await;
+            let _ = this.update(cx, |pilot, cx| {
+                pilot.loading = false;
+                match settings {
+                    Ok(settings) => pilot.settings = Some(settings.unwrap_or_default()),
+                    Err(err) => {
+                        pilot.settings = Some(PilotSettings::default());
+                        pilot.error = Some(err.to_string());
+                    }
+                }
+                pilot.results = results.unwrap_or_default();
+                pilot.manual_tests = tests.unwrap_or_default();
+                // First open: show the queue (only when `gh` is ready; otherwise the view says why).
+                if pilot.state == PilotState::Idle && pilot.gh(cx).is_some() {
+                    pilot.refresh_queue(cx);
+                }
+                pilot.changed(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Saves settings (in memory now, on disk in the background).
+    pub(crate) fn save_settings(&mut self, settings: PilotSettings, cx: &mut Context<'_, Self>) {
+        if self.settings.as_ref() == Some(&settings) {
+            return;
+        }
+        let store = self.store.clone();
+        let to_save = settings.clone();
+        self.settings = Some(settings);
+        let task = cx
+            .background_executor()
+            .spawn(async move { store.save_settings(&to_save) });
+        cx.spawn(async move |this, cx| {
+            if let Err(err) = task.await {
+                let _ = this.update(cx, |pilot, cx| {
+                    pilot.error = Some(err.to_string());
+                    pilot.changed(cx);
+                });
+            }
+        })
+        .detach();
+        self.changed(cx);
+    }
+
+    /// Edits settings in place and saves them.
+    pub(crate) fn update_settings(
+        &mut self,
+        edit: impl FnOnce(&mut PilotSettings),
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut settings = self.settings.clone().unwrap_or_default();
+        edit(&mut settings);
+        self.save_settings(settings, cx);
+    }
+
+    /// `gh` bound to this project, when installed and signed in.
+    pub(crate) fn gh(&self, cx: &gpui_kit::App) -> Option<GhCli> {
+        let binary = SharedGhStatus::cached(cx)?.ready_binary()?.to_path_buf();
+        Some(GhCli::new(binary, Some(self.project.clone())))
+    }
+
+    /// Why Play is disabled, if it is.
+    pub(crate) fn play_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+        let Some(settings) = self.settings.as_ref() else {
+            return Some("Loading the Pilot settings…");
+        };
+        if settings.providers.is_empty() {
+            return Some("Add at least one provider in the Pilot settings.");
+        }
+        if self.gh(cx).is_none() {
+            return Some("The GitHub CLI (gh) must be installed and signed in.");
+        }
+        None
+    }
+
+    /// Feeds an event to the state machine and runs the resulting actions.
+    pub(crate) fn dispatch(&mut self, event: PilotEvent, cx: &mut Context<'_, Self>) {
+        let (next, actions) = transition(self.state, event);
+        tracing::debug!(?event, from = ?self.state, to = ?next, ?actions, "Creso Pilot transition");
+        self.state = next;
+        if !matches!(next, PilotState::Waiting { .. }) {
+            self.retry_at = None;
+        }
+        for action in actions {
+            self.run_action(action, cx);
+        }
+        self.changed(cx);
+    }
+
+    /// Loads the queue for display without starting anything (view open, Refresh).
+    pub(crate) fn refresh_queue(&mut self, cx: &mut Context<'_, Self>) {
+        if self.queue_loading {
+            return;
+        }
+        self.load_queue(false, cx);
+    }
+
+    /// Applies a change to the manual test list file (re-read first, so edits made in the
+    /// editor are kept) and shows the result.
+    pub(crate) fn edit_manual_tests(&self, op: ManualTestOp, cx: &Context<'_, Self>) {
+        let store = self.store.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { store.update_manual_tests(&op) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |pilot, cx| {
+                match result {
+                    Ok(list) => pilot.manual_tests = list,
+                    Err(err) => pilot.error = Some(err.to_string()),
+                }
+                pilot.changed(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Re-reads the manual test list (view opened; the file may have been edited).
+    pub(crate) fn reload_manual_tests(&self, cx: &Context<'_, Self>) {
+        if self.settings.is_none() {
+            return;
+        }
+        let store = self.store.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { store.load_manual_tests() });
+        cx.spawn(async move |this, cx| {
+            if let Ok(list) = task.await {
+                let _ = this.update(cx, |pilot, cx| {
+                    if pilot.manual_tests != list {
+                        pilot.manual_tests = list;
+                        pilot.changed(cx);
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+}

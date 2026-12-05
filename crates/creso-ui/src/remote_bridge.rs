@@ -35,6 +35,8 @@ pub(crate) struct RemoteService {
     server: Option<RemoteServerHandle>,
     active_config: RemoteAccessConfig,
     last_sync_fingerprint: Option<u64>,
+    /// Creso Pilot revision last sent per project.
+    pilot_revisions: HashMap<PathBuf, u64>,
     sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
     sync_task: Option<Task<()>>,
     command_task: Option<Task<()>>,
@@ -72,6 +74,7 @@ impl RemoteService {
             server: None,
             active_config: RemoteAccessConfig::default(),
             last_sync_fingerprint: None,
+            pilot_revisions: HashMap::new(),
             sync_writer,
             sync_task: None,
             command_task: None,
@@ -164,6 +167,7 @@ impl RemoteService {
         cx.update_global::<Self, _>(|svc, _| {
             svc.server = Some(handle);
             svc.last_sync_fingerprint = None;
+            svc.pilot_revisions.clear();
             svc.sync_task = Some(sync_task);
             svc.command_task = Some(command_task);
             svc.retry_task = None;
@@ -264,6 +268,7 @@ impl RemoteService {
                 svc.bridge.cancel_pairing();
                 svc.bridge.clear_workspaces();
                 svc.last_sync_fingerprint = None;
+                svc.pilot_revisions.clear();
                 (
                     svc.server.take(),
                     svc.sync_task.take(),
@@ -358,6 +363,7 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                     cx.update_global::<RemoteService, _>(|svc, _| {
                         svc.bridge.clear_workspaces();
                         svc.last_sync_fingerprint = None;
+                        svc.pilot_revisions.clear();
                     });
                     return Some(IDLE_SYNC_INTERVAL);
                 }
@@ -448,8 +454,16 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
         cx.update_global::<RemoteService, _>(|svc, _| {
             svc.bridge.clear_workspaces();
             svc.last_sync_fingerprint = None;
+            svc.pilot_revisions.clear();
         });
         return;
+    }
+
+    if crate::pilot::remote::needs_sync(&cx.global::<RemoteService>().pilot_revisions, cx) {
+        cx.update_global::<RemoteService, _>(|svc, cx| {
+            let bridge = svc.bridge.clone();
+            crate::pilot::remote::sync_pilots(&bridge, &mut svc.pilot_revisions, cx);
+        });
     }
 
     let open_window_git = collect_open_window_git(cx);

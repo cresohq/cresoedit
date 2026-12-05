@@ -1,5 +1,6 @@
 import { api, RemoteSocket } from "/api.js";
 import { renderMarkdown } from "/markdown.js";
+import { renderPilotTab } from "/pilot.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
 const desktopLayoutQuery = window.matchMedia("(min-width: 900px)");
@@ -14,9 +15,10 @@ const state = {
   connStatus: "offline",
   workspaces: [],
   selectedWorkspaceId: null,
-  activeTab: "chats", // "chats" | "archive" | "git"
+  activeTab: "chats", // "chats" | "archive" | "git" | "pilot"
   chatsByWs: new Map(), // wsId -> { active, archived, providers }
   gitByWs: new Map(), // wsId -> GitOverviewDto
+  pilotByWs: new Map(), // wsId -> PilotStatusDto
   gitRefreshing: false,
   openChat: null, // { workspaceId, chatId, detail }
   draftByChat: new Map(),
@@ -121,6 +123,9 @@ async function loadWorkspaceData(wsId) {
     if (gitRes) {
       state.gitByWs.set(wsId, gitRes);
     }
+    if (chatsRes.pilot) {
+      state.pilotByWs.set(wsId, chatsRes.pilot);
+    }
   } catch (err) {
     if (err.status === 401) {
       handleUnauthorized();
@@ -222,6 +227,17 @@ function handleServerEvent(ev) {
       }
       break;
     }
+    case "pilot_updated": {
+      state.pilotByWs.set(ev.workspace_id, ev.pilot);
+      if (
+        (isDesktopLayout() || !state.openChat) &&
+        state.activeTab === "pilot" &&
+        state.selectedWorkspaceId === ev.workspace_id
+      ) {
+        renderHomePreservingScroll();
+      }
+      break;
+    }
     case "host_settings_updated": {
       if (state.me) {
         state.me.allow_approvals = Boolean(ev.allow_approvals);
@@ -236,11 +252,12 @@ function handleServerEvent(ev) {
         state.openChat &&
         state.openChat.workspaceId === ev.workspace_id &&
         state.openChat.chatId === ev.chat_id;
+      const isPilot = String(ev.kind || "").startsWith("pilot");
       if (!isCurrentChat || ev.kind === "approval") {
         showToast(
           `${ev.workspace_name} · ${ev.chat_title}: ${ev.message}`,
           ev.kind,
-          () => openChatView(ev.workspace_id, ev.chat_id),
+          () => (isPilot ? openPilotTab(ev.workspace_id) : openChatView(ev.workspace_id, ev.chat_id)),
         );
       }
       maybeNotifyBrowser(ev);
@@ -386,6 +403,7 @@ function fillDesktopSidebar(sidebar) {
     { id: "chats", label: "Chats", count: wsData.active.length },
     { id: "archive", label: "Archive", count: wsData.archived.length },
     { id: "git", label: "Git", count: selectedWs?.git_dirty_count || 0 },
+    { id: "pilot", label: "Pilot", count: pilotBadge(state.selectedWorkspaceId) },
   ];
   for (const t of tabs) {
     const btn = el(
@@ -426,6 +444,8 @@ function fillDesktopSidebar(sidebar) {
     renderChatList(list, wsData.archived, true);
   } else if (state.activeTab === "git") {
     renderGitTab(list, state.selectedWorkspaceId);
+  } else if (state.activeTab === "pilot") {
+    renderPilotInto(list, state.selectedWorkspaceId);
   }
   sidebar.append(list);
 }
@@ -646,6 +666,8 @@ function renderHomeScreen() {
     renderChatList(main, wsData.archived, true);
   } else if (state.activeTab === "git") {
     renderGitTab(main, state.selectedWorkspaceId);
+  } else if (state.activeTab === "pilot") {
+    renderPilotInto(main, state.selectedWorkspaceId);
   }
   appRoot.append(main);
 
@@ -656,6 +678,7 @@ function renderHomeScreen() {
     { id: "chats", label: "Chats", icon: "chat", count: wsData.active.length },
     { id: "archive", label: "Archive", icon: "archive", count: wsData.archived.length },
     { id: "git", label: "Git", icon: "git", count: selectedWs?.git_dirty_count || 0 },
+    { id: "pilot", label: "Pilot", icon: "pilot", count: pilotBadge(state.selectedWorkspaceId) },
   ];
   for (const t of tabs) {
     const btn = el(
@@ -891,6 +914,25 @@ function renderGitTab(container, workspaceId) {
     }
     container.append(box);
   }
+}
+
+function renderPilotInto(container, workspaceId) {
+  renderPilotTab(container, state.pilotByWs.get(workspaceId), (chatId) =>
+    openChatView(workspaceId, chatId),
+  );
+}
+
+/** Untested manual tests, shown as the Pilot tab badge. */
+function pilotBadge(workspaceId) {
+  const pilot = state.pilotByWs.get(workspaceId);
+  return pilot ? pilot.manual_tests.filter((t) => !t.tested).length : 0;
+}
+
+function openPilotTab(workspaceId) {
+  state.selectedWorkspaceId = workspaceId;
+  state.openChat = null;
+  state.activeTab = "pilot";
+  render();
 }
 
 function splitGitPath(path) {
@@ -2252,6 +2294,8 @@ function svgIcon(name, className = "ui-icon") {
     add("line", { x1: "1", y1: "14", x2: "7", y2: "14" });
     add("line", { x1: "9", y1: "8", x2: "15", y2: "8" });
     add("line", { x1: "17", y1: "16", x2: "23", y2: "16" });
+  } else if (name === "pilot") {
+    add("polygon", { points: "6 4 20 12 6 20 6 4" });
   } else if (name === "plus") {
     add("line", { x1: "12", y1: "5", x2: "12", y2: "19" });
     add("line", { x1: "5", y1: "12", x2: "19", y2: "12" });

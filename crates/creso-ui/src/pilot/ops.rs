@@ -1,0 +1,265 @@
+//! Blocking `gh` and Git steps of a Pilot run. Every function here runs on the background
+//! executor; none touches the user's checkout (only linked worktrees outside the project).
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use creso_agents::ProviderId;
+use creso_git::GitRepo;
+use creso_github::{GhCli, IssueSummary, RepoInfo};
+use creso_pilot::{
+    BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, QueueEntry,
+    ResultKind, WORKING_LABEL, build_queue, parse_agent_report, parse_dependencies, plan_finish,
+};
+
+use super::project::now_secs;
+
+const REMOTE: &str = "origin";
+
+/// Loads the queue for `label` and the repository info (default branch).
+pub(super) fn load_queue(
+    gh: &GhCli,
+    label: &str,
+    repo: Option<RepoInfo>,
+) -> Result<(Vec<QueueEntry>, RepoInfo), String> {
+    let issues = gh
+        .open_issues_with_label(label)
+        .map_err(|err| err.to_string())?;
+    // Only the referenced dependencies are looked up (works for repositories of any size).
+    let deps: BTreeSet<u64> = issues
+        .iter()
+        .flat_map(|issue| parse_dependencies(&issue.body))
+        .collect();
+    let deps: Vec<u64> = deps.into_iter().collect();
+    let open: BTreeSet<u64> = gh.open_among(&deps).into_iter().collect();
+    let repo = match repo {
+        Some(repo) => repo,
+        None => gh.repo_info().map_err(|err| err.to_string())?,
+    };
+    let queue = build_queue(issues, &open)
+        .into_iter()
+        .filter(|entry| !entry.issue.has_label(WORKING_LABEL))
+        .collect();
+    Ok((queue, repo))
+}
+
+/// Inputs of [`prepare_issue`].
+pub(super) struct Prepare {
+    pub(super) project: PathBuf,
+    pub(super) gh: GhCli,
+    pub(super) issue: u64,
+    pub(super) pickup: String,
+    pub(super) base: String,
+    pub(super) branch: String,
+    pub(super) worktree: PathBuf,
+}
+
+/// Labels the issue as in progress and creates its worktree from the latest base branch.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+pub(super) fn prepare_issue(input: &Prepare) -> Result<(), String> {
+    input
+        .gh
+        .edit_issue_labels(input.issue, &[WORKING_LABEL], &[input.pickup.as_str()])
+        .map_err(|err| err.to_string())?;
+    let repo = GitRepo::discover(&input.project).map_err(|err| err.to_string())?;
+    repo.fetch_branch(REMOTE, &input.base)
+        .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
+    remove_worktree_dir(&repo, &input.worktree);
+    if let Some(parent) = input.worktree.parent() {
+        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    repo.add_worktree(
+        &input.worktree,
+        &input.branch,
+        &format!("{REMOTE}/{}", input.base),
+    )
+    .map_err(|err| format!("Could not create the worktree: {err}"))?;
+    Ok(())
+}
+
+/// Inputs of [`finish_issue`].
+pub(super) struct Finish {
+    pub(super) project: PathBuf,
+    pub(super) gh: GhCli,
+    pub(super) issue: IssueSummary,
+    pub(super) base: String,
+    pub(super) branch: String,
+    pub(super) worktree: PathBuf,
+    pub(super) mode: FinishMode,
+    pub(super) final_text: String,
+    pub(super) provider: Option<ProviderId>,
+}
+
+/// Result of [`finish_issue`].
+pub(super) struct Finished {
+    pub(super) result: IssueResult,
+    /// The agent's manual test section, when the issue was done.
+    pub(super) manual_test: Option<String>,
+}
+
+/// Checks the agent's work, opens the PR or merges, labels the issue, and removes the worktree.
+pub(super) fn finish_issue(input: &Finish) -> Finished {
+    let report = parse_agent_report(&input.final_text);
+    let number = input.issue.number;
+    let worktree = GitRepo::discover(&input.worktree).ok();
+    let upstream = format!("{REMOTE}/{}", input.base);
+    let facts = FinishFacts {
+        report: report.clone(),
+        blocked_label: input
+            .gh
+            .issue(number)
+            .is_ok_and(|issue| issue.has_label(BLOCKED_LABEL)),
+        finish: input.mode,
+        pr: input
+            .gh
+            .prs_for_branch(&input.branch)
+            .ok()
+            .and_then(|prs| prs.into_iter().next())
+            .map(|pr| (pr.state, pr.url)),
+        commits_ahead: worktree
+            .as_ref()
+            .and_then(|repo| repo.commits_ahead_of(&upstream).ok())
+            .unwrap_or(0),
+    };
+    let outcome = match plan_finish(&facts) {
+        FinishPlan::Blocked => {
+            let _ = input
+                .gh
+                .edit_issue_labels(number, &[BLOCKED_LABEL], &[WORKING_LABEL]);
+            Ok((
+                ResultKind::Blocked,
+                input.issue.url.clone(),
+                String::from("Question posted on the issue."),
+            ))
+        }
+        FinishPlan::PrExists { url, merged } => {
+            let _ = input.gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
+            let kind = if merged {
+                ResultKind::Merged
+            } else {
+                ResultKind::PrOpen
+            };
+            Ok((kind, url, String::new()))
+        }
+        FinishPlan::PushAndOpenPr => {
+            open_pr(input, worktree.as_ref(), report.manual_test.as_deref())
+        }
+        FinishPlan::MergeIntoBase => merge_into_base(input, worktree.as_ref()),
+        FinishPlan::Fail(reason) => Err(reason),
+    };
+    let done = outcome.is_ok();
+    let (kind, url, detail) = outcome.unwrap_or_else(|reason| {
+        mark_failed(&input.gh, number, &reason);
+        (ResultKind::Failed, input.issue.url.clone(), reason)
+    });
+    cleanup(&input.project, &input.worktree, &input.branch);
+    Finished {
+        result: IssueResult {
+            issue: number,
+            title: input.issue.title.clone(),
+            kind,
+            url: Some(url).filter(|url| !url.is_empty()),
+            detail,
+            provider: input.provider,
+            finished_at: now_secs(),
+        },
+        manual_test: if done && kind != ResultKind::Blocked {
+            report.manual_test
+        } else {
+            None
+        },
+    }
+}
+
+type Outcome = Result<(ResultKind, String, String), String>;
+
+fn open_pr(input: &Finish, worktree: Option<&GitRepo>, manual_test: Option<&str>) -> Outcome {
+    let repo = worktree.ok_or_else(|| String::from("The worktree is gone."))?;
+    repo.push_head_to(REMOTE, &input.branch)
+        .map_err(|err| format!("Could not push {}: {err}", input.branch))?;
+    let by = input.provider.map_or("an agent", ProviderId::display_name);
+    let body = format!(
+        "Closes #{}\n\nOpened by Creso Pilot for {by}.\n\n{}",
+        input.issue.number,
+        manual_test.unwrap_or_default()
+    );
+    let url = input
+        .gh
+        .pr_create(&input.branch, &input.base, &input.issue.title, &body)
+        .map_err(|err| format!("Could not open the PR: {err}"))?;
+    let _ = input
+        .gh
+        .edit_issue_labels(input.issue.number, &[], &[WORKING_LABEL]);
+    Ok((ResultKind::PrOpen, url, String::new()))
+}
+
+fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Outcome {
+    let repo = worktree.ok_or_else(|| String::from("The worktree is gone."))?;
+    let upstream = format!("{REMOTE}/{}", input.base);
+    repo.fetch_branch(REMOTE, &input.base)
+        .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
+    if let Err(err) = repo.merge_branch(&upstream) {
+        let _ = repo.abort_merge();
+        return Err(format!("Merging {} needs a person: {err}", input.base));
+    }
+    repo.push_head_to(REMOTE, &input.base)
+        .map_err(|err| format!("Could not push to {}: {err}", input.base))?;
+    let number = input.issue.number;
+    let _ = input.gh.issue_comment(
+        number,
+        &format!("Merged into `{}` by Creso Pilot.", input.base),
+    );
+    let _ = input.gh.close_issue(number);
+    let _ = input.gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
+    Ok((
+        ResultKind::Merged,
+        input.issue.url.clone(),
+        format!("Merged into {}.", input.base),
+    ))
+}
+
+/// Labels a failed issue so it is not picked again, and explains why on the issue.
+pub(super) fn mark_failed(gh: &GhCli, number: u64, reason: &str) {
+    let _ = gh.edit_issue_labels(number, &[FAILED_LABEL], &[WORKING_LABEL]);
+    let _ = gh.issue_comment(
+        number,
+        &format!("Creso Pilot could not finish this issue: {reason}"),
+    );
+}
+
+/// Gives the issue back to the queue and removes its worktree (Stop / Pause while waiting).
+pub(super) fn abort_issue(
+    gh: Option<&GhCli>,
+    project: &Path,
+    number: u64,
+    pickup: &str,
+    worktree: &Path,
+    branch: &str,
+) {
+    if let Some(gh) = gh {
+        let _ = gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL]);
+    }
+    cleanup(project, worktree, branch);
+}
+
+/// Removes the worktree and the local issue branch (it was pushed if it mattered).
+pub(super) fn cleanup(project: &Path, worktree: &Path, branch: &str) {
+    let Ok(repo) = GitRepo::discover(project) else {
+        return;
+    };
+    remove_worktree_dir(&repo, worktree);
+    if !branch.is_empty() {
+        let _ = repo.delete_branch(branch, true);
+    }
+}
+
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
+    if let Err(err) = repo.remove_worktree(worktree) {
+        tracing::debug!(%err, "Removing the Pilot worktree through git failed");
+    }
+    if worktree.exists() {
+        let _ = fs::remove_dir_all(worktree);
+    }
+}

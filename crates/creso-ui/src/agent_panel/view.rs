@@ -189,6 +189,9 @@ impl AgentPanelView {
     }
 
     fn render_fullscreen_stage(&self, cx: &Context<'_, Self>) -> Div {
+        if let Some(feature) = self.render_feature_stage() {
+            return div().flex().flex_1().min_w(px(0.0)).h_full().child(feature);
+        }
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 

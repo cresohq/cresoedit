@@ -1,8 +1,13 @@
 use super::section::SettingsSection;
 use crate::agent_panel::provider_icon;
+use crate::pilot::PilotHub;
+use crate::pull_requests::gh_status::SharedGhStatus;
 use crate::workspace::CresoWorkspace;
 use creso_agents::ALL_PROVIDERS;
 use creso_core::ClockFormat;
+use creso_github::GhStatus;
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::button::{Button, ButtonVariants};
 
 /// Characters added or removed per click on the chat tooltip length stepper.
 const TOOLTIP_CHARS_STEP: usize = 8;
@@ -336,6 +341,174 @@ impl CresoWorkspace {
         } else {
             "Planned messages: Off"
         });
+        cx.notify();
+    }
+
+    pub(crate) fn render_github_settings(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let mut section = SettingsSection::new(
+            "GitHub",
+            query,
+            &["gh", "github cli", "pull request", "pr", "review"],
+        );
+        section.row(
+            "GitHub CLI",
+            &["gh", "install", "sign in", "auth login"],
+            |label| self.render_gh_cli_row(label, cx),
+        );
+        section.row(
+            "Post agent reviews to GitHub",
+            &["review", "comment", "pull request"],
+            |label| {
+                let enabled = self.config.github_post_agent_reviews;
+                let switch = Switch::new("settings-github-post-reviews")
+                    .small()
+                    .checked(enabled)
+                    .accessibility_label(String::from(label))
+                    .on_change(cx.listener(|this, enabled, _, cx| {
+                        this.set_github_post_agent_reviews(*enabled, cx);
+                    }));
+                self.render_setting_row(
+                    label,
+                    "A PR review by an agent posts its findings to the pull request (on by default). Off keeps them in the chat.",
+                    switch,
+                    cx,
+                )
+            },
+        );
+        section.row(
+            "Creso Pilot",
+            &[
+                "pilot",
+                "queue",
+                "issues",
+                "full auto",
+                "notifications",
+                "agent:ready",
+            ],
+            |label| self.render_pilot_settings_row(label, cx),
+        );
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    /// Summary of this project's Pilot settings with quick toggles; the full form lives in the
+    /// Pilot view.
+    fn render_pilot_settings_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let project = self.bound_agent_cwd(cx);
+        let pilot = PilotHub::get(&project, cx);
+        let settings = pilot
+            .as_ref()
+            .and_then(|pilot| pilot.read(cx).settings.clone());
+        let description = settings.as_ref().map_or_else(
+            || {
+                String::from(
+                    "Works through this project's agent-ready issues. Open it to set it up.",
+                )
+            },
+            |s| {
+                format!(
+                    "{} provider(s) · label {} · {}",
+                    s.providers.len(),
+                    s.pickup_label(),
+                    s.finish.label()
+                )
+            },
+        );
+        let mut controls = div().flex().flex_row().items_center().gap_1();
+        if let (Some(pilot), Some(settings)) = (pilot, settings) {
+            let notify_pilot = pilot.clone();
+            controls = controls
+                .child(
+                    Switch::new("settings-pilot-notifications")
+                        .small()
+                        .checked(settings.notifications)
+                        .tooltip("Desktop notifications for the Pilot")
+                        .on_change(move |on: &bool, _, cx| {
+                            let on = *on;
+                            notify_pilot.update(cx, |pilot, cx| {
+                                pilot.update_settings(|s| s.notifications = on, cx);
+                            });
+                        }),
+                )
+                .child(
+                    Button::new("settings-pilot-revoke")
+                        .xsmall()
+                        .ghost()
+                        .label("Revoke full-auto")
+                        .disabled(!settings.full_auto_confirmed)
+                        .on_click(move |_, _, cx| {
+                            pilot.update(cx, |pilot, cx| {
+                                pilot.update_settings(|s| s.full_auto_confirmed = false, cx);
+                            });
+                        }),
+                );
+        }
+        controls = controls.child(
+            Button::new("settings-pilot-open")
+                .xsmall()
+                .ghost()
+                .label("Open Pilot…")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.dismiss_modal(window, cx);
+                    crate::workspace::pull_requests::open_pilot_view(this, window, cx);
+                })),
+        );
+        self.render_setting_row(label, description, controls, cx)
+    }
+
+    fn render_gh_cli_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let status = SharedGhStatus::cached(cx);
+        let description = status.map_or_else(
+            || String::from("Used for pull requests and Creso Pilot. Not checked yet."),
+            GhStatus::describe,
+        );
+        let mut controls = div().flex().flex_row().gap_1();
+        match status {
+            Some(GhStatus::Missing) => {
+                controls = controls.child(
+                    Button::new("settings-gh-install")
+                        .xsmall()
+                        .primary()
+                        .label("Install…")
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            crate::workspace::pull_requests::install_gh_cli(window, cx);
+                        })),
+                );
+            }
+            Some(GhStatus::SignedOut { .. }) => {
+                controls = controls.child(
+                    Button::new("settings-gh-login")
+                        .xsmall()
+                        .primary()
+                        .label("Sign in…")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            crate::workspace::pull_requests::run_gh_auth_login(this, window, cx);
+                        })),
+                );
+            }
+            Some(GhStatus::Ready { .. }) | None => {}
+        }
+        controls = controls.child(
+            Button::new("settings-gh-check")
+                .xsmall()
+                .ghost()
+                .label("Check")
+                .on_click(cx.listener(|_, _, _, cx| {
+                    SharedGhStatus::refresh(cx).detach();
+                })),
+        );
+        self.render_setting_row(label, description, controls, cx)
+    }
+
+    fn set_github_post_agent_reviews(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        if self.config.github_post_agent_reviews == enabled {
+            return;
+        }
+        self.config.github_post_agent_reviews = enabled;
+        self.persist_config_async(cx);
         cx.notify();
     }
 }

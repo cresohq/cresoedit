@@ -1,0 +1,12 @@
+//! "Pull requests" view of the fullscreen AI workspace: list, detail, actions, and agent reviews
+//! through the `gh` CLI.
+
+mod detail;
+pub(crate) mod gh_status;
+pub(crate) mod model;
+mod render;
+pub(crate) mod review;
+pub(crate) mod ui;
+mod view;
+
+pub(crate) use view::PullRequestsView;

@@ -177,6 +177,8 @@ impl CresoWorkspace {
             approval_mode,
             codex_network_access: self.agent_state(cx).profiles.codex_network_access,
             oneshot_text: false,
+            unattended: false,
+            extra_env: Vec::new(),
         };
 
         match AgentRegistry::switch_session_account(

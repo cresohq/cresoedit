@@ -1,0 +1,156 @@
+//! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
+//! view, or Creso Pilot. The two feature views are their own entities, created on first open.
+
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{Icon, Selectable as _, Sizable};
+use gpui_kit::{
+    AnyElement, AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Window,
+    div, px,
+};
+
+use super::AgentPanelView;
+use crate::pilot::{PilotHub, PilotView};
+use crate::pull_requests::PullRequestsView;
+
+/// Content of the fullscreen stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum AiStage {
+    /// The active agent chat.
+    #[default]
+    Chat,
+    /// GitHub pull requests.
+    PullRequests,
+    /// Creso Pilot.
+    Pilot,
+}
+
+/// Lazily created feature views of the fullscreen stage.
+#[derive(Default)]
+pub(crate) struct StageViews {
+    pub(crate) stage: AiStage,
+    pull_requests: Option<Entity<PullRequestsView>>,
+    pilot: Option<Entity<PilotView>>,
+}
+
+impl AgentPanelView {
+    /// Shows the chat again (after picking a chat in the rail).
+    pub(crate) fn show_chat_stage(&mut self, cx: &mut Context<'_, Self>) {
+        if self.stage_views.stage != AiStage::Chat {
+            self.stage_views.stage = AiStage::Chat;
+            cx.notify();
+        }
+    }
+
+    fn open_pull_requests(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(project) = self.state.attached_cwd.clone() else {
+            return;
+        };
+        let view = if let Some(view) = &self.stage_views.pull_requests {
+            view.update(cx, |view, cx| view.set_project(&project, cx));
+            view.clone()
+        } else {
+            let workspace = self.workspace.clone();
+            let view = cx.new(|cx| PullRequestsView::new(project, workspace, window, cx));
+            self.stage_views.pull_requests = Some(view.clone());
+            view
+        };
+        view.update(cx, PullRequestsView::refresh);
+        self.stage_views.stage = AiStage::PullRequests;
+        cx.notify();
+    }
+
+    /// Shows Creso Pilot for the attached project.
+    pub(crate) fn open_pilot(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(project) = self.state.attached_cwd.clone() else {
+            return;
+        };
+        let pilot = PilotHub::project(&project, cx);
+        let reuse = self
+            .stage_views
+            .pilot
+            .as_ref()
+            .filter(|view| view.read(cx).pilot() == &pilot)
+            .cloned();
+        let view = reuse.unwrap_or_else(|| {
+            let workspace = self.workspace.clone();
+            let view = cx.new(|cx| PilotView::new(pilot.clone(), workspace, cx));
+            self.stage_views.pilot = Some(view.clone());
+            view
+        });
+        view.update(cx, PilotView::opened);
+        // Deferred: this may run inside a workspace update (sidebar indicator, settings modal).
+        let workspace = self.workspace.clone();
+        cx.defer(move |cx| {
+            let _ = workspace.update(cx, |ws, cx| {
+                crate::workspace::pull_requests::attach_pilot_indicator(ws, pilot, cx);
+            });
+        });
+        self.stage_views.stage = AiStage::Pilot;
+        cx.notify();
+    }
+
+    /// The feature view to draw instead of the chat, if one is selected.
+    pub(super) fn render_feature_stage(&self) -> Option<AnyElement> {
+        match self.stage_views.stage {
+            AiStage::Chat => None,
+            AiStage::PullRequests => self.stage_views.pull_requests.clone().map(|view| {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .child(view)
+                    .into_any_element()
+            }),
+            AiStage::Pilot => self.stage_views.pilot.clone().map(|view| {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .child(view)
+                    .into_any_element()
+            }),
+        }
+    }
+
+    /// Rail entries above the chat list.
+    pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Div {
+        let stage = self.stage_views.stage;
+        let entry = |id: &'static str, icon: LucideIcon, label: &'static str, active: bool| {
+            Button::new(id)
+                .small()
+                .ghost()
+                .selected(active)
+                .w_full()
+                .justify_start()
+                .icon(Icon::new(icon).xsmall())
+                .label(label)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(
+                entry(
+                    "ai-stage-prs",
+                    LucideIcon::Inbox,
+                    "Pull requests",
+                    stage == AiStage::PullRequests,
+                )
+                .on_click(cx.listener(|panel, _, window, cx| {
+                    panel.open_pull_requests(window, cx);
+                })),
+            )
+            .child(
+                entry(
+                    "ai-stage-pilot",
+                    LucideIcon::Play,
+                    "Creso Pilot",
+                    stage == AiStage::Pilot,
+                )
+                .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx))),
+            )
+    }
+}

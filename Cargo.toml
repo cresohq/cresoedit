@@ -4,9 +4,11 @@ members = [
     "crates/creso-core",
     "crates/creso-projects",
     "crates/creso-git",
+    "crates/creso-github",
     "crates/creso-history",
     "crates/creso-terminal",
     "crates/creso-agents",
+    "crates/creso-pilot",
     "crates/creso-extensions",
     "crates/creso-extension-api",
     "crates/creso-speech",
@@ -31,9 +33,11 @@ rust-version = "1.100.1"
 creso-core = { path = "crates/creso-core" }
 creso-projects = { path = "crates/creso-projects" }
 creso-git = { path = "crates/creso-git" }
+creso-github = { path = "crates/creso-github" }
 creso-history = { path = "crates/creso-history" }
 creso-terminal = { path = "crates/creso-terminal" }
 creso-agents = { path = "crates/creso-agents" }
+creso-pilot = { path = "crates/creso-pilot" }
 creso-extensions = { path = "crates/creso-extensions" }
 creso-extension-api = { path = "crates/creso-extension-api" }
 creso-speech = { path = "crates/creso-speech" }

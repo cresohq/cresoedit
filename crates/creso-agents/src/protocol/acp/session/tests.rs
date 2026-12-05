@@ -77,6 +77,8 @@ IFS= read -r next"#;
         approval_mode: ApprovalMode::Ask,
         codex_network_access: false,
         oneshot_text: false,
+        unattended: false,
+        extra_env: Vec::new(),
     };
     let session = AcpSession {
         remote_id: String::from("s1"),

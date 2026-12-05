@@ -310,7 +310,7 @@ impl AgentPanelView {
             .text_size(rems(0.6875))
             .cursor_pointer()
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                this.select_agent_session(local_id, window, cx);
+                crate::workspace::pull_requests::show_agent_chat(this, local_id, window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Right,

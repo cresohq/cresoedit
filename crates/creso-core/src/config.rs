@@ -167,6 +167,8 @@ pub struct AppConfig {
     pub agent_input_font_size: f32,
     /// Whether the agent composer shows Planned Messages (schedule a prompt for later).
     pub planned_messages_enabled: bool,
+    /// Whether a PR review by an agent posts its findings to the pull request through `gh`.
+    pub github_post_agent_reviews: bool,
     /// Characters of a chat title shown in agent chat tab tooltips before cutting with `…`.
     pub agent_tooltip_title_chars: usize,
     /// 12- or 24-hour clock for times of day, or the OS preference.
@@ -274,6 +276,7 @@ impl Default for AppConfig {
             agent_dock_width: DEFAULT_AGENT_DOCK_WIDTH,
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
+            github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
             clock_format: ClockFormat::System,
             agent_fullscreen_split: false,

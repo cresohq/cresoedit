@@ -1514,3 +1514,19 @@ button {
     width: 380px;
   }
 }
+
+/* Creso Pilot */
+.pilot-section { margin-top: 12px; }
+.pilot-current { cursor: default; }
+.pilot-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.pilot-link { color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.pilot-state-running { background: var(--ok-soft); color: var(--ok); }
+.pilot-state-waiting { background: var(--warn-soft); color: var(--warn); }
+.pilot-state-paused, .pilot-state-idle { background: var(--surface-hover); color: var(--text-muted); }
+.pilot-test { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.pilot-test:last-child { border-bottom: none; }
+.pilot-test summary { cursor: pointer; font-size: 14px; }
+.pilot-test.tested summary { color: var(--text-muted); text-decoration: line-through; }
+.pilot-test-body { margin-top: 6px; font-size: 13px; }
+.toast.pilot_issue_done { border-left-color: var(--ok); }
+.toast.pilot_no_provider { border-left-color: var(--warn); }

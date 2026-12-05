@@ -1,0 +1,78 @@
+//! Small shared pieces for the PR and Pilot views.
+
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::{App, Div, FontWeight, Hsla, IntoElement, ParentElement, Styled, div};
+
+use super::model::Tone;
+
+/// Color of a tone in the current theme.
+pub(crate) fn tone_color(tone: Tone, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    match tone {
+        Tone::Neutral => theme.muted_foreground,
+        Tone::Success => theme.success,
+        Tone::Warning => theme.warning,
+        Tone::Danger => theme.danger,
+    }
+}
+
+/// Rounded outline badge.
+pub(crate) fn badge(label: impl Into<gpui_kit::SharedString>, tone: Tone, cx: &App) -> Div {
+    let color = tone_color(tone, cx);
+    div()
+        .px_1p5()
+        .rounded_md()
+        .border_1()
+        .border_color(color)
+        .text_xs()
+        .text_color(color)
+        .child(label.into())
+}
+
+/// Section heading in caps.
+pub(crate) fn section_title(text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
+    div()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+}
+
+/// Muted explanatory line with an icon.
+pub(crate) fn hint_row(
+    icon: gpui_kit::assets::IconName,
+    text: impl Into<gpui_kit::SharedString>,
+    cx: &App,
+) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(Icon::new(icon).small())
+        .child(text.into())
+}
+
+/// Card with a border used for list rows and sections.
+pub(crate) fn card(cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2()
+        .rounded_md()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+}
+
+/// Placeholder text, e.g. while loading.
+pub(crate) fn muted(text: impl Into<gpui_kit::SharedString>, cx: &App) -> impl IntoElement {
+    div()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+}

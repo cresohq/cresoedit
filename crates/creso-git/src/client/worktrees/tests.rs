@@ -1,0 +1,101 @@
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use tempfile::tempdir;
+
+use crate::GitRepo;
+
+fn git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
+    let out = Command::new("git").arg("-C").arg(dir).args(args).output()?;
+    if !out.status.success() {
+        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&out.stderr)).into());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn identity(dir: &Path) -> Result<(), Box<dyn Error>> {
+    git(dir, &["config", "user.name", "Creso Test"])?;
+    git(dir, &["config", "user.email", "test@cresoedit.dev"])?;
+    Ok(())
+}
+
+#[test]
+fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let remote = temp.path().join("remote.git");
+    let main = temp.path().join("main");
+    let wt_path = temp.path().join("wt-1");
+    git(temp.path(), &["init", "--bare", "-b", "main", "remote.git"])?;
+    git(
+        temp.path(),
+        &["clone", "--quiet", remote.to_str().ok_or("path")?, "main"],
+    )?;
+    identity(&main)?;
+    fs::write(main.join("a.txt"), "one\n")?;
+    git(&main, &["add", "a.txt"])?;
+    git(&main, &["commit", "-qm", "init"])?;
+    git(&main, &["push", "-q", "origin", "main"])?;
+    // Local edit in the user's checkout must survive.
+    fs::write(main.join("a.txt"), "user edit\n")?;
+
+    let repo = GitRepo::discover(&main)?;
+    repo.fetch_branch("origin", "main")?;
+    let worktree = repo.add_worktree(&wt_path, "pilot/1-test", "origin/main")?;
+    assert_eq!(fs::read_to_string(wt_path.join("a.txt"))?, "one\n");
+    assert_eq!(repo.worktree_paths()?.len(), 2);
+
+    fs::write(wt_path.join("b.txt"), "two\n")?;
+    git(&wt_path, &["add", "b.txt"])?;
+    git(&wt_path, &["commit", "-qm", "feature"])?;
+    assert_eq!(worktree.commits_ahead_of("origin/main")?, 1);
+    worktree.push_head_to("origin", "main")?;
+    assert_eq!(
+        git(&remote, &["log", "-1", "--format=%s", "main"])?,
+        "feature"
+    );
+
+    repo.remove_worktree(&wt_path)?;
+    assert!(!wt_path.exists());
+    assert_eq!(repo.worktree_paths()?.len(), 1);
+    assert_eq!(fs::read_to_string(main.join("a.txt"))?, "user edit\n");
+    assert_eq!(git(&main, &["branch", "--show-current"])?, "main");
+
+    // Re-adding resets the existing branch instead of failing.
+    repo.add_worktree(&wt_path, "pilot/1-test", "main")?;
+    repo.remove_worktree(&wt_path)?;
+    Ok(())
+}
+
+#[test]
+fn removing_a_vanished_worktree_prunes_it() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let main = temp.path().join("main");
+    fs::create_dir(&main)?;
+    git(&main, &["init", "-q", "-b", "main"])?;
+    identity(&main)?;
+    fs::write(main.join("a.txt"), "x\n")?;
+    git(&main, &["add", "."])?;
+    git(&main, &["commit", "-qm", "init"])?;
+    let repo = GitRepo::discover(&main)?;
+    let wt_path = temp.path().join("gone");
+    repo.add_worktree(&wt_path, "tmp", "main")?;
+    fs::remove_dir_all(&wt_path)?;
+    repo.remove_worktree(&wt_path)?;
+    assert_eq!(repo.worktree_paths()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn rejects_option_like_branch_names() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    git(temp.path(), &["init", "-q", "-b", "main"])?;
+    let repo = GitRepo::discover(temp.path())?;
+    assert!(
+        repo.add_worktree(&temp.path().join("x"), "-x", "main")
+            .is_err()
+    );
+    assert!(repo.push_head_to("origin", "--force").is_err());
+    Ok(())
+}

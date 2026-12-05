@@ -262,6 +262,8 @@ fn spawn_mock_session(
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
+        unattended: false,
+        extra_env: Vec::new(),
     })
 }
 
@@ -478,6 +480,8 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
             approval_mode: ApprovalMode::Ask,
             codex_network_access: true,
             oneshot_text: false,
+            unattended: false,
+            extra_env: Vec::new(),
         })?;
 
         let (mut listed, mut streamed, mut completed) = (false, false, false);
@@ -560,6 +564,8 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
+        unattended: false,
+        extra_env: Vec::new(),
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut plan_seen = false;

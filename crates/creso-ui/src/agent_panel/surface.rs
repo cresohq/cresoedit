@@ -48,6 +48,8 @@ pub(crate) struct AgentPanelView {
     /// conversation, it makes the panel render again for its elapsed and countdown labels without
     /// notifying the panel itself, which the cached timeline would rebuild for.
     pub(super) clock: Entity<ElapsedClock>,
+    /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
+    pub(super) stage_views: super::stage::StageViews,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
     speech_ui_sub: Subscription,
@@ -121,6 +123,7 @@ impl AgentPanelView {
             dictation_waveform,
             timeline_view,
             clock,
+            stage_views: super::stage::StageViews::default(),
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
             speech_ui_sub,

@@ -1,0 +1,91 @@
+use std::collections::BTreeSet;
+
+use creso_github::{IssueState, IssueSummary};
+use proptest::prelude::*;
+
+use super::{build_queue, parse_dependencies};
+
+fn issue(number: u64, created_at: &str, labels: &[&str], body: &str) -> IssueSummary {
+    IssueSummary {
+        number,
+        title: format!("Issue {number}"),
+        body: body.to_owned(),
+        labels: labels.iter().map(|l| (*l).to_owned()).collect(),
+        created_at: created_at.to_owned(),
+        url: String::new(),
+        state: IssueState::Open,
+    }
+}
+
+#[test]
+fn parses_dependency_lists() {
+    assert_eq!(parse_dependencies("Depends on #12"), [12]);
+    assert_eq!(
+        parse_dependencies("- **Depends on** #3, #4 and #7.\nDepends on #3"),
+        [3, 4, 7]
+    );
+    assert_eq!(
+        parse_dependencies("- Depends on #73 (shared `gh` detection)"),
+        [73]
+    );
+    assert_eq!(
+        parse_dependencies("depends on the design; see #5"),
+        Vec::<u64>::new()
+    );
+    assert_eq!(parse_dependencies("No deps here #9"), Vec::<u64>::new());
+}
+
+#[test]
+fn priority_first_then_oldest_then_number() {
+    let issues = vec![
+        issue(5, "2026-01-03", &[], ""),
+        issue(2, "2026-01-01", &[], ""),
+        issue(9, "2026-01-05", &["priority"], ""),
+        issue(3, "2026-01-01", &[], ""),
+    ];
+    let order: Vec<u64> = build_queue(issues, &BTreeSet::new())
+        .iter()
+        .map(|entry| entry.issue.number)
+        .collect();
+    assert_eq!(order, [9, 2, 3, 5]);
+}
+
+#[test]
+fn only_open_dependencies_block() {
+    let issues = vec![
+        issue(4, "2026-01-01", &[], "Depends on #1, #2"),
+        issue(6, "2026-01-02", &[], "Depends on #6"),
+    ];
+    let open = BTreeSet::from([2, 4, 6]);
+    let queue = build_queue(issues, &open);
+    assert_eq!(queue.first().map(|e| e.waiting_on.clone()), Some(vec![2]));
+    // A self-reference never blocks.
+    assert!(queue.get(1).is_some_and(super::QueueEntry::is_ready));
+}
+
+proptest! {
+    #[test]
+    fn queue_keeps_every_issue_and_priority_prefix(
+        specs in proptest::collection::vec((1u64..500, 0u8..30, any::<bool>()), 0..20)
+    ) {
+        let issues: Vec<IssueSummary> = specs
+            .iter()
+            .map(|(number, day, priority)| {
+                let labels: &[&str] = if *priority { &["priority"] } else { &[] };
+                issue(*number, &format!("2026-01-{day:02}"), labels, "")
+            })
+            .collect();
+        let queue = build_queue(issues, &BTreeSet::new());
+        prop_assert_eq!(queue.len(), specs.len());
+        let first_plain = queue
+            .iter()
+            .position(|e| !e.issue.has_label("priority"))
+            .unwrap_or(queue.len());
+        prop_assert!(queue.iter().skip(first_plain).all(|e| !e.issue.has_label("priority")));
+    }
+
+    #[test]
+    fn parse_dependencies_never_panics(body in ".{0,200}") {
+        let _ = parse_dependencies(&body);
+    }
+}

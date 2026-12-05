@@ -17,6 +17,7 @@ use gpui_kit::Context;
 pub(crate) use bridge::{
     close_task_form, copy_tasks_file_path, move_task_picker_selection, on_run_task,
     open_run_task_picker, open_tasks_file, reload_project_tasks, rerun_task,
+    run_command_in_terminal,
 };
 pub(crate) use picker::{TaskPicker, TaskPickerEvent};
 pub(crate) use run_state::{TaskRun, TaskTabState, task_tab_label};

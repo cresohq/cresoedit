@@ -70,7 +70,7 @@ fn generate_or_read_name(
     if let Ok(Some(name)) = read_name(rpc, thread_id) {
         return Ok(name);
     }
-    let (helper, incoming) = spawn(&spec.binary, &spec.cwd, spec.profile.as_ref())?;
+    let (helper, incoming) = spawn(&spec.binary, &spec.cwd, spec.profile.as_ref(), &[])?;
     let result = request_title(&helper, &incoming, model, prompt);
     helper.shutdown();
     let title = result?;

@@ -11,6 +11,7 @@ mod status;
 mod submodules;
 mod sync;
 mod worktree;
+mod worktrees;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
