@@ -161,6 +161,7 @@ impl CresoWorkspace {
                     }
                     Err(err) => {
                         ws.resave_needed.remove(&doc_id);
+                        ws.take_save_format_note(doc_id);
                         error!(path = %target_path.display(), ?err, "Atomic save failed");
                         ws.set_error(format!("Save failed: {err}"));
                         cx.notify();
@@ -222,7 +223,11 @@ impl CresoWorkspace {
         }
 
         info!(path = %target_path.display(), "Saved document");
-        self.set_info(format!("Saved: {display_name}"));
+        let note = self.take_save_format_note(doc_id);
+        self.set_info(crate::workspace::formatting::saved_message(
+            &display_name,
+            note.as_deref(),
+        ));
         if self.git_repo_for_file_path(target_path).is_some() {
             self.refresh_git_async(window, cx);
         }
