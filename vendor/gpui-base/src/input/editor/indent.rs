@@ -9,6 +9,8 @@ use gpui::{
 };
 use ropey::RopeSlice;
 
+use crate::input::indent_guides::{CONTEXT_SCAN_LINES, row_guides};
+
 #[derive(Debug, Copy, Clone)]
 pub struct TabSize {
     /// Default is 2
@@ -74,6 +76,18 @@ impl LayoutMode {
         }
     }
 
+    /// CresoEdit patch: guide step in columns, the tab size unless set.
+    #[inline]
+    pub(super) fn indent_guide_size(&self) -> usize {
+        match self {
+            LayoutMode::CodeEditor {
+                indent_guide_size: Some(size),
+                ..
+            } => *size,
+            _ => self.tab_size().tab_size,
+        }
+    }
+
     #[inline]
     pub(super) fn tab_size(&self) -> TabSize {
         match self {
@@ -105,6 +119,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         layout.width
     }
 
+    /// CresoEdit patch: guides for the visible rows, split into the normal
+    /// guides and the guide of the block that holds the cursor.
+    ///
+    /// Blank (whitespace-only, including `\r`) lines bridge the guides of a
+    /// block, wrapped lines draw their guides over every row, and the step
+    /// follows [`LayoutMode::indent_guide_size`].
     pub(super) fn layout_indent_guides(
         &self,
         state: &InputBaseState<M>,
@@ -112,62 +132,96 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         last_layout: &LastLayout,
         text_style: &TextStyle,
         window: &mut Window,
-    ) -> Option<Path> {
+    ) -> Option<IndentGuidePaths> {
         if !state.is_multi_line() || !state.mode.has_indent_guides() {
             return None;
         }
 
-        let indent_width =
-            self.measure_indent_width(text_style, state.mode.tab_size().tab_size, window);
-
         let tab_size = state.mode.tab_size();
-        let line_height = last_layout.line_height;
-        let mut builder = PathBuilder::stroke(px(1.));
-        let mut offset_y = last_layout.visible_top;
-        let mut last_indents = vec![];
+        let width = state.mode.indent_guide_size();
+        if width == 0 || last_layout.visible_buffer_lines.is_empty() {
+            return None;
+        }
+        let column_width = self.measure_indent_width(text_style, width, window) / width as f32;
 
-        for (ix, (&buffer_line, line_layout)) in last_layout
+        let indent_of = |row: usize| -> Option<usize> {
+            let line = state.text.slice_line(row);
+            if line.chars().all(|ch| matches!(ch, ' ' | '\t' | '\r')) {
+                None
+            } else {
+                Some(tab_size.indent_count(&line))
+            }
+        };
+        let rows: Vec<Option<usize>> = last_layout
             .visible_buffer_lines
             .iter()
-            .zip(last_layout.lines.iter())
-            .enumerate()
+            .map(|&row| indent_of(row))
+            .collect();
+        let first = last_layout
+            .visible_buffer_lines
+            .first()
+            .copied()
+            .unwrap_or(0);
+        let last = last_layout
+            .visible_buffer_lines
+            .last()
+            .copied()
+            .unwrap_or(0);
+        let total = state.text.lines_len();
+        let above = (first.saturating_sub(CONTEXT_SCAN_LINES)..first)
+            .rev()
+            .find_map(&indent_of);
+        let below = (last + 1..total.min(last + 1 + CONTEXT_SCAN_LINES)).find_map(&indent_of);
+        let cursor_row = state.text.offset_to_point(state.cursor()).row;
+        let cursor = last_layout
+            .visible_buffer_lines
+            .iter()
+            .position(|&row| row == cursor_row);
+        let guides = row_guides(&rows, above, below, width, cursor);
+
+        let line_height = last_layout.line_height;
+        let mut normal = PathBuilder::stroke(px(1.));
+        let mut active = PathBuilder::stroke(px(1.));
+        let mut has_active = false;
+        let mut offset_y = last_layout.visible_top;
+        for (ix, (row_guides, line_layout)) in
+            guides.iter().zip(last_layout.lines.iter()).enumerate()
         {
             let (spacer_above, spacer_below) = last_layout.spacers(ix);
             offset_y += spacer_above;
-            let line = state.text.slice_line(buffer_line);
-            let mut current_indents = vec![];
-            if line.len() > 0 {
-                let indent_count = tab_size.indent_count(&line);
-                for offset in (0..indent_count).step_by(tab_size.tab_size) {
-                    let x = if indent_count > 0 {
-                        indent_width * offset as f32 / tab_size.tab_size as f32
-                    } else {
-                        px(0.)
-                    };
-
-                    let pos = point(x + last_layout.text_origin_x, offset_y);
-
-                    builder.move_to(pos);
-                    builder.line_to(point(pos.x, pos.y + line_height));
-                    current_indents.push(pos.x);
-                }
-            } else if last_indents.len() > 0 {
-                for x in &last_indents {
-                    let pos = point(*x, offset_y);
-                    builder.move_to(pos);
-                    builder.line_to(point(pos.x, pos.y + line_height));
-                }
-                current_indents = last_indents.clone();
+            let height = line_layout.wrapped_lines.len().max(1) * line_height;
+            for level in 0..row_guides.count {
+                let x = last_layout.text_origin_x + column_width * (level * width) as f32;
+                let builder = if row_guides.active == Some(level) {
+                    has_active = true;
+                    &mut active
+                } else {
+                    &mut normal
+                };
+                builder.move_to(point(x, offset_y));
+                builder.line_to(point(x, offset_y + height));
             }
-
-            offset_y += line_layout.wrapped_lines.len() * line_height + spacer_below;
-            last_indents = current_indents;
+            offset_y += height + spacer_below;
         }
 
-        builder.translate(bounds.origin);
-        let path = builder.build().unwrap();
-        Some(path)
+        normal.translate(bounds.origin);
+        active.translate(bounds.origin);
+        Some(IndentGuidePaths {
+            normal: normal.build().ok(),
+            active: if has_active {
+                active.build().ok()
+            } else {
+                None
+            },
+        })
     }
+}
+
+/// CresoEdit patch: the laid-out indent guides of one frame.
+pub(crate) struct IndentGuidePaths {
+    pub(crate) normal: Option<Path>,
+    /// The guide of the block that holds the cursor, drawn stronger.
+    pub(crate) active: Option<Path>,
 }
 
 /// Indent guides are a code-editor affordance.
@@ -198,6 +252,37 @@ impl InputBaseState<crate::input::EditorMode> {
             *l = indent_guides;
         }
         cx.notify();
+    }
+
+    /// CresoEdit patch: whether indent guides are shown.
+    pub fn indent_guides_enabled(&self) -> bool {
+        self.mode.has_indent_guides()
+    }
+
+    /// CresoEdit patch: set the guide step in columns (the file's
+    /// indentation width); `None` falls back to the tab size.
+    pub fn indent_guide_size(mut self, size: Option<usize>) -> Self {
+        if let LayoutMode::CodeEditor {
+            indent_guide_size, ..
+        } = &mut self.mode
+        {
+            *indent_guide_size = size.filter(|size| *size > 0);
+        }
+        self
+    }
+
+    /// CresoEdit patch: change the guide step at runtime. Notifies only when
+    /// the value changes.
+    pub fn set_indent_guide_size(&mut self, size: Option<usize>, cx: &mut Context<Self>) {
+        let size = size.filter(|size| *size > 0);
+        if let LayoutMode::CodeEditor {
+            indent_guide_size, ..
+        } = &mut self.mode
+            && *indent_guide_size != size
+        {
+            *indent_guide_size = size;
+            cx.notify();
+        }
     }
 }
 

@@ -130,6 +130,23 @@ fn file_display_loads_legacy_git_file_display_alias() -> Result<(), Box<dyn Erro
 }
 
 #[test]
+fn indent_guides_default_on_and_round_trip() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let mut cfg = AppConfig::default();
+    assert!(cfg.indent_guides);
+    cfg.indent_guides = false;
+    cfg.save_to(&path)?;
+    assert!(!AppConfig::load(&path)?.indent_guides);
+
+    // Configs written before the setting existed keep the guides on.
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(AppConfig::load(&path)?.indent_guides);
+    Ok(())
+}
+
+#[test]
 fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

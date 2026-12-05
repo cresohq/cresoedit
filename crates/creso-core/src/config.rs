@@ -106,6 +106,8 @@ pub struct AppConfig {
     pub soft_wrap_extensions: Vec<String>,
     /// Whether the editor draws faint markers for spaces and tabs.
     pub show_whitespace: bool,
+    /// Whether code editors draw a vertical guide per indentation level.
+    pub indent_guides: bool,
     /// Optional allowlist of lowercase file extensions (without leading dot) where inline color
     /// previews and the color picker are active. When empty, all file formats are enabled.
     pub color_picker_extensions: Vec<String>,
@@ -223,6 +225,7 @@ impl Default for AppConfig {
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
             show_whitespace: false,
+            indent_guides: true,
             color_picker_extensions: Vec::new(),
             symbol_navigation: true,
             confirm_delete: true,

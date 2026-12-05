@@ -123,6 +123,7 @@ impl CresoWorkspace {
         let selection_observe = Self::observe_editor_selection(doc_id, &state, cx);
         let completion_dismiss_observe =
             Self::observe_completion_dismiss(&state, dismiss_guard.clone(), cx);
+        self.init_editor_indent_guides(doc_id, &state, window, cx);
 
         if focus_editor {
             state.update(cx, |editor, cx| editor.focus(window, cx));

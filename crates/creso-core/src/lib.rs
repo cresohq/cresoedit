@@ -15,6 +15,7 @@ pub mod formatter;
 pub mod git_settings;
 pub mod icon_pack;
 pub mod image_size;
+pub mod indent_detect;
 pub mod language;
 pub mod language_addons;
 pub mod large_file;
@@ -51,6 +52,7 @@ pub use document::{
 pub use file_kind::FileKind;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
+pub use indent_detect::{detect_indent_width, detect_rope_indent_width};
 pub use language::{ALL_LANGUAGES, LanguageId};
 pub use large_file::{
     MAX_COLOR_PREVIEW_BYTES, MAX_COMPLETION_ACTIVE_BYTES, MAX_COMPLETION_TAB_BYTES,
