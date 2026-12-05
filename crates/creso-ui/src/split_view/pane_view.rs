@@ -1,13 +1,16 @@
 //! One retained view per editor pane.
 //!
 //! The workspace used to render every pane inline, so anything that dirtied the workspace — even
-//! scrolling the agent dock beside the editor — rebuilt every pane. As separate views, a pane is
-//! rebuilt only when something it read changed: the workspace notifying, or the editor shown in it.
+//! scrolling the agent dock beside the editor — rebuilt every pane. As separate, cached views, a
+//! pane is rebuilt only when something it read changed: the workspace notifying, or the editor
+//! shown in it. A pane renders from a read of the workspace ([`RenderCx`]), so drawing one pane
+//! never invalidates another.
 
 use creso_core::{DocumentId, PaneId, SplitNode};
 use gpui_kit::{Context, IntoElement, Render, WeakEntity, Window, div};
 
 use crate::workspace::CresoWorkspace;
+use crate::workspace::render_cx::RenderCx;
 
 pub(crate) struct PaneView {
     pub(super) workspace: WeakEntity<CresoWorkspace>,
@@ -19,11 +22,15 @@ impl Render for PaneView {
         render_span!("PaneView");
         let pane_id = self.pane_id;
         let is_fullscreen = window.is_fullscreen();
-        // Updating (not just reading) the workspace gives its render helpers the workspace
-        // context their listeners need; it records the same dependency as a read.
-        self.workspace
-            .update(cx, |ws, cx| ws.render_pane_view(pane_id, is_fullscreen, cx))
-            .unwrap_or_else(|_| div().into_any_element())
+        let Some(workspace) = self.workspace.upgrade() else {
+            return div().into_any_element();
+        };
+        // Read, never update: an update while the window draws counts as a write to the
+        // workspace and rebuilds every other view that read it, including the other panes.
+        let render_cx = RenderCx::new(cx, self.workspace.clone());
+        workspace
+            .read(cx)
+            .render_pane_view(pane_id, is_fullscreen, &render_cx)
     }
 }
 

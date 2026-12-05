@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Typing in one split pane really no longer redraws the other panes. Typing with instant autosave also no longer redraws the workspace and the Git sidebar on every keystroke.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

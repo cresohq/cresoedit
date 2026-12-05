@@ -2,6 +2,7 @@
 
 mod layout;
 
+use crate::workspace::render_cx::RenderCx;
 use creso_core::{DocumentId, ImageToolbarPosition};
 use gpui_kit::InteractiveElement;
 use gpui_kit::component::ActiveTheme;
@@ -112,7 +113,7 @@ impl CresoWorkspace {
         )
     }
 
-    pub(crate) fn render_welcome_screen(&self, cx: &Context<'_, Self>) -> Div {
+    pub(crate) fn render_welcome_screen(&self, cx: &RenderCx<'_>) -> Div {
         let theme = cx.theme();
         let heading_text = theme.foreground;
         let muted_text = theme.muted_foreground;
@@ -165,7 +166,7 @@ impl CresoWorkspace {
             )
     }
 
-    fn render_welcome_actions(cx: &Context<'_, Self>) -> Div {
+    fn render_welcome_actions(cx: &RenderCx<'_>) -> Div {
         let theme = cx.theme();
         let cta_surface = theme.primary;
         let cta_text = theme.primary_foreground;

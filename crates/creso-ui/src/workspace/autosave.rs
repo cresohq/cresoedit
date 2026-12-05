@@ -29,6 +29,24 @@ impl CresoWorkspace {
         doc.is_dirty() && !covers
     }
 
+    /// Whether the tab of `doc_id` shows the unsaved indicator dot (see
+    /// [`Self::show_dirty_indicator`]). `false` for unknown documents.
+    pub(super) fn dirty_indicator_shown(&self, doc_id: DocumentId) -> bool {
+        self.tabs
+            .document(doc_id)
+            .is_some_and(|doc| self.show_dirty_indicator(doc))
+    }
+
+    /// The label of `doc` in a pane's open-tabs menu, with the unsaved dot the tab shows.
+    pub(crate) fn open_tabs_menu_label(&self, doc: &Document) -> String {
+        let dot = if self.show_dirty_indicator(doc) {
+            " •"
+        } else {
+            ""
+        };
+        format!("{}{dot}", doc.display_name())
+    }
+
     pub(super) fn schedule_autosave(
         &mut self,
         doc_id: DocumentId,
