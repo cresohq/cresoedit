@@ -135,6 +135,19 @@ impl CresoWorkspace {
         }
     }
 
+    /// Applies the global show-whitespace setting to every open editor.
+    pub(super) fn sync_all_editor_show_whitespace(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let show = self.config.show_whitespace;
+        for slot in self.editors.values() {
+            slot.state
+                .update(cx, |ed, cx| ed.set_show_whitespaces(show, window, cx));
+        }
+    }
+
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.cancel_theme_preview(window, cx);
         let initial_exts = self.config.format_soft_wrap_extensions();

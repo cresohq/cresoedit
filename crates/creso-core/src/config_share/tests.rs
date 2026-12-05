@@ -70,6 +70,7 @@ fn render_shareable_toml_omits_identities_and_paths() -> Result<(), Box<dyn Erro
     let mut cfg = AppConfig {
         theme_id: "creso-daylight".into(),
         soft_wrap: true,
+        show_whitespace: true,
         ..AppConfig::default()
     };
     cfg.git_profiles
@@ -85,6 +86,7 @@ fn render_shareable_toml_omits_identities_and_paths() -> Result<(), Box<dyn Erro
     assert!(shareable.contains(SHARE_BANNER));
     assert!(!shareable.contains(DONT_SHARE_BANNER));
     assert!(shareable.contains("creso-daylight"));
+    assert!(shareable.contains("show_whitespace = true"));
     assert!(!shareable.contains("ada@example.com"));
     assert!(!shareable.contains("git_profiles"));
     assert!(!shareable.contains("/Users/ada/code"));
