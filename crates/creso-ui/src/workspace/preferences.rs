@@ -55,8 +55,9 @@ impl CresoWorkspace {
             })
     }
 
+    /// Re-applies path-dependent editor settings (syntax, soft wrap, `.editorconfig`).
     pub(super) fn sync_editor_path_settings(
-        &self,
+        &mut self,
         doc_id: DocumentId,
         previous_language: LanguageId,
         window: &mut Window,
@@ -81,6 +82,7 @@ impl CresoWorkspace {
             }
             editor.set_soft_wrap(wrap, window, cx);
         });
+        self.resolve_editorconfig(doc_id, window, cx);
     }
 
     pub(super) fn editor_syntax_key(&self, language: LanguageId) -> &'static str {

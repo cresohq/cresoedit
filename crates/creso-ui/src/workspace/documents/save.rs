@@ -56,20 +56,29 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.explorer.editorconfig.is_transforming(doc_id) {
+        // A running transform saves when it finishes; remember a close request for it.
+        if self
+            .explorer
+            .editorconfig
+            .join_transform(doc_id, close_after)
+        {
             return;
         }
         let editorconfig = &self.explorer.editorconfig;
         let transforms = editorconfig.save_transforms(self.config.editorconfig, doc_id);
         let editor = self.editors.get(&doc_id).map(|slot| slot.state.clone());
-        let plain =
-            self.extensions.has_document(doc_id) || self.markdown_previews.contains_key(&doc_id);
+        // Documents that cannot be saved right now get the regular save and its message.
+        let plain = self.extensions.has_document(doc_id)
+            || self.markdown_previews.contains_key(&doc_id)
+            || self.saving_docs.contains(&doc_id);
         let (Some(transforms), Some(editor), false) = (transforms, editor, plain) else {
             self.save_document(doc_id, close_after, window, cx);
             return;
         };
         let snapshot = editor.read(cx).text().clone();
-        self.explorer.editorconfig.set_transforming(doc_id, true);
+        self.explorer
+            .editorconfig
+            .begin_transform(doc_id, close_after);
         cx.spawn_in(window, async move |this, cx| {
             let (snapshot, edit) = cx
                 .background_executor()
@@ -80,7 +89,7 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.explorer.editorconfig.set_transforming(doc_id, false);
+                let close_after = ws.explorer.editorconfig.finish_transform(doc_id);
                 let unchanged = ws.editors.get(&doc_id).is_some_and(|slot| {
                     slot.state == editor && slot.state.read(cx).text() == &snapshot
                 });
@@ -90,6 +99,11 @@ impl CresoWorkspace {
                             editor, edit, window, cx,
                         );
                     });
+                    // The editor's change event arrives after this update; make the save below
+                    // adopt the edited text instead of writing the previous revision.
+                    if let Some(slot) = ws.editors.get_mut(&doc_id) {
+                        slot.revision = slot.revision.wrapping_add(1);
+                    }
                 }
                 ws.save_document(doc_id, close_after, window, cx);
             });
@@ -169,8 +183,11 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
+        // Save As keeps the line ending: the properties were resolved for the old path.
+        let same_path = doc.path() == Some(target_path.as_path());
         let editorconfig = &self.explorer.editorconfig;
         if let Some(line_ending) = editorconfig.line_ending(self.config.editorconfig, doc_id)
+            && same_path
             && let Some(doc) = self.tabs.document_mut(doc_id)
         {
             doc.set_line_ending(line_ending);
@@ -276,7 +293,6 @@ impl CresoWorkspace {
         });
         if let Some(previous_language) = previous_language {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
-            self.resolve_editorconfig(doc_id, window, cx);
             self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
         }

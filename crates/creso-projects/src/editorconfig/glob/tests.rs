@@ -89,6 +89,16 @@ fn escapes_match_literally() {
     assert!(matches("\\{a,b\\}", "{a,b}"));
 }
 
+#[test]
+fn pathological_globs_give_up_quickly() {
+    let glob = Glob::new("*a*a*a*a*a*a*a*a*a*a*a*a*b");
+    let name = "a".repeat(40);
+    let started = std::time::Instant::now();
+    assert!(!glob.matches(&name));
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(glob.matches("aaaaaaaaaaaab"));
+}
+
 proptest! {
     #[test]
     fn escaped_literals_match_only_themselves(name in "[a-zA-Z0-9_.*?{},\\[\\]-]{1,16}") {
