@@ -58,6 +58,7 @@ impl CresoWorkspace {
         self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window, cx);
         self.sync_all_editor_soft_wrap(window, cx);
+        self.sync_all_editor_sticky_scroll(cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
             self.recompute_editor_gutter_in_memory(id, cx);
@@ -87,6 +88,7 @@ impl CresoWorkspace {
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         self.config = next;
         self.sync_all_editor_soft_wrap(window, cx);
+        self.sync_all_editor_sticky_scroll(cx);
         self.reapply_keybindings(cx);
         self.sync_terminal_grid_size(window, cx);
         self.refresh_appearance(window, cx);

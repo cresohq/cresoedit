@@ -55,6 +55,7 @@ impl CresoWorkspace {
                 cx,
             )
         });
+        self.add_sticky_scroll_rows(text, cx);
         text.row(
             "Always wrap file extensions",
             &["always wrap extensions", "soft wrap", "md", "txt"],
@@ -65,6 +66,65 @@ impl CresoWorkspace {
                     div()
                         .w(rems(11.0))
                         .child(Input::new(&settings.wrap_extensions_input)),
+                    cx,
+                )
+            },
+        );
+    }
+
+    fn add_sticky_scroll_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
+        text.row(
+            "Sticky scroll",
+            &["sticky", "pinned", "scope", "function", "class", "header"],
+            |label| {
+                let enabled = self.config.sticky_scroll;
+                self.render_setting_row(
+                    label,
+                    "Keep the first line of the enclosing function or class at the top while scrolling",
+                    Self::render_pill_choice(
+                        "settings-sticky-scroll",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_sticky_scroll,
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Sticky scroll max lines",
+            &["sticky", "pinned", "scope", "lines"],
+            |label| {
+                let lines = self.config.sticky_scroll_max_lines;
+                self.render_setting_row(
+                    label,
+                    "Most scope lines pinned at once (1–10)",
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(Self::render_step_button(
+                            "settings-sticky-scroll-dec",
+                            "−",
+                            cx,
+                            |this, _, cx| this.adjust_sticky_scroll_max_lines(-1, cx),
+                        ))
+                        .child(
+                            div()
+                                .w(rems(3.25))
+                                .flex()
+                                .justify_center()
+                                .text_xs()
+                                .child(lines.to_string()),
+                        )
+                        .child(Self::render_step_button(
+                            "settings-sticky-scroll-inc",
+                            "+",
+                            cx,
+                            |this, _, cx| this.adjust_sticky_scroll_max_lines(1, cx),
+                        )),
                     cx,
                 )
             },

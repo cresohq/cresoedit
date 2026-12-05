@@ -48,6 +48,16 @@ impl Harness {
     ///
     /// Panics outside the sandbox `HOME` or when the fixture cannot be written.
     pub(super) fn boot(scenario: &str, open: OpenFile, cx: &TestAppContext) -> Self {
+        Self::boot_with(scenario, open, |_| {}, cx)
+    }
+
+    /// Like [`Self::boot`], with `configure` applied to the config the app starts with.
+    pub(super) fn boot_with(
+        scenario: &str,
+        open: OpenFile,
+        configure: impl FnOnce(&mut AppConfig),
+        cx: &TestAppContext,
+    ) -> Self {
         let home = sandbox_home();
         let project = write_project(&home.join("projects").join(scenario));
         let main = project.join("src/main.rs");
@@ -57,7 +67,7 @@ impl Harness {
             OpenFile::Long => vec![long],
             OpenFile::MainAndLong => vec![main, long],
         };
-        write_user_files(&project, &files);
+        write_user_files(&project, &files, configure);
 
         let counter = RenderCounter::default();
         let subscriber =
@@ -133,6 +143,34 @@ impl Harness {
             .unwrap_or_else(|| panic!("window does not show a CresoWorkspace"))
     }
 
+    /// Runs `edit` on the focused editor's state.
+    pub(super) fn update_focused_editor(
+        &self,
+        cx: &mut TestAppContext,
+        edit: impl FnOnce(
+            &mut gpui_kit::component::input::EditorState,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<'_, gpui_kit::component::input::EditorState>,
+        ),
+    ) {
+        let workspace = self.workspace(cx);
+        let updated = cx.update(|cx| {
+            self.window.update(cx, |_, window, cx| {
+                let editor = workspace
+                    .read(cx)
+                    .active_focused_doc_id()
+                    .and_then(|id| workspace.read(cx).editors.get(&id))
+                    .map(|slot| slot.state.clone());
+                editor.map(|editor| editor.update(cx, |state, cx| edit(state, window, cx)))
+            })
+        });
+        assert!(
+            matches!(updated, Ok(Some(()))),
+            "no focused editor to update"
+        );
+        cx.run_until_parked();
+    }
+
     /// Text of the focused editor.
     pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
         self.read_workspace(cx, |workspace, cx| {
@@ -196,13 +234,14 @@ fn write_project(project: &Path) -> PathBuf {
 
 /// Writes config and session files so the app restores `files` in `project` on boot, with the
 /// first one active.
-fn write_user_files(project: &Path, files: &[PathBuf]) {
-    let config = AppConfig {
+fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&mut AppConfig)) {
+    let mut config = AppConfig {
         onboarding_completed: true,
         sidebar_visible: true,
         agent_dock_visible: true,
         ..AppConfig::default()
     };
+    configure(&mut config);
     config
         .save_default()
         .unwrap_or_else(|err| panic!("config: {err}"));
