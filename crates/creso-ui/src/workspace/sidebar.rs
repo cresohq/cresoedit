@@ -1,9 +1,12 @@
 //! Sidebar and Explorer interactions: selection, file operations, context menus, and history.
 
 use super::{CresoWorkspace, SidebarUndoOp};
+use crate::actions::ToggleOutlinePanel;
 use crate::app_state;
-use creso_core::SidebarPosition;
-use gpui_kit::Context;
+use crate::git_panel::SidebarTab;
+use crate::sidebar::{OutlineSource, OutlineStatus};
+use creso_core::{DocumentId, SidebarPosition};
+use gpui_kit::{Context, Window};
 use std::path::Path;
 
 mod chrome;
@@ -60,6 +63,65 @@ impl CresoWorkspace {
         if app_state::remove_saved_project(root_path, cx) {
             self.set_info("Removed project from Project Manager");
             cx.notify();
+        }
+    }
+
+    // --- Outline tab ---
+
+    /// Shows the Outline tab. The editor keeps keyboard focus.
+    pub(crate) fn open_outline_panel(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.sidebar_visible = true;
+        self.sidebar_tab = SidebarTab::Outline;
+        cx.notify();
+    }
+
+    pub(in crate::workspace) fn on_toggle_outline_panel(
+        &mut self,
+        _: &ToggleOutlinePanel,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.sidebar_visible && self.sidebar_tab == SidebarTab::Outline {
+            self.sidebar_tab = SidebarTab::Files;
+            cx.notify();
+        } else {
+            self.open_outline_panel(window, cx);
+        }
+    }
+
+    /// What the Outline shows for the active tab. Cheap: shares the editor's cached symbols.
+    pub(in crate::workspace) fn outline_source(&self, cx: &Context<'_, Self>) -> OutlineSource {
+        let doc_id = self.active_focused_doc_id();
+        let slot = doc_id.and_then(|id| self.editors.get(&id));
+        let text_len = slot.map_or(0, |slot| slot.state.read(cx).text().len());
+        OutlineSource {
+            doc_id: slot.and(doc_id),
+            editor: slot.map(|slot| slot.state.clone()),
+            symbols: slot.map_or_else(
+                || std::sync::Arc::from([]),
+                |slot| slot.cached_symbols.clone(),
+            ),
+            status: OutlineStatus::new(
+                self.config.symbol_navigation,
+                slot.is_some(),
+                text_len,
+                creso_core::MAX_SYMBOL_NAVIGATION_BYTES,
+            ),
+        }
+    }
+
+    /// Moves the caret of `doc_id` to a symbol picked in the Outline and focuses the editor.
+    /// Ignored when another tab became active in the meantime.
+    pub(crate) fn jump_to_outline_symbol(
+        &self,
+        doc_id: DocumentId,
+        line: usize,
+        column: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.active_focused_doc_id() == Some(doc_id) {
+            self.jump_to_line_in_active_editor(line, column, window, cx);
         }
     }
 }

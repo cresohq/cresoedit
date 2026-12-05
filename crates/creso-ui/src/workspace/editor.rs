@@ -43,7 +43,8 @@ pub(crate) struct EditorSlot {
     pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
     pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
     pub(super) analysis_task: Option<gpui_kit::Task<()>>,
-    pub(crate) cached_symbols: Vec<creso_projects::SymbolDef>,
+    /// Symbols from the last background analysis, shared with the Outline panel.
+    pub(crate) cached_symbols: Arc<[creso_projects::SymbolDef]>,
     pub(crate) revision: u64,
     pub(super) synced_revision: u64,
     pub(crate) last_url_link_modifier: bool,
@@ -130,7 +131,7 @@ impl CresoWorkspace {
                 color_previews: Vec::new(),
                 color_preview_task: None,
                 analysis_task: None,
-                cached_symbols: Vec::new(),
+                cached_symbols: Arc::from([]),
                 revision: 0,
                 synced_revision: 0,
                 last_url_link_modifier: false,
@@ -403,7 +404,10 @@ impl CresoWorkspace {
                     return;
                 }
                 slot.analysis_task = None;
-                slot.cached_symbols = output.symbols;
+                // Keep the shared list when nothing changed, so the Outline skips its rebuild.
+                if *slot.cached_symbols != *output.symbols {
+                    slot.cached_symbols = output.symbols.into();
+                }
                 if let Some(remapped) = output.remapped_blame
                     && let Some(blame) = slot.git_blame.as_mut()
                 {
