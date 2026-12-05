@@ -5,6 +5,11 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Format Document now formats C and C++ with clang-format (using the project's `.clang-format`) and CSS, SCSS, HTML, Markdown, and YAML with Prettier, using the project's own Prettier from `node_modules` when there is one.
+- JavaScript, TypeScript, and JSON are formatted with Prettier when the project has a Prettier config and no Biome config; Biome is still the default.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

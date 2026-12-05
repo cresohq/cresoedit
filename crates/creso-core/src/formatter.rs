@@ -1,7 +1,6 @@
 //! Format open buffers through language-specific tools that read from standard input.
 
 use std::env;
-use std::fs;
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,6 +10,10 @@ use thiserror::Error;
 use wait_timeout::ChildExt as _;
 
 use crate::LanguageId;
+use command::formatter_command;
+
+mod command;
+mod project_lookup;
 
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -56,114 +59,11 @@ pub fn format_document(
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
         .or(project_root);
-    let (tool, mut command) = formatter_command(language, path, directory)?;
+    let (tool, mut command) = formatter_command(language, path, directory, project_root)?;
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
     run_formatter(tool, &mut command, source)
-}
-
-fn formatter_command(
-    language: LanguageId,
-    path: Option<&Path>,
-    directory: Option<&Path>,
-) -> Result<(&'static str, Command), FormatError> {
-    let (tool, default_name) = match language {
-        LanguageId::Rust => ("rustfmt", "untitled.rs"),
-        LanguageId::Go => ("gofmt", "untitled.go"),
-        LanguageId::Shell => ("shfmt", "untitled.bash"),
-        LanguageId::Python => ("ruff", "untitled.py"),
-        LanguageId::JavaScript => ("biome", "untitled.js"),
-        LanguageId::Jsx => ("biome", "untitled.jsx"),
-        LanguageId::TypeScript => ("biome", "untitled.ts"),
-        LanguageId::Tsx => ("biome", "untitled.tsx"),
-        LanguageId::Json => ("biome", "untitled.json"),
-        _ => return Err(FormatError::Unsupported(language.display_name())),
-    };
-    let filename = match path.and_then(Path::file_name).map(Path::new) {
-        Some(name) if name == Path::new("composer.lock") && language == LanguageId::Json => {
-            Path::new("composer.json")
-        }
-        Some(name) if LanguageId::from_path(name) == language => name,
-        _ => Path::new(default_name),
-    };
-
-    let mut command = Command::new(tool);
-    match tool {
-        "rustfmt" => {
-            command.args(["--emit", "stdout", "--edition", &rust_edition(directory)]);
-        }
-        "shfmt" => {
-            command.arg("--filename").arg(filename);
-        }
-        "ruff" => {
-            command
-                .args(["format", "--stdin-filename"])
-                .arg(filename)
-                .arg("-");
-        }
-        "biome" => {
-            command.args(["format", "--stdin-file-path"]).arg(filename);
-        }
-        _ => {}
-    }
-    Ok((tool, command))
-}
-
-fn rust_edition(directory: Option<&Path>) -> String {
-    let Some((package_dir, manifest)) =
-        directory
-            .into_iter()
-            .flat_map(Path::ancestors)
-            .find_map(|dir| {
-                let manifest = read_cargo_manifest(dir)?;
-                manifest.get("package").is_some().then_some((dir, manifest))
-            })
-    else {
-        return "2024".to_owned();
-    };
-    let package = manifest.get("package");
-    let edition = package.and_then(|p| p.get("edition"));
-    if let Some(edition) = edition.and_then(toml::Value::as_str) {
-        return edition.to_owned();
-    }
-    if edition
-        .and_then(|e| e.get("workspace"))
-        .and_then(toml::Value::as_bool)
-        == Some(true)
-    {
-        let workspace_dir = package
-            .and_then(|p| p.get("workspace"))
-            .and_then(toml::Value::as_str)
-            .map(|relative| package_dir.join(relative));
-        let workspace = workspace_dir.as_deref().map_or_else(
-            || {
-                package_dir.ancestors().find_map(|dir| {
-                    let manifest = read_cargo_manifest(dir)?;
-                    manifest.get("workspace").is_some().then_some(manifest)
-                })
-            },
-            read_cargo_manifest,
-        );
-        if let Some(edition) = workspace
-            .as_ref()
-            .and_then(|m| m.get("workspace"))
-            .and_then(|w| w.get("package"))
-            .and_then(|p| p.get("edition"))
-            .and_then(toml::Value::as_str)
-        {
-            return edition.to_owned();
-        }
-    }
-    // Cargo uses edition 2015 when a package leaves the edition unspecified.
-    "2015".to_owned()
-}
-
-fn read_cargo_manifest(directory: &Path) -> Option<toml::Value> {
-    fs::read_to_string(directory.join("Cargo.toml"))
-        .ok()?
-        .parse()
-        .ok()
 }
 
 fn run_formatter(
@@ -236,70 +136,4 @@ fn run_formatter(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::process::Command;
-
-    use super::{FormatError, LanguageId, formatter_command, run_formatter, rust_edition};
-
-    #[test]
-    fn uses_file_kind_for_stdin_and_honors_manual_language_selection()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use std::path::Path;
-
-        for (language, filename, expected) in [
-            (LanguageId::Json, "config.jsonc", "config.jsonc"),
-            (LanguageId::Tsx, "scratch.txt", "untitled.tsx"),
-            (LanguageId::Shell, ".bashrc", ".bashrc"),
-        ] {
-            let (_, command) = formatter_command(language, Some(Path::new(filename)), None)?;
-            assert_eq!(command.get_args().last(), Some(expected.as_ref()));
-        }
-        assert!(matches!(
-            formatter_command(LanguageId::Sql, None, None),
-            Err(FormatError::Unsupported("SQL"))
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn detects_cargo_edition_for_workspace_members_and_legacy_packages()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use std::fs;
-
-        let workspace = tempfile::tempdir()?;
-        let member = workspace.path().join("member");
-        fs::create_dir(&member)?;
-        fs::write(
-            workspace.path().join("Cargo.toml"),
-            "[workspace.package]\nedition = '2021'\n",
-        )?;
-        fs::write(
-            member.join("Cargo.toml"),
-            "[package]\nedition.workspace = true\n",
-        )?;
-        assert_eq!(rust_edition(Some(&member)), "2021");
-        fs::write(member.join("Cargo.toml"), "[package]\nname = 'member'\n")?;
-        assert_eq!(rust_edition(Some(&member)), "2015");
-        assert_eq!(rust_edition(None), "2024");
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn reads_large_buffers_and_rejects_failed_or_empty_output() -> Result<(), FormatError> {
-        let source = "// 🦀\n".repeat(16_384);
-        assert_eq!(
-            run_formatter("cat", &mut Command::new("cat"), &source)?,
-            source
-        );
-        assert!(matches!(
-            run_formatter("false", &mut Command::new("false"), &source),
-            Err(FormatError::Failed { .. })
-        ));
-        assert!(matches!(
-            run_formatter("true", &mut Command::new("true"), &source),
-            Err(FormatError::Failed { .. })
-        ));
-        Ok(())
-    }
-}
+mod tests;
