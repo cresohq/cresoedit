@@ -21,6 +21,8 @@ new version heading.
 - Add Cursor Above / Below and Select Next Occurrence are now in the Edit menu, and you can rebind them in Settings → Keybindings. A changed shortcut keeps working after a restart.
 - The editor follows a project's `.editorconfig`: indentation (spaces or tabs, and width) per file, line endings on every save, and trailing whitespace and the final newline when you save with Cmd+S or Save & Close. Turn it off under Settings → Editor → EditorConfig.
 - The Tab size setting now applies to the editor; before, the editor always indented with 2 spaces.
+- Format Document now formats C and C++ with clang-format (using the project's `.clang-format`) and CSS, SCSS, HTML, Markdown, and YAML with Prettier, using the project's own Prettier from `node_modules` when there is one.
+- JavaScript, TypeScript, and JSON are formatted with Prettier when the project has a Prettier config and no Biome config; Biome is still the default.
 
 ### Security
 
