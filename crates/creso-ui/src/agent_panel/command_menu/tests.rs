@@ -1,7 +1,7 @@
 use creso_agents::AgentCommand;
 use creso_core::prompt_skills::{PromptSkillError, PromptSkills};
 
-use super::{MenuChoice, MenuQuery, PickedChoice};
+use super::{MenuChoice, MenuQuery, PickedChoice, runs_command_now};
 
 fn command(name: &str, input_hint: Option<&str>) -> AgentCommand {
     AgentCommand {
@@ -106,13 +106,21 @@ fn hides_agent_commands_after_other_text() -> Result<(), &'static str> {
 }
 
 #[test]
-fn picking_a_command_sends_it_unless_it_takes_input() {
+fn enter_inserts_commands_and_shift_enter_runs_those_without_arguments() {
+    assert!(!runs_command_now(false, false));
+    assert!(!runs_command_now(true, false));
+    assert!(runs_command_now(false, true));
+    assert!(!runs_command_now(true, true));
+}
+
+#[test]
+fn picking_a_command_leaves_room_for_arguments() {
     let compact = command("compact", None);
     let review = command("review", Some("PR number"));
     assert_eq!(
         MenuChoice::Agent(&compact).pick(),
         PickedChoice::Agent {
-            invocation: String::from("/compact"),
+            invocation: String::from("/compact "),
             takes_input: false,
         }
     );
@@ -123,6 +131,12 @@ fn picking_a_command_sends_it_unless_it_takes_input() {
             takes_input: true,
         }
     );
+}
+
+#[test]
+fn inserted_command_does_not_reopen_the_menu() {
+    let draft = command("work-issue", None).invocation();
+    assert_eq!(MenuQuery::at(&draft, draft.len()..draft.len()), None);
 }
 
 #[test]
@@ -138,6 +152,14 @@ fn rows_label_the_source_and_argument_hint() -> Result<(), PromptSkillError> {
     let row = MenuChoice::Skill("explain").row(&skills, "Claude Code");
     assert_eq!(row.description, Some("Explain changes"));
     assert_eq!(row.source, "Skill");
-    assert_eq!(MenuChoice::Agent(&review).shortcuts().len(), 1);
+    assert_eq!(
+        MenuChoice::Agent(&review).shortcuts(),
+        ["Enter  Insert command"]
+    );
+    let compact = command("compact", None);
+    assert_eq!(
+        MenuChoice::Agent(&compact).shortcuts().first(),
+        Some(&"Enter  Insert command")
+    );
     Ok(())
 }

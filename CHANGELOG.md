@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Picking a slash command in the `/` menu with Enter now puts it into the prompt so you can describe what you want after it (for example `/work-issue fix the login bug`); press Enter again to send. Shift+Enter still runs a command without arguments right away.
+
 ## 2.0.0
 
 ### Creso Pilot and pull requests

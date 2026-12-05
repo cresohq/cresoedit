@@ -32,13 +32,19 @@ pub(super) enum MenuChoice<'a> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum PickedChoice {
     Agent {
-        /// Text replacing the query (`/name`, plus a space when arguments follow).
+        /// Text replacing the query: `/name` and a space for the arguments.
         invocation: String,
-        /// The command expects arguments, so it must not be sent right away.
+        /// The command expects arguments, so it is never sent right away.
         takes_input: bool,
     },
     Skill(String),
     Create,
+}
+
+/// Whether picking an agent command sends it at once. Enter only inserts it, so the user can
+/// describe the request after it; Shift+Enter runs a command that takes no arguments.
+pub(super) const fn runs_command_now(takes_input: bool, shift: bool) -> bool {
+    shift && !takes_input
 }
 
 impl MenuChoice<'_> {
@@ -94,7 +100,7 @@ impl<'a> MenuChoice<'a> {
     pub(super) const fn shortcuts(self) -> &'static [&'static str] {
         match self {
             Self::Agent(command) if command.input_hint.is_some() => &["Enter  Insert command"],
-            Self::Agent(_) => &["Enter  Run command", "Shift+Enter  Insert command"],
+            Self::Agent(_) => &["Enter  Insert command", "Shift+Enter  Run command"],
             Self::Skill(_) => &["Enter  Attach skill", "Shift+Enter  Insert text"],
             Self::Create => &[],
         }
