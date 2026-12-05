@@ -15,6 +15,8 @@ sidebar and agent dock visible, and replays these scenarios (50 steps each):
 | `typing_with_git_sidebar` | Types with the Git sidebar open |
 | `moving_the_cursor` | Moves the cursor right |
 | `scrolling_the_editor` | Scrolls a 2,000-line file |
+| `scrolling_with_sticky_scroll` | Scrolls the same file with sticky scroll on and nested scopes |
+| `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
 
 For each scenario it counts the `creso_render` spans per view and compares them
 exactly with `crates/creso-ui/perf-baseline.json`. The test platform draws

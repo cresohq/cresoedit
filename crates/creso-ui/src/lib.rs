@@ -48,6 +48,7 @@ mod settings_modal;
 mod sidebar;
 mod speech_models;
 mod split_view;
+mod sticky_scroll;
 mod symbol_navigation;
 mod terminal_panel;
 mod theme;

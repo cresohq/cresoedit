@@ -26,6 +26,7 @@ pub mod theme;
 pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod session;
+pub mod sticky_scroll;
 pub mod tabs;
 pub mod urls;
 

@@ -196,6 +196,8 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         soft_wrap_extensions: vec!["md".into(), "txt".into(), "log".into()],
         color_picker_extensions: vec!["json".into(), "css".into()],
         symbol_navigation: false,
+        sticky_scroll: true,
+        sticky_scroll_max_lines: 3,
         confirm_delete: false,
         keybindings,
         find_mode: super::FindMode::FindOnly,
@@ -382,4 +384,17 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
         .count();
     assert_eq!(backups, 1);
     Ok(())
+}
+
+#[test]
+fn sticky_scroll_is_off_by_default_and_its_line_count_is_clamped() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.sticky_scroll);
+    assert_eq!(cfg.sticky_scroll_max_lines, 5);
+    cfg.sticky_scroll_max_lines = 0;
+    cfg.clamp_values();
+    assert_eq!(cfg.sticky_scroll_max_lines, 1);
+    cfg.sticky_scroll_max_lines = 99;
+    cfg.clamp_values();
+    assert_eq!(cfg.sticky_scroll_max_lines, 10);
 }

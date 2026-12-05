@@ -587,6 +587,9 @@ pub struct InputBaseState<M: InputModeKind> {
     /// What paints in place of Base's editor scrollbar, when a consumer
     /// supplies its own.
     pub(super) scrollbar_renderer: Option<crate::input::EditorScrollbarRenderer>,
+    /// CresoEdit patch: sticky scroll, and where its lines were last painted.
+    pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
+    pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
 
     /// The mask pattern for formatting the input text
     pub(crate) mask_pattern: MaskPattern,
@@ -1113,6 +1116,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             fold_background: None,
             accessibility: None,
             scrollbar_renderer: None,
+            sticky_scroll: None,
+            sticky_hits: Vec::new(),
             diagnostic_popover: None,
             spelling: None,
             context_menu_handler: None,
@@ -2930,6 +2935,10 @@ impl<M: InputModeKind> InputBaseState<M> {
         // A token that consumed the press (a double click selecting it) must
         // not also place the caret.
         if window.default_prevented() {
+            return;
+        }
+        // CresoEdit patch: a press on a sticky scroll line goes to that line.
+        if event.button == MouseButton::Left && self.click_sticky_line(event.position, window, cx) {
             return;
         }
         // A tap asks for the virtual keyboard. Focus alone does not when it

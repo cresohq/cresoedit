@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Sticky scroll: while you scroll through a long function or class, its first line stays pinned at the top of the editor, outermost scope first. Click a pinned line to jump to it. Turn it on in Settings → Editor (**Sticky scroll**), and set how many lines can be pinned with **Sticky scroll max lines** (default 5).
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

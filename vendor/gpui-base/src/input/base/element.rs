@@ -34,6 +34,7 @@ use super::{
     GutterColumn, InputBaseState, PrepaintCaretGeometry, RangeDecorationStyle, TextDecoration,
     layout::{LastLayout, WhitespaceIndicators},
     mode::LayoutMode,
+    sticky_scroll::{StickyPaintFrame, StickyScrollLayout, layout_sticky_scroll},
     tab_stops::{expand_tabs, expanded_width, tab_stop_width},
 };
 
@@ -3659,6 +3660,8 @@ pub(super) struct PrepaintState {
     /// First line of inline completion (painted after cursor on same line)
     ghost_first_line: Option<ShapedLine>,
     ghost_lines_height: Pixels,
+    /// CresoEdit patch: the pinned sticky scroll lines of this frame.
+    sticky_scroll: Option<StickyScrollLayout>,
 }
 
 impl PrepaintState {
@@ -4548,6 +4551,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         let line_decoration_layout =
             self.layout_line_decorations(original_x, &bounds, &last_layout, cx);
         let hitbox = window.insert_hitbox(input_bounds, HitboxBehavior::Normal);
+        // CresoEdit patch: sticky scroll lines, above the text's hitbox.
+        let sticky_scroll = layout_sticky_scroll(
+            self.state.read(cx),
+            &self.line_number_renderer,
+            input_bounds,
+            final_scroll_y_f64,
+            line_height,
+            &text_style,
+            window,
+            cx,
+        );
         self.request_reveal(
             input_bounds,
             &cursor_infos,
@@ -4618,6 +4632,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 )
             });
             state.last_layout = Some(last_layout.clone());
+            // CresoEdit patch: where the sticky scroll lines are, for clicks.
+            match sticky_scroll.as_ref() {
+                Some(sticky) => state.sticky_hits = sticky.hits(input_bounds, line_height),
+                None => state.sticky_hits.clear(),
+            }
             state.last_bounds = Some(bounds);
             state.last_cursor = Some(state.cursor());
             state.set_input_bounds(input_bounds, cx);
@@ -4663,6 +4682,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             ghost_first_line,
             ghost_lines,
             ghost_lines_height,
+            sticky_scroll,
         }
     }
 
@@ -5058,6 +5078,31 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 }
             }
         });
+
+        // CresoEdit patch: sticky scroll lines over everything the text drew.
+        if let Some(sticky) = prepaint.sticky_scroll.as_ref() {
+            let folding = self.state.read(cx).mode.is_folding();
+            let layout = &prepaint.last_layout;
+            let number_x = |width: Pixels| line_number_x(layout, folding, width);
+            let frame = StickyPaintFrame {
+                viewport: input_bounds,
+                text_x: origin.x + layout.text_origin_x + scroll_offset,
+                gutter: if layout.line_number_width > px(0.) {
+                    gutter_bounds
+                } else {
+                    Bounds::default()
+                },
+                line_number_x: &number_x,
+                line_number_baseline_offset: prepaint.line_number_baseline_offset,
+                text_mask: text_mask.clone(),
+                background: editor_background,
+                gutter_background: editor_style
+                    .editor_gutter_background
+                    .unwrap_or(editor_background),
+                separator: editor_style.border,
+            };
+            sticky.paint(&frame, line_height, window, cx);
+        }
 
         self.paint_mouse_listeners(&prepaint.hitbox, window, cx);
     }
@@ -8999,6 +9044,82 @@ mod tests {
         cx.update(|_, cx| assert!(editor.read(cx).display_map.is_folded_at(0)));
         cx.simulate_mouse_down(at, MouseButton::Left, gpui::Modifiers::default());
         cx.update(|_, cx| assert!(!editor.read(cx).display_map.is_folded_at(0)));
+    }
+
+    // CresoEdit patch: sticky scroll.
+    #[gpui::test]
+    fn sticky_scroll_asks_its_provider_and_a_click_goes_to_the_pinned_line(
+        cx: &mut TestAppContext,
+    ) {
+        use crate::input::{StickyLine, StickyScroll, StickyScrollProvider, StickyScrollQuery};
+
+        let text: String = (0..60).map(|i| format!("line {i}\n")).collect();
+        let (editor, window) = decoration_editor(cx, &text, false);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let queries = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let line_height = cx.update(|window, cx| {
+            editor.update(cx, |state, cx| {
+                state.apply_highlighter_fold_candidates(
+                    vec![FoldRange::new(0, 50), FoldRange::new(2, 40)],
+                    cx,
+                );
+            });
+            window.draw(cx).clear(cx);
+            assert!(editor.read(cx).sticky_hits.is_empty(), "off by default");
+
+            let recorded = queries.clone();
+            let provider: StickyScrollProvider = Rc::new(move |query: &StickyScrollQuery<'_>| {
+                recorded.borrow_mut().push((
+                    query.rows.to_vec(),
+                    query.scopes.len(),
+                    query.key.top_row,
+                ));
+                vec![
+                    StickyLine { line: 0, top: 0.0 },
+                    StickyLine { line: 2, top: 1.0 },
+                ]
+            });
+            let line_height = editor.read(cx).last_layout.as_ref().unwrap().line_height;
+            editor.update(cx, |state, cx| {
+                state.set_sticky_scroll(Some(StickyScroll::new(3, provider)), cx);
+                state.set_scroll_y_f64(-10.0 * f64::from(f32::from(line_height)), cx);
+            });
+            window.draw(cx).clear(cx);
+            window.draw(cx).clear(cx);
+            line_height
+        });
+
+        let (rows, scopes, top_row) = queries.borrow().last().cloned().unwrap();
+        assert_eq!(top_row, 10);
+        assert_eq!(rows, vec![10, 11, 12, 13, 14], "max lines + 2 rows from the top");
+        assert_eq!(scopes, 2);
+
+        let target = cx.update(|_, cx| {
+            let state = editor.read(cx);
+            assert_eq!(state.sticky_hits.len(), 2);
+            point(
+                state.input_bounds.origin.x + px(60.),
+                state.input_bounds.origin.y + line_height * 1.5,
+            )
+        });
+        cx.simulate_mouse_down(target, MouseButton::Left, gpui::Modifiers::default());
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let state = editor.read(cx);
+            assert_eq!(state.cursor_position().line, 2);
+            assert!(!state.selecting, "a press on a pinned line does not select");
+            // Line 2 sits in row 1, right below the pin of line 0.
+            let expected = -1.0 * f64::from(f32::from(line_height));
+            assert!((state.scroll_y_f64() - expected).abs() < 0.5);
+        });
+
+        cx.update(|window, cx| {
+            editor.update(cx, |state, cx| state.set_sticky_scroll(None, cx));
+            queries.borrow_mut().clear();
+            window.draw(cx).clear(cx);
+            assert!(queries.borrow().is_empty());
+            assert!(editor.read(cx).sticky_hits.is_empty());
+        });
     }
 
     #[gpui::test]
