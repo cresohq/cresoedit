@@ -1,7 +1,8 @@
 //! Multi-repository submodule state, visibility predicates, and scoped GPUI ID helpers.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Arc;
 
 use creso_git::{
     BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry, StatusEntry,
@@ -100,11 +101,12 @@ pub(crate) struct SubmoduleGitState {
     /// Forward-slash path relative to the top-level workspace repository (e.g., `packages/shared`).
     pub(crate) rel_path: String,
     pub(crate) repo: GitRepo,
-    pub(crate) summary: RepoSummary,
+    /// Shared with the Git panel's pushed model, which compares it by pointer.
+    pub(crate) summary: Arc<RepoSummary>,
     pub(crate) branches: Vec<BranchInfo>,
     pub(crate) identity: Option<GitIdentity>,
-    pub(crate) history: Vec<CommitNode>,
-    pub(crate) stashes: Vec<StashEntry>,
+    pub(crate) history: Arc<Vec<CommitNode>>,
+    pub(crate) stashes: Arc<Vec<StashEntry>>,
     pub(crate) section: GitPanelSection,
     pub(crate) collapse: GitPanelCollapseState,
     pub(crate) commit_input: Entity<TextareaState>,
@@ -114,38 +116,11 @@ pub(crate) struct SubmoduleGitState {
     pub(crate) pending_discard: Option<PendingDiscard>,
 }
 
-/// Borrowed view over either the root repository or a submodule repository for shared Git UI rendering.
-pub(crate) struct GitRepoView<'a> {
-    pub(crate) repo: &'a GitRepo,
-    pub(crate) summary: &'a RepoSummary,
-    pub(crate) history: &'a [CommitNode],
-    pub(crate) stashes: &'a [StashEntry],
-    pub(crate) section: GitPanelSection,
-    pub(crate) collapse: GitPanelCollapseState,
-    pub(crate) commit_input: &'a Entity<TextareaState>,
-    pub(crate) operation_status: Option<&'a GitOperationStatus>,
-    pub(crate) selected: &'a HashSet<GitChangeKey>,
-    pub(crate) pending_discard: Option<&'a PendingDiscard>,
-    /// Stable key within the workspace (`""` for root repo, relative path for submodules).
-    pub(crate) repo_key: String,
-    pub(crate) title: String,
-    pub(crate) is_submodule: bool,
-    /// Unique slot index (`0` for root, `1..` for submodules) so GPUI element IDs never collide.
-    pub(crate) ui_slot: usize,
-}
-
 /// Drag payload when reordering repository/submodule sections in the multi-repo Git sidebar.
 #[derive(Clone)]
 pub(crate) struct DraggedGitRepoSection {
     pub(crate) repo_key: String,
     pub(crate) label: String,
-}
-
-impl GitRepoView<'_> {
-    /// Returns the canonical repository root path owned by this view.
-    pub(crate) fn root(&self) -> PathBuf {
-        self.repo.root().to_path_buf()
-    }
 }
 
 /// Background refresh snapshot for one discovered submodule repository.

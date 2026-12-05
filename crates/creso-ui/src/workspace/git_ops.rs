@@ -213,17 +213,7 @@ impl CresoWorkspace {
         let previous_repo = self.git.repo.take();
         self.git.discover_epoch = self.git.discover_epoch.wrapping_add(1).max(1);
         let discover_epoch = self.git.discover_epoch;
-        self.git.summary = None;
-        self.git.branches.clear();
-        self.git.submodules.clear();
-        self.git.commit_history_nav.clear();
-        self.git.context_menu_repo = None;
-        self.git.collapse = crate::git_panel::GitPanelCollapseState::default();
-        self.git.queue.clear();
-        self.git.operation_status = None;
-        self.git.identity = None;
-        self.git.history.clear();
-        self.git.stashes.clear();
+        self.git.clear_repository();
 
         let project_root = root_path.to_path_buf();
         let probe_path = project_root.clone();
@@ -282,8 +272,8 @@ impl CresoWorkspace {
                     ws.git.summary = summary.map(std::sync::Arc::new);
                     ws.git.branches = branches;
                     ws.git.identity = identity;
-                    ws.git.history = history;
-                    ws.git.stashes = stashes;
+                    ws.git.history = std::sync::Arc::new(history);
+                    ws.git.stashes = std::sync::Arc::new(stashes);
                     ws.restore_root_git_panel_collapse();
                     let _ = ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);

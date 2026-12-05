@@ -5,8 +5,12 @@ mod commit;
 mod diff_view;
 mod header;
 mod history;
+pub(crate) mod model;
 pub(crate) mod status_sync;
 pub(crate) mod submodules;
+mod view;
+
+pub(crate) use view::GitPanelView;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,14 +21,15 @@ use creso_git::{
 };
 use gpui_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
+    App, AppContext as _, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, Subscription, div,
     prelude::FluentBuilder as _, px,
 };
 
-use self::submodules::{DraggedGitRepoSection, GitRepoView};
+use self::model::GitRepoModel;
+use self::submodules::DraggedGitRepoSection;
+use self::view::GitPanelCx;
 use crate::split_view::DragBadgeView;
-use crate::workspace::CresoWorkspace;
 
 /// Sub-view inside the Git sidebar (Changes vs History graph).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,7 +42,7 @@ pub(crate) enum GitPanelSection {
 }
 
 /// Collapsible section toggles persisted in memory for the Git sidebar.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct GitPanelCollapseState {
     /// Collapse the primary repository section when multiple repos (root + submodules) are shown.
     pub(crate) root_collapsed: bool,
@@ -98,7 +103,7 @@ pub(crate) struct ActiveDiffView {
 }
 
 /// Pending discard confirmation target inside the Git sidebar.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingDiscard {
     /// One or more files to discard / delete after confirmation.
     pub(crate) items: Vec<(String, bool)>,
@@ -195,6 +200,7 @@ impl GitRemoteOperation {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum GitOperationStatus {
     /// Queued behind an in-flight background Git refresh.
     Queued(&'static str),
@@ -293,23 +299,24 @@ pub(crate) enum ChangeBucket {
     Untracked,
 }
 
-impl CresoWorkspace {
-    pub(crate) fn render_git_panel(&self, cx: &Context<'_, Self>) -> Div {
+impl GitPanelCx<'_> {
+    pub(crate) fn render_git_panel(&self, cx: &App) -> Div {
         render_span!("render_git_panel");
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
 
-        let views = self.visible_git_repo_views(cx);
+        let views = self.model.shown_repos(cx);
         let content = views.first().map_or_else(
             || {
                 div().flex().flex_col().flex_1().gap_2().child(
-                    div().text_xs().text_color(muted_color).child(
-                        if self.explorer.tree.is_some() {
+                    div()
+                        .text_xs()
+                        .text_color(muted_color)
+                        .child(if self.model.has_project {
                             "No Git repository in this project folder."
                         } else {
                             "Open a project with ⌘⇧O or drag in a folder to use Git."
-                        },
-                    ),
+                        }),
                 )
             },
             |first| {
@@ -338,7 +345,7 @@ impl CresoWorkspace {
         // (`Discard…`, `Stage`, `Unstage`, `Ours`, `Theirs`, `Open`) always route up to the
         // workspace root instead of dispatching on an unmounted handle.
         div()
-            .track_focus(&self.explorer.focus_handle)
+            .track_focus(&self.model.focus_handle)
             .flex()
             .flex_col()
             .flex_1()
@@ -349,10 +356,10 @@ impl CresoWorkspace {
 
     fn render_git_repo_section(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         index: usize,
         total: usize,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -391,7 +398,7 @@ impl CresoWorkspace {
             .on_drag(drag_payload, |drag, _, _, cx| {
                 cx.new(|_| DragBadgeView::new(drag.label.clone()))
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(self.listener(move |this, _, _, cx| {
                 this.toggle_git_repo_collapsed(&root_toggle, cx);
                 cx.notify();
             }))
@@ -415,13 +422,7 @@ impl CresoWorkspace {
                             .child(view.title.clone()),
                     ),
             )
-            .child(Self::render_git_repo_section_controls(
-                view,
-                index,
-                total,
-                hover_group,
-                cx,
-            ));
+            .child(self.render_git_repo_section_controls(view, index, total, hover_group, cx));
 
         let mut section = div()
             .flex()
@@ -433,7 +434,7 @@ impl CresoWorkspace {
             .drag_over::<DraggedGitRepoSection>(move |style, _, _, _| {
                 style.bg(drop_bg).border_t_2().border_color(drop_border)
             })
-            .on_drop::<DraggedGitRepoSection>(cx.listener(
+            .on_drop::<DraggedGitRepoSection>(self.listener(
                 move |this, drag: &DraggedGitRepoSection, _, cx| {
                     cx.stop_propagation();
                     this.reorder_git_repo_section(&drag.repo_key, &key_drop, cx);
@@ -449,11 +450,12 @@ impl CresoWorkspace {
     }
 
     fn render_git_repo_section_controls(
-        view: &GitRepoView<'_>,
+        &self,
+        view: &GitRepoModel,
         index: usize,
         total: usize,
         hover_group: SharedString,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -486,7 +488,7 @@ impl CresoWorkspace {
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
                     .tooltip(|window, cx| Tooltip::new("Move section up").build(window, cx))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.move_git_repo_section(&key_up, -1, cx);
                     }))
@@ -507,7 +509,7 @@ impl CresoWorkspace {
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
                     .tooltip(|window, cx| Tooltip::new("Move section down").build(window, cx))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.move_git_repo_section(&key_down, 1, cx);
                     }))
@@ -525,7 +527,7 @@ impl CresoWorkspace {
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.reveal_folder_in_explorer(&root_open, cx);
                     }))
@@ -545,12 +547,7 @@ impl CresoWorkspace {
         right
     }
 
-    fn render_git_repo_body(
-        &self,
-        view: &GitRepoView<'_>,
-        multi_repo: bool,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+    fn render_git_repo_body(&self, view: &GitRepoModel, multi_repo: bool, cx: &App) -> Div {
         let mut panel = div()
             .flex()
             .flex_col()
@@ -560,17 +557,17 @@ impl CresoWorkspace {
 
         match view.section {
             GitPanelSection::Changes => {
-                if let Some(banner) = Self::render_git_operation_banner(view, cx) {
+                if let Some(banner) = self.render_git_operation_banner(view, cx) {
                     panel = panel.child(banner);
                 }
                 panel = panel.children(self.render_conflict_review(view, cx));
-                panel = panel.child(self.render_git_commit_box(view, cx));
-                if let Some(confirm) = Self::render_discard_confirm(view, cx) {
+                panel = panel.child(self.render_git_commit_box(view));
+                if let Some(confirm) = self.render_discard_confirm(view, cx) {
                     panel = panel.child(confirm);
                 }
                 panel = panel.child(self.render_git_changes_scroll(view, multi_repo, cx));
                 if !view.stashes.is_empty() {
-                    panel = panel.child(Self::render_git_stash_list(view, cx));
+                    panel = panel.child(self.render_git_stash_list(view, cx));
                 }
                 panel
             }

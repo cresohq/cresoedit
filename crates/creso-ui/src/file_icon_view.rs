@@ -48,6 +48,18 @@ impl FileIcons {
         file_icon(&self.packs, &self.pack, path, language, size, cx)
     }
 
+    pub(crate) fn folder(&self, path: &Path, expanded: bool, size: f32, cx: &App) -> AnyElement {
+        folder_icon(
+            &self.packs,
+            &self.pack,
+            self.folder_style,
+            path,
+            expanded,
+            size,
+            cx,
+        )
+    }
+
     /// The icon of an Explorer row.
     pub(crate) fn tree(&self, row: &FlatTreeRow, cx: &App) -> AnyElement {
         if !row.is_dir {
@@ -146,23 +158,5 @@ impl CresoWorkspace {
 
     pub(crate) fn document_icon(&self, doc: &Document, size: f32, cx: &App) -> AnyElement {
         self.file_icon(doc.path(), doc.language(), size, cx)
-    }
-
-    pub(crate) fn folder_icon(
-        &self,
-        path: &Path,
-        expanded: bool,
-        size: f32,
-        cx: &App,
-    ) -> AnyElement {
-        folder_icon(
-            &self.icon_packs,
-            &self.config.icon_pack,
-            self.config.folder_icon_style,
-            path,
-            expanded,
-            size,
-            cx,
-        )
     }
 }

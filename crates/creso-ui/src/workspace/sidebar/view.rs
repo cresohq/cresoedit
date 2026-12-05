@@ -2,8 +2,9 @@
 //!
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
 //! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
-//! [`FilesView`] drawn from a pushed [`ExplorerModel`]; the other tabs are a cached
-//! [`SidebarBodyView`] that still renders through the workspace and is rebuilt when it notifies.
+//! [`FilesView`] drawn from a pushed [`ExplorerModel`] and the Git tab a [`GitPanelView`] drawn
+//! from a pushed [`GitPanelModel`]; the other tabs are a cached [`SidebarBodyView`] that still
+//! renders through the workspace and is rebuilt when it notifies.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -17,7 +18,8 @@ use creso_core::SidebarPosition;
 use creso_extensions::ExtensionIcon;
 
 use super::chrome::SidebarChrome;
-use crate::git_panel::SidebarTab;
+use crate::git_panel::model::GitPanelModel;
+use crate::git_panel::{GitPanelView, SidebarTab};
 use crate::sidebar::{ExplorerModel, FilesView};
 use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
@@ -28,6 +30,8 @@ pub(crate) struct SidebarView {
     body: Entity<SidebarBodyView>,
     /// The Explorer, which renders from a pushed model instead of the workspace.
     files: Entity<FilesView>,
+    /// The Git tab, which renders from a pushed model instead of the workspace.
+    git: Entity<GitPanelView>,
 }
 
 impl SidebarView {
@@ -37,11 +41,13 @@ impl SidebarView {
             workspace: workspace.clone(),
         });
         let files = cx.new(|_| FilesView::new(workspace.clone()));
+        let git = cx.new(|_| GitPanelView::new(workspace.clone()));
         cx.new(|_| Self {
             workspace,
             chrome: None,
             body,
             files,
+            git,
         })
     }
 
@@ -57,12 +63,16 @@ impl SidebarView {
 
     fn sync(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
         let chrome = SidebarChrome::from_workspace(ws);
-        // Only the shown Explorer needs its model; switching to the tab notifies and syncs it.
+        // Only the shown tab needs its model; switching to a tab notifies and syncs it.
         let explorer = (chrome.tab == SidebarTab::Files).then(|| ExplorerModel::from_workspace(ws));
+        let git = (chrome.tab == SidebarTab::Git).then(|| GitPanelModel::from_workspace(ws));
         ws.sidebar_view.update(cx, |view, cx| {
             if let Some(model) = explorer {
                 view.files
                     .update(cx, |files, cx| files.set_model(model, cx));
+            }
+            if let Some(model) = git {
+                view.git.update(cx, |git, cx| git.set_model(model, cx));
             }
             if view.chrome.as_ref() != Some(&chrome) {
                 view.chrome = Some(chrome);
@@ -210,10 +220,10 @@ impl Render for SidebarView {
                     .flex_1()
                     .min_h(px(0.0))
                     .min_w(px(0.0));
-                if chrome.tab == SidebarTab::Files {
-                    self.files.clone().cached(slot).into_any_element()
-                } else {
-                    self.body.clone().cached(slot).into_any_element()
+                match chrome.tab {
+                    SidebarTab::Files => self.files.clone().cached(slot).into_any_element(),
+                    SidebarTab::Git => self.git.clone().cached(slot).into_any_element(),
+                    _ => self.body.clone().cached(slot).into_any_element(),
                 }
             })
             .into_any_element()

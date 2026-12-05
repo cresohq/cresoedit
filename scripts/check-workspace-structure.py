@@ -13,7 +13,7 @@ impl_files = sum(
 )
 for label, count, limit in [
     ("CresoWorkspace fields", fields, 34),
-    ("Files implementing CresoWorkspace", impl_files, 115),
+    ("Files implementing CresoWorkspace", impl_files, 110),
 ]:
     print(f"{label}: {count}/{limit}")
     if not 0 < count <= limit:
