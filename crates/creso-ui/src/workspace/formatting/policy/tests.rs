@@ -4,8 +4,8 @@ use creso_core::LanguageId;
 use creso_core::formatter::FormatError;
 
 use super::{
-    FormatMessage, FormatProblem, FormatResult, FormatTrigger, SaveFormatNotes, ToolProblem,
-    check_formatter, merge_trigger, plan_outcome, saved_message,
+    FormatMessage, FormatProblem, FormatResult, FormatTrigger, SaveFormatNotes, SaveNote,
+    ToolProblem, check_formatter, merge_trigger, plan_outcome, saved_message,
 };
 
 const SAVE: FormatTrigger = FormatTrigger::Save { close_after: false };
@@ -112,8 +112,8 @@ fn save_notes_are_short() {
 #[test]
 fn format_on_save_always_saves_and_applies_only_fresh_edits() {
     for (result, apply) in [
-        (FormatResult::Edit, true),
-        (FormatResult::AlreadyFormatted, false),
+        (FormatResult::Edit("rustfmt"), true),
+        (FormatResult::AlreadyFormatted("rustfmt"), false),
         (FormatResult::BufferChanged, false),
         (FormatResult::Failed(MISSING_RUSTFMT), false),
     ] {
@@ -133,13 +133,13 @@ fn format_document_reports_only_on_the_active_document() {
     let manual = |result| plan_outcome(FormatTrigger::Manual, result, true);
     let info = |text: &str| FormatMessage::Info(text.to_owned());
     assert_eq!(
-        manual(FormatResult::Edit).message,
-        info("Formatted document")
+        manual(FormatResult::Edit("prettier")).message,
+        info("Formatted with prettier")
     );
-    assert!(manual(FormatResult::Edit).apply_edit);
+    assert!(manual(FormatResult::Edit("rustfmt")).apply_edit);
     assert_eq!(
-        manual(FormatResult::AlreadyFormatted).message,
-        info("Document is already formatted")
+        manual(FormatResult::AlreadyFormatted("rustfmt")).message,
+        info("Document is already formatted (rustfmt)")
     );
     assert_eq!(
         manual(FormatResult::BufferChanged).message,
@@ -153,7 +153,10 @@ fn format_document_reports_only_on_the_active_document() {
         manual(FormatResult::Failed(MISSING_RUSTFMT)).message,
         FormatMessage::Error
     );
-    for result in [FormatResult::Edit, FormatResult::Failed(MISSING_RUSTFMT)] {
+    for result in [
+        FormatResult::Edit("rustfmt"),
+        FormatResult::Failed(MISSING_RUSTFMT),
+    ] {
         let outcome = plan_outcome(FormatTrigger::Manual, result, false);
         assert_eq!(outcome.message, FormatMessage::None);
         assert_eq!(outcome.save, None);
@@ -166,7 +169,10 @@ fn notes_once_per_tool_until_formatting_succeeds() {
     let failed = FormatResult::Failed(MISSING_RUSTFMT);
 
     notes.record(failed);
-    assert_eq!(notes.take_pending().as_deref(), Some("rustfmt not found"));
+    assert_eq!(
+        notes.take_pending(),
+        Some(SaveNote::Skipped("rustfmt not found".to_owned()))
+    );
     notes.record(failed);
     assert_eq!(notes.take_pending(), None, "same tool");
 
@@ -177,7 +183,7 @@ fn notes_once_per_tool_until_formatting_succeeds() {
     notes.record(failed);
     assert_eq!(notes.take_pending(), None, "a skipped format is no success");
 
-    notes.record(FormatResult::AlreadyFormatted);
+    notes.record(FormatResult::AlreadyFormatted("rustfmt"));
     notes.record(failed);
     assert!(
         notes.take_pending().is_some(),
@@ -185,15 +191,30 @@ fn notes_once_per_tool_until_formatting_succeeds() {
     );
 
     notes.record(FormatResult::Failed(FormatProblem::AddonMissing("Rust")));
-    notes.record(FormatResult::Edit);
-    assert_eq!(notes.take_pending(), None, "a stale note is dropped");
+    notes.record(FormatResult::Edit("rustfmt"));
+    assert_eq!(
+        notes.take_pending(),
+        Some(SaveNote::Formatted("rustfmt")),
+        "a stale problem note is replaced by the formatter that ran"
+    );
 }
 
 #[test]
 fn save_status_mentions_skipped_formatting() {
     assert_eq!(saved_message("main.rs", None), "Saved: main.rs");
     assert_eq!(
-        saved_message("main.rs", Some("rustfmt not found")),
+        saved_message(
+            "main.rs",
+            Some(&SaveNote::Skipped("rustfmt not found".to_owned()))
+        ),
         "Saved main.rs without formatting: rustfmt not found"
+    );
+    assert_eq!(
+        saved_message("App.tsx", Some(&SaveNote::Formatted("prettier"))),
+        "Saved: App.tsx (formatted with prettier)"
+    );
+    assert_eq!(
+        saved_message("main.rs", Some(&SaveNote::AlreadyFormatted("rustfmt"))),
+        "Saved: main.rs (already formatted, rustfmt)"
     );
 }

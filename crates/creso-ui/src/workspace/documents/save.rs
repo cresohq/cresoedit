@@ -315,7 +315,7 @@ impl CresoWorkspace {
         let note = self.take_save_format_note(doc_id);
         self.set_info(crate::workspace::formatting::saved_message(
             &display_name,
-            note.as_deref(),
+            note.as_ref(),
         ));
         if self.git_repo_for_file_path(target_path).is_some() {
             self.refresh_git_async(window, cx);

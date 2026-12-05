@@ -9,7 +9,7 @@ use crate::actions::{
 use crate::git_panel::SidebarTab;
 use crate::modals::ActiveModal;
 use creso_core::{LanguageId, MoveDirection, UI_SCALE_STEP};
-use gpui_kit::{Context, KeyDownEvent, Window};
+use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 impl CresoWorkspace {
     pub(super) fn on_new_tab(
@@ -296,10 +296,22 @@ impl CresoWorkspace {
                 .is_some_and(|slot| slot.state.read(cx).search_session().is_active())
         {
             self.close_file_find(doc_id, window, cx);
-        } else {
-            // Fallback when Escape reaches the workspace without closing the popover
-            // (e.g. focus landed on the completion list, which only emits Cancel).
-            let _ = self.dismiss_active_editor_completions(cx);
+        } else if !self.dismiss_active_editor_completions(cx) {
+            // The global Escape binding wins over the editor's own, so hand Escape on to the
+            // focused editor: it collapses extra cursors (⌘D, Select All Occurrences, Alt-click)
+            // and closes its hover popover.
+            self.forward_escape_to_focused_editor(window, cx);
+        }
+    }
+
+    fn forward_escape_to_focused_editor(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let focused = self.active_focused_doc_id().is_some_and(|doc_id| {
+            self.editors
+                .get(&doc_id)
+                .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window))
+        });
+        if focused {
+            window.dispatch_action(Box::new(gpui_kit::component::input::Escape), cx);
         }
     }
 

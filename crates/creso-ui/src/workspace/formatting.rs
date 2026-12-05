@@ -13,13 +13,14 @@ use gpui_kit::{Context, Entity, Focusable as _, Window};
 use self::policy::{
     FormatMessage, FormatProblem, FormatResult, check_formatter, merge_trigger, plan_outcome,
 };
-pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, saved_message};
+pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, SaveNote, saved_message};
 use super::CresoWorkspace;
 use crate::actions::FormatDocument;
 use crate::user_error::ErrorDomain;
 
-/// Formatter output for a snapshot: `Ok(None)` when the text is already formatted.
-type FormatterOutput = Result<Option<TextEdit>, FormatError>;
+/// Formatter output for a snapshot: the tool that ran and the edit (`None` when the text is
+/// already formatted).
+type FormatterOutput = Result<(&'static str, Option<TextEdit>), FormatError>;
 
 /// The buffer state a formatter run started from.
 struct FormatRun {
@@ -98,7 +99,7 @@ impl CresoWorkspace {
     }
 
     /// Takes the format-on-save note for the save of `doc_id` that is completing now.
-    pub(super) fn take_save_format_note(&mut self, doc_id: DocumentId) -> Option<String> {
+    pub(super) fn take_save_format_note(&mut self, doc_id: DocumentId) -> Option<SaveNote> {
         self.editors
             .get_mut(&doc_id)
             .and_then(|slot| slot.save_format_notes.take_pending())
@@ -172,7 +173,12 @@ impl CresoWorkspace {
                         &source,
                         timeout,
                     )
-                    .map(|formatted| compute_minimal_edit(&source, &formatted));
+                    .map(|formatted| {
+                        (
+                            formatted.tool,
+                            compute_minimal_edit(&source, &formatted.text),
+                        )
+                    });
                     (run, output)
                 })
                 .await;
@@ -211,8 +217,8 @@ impl CresoWorkspace {
         let active = self.active_focused_document().map(Document::id) == Some(doc_id);
         let (result, edit, error) = match output {
             _ if !unchanged => (FormatResult::BufferChanged, None, None),
-            Ok(Some(edit)) => (FormatResult::Edit, Some(edit), None),
-            Ok(None) => (FormatResult::AlreadyFormatted, None, None),
+            Ok((tool, Some(edit))) => (FormatResult::Edit(tool), Some(edit), None),
+            Ok((tool, None)) => (FormatResult::AlreadyFormatted(tool), None, None),
             Err(error) => (
                 FormatResult::Failed(FormatProblem::from_error(&error, run.tool)),
                 None,

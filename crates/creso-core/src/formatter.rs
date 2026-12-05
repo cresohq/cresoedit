@@ -51,6 +51,16 @@ pub const fn formatter_tool(language: LanguageId) -> Option<&'static str> {
     default_tool(language)
 }
 
+/// Formatter output: the text and the executable that produced it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormattedText {
+    /// Name of the formatter executable that ran (for example `prettier` instead of the default
+    /// `biome` when the project only has a Prettier config).
+    pub tool: &'static str,
+    /// The formatted buffer.
+    pub text: String,
+}
+
 /// Formats a text snapshot without saving it. A path lets the formatter find project settings.
 ///
 /// Run this on a background thread because it waits for an external process.
@@ -65,6 +75,7 @@ pub fn format_document(
     source: &str,
 ) -> Result<String, FormatError> {
     format_document_within(language, path, project_root, source, FORMAT_TIMEOUT)
+        .map(|formatted| formatted.text)
 }
 
 /// Like [`format_document`], but stops the formatter after `timeout`.
@@ -78,7 +89,7 @@ pub fn format_document_within(
     project_root: Option<&Path>,
     source: &str,
     timeout: Duration,
-) -> Result<String, FormatError> {
+) -> Result<FormattedText, FormatError> {
     let directory = path
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -87,7 +98,8 @@ pub fn format_document_within(
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
-    run_formatter(tool, &mut command, source, timeout)
+    let text = run_formatter(tool, &mut command, source, timeout)?;
+    Ok(FormattedText { tool, text })
 }
 
 fn run_formatter(
