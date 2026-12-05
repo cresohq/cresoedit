@@ -57,7 +57,9 @@ impl PilotView {
         cx.spawn(async move |_, cx| {
             if gh_checked.await.is_ready() {
                 let _ = pilot.update(cx, |pilot, cx| {
-                    if pilot.state == PilotState::Idle && pilot.settings.is_some() {
+                    if pilot.settings.is_none() {
+                        pilot.queue_on_load = true;
+                    } else if pilot.state == PilotState::Idle {
                         pilot.refresh_queue(cx);
                     }
                 });

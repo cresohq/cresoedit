@@ -18,6 +18,7 @@ use super::choices::ModelChoice;
 use super::models::ModelCatalog;
 use super::view::PilotView;
 use super::view_settings::{SettingsForm, block_reason};
+use crate::app_state::SharedAgentProfiles;
 use crate::pull_requests::ui::{card, muted};
 
 /// Widest the settings column grows on large screens.
@@ -167,7 +168,10 @@ impl PilotView {
                     .child(
                         div()
                             .flex()
+                            .flex_row()
                             .flex_1()
+                            .gap_1()
+                            .child(Self::account_menu(index, entry, cx))
                             .child(Self::model_menu(index, entry, cx)),
                     )
                     .child(
@@ -441,6 +445,71 @@ impl PilotView {
             })
     }
 
+    /// Account (profile) of one provider row: the provider's active account or a fixed one.
+    fn account_menu(
+        index: usize,
+        entry: &PilotProvider,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let provider = entry.provider;
+        let current = entry.profile_id.clone();
+        let profiles: Vec<(String, String)> =
+            cx.try_global::<SharedAgentProfiles>()
+                .map_or_else(Vec::new, |shared| {
+                    shared
+                        .config
+                        .profiles_for(provider)
+                        .into_iter()
+                        .map(|p| {
+                            (
+                                p.id.clone(),
+                                account_label(&p.label, p.account_hint.as_deref()),
+                            )
+                        })
+                        .collect()
+                });
+        let label = current
+            .as_ref()
+            .and_then(|id| profiles.iter().find(|(pid, _)| pid == id))
+            .map_or_else(
+                || String::from("Active account"),
+                |(_, label)| label.clone(),
+            );
+        let view = cx.weak_entity();
+        Button::new(("pilot-provider-account", index))
+            .xsmall()
+            .outline()
+            .label(format!("{label} ▾"))
+            .tooltip("Account used for this provider's runs")
+            .dropdown_menu(move |mut menu, _, _| {
+                let choices = std::iter::once((None, String::from("Active account"))).chain(
+                    profiles
+                        .iter()
+                        .map(|(id, label)| (Some(id.clone()), label.clone())),
+                );
+                for (id, text) in choices {
+                    let checked = id == current;
+                    let view = view.clone();
+                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
+                        move |_, _, cx| {
+                            let id = id.clone();
+                            let _ = view.update(cx, |view, cx| {
+                                view.edit_draft(
+                                    |form| {
+                                        if let Some(entry) = form.draft.providers.get_mut(index) {
+                                            entry.profile_id = id;
+                                        }
+                                    },
+                                    cx,
+                                );
+                            });
+                        },
+                    ));
+                }
+                menu
+            })
+    }
+
     /// Model of one provider row: the provider's default or a model its CLI reported.
     fn model_menu(index: usize, entry: &PilotProvider, cx: &Context<'_, Self>) -> impl IntoElement {
         let provider = entry.provider;
@@ -503,6 +572,12 @@ impl PilotView {
     }
 }
 
+/// `Work (me@example.com)` or just `Work`.
+fn account_label(label: &str, hint: Option<&str>) -> String {
+    hint.filter(|hint| !hint.trim().is_empty() && *hint != label)
+        .map_or_else(|| label.to_owned(), |hint| format!("{label} ({hint})"))
+}
+
 /// "Docs" button opening the Pilot and PR view documentation.
 pub(crate) fn docs_button(id: &'static str) -> Button {
     Button::new(id)
@@ -512,4 +587,16 @@ pub(crate) fn docs_button(id: &'static str) -> Button {
         .label("Docs")
         .tooltip("How Creso Pilot and the pull request view work")
         .on_click(|_, _, cx| cx.open_url(DOCS_URL))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::account_label;
+
+    #[test]
+    fn account_labels_add_the_hint_once() {
+        assert_eq!(account_label("Work", Some("me@x.dev")), "Work (me@x.dev)");
+        assert_eq!(account_label("Work", Some("Work")), "Work");
+        assert_eq!(account_label("Default", None), "Default");
+    }
 }

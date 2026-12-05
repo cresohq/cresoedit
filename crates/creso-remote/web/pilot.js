@@ -43,17 +43,51 @@ function formatClock(secs) {
   return new Date(secs * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function button(label, className, onClick) {
+  const btn = el("button", `btn ${className} btn-sm`, label);
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+/** Start when the Pilot is set up and idle/paused; Pause and Stop while it runs. */
+function renderControls(pilot, control) {
+  const row = el("div", "pilot-controls");
+  if (pilot.can_start) {
+    const label = pilot.state === "paused" ? "Resume" : "Start";
+    row.append(button(label, "btn-primary", () => control("play")));
+  } else if (pilot.state === "running" || pilot.state === "waiting") {
+    if (pilot.state === "waiting") {
+      row.append(button("Retry now", "btn-primary", () => control("play")));
+    }
+    row.append(button("Pause", "btn-secondary", () => control("pause")));
+    row.append(
+      button("Stop", "btn-secondary", () => {
+        if (confirm("Stop Creso Pilot? The current issue goes back to the queue.")) {
+          control("stop");
+        }
+      }),
+    );
+  } else if (pilot.start_blocker) {
+    row.append(el("span", "pilot-blocker", pilot.start_blocker));
+  }
+  return row;
+}
+
 function section(title) {
   const box = el("section", "git-group pilot-section");
   box.append(el("div", "git-group-title", title));
   return box;
 }
 
-/** Renders the Pilot tab. `openChat(chatId)` opens the run's chat in the Companion. */
-export function renderPilotTab(container, pilot, openChat) {
+/**
+ * Renders the Pilot tab. `actions.openChat(chatId)` opens the run's chat;
+ * `actions.control("play" | "pause" | "stop")` sends a Pilot button press.
+ */
+export function renderPilotTab(container, pilot, actions) {
+  const { openChat, control } = actions;
   if (!pilot) {
     container.append(
-      el("div", "empty-state", "Creso Pilot has not been used in this workspace yet."),
+      el("div", "empty-state", "Creso Pilot is loading for this workspace…"),
     );
     return;
   }
@@ -68,6 +102,7 @@ export function renderPilotTab(container, pilot, openChat) {
   info.append(el("div", "chat-card-meta", sub));
   header.append(info, el("span", `badge pilot-state-${pilot.state}`, STATE_LABELS[pilot.state] || pilot.state));
   container.append(header);
+  container.append(renderControls(pilot, control));
 
   const now = section("Now");
   if (pilot.current) {

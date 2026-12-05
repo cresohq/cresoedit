@@ -23,9 +23,9 @@ pub use auth::{
 pub use error::RemoteError;
 pub use git_dto::{git_dirty_count, git_overview_from_summary};
 pub use pilot::{
-    HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotCurrentDto, PilotCurrentSource,
-    PilotQueueItemDto, PilotResultDto, PilotRunState, PilotSource, PilotStatusDto, pilot_hints,
-    pilot_status_dto,
+    HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,
+    PilotCurrentSource, PilotQueueItemDto, PilotResultDto, PilotRunState, PilotSource,
+    PilotStatusDto, pilot_hints, pilot_status_dto,
 };
 pub use protocol::{
     API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto,

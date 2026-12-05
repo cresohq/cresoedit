@@ -60,6 +60,7 @@ fn maps_running_state_with_current_issue_queue_and_results() {
         queue: &queue,
         results: &results,
         manual_tests: &tests,
+        start_blocker: None,
     });
     assert_eq!(dto.state, PilotRunState::Running);
     let current = dto.current.as_ref();
@@ -82,6 +83,8 @@ fn maps_running_state_with_current_issue_queue_and_results() {
         Some("Blocked")
     );
     assert_eq!(dto.manual_tests.first().map(|t| t.tested), Some(false));
+    // Running: Start is not offered.
+    assert!(!dto.can_start);
 }
 
 #[test]
@@ -94,6 +97,7 @@ fn pausing_and_waiting_map_to_their_states() {
         queue: &[],
         results: &[],
         manual_tests: &empty,
+        start_blocker: Some("Add a provider"),
     };
     let pausing = PilotState::Working {
         issue: 1,
@@ -108,10 +112,12 @@ fn pausing_and_waiting_map_to_their_states() {
     let waiting = pilot_status_dto(&source(PilotState::Waiting { issue: 1 }));
     assert_eq!(waiting.state, PilotRunState::Waiting);
     assert_eq!(waiting.retry_at, Some(50));
-    assert_eq!(
-        pilot_status_dto(&source(PilotState::Idle)).state,
-        PilotRunState::Idle
-    );
+    let idle = pilot_status_dto(&source(PilotState::Idle));
+    assert_eq!(idle.state, PilotRunState::Idle);
+    assert!(!idle.can_start);
+    assert_eq!(idle.start_blocker.as_deref(), Some("Add a provider"));
+    // Not startable while waiting, so no blocker is shown either.
+    assert_eq!(waiting.start_blocker, None);
 }
 
 #[test]
@@ -131,6 +137,7 @@ fn hints_for_new_results_and_waiting() {
             queue: &[],
             results,
             manual_tests: &empty,
+            start_blocker: None,
         })
     };
     let before = dto(PilotState::Picking, &old_results);

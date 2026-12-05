@@ -135,6 +135,9 @@ impl AgentRegistry {
                 }
             }
             RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
+            RemoteCommand::PilotControl { action, .. } => {
+                crate::pilot::remote::handle_control(cwd, action, cx);
+            }
         }
     }
 
@@ -477,7 +480,8 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::CreateChat { workspace_id, .. }
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
-        | RemoteCommand::RefreshGit { workspace_id } => workspace_id,
+        | RemoteCommand::RefreshGit { workspace_id }
+        | RemoteCommand::PilotControl { workspace_id, .. } => workspace_id,
     }
 }
 

@@ -459,6 +459,9 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
         return;
     }
 
+    if has_clients {
+        crate::pilot::remote::ensure_projects(cx);
+    }
     if crate::pilot::remote::needs_sync(&cx.global::<RemoteService>().pilot_revisions, cx) {
         cx.update_global::<RemoteService, _>(|svc, cx| {
             let bridge = svc.bridge.clone();

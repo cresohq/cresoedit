@@ -104,7 +104,9 @@ A small indicator in the sidebar shows while the Pilot runs or is paused. Click 
 
 ### Providers and fallback
 
-The provider list is tried in order. Each entry has a model; the menu lists what the provider's CLI reports, fetched automatically when the settings open.
+The provider list is tried in order. Each entry has an account and a model:
+- **Account:** "Active account" follows the account selected for the provider under Settings → Agents; or pick a fixed profile.
+- **Model:** the menu lists what the provider's CLI reports, fetched automatically when the settings open.
 
 - If a provider fails (usage limit, not signed in, crash, protocol error), the next provider continues **the same issue** in the same worktree. It is told what happened and to keep the work done so far.
 - If no provider is available, the Pilot waits and tries again after the retry interval (5 minutes by default). When a provider reported when its usage limit resets, the Pilot waits until then instead.
@@ -116,7 +118,7 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Providers | none | Order, agent, and model. Play is disabled until there is one. |
+| Providers | none | Order, agent, account, and model. Play is disabled until there is one. |
 | Pickup label | `agent:ready` | Issues with this label are worked on. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |
@@ -184,7 +186,13 @@ The Companion has a **Pilot** tab per workspace. It shows:
 - the queue and the last results with GitHub links,
 - the manual test list, read-only.
 
-It updates live. Finished issues and "no provider available" also show up as alerts. You cannot start, stop, or change the Pilot from the phone.
+It updates live. Finished issues and "no provider available" also show up as alerts.
+
+You can also control the Pilot from the phone:
+- **Start** (or **Resume**) appears once the Pilot is set up: at least one provider, the full-auto warning confirmed once on the desktop, and `gh` signed in. Otherwise the tab says what is missing.
+- While it runs, **Pause** and **Stop** are shown, plus **Retry now** while it waits for a provider.
+
+Settings can only be changed on the desktop. While a Companion client is connected, CresoEdit loads the Pilot settings of every open project, so this also works after a restart.
 
 ## Safety
 
