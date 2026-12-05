@@ -46,15 +46,14 @@
   },
   "typing_with_git_sidebar": {
     "AgentPanelView": 2,
-    "CresoWorkspace": 152,
+    "CresoWorkspace": 102,
+    "GitPanelView": 2,
     "PaneView": 152,
-    "SidebarBodyView": 102,
     "SidebarView": 2,
     "editor_pane": 152,
-    "render_active_modal": 152,
-    "render_git_panel": 102,
-    "render_sidebar": 102,
-    "render_split_editor_tree": 152,
+    "render_active_modal": 102,
+    "render_git_panel": 2,
+    "render_split_editor_tree": 102,
     "status_bar": 3
   }
 }

@@ -1,18 +1,18 @@
 use std::path::Path;
 
+use super::model::GitRepoModel;
 use super::submodules::{
-    GitRepoView, SubmoduleGroupItem, root_submodule_group_items, scoped_row_id,
-    status_submodule_group_items,
+    SubmoduleGroupItem, root_submodule_group_items, scoped_row_id, status_submodule_group_items,
 };
+use super::view::GitPanelCx;
 use super::{ChangeBucket, GitChangeKey};
-use crate::workspace::CresoWorkspace;
 use creso_git::{FileChangeKind, StatusEntry};
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
 };
 use gpui_kit::{
-    ClickEvent, Context, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    App, ClickEvent, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
@@ -63,8 +63,8 @@ impl ChangeRowIds {
     }
 }
 
-impl CresoWorkspace {
-    pub(super) fn render_git_stash_list(view: &GitRepoView<'_>, cx: &Context<'_, Self>) -> Div {
+impl GitPanelCx<'_> {
+    pub(super) fn render_git_stash_list(&self, view: &GitRepoModel, cx: &App) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let fg = theme.foreground;
@@ -98,7 +98,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(muted)
                     .hover(move |s| s.bg(hover).text_color(fg))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         this.toggle_git_stashes_collapsed(&root_toggle, cx);
                         cx.notify();
                     }))
@@ -117,8 +117,8 @@ impl CresoWorkspace {
             .overflow_y_scroll()
             .gap_0p5();
 
-        for entry in view.stashes {
-            list = list.child(Self::render_git_stash_row(slot, &repo_root, entry, cx));
+        for entry in view.stashes.iter() {
+            list = list.child(self.render_git_stash_row(slot, &repo_root, entry, cx));
         }
 
         group = group.child(list);
@@ -126,10 +126,11 @@ impl CresoWorkspace {
     }
 
     fn render_git_stash_row(
+        &self,
         slot: usize,
         repo_root: &Path,
         entry: &creso_git::StashEntry,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -175,7 +176,7 @@ impl CresoWorkspace {
                             .text_color(muted)
                             .cursor_pointer()
                             .hover(move |s| s.text_color(fg))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.listener(move |this, _, window, cx| {
                                 this.git_stash_apply_async(root_apply.clone(), index, window, cx);
                             }))
                             .child("Apply"),
@@ -188,7 +189,7 @@ impl CresoWorkspace {
                             .text_color(muted)
                             .cursor_pointer()
                             .hover(move |s| s.text_color(fg))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.listener(move |this, _, window, cx| {
                                 this.confirm_git_stash_drop(
                                     root_drop.clone(),
                                     drop_entry.clone(),
@@ -201,11 +202,7 @@ impl CresoWorkspace {
             )
     }
 
-    pub(super) fn render_conflict_review(
-        &self,
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
+    pub(super) fn render_conflict_review(&self, view: &GitRepoModel, cx: &App) -> Option<Div> {
         let next = view.summary.conflicted.first()?.path.clone();
         let count = view.summary.conflicted.len();
         let repo_root = view.root();
@@ -230,8 +227,8 @@ impl CresoWorkspace {
                         .xsmall()
                         .primary()
                         .label("Review next conflict")
-                        .disabled(self.git.worktree.root.is_some())
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .disabled(self.model.worktree_active)
+                        .on_click(self.listener(move |this, _, window, cx| {
                             this.git_open_conflict_async(
                                 repo_root.clone(),
                                 next.clone(),
@@ -243,11 +240,8 @@ impl CresoWorkspace {
         )
     }
 
-    pub(super) fn render_discard_confirm(
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let pending = view.pending_discard?;
+    pub(super) fn render_discard_confirm(&self, view: &GitRepoModel, cx: &App) -> Option<Div> {
+        let pending = view.pending_discard.as_ref()?;
         let theme = cx.theme();
         let panel_surface = theme.secondary;
         let danger_surface = theme.danger;
@@ -293,7 +287,7 @@ impl CresoWorkspace {
                                 .text_xs()
                                 .text_color(danger_text)
                                 .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                                .on_click(self.listener(move |this, _, window, cx| {
                                     this.confirm_git_discard(root_confirm.clone(), window, cx);
                                 }))
                                 .child("Confirm"),
@@ -307,7 +301,7 @@ impl CresoWorkspace {
                                 .text_xs()
                                 .text_color(muted_text)
                                 .cursor_pointer()
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                                .on_click(self.listener(move |this, _, _, cx| {
                                     this.set_pending_discard_for_root(&root_cancel, None);
                                     cx.notify();
                                 }))
@@ -319,20 +313,17 @@ impl CresoWorkspace {
 
     pub(super) fn render_git_changes_scroll(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         multi_repo: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let muted_color = cx.theme().muted_foreground;
-        let summary = view.summary;
+        let summary = &*view.summary;
 
         let submodule_items = if view.is_submodule {
             status_submodule_group_items(summary)
         } else {
-            let submodules = &self.git.submodules;
-            let discovered: Vec<String> =
-                submodules.iter().map(|sub| sub.rel_path.clone()).collect();
-            root_submodule_group_items(&discovered, summary)
+            root_submodule_group_items(&self.model.submodule_paths, summary)
         };
 
         let mut content = div().flex().flex_col().gap_3();
@@ -411,9 +402,9 @@ impl CresoWorkspace {
 
     fn render_submodule_group(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         entries: &[SubmoduleGroupItem],
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
@@ -433,7 +424,7 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(muted_color)
                 .hover(move |s| s.bg(hover).text_color(fg))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(self.listener(move |this, _, _, cx| {
                     this.toggle_git_submodules_collapsed(&root_toggle, cx);
                     cx.notify();
                 }))
@@ -459,10 +450,10 @@ impl CresoWorkspace {
 
     fn render_clean_submodule_row(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         index: usize,
         rel_path: &str,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let sidebar_surface = theme.sidebar;
@@ -490,7 +481,7 @@ impl CresoWorkspace {
             .bg(sidebar_surface)
             .text_color(default_text)
             .hover(move |s| s.bg(selected_surface))
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_click(self.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.open_git_file_in_editor(&root_click, &rel_click, window, cx);
             }))
@@ -502,11 +493,11 @@ impl CresoWorkspace {
                     .gap_1p5()
                     .overflow_hidden()
                     .child(div().text_xs().text_color(muted_text).child("·"))
-                    .child(self.folder_icon(Path::new(rel_path), false, 16., cx))
+                    .child(self.model.icons.folder(Path::new(rel_path), false, 16., cx))
                     .child(
                         div()
                             .text_xs()
-                            .child(self.config.file_display.format_path(rel_path).to_owned()),
+                            .child(self.model.file_display.format_path(rel_path).to_owned()),
                     ),
             )
             .child(
@@ -518,7 +509,7 @@ impl CresoWorkspace {
                         .text_xs()
                         .text_color(muted_text)
                         .hover(move |s| s.text_color(default_text))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.open_git_file_in_editor(&root_open, &rel_open, window, cx);
                         }))
@@ -529,11 +520,11 @@ impl CresoWorkspace {
 
     fn render_change_group(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         title: &str,
         bucket: ChangeBucket,
         entries: &[&StatusEntry],
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let muted_color = theme.muted_foreground;
@@ -566,7 +557,7 @@ impl CresoWorkspace {
                         .text_color(muted_color)
                         .cursor_pointer()
                         .hover(move |s| s.text_color(default_text))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.listener(move |this, _, window, cx| {
                             this.git_unstage_all_async(repo_root.clone(), window, cx);
                         }))
                         .child("−"),
@@ -587,7 +578,7 @@ impl CresoWorkspace {
                         .text_color(muted_color)
                         .cursor_pointer()
                         .hover(move |s| s.text_color(default_text))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(self.listener(move |this, _, window, cx| {
                             this.git_stage_all_async(repo_root.clone(), window, cx);
                         }))
                         .child("+"),
@@ -610,13 +601,14 @@ fn non_submodule_entries(entries: &[StatusEntry]) -> Vec<&StatusEntry> {
     entries.iter().filter(|entry| !entry.is_submodule).collect()
 }
 
-impl CresoWorkspace {
+impl GitPanelCx<'_> {
     fn render_git_entry_controls(
+        &self,
         repo_root: &Path,
         ids: ChangeRowIds,
         row_id: usize,
         key: &GitChangeKey,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let default_text = theme.foreground;
@@ -639,7 +631,7 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(muted_text)
                 .hover(move |s| s.text_color(default_text))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.git_toggle_stage_row_async(
                         root_stage.clone(),
@@ -660,7 +652,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(muted_text)
                     .hover(move |s| s.text_color(danger_text))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.git_request_discard_row(&root_discard, &key_discard, cx);
                     }))
@@ -676,7 +668,7 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(muted_text)
                 .hover(move |s| s.text_color(default_text))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.open_git_file_in_editor(&root_open, &rel_open, window, cx);
                 }))
@@ -686,19 +678,17 @@ impl CresoWorkspace {
 
     fn render_git_entry_row(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         bucket: ChangeBucket,
         index: usize,
         entry: &StatusEntry,
         is_submodule_group: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let sidebar_surface = theme.sidebar;
         let selected_surface = theme.sidebar_accent;
         let default_text = theme.foreground;
-        let is_staged = bucket == ChangeBucket::Staged;
-        let is_untracked = bucket == ChangeBucket::Untracked;
         let is_conflict = bucket == ChangeBucket::Conflicted;
         let repo_root = view.root();
         let row_id = scoped_row_id(view.ui_slot, index);
@@ -707,20 +697,14 @@ impl CresoWorkspace {
             bucket,
         };
         let is_selected = view.selected.contains(&key);
-        let is_active_diff = self.git.active_diff.as_ref().is_some_and(|diff| {
-            diff.repo_root == repo_root
-                && diff.commit_rev.is_none()
-                && diff.rel_path == entry.path
-                && diff.is_conflict == is_conflict
-                && (is_conflict || (diff.staged == is_staged && diff.untracked == is_untracked))
-        });
+        let is_active_diff = self.model.is_active_change(&repo_root, &entry.path, bucket);
 
         let ids = ChangeRowIds::for_bucket(bucket, is_submodule_group);
 
         let controls = if is_conflict {
-            Self::render_conflict_entry_controls(&repo_root, row_id, &entry.path, cx)
+            self.render_conflict_entry_controls(&repo_root, row_id, &entry.path, cx)
         } else {
-            Self::render_git_entry_controls(&repo_root, ids, row_id, &key, cx)
+            self.render_git_entry_controls(&repo_root, ids, row_id, &key, cx)
         };
 
         let key_click = key.clone();
@@ -746,7 +730,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(selected_surface))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                self.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     this.open_git_changes_context_menu(
                         &root_menu,
@@ -757,7 +741,7 @@ impl CresoWorkspace {
                     );
                 }),
             )
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            .on_click(self.listener(move |this, event: &ClickEvent, window, cx| {
                 this.handle_git_entry_click(
                     root_click.clone(),
                     key_click.clone(),
@@ -770,7 +754,7 @@ impl CresoWorkspace {
             .child(controls)
     }
 
-    fn render_git_entry_label(&self, entry: &StatusEntry, cx: &Context<'_, Self>) -> Div {
+    fn render_git_entry_label(&self, entry: &StatusEntry, cx: &App) -> Div {
         let theme = cx.theme();
         let badge_color = match entry.kind {
             FileChangeKind::Added | FileChangeKind::Untracked => theme.success,
@@ -793,9 +777,9 @@ impl CresoWorkspace {
                     .child(entry.kind.badge()),
             )
             .child(if entry.is_submodule {
-                self.folder_icon(entry.path.as_ref(), false, 16., cx)
+                self.model.icons.folder(entry.path.as_ref(), false, 16., cx)
             } else {
-                self.file_icon(
+                self.model.icons.file(
                     Some(entry.path.as_ref()),
                     creso_core::LanguageId::from_path(entry.path.as_ref()),
                     16.,
@@ -805,15 +789,16 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_xs()
-                    .child(self.config.file_display.format_path(&entry.path).to_owned()),
+                    .child(self.model.file_display.format_path(&entry.path).to_owned()),
             )
     }
 
     fn render_conflict_entry_controls(
+        &self,
         repo_root: &Path,
         row_id: usize,
         rel_path: &str,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let muted_text = theme.muted_foreground;
@@ -840,7 +825,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(muted_text)
                     .hover(move |s| s.text_color(default_text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.git_checkout_ours_async(
                             root_ours.clone(),
@@ -859,7 +844,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(muted_text)
                     .hover(move |s| s.text_color(default_text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.git_checkout_theirs_async(
                             root_theirs.clone(),
@@ -878,7 +863,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(muted_text)
                     .hover(move |s| s.text_color(danger_text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.open_git_file_in_editor(&root_open, &rel_open, window, cx);
                     }))

@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Typing with the Git sidebar open no longer redraws the sidebar on every keystroke; it redraws only when the Git state it shows changes.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

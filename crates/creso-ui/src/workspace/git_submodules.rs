@@ -7,14 +7,15 @@ use std::time::Duration;
 use creso_core::{GitProfile, ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitErrorCode, GitRepo, RepoSummary};
 use gpui_kit::component::input::TextareaState;
-use gpui_kit::{Context, Entity, Window};
+use gpui_kit::{App, Context, Entity, Window};
 use tracing::{debug, warn};
 
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;
+use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::submodules::{
-    GitRepoView, SubmoduleGitState, SubmoduleRefreshSnapshot, collect_submodule_paths_from_summary,
-    pick_repo_root_for_file, submodule_has_panel_activity, total_workspace_git_changes,
+    SubmoduleGitState, SubmoduleRefreshSnapshot, collect_submodule_paths_from_summary,
+    pick_repo_root_for_file, total_workspace_git_changes,
 };
 use crate::git_panel::{
     GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
@@ -154,7 +155,7 @@ impl CresoWorkspace {
             .submodules
             .iter()
             .find(|sub| sub.repo.root() == root)
-            .map(|sub| &sub.summary)
+            .map(|sub| &*sub.summary)
     }
 
     /// Mutable status summary for the repository rooted at `root` (optimistic UI updates).
@@ -167,7 +168,7 @@ impl CresoWorkspace {
             .submodules
             .iter_mut()
             .find(|sub| sub.repo.root() == root)
-            .map(|sub| &mut sub.summary)
+            .map(|sub| std::sync::Arc::make_mut(&mut sub.summary))
     }
 
     /// Replaces the status summary for the repository rooted at `root`.
@@ -180,7 +181,7 @@ impl CresoWorkspace {
             .iter_mut()
             .find(|sub| sub.repo.root() == root)
         {
-            sub.summary = summary;
+            sub.summary = std::sync::Arc::new(summary);
         }
     }
 
@@ -261,7 +262,7 @@ impl CresoWorkspace {
     }
 
     /// Returns the persisted per-workspace Git panel preferences for the active workspace, if any.
-    fn saved_workspace_git_panel_state(&self) -> Option<&WorkspaceGitPanelState> {
+    pub(crate) fn saved_workspace_git_panel_state(&self) -> Option<&WorkspaceGitPanelState> {
         let key = self.workspace_git_panel_key()?;
         self.config.git_panel_workspaces.get(&key)
     }
@@ -395,11 +396,7 @@ impl CresoWorkspace {
         target_key: &str,
         cx: &mut Context<'_, Self>,
     ) {
-        let visible_keys: Vec<String> = self
-            .visible_git_repo_views(cx)
-            .into_iter()
-            .map(|view| view.repo_key)
-            .collect();
+        let visible_keys = self.visible_git_repo_keys(cx);
         let mut changed = false;
         self.update_workspace_git_panel_state(cx, |state| {
             changed = state.move_repo_to_target(&visible_keys, source_key, target_key);
@@ -417,11 +414,7 @@ impl CresoWorkspace {
         delta: isize,
         cx: &mut Context<'_, Self>,
     ) {
-        let visible_keys: Vec<String> = self
-            .visible_git_repo_views(cx)
-            .into_iter()
-            .map(|view| view.repo_key)
-            .collect();
+        let visible_keys = self.visible_git_repo_keys(cx);
         let mut changed = false;
         self.update_workspace_git_panel_state(cx, |state| {
             changed = state.move_repo_by_delta(&visible_keys, repo_key, delta);
@@ -575,7 +568,7 @@ impl CresoWorkspace {
             .git
             .submodules
             .iter()
-            .map(|sub| (sub.rel_path.as_str(), &sub.summary))
+            .map(|sub| (sub.rel_path.as_str(), &*sub.summary))
             .collect();
         total_workspace_git_changes(root, &subs)
     }
@@ -614,22 +607,32 @@ impl CresoWorkspace {
                 if prev_head != next_head || existing.summary.branch != snap.summary.branch {
                     head_changed = true;
                 }
+                let summary_changed = *existing.summary != snap.summary;
+                let history_changed = *existing.history != snap.history;
+                let stashes_changed = *existing.stashes != snap.stashes;
                 if existing.rel_path != snap.rel_path
-                    || existing.summary != snap.summary
+                    || summary_changed
                     || existing.branches != snap.branches
                     || existing.identity != snap.identity
-                    || existing.history != snap.history
-                    || existing.stashes != snap.stashes
+                    || history_changed
+                    || stashes_changed
                 {
                     any_changed = true;
                 }
                 existing.rel_path = snap.rel_path;
                 existing.repo = snap.repo;
-                existing.summary = snap.summary;
                 existing.branches = snap.branches;
                 existing.identity = snap.identity;
-                existing.history = snap.history;
-                existing.stashes = snap.stashes;
+                // Replaced only on change: the Git panel redraws when these pointers change.
+                if summary_changed {
+                    existing.summary = std::sync::Arc::new(snap.summary);
+                }
+                if history_changed {
+                    existing.history = std::sync::Arc::new(snap.history);
+                }
+                if stashes_changed {
+                    existing.stashes = std::sync::Arc::new(snap.stashes);
+                }
                 existing.selected.retain(|key| valid.contains(key));
                 if existing
                     .selection_anchor
@@ -656,11 +659,11 @@ impl CresoWorkspace {
                 next.push(SubmoduleGitState {
                     rel_path: snap.rel_path,
                     repo: snap.repo,
-                    summary: snap.summary,
+                    summary: std::sync::Arc::new(snap.summary),
                     branches: snap.branches,
                     identity: snap.identity,
-                    history: snap.history,
-                    stashes: snap.stashes,
+                    history: std::sync::Arc::new(snap.history),
+                    stashes: std::sync::Arc::new(snap.stashes),
                     section: GitPanelSection::Changes,
                     collapse,
                     commit_input,
@@ -683,76 +686,13 @@ impl CresoWorkspace {
         (any_changed, head_changed)
     }
 
-    /// Builds borrowed [`GitRepoView`] slices for the root repository and every submodule that
-    /// currently has Git activity, sorted by any custom per-workspace section order.
-    pub(crate) fn visible_git_repo_views(&self, cx: &Context<'_, Self>) -> Vec<GitRepoView<'_>> {
-        let (Some(root_repo), Some(root_summary)) = (&self.git.repo, &self.git.summary) else {
-            return Vec::new();
-        };
-
-        let root_title = root_repo
-            .root()
-            .file_name()
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .unwrap_or("Repository")
-            .to_owned();
-
-        let mut views = vec![GitRepoView {
-            repo: root_repo,
-            summary: root_summary,
-            history: &self.git.history,
-            stashes: &self.git.stashes,
-            section: self.git.section,
-            collapse: self.git.collapse,
-            commit_input: &self.git.commit_input,
-            operation_status: self.git.operation_status.as_ref(),
-            selected: &self.git.selected,
-            pending_discard: self.git.pending_discard.as_ref(),
-            repo_key: ROOT_REPO_KEY.to_owned(),
-            title: root_title,
-            is_submodule: false,
-            ui_slot: 0,
-        }];
-
-        for (idx, sub) in self.git.submodules.iter().enumerate() {
-            let op_active_or_err = sub
-                .operation_status
-                .as_ref()
-                .is_some_and(GitOperationStatus::is_active_or_error);
-            let has_draft = !sub.commit_input.read(cx).value().trim().is_empty();
-            if !submodule_has_panel_activity(
-                &sub.summary,
-                !sub.stashes.is_empty(),
-                op_active_or_err,
-                has_draft,
-            ) {
-                continue;
-            }
-
-            views.push(GitRepoView {
-                repo: &sub.repo,
-                summary: &sub.summary,
-                history: &sub.history,
-                stashes: &sub.stashes,
-                section: sub.section,
-                collapse: sub.collapse,
-                commit_input: &sub.commit_input,
-                operation_status: sub.operation_status.as_ref(),
-                selected: &sub.selected,
-                pending_discard: sub.pending_discard.as_ref(),
-                repo_key: sub.rel_path.clone(),
-                title: sub.rel_path.clone(),
-                is_submodule: true,
-                ui_slot: idx.saturating_add(1),
-            });
-        }
-
-        if let Some(saved) = self.saved_workspace_git_panel_state() {
-            saved.sort_by_order(&mut views, |view| view.repo_key.as_str());
-        }
-
-        views
+    /// Keys of the repository sections the Git sidebar shows, in their saved order.
+    fn visible_git_repo_keys(&self, cx: &App) -> Vec<String> {
+        GitPanelModel::from_workspace(self)
+            .shown_repos(cx)
+            .into_iter()
+            .map(|repo| repo.repo_key.clone())
+            .collect()
     }
 
     /// Switches the sidebar to Files and reveals, expands, and selects `dir_path` in the Explorer.
