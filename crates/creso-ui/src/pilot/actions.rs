@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use creso_pilot::{
-    FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent, PilotSettings, PromptContext,
-    ProviderAvailability, ResultKind, classify_failure, expand_prompt, first_available,
-    issue_branch_name, retry_delay, send_desktop_notification, takeover_prompt, worktree_path,
+    DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
+    PilotSettings, PromptContext, ProviderAvailability, ResultKind, classify_failure,
+    expand_prompt, first_available, issue_branch_name, retry_delay, send_desktop_notification,
+    takeover_prompt, worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -137,18 +138,25 @@ impl PilotProject {
             branch,
             worktree,
         };
-        let task = cx
-            .background_executor()
-            .spawn(async move { ops::prepare_issue(&input) });
+        let store = self.store.clone();
+        let task = cx.background_executor().spawn(async move {
+            // The workflow file may have been edited since the last issue.
+            (ops::prepare_issue(&input), store.load_workflow())
+        });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |pilot, cx| match result {
-                Ok(()) => pilot.dispatch(PilotEvent::Prepared, cx),
-                Err(err) => {
-                    if let Some(run) = pilot.current.as_mut() {
-                        run.prepare_error = Some(err);
+            let (result, workflow) = task.await;
+            let _ = this.update(cx, |pilot, cx| {
+                if let Ok(workflow) = workflow {
+                    pilot.workflow = workflow;
+                }
+                match result {
+                    Ok(()) => pilot.dispatch(PilotEvent::Prepared, cx),
+                    Err(err) => {
+                        if let Some(run) = pilot.current.as_mut() {
+                            run.prepare_error = Some(err);
+                        }
+                        pilot.dispatch(PilotEvent::PrepareFailed, cx);
                     }
-                    pilot.dispatch(PilotEvent::PrepareFailed, cx);
                 }
             });
         })
@@ -237,7 +245,7 @@ impl PilotProject {
             .map_or("this repository", |r| r.name_with_owner.as_str());
         let worktree = run.worktree.to_string_lossy();
         let workflow = expand_prompt(
-            settings.workflow(),
+            self.workflow.as_deref().unwrap_or(DEFAULT_WORKFLOW),
             &PromptContext {
                 issue_number: run.issue.number,
                 issue_title: &run.issue.title,

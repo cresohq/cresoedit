@@ -8,6 +8,7 @@ mod models;
 mod ops;
 pub(crate) mod project;
 pub(crate) mod remote;
+mod settings_render;
 mod view;
 mod view_sections;
 mod view_settings;
@@ -19,6 +20,7 @@ use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
 pub(crate) use indicator::PilotIndicator;
 pub(crate) use project::PilotProject;
+pub(crate) use settings_render::docs_button;
 pub(crate) use view::PilotView;
 
 /// Pilot runners by project. Only contains projects whose Pilot view was opened.

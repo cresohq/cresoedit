@@ -115,8 +115,6 @@ pub struct PilotSettings {
     pub providers: Vec<PilotProvider>,
     /// Minutes between retries when no provider is available.
     pub retry_minutes: u32,
-    /// Edited workflow prompt (`None` = built-in default).
-    pub workflow_prompt: Option<String>,
     /// Environment variables for runs.
     pub env: Vec<EnvVar>,
     /// The user confirmed the full-auto warning for this project.
@@ -135,7 +133,6 @@ impl Default for PilotSettings {
             finish: FinishMode::OpenPr,
             providers: Vec::new(),
             retry_minutes: DEFAULT_RETRY_MINUTES,
-            workflow_prompt: None,
             env: Vec::new(),
             full_auto_confirmed: false,
             notifications: true,
@@ -174,14 +171,6 @@ impl PilotSettings {
         out
     }
 
-    /// The workflow prompt in use.
-    pub fn workflow(&self) -> &str {
-        self.workflow_prompt
-            .as_deref()
-            .filter(|prompt| !prompt.trim().is_empty())
-            .unwrap_or(crate::DEFAULT_WORKFLOW)
-    }
-
     /// Environment for runs with `{project}` expanded; empty keys are skipped.
     #[expect(
         clippy::literal_string_with_formatting_args,
@@ -216,7 +205,6 @@ mod tests {
         assert_eq!(settings.retry_secs(), 300);
         assert!(settings.notifications);
         assert!(!settings.full_auto_confirmed);
-        assert_eq!(settings.workflow(), crate::DEFAULT_WORKFLOW);
     }
 
     #[test]
