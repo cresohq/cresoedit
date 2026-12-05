@@ -8,16 +8,15 @@
 //! ever required.
 
 mod bindings;
+mod keymap;
 
 use std::collections::BTreeMap;
 
+use gpui_kit::Action;
 use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
-use gpui_kit::{Action, App};
 
-use self::bindings::fixed_key_bindings;
-pub(crate) use self::bindings::{
-    apply_customizable_keybindings, format_shortcut_display, keystroke_to_binding_string,
-};
+pub(crate) use self::bindings::{format_shortcut_display, keystroke_to_binding_string};
+pub(crate) use self::keymap::{apply_customizable_keybindings, bind_initial_keys};
 
 gpui_kit::actions!(
     creso,
@@ -54,6 +53,7 @@ gpui_kit::actions!(
         ToggleSoftWrap,
         #[derive(Eq)]
         ToggleShowWhitespace,
+        ToggleMinimap,
         #[derive(Eq)]
         ToggleAutosave,
         #[derive(Eq)]
@@ -517,6 +517,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(ToggleShowWhitespace),
     },
     ShortcutSpec {
+        id: "toggle_minimap",
+        category: "Editor",
+        label: "Toggle Minimap",
+        default_key: "",
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(ToggleMinimap),
+    },
+    ShortcutSpec {
         id: "toggle_autosave",
         category: "Editor",
         label: "Toggle Instant Autosave",
@@ -664,13 +672,4 @@ pub(crate) fn effective_shortcut(
     overrides
         .get(spec.id)
         .map_or_else(|| spec.default_key.to_owned(), |v| v.trim().to_owned())
-}
-
-/// Registers fixed internal keybindings plus all customizable shortcuts (with user overrides).
-pub(crate) fn bind_initial_keys(
-    overrides: &BTreeMap<String, String>,
-    cx: &mut App,
-) -> Vec<BoundShortcutKey> {
-    cx.bind_keys(fixed_key_bindings());
-    apply_customizable_keybindings(overrides, &[], cx)
 }

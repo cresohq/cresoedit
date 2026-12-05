@@ -10,9 +10,9 @@ use crate::actions::{
     NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
     QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, ToggleAgentDock,
     ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment,
-    ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
-    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
-    ZoomWindow,
+    ToggleMinimap, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
+    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
+    ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -85,6 +85,7 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::separator(),
             MenuItem::action("Toggle Soft Wrap", ToggleSoftWrap),
             MenuItem::action("Toggle Show Whitespace", ToggleShowWhitespace),
+            MenuItem::action("Toggle Minimap", ToggleMinimap),
             MenuItem::action("Toggle Autosave", ToggleAutosave),
             MenuItem::action("Color Theme…", crate::actions::OpenThemePicker),
             MenuItem::action("Switch Light/Dark Theme", ToggleTheme),

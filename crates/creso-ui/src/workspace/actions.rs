@@ -11,7 +11,7 @@ use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat, ReopenClosedTab,
     ReportBug, ShowLocalHistory, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen,
-    ToggleLineComment, ZoomWindow,
+    ToggleLineComment, ToggleMinimap, ZoomWindow,
 };
 
 impl CresoWorkspace {
@@ -53,6 +53,7 @@ impl CresoWorkspace {
             )
             .on_action(cx.listener(Self::on_toggle_soft_wrap))
             .on_action(cx.listener(Self::on_toggle_show_whitespace))
+            .on_action(cx.listener(|this, _: &ToggleMinimap, _, cx| this.toggle_minimap(cx)))
             .on_action(cx.listener(Self::on_toggle_autosave))
             .on_action(cx.listener(Self::on_toggle_split_editor))
             .on_action(cx.listener(Self::on_toggle_sidebar))
