@@ -94,6 +94,17 @@ impl PilotView {
         cx.notify();
     }
 
+    /// "Back" next to the title while the settings are open (closes them without saving).
+    fn settings_back_button(cx: &Context<'_, Self>) -> Button {
+        Button::new("pilot-settings-back")
+            .xsmall()
+            .ghost()
+            .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
+            .label("Back")
+            .tooltip("Close the settings without saving")
+            .on_click(cx.listener(|view, _, window, cx| view.toggle_settings(window, cx)))
+    }
+
     fn render_header(&self, pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let state = pilot.state;
         let blocker = pilot.play_blocker(cx);
@@ -121,6 +132,9 @@ impl PilotView {
             .flex_row()
             .items_center()
             .gap_2()
+            .when(self.form.is_some(), |header| {
+                header.child(Self::settings_back_button(cx))
+            })
             .child(
                 div()
                     .text_base()

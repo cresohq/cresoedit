@@ -4,6 +4,7 @@ use creso_github::{GhStatus, PullRequestSummary};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
@@ -55,6 +56,17 @@ impl PullRequestsView {
             .flex_row()
             .items_center()
             .gap_2()
+            .when(self.model.selected.is_some(), |header| {
+                header.child(
+                    Button::new("pr-back")
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
+                        .label("Back")
+                        .tooltip("Back to all pull requests")
+                        .on_click(cx.listener(|view, _, _, cx| view.back_to_list(cx))),
+                )
+            })
             .child(
                 div()
                     .text_base()
