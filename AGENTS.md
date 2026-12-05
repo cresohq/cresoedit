@@ -136,6 +136,8 @@ When publishing an authorized stable CresoEdit app release, post one announcemen
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example the overnight queue) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
 
+`./scripts/agent-queue.sh` runs the unattended queue: it starts a fresh Claude Code agent per `agent:ready` issue (issues labeled `priority` first, then oldest first) and waits for it to finish before the next one. Logs go to `target/agent-queue/`.
+
 ### 7.1 Issues
 - Unattended work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label (in a chat, the user's request is enough). The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
 - **Decide technical questions yourself** (§3.3). **Do not guess on product questions** (scope, naming, defaults the issue does not settle, UI that users will see in a way the issue does not describe). Ask them in an issue comment, replace `agent:ready` with `agent:blocked`, and stop.
