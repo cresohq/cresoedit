@@ -526,7 +526,7 @@ impl CresoWorkspace {
                         });
                     }
                     if let Some(slot) = self.editors.get(&id) {
-                        slot.git_gutter.clear(cx);
+                        slot.clear_git_marks(cx);
                     }
                     self.refresh_editor_url_links(id, cx);
                     self.refresh_color_previews(id, window, cx);

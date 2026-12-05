@@ -36,6 +36,7 @@ mod icon_pack_registry;
 mod language_addons;
 mod local_history;
 mod menu;
+mod minimap;
 mod modals;
 mod onboarding;
 #[cfg(test)]

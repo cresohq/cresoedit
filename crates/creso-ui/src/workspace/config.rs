@@ -55,6 +55,7 @@ impl CresoWorkspace {
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         next.preserve_window_layout(&self.config);
         self.config = next;
+        self.release_minimaps_when_off(cx);
         self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window, cx);
         self.sync_all_editor_soft_wrap(window, cx);
@@ -86,6 +87,7 @@ impl CresoWorkspace {
             next.color_picker_extensions != self.config.color_picker_extensions;
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         self.config = next;
+        self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
         self.reapply_keybindings(cx);
         self.sync_terminal_grid_size(window, cx);

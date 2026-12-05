@@ -29,6 +29,13 @@ pub(super) struct Harness {
     _subscriber: tracing::subscriber::DefaultGuard,
 }
 
+/// Optional features a scenario turns on. Everything else keeps the baseline setup, so the
+/// existing scenarios measure the editor without them.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Features {
+    pub(super) minimap: bool,
+}
+
 /// Which files the workspace opens on boot.
 #[derive(Clone, Copy)]
 pub(super) enum OpenFile {
@@ -48,6 +55,16 @@ impl Harness {
     ///
     /// Panics outside the sandbox `HOME` or when the fixture cannot be written.
     pub(super) fn boot(scenario: &str, open: OpenFile, cx: &TestAppContext) -> Self {
+        Self::boot_with(scenario, open, Features::default(), cx)
+    }
+
+    /// Like [`Self::boot`], with optional features turned on.
+    pub(super) fn boot_with(
+        scenario: &str,
+        open: OpenFile,
+        features: Features,
+        cx: &TestAppContext,
+    ) -> Self {
         let home = sandbox_home();
         let project = write_project(&home.join("projects").join(scenario));
         let main = project.join("src/main.rs");
@@ -57,7 +74,7 @@ impl Harness {
             OpenFile::Long => vec![long],
             OpenFile::MainAndLong => vec![main, long],
         };
-        write_user_files(&project, &files);
+        write_user_files(&project, &files, features);
 
         let counter = RenderCounter::default();
         let subscriber =
@@ -196,11 +213,12 @@ fn write_project(project: &Path) -> PathBuf {
 
 /// Writes config and session files so the app restores `files` in `project` on boot, with the
 /// first one active.
-fn write_user_files(project: &Path, files: &[PathBuf]) {
+fn write_user_files(project: &Path, files: &[PathBuf], features: Features) {
     let config = AppConfig {
         onboarding_completed: true,
         sidebar_visible: true,
         agent_dock_visible: true,
+        minimap: features.minimap,
         ..AppConfig::default()
     };
     config

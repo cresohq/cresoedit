@@ -48,12 +48,38 @@ pub const fn exceeds_syntax_highlight_limits(byte_len: usize, max_line_bytes: us
     byte_len > MAX_SYNTAX_HIGHLIGHT_BYTES || max_line_bytes > MAX_SYNTAX_HIGHLIGHT_LINE_BYTES
 }
 
+/// Returns `true` when `rope` is in large-file mode: too big or with a line too long for syntax
+/// highlighting. Optional overviews such as the editor minimap are off for these files.
+///
+/// Stops at the first line over the limit, but scans every line of a normal file, so call it
+/// off the UI thread.
+#[must_use]
+pub fn rope_exceeds_syntax_highlight_limits(rope: &ropey::Rope) -> bool {
+    rope.len() > MAX_SYNTAX_HIGHLIGHT_BYTES
+        || rope
+            .lines(ropey::LineType::LF)
+            .any(|line| line.len() > MAX_SYNTAX_HIGHLIGHT_LINE_BYTES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         MAX_SYNTAX_HIGHLIGHT_BYTES, MAX_SYNTAX_HIGHLIGHT_LINE_BYTES,
-        exceeds_syntax_highlight_limits,
+        exceeds_syntax_highlight_limits, rope_exceeds_syntax_highlight_limits,
     };
+
+    #[test]
+    fn rope_guard_flags_long_lines_and_huge_files() {
+        let normal = ropey::Rope::from_str("fn main() {}\nlet x = 1;\n");
+        assert!(!rope_exceeds_syntax_highlight_limits(&normal));
+        let minified = ropey::Rope::from_str(&format!(
+            "a\n{}\n",
+            "x".repeat(MAX_SYNTAX_HIGHLIGHT_LINE_BYTES + 1)
+        ));
+        assert!(rope_exceeds_syntax_highlight_limits(&minified));
+        let huge = ropey::Rope::from_str(&"0123456789\n".repeat(MAX_SYNTAX_HIGHLIGHT_BYTES / 10));
+        assert!(rope_exceeds_syntax_highlight_limits(&huge));
+    }
 
     #[test]
     fn syntax_highlight_guard_allows_normal_files_and_catches_dumps_or_minified_lines() {

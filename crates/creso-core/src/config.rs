@@ -41,6 +41,13 @@ pub const DEFAULT_FONT_SIZE: f32 = 14.0;
 /// Default autosave delay in milliseconds (`0` = instant save on edit).
 pub const DEFAULT_AUTOSAVE_DELAY_MS: u64 = 0;
 
+/// Narrowest editor minimap in logical pixels.
+pub const MIN_MINIMAP_WIDTH: f32 = 40.0;
+/// Widest editor minimap in logical pixels.
+pub const MAX_MINIMAP_WIDTH: f32 = 200.0;
+/// Default editor minimap width in logical pixels.
+pub const DEFAULT_MINIMAP_WIDTH: f32 = 80.0;
+
 /// Minimum allowed sidebar width in logical pixels.
 pub const MIN_SIDEBAR_WIDTH: f32 = 180.0;
 /// Maximum allowed sidebar width in logical pixels.
@@ -107,6 +114,10 @@ pub struct AppConfig {
     /// Optional allowlist of lowercase file extensions (without leading dot) where inline color
     /// previews and the color picker are active. When empty, all file formats are enabled.
     pub color_picker_extensions: Vec<String>,
+    /// Whether a scaled-down overview of the file sits at the right edge of each editor.
+    pub minimap: bool,
+    /// Minimap width in logical pixels.
+    pub minimap_width: f32,
     /// Whether lightweight project symbol indexing, Quick Open symbol search (`@` / `#`),
     /// hover previews, and Go-to-Definition (`Cmd+Click` / `F12`) are enabled.
     pub symbol_navigation: bool,
@@ -221,6 +232,8 @@ impl Default for AppConfig {
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
             color_picker_extensions: Vec::new(),
+            minimap: true,
+            minimap_width: DEFAULT_MINIMAP_WIDTH,
             symbol_navigation: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
@@ -277,6 +290,7 @@ impl AppConfig {
         self.set_agent_input_font_size(self.agent_input_font_size);
         self.set_agent_tooltip_title_chars(self.agent_tooltip_title_chars);
         self.tab_size = self.tab_size.clamp(1, 16);
+        self.set_minimap_width(self.minimap_width);
         self.autosave_delay_ms = self.autosave_delay_ms.min(30_000);
         self.sidebar_width = if self.sidebar_width.is_finite() {
             self.sidebar_width
@@ -434,6 +448,16 @@ impl AppConfig {
     pub const fn reset_ui_scale(&mut self) -> f32 {
         self.ui_scale = DEFAULT_UI_SCALE;
         self.ui_scale
+    }
+
+    /// Sets `minimap_width`, clamping to `MIN_MINIMAP_WIDTH..=MAX_MINIMAP_WIDTH`.
+    pub const fn set_minimap_width(&mut self, width: f32) -> f32 {
+        self.minimap_width = if width.is_finite() {
+            width.clamp(MIN_MINIMAP_WIDTH, MAX_MINIMAP_WIDTH)
+        } else {
+            DEFAULT_MINIMAP_WIDTH
+        };
+        self.minimap_width
     }
 
     /// Sets `sidebar_width`, clamping to `MIN_SIDEBAR_WIDTH..=MAX_SIDEBAR_WIDTH`.

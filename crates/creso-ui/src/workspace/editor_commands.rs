@@ -7,6 +7,9 @@ use creso_core::{
 use gpui_kit::component::{ActiveTheme, input::EditorState};
 use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Window};
 
+/// Change per click of the minimap width stepper, in logical pixels.
+const MINIMAP_WIDTH_STEP: f32 = 10.0;
+
 impl CresoWorkspace {
     pub(super) fn apply_line_edit_preserving_scroll(
         editor: &mut EditorState,
@@ -246,4 +249,41 @@ impl CresoWorkspace {
     }
 
     // --- Action handlers ---
+
+    /// Shows or hides the minimap in every editor. Hiding it drops the pictures and stops all
+    /// minimap work.
+    pub(crate) fn toggle_minimap(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.minimap = !self.config.minimap;
+        self.release_minimaps_when_off(cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.minimap {
+            "Minimap: On"
+        } else {
+            "Minimap: Off"
+        });
+        cx.notify();
+    }
+
+    /// Drops every minimap picture and stops their work once the minimap is off.
+    pub(super) fn release_minimaps_when_off(&self, cx: &mut Context<'_, Self>) {
+        if self.config.minimap {
+            return;
+        }
+        for slot in self.editors.values() {
+            slot.minimap.release();
+        }
+        cx.defer(crate::minimap::drop_retired_images);
+    }
+
+    pub(crate) fn step_minimap_width(&mut self, grow: bool, cx: &mut Context<'_, Self>) {
+        let delta = if grow {
+            MINIMAP_WIDTH_STEP
+        } else {
+            -MINIMAP_WIDTH_STEP
+        };
+        self.config
+            .set_minimap_width(self.config.minimap_width + delta);
+        self.persist_config_async(cx);
+        cx.notify();
+    }
 }

@@ -77,7 +77,7 @@ impl CresoWorkspace {
                         slot.revision != target_revision
                     } else {
                         slot.head_text = None;
-                        slot.git_gutter.clear(cx);
+                        slot.clear_git_marks(cx);
                         false
                     }
                 } else {
@@ -108,6 +108,7 @@ impl CresoWorkspace {
         let modified_color = theme.info;
         let deleted_color = theme.danger;
 
+        let mut minimap_marks = Vec::with_capacity(marks.len());
         let decorations: Vec<GutterDecoration> = marks
             .into_iter()
             .map(|mark| {
@@ -116,11 +117,13 @@ impl CresoWorkspace {
                     GutterChangeKind::Modified => modified_color,
                     GutterChangeKind::Deleted => deleted_color,
                 };
+                minimap_marks.push((mark.kind, mark.byte_range.clone()));
                 GutterDecoration::new(mark.byte_range).with_color(color)
             })
             .collect();
 
         slot.git_gutter.set(decorations, cx);
+        slot.minimap.set_git_marks(minimap_marks);
     }
 
     pub(in crate::workspace) fn recompute_editor_gutter_in_memory(
@@ -132,17 +135,25 @@ impl CresoWorkspace {
             return;
         };
         let Some(head_text) = slot.head_text.as_deref() else {
-            slot.git_gutter.clear(cx);
+            slot.clear_git_marks(cx);
             return;
         };
         if head_text.len() > creso_core::MAX_GUTTER_DIFF_BYTES
             || slot.state.read(cx).text().len() > creso_core::MAX_GUTTER_DIFF_BYTES
         {
-            slot.git_gutter.clear(cx);
+            slot.clear_git_marks(cx);
             return;
         }
         let current_text = slot.state.read(cx).value().to_string();
         let marks = compute_gutter_marks(head_text, &current_text);
         Self::apply_editor_gutter_marks(slot, marks, cx);
+    }
+}
+
+impl EditorSlot {
+    /// Removes the Git change markers from the gutter and the minimap.
+    pub(in crate::workspace) fn clear_git_marks(&self, cx: &mut gpui_kit::App) {
+        self.git_gutter.clear(cx);
+        self.minimap.set_git_marks(Vec::new());
     }
 }
