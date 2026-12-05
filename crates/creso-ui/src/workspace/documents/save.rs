@@ -93,7 +93,12 @@ impl CresoWorkspace {
                 let unchanged = ws.editors.get(&doc_id).is_some_and(|slot| {
                     slot.state == editor && slot.state.read(cx).text() == &snapshot
                 });
-                if unchanged && let Some(edit) = edit {
+                if !unchanged {
+                    // Edited while computing: run the rules again on the current text.
+                    ws.save_document_explicit(doc_id, close_after, window, cx);
+                    return;
+                }
+                if let Some(edit) = edit {
                     editor.update(cx, |editor, cx| {
                         crate::workspace::formatting::replace_preserving_selection(
                             editor, edit, window, cx,
