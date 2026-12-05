@@ -97,7 +97,7 @@ prompt_for() {
     cat <<EOF
 You are running unattended in the CresoEdit overnight queue. Nobody will answer questions until morning.
 
-Work on GitHub issue #${issue} of ${repo} exactly as AGENTS.md §7 describes for unattended work (the work-issue skill): replace agent:ready with agent:working, create a worktree branch agent/${issue}-<slug> from the latest origin/main with CARGO_TARGET_DIR=${root}/target, post the plan as an issue comment, implement it with tests and a changelog entry, run the full ./scripts/check.sh until it ends with CHECKS PASSED., review the diff with a fresh reviewer, open the PR, wait for CI for at most 30 minutes (the local check.sh is authoritative; GitHub's macOS runners are often not assigned), then merge or hand over with needs-manual-test (§7.3).
+Work on GitHub issue #${issue} of ${repo} exactly as AGENTS.md §7 describes for unattended work (the work-issue skill): replace agent:ready with agent:working, create a worktree branch agent/${issue}-<slug> from the latest origin/main with CARGO_TARGET_DIR=${root}/target, post the plan as an issue comment, implement it with tests and a changelog entry, run the full ./scripts/check.sh until it ends with CHECKS PASSED., review the diff with a fresh reviewer, open the PR, then merge or hand over with needs-manual-test (§7.3) without waiting for CI: the local check.sh on the final commit is the merge gate, because GitHub's macOS runners are often not assigned for hours.
 
 Rules for this run:
 - Work only on #${issue}. Do not touch other issues, other agent/* branches, or the main checkout's working tree.
@@ -175,6 +175,13 @@ while true; do
         run_issue "${issue}" "${attempt}"
         state="$(labels_of "${issue}")"
         log="${log_dir}/issue-${issue}-run${attempt}.jsonl"
+        if [[ "${state}" == CLOSED:* ]]; then
+            # Merged (or closed by the agent): done, even if a working label was left behind.
+            gh issue edit "${issue}" -R "${repo}" --remove-label agent:working --remove-label agent:ready >/dev/null 2>&1
+            say "#${issue}: finished (${state})"
+            failures=0
+            break
+        fi
         if [[ "${state}" != *agent:working* && "${state}" != *agent:ready* ]]; then
             say "#${issue}: finished (${state})"
             failures=0

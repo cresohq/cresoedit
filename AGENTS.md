@@ -157,13 +157,13 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 4. Run the full `./scripts/check.sh` until it ends with `CHECKS PASSED.`. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 5. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `check.sh` again.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers: what changed, new settings and their defaults, performance numbers (§3.3), risk, and the manual test section (§7.3).
-7. Wait for CI for at most 30 minutes. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` is the authoritative check: if a CI job fails, fix it; if the macOS jobs have not finished after 30 minutes, go on and say so in the PR. Then merge (§7.3) or hand over to the user.
+7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3) or hand over to the user.
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
 
 Never push to `main` directly in autonomous mode, and never release or package builds (§6.1).
 
 ### 7.3 Merge or hand over
-**Merge it yourself** (`gh pr merge --squash --delete-branch`) only when all of these hold: `check.sh` passed locally on the final commit, no CI job has failed (jobs still queued after 30 minutes do not block), the review left no open findings, and you have no reason to think the change needs a person to try it.
+**Merge it yourself** (`gh pr merge --squash --delete-branch`) only when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and you have no reason to think the change needs a person to try it.
 
 **Hand over instead** when something can only be judged by using the app. Add the `needs-manual-test` label, do not merge, and write a **Manual test** section in the PR: numbered steps, what should happen, and what would show a regression. Always hand over for changes to:
 - how the editor draws text, cursors, or selections, or how it handles keyboard, mouse, IME, or scrolling
