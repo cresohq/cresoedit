@@ -190,7 +190,7 @@ impl CresoWorkspace {
     ) -> Subscription {
         cx.subscribe(
             state,
-            move |this, editor_state, event: &InputEditsEvent, _| {
+            move |this, editor_state, event: &InputEditsEvent, cx| {
                 let Some(slot) = this.editors.get_mut(&doc_id) else {
                     return;
                 };
@@ -198,16 +198,17 @@ impl CresoWorkspace {
                     return;
                 }
                 if let Some(colorizer) = slot.bracket_colors.take() {
-                    if let (Some(first_line), Some((_, last_rope))) = (
-                        event
-                            .edits()
-                            .iter()
-                            .map(|(e, _)| e.start_position.row)
-                            .min(),
-                        event.edits().last(),
-                    ) {
-                        colorizer.edited(first_line, last_rope.len());
-                    }
+                    // An empty list (token-aware undo) does not say what changed: rescan all.
+                    let first_line = event
+                        .edits()
+                        .iter()
+                        .map(|(e, _)| e.start_position.row)
+                        .min();
+                    let text_len = event.edits().last().map_or_else(
+                        || editor_state.read(cx).text().len(),
+                        |(_, rope)| rope.len(),
+                    );
+                    colorizer.edited(first_line.unwrap_or(0), text_len);
                     slot.bracket_colors.set(Some(colorizer));
                 }
                 for (edit, rope_after) in event.edits() {

@@ -48,6 +48,10 @@ pub(crate) struct Rules {
     pub(crate) triple: bool,
     /// Rust raw strings (`r"…"`, `r#"…"#`).
     pub(crate) rust_raw: bool,
+    /// C# verbatim strings (`@"C:\temp\"`): multi-line, no backslash escapes.
+    pub(crate) verbatim_at: bool,
+    /// `#[` starts an attribute, not a comment (PHP 8).
+    pub(crate) hash_attribute: bool,
 }
 
 const LINE: QuoteRule = QuoteRule {
@@ -82,6 +86,8 @@ const NONE: Rules = Rules {
     backtick: None,
     triple: false,
     rust_raw: false,
+    verbatim_at: false,
+    hash_attribute: false,
 };
 
 const C_LIKE: Rules = Rules {
@@ -115,6 +121,11 @@ const JVM: Rules = Rules {
     ..C_LIKE
 };
 
+const CSHARP: Rules = Rules {
+    verbatim_at: true,
+    ..JVM
+};
+
 const KOTLIN: Rules = Rules {
     nested_block: true,
     ..JVM
@@ -139,6 +150,7 @@ const PHP: Rules = Rules {
     line_comments: &[b"//", b"#"],
     double: Some(MULTI),
     single: SingleQuote::Str(MULTI),
+    hash_attribute: true,
     ..C_LIKE
 };
 
@@ -164,15 +176,6 @@ const PYTHON: Rules = Rules {
 const TOML: Rules = Rules {
     single: SingleQuote::Str(LINE_RAW),
     ..PYTHON
-};
-
-const SHELL: Rules = Rules {
-    line_comments: HASH,
-    comment_needs_space: true,
-    double: Some(MULTI),
-    single: SingleQuote::Str(MULTI_RAW),
-    backtick: Some(MULTI),
-    ..NONE
 };
 
 const YAML: Rules = Rules {
@@ -223,7 +226,8 @@ const LUA: Rules = Rules {
     ..NONE
 };
 
-/// Rules for `language`, or `None` for prose and markup, where brackets are not code.
+/// Rules for `language`, or `None` for prose and markup, where brackets are not code, and for
+/// shell scripts, where `case` patterns end in an unpaired `)` that would skew every depth below.
 pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
     Some(match language {
         LanguageId::Rust => &RUST,
@@ -232,7 +236,8 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         }
         LanguageId::Go => &GO,
         LanguageId::C | LanguageId::Cpp => &C_LIKE,
-        LanguageId::CSharp | LanguageId::Java => &JVM,
+        LanguageId::CSharp => &CSHARP,
+        LanguageId::Java => &JVM,
         LanguageId::Kotlin => &KOTLIN,
         LanguageId::Swift => &SWIFT,
         LanguageId::Zig => &ZIG,
@@ -242,7 +247,6 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         LanguageId::Hcl => &HCL,
         LanguageId::Python => &PYTHON,
         LanguageId::Toml => &TOML,
-        LanguageId::Shell => &SHELL,
         LanguageId::Yaml => &YAML,
         LanguageId::Dockerfile => &DOCKERFILE,
         LanguageId::Ruby => &RUBY,
@@ -254,6 +258,7 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         | LanguageId::Html
         | LanguageId::Xml
         | LanguageId::Xliff
-        | LanguageId::PlainText => return None,
+        | LanguageId::PlainText
+        | LanguageId::Shell => return None,
     })
 }
