@@ -171,6 +171,35 @@ fn only_leading_tabs_follow_indent_settings() {
 }
 
 #[test]
+fn mirror_fan_out_is_bounded() {
+    let mut body = String::new();
+    for index in 1..=40 {
+        let next = index + 1;
+        for part in [
+            "${",
+            &index.to_string(),
+            ":$",
+            &next.to_string(),
+            "$",
+            &next.to_string(),
+            "}",
+        ] {
+            body.push_str(part);
+        }
+    }
+    let expanded = expand(&body);
+    assert_eq!(expanded.tab_stops.len(), 42);
+}
+
+#[test]
+fn repeated_unclosed_choices_stay_literal() {
+    let body = "${1|".repeat(20_000) + "$2";
+    let expanded = expand(&body);
+    assert!(expanded.text.starts_with("${1|${1|"));
+    assert_eq!(expanded.tab_stops.first().map(|stop| stop.index), Some(2));
+}
+
+#[test]
 fn deep_nesting_does_not_overflow() {
     let body = "${1:".repeat(10_000) + &"}".repeat(10_000);
     let expanded = expand(&body);

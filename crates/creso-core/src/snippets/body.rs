@@ -8,7 +8,8 @@
 //! - `${1|a,b|}` — choices become tab stop 1 with the first option as default.
 //!
 //! Variables (`$TM_FILENAME`, `${NAME:default}`) and malformed constructs are kept
-//! as literal text. Parsing never fails and runs in linear time.
+//! as literal text. Parsing never fails and runs in linear time; expansion is
+//! bounded by nesting, mirror-count, and output-size caps.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
@@ -18,6 +19,9 @@ use std::ops::Range;
 const MAX_NESTING: usize = 64;
 /// Mirrors stop copying defaults once the output reaches this size.
 const MAX_MIRROR_OUTPUT_BYTES: usize = 1 << 20;
+/// Total number of mirror expansions per body; bounds fan-out such as
+/// `${1:$2$2}${2:$3$3}…`, which would otherwise grow exponentially.
+const MAX_MIRROR_EXPANSIONS: usize = 4096;
 
 /// Unit used for one level of indentation when expanding leading tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +81,7 @@ impl SnippetBody {
             src: body,
             pos: 0,
             depth: 0,
+            unclosed_choice: false,
         };
         let (nodes, _) = parser.parse_nodes(false);
         Self { nodes }
@@ -99,6 +104,7 @@ impl SnippetBody {
             ranges: BTreeMap::new(),
             defaults,
             mirror_stack: Vec::new(),
+            mirror_expansions: 0,
         };
         renderer.render(&self.nodes, true);
         let Renderer {
@@ -143,6 +149,9 @@ struct Parser<'a> {
     src: &'a str,
     pos: usize,
     depth: usize,
+    /// Set once a choice scan reached the end without `|}`; later choices
+    /// would fail the same way, so they are kept literal without rescanning.
+    unclosed_choice: bool,
 }
 
 impl Parser<'_> {
@@ -238,7 +247,7 @@ impl Parser<'_> {
                             std::iter::once(head).chain(children).collect()
                         }
                     }
-                    Some('|') => {
+                    Some('|') if !self.unclosed_choice => {
                         self.bump();
                         self.parse_choice(start, index)
                     }
@@ -281,6 +290,7 @@ impl Parser<'_> {
                 _ => {}
             }
         }
+        self.unclosed_choice = true;
         self.pos = after_bar;
         vec![self.literal_from(start)]
     }
@@ -350,6 +360,7 @@ struct Renderer<'a, 'n> {
     ranges: BTreeMap<u32, Vec<Range<usize>>>,
     defaults: HashMap<u32, &'n [Node]>,
     mirror_stack: Vec<u32>,
+    mirror_expansions: usize,
 }
 
 impl<'n> Renderer<'_, 'n> {
@@ -381,9 +392,11 @@ impl<'n> Renderer<'_, 'n> {
         if self.mirror_stack.contains(&index)
             || self.mirror_stack.len() >= MAX_NESTING
             || self.out.len() >= MAX_MIRROR_OUTPUT_BYTES
+            || self.mirror_expansions >= MAX_MIRROR_EXPANSIONS
         {
             return;
         }
+        self.mirror_expansions += 1;
         let Some(default) = self.defaults.get(&index).copied() else {
             return;
         };
