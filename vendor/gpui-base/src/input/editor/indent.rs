@@ -157,8 +157,16 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             .iter()
             .map(|&row| indent_of(row))
             .collect();
-        let first = last_layout.visible_buffer_lines.first().copied().unwrap_or(0);
-        let last = last_layout.visible_buffer_lines.last().copied().unwrap_or(0);
+        let first = last_layout
+            .visible_buffer_lines
+            .first()
+            .copied()
+            .unwrap_or(0);
+        let last = last_layout
+            .visible_buffer_lines
+            .last()
+            .copied()
+            .unwrap_or(0);
         let total = state.text.lines_len();
         let above = (first.saturating_sub(CONTEXT_SCAN_LINES)..first)
             .rev()
@@ -200,7 +208,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         active.translate(bounds.origin);
         Some(IndentGuidePaths {
             normal: normal.build().ok(),
-            active: if has_active { active.build().ok() } else { None },
+            active: if has_active {
+                active.build().ok()
+            } else {
+                None
+            },
         })
     }
 }
