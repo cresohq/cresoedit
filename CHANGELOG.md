@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Code editors show indent guides: a faint vertical line per indentation level that follows the file's indentation width and runs through blank lines, with the guide of the block at the cursor drawn stronger. Turn them off under Settings → Editor → Indent guides.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

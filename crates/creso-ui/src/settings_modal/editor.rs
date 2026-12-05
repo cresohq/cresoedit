@@ -56,6 +56,25 @@ impl CresoWorkspace {
             )
         });
         text.row(
+            "Indent guides",
+            &["indentation", "guides", "vertical lines"],
+            |label| {
+                let enabled = self.config.indent_guides;
+                self.render_setting_row(
+                    label,
+                    "Show a vertical line per indentation level in code editors",
+                    Self::render_pill_choice(
+                        "settings-indent-guides",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_indent_guides,
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
             "Always wrap file extensions",
             &["always wrap extensions", "soft wrap", "md", "txt"],
             |label| {
