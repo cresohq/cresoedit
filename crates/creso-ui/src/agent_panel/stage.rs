@@ -2,11 +2,10 @@
 //! view, or Creso Pilot. The two feature views are their own entities, created on first open.
 
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Icon, Selectable as _, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Window,
-    div, px,
+    AnyElement, App, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use super::AgentPanelView;
@@ -115,42 +114,69 @@ impl AgentPanelView {
         }
     }
 
-    /// Rail entries above the chat list.
+    /// Rail entries above the chat list: two tiles side by side.
     pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Div {
         let stage = self.stage_views.stage;
-        let entry = |id: &'static str, icon: LucideIcon, label: &'static str, active: bool| {
-            Button::new(id)
-                .small()
-                .ghost()
-                .selected(active)
-                .w_full()
-                .justify_start()
-                .icon(Icon::new(icon).xsmall())
-                .label(label)
-        };
         div()
             .flex()
-            .flex_col()
-            .gap_0p5()
+            .flex_row()
+            .gap_1p5()
             .child(
-                entry(
+                stage_tile(
                     "ai-stage-prs",
                     LucideIcon::Inbox,
                     "Pull requests",
                     stage == AiStage::PullRequests,
+                    cx,
                 )
                 .on_click(cx.listener(|panel, _, window, cx| {
                     panel.open_pull_requests(window, cx);
                 })),
             )
             .child(
-                entry(
+                stage_tile(
                     "ai-stage-pilot",
                     LucideIcon::Play,
                     "Creso Pilot",
                     stage == AiStage::Pilot,
+                    cx,
                 )
                 .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx))),
             )
     }
+}
+
+/// A rail tile: icon above its label, highlighted while its view is shown.
+fn stage_tile(
+    id: &'static str,
+    icon: LucideIcon,
+    label: &'static str,
+    active: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (bg, border) = if active {
+        (theme.secondary_hover, theme.primary)
+    } else {
+        (theme.secondary, theme.border)
+    };
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .gap_1()
+        .h(px(52.0))
+        .rounded_md()
+        .border_1()
+        .border_color(border)
+        .bg(bg)
+        .text_color(theme.foreground)
+        .text_xs()
+        .cursor_pointer()
+        .hover(|style| style.bg(theme.secondary_hover))
+        .child(Icon::new(icon).small())
+        .child(label)
 }
