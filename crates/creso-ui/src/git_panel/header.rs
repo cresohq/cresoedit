@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use super::submodules::GitRepoView;
+use super::model::GitRepoModel;
+use super::view::GitPanelCx;
 use super::{GitOperationStatus, GitRemoteOperation};
 use crate::workspace::CresoWorkspace;
 use creso_core::GitSettings;
@@ -11,16 +12,13 @@ use gpui_kit::component::{
     menu::{DropdownMenu, PopupMenu, PopupMenuItem},
 };
 use gpui_kit::{
-    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, WeakEntity, div, prelude::FluentBuilder as _, px,
+    App, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    WeakEntity, div, prelude::FluentBuilder as _, px,
 };
 
-impl CresoWorkspace {
-    pub(super) fn render_git_operation_banner(
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let summary = view.summary;
+impl GitPanelCx<'_> {
+    pub(super) fn render_git_operation_banner(&self, view: &GitRepoModel, cx: &App) -> Option<Div> {
+        let summary = &*view.summary;
         if !summary.in_merge && !summary.in_rebase {
             return None;
         }
@@ -58,7 +56,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(button_text)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         this.git_continue_rebase_async(root_continue.clone(), window, cx);
                     }))
                     .child("Continue"),
@@ -74,7 +72,7 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(danger_fg)
                 .cursor_pointer()
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(self.listener(move |this, _, window, cx| {
                     this.git_abort_operation_async(root_abort.clone(), window, cx);
                 }))
                 .child("Abort"),
@@ -82,20 +80,22 @@ impl CresoWorkspace {
         Some(row)
     }
 
-    pub(super) fn render_git_header(&self, view: &GitRepoView<'_>, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_git_header(&self, view: &GitRepoModel, cx: &App) -> Div {
         let theme = cx.theme();
         let heading_color = theme.foreground;
         let button_surface = theme.secondary;
         let button_hover = theme.secondary_hover;
-        let summary = view.summary;
+        let summary = &*view.summary;
         let slot = view.ui_slot;
         let root_branch = view.root();
         let root_sync = view.root();
         let syncing = view
             .operation_status
+            .as_ref()
             .is_some_and(GitOperationStatus::is_remote_running);
         let busy = view
             .operation_status
+            .as_ref()
             .is_some_and(GitOperationStatus::is_busy);
         let header_sync = super::status_sync::status_bar_sync_model(summary, syncing, busy);
 
@@ -126,7 +126,7 @@ impl CresoWorkspace {
                             .text_color(heading_color)
                             .cursor_pointer()
                             .hover(move |s| s.bg(button_hover))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(self.listener(move |this, _, window, cx| {
                                 this.open_branch_switcher_for_repo(root_branch.clone(), window, cx);
                             }))
                             .child(
@@ -154,7 +154,7 @@ impl CresoWorkspace {
                                         .disabled(sync_btn.disabled)
                                         .label(sync_btn.label)
                                         .tooltip(sync_btn.tooltip)
-                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                        .on_click(self.listener(move |this, _, window, cx| {
                                             this.trigger_git_sync(
                                                 root_sync.clone(),
                                                 None,
@@ -173,27 +173,24 @@ impl CresoWorkspace {
                                     .compact()
                                     .label("↻")
                                     .tooltip("Refresh")
-                                    .on_click(cx.listener(|this, _, window, cx| {
+                                    .on_click(self.listener(|this, _, window, cx| {
                                         this.refresh_git_async(window, cx);
                                     })),
                             )
-                            .child(self.render_git_more_actions_menu(view, cx)),
+                            .child(self.render_git_more_actions_menu(view)),
                     ),
             )
             .children(Self::render_git_remote_notice(view, cx))
     }
 
-    fn render_git_more_actions_menu(
-        &self,
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let workspace = cx.weak_entity();
+    fn render_git_more_actions_menu(&self, view: &GitRepoModel) -> impl IntoElement {
+        let workspace = self.workspace();
         let busy = view
             .operation_status
+            .as_ref()
             .is_some_and(GitOperationStatus::is_busy);
-        let flags = GitMenuFlags::from_summary(view.summary, !view.stashes.is_empty(), busy);
-        let git_cfg = self.config.git.clone();
+        let flags = GitMenuFlags::from_summary(&view.summary, !view.stashes.is_empty(), busy);
+        let git_cfg = self.model.git_settings.clone();
         let repo_root = view.root();
         let slot = view.ui_slot;
 
@@ -212,9 +209,9 @@ impl CresoWorkspace {
             })
     }
 
-    fn render_git_remote_notice(view: &GitRepoView<'_>, cx: &Context<'_, Self>) -> Option<Div> {
+    fn render_git_remote_notice(view: &GitRepoModel, cx: &App) -> Option<Div> {
         let theme = cx.theme();
-        let (message, is_error) = match view.operation_status {
+        let (message, is_error) = match &view.operation_status {
             Some(
                 GitOperationStatus::Queued(message) | GitOperationStatus::Running { message, .. },
             ) => ((*message).to_owned(), false),

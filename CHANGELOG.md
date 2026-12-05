@@ -8,6 +8,7 @@ new version heading.
 ### Performance
 
 - Typing in one split pane really no longer redraws the other panes. Typing with instant autosave also no longer redraws the workspace and the Git sidebar on every keystroke.
+- Typing with the Git sidebar open no longer redraws the sidebar on every keystroke; it redraws only when the Git state it shows changes.
 
 ### Security
 

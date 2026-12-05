@@ -2,7 +2,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use super::GitOperationStatus;
-use super::submodules::GitRepoView;
+use super::model::GitRepoModel;
+use super::view::GitPanelCx;
 use crate::workspace::CresoWorkspace;
 use creso_core::{GitSettings, PostCommitCommand};
 use creso_git::RepoSummary;
@@ -12,7 +13,7 @@ use gpui_kit::component::{
     input::{MoveDown, MoveUp, Textarea},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 
 /// Shared width for the compact auxiliary buttons (`✦` AI and `▾`) aligned right of Commit.
 ///
@@ -141,14 +142,10 @@ pub(crate) fn primary_action_model(
     }
 }
 
-impl CresoWorkspace {
-    pub(super) fn render_git_commit_box(
-        &self,
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let workspace = cx.weak_entity();
-        let summary = view.summary;
+impl GitPanelCx<'_> {
+    pub(super) fn render_git_commit_box(&self, view: &GitRepoModel) -> Div {
+        let workspace = self.workspace();
+        let summary = &*view.summary;
         let slot = view.ui_slot;
         let repo_root = view.root();
         let ai_root = repo_root.clone();
@@ -156,17 +153,13 @@ impl CresoWorkspace {
         let newer_root = repo_root.clone();
         let remote_running = view
             .operation_status
+            .as_ref()
             .is_some_and(GitOperationStatus::is_busy);
         let (can_amend, can_undo) = commit_action_availability(summary, remote_running);
         let can_publish = !summary.detached && summary.upstream.is_none();
-        let primary = primary_action_model(summary, &self.config.git, remote_running);
-        let ai_busy = self.git.ai_commit_gen.is_busy();
-        let ai_loading_here = ai_busy
-            && self
-                .git
-                .ai_commit_gen_repo
-                .as_deref()
-                .is_none_or(|target| target == repo_root.as_path());
+        let primary = primary_action_model(summary, &self.model.git_settings, remote_running);
+        let ai_busy = self.model.ai_commit_gen.is_busy();
+        let ai_loading_here = self.model.ai_loading_for(&repo_root);
 
         let flags = CommitActionFlags {
             remote_running,
@@ -189,18 +182,18 @@ impl CresoWorkspace {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .capture_action(cx.listener(move |this, _: &MoveUp, window, cx| {
+                            .capture_action(self.listener(move |this, _: &MoveUp, window, cx| {
                                 if this.navigate_git_commit_history(&older_root, true, window, cx) {
                                     cx.stop_propagation();
                                 }
                             }))
-                            .capture_action(cx.listener(move |this, _: &MoveDown, window, cx| {
+                            .capture_action(self.listener(move |this, _: &MoveDown, window, cx| {
                                 if this.navigate_git_commit_history(&newer_root, false, window, cx) {
                                     cx.stop_propagation();
                                 }
                             }))
                             .child(
-                                Textarea::new(view.commit_input)
+                                Textarea::new(&view.commit_input)
                                     .small()
                                     .aria_label("Commit message. Use Up and Down at the text boundaries to browse history."),
                             ),
@@ -233,17 +226,15 @@ impl CresoWorkspace {
                         }
                     }),
             )
-            .child(Self::render_commit_actions(
-                slot, repo_root, primary, flags, cx,
-            ))
+            .child(self.render_commit_actions(slot, repo_root, primary, flags))
     }
 
     fn render_commit_actions(
+        &self,
         slot: usize,
         repo_root: PathBuf,
         primary: PrimaryGitActionModel,
         flags: CommitActionFlags,
-        cx: &Context<'_, Self>,
     ) -> Div {
         let action = primary.action;
         let root_submit = repo_root.clone();
@@ -263,7 +254,7 @@ impl CresoWorkspace {
                         .disabled(primary.disabled)
                         .label(primary.label)
                         .tooltip(primary.tooltip)
-                        .on_click(cx.listener(move |this, _, window, cx| match action {
+                        .on_click(self.listener(move |this, _, window, cx| match action {
                             PrimaryGitAction::ContinueRebase => {
                                 this.git_continue_rebase_async(root_submit.clone(), window, cx);
                             }
@@ -292,16 +283,16 @@ impl CresoWorkspace {
                         })),
                 ),
             )
-            .child(Self::render_commit_dropdown(slot, repo_root, flags, cx))
+            .child(self.render_commit_dropdown(slot, repo_root, flags))
     }
 
     fn render_commit_dropdown(
+        &self,
         slot: usize,
         repo_root: PathBuf,
         flags: CommitActionFlags,
-        cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        let workspace = cx.weak_entity();
+        let workspace = self.workspace();
         Button::new(("git-commit-actions-menu", slot))
             .small()
             .compact()

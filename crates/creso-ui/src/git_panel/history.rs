@@ -1,21 +1,18 @@
 use std::path::Path;
 
 use super::GitPanelSection;
-use super::submodules::{GitRepoView, scoped_row_id};
-use crate::workspace::CresoWorkspace;
+use super::model::GitRepoModel;
+use super::submodules::scoped_row_id;
+use super::view::GitPanelCx;
 use creso_git::CommitNode;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px,
+    App, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, prelude::FluentBuilder as _, px,
 };
 
-impl CresoWorkspace {
-    pub(super) fn render_git_section_tabs(
-        &self,
-        view: &GitRepoView<'_>,
-        cx: &Context<'_, Self>,
-    ) -> Div {
+impl GitPanelCx<'_> {
+    pub(super) fn render_git_section_tabs(&self, view: &GitRepoModel, cx: &App) -> Div {
         let _ = self;
         let theme = cx.theme();
         let active_surface = theme.secondary;
@@ -47,7 +44,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(if changes_active { fg } else { muted })
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(self.listener(move |this, _, _, cx| {
                         this.set_git_panel_section_for_root(
                             &root_changes,
                             GitPanelSection::Changes,
@@ -70,7 +67,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(if history_active { fg } else { muted })
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         this.set_git_panel_section_for_root(
                             &root_history,
                             GitPanelSection::History,
@@ -84,9 +81,9 @@ impl CresoWorkspace {
 
     pub(super) fn render_git_history(
         &self,
-        view: &GitRepoView<'_>,
+        view: &GitRepoModel,
         multi_repo: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -116,7 +113,7 @@ impl CresoWorkspace {
         } else {
             for (idx, node) in view.history.iter().enumerate() {
                 list = list.child(
-                    self.render_git_history_row(slot, &repo_root, idx, node, fg, muted, hover, cx),
+                    self.render_git_history_row(slot, &repo_root, idx, node, fg, muted, hover),
                 );
             }
         }
@@ -141,7 +138,6 @@ impl CresoWorkspace {
         fg: gpui_kit::Hsla,
         muted: gpui_kit::Hsla,
         hover: gpui_kit::Hsla,
-        cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let row_id = scoped_row_id(slot, index);
         let hash = node.hash.clone();
@@ -157,9 +153,7 @@ impl CresoWorkspace {
             node.refs.join(", ")
         };
         let graph = node.graph.clone();
-        let is_active = self.git.active_diff.as_ref().is_some_and(|d| {
-            d.repo_root.as_path() == repo_root && d.commit_rev.as_ref() == Some(&node.hash)
-        });
+        let is_active = self.model.is_active_commit(repo_root, &node.hash);
 
         div()
             .id(("git-history-row", row_id))
@@ -172,7 +166,7 @@ impl CresoWorkspace {
             .cursor_pointer()
             .when(is_active, |row| row.bg(hover))
             .hover(move |s| s.bg(hover))
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_click(self.listener(move |this, _, window, cx| {
                 this.git_open_commit_async(
                     root_open.clone(),
                     hash_open.clone(),
@@ -217,7 +211,7 @@ impl CresoWorkspace {
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.open_create_branch(
                             root_branch.clone(),
