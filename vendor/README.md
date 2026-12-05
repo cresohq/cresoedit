@@ -23,6 +23,7 @@ Files that differ from the published crate:
 | `src/input/editor/indent_guides.rs` (new), `src/input/editor/indent.rs`, `src/input/base/mode.rs`, `src/input/base/element.rs` | Indent guides: GPUI-free row layout (whitespace-only and `\r` lines bridge a block, guides cover wrapped rows), the active guide of the block at the cursor painted stronger, the Explorer's guide color (`border.opacity(0.65)`), an optional guide width (`indent_guide_size` / `set_indent_guide_size`, falls back to the tab size), and `indent_guides_enabled`. |
 | `src/input/editor/lsp/definitions.rs`, `src/input/editor/mod.rs` | Resolve immediate links at the mouse click offset and let providers show compact tooltips on modifier-hover. |
 | `src/input/editor/visible_styles.rs` (new), `src/input/base/kind.rs`, `src/input/editor/mod.rs`, `src/input/base/element.rs` | `VisibleStyleProvider`: application text styles asked during layout for the visible lines only (also without a highlighter), composed over syntax and semantic styles. Used for bracket pair colors. Test: `visible_style_provider_is_asked_for_the_visible_lines_only`. |
+| `src/input/base/state.rs` (`syntax_styles`) | Read-only access to the highlighter's style runs for a byte range, so the minimap beside the editor can color its rows by syntax. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible

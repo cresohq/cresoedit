@@ -63,6 +63,7 @@ impl CresoWorkspace {
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         next.preserve_window_layout(&self.config);
         self.config = next;
+        self.release_minimaps_when_off(cx);
         self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window, cx);
         self.sync_all_editor_soft_wrap(window, cx);
@@ -105,6 +106,7 @@ impl CresoWorkspace {
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         self.config = next;
+        self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
         if show_whitespace_changed {
             self.sync_all_editor_show_whitespace(window, cx);

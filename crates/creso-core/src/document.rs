@@ -337,12 +337,7 @@ impl Document {
     /// Tree-sitter syntax highlighting (such as huge SQL dumps or minified bundles).
     #[must_use]
     pub fn exceeds_syntax_highlight_limits(&self) -> bool {
-        if self.rope.len() > crate::MAX_SYNTAX_HIGHLIGHT_BYTES {
-            return true;
-        }
-        self.rope
-            .lines(LineType::LF)
-            .any(|line| line.len() > crate::MAX_SYNTAX_HIGHLIGHT_LINE_BYTES)
+        crate::rope_exceeds_syntax_highlight_limits(&self.rope)
     }
 
     /// Returns a reference to the underlying [`Rope`] buffer.

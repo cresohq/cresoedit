@@ -40,6 +40,8 @@ pub(crate) struct EditorSlot {
     pub(crate) url_links: TextDecorationCollection,
     /// Bracket pair colorizer, attached only while the setting is on and the language has one.
     pub(crate) bracket_colors: std::cell::Cell<Option<Rc<crate::bracket_colors::BracketColorizer>>>,
+    /// Overview beside the editor; does no work while the minimap is off or hidden.
+    pub(crate) minimap: crate::minimap::Minimap,
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
@@ -140,6 +142,7 @@ impl CresoWorkspace {
                 git_gutter,
                 url_links,
                 bracket_colors: std::cell::Cell::new(None),
+                minimap: crate::minimap::Minimap::default(),
                 selection_occurrences,
                 head_text: None,
                 git_blame: None,

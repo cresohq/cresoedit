@@ -165,6 +165,7 @@ impl CresoWorkspace {
                 )
             },
         );
+        self.add_minimap_rows(text, cx);
         text.row(
             "Bracket pair colors",
             &["bracket", "brackets", "pair", "parentheses", "nesting", "rainbow", "color"],
@@ -349,5 +350,60 @@ impl CresoWorkspace {
             )
         });
         section.finish(cx.theme().muted_foreground)
+    }
+
+    /// Adds the **Minimap** and **Minimap width** rows to the editor settings.
+    fn add_minimap_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
+        text.row(
+            "Minimap",
+            &["overview", "scroll map", "code map"],
+            |label| {
+                let enabled = self.config.minimap;
+                self.render_setting_row(
+                    label,
+                    "Show a scaled-down overview of the file at the right edge of each editor",
+                    Self::render_pill_choice(
+                        "settings-minimap",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        |this, _, cx| this.toggle_minimap(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row("Minimap width", &["overview", "minimap size"], |label| {
+            self.render_minimap_width_row(label, cx)
+        });
+    }
+
+    fn render_minimap_width_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let steps = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                "settings-minimap-width-dec",
+                "−",
+                cx,
+                |this, _, cx| this.step_minimap_width(false, cx),
+            ))
+            .child(
+                div()
+                    .w(rems(3.25))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .text_color(cx.theme().foreground)
+                    .child(format!("{:.0} px", self.config.minimap_width)),
+            )
+            .child(Self::render_step_button(
+                "settings-minimap-width-inc",
+                "+",
+                cx,
+                |this, _, cx| this.step_minimap_width(true, cx),
+            ));
+        self.render_setting_row(label, "Width of the minimap in pixels", steps, cx)
     }
 }

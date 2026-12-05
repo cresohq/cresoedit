@@ -1,16 +1,11 @@
-//! Shortcut keystroke formatting, fixed and customizable key binding registration, and keymap tests.
+//! Shortcut keystroke formatting, fixed non-customizable bindings, and keymap tests.
 
 use gpui_kit::component::input::{
     Paste, Redo, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
     SelectToStartOfLine, Undo,
 };
-use std::collections::BTreeMap;
-use std::rc::Rc;
+use gpui_kit::{KeyBinding, Keystroke};
 
-use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, NoAction};
-use tracing::warn;
-
-use super::{BoundShortcutKey, QuickOpen, SHORTCUT_SPECS, effective_shortcut};
 use super::{
     CloseFileFind, CycleFindField, DismissModal, EDITOR_CONTEXT, MODAL_LIST_CONTEXT,
     MinimizeWindow, ModalSelectNext, ModalSelectPrev, NextTab, PrevTab, Quit, SIDEBAR_TREE_CONTEXT,
@@ -180,72 +175,6 @@ pub(super) fn fixed_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("up", ModalSelectPrev, Some("ModalList && Input")),
         KeyBinding::new("down", ModalSelectNext, Some("ModalList && Input")),
     ]
-}
-
-/// Applies updated customizable shortcut bindings live, unbinding previously bound keys via
-/// [`NoAction`] so changed shortcuts take effect immediately without restarting.
-pub(crate) fn apply_customizable_keybindings(
-    overrides: &BTreeMap<String, String>,
-    previously_bound: &[BoundShortcutKey],
-    cx: &mut App,
-) -> Vec<BoundShortcutKey> {
-    let mut bindings = Vec::new();
-
-    for (old_key, ctx) in previously_bound {
-        if let Some(binding) = load_binding(old_key, Box::new(NoAction), *ctx, cx) {
-            bindings.push(binding);
-        }
-    }
-
-    let mut newly_bound = Vec::new();
-    for spec in SHORTCUT_SPECS {
-        let key = effective_shortcut(spec, overrides);
-        if key.is_empty() {
-            continue;
-        }
-        for &ctx in spec.contexts {
-            if let Some(binding) = load_binding(&key, (spec.build_action)(), ctx, cx) {
-                bindings.push(binding);
-                newly_bound.push((key.clone(), ctx));
-            }
-        }
-    }
-
-    // Keep convenient secondary alias `cmd-p` for Quick Open when user hasn't customized it.
-    if !overrides.contains_key("quick_open")
-        && let Some(binding) = load_binding("cmd-p", Box::new(QuickOpen), None, cx)
-    {
-        bindings.push(binding);
-        newly_bound.push((String::from("cmd-p"), None));
-    }
-
-    cx.bind_keys(bindings);
-    newly_bound
-}
-
-fn load_binding(
-    keystroke: &str,
-    action: Box<dyn Action>,
-    context: Option<&str>,
-    cx: &App,
-) -> Option<KeyBinding> {
-    let predicate = match context {
-        Some(raw) => match KeyBindingContextPredicate::parse(raw) {
-            Ok(parsed) => Some(Rc::new(parsed)),
-            Err(err) => {
-                warn!(context = raw, ?err, "Invalid keybinding context predicate");
-                return None;
-            }
-        },
-        None => None,
-    };
-    match KeyBinding::load(keystroke, action, predicate, false, None, cx) {
-        Ok(binding) => Some(binding),
-        Err(err) => {
-            warn!(keystroke, ?err, "Ignoring invalid shortcut keystroke");
-            None
-        }
-    }
 }
 
 #[cfg(test)]

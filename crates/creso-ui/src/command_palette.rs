@@ -93,6 +93,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::toggle_terminal,
     },
     PaletteCommand {
+        label: "Editor: Toggle Minimap",
+        keywords: "overview scroll map",
+        execute: |workspace, _, cx| workspace.toggle_minimap(cx),
+    },
+    PaletteCommand {
         label: "Editor: Toggle Split",
         keywords: "pane layout",
         execute: CresoWorkspace::toggle_split_editor,

@@ -18,6 +18,8 @@ use crate::{CoreError, LanguageId};
 #[test]
 fn defaults_match_expected_layout_and_scale_values() {
     let cfg = AppConfig::default();
+    assert!(cfg.minimap);
+    assert!((cfg.minimap_width - super::DEFAULT_MINIMAP_WIDTH).abs() < f32::EPSILON);
     assert!(cfg.autosave);
     assert_eq!(cfg.autosave_delay_ms, 0);
     assert!(!cfg.soft_wrap);
@@ -419,4 +421,15 @@ fn show_whitespace_round_trips_and_defaults_off_for_old_configs() -> Result<(), 
     fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
     assert!(!AppConfig::load(&path)?.show_whitespace);
     Ok(())
+}
+
+#[test]
+fn minimap_width_is_clamped_to_its_range() {
+    let mut cfg = AppConfig::default();
+    assert!((cfg.set_minimap_width(10.0) - super::MIN_MINIMAP_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_minimap_width(999.0) - super::MAX_MINIMAP_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_minimap_width(f32::NAN) - super::DEFAULT_MINIMAP_WIDTH).abs() < f32::EPSILON);
+    cfg.minimap_width = 5.0;
+    cfg.clamp_values();
+    assert!((cfg.minimap_width - super::MIN_MINIMAP_WIDTH).abs() < f32::EPSILON);
 }
