@@ -5,6 +5,11 @@ new version heading.
 
 ## Unreleased
 
+### Performance
+
+- Typing with instant autosave no longer redraws the whole window twice per keystroke, and the Git sidebar no longer redraws on every key.
+- The open-tabs menu no longer flashes an unsaved marker while autosave is saving the file.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

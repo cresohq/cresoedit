@@ -196,6 +196,9 @@ impl CresoWorkspace {
                 .insert(target_path.to_path_buf(), stamp);
         }
         self.sync_editor_to_document(doc_id, cx);
+        let showed_dirty = self.shows_dirty_indicator(doc_id);
+        let previous_notice = self.status.notice.clone();
+        let config_reloaded = reloaded_cfg.is_some();
         self.git.worktree.stale_docs.remove(&doc_id);
         self.extensions.forget_document(doc_id);
         let display_name = target_path
@@ -240,9 +243,20 @@ impl CresoWorkspace {
             if close_after {
                 self.set_info("Saved the earlier revision. The tab still has unsaved changes.");
             }
-            self.modal.pending_close = None;
-            self.update_window_title(window, cx);
-            cx.notify();
+            let change = SavedStateChange {
+                dirty_marker: showed_dirty != self.shows_dirty_indicator(doc_id),
+                path: previous_language.is_some(),
+                other: previous_notice != self.status.notice
+                    || close_after
+                    || config_reloaded
+                    || self.modal.pending_close.take().is_some(),
+            };
+            if change.affects_title() {
+                self.update_window_title(window, cx);
+            }
+            if change.is_visible() {
+                cx.notify();
+            }
         }
     }
 
@@ -255,5 +269,70 @@ impl CresoWorkspace {
         }
         slot.synced_revision = slot.revision;
         self.adopt_editor_text(doc_id, cx);
+    }
+}
+
+/// What a finished save changed on screen. With instant autosave every keystroke ends in a save
+/// that shows nothing new (hidden dirty marker, same `Saved:` notice), so it must not rebuild the
+/// workspace.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct SavedStateChange {
+    /// The tab and title dirty marker appeared or disappeared.
+    dirty_marker: bool,
+    /// The document moved to another path (tab label, title, session).
+    path: bool,
+    /// The status notice changed, or a close request, pending close dialog, or reloaded config
+    /// was handled.
+    other: bool,
+}
+
+impl SavedStateChange {
+    /// Whether the window title (and session snapshot) may differ.
+    const fn affects_title(self) -> bool {
+        self.dirty_marker || self.path
+    }
+
+    /// Whether the workspace shows anything different.
+    const fn is_visible(self) -> bool {
+        self.dirty_marker || self.path || self.other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SavedStateChange;
+
+    #[test]
+    fn repeated_autosave_changes_nothing_visible() {
+        let change = SavedStateChange::default();
+        assert!(!change.is_visible());
+        assert!(!change.affects_title());
+    }
+
+    #[test]
+    fn dirty_marker_and_path_update_title() {
+        for change in [
+            SavedStateChange {
+                dirty_marker: true,
+                ..SavedStateChange::default()
+            },
+            SavedStateChange {
+                path: true,
+                ..SavedStateChange::default()
+            },
+        ] {
+            assert!(change.affects_title());
+            assert!(change.is_visible());
+        }
+    }
+
+    #[test]
+    fn notice_and_close_redraw_without_title() {
+        let change = SavedStateChange {
+            other: true,
+            ..SavedStateChange::default()
+        };
+        assert!(!change.affects_title());
+        assert!(change.is_visible());
     }
 }

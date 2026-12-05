@@ -451,7 +451,7 @@ impl CresoWorkspace {
             .filter_map(|doc_id| {
                 let doc = self.tabs.document(doc_id)?;
                 let mut label = doc.display_name();
-                if doc.is_dirty() {
+                if self.show_dirty_indicator(doc) {
                     label.push_str(" •");
                 }
                 let is_active = self.git.active_diff.is_none() && pane.active_doc == Some(doc_id);

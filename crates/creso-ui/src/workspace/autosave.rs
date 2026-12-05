@@ -29,6 +29,13 @@ impl CresoWorkspace {
         doc.is_dirty() && !covers
     }
 
+    /// Whether the tab of `doc_id` currently shows the unsaved marker.
+    pub(super) fn shows_dirty_indicator(&self, doc_id: DocumentId) -> bool {
+        self.tabs
+            .document(doc_id)
+            .is_some_and(|doc| self.show_dirty_indicator(doc))
+    }
+
     pub(super) fn schedule_autosave(
         &mut self,
         doc_id: DocumentId,

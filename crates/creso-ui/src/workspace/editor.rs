@@ -261,11 +261,14 @@ impl CresoWorkspace {
         slot.pending_change.complete();
         slot.revision = slot.revision.wrapping_add(1);
         slot.synced_revision = slot.revision;
-        let was_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        let showed_dirty = self.shows_dirty_indicator(doc_id);
         let Some(updated_text) = self.adopt_editor_text(doc_id, cx) else {
             return;
         };
         let is_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        // Instant autosave hides the unsaved marker, so the raw dirty flag flipping on every
+        // keystroke (and back when the save lands) changes nothing the workspace shows.
+        let dirty_marker_changed = showed_dirty != self.shows_dirty_indicator(doc_id);
         let preview_pinned = is_dirty && self.pin_edited_preview(doc_id, cx);
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
@@ -273,7 +276,7 @@ impl CresoWorkspace {
         self.rescan_color_previews(doc_id, window, cx);
         self.schedule_autosave(doc_id, window, cx);
         // The title (and session snapshot) only depend on the dirty marker, not on the text.
-        if was_dirty != is_dirty {
+        if dirty_marker_changed {
             self.update_window_title(window, cx);
         }
         // Panes redraw from their editor's own notification. Notify the workspace only for what
@@ -282,7 +285,7 @@ impl CresoWorkspace {
         // Notifying on every keystroke would rebuild every pane and the status bar model.
         let swatches_cleared = had_swatches && !self.has_color_previews(doc_id);
         let markdown_preview_synced = self.sync_markdown_previews_for_source(doc_id, cx);
-        if was_dirty != is_dirty || preview_pinned || swatches_cleared || markdown_preview_synced {
+        if dirty_marker_changed || preview_pinned || swatches_cleared || markdown_preview_synced {
             cx.notify();
         }
     }
