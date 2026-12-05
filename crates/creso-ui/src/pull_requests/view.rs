@@ -3,7 +3,10 @@
 //! Every `gh` call runs on the background executor and only while the view is open or the user
 //! acts. Nothing polls: the list refreshes when the view opens and on the Refresh button.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+use creso_agents::ProviderId;
 
 use creso_github::{
     GhCli, GhError, GhStatus, MergeMethod, PullRequestDetail, PullRequestSummary, ReviewAction,
@@ -44,6 +47,8 @@ pub(crate) struct PullRequestsView {
     pub(super) gh: Option<GhStatus>,
     /// Comment / review message.
     pub(super) message: Entity<TextareaState>,
+    /// Review chat per PR, reused when "Review with agent" is clicked again.
+    pub(super) review_chats: HashMap<u64, (ProviderId, String)>,
 }
 
 impl PullRequestsView {
@@ -64,6 +69,7 @@ impl PullRequestsView {
             model: PrViewModel::default(),
             gh: SharedGhStatus::cached(cx).cloned(),
             message,
+            review_chats: HashMap::new(),
         }
     }
 
@@ -74,6 +80,21 @@ impl PullRequestsView {
             self.model = PrViewModel::default();
             cx.notify();
         }
+    }
+
+    /// `true` when the signed-in `gh` account opened the selected PR (GitHub does not allow
+    /// approving or requesting changes on your own pull request).
+    pub(super) fn selected_pr_is_own(&self) -> bool {
+        let Some(GhStatus::Ready {
+            account: Some(account),
+            ..
+        }) = &self.gh
+        else {
+            return false;
+        };
+        self.model
+            .selected_summary()
+            .is_some_and(|pr| pr.author.eq_ignore_ascii_case(account))
     }
 
     pub(super) fn gh(&self) -> Option<GhCli> {

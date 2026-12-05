@@ -216,7 +216,9 @@ impl AgentRegistry {
         }
     }
 
-    fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
+    /// Sends `prompt` to the chat `chat_id` in `cwd`: reconnects it if parked, queues the prompt
+    /// while it is busy, and sends it right away otherwise.
+    pub(crate) fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
         let trimmed = prompt.trim();
         if trimmed.is_empty() {
             return;

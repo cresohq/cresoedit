@@ -37,6 +37,9 @@ impl PullRequestsView {
             return;
         };
         let prompt = review_chat_prompt(provider, pr.number, &pr.title, &pr.base, &pr.head);
+        if self.reuse_review_chat(pr.number, provider, &prompt, window, cx) {
+            return;
+        }
         let title = format!("Review PR #{}", pr.number);
         let created = AgentRegistry::create_chat(
             &self.project,
@@ -55,19 +58,10 @@ impl PullRequestsView {
                 return;
             }
         };
-        let post = self
-            .workspace
-            .read_with(cx, |ws, _| ws.config.github_post_agent_reviews)
-            .unwrap_or(true);
-        if post && let Some(gh) = self.gh() {
-            let number = pr.number;
-            let view = cx.weak_entity();
-            AgentRegistry::watch_turn_end(
-                created.chat_id.clone(),
-                move |end, cx| post_review(gh, number, provider, end, view, cx),
-                cx,
-            );
-        }
+        self.review_chats
+            .insert(pr.number, (provider, created.chat_id.clone()));
+        self.watch_review(pr.number, provider, created.chat_id.clone(), cx);
+        let post = self.posts_reviews(cx);
         self.model.finish_action(Ok(if post {
             format!(
                 "{} is reviewing #{}. Its findings will be posted to the PR.",
@@ -82,6 +76,79 @@ impl PullRequestsView {
             crate::workspace::pull_requests::show_agent_chat(ws, local_id, window, cx);
         });
         cx.notify();
+    }
+}
+
+impl PullRequestsView {
+    fn posts_reviews(&self, cx: &App) -> bool {
+        self.workspace
+            .read_with(cx, |ws, _| ws.config.github_post_agent_reviews)
+            .unwrap_or(true)
+    }
+
+    /// Posts the findings when the review chat's turn ends (if the setting is on).
+    fn watch_review(
+        &self,
+        number: u64,
+        provider: ProviderId,
+        chat_id: String,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.posts_reviews(cx) {
+            return;
+        }
+        let Some(gh) = self.gh() else {
+            return;
+        };
+        let view = cx.weak_entity();
+        AgentRegistry::watch_turn_end(
+            chat_id,
+            move |end, cx| post_review(gh, number, provider, end, view, cx),
+            cx,
+        );
+    }
+
+    /// Opens the PR's existing review chat of `provider` instead of starting another one. An
+    /// idle chat reviews the PR again; a busy one is only shown. Returns `false` when there is
+    /// no such chat (never started, other provider, or archived).
+    fn reuse_review_chat(
+        &mut self,
+        number: u64,
+        provider: ProviderId,
+        prompt: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some((chat_provider, chat_id)) = self.review_chats.get(&number).cloned() else {
+            return false;
+        };
+        let session = cx
+            .try_global::<AgentRegistry>()
+            .and_then(|reg| reg.workspace(&self.project))
+            .and_then(|rt| rt.session_by_chat_id(&chat_id))
+            .map(|s| (s.local_id, s.run_state.is_busy()));
+        let Some((local_id, busy)) = session.filter(|_| chat_provider == provider) else {
+            self.review_chats.remove(&number);
+            return false;
+        };
+        if busy {
+            self.model.finish_action(Ok(format!(
+                "{} is still reviewing #{number}.",
+                provider.display_name()
+            )));
+        } else {
+            self.watch_review(number, provider, chat_id.clone(), cx);
+            AgentRegistry::handle_remote_send_prompt(&self.project, &chat_id, prompt, cx);
+            self.model.finish_action(Ok(format!(
+                "{} is reviewing #{number} again in the same chat.",
+                provider.display_name()
+            )));
+        }
+        let _ = self.workspace.update(cx, |ws, cx| {
+            crate::workspace::pull_requests::show_agent_chat(ws, local_id, window, cx);
+        });
+        cx.notify();
+        true
     }
 }
 

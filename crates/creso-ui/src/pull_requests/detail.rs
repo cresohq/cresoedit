@@ -285,12 +285,17 @@ impl PullRequestsView {
 
     fn render_composer(&self, cx: &Context<'_, Self>) -> Div {
         let busy = self.model.busy.is_some();
+        let own = self.selected_pr_is_own();
         let button = |id: &'static str, label: &'static str, action: PrAction| {
+            let blocked = own && action != PrAction::Comment;
             Button::new(id)
                 .small()
                 .ghost()
                 .label(label)
-                .disabled(busy)
+                .disabled(busy || blocked)
+                .when(blocked, |button| {
+                    button.tooltip("GitHub does not allow this on your own pull request")
+                })
                 .on_click(cx.listener(move |view, _, window, cx| {
                     view.run_action(action, window, cx);
                 }))
