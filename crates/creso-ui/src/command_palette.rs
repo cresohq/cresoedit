@@ -93,6 +93,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::toggle_terminal,
     },
     PaletteCommand {
+        label: "Tasks: Run Task",
+        keywords: "run command script build test terminal",
+        execute: crate::tasks::open_run_task_picker,
+    },
+    PaletteCommand {
         label: "Editor: Toggle Split",
         keywords: "pane layout",
         execute: CresoWorkspace::toggle_split_editor,
@@ -160,6 +165,8 @@ mod tests {
             (">theme", "Theme: Choose Color"),
             (">terminal", "Terminal: Toggle"),
             (">collapse folders", "Files: Collapse All Folders"),
+            (">run task", "Tasks: Run Task"),
+            (">tasks", "Tasks: Run Task"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

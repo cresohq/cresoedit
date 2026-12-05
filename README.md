@@ -230,6 +230,7 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 | `⌘L` | Toggle the agent dock or return to it from the full-window agent workspace |
 | `⌘I` | Toggle the full-window agent workspace |
 | `⌘Y` | Toggle the terminal |
+| `⌘⌥R` | Run a saved project task |
 | `⌘D` | Select the next occurrence |
 | `⌘/` | Toggle line comment |
 | `F12` / `⌘`-click | Go to definition |

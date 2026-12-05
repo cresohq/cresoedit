@@ -16,6 +16,7 @@ pub(crate) mod section;
 mod sidebar;
 mod skills;
 mod speech;
+mod tasks;
 #[cfg(target_os = "macos")]
 mod updates;
 
@@ -41,6 +42,7 @@ pub(crate) enum SettingsCategory {
     Appearance,
     Files,
     Shortcuts,
+    Tasks,
     Agents,
     Skills,
     Remote,
@@ -79,6 +81,7 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "Keyboard Shortcuts",
         "settings-nav-shortcuts",
     ),
+    (SettingsCategory::Tasks, "Tasks", "settings-nav-tasks"),
     (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
     (SettingsCategory::Skills, "Skills", "settings-nav-skills"),
     (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
@@ -319,6 +322,7 @@ impl CresoWorkspace {
             SettingsCategory::Appearance => self.render_settings_appearance_page(query, cx),
             SettingsCategory::Files => self.render_settings_files(query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
+            SettingsCategory::Tasks => tasks::render_settings_tasks(self, query, cx),
             SettingsCategory::Agents => self.render_settings_agents(query, cx),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),

@@ -196,6 +196,8 @@ impl CresoWorkspace {
 
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
+        // One small background read so Settings → Tasks (and its search hits) are current.
+        crate::tasks::reload_project_tasks(self, cx);
 
         self.modal.active = Some(ActiveModal::Settings(Box::new(SettingsModalState {
             category: SettingsCategory::default(),
@@ -227,6 +229,9 @@ impl CresoWorkspace {
         };
         if let Some(search) = search {
             search.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        if category == SettingsCategory::Tasks {
+            crate::tasks::reload_project_tasks(self, cx);
         }
         cx.notify();
     }

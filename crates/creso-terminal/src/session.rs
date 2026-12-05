@@ -4,12 +4,14 @@ use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
+use std::time::Duration;
 
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tracing::{debug, warn};
 
+use crate::command::{CommandSpec, TerminalExit, is_login_shell, shell_command_args};
 use crate::emulator::{MIN_COLS, MIN_ROWS, TerminalEmulator};
 use crate::error::TerminalError;
 use crate::snapshot::TerminalSnapshot;
@@ -18,6 +20,12 @@ use crate::snapshot::TerminalSnapshot;
 const DEFAULT_SCROLLBACK_LEN: usize = 5_000;
 /// Chunk size for background PTY reads.
 const READ_BUFFER_SIZE: usize = 4_096;
+/// How often the reader thread polls a finished command for its exit status.
+const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
+/// Number of exit polls before giving up (the PTY closed but the process lingers).
+const EXIT_POLL_ATTEMPTS: u32 = 100;
+
+type SharedChild = Arc<Mutex<Option<Box<dyn Child + Send + Sync>>>>;
 
 /// Live native PTY terminal session with background output parsing and lock-free revision polling.
 ///
@@ -28,7 +36,12 @@ pub struct TerminalSession {
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     /// Taken in [`Drop`] so the shell can be stopped and reaped off the caller's thread.
-    child: Option<Box<dyn Child + Send + Sync>>,
+    child: SharedChild,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    /// Set once by the reader thread when a command session's process has ended.
+    exit: Arc<OnceLock<TerminalExit>>,
+    /// `true` after [`Self::interrupt`] sent `Ctrl+C`; the next stop request escalates.
+    interrupted: AtomicBool,
     alive: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
     cwd: Option<PathBuf>,
@@ -55,6 +68,44 @@ impl TerminalSession {
     /// Returns [`TerminalError::PtyOpen`] if the OS PTY cannot be opened or cloned, or
     /// [`TerminalError::SpawnShell`] if the shell process or reader thread fails to start.
     pub fn spawn(cwd: Option<&Path>, rows: u16, cols: u16) -> Result<Self, TerminalError> {
+        let shell = resolve_shell();
+        let mut cmd = CommandBuilder::new(&shell);
+        if cfg!(unix) && is_login_shell(&shell) {
+            cmd.arg("-l");
+        }
+        Self::spawn_with(cmd, cwd, rows, cols, false)
+    }
+
+    /// Runs one command line through the user's shell inside a native PTY.
+    ///
+    /// The session ends when the command exits; [`Self::exit_status`] then reports how it
+    /// ended and a dimmed `[Task exited with code N]` line is appended to the output.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::spawn`].
+    pub fn spawn_command(
+        cwd: Option<&Path>,
+        rows: u16,
+        cols: u16,
+        spec: &CommandSpec,
+    ) -> Result<Self, TerminalError> {
+        let shell = resolve_shell();
+        let mut cmd = CommandBuilder::new(&shell);
+        cmd.args(shell_command_args(&shell, &spec.command));
+        for (key, value) in &spec.env {
+            cmd.env(key, value);
+        }
+        Self::spawn_with(cmd, cwd, rows, cols, true)
+    }
+
+    fn spawn_with(
+        mut cmd: CommandBuilder,
+        cwd: Option<&Path>,
+        rows: u16,
+        cols: u16,
+        report_exit: bool,
+    ) -> Result<Self, TerminalError> {
         let rows = rows.max(MIN_ROWS);
         let cols = cols.max(MIN_COLS);
 
@@ -68,13 +119,20 @@ impl TerminalSession {
             })
             .map_err(|err| TerminalError::PtyOpen(err.to_string()))?;
 
-        let shell = resolve_shell();
-        let mut cmd = CommandBuilder::new(&shell);
-        configure_shell_args(&mut cmd, &shell);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
 
         let effective_cwd = cwd.filter(|dir| dir.is_dir()).map(Path::to_path_buf);
+        // A task must not silently run somewhere else when its directory is missing.
+        if report_exit
+            && let Some(dir) = cwd
+            && effective_cwd.is_none()
+        {
+            return Err(TerminalError::SpawnShell(format!(
+                "working directory not found: {}",
+                dir.display()
+            )));
+        }
         if let Some(dir) = &effective_cwd {
             cmd.cwd(dir);
         }
@@ -84,6 +142,7 @@ impl TerminalSession {
             .spawn_command(cmd)
             .map_err(|err| TerminalError::SpawnShell(err.to_string()))?;
 
+        let killer = child.clone_killer();
         // Drop the slave handle immediately so the master receives EOF when the shell exits.
         drop(pair.slave);
 
@@ -103,19 +162,25 @@ impl TerminalSession {
         )));
         let alive = Arc::new(AtomicBool::new(true));
         let revision = Arc::new(AtomicU64::new(1));
+        let child: SharedChild = Arc::new(Mutex::new(Some(child)));
+        let exit = Arc::new(OnceLock::new());
 
-        spawn_reader_thread(
+        spawn_reader_thread(ReaderState {
             reader,
-            Arc::clone(&emulator),
-            Arc::clone(&alive),
-            Arc::clone(&revision),
-        )?;
+            emulator: Arc::clone(&emulator),
+            alive: Arc::clone(&alive),
+            revision: Arc::clone(&revision),
+            exit_watch: report_exit.then(|| (Arc::clone(&child), Arc::clone(&exit))),
+        })?;
 
         Ok(Self {
             emulator,
             master: Mutex::new(pair.master),
             writer: Mutex::new(writer),
-            child: Some(child),
+            child,
+            killer: Mutex::new(killer),
+            exit,
+            interrupted: AtomicBool::new(false),
             alive,
             revision,
             cwd: effective_cwd,
@@ -220,6 +285,30 @@ impl TerminalSession {
         lock_unpoisoned(&self.emulator).snapshot(is_alive, revision)
     }
 
+    /// How a command session ended (`None` while running, for shells, or if unknown).
+    pub fn exit_status(&self) -> Option<&TerminalExit> {
+        self.exit.get()
+    }
+
+    /// Asks the running program to stop.
+    ///
+    /// The first call sends `Ctrl+C` (`SIGINT` to the foreground process group, like pressing
+    /// it in the terminal); later calls send `SIGHUP` to the shell process. Does nothing once
+    /// the session has ended.
+    pub fn interrupt(&self) {
+        if !self.is_alive() {
+            return;
+        }
+        if self.interrupted.swap(true, Ordering::AcqRel) {
+            let killed = lock_unpoisoned(&self.killer).kill();
+            if let Err(err) = killed {
+                debug!(error = %err, "PTY child already exited before stop");
+            }
+        } else if let Err(err) = self.write_bytes(b"\x03") {
+            debug!(error = %err, "ignoring Ctrl+C write failure during stop");
+        }
+    }
+
     /// Returns the initial working directory of the session, if one was configured and existed.
     pub fn cwd(&self) -> Option<&Path> {
         self.cwd.as_deref()
@@ -229,7 +318,8 @@ impl TerminalSession {
 impl Drop for TerminalSession {
     fn drop(&mut self) {
         self.alive.store(false, Ordering::Release);
-        if let Some(child) = self.child.take() {
+        let child = lock_unpoisoned(&self.child).take();
+        if let Some(child) = child {
             reap_child_in_background(child);
         }
     }
@@ -285,28 +375,25 @@ fn resolve_shell() -> String {
     }
 }
 
-/// Adds interactive login flags for common Unix shells so the user's PATH and profile load.
-#[cfg(unix)]
-fn configure_shell_args(cmd: &mut CommandBuilder, shell: &str) {
-    let basename = Path::new(shell)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    if matches!(basename, "zsh" | "bash" | "fish") {
-        cmd.arg("-l");
-    }
-}
-
-#[cfg(not(unix))]
-fn configure_shell_args(_cmd: &mut CommandBuilder, _shell: &str) {}
-
-/// Spawns the dedicated OS thread that streams PTY output into the [`TerminalEmulator`].
-fn spawn_reader_thread(
-    mut reader: Box<dyn Read + Send>,
+/// Everything the background reader thread owns.
+struct ReaderState {
+    reader: Box<dyn Read + Send>,
     emulator: Arc<Mutex<TerminalEmulator>>,
     alive: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
-) -> Result<(), TerminalError> {
+    /// Set for command sessions: where to poll and record the exit status after EOF.
+    exit_watch: Option<(SharedChild, Arc<OnceLock<TerminalExit>>)>,
+}
+
+/// Spawns the dedicated OS thread that streams PTY output into the [`TerminalEmulator`].
+fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
+    let ReaderState {
+        mut reader,
+        emulator,
+        alive,
+        revision,
+        exit_watch,
+    } = state;
     thread::Builder::new()
         .name("creso-pty-reader".to_owned())
         .spawn(move || {
@@ -330,6 +417,12 @@ fn spawn_reader_thread(
                     }
                 }
             }
+            if let Some((child, exit)) = exit_watch
+                && let Some(status) = wait_for_exit(&child)
+            {
+                lock_unpoisoned(&emulator).process(status.footer().as_bytes());
+                let _ = exit.set(status);
+            }
             alive.store(false, Ordering::Release);
             revision.fetch_add(1, Ordering::Release);
         })
@@ -337,83 +430,26 @@ fn spawn_reader_thread(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use std::time::{Duration, Instant};
-
-    use super::*;
-
-    #[test]
-    fn resolve_shell_returns_non_empty_path() {
-        assert_ne!(resolve_shell().trim(), "");
-    }
-
-    #[test]
-    fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
-        let temp_dir = std::env::temp_dir();
-        let session = match TerminalSession::spawn(Some(&temp_dir), 24, 80) {
-            Ok(session) => session,
-            Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
-                // Restricted CI sandboxes may disallow PTY device creation; skip gracefully.
-                debug!(%reason, "skipping live PTY smoke test in restricted sandbox");
-                return Ok(());
+/// Polls the child for its exit status without holding the lock between attempts, so dropping
+/// the session (which takes the child) never waits on this thread.
+fn wait_for_exit(child: &SharedChild) -> Option<TerminalExit> {
+    for _ in 0..EXIT_POLL_ATTEMPTS {
+        {
+            let mut guard = lock_unpoisoned(child);
+            let running = guard.as_mut()?;
+            match running.try_wait() {
+                Ok(Some(status)) => return Some(TerminalExit::from(&status)),
+                Ok(None) => {}
+                Err(err) => {
+                    debug!(error = %err, "could not query PTY child exit status");
+                    return None;
+                }
             }
-            Err(err) => return Err(Box::new(err)),
-        };
-
-        assert!(session.revision() >= 1);
-        assert_eq!(session.cwd(), Some(temp_dir.as_path()));
-        assert!(format!("{session:?}").contains("TerminalSession"));
-
-        session.resize(28, 90)?;
-        let resized = session.snapshot();
-        assert_eq!(resized.num_rows, 28);
-        assert_eq!(resized.num_cols, 90);
-
-        session.write_str("printf 'CRESO_PTY_OK\\n'\r")?;
-
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let mut saw_marker = false;
-        while Instant::now() < deadline {
-            let snap = session.snapshot();
-            let full_text: String = snap
-                .rows
-                .iter()
-                .flat_map(|row| row.spans.iter().map(|span| span.text.as_str()))
-                .collect();
-            if full_text.contains("CRESO_PTY_OK") {
-                saw_marker = true;
-                break;
-            }
-            thread::sleep(Duration::from_millis(25));
         }
-
-        assert!(saw_marker, "expected PTY output to contain CRESO_PTY_OK");
-
-        session.scroll_by(5);
-        session.scroll_to_bottom();
-        assert_eq!(session.snapshot().scrollback_offset, 0);
-
-        session.clear();
-        drop(session);
-        Ok(())
+        thread::sleep(EXIT_POLL_INTERVAL);
     }
-
-    #[test]
-    fn dropping_a_live_session_does_not_wait_for_the_shell()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let session = match TerminalSession::spawn(None, 24, 80) {
-            Ok(session) => session,
-            Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
-                debug!(%reason, "skipping PTY drop test in restricted sandbox");
-                return Ok(());
-            }
-            Err(err) => return Err(Box::new(err)),
-        };
-        let started = Instant::now();
-        drop(session);
-        // An inline `portable-pty` kill sleeps at least 50 ms before re-checking the child.
-        assert!(started.elapsed() < Duration::from_millis(40));
-        Ok(())
-    }
+    None
 }
+
+#[cfg(test)]
+mod tests;

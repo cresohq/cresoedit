@@ -1,0 +1,185 @@
+use std::time::{Duration, Instant};
+
+use super::*;
+
+#[test]
+fn resolve_shell_returns_non_empty_path() {
+    assert_ne!(resolve_shell().trim(), "");
+}
+
+#[test]
+fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
+    let temp_dir = std::env::temp_dir();
+    let session = match TerminalSession::spawn(Some(&temp_dir), 24, 80) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            // Restricted CI sandboxes may disallow PTY device creation; skip gracefully.
+            debug!(%reason, "skipping live PTY smoke test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+
+    assert!(session.revision() >= 1);
+    assert_eq!(session.cwd(), Some(temp_dir.as_path()));
+    assert!(format!("{session:?}").contains("TerminalSession"));
+
+    session.resize(28, 90)?;
+    let resized = session.snapshot();
+    assert_eq!(resized.num_rows, 28);
+    assert_eq!(resized.num_cols, 90);
+
+    session.write_str("printf 'CRESO_PTY_OK\\n'\r")?;
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut saw_marker = false;
+    while Instant::now() < deadline {
+        let snap = session.snapshot();
+        let full_text: String = snap
+            .rows
+            .iter()
+            .flat_map(|row| row.spans.iter().map(|span| span.text.as_str()))
+            .collect();
+        if full_text.contains("CRESO_PTY_OK") {
+            saw_marker = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+
+    assert!(saw_marker, "expected PTY output to contain CRESO_PTY_OK");
+
+    session.scroll_by(5);
+    session.scroll_to_bottom();
+    assert_eq!(session.snapshot().scrollback_offset, 0);
+
+    session.clear();
+    drop(session);
+    Ok(())
+}
+
+#[test]
+fn dropping_a_live_session_does_not_wait_for_the_shell() -> Result<(), Box<dyn std::error::Error>> {
+    let session = match TerminalSession::spawn(None, 24, 80) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping PTY drop test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    let started = Instant::now();
+    drop(session);
+    // An inline `portable-pty` kill sleeps at least 50 ms before re-checking the child.
+    assert!(started.elapsed() < Duration::from_millis(40));
+    Ok(())
+}
+
+fn snapshot_text(session: &TerminalSession) -> String {
+    session
+        .snapshot()
+        .rows
+        .iter()
+        .map(crate::TerminalRow::plain_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn wait_until_ended(session: &TerminalSession) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if !session.is_alive() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    false
+}
+
+#[test]
+fn command_session_reports_exit_code_env_and_footer() -> Result<(), Box<dyn std::error::Error>> {
+    let temp_dir = std::env::temp_dir();
+    let spec = CommandSpec {
+        command: "printf 'VALUE=%s\\n' \"$CRESO_TASK_VAR\"; exit 3".to_owned(),
+        env: vec![("CRESO_TASK_VAR".to_owned(), "from-task".to_owned())],
+    };
+    let session = match TerminalSession::spawn_command(Some(&temp_dir), 24, 80, &spec) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping command PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(wait_until_ended(&session), "command session did not end");
+    let exit = session.exit_status().ok_or("missing exit status")?;
+    assert_eq!(exit.code, 3);
+    assert!(!exit.success());
+    let text = snapshot_text(&session);
+    assert!(text.contains("VALUE=from-task"), "output: {text}");
+    assert!(text.contains("[Task exited with code 3]"), "output: {text}");
+    // Stopping an ended task is a no-op.
+    session.interrupt();
+    Ok(())
+}
+
+#[test]
+fn interrupt_stops_a_running_command() -> Result<(), Box<dyn std::error::Error>> {
+    let spec = CommandSpec {
+        command: "sleep 30".to_owned(),
+        env: Vec::new(),
+    };
+    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping interrupt PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    thread::sleep(Duration::from_millis(300));
+    assert!(session.is_alive());
+    session.interrupt();
+    if !wait_until_ended(&session) {
+        // A shell that ignores SIGINT is stopped by the escalated second request.
+        session.interrupt();
+        assert!(wait_until_ended(&session), "command did not stop");
+    }
+    let exit = session.exit_status().ok_or("missing exit status")?;
+    assert!(!exit.success());
+    Ok(())
+}
+
+#[test]
+fn interactive_shell_has_no_exit_status() -> Result<(), Box<dyn std::error::Error>> {
+    let session = match TerminalSession::spawn(None, 24, 80) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping shell PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(session.exit_status().is_none());
+    Ok(())
+}
+
+#[test]
+fn command_session_refuses_missing_working_directory() {
+    let missing = std::env::temp_dir().join("creso-task-cwd-that-does-not-exist");
+    let spec = CommandSpec {
+        command: "true".to_owned(),
+        env: Vec::new(),
+    };
+    let result = TerminalSession::spawn_command(Some(&missing), 24, 80, &spec);
+    let refused = match &result {
+        Err(TerminalError::SpawnShell(reason)) => reason.contains("working directory not found"),
+        // Restricted sandboxes may fail earlier, when opening the PTY.
+        Err(TerminalError::PtyOpen(_)) => true,
+        _ => false,
+    };
+    assert!(
+        refused,
+        "expected a missing-directory error, got {result:?}"
+    );
+}

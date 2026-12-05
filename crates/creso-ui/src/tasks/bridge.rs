@@ -1,0 +1,142 @@
+//! Workspace wiring for tasks: Run Task entry points, running in the terminal, tasks file.
+//!
+//! Free functions over [`CresoWorkspace`] so the coordinator does not grow another `impl` file.
+
+use std::path::PathBuf;
+
+use creso_projects::tasks::{ensure_tasks_file, tasks_file_path};
+use gpui_kit::{AppContext as _, ClipboardItem, Context, Window};
+
+use super::{TaskPicker, TaskPickerEvent, TaskRun};
+use crate::actions::RunTask;
+use crate::modals::ActiveModal;
+use crate::workspace::CresoWorkspace;
+
+type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
+
+fn active_project_root(ws: &CresoWorkspace) -> Option<PathBuf> {
+    ws.explorer.tree.as_ref().map(|idx| idx.root_path.clone())
+}
+
+/// Re-reads the active project's tasks file in the background.
+pub(crate) fn reload_project_tasks(ws: &CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
+    let root = active_project_root(ws);
+    ws.modal
+        .tasks
+        .update(cx, |tasks, cx| tasks.reload(root, cx));
+}
+
+/// `RunTask` action handler (default shortcut ⌘⌥R).
+pub(crate) fn on_run_task(
+    ws: &mut CresoWorkspace,
+    _: &RunTask,
+    window: &mut Window,
+    cx: &mut WorkspaceCx<'_>,
+) {
+    open_run_task_picker(ws, window, cx);
+}
+
+/// Opens the Run Task picker (button, command palette, and shortcut).
+pub(crate) fn open_run_task_picker(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut WorkspaceCx<'_>,
+) {
+    reload_project_tasks(ws, cx);
+    let tasks = ws.modal.tasks.clone();
+    let picker = cx.new(|cx| TaskPicker::new(tasks, window, cx));
+    let subscription = cx.subscribe_in(
+        &picker,
+        window,
+        |ws, _, event: &TaskPickerEvent, window, cx| match event {
+            TaskPickerEvent::Run(run) => {
+                ws.dismiss_modal(window, cx);
+                run_task(ws, run.clone(), window, cx);
+            }
+            TaskPickerEvent::OpenTasksFile => {
+                ws.dismiss_modal(window, cx);
+                open_tasks_file(ws, window, cx);
+            }
+        },
+    );
+    ws.present_modal(
+        ActiveModal::RunTask {
+            picker: picker.clone(),
+            _subscription: subscription,
+        },
+        None,
+        window,
+        cx,
+    );
+    picker.update(cx, |picker, cx| picker.focus(window, cx));
+}
+
+/// Runs `run` in its own terminal tab, opening the terminal panel if it is hidden.
+fn run_task(ws: &mut CresoWorkspace, run: TaskRun, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
+    let props = ws.terminal_layout_props();
+    ws.terminal_open = true;
+    ws.terminal
+        .update(cx, |term, cx| term.run_task(run, props, window, cx));
+    cx.notify();
+}
+
+/// Escape inside the picker's form returns to the task list instead of closing the modal.
+pub(crate) fn close_task_form(
+    ws: &CresoWorkspace,
+    window: &mut Window,
+    cx: &mut WorkspaceCx<'_>,
+) -> bool {
+    let Some(ActiveModal::RunTask { picker, .. }) = &ws.modal.active else {
+        return false;
+    };
+    picker.update(cx, |picker, cx| picker.close_form(window, cx))
+}
+
+/// Forwards ↑/↓ to the picker while it is open.
+pub(crate) fn move_task_picker_selection(
+    ws: &CresoWorkspace,
+    delta: isize,
+    cx: &mut WorkspaceCx<'_>,
+) {
+    if let Some(ActiveModal::RunTask { picker, .. }) = &ws.modal.active {
+        picker.update(cx, |picker, cx| picker.move_selection(delta, cx));
+    }
+}
+
+/// Opens the project's tasks file in the editor, creating it (with a short header) first.
+pub(crate) fn open_tasks_file(ws: &mut CresoWorkspace, window: &Window, cx: &mut WorkspaceCx<'_>) {
+    let Some(root) = active_project_root(ws) else {
+        ws.set_error("Open a project folder to edit its tasks.");
+        cx.notify();
+        return;
+    };
+    cx.spawn_in(window, async move |this, cx| {
+        let result = cx
+            .background_executor()
+            .spawn(async move { ensure_tasks_file(&root) })
+            .await;
+        let _ = this.update_in(cx, |ws, window, cx| {
+            match result {
+                Ok(path) => {
+                    ws.git.active_diff = None;
+                    ws.open_paths_async(vec![path], window, cx);
+                    ws.set_info("Opened tasks file (Run Task reloads it)");
+                }
+                Err(err) => ws.set_error(format!("Could not open the tasks file: {err}")),
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
+/// Copies the absolute path of the project's tasks file to the clipboard.
+pub(crate) fn copy_tasks_file_path(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
+    let Some(root) = active_project_root(ws) else {
+        return;
+    };
+    let path = tasks_file_path(&root).display().to_string();
+    cx.write_to_clipboard(ClipboardItem::new_string(path));
+    ws.set_info("Copied tasks file path");
+    cx.notify();
+}

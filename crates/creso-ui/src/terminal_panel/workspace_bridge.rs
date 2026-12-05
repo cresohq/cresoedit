@@ -110,6 +110,9 @@ impl CresoWorkspace {
             TerminalViewEvent::TabContextMenu { position, cwd } => {
                 self.open_terminal_launch_context_menu(cwd.clone(), *position, window, cx);
             }
+            TerminalViewEvent::RunTaskRequested => {
+                crate::tasks::open_run_task_picker(self, window, cx);
+            }
             TerminalViewEvent::Error(message) => {
                 self.set_error(message.clone());
                 cx.notify();

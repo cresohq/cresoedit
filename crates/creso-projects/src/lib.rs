@@ -10,6 +10,7 @@ pub mod search;
 pub mod skip;
 pub mod store;
 pub mod symbols;
+pub mod tasks;
 pub mod tree;
 pub mod watcher;
 
@@ -31,6 +32,7 @@ pub use symbols::{
     CursorToken, DefinitionTarget, SymbolDef, SymbolIndex, SymbolKind, active_symbols_at_line,
     extract_file_symbols, is_symbol_indexable_language,
 };
+pub use tasks::{ProjectTask, TaskDraft, TaskError};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,
     ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, ProjectIndex, TreeNode,
