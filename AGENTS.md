@@ -136,7 +136,7 @@ When publishing an authorized stable CresoEdit app release, post one announcemen
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example the overnight queue) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
 
-`./scripts/agent-queue.sh` runs the unattended queue: it starts a fresh Claude Code agent per `agent:ready` issue (issues labeled `priority` first, then oldest first) and waits for it to finish before the next one. An issue that says `Depends on #N` waits until #N is closed, which happens when its PR is merged. Logs go to `target/agent-queue/`.
+`./scripts/agent-queue.sh` runs the unattended queue: it starts a fresh Claude Code agent per `agent:ready` issue (issues labeled `priority` first, then oldest first) and waits for it to finish before the next one. An issue that says `Depends on #N` waits until #N is closed, which happens when its PR is merged. With `--branch <name>`, all issues stack on one integration branch instead (§7.4). Logs go to `target/agent-queue/`.
 
 ### 7.1 Issues
 - Unattended work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label (in a chat, the user's request is enough). The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
@@ -174,6 +174,17 @@ Never push to `main` directly in autonomous mode, and never release or package b
 - any value raised in `crates/creso-ui/perf-baseline.json` (explain why in the PR)
 
 If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
+
+### 7.4 Integration branch (`--branch`)
+`./scripts/agent-queue.sh --branch <name>` stacks every issue on one integration branch instead of one PR per issue against `main`. The script creates the branch from `origin/main` if needed and checks it out in the worktree `../cresoedit-wt-<name>`. In this mode §7.4 replaces §7.2 steps 1, 2, 6–8 and §7.3:
+- Work in that worktree on that branch only. No own branch, no plan comment, no PR.
+- Everything already on the branch counts as your own work: `check.sh` must pass on the whole branch, so fix failures there too (§5.1 does not apply).
+- Review your uncommitted diff at medium effort and fix confirmed findings.
+- Append a section for the issue to `HANDOFF.md` at the branch root: what changed, new settings and defaults, render counts if they changed, risk, and a **Manual test** list (the §7.3 rules for what needs one still apply). The hand-over replaces the `needs-manual-test` PR.
+- Make one commit per issue (code and `HANDOFF.md`) whose subject ends with `(#N)` and whose body ends with `Closes #N`. Push it to the integration branch and replace `agent:working` with `agent:integrated`.
+- `Depends on #N` is met once #N is integrated on the same branch.
+
+When the user stops the queue, `./scripts/agent-queue.sh --branch <name> --finish` removes `HANDOFF.md` from the branch and opens one PR into `main` whose body is the hand-over plus `Closes #N` lines. The user tests and merges it.
 
 ## Git
 The target remote is `cresohq/cresoedit`. In interactive sessions, push changes, including to `main`, when the task is complete. Work on a GitHub issue goes through a PR (§7).
