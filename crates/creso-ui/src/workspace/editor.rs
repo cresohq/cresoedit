@@ -61,6 +61,13 @@ pub(crate) struct EditorSlot {
     _completion_dismiss_observe: Subscription,
 }
 
+/// Display flags applied when an editor is built.
+#[derive(Clone, Copy)]
+pub(super) struct EditorDisplay {
+    soft_wrap: bool,
+    show_whitespace: bool,
+}
+
 impl CresoWorkspace {
     pub(super) fn attach_editor_for_document(
         &mut self,
@@ -88,11 +95,15 @@ impl CresoWorkspace {
         let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
+        let display = EditorDisplay {
+            soft_wrap,
+            show_whitespace: self.config.show_whitespace,
+        };
         let state = Self::new_editor_state(
             doc_id,
             syntax_key,
             initial_rope.clone(),
-            soft_wrap,
+            display,
             dismiss_guard.clone(),
             window,
             cx,
@@ -431,7 +442,7 @@ impl CresoWorkspace {
         doc_id: DocumentId,
         syntax_key: &'static str,
         initial_text: Rope,
-        soft_wrap: bool,
+        display: EditorDisplay,
         dismiss_guard: crate::completion::CompletionDismissGuard,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -456,7 +467,8 @@ impl CresoWorkspace {
                 .language(syntax_key)
                 .line_number(true)
                 .searchable(false)
-                .soft_wrap(soft_wrap)
+                .soft_wrap(display.soft_wrap)
+                .show_whitespaces(display.show_whitespace)
                 .smart_indent(true)
                 .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);

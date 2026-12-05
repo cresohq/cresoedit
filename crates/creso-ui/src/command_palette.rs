@@ -98,6 +98,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::toggle_split_editor,
     },
     PaletteCommand {
+        label: "Editor: Toggle Show Whitespace",
+        keywords: "spaces tabs invisibles indentation trailing",
+        execute: CresoWorkspace::toggle_show_whitespace,
+    },
+    PaletteCommand {
         label: "Tabs: Reopen Closed Tab",
         keywords: "undo restore file recently closed",
         execute: CresoWorkspace::reopen_closed_tab,
@@ -160,6 +165,8 @@ mod tests {
             (">theme", "Theme: Choose Color"),
             (">terminal", "Terminal: Toggle"),
             (">collapse folders", "Files: Collapse All Folders"),
+            (">whitespace", "Editor: Toggle Show Whitespace"),
+            (">invisibles", "Editor: Toggle Show Whitespace"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

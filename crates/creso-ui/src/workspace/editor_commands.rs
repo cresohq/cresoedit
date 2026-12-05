@@ -217,6 +217,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_show_whitespace(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.config.show_whitespace = !self.config.show_whitespace;
+        self.sync_all_editor_show_whitespace(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.show_whitespace {
+            "Show whitespace: On"
+        } else {
+            "Show whitespace: Off"
+        });
+        cx.notify();
+    }
+
     pub(crate) fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {
         let size = self.config.adjust_font_size(delta);
         self.persist_config_async(cx);
