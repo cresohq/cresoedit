@@ -2,10 +2,10 @@ use crate::workspace::CresoWorkspace;
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
-    input::{Editor, Escape},
+    input::{Editor, EditorState, Escape},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Styled, div, px,
 };
 
@@ -58,9 +58,9 @@ impl CresoWorkspace {
         self.editors.get(&doc_id).map_or_else(
             || self.render_welcome_screen(cx).into_any_element(),
             |slot| {
-                let scaled_font = px(self.config.font_size * self.config.ui_scale);
                 let editor =
                     self.with_markdown_preview_menu(Editor::new(&slot.state), pane_id, doc_id);
+                let editor_area = self.render_editor_area(pane_id, doc_id, editor, &slot.state, cx);
                 div()
                     .flex()
                     .flex_col()
@@ -89,8 +89,33 @@ impl CresoWorkspace {
                     .size_full()
                     .child(
                         div()
-                            .relative()
+                            .flex()
+                            .flex_row()
                             .size_full()
+                            .min_h(px(0.0))
+                            .child(editor_area)
+                            .children(crate::minimap::render_minimap(self, doc_id, cx)),
+                    )
+                    .into_any_element()
+            },
+        )
+    }
+
+    /// The editor with its overlays (swatches, blame, link cursors, URL tooltip).
+    fn render_editor_area(
+        &self,
+        pane_id: PaneId,
+        doc_id: DocumentId,
+        editor: Editor,
+        state: &Entity<EditorState>,
+        cx: &Context<'_, Self>,
+    ) -> gpui_kit::Div {
+        let scaled_font = px(self.config.font_size * self.config.ui_scale);
+        div()
+                            .relative()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .h_full()
                             // Re-paint URL hand-cursor hitboxes only when Cmd/Ctrl toggles on a
                             // buffer that actually has URL link decorations (never on Shift).
                             .on_modifiers_changed(cx.listener(
@@ -127,11 +152,7 @@ impl CresoWorkspace {
                             .children(self.render_inline_blame(pane_id, doc_id, cx))
                             .children(self.render_url_link_cursors(doc_id, cx))
                             .child(crate::editor_urls::render_url_hover_tooltip(
-                                slot.state.clone(),
-                            )),
-                    )
-                    .into_any_element()
-            },
-        )
+                                state.clone(),
+                            ))
     }
 }

@@ -1206,6 +1206,23 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.mode.ensure_highlighter_factory(factory);
     }
 
+    /// CresoEdit patch: syntax style runs for `range`, resolved with the editor's style
+    /// resolver, for overviews drawn outside the editor (the minimap).
+    ///
+    /// `None` until the code-editor highlighter exists (it is created on first layout) or while
+    /// it is borrowed by painting. Without syntax support the runs carry default styles.
+    pub fn syntax_styles(
+        &self,
+        range: &Range<usize>,
+    ) -> Option<Vec<(Range<usize>, gpui::HighlightStyle)>> {
+        let LayoutMode::CodeEditor { highlighter, .. } = &self.mode else {
+            return None;
+        };
+        let highlighter = highlighter.try_borrow().ok()?;
+        let highlighter = highlighter.as_ref()?;
+        Some(highlighter.styles(range, self.editor_style.highlight_styles.as_ref()))
+    }
+
     pub fn set_editor_style(&mut self, style: InputEditorStyle) {
         self.editor_style = style.clone();
         self.projected_editor_style = style;

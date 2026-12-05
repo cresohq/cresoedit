@@ -37,6 +37,8 @@ pub(crate) struct EditorSlot {
     pub(super) formatting: bool,
     pub(super) git_gutter: GutterDecorationCollection,
     pub(crate) url_links: TextDecorationCollection,
+    /// Overview beside the editor; does no work while the minimap is off or hidden.
+    pub(crate) minimap: crate::minimap::Minimap,
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
@@ -124,6 +126,7 @@ impl CresoWorkspace {
                 formatting: false,
                 git_gutter,
                 url_links,
+                minimap: crate::minimap::Minimap::default(),
                 selection_occurrences,
                 head_text: None,
                 git_blame: None,

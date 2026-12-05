@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- A minimap at the right edge of each editor shows the whole file in syntax colors, with the visible area, Git changes, Find in File matches, and the selection. Click it to jump, or drag the visible area to scroll. Turn it off or change its width in Settings → Editor, or use **Toggle Minimap**. Very large files and files with very long lines don't show it.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

@@ -29,6 +29,7 @@ creso-extensions.workspace = true
 creso-speech.workspace = true
 creso-remote.workspace = true
 gpui-kit.workspace = true
+image.workspace = true
 jiff = "1.0"
 lsp-types.workspace = true
 rodio.workspace = true
@@ -43,5 +44,5 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 tracing-subscriber.workspace = true
-image.workspace = true
+proptest.workspace = true
 tempfile.workspace = true
