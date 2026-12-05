@@ -10092,6 +10092,63 @@ mod tests {
         assert_eq!(events[1].edits()[0].1.to_string(), "hello!?");
     }
 
+    /// CresoEdit patch: a host insert handler replaces the completed range with its
+    /// text in one edit and one undo step, then sets its selections.
+    #[gpui::test]
+    fn completion_insert_handler_expands_in_one_undo_step(cx: &mut TestAppContext) {
+        use crate::input::{CompletionInsertion, EditorState};
+
+        cx.update(crate::init);
+        let mut editor = None;
+        let window = cx.open_window(size(px(400.), px(100.)), |window, cx| {
+            editor = Some(cx.new(|cx| {
+                EditorState::new(window, cx).default_value("  fo x")
+            }));
+            gpui::EmptyView
+        });
+        let editor = editor.unwrap();
+        let observed = Rc::new(std::cell::RefCell::new(Vec::<InputEditsEvent>::new()));
+        let seen = observed.clone();
+        let _subscription = cx.update(|cx| {
+            cx.subscribe(&editor, move |_, event: &InputEditsEvent, _| {
+                seen.borrow_mut().push(event.clone());
+            })
+        });
+        window
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |state, cx| {
+                    state.extras.lsp.completion_insert_handler =
+                        Some(Rc::new(|item, range, _| {
+                            assert_eq!(range, 2..4);
+                            (item.label == "fo").then(|| CompletionInsertion {
+                                text: "for a in b {\n  }".into(),
+                                selections: vec![6..7, 11..12],
+                            })
+                        }));
+                    let item = lsp_types::CompletionItem {
+                        label: "fo".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&item, 2..4, window, cx);
+                    assert_eq!(state.value(), "  for a in b {\n  } x");
+                    let mut selected: Vec<Range<usize>> =
+                        state.selections.iter().map(|sel| (*sel).into()).collect();
+                    selected.sort_by_key(|range| range.start);
+                    assert_eq!(selected, vec![6..7, 11..12]);
+                    state.undo(&Undo, window, cx);
+                    assert_eq!(state.value(), "  fo x");
+                });
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let events = observed.borrow();
+        let first = &events[0].edits()[0].0;
+        assert_eq!(
+            (first.start_byte, first.old_end_byte, first.new_end_byte),
+            (2, 4, 2 + "for a in b {\n  }".len())
+        );
+    }
+
     #[gpui::test]
     fn input_edits_event_replays_ime_commit(cx: &mut TestAppContext) {
         let view = InputView::build_textarea(cx, |state| state.default_value(""));

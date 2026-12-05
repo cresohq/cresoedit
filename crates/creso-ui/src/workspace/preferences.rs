@@ -293,6 +293,20 @@ impl CresoWorkspace {
         }
     }
 
+    pub(crate) fn toggle_snippets(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.snippets = !self.config.snippets;
+        if !self.config.snippets {
+            self.explorer.snippets.borrow_mut().invalidate();
+        }
+        self.persist_config_async(cx);
+        self.set_info(if self.config.snippets {
+            "Snippets in completion: On"
+        } else {
+            "Snippets in completion: Off"
+        });
+        cx.notify();
+    }
+
     pub(crate) fn toggle_symbol_navigation(
         &mut self,
         window: &mut Window,
