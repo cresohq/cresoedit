@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot};
+use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot, compute_minimal_edit};
 use gpui_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
@@ -42,6 +42,78 @@ impl CresoWorkspace {
         } else {
             self.prompt_save_as(doc_id, close_after, window, cx);
         }
+    }
+
+    /// Explicit save (Cmd+S, Save & Close): trims trailing whitespace and fixes the final
+    /// newline as one undo step when `.editorconfig` asks for it, then saves.
+    ///
+    /// Instant autosave skips these edits: they would remove the space just typed and come back
+    /// right after an undo.
+    pub(in crate::workspace) fn save_document_explicit(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // A running transform saves when it finishes; remember a close request for it.
+        if self
+            .explorer
+            .editorconfig
+            .join_transform(doc_id, close_after)
+        {
+            return;
+        }
+        let editorconfig = &self.explorer.editorconfig;
+        let transforms = editorconfig.save_transforms(self.config.editorconfig, doc_id);
+        let editor = self.editors.get(&doc_id).map(|slot| slot.state.clone());
+        // Documents that cannot be saved right now get the regular save and its message.
+        let plain = self.extensions.has_document(doc_id)
+            || self.markdown_previews.contains_key(&doc_id)
+            || self.saving_docs.contains(&doc_id);
+        let (Some(transforms), Some(editor), false) = (transforms, editor, plain) else {
+            self.save_document(doc_id, close_after, window, cx);
+            return;
+        };
+        let snapshot = editor.read(cx).text().clone();
+        self.explorer
+            .editorconfig
+            .begin_transform(doc_id, close_after);
+        cx.spawn_in(window, async move |this, cx| {
+            let (snapshot, edit) = cx
+                .background_executor()
+                .spawn(async move {
+                    let source = snapshot.to_string();
+                    let edit = compute_minimal_edit(&source, &transforms.apply(&source));
+                    (snapshot, edit)
+                })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let close_after = ws.explorer.editorconfig.finish_transform(doc_id);
+                let unchanged = ws.editors.get(&doc_id).is_some_and(|slot| {
+                    slot.state == editor && slot.state.read(cx).text() == &snapshot
+                });
+                if !unchanged {
+                    // Edited while computing: run the rules again on the current text.
+                    ws.save_document_explicit(doc_id, close_after, window, cx);
+                    return;
+                }
+                if let Some(edit) = edit {
+                    editor.update(cx, |editor, cx| {
+                        crate::workspace::formatting::replace_preserving_selection(
+                            editor, edit, window, cx,
+                        );
+                    });
+                    // The editor's change event arrives after this update; make the save below
+                    // adopt the edited text instead of writing the previous revision.
+                    if let Some(slot) = ws.editors.get_mut(&doc_id) {
+                        slot.revision = slot.revision.wrapping_add(1);
+                    }
+                }
+                ws.save_document(doc_id, close_after, window, cx);
+            });
+        })
+        .detach();
     }
 
     pub(in crate::workspace) fn prompt_save_as(
@@ -116,6 +188,18 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
+        // Save As keeps the line ending: the properties were resolved for the old path.
+        let same_path = doc.path() == Some(target_path.as_path());
+        let editorconfig = &self.explorer.editorconfig;
+        if let Some(line_ending) = editorconfig.line_ending(self.config.editorconfig, doc_id)
+            && same_path
+            && let Some(doc) = self.tabs.document_mut(doc_id)
+        {
+            doc.set_line_ending(line_ending);
+        }
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
         let path_for_io = target_path.clone();

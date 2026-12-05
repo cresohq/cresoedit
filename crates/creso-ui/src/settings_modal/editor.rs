@@ -40,6 +40,25 @@ impl CresoWorkspace {
         text.row("Tab size", &["indentation", "spaces"], |label| {
             self.render_editor_tab_size_row(label, cx)
         });
+        text.row(
+            "EditorConfig",
+            &["editorconfig", ".editorconfig", "indentation", "line endings", "trailing whitespace", "final newline"],
+            |label| {
+                let enabled = self.config.editorconfig;
+                self.render_setting_row(
+                    label,
+                    "Follow a project's .editorconfig: indentation per file; line endings on every save; trailing whitespace and final newline on ⌘S",
+                    Self::render_pill_choice(
+                        "settings-editorconfig",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_editorconfig,
+                    ),
+                    cx,
+                )
+            },
+        );
         text.row("Soft wrap", &["word wrap", "line wrapping"], |label| {
             let soft_wrap = self.config.soft_wrap;
             self.render_setting_row(

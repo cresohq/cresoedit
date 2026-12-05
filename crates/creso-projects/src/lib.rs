@@ -5,6 +5,7 @@
 
 pub mod content_search;
 pub mod disk_probe;
+pub mod editorconfig;
 pub mod error;
 pub mod search;
 pub mod skip;

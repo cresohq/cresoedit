@@ -8,6 +8,7 @@ pub(crate) mod documents;
 mod editor;
 mod editor_commands;
 mod editor_sync;
+mod editorconfig;
 mod keyboard;
 mod preferences;
 pub(crate) mod render_cx;
