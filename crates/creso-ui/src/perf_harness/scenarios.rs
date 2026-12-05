@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use gpui_kit::component::input::{FoldRange, Position};
 use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
 
 use super::fixture::{Harness, OpenFile, check};
@@ -113,7 +114,12 @@ fn scrolling_the_editor(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_minimap(cx: &mut TestAppContext) {
-    let harness = Harness::boot_with("typing_with_minimap", OpenFile::Main, |config| config.minimap = true, cx);
+    let harness = Harness::boot_with(
+        "typing_with_minimap",
+        OpenFile::Main,
+        |config| config.minimap = true,
+        cx,
+    );
     let revision_before = settle_minimap(&harness, cx);
     let counts = harness.measure(cx, |cx, window| {
         type_characters(cx, window);
@@ -132,7 +138,12 @@ fn typing_with_minimap(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_with_minimap(cx: &mut TestAppContext) {
-    let harness = Harness::boot_with("scrolling_with_minimap", OpenFile::Long, |config| config.minimap = true, cx);
+    let harness = Harness::boot_with(
+        "scrolling_with_minimap",
+        OpenFile::Long,
+        |config| config.minimap = true,
+        cx,
+    );
     settle_minimap(&harness, cx);
     let counts = harness.measure(cx, scroll_editor);
     assert!(
@@ -157,6 +168,67 @@ fn settle_minimap(harness: &Harness, cx: &TestAppContext) -> Option<u64> {
     });
     assert!(generation.is_some(), "the minimap did not draw a picture");
     generation
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn scrolling_with_sticky_scroll(cx: &mut TestAppContext) {
+    // One scope around the whole file keeps a line pinned wherever the scroll ends.
+    let harness = sticky_scroll_harness("scrolling_with_sticky_scroll", true, cx);
+    let counts = harness.measure(cx, scroll_editor);
+    assert!(
+        counts.get("editor_pane").copied().unwrap_or(0) > 0,
+        "the scroll did not reach the editor: {counts:?}"
+    );
+    harness.update_focused_editor(cx, |state, _, _| {
+        assert!(state.sticky_line_count() > 0, "no line was pinned");
+    });
+    check("scrolling_with_sticky_scroll", &counts);
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn typing_with_sticky_scroll(cx: &mut TestAppContext) {
+    let harness = sticky_scroll_harness("typing_with_sticky_scroll", false, cx);
+    // Line 85 at the top pins `1..=90`; type on line 95, between the scopes. (Without a grammar,
+    // an edit drops the scopes around it, so typing inside one would unpin it.)
+    harness.update_focused_editor(cx, |state, window, cx| {
+        state.set_cursor_position(Position::new(95, 0), window, cx);
+        let line_height = state.line_height().map_or(0.0, f32::from);
+        state.set_scroll_y_f64(-85.0 * f64::from(line_height), cx);
+    });
+    let counts = harness.measure(cx, type_characters);
+    assert!(harness.focused_text(cx).contains(&"a".repeat(STEPS)));
+    harness.update_focused_editor(cx, |state, _, _| {
+        assert!(state.sticky_line_count() > 0, "no line was pinned");
+    });
+    check("typing_with_sticky_scroll", &counts);
+}
+
+/// The long file with sticky scroll on and two nested scopes in every 100 lines, the way a
+/// highlighter would report them (the harness has no grammar installed). `whole_file` adds a
+/// scope around everything.
+fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) -> Harness {
+    let harness = Harness::boot_with(
+        scenario,
+        OpenFile::Long,
+        |config| config.sticky_scroll = true,
+        cx,
+    );
+    harness.update_focused_editor(cx, |state, _, cx| {
+        let mut scopes: Vec<FoldRange> = whole_file
+            .then(|| FoldRange::new(0, 1_999))
+            .into_iter()
+            .collect();
+        for block in 0..20 {
+            let start = block * 100 + 1;
+            scopes.push(FoldRange::new(start, start + 89));
+            scopes.push(FoldRange::new(start + 1, start + 49));
+        }
+        state.apply_highlighter_fold_candidates(scopes, cx);
+        assert!(state.sticky_scroll().is_some(), "sticky scroll is not on");
+    });
+    harness
 }
 
 /// Scrolls the editor down one step per frame.

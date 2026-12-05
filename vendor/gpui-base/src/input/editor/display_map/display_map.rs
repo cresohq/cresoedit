@@ -46,6 +46,8 @@ pub struct DisplayMap {
     /// Counts the changes of the spacers, so that [`Self::version`] moves with
     /// them.
     spacers_version: usize,
+    /// CresoEdit patch: counts replacements and updates of the fold candidates.
+    fold_candidates_version: usize,
 }
 
 impl DisplayMap {
@@ -57,6 +59,7 @@ impl DisplayMap {
             spacers: Vec::new(),
             spacers_projected: None,
             spacers_version: 0,
+            fold_candidates_version: 0,
         }
     }
 
@@ -295,6 +298,7 @@ impl DisplayMap {
 
     /// Set fold candidates (from tree-sitter/LSP)
     pub fn set_fold_candidates(&mut self, candidates: Vec<FoldRange>) {
+        self.fold_candidates_version = self.fold_candidates_version.wrapping_add(1);
         self.fold_map.set_candidates(candidates);
         self.rebuild_fold_projection();
     }
@@ -333,6 +337,12 @@ impl DisplayMap {
     pub fn clear_folds(&mut self) {
         self.fold_map.clear_folds();
         self.rebuild_fold_projection();
+    }
+
+    /// CresoEdit patch: a number that changes whenever the fold candidates
+    /// are replaced or updated after an edit. Compare for equality only.
+    pub fn fold_candidates_version(&self) -> usize {
+        self.fold_candidates_version
     }
 
     /// Get all fold candidates (the ranges that can be folded)
@@ -390,6 +400,7 @@ impl DisplayMap {
             .row;
 
         let new_candidates = extract_fold_ranges(edit_byte_range, new_text);
+        self.fold_candidates_version = self.fold_candidates_version.wrapping_add(1);
         self.fold_map
             .merge_candidates_for_edit(new_start_line, new_end_line, new_candidates);
     }

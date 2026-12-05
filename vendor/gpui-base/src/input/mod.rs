@@ -87,6 +87,9 @@ mod visible_styles;
 mod spelling;
 #[path = "base/state.rs"]
 mod state;
+// CresoEdit patch: sticky scroll.
+#[path = "base/sticky_scroll.rs"]
+mod sticky_scroll;
 #[path = "base/tab_stops.rs"]
 mod tab_stops;
 mod textarea;
@@ -152,4 +155,7 @@ pub use spacers::{Spacer, SpacerProvider};
 pub use visible_styles::VisibleStyleProvider;
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
+pub use sticky_scroll::{
+    StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider, StickyScrollQuery,
+};
 pub use textarea::{Textarea, TextareaState};

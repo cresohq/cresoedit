@@ -53,6 +53,7 @@ gpui_kit::actions!(
         ToggleSoftWrap,
         #[derive(Eq)]
         ToggleShowWhitespace,
+        #[derive(Eq)]
         ToggleMinimap,
         #[derive(Eq)]
         ToggleAutosave,

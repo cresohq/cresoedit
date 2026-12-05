@@ -218,6 +218,8 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         color_picker_extensions: vec!["json".into(), "css".into()],
         symbol_navigation: false,
         bracket_pair_colors: true,
+        sticky_scroll: true,
+        sticky_scroll_max_lines: 3,
         confirm_delete: false,
         keybindings,
         find_mode: super::FindMode::FindOnly,
@@ -432,4 +434,17 @@ fn minimap_width_is_clamped_to_its_range() {
     cfg.minimap_width = 5.0;
     cfg.clamp_values();
     assert!((cfg.minimap_width - super::MIN_MINIMAP_WIDTH).abs() < f32::EPSILON);
+}
+
+#[test]
+fn sticky_scroll_is_off_by_default_and_its_line_count_is_clamped() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.sticky_scroll);
+    assert_eq!(cfg.sticky_scroll_max_lines, 5);
+    cfg.sticky_scroll_max_lines = 0;
+    cfg.clamp_values();
+    assert_eq!(cfg.sticky_scroll_max_lines, 1);
+    cfg.sticky_scroll_max_lines = 99;
+    cfg.clamp_values();
+    assert_eq!(cfg.sticky_scroll_max_lines, 10);
 }

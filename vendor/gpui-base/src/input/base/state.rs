@@ -587,6 +587,9 @@ pub struct InputBaseState<M: InputModeKind> {
     /// What paints in place of Base's editor scrollbar, when a consumer
     /// supplies its own.
     pub(super) scrollbar_renderer: Option<crate::input::EditorScrollbarRenderer>,
+    /// CresoEdit patch: sticky scroll, and where its lines were last painted.
+    pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
+    pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
 
     /// The mask pattern for formatting the input text
     pub(crate) mask_pattern: MaskPattern,
@@ -1113,6 +1116,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             fold_background: None,
             accessibility: None,
             scrollbar_renderer: None,
+            sticky_scroll: None,
+            sticky_hits: Vec::new(),
             diagnostic_popover: None,
             spelling: None,
             context_menu_handler: None,
@@ -3398,6 +3403,11 @@ impl<M: InputModeKind> InputBaseState<M> {
             f64::from(f32::from(bounds.size.height)),
             f64::from(f32::from(edge_height)),
         );
+        // CresoEdit patch: keep the target clear of the sticky scroll lines.
+        let pinned_height = line_height_f64 * self.sticky_hits.len() as f64;
+        if target_y_f64 + row_offset_y_f64 < pinned_height {
+            target_y_f64 = pinned_height - row_offset_y_f64;
+        }
 
         // Avoid necessary scroll, when it was already in the correct position.
         if direction == Some(MoveDirection::Up) {
