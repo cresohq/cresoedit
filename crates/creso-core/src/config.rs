@@ -114,6 +114,8 @@ pub struct AppConfig {
     /// Whether lightweight project symbol indexing, Quick Open symbol search (`@` / `#`),
     /// hover previews, and Go-to-Definition (`Cmd+Click` / `F12`) are enabled.
     pub symbol_navigation: bool,
+    /// Whether brackets in code are colored by nesting depth (off by default).
+    pub bracket_pair_colors: bool,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -228,6 +230,7 @@ impl Default for AppConfig {
             indent_guides: true,
             color_picker_extensions: Vec::new(),
             symbol_navigation: true,
+            bracket_pair_colors: false,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),

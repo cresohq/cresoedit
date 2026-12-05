@@ -422,6 +422,12 @@ impl crate::input::InputExtras for super::EditorExtras {
         self.spacer_provider.clone()
     }
 
+    fn visible_style_provider(
+        &self,
+    ) -> Option<std::rc::Rc<dyn crate::input::VisibleStyleProvider>> {
+        self.visible_style_provider.clone()
+    }
+
     fn semantic_token_styles(
         &self,
         text: &ropey::Rope,

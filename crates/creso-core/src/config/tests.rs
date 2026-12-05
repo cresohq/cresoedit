@@ -177,6 +177,7 @@ fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
     assert_eq!(cfg.format_soft_wrap_extensions(), "rst, md, txt");
 
     assert!(cfg.symbol_navigation);
+    assert!(!cfg.bracket_pair_colors);
     assert!(cfg.color_picker_enabled_for_path(Some(Path::new("theme.json"))));
     assert!(cfg.color_picker_enabled_for_path(None));
 
@@ -214,6 +215,7 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         soft_wrap_extensions: vec!["md".into(), "txt".into(), "log".into()],
         color_picker_extensions: vec!["json".into(), "css".into()],
         symbol_navigation: false,
+        bracket_pair_colors: true,
         confirm_delete: false,
         keybindings,
         find_mode: super::FindMode::FindOnly,

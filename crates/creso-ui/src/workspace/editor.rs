@@ -38,6 +38,8 @@ pub(crate) struct EditorSlot {
     pub(super) formatting: bool,
     pub(super) git_gutter: GutterDecorationCollection,
     pub(crate) url_links: TextDecorationCollection,
+    /// Bracket pair colorizer, attached only while the setting is on and the language has one.
+    pub(crate) bracket_colors: std::cell::Cell<Option<Rc<crate::bracket_colors::BracketColorizer>>>,
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
@@ -137,6 +139,7 @@ impl CresoWorkspace {
                 formatting: false,
                 git_gutter,
                 url_links,
+                bracket_colors: std::cell::Cell::new(None),
                 selection_occurrences,
                 head_text: None,
                 git_blame: None,
@@ -158,6 +161,7 @@ impl CresoWorkspace {
                 _completion_dismiss_observe: completion_dismiss_observe,
             },
         );
+        self.sync_bracket_colors(doc_id, cx);
         self.schedule_editor_analysis(doc_id, initial_rope, Duration::ZERO, window, cx);
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
@@ -199,12 +203,26 @@ impl CresoWorkspace {
     ) -> Subscription {
         cx.subscribe(
             state,
-            move |this, editor_state, event: &InputEditsEvent, _| {
+            move |this, editor_state, event: &InputEditsEvent, cx| {
                 let Some(slot) = this.editors.get_mut(&doc_id) else {
                     return;
                 };
                 if slot.state != editor_state {
                     return;
+                }
+                if let Some(colorizer) = slot.bracket_colors.take() {
+                    // An empty list (token-aware undo) does not say what changed: rescan all.
+                    let first_line = event
+                        .edits()
+                        .iter()
+                        .map(|(e, _)| e.start_position.row)
+                        .min();
+                    let text_len = event.edits().last().map_or_else(
+                        || editor_state.read(cx).text().len(),
+                        |(_, rope)| rope.len(),
+                    );
+                    colorizer.edited(first_line.unwrap_or(0), text_len);
+                    slot.bracket_colors.set(Some(colorizer));
                 }
                 for (edit, rope_after) in event.edits() {
                     slot.line_feeds

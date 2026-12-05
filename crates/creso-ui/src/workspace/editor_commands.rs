@@ -174,6 +174,7 @@ impl CresoWorkspace {
                 ed.set_highlighter(self.editor_syntax_key(next_lang), cx);
             });
         }
+        self.sync_bracket_colors(doc_id, cx);
         self.set_info(format!("Language: {}", next_lang.display_name()));
         cx.notify();
     }

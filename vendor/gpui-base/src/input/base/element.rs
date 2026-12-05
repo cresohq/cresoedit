@@ -3486,10 +3486,25 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             }
         };
         let Some(highlighter) = highlighter.as_mut() else {
+            // CresoEdit patch: application styles also apply without a highlighter (a
+            // language whose grammar is not installed). Without a highlighter there are no
+            // folds, so the visible lines are one contiguous range.
+            let base = state
+                .extras
+                .visible_style_provider()
+                .map(|provider| provider.styles(text, visible_byte_range.clone()))
+                .filter(|app_styles| !app_styles.is_empty())
+                .map(|app_styles| {
+                    combine_highlights(
+                        [(visible_byte_range.clone(), HighlightStyle::default())],
+                        app_styles,
+                    )
+                })
+                .unwrap_or_default();
             return (!state.masked)
                 .then(|| {
                     compose_decoration_collections(
-                        Vec::new(),
+                        base,
                         state.extras.decoration_layers().into_iter(),
                         visible_byte_range,
                     )
@@ -3502,6 +3517,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // clipped to these at the end so the resulting runs cover exactly the
         // visible (non-folded) lines' bytes.
         let mut group_ranges: Vec<Range<usize>> = Vec::new();
+        // CresoEdit patch: application styles, asked only for the highlighted groups.
+        let visible_style_provider = state.extras.visible_style_provider();
+        let mut app_styles: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
 
         // Helper to flush a contiguous range of lines. These ranges are disjoint,
         // so appending avoids repeatedly cloning and recombining prior styles.
@@ -3517,6 +3535,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 let range_styles = if skip {
                     vec![(byte_start..byte_end, HighlightStyle::default())]
                 } else {
+                    if let Some(provider) = &visible_style_provider {
+                        app_styles.extend(provider.styles(text, byte_start..byte_end));
+                    }
                     highlighter.styles(
                         &(byte_start..byte_end),
                         state.editor_style.highlight_styles.as_ref(),
@@ -3574,11 +3595,13 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // result through the active highlight theme so it shares the same
         // colour vocabulary as the tree-sitter path. Empty Vec when no
         // provider is set, so composition leaves the syntax styles unchanged.
-        let custom_styles = state.extras.semantic_token_styles(
+        let mut custom_styles = state.extras.semantic_token_styles(
             text,
             &visible_byte_range,
             state.editor_style.highlight_styles.as_ref(),
         );
+        // CresoEdit patch: application styles override semantic tokens.
+        custom_styles.extend(app_styles);
 
         // hover definition style
         if let Some(hover_style) = M::hover_definition_style(self.state.read(cx), cx) {
@@ -5672,6 +5695,47 @@ mod tests {
             assert!(scrolled.start >= 39, "{scrolled:?}");
             assert_eq!(bands.asked.borrow().len(), 3);
             assert_eq!(bands.asked.borrow().last(), Some(&scrolled));
+        });
+    }
+
+    /// CresoEdit patch: records the ranges a visible-style provider is asked for.
+    #[derive(Clone, Default)]
+    struct RecordingStyles {
+        asked: Rc<std::cell::RefCell<Vec<Range<usize>>>>,
+    }
+
+    impl crate::input::VisibleStyleProvider for RecordingStyles {
+        fn styles(&self, _: &Rope, range: Range<usize>) -> Vec<(Range<usize>, HighlightStyle)> {
+            self.asked.borrow_mut().push(range.clone());
+            let style = HighlightStyle {
+                color: Some(gpui::red()),
+                ..Default::default()
+            };
+            vec![(range.start..range.start + 1, style)]
+        }
+    }
+
+    #[gpui::test]
+    fn visible_style_provider_is_asked_for_the_visible_lines_only(cx: &mut TestAppContext) {
+        let (editor, window) = decoration_editor(cx, &"(x)\n".repeat(100), false);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        let recorder = RecordingStyles::default();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| {
+                state.set_visible_style_provider(Some(Rc::new(recorder.clone())), cx);
+            });
+            window.draw(cx).clear(cx);
+            let visible = editor.read(cx).visible_row_range().unwrap();
+            assert!(visible.end < 100, "{visible:?}");
+            let end = editor.read(cx).text().line_start_offset(visible.end);
+            let asked = recorder.asked.borrow().clone();
+            assert!(!asked.is_empty(), "the provider was not asked");
+            assert!(asked.iter().all(|range| range.end <= end), "{asked:?}");
+
+            editor.update(cx, |state, cx| state.set_visible_style_provider(None, cx));
+            window.draw(cx).clear(cx);
+            assert_eq!(recorder.asked.borrow().len(), asked.len());
         });
     }
 
