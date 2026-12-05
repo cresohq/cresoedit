@@ -83,6 +83,8 @@ pub(crate) enum TerminalViewEvent {
     },
     /// User clicked the Run Task button in the panel header.
     RunTaskRequested,
+    /// Enter in an ended task tab: run that task again with its current saved definition.
+    RerunTask(TaskRun),
     /// PTY spawn failed and should also surface in the workspace status notice.
     Error(String),
 }
@@ -569,7 +571,7 @@ impl TerminalView {
                 && bytes == b"\r"
             {
                 if let Some(run) = tab.task.clone() {
-                    self.restart_task(run, window, cx);
+                    self.request_rerun(run, cx);
                 } else {
                     let dead_id = tab.id;
                     self.kill_tab(dead_id, window, cx);

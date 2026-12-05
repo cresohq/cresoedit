@@ -20,10 +20,11 @@ use crate::snapshot::TerminalSnapshot;
 const DEFAULT_SCROLLBACK_LEN: usize = 5_000;
 /// Chunk size for background PTY reads.
 const READ_BUFFER_SIZE: usize = 4_096;
-/// How often the reader thread polls a finished command for its exit status.
-const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
-/// Number of exit polls before giving up (the PTY closed but the process lingers).
-const EXIT_POLL_ATTEMPTS: u32 = 100;
+/// How often the exit watcher polls a running command for its exit status.
+const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// After the command exits, how long to wait for the reader to drain the remaining output.
+const OUTPUT_DRAIN_STEP: Duration = Duration::from_millis(20);
+const OUTPUT_DRAIN_STEPS: u32 = 25;
 
 type SharedChild = Arc<Mutex<Option<Box<dyn Child + Send + Sync>>>>;
 
@@ -165,13 +166,24 @@ impl TerminalSession {
         let child: SharedChild = Arc::new(Mutex::new(Some(child)));
         let exit = Arc::new(OnceLock::new());
 
+        let reader_done = Arc::new(AtomicBool::new(false));
         spawn_reader_thread(ReaderState {
             reader,
             emulator: Arc::clone(&emulator),
             alive: Arc::clone(&alive),
             revision: Arc::clone(&revision),
-            exit_watch: report_exit.then(|| (Arc::clone(&child), Arc::clone(&exit))),
+            done: report_exit.then(|| Arc::clone(&reader_done)),
         })?;
+        if report_exit {
+            spawn_exit_watcher(ExitWatch {
+                child: Arc::clone(&child),
+                exit: Arc::clone(&exit),
+                emulator: Arc::clone(&emulator),
+                alive: Arc::clone(&alive),
+                revision: Arc::clone(&revision),
+                reader_done,
+            })?;
+        }
 
         Ok(Self {
             emulator,
@@ -309,6 +321,21 @@ impl TerminalSession {
         }
     }
 
+    /// Stops the command right away: `Ctrl+C` for its process group and `SIGHUP` for the shell.
+    pub fn terminate(&self) {
+        if !self.is_alive() {
+            return;
+        }
+        if let Err(err) = self.write_bytes(b"\x03") {
+            debug!(error = %err, "ignoring Ctrl+C write failure during terminate");
+        }
+        self.interrupted.store(true, Ordering::Release);
+        let killed = lock_unpoisoned(&self.killer).kill();
+        if let Err(err) = killed {
+            debug!(error = %err, "PTY child already exited before terminate");
+        }
+    }
+
     /// Returns the initial working directory of the session, if one was configured and existed.
     pub fn cwd(&self) -> Option<&Path> {
         self.cwd.as_deref()
@@ -381,8 +408,8 @@ struct ReaderState {
     emulator: Arc<Mutex<TerminalEmulator>>,
     alive: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
-    /// Set for command sessions: where to poll and record the exit status after EOF.
-    exit_watch: Option<(SharedChild, Arc<OnceLock<TerminalExit>>)>,
+    /// Set for command sessions: EOF is only reported here, the exit watcher owns `alive`.
+    done: Option<Arc<AtomicBool>>,
 }
 
 /// Spawns the dedicated OS thread that streams PTY output into the [`TerminalEmulator`].
@@ -392,7 +419,7 @@ fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
         emulator,
         alive,
         revision,
-        exit_watch,
+        done,
     } = state;
     thread::Builder::new()
         .name("creso-pty-reader".to_owned())
@@ -417,38 +444,86 @@ fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
                     }
                 }
             }
-            if let Some((child, exit)) = exit_watch
-                && let Some(status) = wait_for_exit(&child)
-            {
-                lock_unpoisoned(&emulator).process(status.footer().as_bytes());
-                let _ = exit.set(status);
+            if let Some(done) = done {
+                done.store(true, Ordering::Release);
+            } else {
+                alive.store(false, Ordering::Release);
+                revision.fetch_add(1, Ordering::Release);
             }
-            alive.store(false, Ordering::Release);
-            revision.fetch_add(1, Ordering::Release);
         })
         .map_err(|err| TerminalError::SpawnShell(err.to_string()))?;
     Ok(())
 }
 
-/// Polls the child for its exit status without holding the lock between attempts, so dropping
-/// the session (which takes the child) never waits on this thread.
-fn wait_for_exit(child: &SharedChild) -> Option<TerminalExit> {
-    for _ in 0..EXIT_POLL_ATTEMPTS {
+/// Everything the exit watcher of a command session owns.
+struct ExitWatch {
+    child: SharedChild,
+    exit: Arc<OnceLock<TerminalExit>>,
+    emulator: Arc<Mutex<TerminalEmulator>>,
+    alive: Arc<AtomicBool>,
+    revision: Arc<AtomicU64>,
+    reader_done: Arc<AtomicBool>,
+}
+
+/// Watches a command's process (not the PTY) so the session ends when the process exits, even
+/// if a background descendant keeps the terminal open, and stays running while the process
+/// lives even if it closed its terminal handles.
+fn spawn_exit_watcher(watch: ExitWatch) -> Result<(), TerminalError> {
+    thread::Builder::new()
+        .name("creso-pty-exit".to_owned())
+        .spawn(move || {
+            let status = match wait_for_exit(&watch.child) {
+                ChildOutcome::Dropped => return,
+                ChildOutcome::Unknown => None,
+                ChildOutcome::Exited(status) => Some(status),
+            };
+            for _ in 0..OUTPUT_DRAIN_STEPS {
+                if watch.reader_done.load(Ordering::Acquire) {
+                    break;
+                }
+                thread::sleep(OUTPUT_DRAIN_STEP);
+            }
+            if let Some(status) = status {
+                lock_unpoisoned(&watch.emulator).process(status.footer().as_bytes());
+                let _ = watch.exit.set(status);
+            }
+            watch.alive.store(false, Ordering::Release);
+            watch.revision.fetch_add(1, Ordering::Release);
+        })
+        .map_err(|err| TerminalError::SpawnShell(err.to_string()))?;
+    Ok(())
+}
+
+/// How waiting for a command's process ended.
+enum ChildOutcome {
+    /// The process exited with this status.
+    Exited(TerminalExit),
+    /// The process is gone but its status could not be read.
+    Unknown,
+    /// The session was dropped (it took the child and stops it itself).
+    Dropped,
+}
+
+/// Polls the child until it exits without holding the lock between attempts, so dropping the
+/// session (which takes the child) never waits on this thread.
+fn wait_for_exit(child: &SharedChild) -> ChildOutcome {
+    loop {
         {
             let mut guard = lock_unpoisoned(child);
-            let running = guard.as_mut()?;
+            let Some(running) = guard.as_mut() else {
+                return ChildOutcome::Dropped;
+            };
             match running.try_wait() {
-                Ok(Some(status)) => return Some(TerminalExit::from(&status)),
+                Ok(Some(status)) => return ChildOutcome::Exited(TerminalExit::from(&status)),
                 Ok(None) => {}
                 Err(err) => {
                     debug!(error = %err, "could not query PTY child exit status");
-                    return None;
+                    return ChildOutcome::Unknown;
                 }
             }
         }
         thread::sleep(EXIT_POLL_INTERVAL);
     }
-    None
 }
 
 #[cfg(test)]

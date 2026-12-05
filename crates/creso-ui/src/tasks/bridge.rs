@@ -80,6 +80,24 @@ fn run_task(ws: &mut CresoWorkspace, run: TaskRun, window: &mut Window, cx: &mut
     cx.notify();
 }
 
+/// Runs `run` again with the task's current saved definition (if it still exists).
+pub(crate) fn rerun_task(
+    ws: &mut CresoWorkspace,
+    run: &TaskRun,
+    window: &mut Window,
+    cx: &mut WorkspaceCx<'_>,
+) {
+    let state = ws.modal.tasks.read(cx);
+    let current = (state.root() == Some(run.project.as_path()))
+        .then(|| state.tasks().iter().find(|task| task.name == run.name))
+        .flatten()
+        .map_or_else(
+            || run.clone(),
+            |task| TaskRun::from_task(task, &run.project),
+        );
+    run_task(ws, current, window, cx);
+}
+
 /// Escape inside the picker's form returns to the task list instead of closing the modal.
 pub(crate) fn close_task_form(
     ws: &CresoWorkspace,

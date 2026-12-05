@@ -64,12 +64,14 @@ fn shell_basename(shell: &str) -> String {
 
 /// Arguments that make `shell` run `command` once and exit.
 ///
-/// `zsh`, `bash` and `fish` run as login shells (`-l`) so the user's `PATH` from their profile
-/// is available, matching the interactive terminal tabs. `cmd.exe` uses `/C` and PowerShell
+/// `zsh` and `bash` run as interactive login shells (`-l -i`) so `PATH` changes from both the
+/// profile and the rc file (`nvm`, `pyenv`, …) apply, as in the interactive terminal tabs.
+/// `fish` always reads its config and only gets `-l`. `cmd.exe` uses `/C` and PowerShell
 /// `-Command`; any other shell gets the POSIX `-c`.
 pub fn shell_command_args(shell: &str, command: &str) -> Vec<String> {
     let flags: &[&str] = match shell_basename(shell).as_str() {
-        "zsh" | "bash" | "fish" => &["-l", "-c"],
+        "zsh" | "bash" => &["-l", "-i", "-c"],
+        "fish" => &["-l", "-c"],
         "cmd" => &["/C"],
         "powershell" | "pwsh" => &["-NoLogo", "-Command"],
         _ => &["-c"],
@@ -94,13 +96,13 @@ mod tests {
     fn login_shells_get_login_flag() {
         assert_eq!(
             shell_command_args("/bin/zsh", "cargo test && echo ok"),
-            ["-l", "-c", "cargo test && echo ok"]
+            ["-l", "-i", "-c", "cargo test && echo ok"]
         );
         assert_eq!(
             shell_command_args("/usr/local/bin/fish", "ls"),
             ["-l", "-c", "ls"]
         );
-        assert_eq!(shell_command_args("bash", "ls"), ["-l", "-c", "ls"]);
+        assert_eq!(shell_command_args("bash", "ls"), ["-l", "-i", "-c", "ls"]);
         assert!(is_login_shell("/opt/homebrew/bin/bash"));
         assert!(!is_login_shell("/bin/sh"));
     }

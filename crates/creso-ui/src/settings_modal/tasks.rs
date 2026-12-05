@@ -6,7 +6,8 @@ use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::section::{SettingsSection, settings_page};
-use crate::tasks::TasksLoad;
+use crate::actions::{SHORTCUT_SPECS, effective_shortcut, format_shortcut_display};
+use crate::tasks::{ProjectTasks, TasksLoad};
 use crate::workspace::CresoWorkspace;
 
 /// Settings → Tasks page (a free function so `CresoWorkspace` gains no `impl` file).
@@ -22,7 +23,7 @@ pub(super) fn render_settings_tasks(
         query,
         &["tasks", "run task", "commands", "tasks.toml"],
     );
-    let Some(root) = state.root().map(std::path::Path::to_path_buf) else {
+    let Some(root) = ws.explorer.tree.as_ref().map(|tree| tree.root_path.clone()) else {
         file.row("Project tasks", &["tasks"], |label| {
             ws.render_setting_row(
                 label,
@@ -65,15 +66,8 @@ pub(super) fn render_settings_tasks(
     });
 
     let mut list = SettingsSection::new("Project tasks", query, &["tasks", "run task"]);
-    let summary = match state.load_state() {
-        TasksLoad::Failed(err) => format!("Could not read the tasks file: {err}"),
-        TasksLoad::Idle | TasksLoad::Loading if state.tasks().is_empty() => "Loading…".to_owned(),
-        _ if state.tasks().is_empty() => "No tasks yet".to_owned(),
-        _ => format!(
-            "{} saved · Run with ⌘⌥R or the ▶ button in the terminal",
-            state.tasks().len()
-        ),
-    };
+    let loaded_here = ws.modal.tasks.read(cx).root() == Some(root.as_path());
+    let summary = tasks_summary(state, loaded_here, &run_task_shortcut(ws));
     list.row(
         "Manage tasks",
         &["add", "edit", "rename", "delete"],
@@ -92,7 +86,7 @@ pub(super) fn render_settings_tasks(
             )
         },
     );
-    for task in state.tasks() {
+    for task in state.tasks().iter().filter(|_| loaded_here) {
         if settings_query_matches_task(list.query(), &task.name, &task.command) {
             list.child(
                 div()
@@ -118,4 +112,27 @@ fn settings_query_matches_task(query: &str, name: &str, command: &str) -> bool {
     query.is_empty()
         || name.to_lowercase().contains(query)
         || command.to_lowercase().contains(query)
+}
+
+/// Display text of the (possibly rebound) Run Task shortcut.
+fn run_task_shortcut(ws: &CresoWorkspace) -> String {
+    SHORTCUT_SPECS
+        .iter()
+        .find(|spec| spec.id == "run_task")
+        .map_or_else(String::new, |spec| {
+            format_shortcut_display(&effective_shortcut(spec, &ws.config.keybindings))
+        })
+}
+
+fn tasks_summary(state: &ProjectTasks, loaded_here: bool, shortcut: &str) -> String {
+    match state.load_state() {
+        _ if !loaded_here => "Shown after opening the Tasks page".to_owned(),
+        TasksLoad::Failed(err) => format!("Could not read the tasks file: {err}"),
+        TasksLoad::Idle | TasksLoad::Loading if state.tasks().is_empty() => "Loading…".to_owned(),
+        _ if state.tasks().is_empty() => "No tasks yet".to_owned(),
+        _ => format!(
+            "{} saved · Run with {shortcut} or the ▶ button in the terminal",
+            state.tasks().len()
+        ),
+    }
 }

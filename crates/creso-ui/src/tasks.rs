@@ -16,7 +16,7 @@ use gpui_kit::Context;
 
 pub(crate) use bridge::{
     close_task_form, copy_tasks_file_path, move_task_picker_selection, on_run_task,
-    open_run_task_picker, open_tasks_file, reload_project_tasks,
+    open_run_task_picker, open_tasks_file, reload_project_tasks, rerun_task,
 };
 pub(crate) use picker::{TaskPicker, TaskPickerEvent};
 pub(crate) use run_state::{TaskRun, TaskTabState, task_tab_label};
@@ -58,6 +58,11 @@ impl ProjectTasks {
 
     pub(crate) const fn load_state(&self) -> &TasksLoad {
         &self.load
+    }
+
+    /// `true` when the list reflects the tasks file, so it may be changed and written back.
+    pub(crate) fn is_editable(&self) -> bool {
+        self.root.is_some() && self.load == TasksLoad::Loaded
     }
 
     pub(crate) fn save_error(&self) -> Option<&str> {
@@ -105,7 +110,13 @@ impl ProjectTasks {
     }
 
     /// Applies `tasks` immediately and writes them to the tasks file in the background.
+    ///
+    /// Ignored unless the list was loaded: writing an unloaded (or unreadable) list would
+    /// overwrite the tasks in the file.
     pub(crate) fn replace(&mut self, tasks: Vec<ProjectTask>, cx: &mut Context<'_, Self>) {
+        if !self.is_editable() {
+            return;
+        }
         let Some(root) = self.root.clone() else {
             return;
         };

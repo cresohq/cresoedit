@@ -3,7 +3,13 @@
 use creso_terminal::TerminalSession;
 use gpui_kit::{Context, Window};
 
-use super::{TerminalLayoutProps, TerminalTab, TerminalView};
+use std::time::Duration;
+
+use super::{TerminalLayoutProps, TerminalTab, TerminalView, TerminalViewEvent};
+
+/// How long a restart waits for the previous run to exit before starting anyway.
+const STOP_WAIT_STEP: Duration = Duration::from_millis(25);
+const STOP_WAIT_STEPS: u32 = 80;
 use crate::tasks::{TaskRun, TaskTabState, task_tab_label};
 
 impl TerminalTab {
@@ -47,8 +53,42 @@ impl TerminalView {
         self.restart_task(run, window, cx);
     }
 
-    /// Starts `run`, replacing the session of an existing tab for the same task.
+    /// Starts `run` in the tab of the same task, stopping a previous run that is still going.
+    ///
+    /// The new process only starts once the old one has exited (or after a short timeout), so
+    /// servers on a fixed port do not collide with their previous instance.
     pub(super) fn restart_task(
+        &mut self,
+        run: TaskRun,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let running = self
+            .tabs
+            .iter()
+            .find(|tab| tab.task.as_ref().is_some_and(|other| other.same_task(&run)))
+            .map(|tab| std::sync::Arc::clone(&tab.session))
+            .filter(|session| session.is_alive());
+        let Some(previous) = running else {
+            self.start_task_session(run, window, cx);
+            return;
+        };
+        previous.terminate();
+        cx.spawn_in(window, async move |this, cx| {
+            for _ in 0..STOP_WAIT_STEPS {
+                if !previous.is_alive() {
+                    break;
+                }
+                cx.background_executor().timer(STOP_WAIT_STEP).await;
+            }
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.start_task_session(run, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn start_task_session(
         &mut self,
         run: TaskRun,
         window: &mut Window,
@@ -61,10 +101,6 @@ impl TerminalView {
             .tabs
             .iter()
             .position(|tab| tab.task.as_ref().is_some_and(|other| other.same_task(&run)));
-        // Stop the previous run before starting the new one so they never overlap.
-        if let Some(tab) = existing.and_then(|index| self.tabs.get(index)) {
-            tab.session.interrupt();
-        }
         match TerminalSession::spawn_command(Some(&run.cwd), grid.0, grid.1, &run.spec) {
             Ok(session) => {
                 let id = match existing.and_then(|index| self.tabs.get_mut(index)) {
@@ -85,6 +121,12 @@ impl TerminalView {
             Err(err) => self.report_spawn_error(&err, cx),
         }
         cx.notify();
+    }
+
+    /// Enter in an ended task tab: ask the workspace to run the task's current definition.
+    pub(super) fn request_rerun(&self, run: TaskRun, cx: &mut Context<'_, Self>) {
+        let _ = self;
+        cx.emit(TerminalViewEvent::RerunTask(run));
     }
 
     /// Stops the task running in the active tab (`Ctrl+C`, then `SIGHUP` on a second press).

@@ -170,6 +170,14 @@ fn env_assignments_parse_and_format() -> Result<(), Box<dyn Error>> {
         parse_env_assignments("BAD-KEY=1"),
         Err(TaskError::InvalidEnv(_))
     ));
+    // `;` in values is escaped in the form and survives a round trip.
+    let mut with_semicolon = BTreeMap::new();
+    with_semicolon.insert("LIST".to_owned(), r"a;b\c".to_owned());
+    let text = format_env_assignments(&with_semicolon);
+    assert_eq!(text, r"LIST=a\;b\\c");
+    assert_eq!(parse_env_assignments(&text)?, with_semicolon);
+    let env = parse_env_assignments(r"WIN=C:\tools; X=1")?;
+    assert_eq!(env.get("WIN").map(String::as_str), Some(r"C:\tools"));
     // Values may contain `=`.
     let env = parse_env_assignments("OPTS=a=b")?;
     assert_eq!(env.get("OPTS").map(String::as_str), Some("a=b"));
@@ -289,7 +297,7 @@ proptest! {
 
     #[test]
     fn env_format_parse_round_trips(
-        env in proptest::collection::btree_map("[A-Z_][A-Z0-9_]{0,6}", "[!-:<-~]([ -:<-~]{0,10}[!-:<-~])?", 0..4)
+        env in proptest::collection::btree_map("[A-Z_][A-Z0-9_]{0,6}", "[!-~]([ -~]{0,10}[!-~])?", 0..4)
     ) {
         let text = format_env_assignments(&env);
         let parsed = parse_env_assignments(&text).map_err(|e| TestCaseError::fail(e.to_string()))?;
