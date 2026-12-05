@@ -451,6 +451,7 @@ impl CresoWorkspace {
                 doc.sync_content(&replaced);
             }
             self.refresh_editor_url_links(doc_id, cx);
+            self.reset_bracket_colors(doc_id, cx);
             self.refresh_color_previews(doc_id, window, cx);
             if !was_dirty {
                 clean_to_save.push(doc_id);

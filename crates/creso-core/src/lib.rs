@@ -3,6 +3,7 @@
 //! This crate is intentionally free of any UI or rendering dependencies so all
 //! editor logic remains fast, modular, and exhaustively unit-testable.
 
+pub mod bracket_depth;
 pub mod bug_report;
 pub mod comment;
 pub mod completion;
@@ -29,6 +30,7 @@ pub mod session;
 pub mod tabs;
 pub mod urls;
 
+pub use bracket_depth::{BracketDepthCache, BracketToken};
 pub use comment::{CommentSyntax, comment_syntax_for_language, toggle_line_comment};
 pub use completion::{
     CompletionDismissAction, CompletionDismissState, MAX_BUFFER_COMPLETIONS, MIN_AUTO_PREFIX_CHARS,

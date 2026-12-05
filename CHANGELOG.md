@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- New setting **Bracket pair colors** (Settings → Editor, off by default): matching `()`, `[]` and `{}` in code are colored by nesting depth using the theme's colors, and a closing bracket with no opener stands out. Brackets in strings and comments are left alone. Large files are skipped.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.
