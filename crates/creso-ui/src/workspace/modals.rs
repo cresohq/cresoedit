@@ -168,6 +168,10 @@ impl CresoWorkspace {
             }
             Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
             Some(ActiveModal::LocalHistory(_)) => return,
+            Some(ActiveModal::RunTask { .. }) => {
+                crate::tasks::move_task_picker_selection(self, delta, cx);
+                return;
+            }
             Some(ActiveModal::ThemePicker { .. }) => {
                 self.move_theme_selection(delta, window, cx);
                 return;
@@ -232,6 +236,7 @@ impl CresoWorkspace {
             }
             Some(
                 ActiveModal::ThemePicker { .. }
+                | ActiveModal::RunTask { .. }
                 | ActiveModal::LocalHistory(_)
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }

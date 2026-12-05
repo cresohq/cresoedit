@@ -1,0 +1,292 @@
+//! Rendering of the Run Task picker (task list and add/edit form).
+
+use creso_projects::ProjectTask;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::{
+    AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+};
+
+use super::TasksLoad;
+use super::picker::{TaskForm, TaskPicker, TaskPickerEvent};
+
+const CARD_WIDTH_PX: f32 = 560.0;
+const LIST_MAX_HEIGHT_PX: f32 = 360.0;
+
+impl Render for TaskPicker {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("TaskPicker");
+        let theme = cx.theme();
+        let (title, hint) = match &self.form {
+            Some(form) if form.editing.is_some() => ("Edit Task", "Enter to save · Esc to go back"),
+            Some(_) => ("Add Task", "Enter to save · Esc to go back"),
+            None => ("Run Task", "↑↓ · Enter to run · Esc"),
+        };
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px_4()
+            .py_2p5()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().text_sm().child(title))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(hint),
+            );
+        let body = self
+            .form
+            .as_ref()
+            .map_or_else(|| self.render_list(cx), |form| Self::render_form(form, cx));
+        div()
+            .id("task-picker-card")
+            .track_focus(&self.focus_handle)
+            .flex()
+            .flex_col()
+            .w(px(CARD_WIDTH_PX))
+            .bg(theme.popover)
+            .text_color(theme.popover_foreground)
+            .border_1()
+            .border_color(theme.border)
+            .rounded_xl()
+            .shadow_xl()
+            .overflow_hidden()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(header)
+            .child(body)
+    }
+}
+
+impl TaskPicker {
+    fn render_list(&self, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let state = self.tasks.read(cx);
+        let visible = self.visible_indices(cx);
+        let selected = self.selected.min(visible.len().saturating_sub(1));
+        let message = match (state.root(), state.load_state()) {
+            (None, _) => Some("Open a project folder to save and run tasks.".to_owned()),
+            (_, TasksLoad::Failed(err)) => Some(format!("Could not read the tasks file: {err}")),
+            (_, TasksLoad::Loading | TasksLoad::Idle) if state.tasks().is_empty() => {
+                Some("Loading tasks…".to_owned())
+            }
+            _ if state.tasks().is_empty() => Some(
+                "No tasks yet. Add one to run commands like cargo test or npm run dev.".to_owned(),
+            ),
+            _ if visible.is_empty() => Some("No task matches the filter.".to_owned()),
+            _ => None,
+        };
+
+        let mut list = div()
+            .id("task-picker-list")
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .p_2()
+            .max_h(px(LIST_MAX_HEIGHT_PX))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll);
+        for (row, &index) in visible.iter().enumerate() {
+            if let Some(task) = state.tasks().get(index) {
+                list = list.child(self.render_row(row, index, task, row == selected, cx));
+            }
+        }
+        if let Some(message) = message {
+            list = list.child(
+                div()
+                    .px_3()
+                    .py_3()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(message),
+            );
+        }
+        if let Some(err) = state.save_error() {
+            list = list.child(
+                div()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .text_color(theme.danger)
+                    .child(err.to_owned()),
+            );
+        }
+
+        let has_root = state.root().is_some();
+        let mut footer = div()
+            .flex()
+            .flex_row()
+            .justify_between()
+            .px_3()
+            .py_2()
+            .border_t_1()
+            .border_color(theme.border);
+        if has_root {
+            footer = footer
+                .child(
+                    Button::new("task-picker-add")
+                        .small()
+                        .primary()
+                        .label("Add Task")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_form(None, window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("task-picker-open-file")
+                        .small()
+                        .ghost()
+                        .label("Open tasks file")
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.emit(TaskPickerEvent::OpenTasksFile);
+                        })),
+                );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .child(div().px_3().pt_3().child(Input::new(&self.filter)))
+            .child(list)
+            .child(footer)
+    }
+
+    fn render_row(
+        &self,
+        row: usize,
+        index: usize,
+        task: &ProjectTask,
+        is_selected: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let selected_surface = theme.sidebar_accent;
+        let arming = self.confirm_delete == Some(index);
+        div()
+            .id(("task-picker-row", index))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_3()
+            .py_1p5()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(if is_selected {
+                selected_surface
+            } else {
+                theme.popover
+            })
+            .hover(move |s| s.bg(selected_surface))
+            .on_click(cx.listener(move |this, _, _, cx| this.run_row(row, cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w(px(0.0))
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(task.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .truncate()
+                            .child(task.command.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_1()
+                    .flex_shrink_0()
+                    .child(
+                        Button::new(("task-picker-edit", index))
+                            .xsmall()
+                            .ghost()
+                            .label("Edit")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.open_form(Some(index), window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(("task-picker-delete", index))
+                            .xsmall()
+                            .ghost()
+                            .label(if arming { "Confirm delete" } else { "Delete" })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.delete_clicked(index, cx);
+                            })),
+                    ),
+            )
+    }
+
+    fn render_form(form: &TaskForm, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let field = |label: &'static str, input: &Entity<InputState>| -> AnyElement {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(label),
+                )
+                .child(Input::new(input))
+                .into_any_element()
+        };
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .child(field("Name", &form.name))
+            .child(field("Command (runs in your shell)", &form.command))
+            .child(field("Working directory", &form.cwd))
+            .child(field("Environment variables", &form.env));
+        if let Some(err) = &form.error {
+            body = body.child(div().text_xs().text_color(theme.danger).child(err.clone()));
+        }
+        body.child(
+            div()
+                .flex()
+                .flex_row()
+                .justify_end()
+                .gap_2()
+                .child(
+                    Button::new("task-form-cancel")
+                        .small()
+                        .ghost()
+                        .label("Cancel")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.close_form(window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("task-form-save")
+                        .small()
+                        .primary()
+                        .label("Save")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.save_form(window, cx);
+                        })),
+                ),
+        )
+    }
+}
