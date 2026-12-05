@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Snippets from your snippet files and the project's `.vscode/*.code-snippets` appear in the completion menu. Accepting one inserts it with placeholders: Tab and Shift-Tab move between them, and Esc ends the snippet. Use **Snippets: Configure Snippets** to edit the snippet file for the current language, or turn snippets off under Settings → Editor.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

@@ -441,6 +441,8 @@ impl CresoWorkspace {
             result.replacements += count;
             result.files_changed += 1;
             if let Some(slot) = self.editors.get_mut(&doc_id) {
+                // Replaced text without edit events: a snippet session cannot follow it.
+                slot.snippet_session.borrow_mut().end();
                 slot.head_text = None;
                 slot.revision = slot.revision.wrapping_add(1);
                 slot.state.update(cx, |editor, cx| {

@@ -30,6 +30,13 @@ struct EditorAnalysisOutput {
     url_ranges: Vec<Range<usize>>,
 }
 
+/// Completion state shared between a new editor and its slot.
+pub(super) struct EditorCompletionHooks {
+    pub(super) dismiss: crate::completion::CompletionDismissGuard,
+    pub(super) snippet_session: crate::snippets::SnippetSessionHandle,
+    pub(super) snippets: crate::snippets::SnippetLibraryHandle,
+}
+
 /// GPUI editor entity, cached Git HEAD snapshot, and live gutter collection for one document.
 pub(crate) struct EditorSlot {
     pub(crate) state: Entity<EditorState>,
@@ -54,6 +61,8 @@ pub(crate) struct EditorSlot {
     /// the document on render.
     pub(super) soft_wrap: std::cell::Cell<bool>,
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
+    /// Placeholder session after a snippet was inserted (shared with the completion hook).
+    pub(crate) snippet_session: crate::snippets::SnippetSessionHandle,
     _subscription: Subscription,
     _edits_subscription: Subscription,
     _selection_observe: Subscription,
@@ -87,12 +96,17 @@ impl CresoWorkspace {
         let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
+        let snippet_session = crate::snippets::SnippetSessionHandle::default();
         let state = Self::new_editor_state(
             doc_id,
             syntax_key,
             initial_rope.clone(),
             soft_wrap,
-            dismiss_guard.clone(),
+            EditorCompletionHooks {
+                dismiss: dismiss_guard.clone(),
+                snippet_session: snippet_session.clone(),
+                snippets: self.explorer.snippets.clone(),
+            },
             window,
             cx,
         );
@@ -139,6 +153,7 @@ impl CresoWorkspace {
                 line_feeds: LineFeedTracker::default(),
                 soft_wrap: std::cell::Cell::new(soft_wrap),
                 completion_dismiss: dismiss_guard,
+                snippet_session,
                 _subscription: subscription,
                 _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,
@@ -193,6 +208,7 @@ impl CresoWorkspace {
                 if slot.state != editor_state {
                     return;
                 }
+                crate::snippets::apply_session_edits(&slot.snippet_session, event.edits());
                 for (edit, rope_after) in event.edits() {
                     slot.line_feeds
                         .record_edit(rope_after, edit.start_byte, edit.new_end_byte);
@@ -235,6 +251,7 @@ impl CresoWorkspace {
                 if slot.last_observed_selection.as_ref() == Some(&current_selection) {
                     false
                 } else {
+                    crate::snippets::end_session_outside(&slot.snippet_session, &current_selection);
                     slot.last_observed_selection = Some(current_selection);
                     true
                 }
@@ -427,22 +444,17 @@ impl CresoWorkspace {
         syntax_key: &'static str,
         initial_text: Rope,
         soft_wrap: bool,
-        dismiss_guard: crate::completion::CompletionDismissGuard,
+        hooks: EditorCompletionHooks,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<EditorState> {
         let workspace = cx.weak_entity();
-        let workspace_for_completion = workspace.clone();
-        let provider =
-            crate::completion::BufferWordProvider::with_open_tabs(dismiss_guard, move |app| {
-                let Some(entity) = workspace_for_completion.upgrade() else {
-                    return Vec::new();
-                };
-                crate::completion::BufferWordProvider::collect_tab_snapshots(
-                    &entity.read(app).tabs,
-                    Some(doc_id),
-                )
-            });
+        let provider = crate::completion::BufferWordProvider::for_document(
+            hooks.dismiss,
+            doc_id,
+            workspace.clone(),
+            hooks.snippets,
+        );
         let nav_provider =
             crate::symbol_navigation::EditorNavigationProvider::new(doc_id, workspace.clone());
         let show_doc = crate::symbol_navigation::show_document_handler(workspace);
@@ -455,6 +467,8 @@ impl CresoWorkspace {
                 .smart_indent(true)
                 .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
+            editor.lsp_mut().completion_insert_handler =
+                Some(crate::snippets::insert_handler(hooks.snippet_session));
             editor.lsp_mut().definition_provider = Some(nav_provider.clone());
             editor.lsp_mut().hover_provider = Some(nav_provider);
             editor.lsp_mut().show_document = Some(show_doc);

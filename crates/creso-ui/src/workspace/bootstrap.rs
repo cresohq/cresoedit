@@ -167,6 +167,7 @@ impl CresoWorkspace {
                 canonical_paths: super::canonical_paths::CanonicalPathCache::default(),
                 external_open_probe: super::external_probe::ExternalOpenProbe::default(),
                 recent_save_stamps: HashMap::new(),
+                snippets: crate::snippets::SnippetLibraryHandle::default(),
             },
             modal: ModalWorkspaceState {
                 agent_option_picker: None,

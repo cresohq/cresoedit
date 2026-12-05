@@ -510,6 +510,11 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
         self
     }
 
+    /// CresoEdit patch: the indent settings used for Tab and new lines.
+    pub fn indent_tab_size(&self) -> TabSize {
+        self.mode.tab_size()
+    }
+
     pub fn set_tab_size(&mut self, tab: TabSize, cx: &mut Context<Self>) {
         match &mut self.mode {
             LayoutMode::PlainText { tab: value, .. }
