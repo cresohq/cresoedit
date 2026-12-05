@@ -64,6 +64,8 @@ pub(crate) enum SidebarTab {
     Projects,
     /// Git source control changes & commit panel.
     Git,
+    /// Symbols of the active file.
+    Outline,
     /// Installed extension packages.
     Extensions,
     /// The selected extension's contributed sidebar.

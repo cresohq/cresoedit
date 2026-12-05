@@ -13,9 +13,9 @@ use super::{
     SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected,
     SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected,
     TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel,
-    ToggleLineComment, ToggleMinimap, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
-    ZoomOut, ZoomReset,
+    ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
+    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
+    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default binding for one user-customizable shortcut.
@@ -72,6 +72,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_key: "cmd-shift-g",
         contexts: CTX_GLOBAL,
         build_action: || Box::new(ToggleGitPanel),
+    },
+    ShortcutSpec {
+        id: "toggle_outline_panel",
+        category: "Navigation",
+        label: "Outline: Toggle Sidebar",
+        default_key: "cmd-shift-e",
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(ToggleOutlinePanel),
     },
     ShortcutSpec {
         id: "open_branch_switcher",

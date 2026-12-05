@@ -2,9 +2,10 @@
 //!
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
 //! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
-//! [`FilesView`] drawn from a pushed [`ExplorerModel`] and the Git tab a [`GitPanelView`] drawn
-//! from a pushed [`GitPanelModel`]; the other tabs are a cached [`SidebarBodyView`] that still
-//! renders through the workspace and is rebuilt when it notifies.
+//! [`FilesView`] drawn from a pushed [`ExplorerModel`], the Git tab a [`GitPanelView`] drawn
+//! from a pushed [`GitPanelModel`], and the Outline an [`OutlineView`] drawn from a pushed
+//! [`crate::sidebar::OutlineSource`]; the other tabs are a cached [`SidebarBodyView`] that
+//! still renders through the workspace and is rebuilt when it notifies.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -20,7 +21,7 @@ use creso_extensions::ExtensionIcon;
 use super::chrome::SidebarChrome;
 use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
-use crate::sidebar::{ExplorerModel, FilesView};
+use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::left_panel_drag_strip;
 use crate::workspace::CresoWorkspace;
 
@@ -32,6 +33,9 @@ pub(crate) struct SidebarView {
     files: Entity<FilesView>,
     /// The Git tab, which renders from a pushed model instead of the workspace.
     git: Entity<GitPanelView>,
+    /// The Outline, fed only while its tab is shown.
+    outline: Entity<OutlineView>,
+    outline_shown: bool,
 }
 
 impl SidebarView {
@@ -42,12 +46,15 @@ impl SidebarView {
         });
         let files = cx.new(|_| FilesView::new(workspace.clone()));
         let git = cx.new(|_| GitPanelView::new(workspace.clone()));
+        let outline = cx.new(|_| OutlineView::new(workspace.clone()));
         cx.new(|_| Self {
             workspace,
             chrome: None,
             body,
             files,
             git,
+            outline,
+            outline_shown: false,
         })
     }
 
@@ -66,6 +73,10 @@ impl SidebarView {
         // Only the shown tab needs its model; switching to a tab notifies and syncs it.
         let explorer = (chrome.tab == SidebarTab::Files).then(|| ExplorerModel::from_workspace(ws));
         let git = (chrome.tab == SidebarTab::Git).then(|| GitPanelModel::from_workspace(ws));
+        // The Outline gets a source only while it is visible; hiding it drops its data and its
+        // editor observation, so a closed Outline costs nothing.
+        let outline = (chrome.tab == SidebarTab::Outline && ws.config.sidebar_visible)
+            .then(|| ws.outline_source(cx));
         ws.sidebar_view.update(cx, |view, cx| {
             if let Some(model) = explorer {
                 view.files
@@ -73,6 +84,11 @@ impl SidebarView {
             }
             if let Some(model) = git {
                 view.git.update(cx, |git, cx| git.set_model(model, cx));
+            }
+            if outline.is_some() || view.outline_shown {
+                view.outline_shown = outline.is_some();
+                view.outline
+                    .update(cx, |view, cx| view.set_source(outline, cx));
             }
             if view.chrome.as_ref() != Some(&chrome) {
                 view.chrome = Some(chrome);
@@ -166,6 +182,15 @@ impl SidebarView {
             )
             .child(
                 button(
+                    "sidebar-tab-outline".into(),
+                    file_icon("sidebar/outline.svg"),
+                    "Outline".into(),
+                    tab == SidebarTab::Outline,
+                )
+                .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
+            )
+            .child(
+                button(
                     "sidebar-extensions".into(),
                     Icon::new(IconName::Package),
                     "Extensions".into(),
@@ -223,6 +248,7 @@ impl Render for SidebarView {
                 match chrome.tab {
                     SidebarTab::Files => self.files.clone().cached(slot).into_any_element(),
                     SidebarTab::Git => self.git.clone().cached(slot).into_any_element(),
+                    SidebarTab::Outline => self.outline.clone().cached(slot).into_any_element(),
                     _ => self.body.clone().cached(slot).into_any_element(),
                 }
             })
