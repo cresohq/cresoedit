@@ -2,15 +2,24 @@
 # Overnight queue: works through GitHub issues labeled `agent:ready`, one at a time, each with a
 # fresh Claude Code agent that follows AGENTS.md §7. Stand-in until the in-app Autopilot (#9).
 #
-#   caffeinate -i -s ./scripts/agent-queue.sh            run until the queue is empty
-#   ./scripts/agent-queue.sh --once                      run one issue, then stop
-#   ./scripts/agent-queue.sh --dry-run                   show the order, run nothing
+#   caffeinate -i -s ./scripts/agent-queue.sh                    one PR per issue against main
+#   caffeinate -i -s ./scripts/agent-queue.sh --branch night     all issues stack on branch `night`
+#   ./scripts/agent-queue.sh --branch night --finish             open the PR night -> main
+#   ./scripts/agent-queue.sh --once                              run one issue, then stop
+#   ./scripts/agent-queue.sh --dry-run                           show the order, run nothing
+#
+# Integration branch (`--branch NAME`, AGENTS.md §7.4): the branch is created from origin/main if it
+# does not exist yet. Every issue is committed straight onto it (no PR per issue, no manual-test
+# hand-over), and the agent appends what to test to HANDOFF.md on the branch. An issue that is done
+# gets `agent:integrated` and stays open until the branch reaches main. `--finish` removes
+# HANDOFF.md and opens one PR into main whose body is the hand-over (with `Closes #N` lines).
 #
 # Bash reads a running script from the file as it goes: while a queue runs, change this file only
 # by replacing it (write a new file and `mv` it over), never by editing it in place.
 #
 # Order: issues labeled `priority` first, then oldest first. An issue whose body says
-# "Depends on #N" waits until #N is closed (its PR merged). Logs: target/agent-queue/.
+# "Depends on #N" waits until #N is closed (its PR merged) or, with --branch, integrated on the
+# branch. Logs: target/agent-queue/.
 #
 # Environment:
 #   CRESO_QUEUE_CLAUDE   Claude Code binary (default: the one bundled with claude-agent-acp, else `claude`)
@@ -30,6 +39,7 @@ max_seconds=$(( ${CRESO_QUEUE_HOURS:-4} * 3600 ))
 max_failures=3
 limit_wait=1800
 max_limit_retries=8
+handoff_file="HANDOFF.md"
 
 bundled="${HOME}/.npm-global/lib/node_modules/@agentclientprotocol/claude-agent-acp/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
 if [ -n "${CRESO_QUEUE_CLAUDE:-}" ]; then
@@ -40,18 +50,41 @@ else
     claude_bin="$(command -v claude || true)"
 fi
 
+usage() {
+    echo "Usage: $0 [--branch NAME [--finish]] [--once] [--dry-run]" >&2
+    exit 2
+}
+
 once=0
 dry_run=0
-for arg in "$@"; do
-    case "${arg}" in
+finish=0
+branch=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --once) once=1 ;;
         --dry-run) dry_run=1 ;;
-        *)
-            echo "Usage: $0 [--once] [--dry-run]" >&2
-            exit 2
+        --finish) finish=1 ;;
+        --branch)
+            [ $# -ge 2 ] || usage
+            branch="$2"
+            shift
             ;;
+        --branch=*) branch="${1#--branch=}" ;;
+        *) usage ;;
     esac
+    shift
 done
+if [ "${finish}" -eq 1 ] && [ -z "${branch}" ]; then
+    usage
+fi
+if [ -n "${branch}" ]; then
+    case "${branch}" in
+        main | agent/*) echo "--branch must name an integration branch, not ${branch}." >&2; exit 2 ;;
+    esac
+    git check-ref-format --branch "${branch}" >/dev/null 2>&1 || { echo "Invalid branch name: ${branch}" >&2; exit 2; }
+fi
+slug="$(printf '%s' "${branch}" | tr -c 'A-Za-z0-9._-' '-')"
+worktree="$(dirname "${root}")/cresoedit-wt-${slug}"
 
 log_dir="${root}/target/agent-queue/$(date +%Y-%m-%d_%H%M)"
 mkdir -p "${log_dir}"
@@ -67,20 +100,33 @@ queue_order() {
         --jq 'sort_by([([.labels[].name] | index("priority") | not), .createdAt]) | .[].number'
 }
 
-# Open issues that `issue` names as "Depends on #N" in its body (merged PRs close their issue).
+# True when the integration branch carries a commit with a `Closes #N` line that main does not have.
+integrated_on_branch() {
+    [ -n "${branch}" ] || return 1
+    git -C "${root}" log --format=%B "origin/${branch}" ^origin/main 2>/dev/null \
+        | grep -qiE "^(closes|fixes|resolves) #$1\$"
+}
+
+# Open issues that `issue` names as "Depends on #N" and that are neither closed nor integrated.
 open_dependencies() {
     local dep
     for dep in $(gh issue view "$1" -R "${repo}" --json body --jq '.body' \
         | grep -oiE 'depends on #[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+        if integrated_on_branch "${dep}"; then
+            continue
+        fi
         if [ "$(gh issue view "${dep}" -R "${repo}" --json state --jq '.state' 2>/dev/null)" = "OPEN" ]; then
             printf '#%s ' "${dep}"
         fi
     done
 }
 
-# First issue in queue order whose dependencies are all closed.
+# First issue in queue order whose dependencies are all met.
 next_issue() {
     local issue waiting
+    if [ -n "${branch}" ]; then
+        git -C "${root}" fetch -q origin main "${branch}" 2>/dev/null
+    fi
     for issue in $(queue_order); do
         waiting="$(open_dependencies "${issue}")"
         if [ -z "${waiting}" ]; then
@@ -95,8 +141,68 @@ labels_of() {
     gh issue view "$1" -R "${repo}" --json labels,state --jq '.state + ":" + ([.labels[].name] | join(","))'
 }
 
+# Creates the integration branch (from origin/main) and its worktree if they do not exist yet.
+prepare_branch() {
+    git -C "${root}" fetch -q origin main || return 1
+    if ! git -C "${root}" ls-remote --exit-code --heads origin "${branch}" >/dev/null 2>&1; then
+        say "Creating integration branch ${branch} from origin/main"
+        git -C "${root}" push -q origin "origin/main:refs/heads/${branch}" || return 1
+    fi
+    git -C "${root}" fetch -q origin "${branch}" || return 1
+    if [ ! -d "${worktree}" ]; then
+        if git -C "${root}" show-ref --verify --quiet "refs/heads/${branch}"; then
+            git -C "${root}" worktree add -q "${worktree}" "${branch}" || return 1
+        else
+            git -C "${root}" worktree add -q -b "${branch}" "${worktree}" "origin/${branch}" || return 1
+        fi
+        git -C "${worktree}" branch -q --set-upstream-to "origin/${branch}" "${branch}"
+    fi
+    gh label create agent:integrated -R "${repo}" --color 1d76db \
+        --description "Done on an integration branch, waiting for it to reach main" >/dev/null 2>&1 || true
+}
+
+# Puts the worktree back on the pushed state of the branch. Unfinished work is kept in a stash.
+reset_worktree() {
+    local issue="$1"
+    if [ -n "$(git -C "${worktree}" status --porcelain)" ]; then
+        git -C "${worktree}" stash push -q -u -m "agent-queue: unfinished #${issue}"
+        say "#${issue}: left uncommitted changes, stashed in ${worktree}"
+    fi
+    git -C "${worktree}" fetch -q origin "${branch}"
+    if [ -n "$(git -C "${worktree}" log --oneline "origin/${branch}..HEAD")" ]; then
+        git -C "${worktree}" branch -q -f "agent-queue/unpushed-${issue}-$(date +%s)" HEAD
+        say "#${issue}: unpushed commits kept on branch agent-queue/unpushed-${issue}-*"
+    fi
+    git -C "${worktree}" checkout -q "${branch}"
+    git -C "${worktree}" reset -q --hard "origin/${branch}"
+}
+
 prompt_for() {
     local issue="$1" resume="$2"
+    if [ -n "${branch}" ]; then
+        cat <<EOF
+You are running unattended in the CresoEdit overnight queue in integration-branch mode. Nobody will answer questions until morning.
+
+Work on GitHub issue #${issue} of ${repo} as AGENTS.md §7.4 describes. The integration branch is \`${branch}\`, already checked out in the worktree ${worktree}. Work only there, with CARGO_TARGET_DIR=${root}/target. Do not create another branch or worktree and do not open a PR.
+
+1. Replace agent:ready with agent:working. Read the issue with its comments. No plan comment is needed.
+2. Implement it with tests and a changelog entry, on top of what is already on \`${branch}\`.
+3. Run the full ./scripts/check.sh until it ends with CHECKS PASSED. Everything on \`${branch}\` counts as yours: fix failures there too.
+4. Review your diff (uncommitted changes against HEAD) with a fresh reviewer at medium effort and fix every confirmed finding. Run check.sh again if you changed code.
+5. Append a section for #${issue} to ${handoff_file} at the worktree root (create it with the heading "# Hand-over: ${branch}" if missing): what changed, new settings and their defaults, render counts if they changed, risk, and a **Manual test** list with numbered steps, the expected result, and what would show a regression. Write "Nothing to try by hand." when that is true.
+6. Make one commit with the code and ${handoff_file}: subject like a commit title ending in "(#${issue})", body ending with the line "Closes #${issue}". Push it to origin ${branch} (pull --rebase first if the push is rejected).
+7. Replace agent:working with agent:integrated and comment on the issue with the commit hash and "integrated on \`${branch}\`".
+
+Rules for this run:
+- Work only on #${issue}. Do not touch other issues, other branches, or the main checkout's working tree.
+- For product questions the issue does not settle: comment on the issue, replace the label with agent:blocked, and stop without committing.
+- If you cannot finish: comment what is left, replace agent:working with agent:blocked, and stop without committing.
+- When you stop, #${issue} must not carry agent:working any more.
+${resume}
+End with a short summary: outcome, commit hash, and what needs a manual test.
+EOF
+        return
+    fi
     cat <<EOF
 You are running unattended in the CresoEdit overnight queue. Nobody will answer questions until morning.
 
@@ -116,13 +222,20 @@ EOF
 run_issue() {
     local issue="$1" attempt="$2" resume="" log status start
     if [ "${attempt}" -gt 1 ]; then
-        resume="- A previous run on this issue was interrupted. Check the issue comments, an existing agent/${issue}-* branch or worktree, and an open PR, and continue from there."
+        if [ -n "${branch}" ]; then
+            resume="- A previous run on this issue was interrupted. Check the issue comments, uncommitted changes in the worktree, and whether a commit for #${issue} is already on origin/${branch}, and continue from there."
+        else
+            resume="- A previous run on this issue was interrupted. Check the issue comments, an existing agent/${issue}-* branch or worktree, and an open PR, and continue from there."
+        fi
     fi
     log="${log_dir}/issue-${issue}-run${attempt}.jsonl"
     say "#${issue}: starting run ${attempt} (${model}), log ${log}"
-    "${claude_bin}" -p "$(prompt_for "${issue}" "${resume}")" \
-        --model "${model}" --permission-mode auto \
-        --output-format stream-json --verbose >"${log}" 2>&1 &
+    (
+        if [ -n "${branch}" ]; then cd "${worktree}" || exit 1; fi
+        exec "${claude_bin}" -p "$(prompt_for "${issue}" "${resume}")" \
+            --model "${model}" --permission-mode auto \
+            --output-format stream-json --verbose
+    ) >"${log}" 2>&1 &
     local pid=$!
     start=${SECONDS}
     while kill -0 "${pid}" 2>/dev/null; do
@@ -155,14 +268,63 @@ give_up_on() {
     say "#${issue}: marked agent:blocked (${why})"
 }
 
+# Removes HANDOFF.md from the branch and opens the PR into main with the hand-over as its body.
+finish_branch() {
+    local body="${log_dir}/finish-pr-body.md" closes existing
+    prepare_branch || { echo "Could not prepare ${branch}." >&2; exit 1; }
+    if [ -n "$(git -C "${worktree}" status --porcelain)" ]; then
+        echo "${worktree} has uncommitted changes. Commit or stash them first." >&2
+        exit 1
+    fi
+    git -C "${worktree}" pull -q --ff-only origin "${branch}" || exit 1
+    closes="$(git -C "${worktree}" log --format=%B origin/main..HEAD \
+        | grep -oiE '^(closes|fixes|resolves) #[0-9]+$' | grep -oE '[0-9]+' | sort -un)"
+    {
+        if [ -f "${worktree}/${handoff_file}" ]; then
+            cat "${worktree}/${handoff_file}"
+        else
+            echo "# Hand-over: ${branch}"
+        fi
+        echo
+        for n in ${closes}; do echo "Closes #${n}"; done
+        echo
+        echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+    } >"${body}"
+    if [ -f "${worktree}/${handoff_file}" ]; then
+        git -C "${worktree}" rm -q "${handoff_file}"
+        git -C "${worktree}" commit -q -m "Remove the ${branch} hand-over before merging into main" || exit 1
+        git -C "${worktree}" push -q origin "${branch}" || exit 1
+    fi
+    existing="$(gh pr list -R "${repo}" --head "${branch}" --base main --state open --json url --jq '.[0].url // empty')"
+    if [ -n "${existing}" ]; then
+        gh pr edit "${existing}" -R "${repo}" --body-file "${body}" >/dev/null
+        echo "Updated ${existing}"
+    else
+        gh pr create -R "${repo}" --base main --head "${branch}" --label needs-manual-test \
+            --title "Integrate ${branch}" --body-file "${body}"
+    fi
+    echo "Hand-over: ${body}"
+}
+
+if [ "${finish}" -eq 1 ]; then
+    finish_branch
+    exit 0
+fi
+
 if [ -z "${claude_bin}" ] || [ ! -x "${claude_bin}" ]; then
     echo "Claude Code binary not found. Set CRESO_QUEUE_CLAUDE." >&2
     exit 1
 fi
 say "Queue started with ${claude_bin} ($("${claude_bin}" --version 2>/dev/null | head -1)), model ${model}"
+if [ -n "${branch}" ]; then
+    say "Integration branch ${branch}, worktree ${worktree}"
+fi
 say "Order: $(queue_order | tr '\n' ' ')"
 if [ "${dry_run}" -eq 1 ]; then
     exit 0
+fi
+if [ -n "${branch}" ]; then
+    prepare_branch || { say "Could not prepare the integration branch ${branch}."; exit 1; }
 fi
 
 failures=0
@@ -175,6 +337,9 @@ while true; do
 
     attempt=1
     while true; do
+        if [ -n "${branch}" ] && [ "${attempt}" -eq 1 ]; then
+            reset_worktree "${issue}"
+        fi
         run_issue "${issue}" "${attempt}"
         state="$(labels_of "${issue}")"
         log="${log_dir}/issue-${issue}-run${attempt}.jsonl"
@@ -209,3 +374,7 @@ while true; do
         break
     fi
 done
+if [ -n "${branch}" ]; then
+    reset_worktree "end"
+    say "Hand-over: ${worktree}/${handoff_file}. When it looks good: $0 --branch ${branch} --finish"
+fi
