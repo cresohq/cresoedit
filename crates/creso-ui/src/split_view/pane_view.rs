@@ -7,7 +7,7 @@
 //! never invalidates another.
 
 use creso_core::{DocumentId, PaneId, SplitNode};
-use gpui_kit::{Context, IntoElement, Render, WeakEntity, Window, div};
+use gpui_kit::{Context, IntoElement, Render, Styled as _, WeakEntity, Window, div};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::render_cx::RenderCx;
@@ -23,7 +23,7 @@ impl Render for PaneView {
         let pane_id = self.pane_id;
         let is_fullscreen = window.is_fullscreen();
         let Some(workspace) = self.workspace.upgrade() else {
-            return div().into_any_element();
+            return div().size_full().into_any_element();
         };
         // Read, never update: an update while the window draws counts as a write to the
         // workspace and rebuilds every other view that read it, including the other panes.

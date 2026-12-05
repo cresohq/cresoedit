@@ -131,7 +131,7 @@ impl CresoWorkspace {
         cx: &RenderCx<'_>,
     ) -> AnyElement {
         let Some(pane) = self.layout.pane(pane_id) else {
-            return div().into_any_element();
+            return div().size_full().into_any_element();
         };
         let root = self.layout.root();
         let reserve_traffic_lights =
