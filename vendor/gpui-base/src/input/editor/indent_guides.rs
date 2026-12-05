@@ -1,0 +1,246 @@
+//! CresoEdit patch: indent guide layout for the visible rows, without GPUI.
+//!
+//! The element hands in the indentation of each visible line (`None` for a
+//! blank line) plus the nearest non-blank indentation above and below the
+//! viewport. [`row_guides`] answers how many guides each row draws and which
+//! one belongs to the block that holds the cursor.
+
+/// The guides of one visible row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RowGuides {
+    /// Number of guides, at columns `0, width, 2 * width, …`.
+    pub count: usize,
+    /// Index of the guide drawn as the active one, if this row has it.
+    pub active: Option<usize>,
+}
+
+/// Lines scanned above and below the viewport to find the nearest non-blank
+/// line. Keeps the look-around bounded in files with long blank runs.
+pub(crate) const CONTEXT_SCAN_LINES: usize = 200;
+
+/// Lays out the guides of the visible rows.
+///
+/// - `rows`: indentation in columns of each visible line, `None` if blank.
+/// - `above` / `below`: indentation of the nearest non-blank line before the
+///   first and after the last row (`None` at the document edge, read as 0).
+/// - `width`: guide step in columns (the indentation width).
+/// - `cursor`: index into `rows` of the cursor line, if it is visible.
+///
+/// A blank line takes the smaller indentation of its non-blank neighbours, so
+/// guides run through blank lines inside a block and stop where it ends.
+pub(crate) fn row_guides(
+    rows: &[Option<usize>],
+    above: Option<usize>,
+    below: Option<usize>,
+    width: usize,
+    cursor: Option<usize>,
+) -> Vec<RowGuides> {
+    if width == 0 {
+        return vec![RowGuides::default(); rows.len()];
+    }
+    let effective = effective_indents(rows, above.unwrap_or(0), below.unwrap_or(0));
+    let mut guides: Vec<RowGuides> = effective
+        .iter()
+        .map(|&indent| RowGuides {
+            count: indent.div_ceil(width),
+            active: None,
+        })
+        .collect();
+
+    if let Some((level, range)) = cursor.and_then(|c| active_block(rows, &guides, &effective, below, above, width, c)) {
+        for row in guides.iter_mut().take(range.end).skip(range.start) {
+            row.active = Some(level);
+        }
+    }
+    guides
+}
+
+/// Indentation of every row, with blank rows filled in from their neighbours.
+fn effective_indents(rows: &[Option<usize>], above: usize, below: usize) -> Vec<usize> {
+    let mut previous = Vec::with_capacity(rows.len());
+    let mut last = above;
+    for row in rows {
+        if let Some(indent) = row {
+            last = *indent;
+        }
+        previous.push(last);
+    }
+    let mut effective = vec![0; rows.len()];
+    let mut next = below;
+    for (ix, row) in rows.iter().enumerate().rev() {
+        let value = match row {
+            Some(indent) => {
+                next = *indent;
+                *indent
+            }
+            None => previous.get(ix).copied().unwrap_or(0).min(next),
+        };
+        if let Some(slot) = effective.get_mut(ix) {
+            *slot = value;
+        }
+    }
+    effective
+}
+
+/// The active guide level and the rows (half-open) that draw it.
+fn active_block(
+    rows: &[Option<usize>],
+    guides: &[RowGuides],
+    effective: &[usize],
+    below: Option<usize>,
+    above: Option<usize>,
+    width: usize,
+    cursor: usize,
+) -> Option<(usize, std::ops::Range<usize>)> {
+    let cursor_indent = *effective.get(cursor)?;
+    let is_blank = rows.get(cursor)?.is_none();
+    let next = rows
+        .iter()
+        .skip(cursor + 1)
+        .find_map(|row| *row)
+        .or(below)
+        .unwrap_or(0);
+    let previous = rows
+        .iter()
+        .take(cursor)
+        .rev()
+        .find_map(|row| *row)
+        .or(above)
+        .unwrap_or(0);
+    let covers = |row: usize, level: usize| guides.get(row).is_some_and(|g| g.count > level);
+
+    if !is_blank && next > cursor_indent {
+        // The cursor line opens a block: its guide runs below it.
+        let level = cursor_indent.div_ceil(width);
+        let end = (cursor + 1..rows.len())
+            .find(|&row| !covers(row, level))
+            .unwrap_or(rows.len());
+        return (end > cursor + 1).then_some((level, cursor + 1..end));
+    }
+    if !is_blank && previous > cursor_indent {
+        // The cursor line closes a block: its guide runs above it.
+        let level = cursor_indent.div_ceil(width);
+        let start = (0..cursor)
+            .rev()
+            .find(|&row| !covers(row, level))
+            .map_or(0, |row| row + 1);
+        return (start < cursor).then_some((level, start..cursor));
+    }
+    let level = guides.get(cursor)?.count.checked_sub(1)?;
+    let start = (0..cursor)
+        .rev()
+        .find(|&row| !covers(row, level))
+        .map_or(0, |row| row + 1);
+    let end = (cursor..rows.len())
+        .find(|&row| !covers(row, level))
+        .unwrap_or(rows.len());
+    Some((level, start..end))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RowGuides, row_guides};
+
+    fn counts(guides: &[RowGuides]) -> Vec<usize> {
+        guides.iter().map(|g| g.count).collect()
+    }
+
+    fn active(guides: &[RowGuides]) -> Vec<Option<usize>> {
+        guides.iter().map(|g| g.active).collect()
+    }
+
+    #[test]
+    fn one_guide_per_indentation_level() {
+        let rows = [Some(0), Some(4), Some(8), Some(4), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, None);
+        assert_eq!(counts(&guides), vec![0, 1, 2, 1, 0]);
+        assert_eq!(active(&guides), vec![None; 5]);
+    }
+
+    #[test]
+    fn follows_the_indentation_width() {
+        let rows = [Some(0), Some(2), Some(4), Some(6)];
+        assert_eq!(counts(&row_guides(&rows, None, None, 2, None)), vec![0, 1, 2, 3]);
+        assert_eq!(counts(&row_guides(&rows, None, None, 4, None)), vec![0, 1, 1, 2]);
+    }
+
+    #[test]
+    fn blank_lines_inside_a_block_keep_their_guides() {
+        let rows = [Some(0), Some(8), None, None, Some(8), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, None);
+        assert_eq!(counts(&guides), vec![0, 2, 2, 2, 2, 0]);
+    }
+
+    #[test]
+    fn blank_lines_after_a_block_take_the_outer_indent() {
+        let rows = [Some(4), Some(8), None, Some(4)];
+        assert_eq!(counts(&row_guides(&rows, None, None, 4, None)), vec![1, 2, 1, 1]);
+    }
+
+    #[test]
+    fn blank_rows_at_the_viewport_edges_use_the_context() {
+        let rows = [None, Some(8), None];
+        let guides = row_guides(&rows, Some(8), Some(4), 4, None);
+        assert_eq!(counts(&guides), vec![2, 2, 1]);
+        let guides = row_guides(&rows, None, None, 4, None);
+        assert_eq!(counts(&guides), vec![0, 2, 0]);
+    }
+
+    #[test]
+    fn zero_width_draws_nothing() {
+        let rows = [Some(4), Some(8)];
+        assert_eq!(counts(&row_guides(&rows, None, None, 0, Some(0))), vec![0, 0]);
+    }
+
+    #[test]
+    fn cursor_inside_a_block_highlights_its_innermost_guide() {
+        // fn a() {
+        //     if x {
+        //         y      <- cursor
+        //
+        //         z
+        //     }
+        // }
+        let rows = [Some(0), Some(4), Some(8), None, Some(8), Some(4), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, Some(2));
+        assert_eq!(
+            active(&guides),
+            vec![None, None, Some(1), Some(1), Some(1), None, None]
+        );
+    }
+
+    #[test]
+    fn cursor_on_a_block_opener_highlights_the_block_below() {
+        let rows = [Some(0), Some(4), Some(8), Some(4), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, Some(0));
+        assert_eq!(active(&guides), vec![None, Some(0), Some(0), Some(0), None]);
+    }
+
+    #[test]
+    fn cursor_on_a_block_closer_highlights_the_block_above() {
+        let rows = [Some(0), Some(4), Some(8), Some(4), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, Some(4));
+        assert_eq!(active(&guides), vec![None, Some(0), Some(0), Some(0), None]);
+    }
+
+    #[test]
+    fn cursor_on_a_blank_line_highlights_its_block() {
+        let rows = [Some(0), Some(4), None, Some(4), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, Some(2));
+        assert_eq!(active(&guides), vec![None, Some(0), Some(0), Some(0), None]);
+    }
+
+    #[test]
+    fn cursor_at_the_top_level_highlights_nothing() {
+        let rows = [Some(0), Some(0)];
+        let guides = row_guides(&rows, None, None, 4, Some(1));
+        assert_eq!(active(&guides), vec![None, None]);
+    }
+
+    #[test]
+    fn active_block_reaching_past_the_viewport_stays_on_visible_rows() {
+        let rows = [Some(4), Some(4)];
+        let guides = row_guides(&rows, Some(4), Some(4), 4, Some(1));
+        assert_eq!(active(&guides), vec![Some(0), Some(0)]);
+    }
+}

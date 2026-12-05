@@ -104,6 +104,8 @@ pub struct AppConfig {
     /// Lowercase file extensions (without leading dot) that always enable soft wrap even when
     /// global `soft_wrap` is off (defaults to `["md", "txt"]`).
     pub soft_wrap_extensions: Vec<String>,
+    /// Whether code editors draw a vertical guide per indentation level.
+    pub indent_guides: bool,
     /// Optional allowlist of lowercase file extensions (without leading dot) where inline color
     /// previews and the color picker are active. When empty, all file formats are enabled.
     pub color_picker_extensions: Vec<String>,
@@ -220,6 +222,7 @@ impl Default for AppConfig {
             tab_size: 4,
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
+            indent_guides: true,
             color_picker_extensions: Vec::new(),
             symbol_navigation: true,
             confirm_delete: true,

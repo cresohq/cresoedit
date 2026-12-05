@@ -46,6 +46,8 @@ pub(crate) enum LayoutMode {
         line_number: bool,
         language: Box<EditorLanguage>,
         indent_guides: bool,
+        /// CresoEdit patch: guide step in columns; `None` uses the tab size.
+        indent_guide_size: Option<usize>,
         folding: bool,
         active_line_only_when_focused: bool,
         highlighter: Rc<RefCell<Option<Box<dyn InputHighlighter>>>>,
@@ -86,6 +88,7 @@ impl LayoutMode {
             highlighter_factory: None,
             line_number: true,
             indent_guides: true,
+            indent_guide_size: None,
             folding: true,
             active_line_only_when_focused: false,
             diagnostics: DiagnosticSet::new(&Rope::new()),
@@ -467,6 +470,7 @@ mod tests {
         let mode = LayoutMode::CodeEditor {
             line_number: false,
             indent_guides: false,
+            indent_guide_size: None,
             folding: false,
             active_line_only_when_focused: true,
             rows: 0,

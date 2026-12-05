@@ -14,9 +14,9 @@ use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, Context, Pixels, Point, Window};
+use gpui_kit::{AppContext, Context, Entity, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
@@ -538,4 +538,87 @@ impl CresoWorkspace {
     }
 
     // --- Editor line movement (`Option+Up` / `Option+Down`) ---
+
+    // --- Indent guides ---
+
+    /// Applies the indent guide setting to a newly created editor and, when
+    /// the guides are on, detects the file's indentation width.
+    pub(super) fn init_editor_indent_guides(
+        &self,
+        doc_id: DocumentId,
+        state: &Entity<EditorState>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let enabled = self.config.indent_guides;
+        state.update(cx, |editor, cx| {
+            editor.set_indent_guides(enabled, window, cx);
+        });
+        if enabled {
+            Self::detect_editor_indent_width(doc_id, state, cx);
+        }
+    }
+
+    /// Turns indent guides on or off in every editor and persists the choice.
+    pub(crate) fn toggle_indent_guides(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.indent_guides = !self.config.indent_guides;
+        self.sync_all_editor_indent_guides(window, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.indent_guides {
+            "Indent guides: On"
+        } else {
+            "Indent guides: Off"
+        });
+        cx.notify();
+    }
+
+    /// Applies the indent guide setting to every open editor.
+    ///
+    /// Re-detects each file's indentation width when the guides are on, so a
+    /// file opened while they were off gets the right width.
+    pub(super) fn sync_all_editor_indent_guides(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let enabled = self.config.indent_guides;
+        for (&doc_id, slot) in &self.editors {
+            let state = slot.state.clone();
+            let changed = state.update(cx, |editor, cx| {
+                let changed = editor.indent_guides_enabled() != enabled;
+                if changed {
+                    editor.set_indent_guides(enabled, window, cx);
+                }
+                changed
+            });
+            if enabled && changed {
+                Self::detect_editor_indent_width(doc_id, &state, cx);
+            }
+        }
+    }
+
+    /// Detects the indentation width of the editor's text off the UI thread
+    /// and hands it to the editor's guides.
+    fn detect_editor_indent_width(
+        doc_id: DocumentId,
+        state: &Entity<EditorState>,
+        cx: &Context<'_, Self>,
+    ) {
+        // O(1): ropes share their chunks.
+        let rope = state.read(cx).text().clone();
+        let detection = cx
+            .background_executor()
+            .spawn(async move { creso_core::detect_rope_indent_width(&rope) });
+        cx.spawn(async move |this, cx| {
+            let width = detection.await;
+            this.update(cx, |workspace, cx| {
+                if let Some(slot) = workspace.editors.get(&doc_id) {
+                    slot.state
+                        .update(cx, |editor, cx| editor.set_indent_guide_size(width, cx));
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
 }
