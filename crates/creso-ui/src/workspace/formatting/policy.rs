@@ -136,10 +136,10 @@ pub(crate) const fn check_formatter(
 /// What the formatter produced for the document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FormatResult {
-    /// The formatter changed the text.
-    Edit,
-    /// The text was already formatted.
-    AlreadyFormatted,
+    /// The named formatter changed the text.
+    Edit(&'static str),
+    /// The named formatter left the text as it was.
+    AlreadyFormatted(&'static str),
     /// The buffer, its language, or its path changed while the formatter ran.
     BufferChanged,
     /// No result: see the problem.
@@ -171,7 +171,7 @@ pub(crate) fn plan_outcome(
     result: FormatResult,
     active: bool,
 ) -> FormatOutcome {
-    let apply_edit = result == FormatResult::Edit;
+    let apply_edit = matches!(result, FormatResult::Edit(_));
     if let Some(close_after) = trigger.save_after() {
         return FormatOutcome {
             apply_edit,
@@ -181,9 +181,9 @@ pub(crate) fn plan_outcome(
     }
     let message = if active {
         match result {
-            FormatResult::Edit => FormatMessage::Info("Formatted document".to_owned()),
-            FormatResult::AlreadyFormatted => {
-                FormatMessage::Info("Document is already formatted".to_owned())
+            FormatResult::Edit(tool) => FormatMessage::Info(format!("Formatted with {tool}")),
+            FormatResult::AlreadyFormatted(tool) => {
+                FormatMessage::Info(format!("Document is already formatted ({tool})"))
             }
             FormatResult::BufferChanged => {
                 FormatMessage::Info("Formatting skipped because the document changed.".to_owned())
@@ -208,37 +208,61 @@ pub(crate) fn plan_outcome(
 #[derive(Debug, Default)]
 pub(crate) struct SaveFormatNotes {
     shown: HashSet<&'static str>,
-    pending: Option<String>,
+    pending: Option<SaveNote>,
+}
+
+/// What the save status says about Format on save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SaveNote {
+    /// The named formatter changed the text before the save.
+    Formatted(&'static str),
+    /// The named formatter found nothing to change.
+    AlreadyFormatted(&'static str),
+    /// Saved without formatting, for this reason.
+    Skipped(String),
 }
 
 impl SaveFormatNotes {
-    /// Records the result of a format-on-save run. A first-time problem becomes the pending note
-    /// for the following save status; any older note is dropped.
+    /// Records the result of a format-on-save run for the following save status: which formatter
+    /// ran, or a problem the first time it happens. Any older note is dropped.
     pub(crate) fn record(&mut self, result: FormatResult) {
         self.pending = None;
         match result {
-            FormatResult::Edit | FormatResult::AlreadyFormatted => self.shown.clear(),
+            FormatResult::Edit(tool) => {
+                self.shown.clear();
+                self.pending = Some(SaveNote::Formatted(tool));
+            }
+            FormatResult::AlreadyFormatted(tool) => {
+                self.shown.clear();
+                self.pending = Some(SaveNote::AlreadyFormatted(tool));
+            }
             FormatResult::BufferChanged => {}
             FormatResult::Failed(problem) => {
                 if self.shown.insert(problem.key()) {
-                    self.pending = Some(problem.save_note());
+                    self.pending = Some(SaveNote::Skipped(problem.save_note()));
                 }
             }
         }
     }
 
     /// Takes the note for the save that is completing now.
-    pub(crate) const fn take_pending(&mut self) -> Option<String> {
+    pub(crate) const fn take_pending(&mut self) -> Option<SaveNote> {
         self.pending.take()
     }
 }
 
 /// Status text once a document was written.
-pub(crate) fn saved_message(display_name: &str, note: Option<&str>) -> String {
-    note.map_or_else(
-        || format!("Saved: {display_name}"),
-        |note| format!("Saved {display_name} without formatting: {note}"),
-    )
+pub(crate) fn saved_message(display_name: &str, note: Option<&SaveNote>) -> String {
+    match note {
+        None => format!("Saved: {display_name}"),
+        Some(SaveNote::Formatted(tool)) => format!("Saved: {display_name} (formatted with {tool})"),
+        Some(SaveNote::AlreadyFormatted(tool)) => {
+            format!("Saved: {display_name} (already formatted, {tool})")
+        }
+        Some(SaveNote::Skipped(reason)) => {
+            format!("Saved {display_name} without formatting: {reason}")
+        }
+    }
 }
 
 #[cfg(test)]
