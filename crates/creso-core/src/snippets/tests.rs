@@ -3,9 +3,9 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    EntryProblem, Snippet, SnippetError, SnippetScope, SnippetSource, jsonc_to_json,
-    load_project_snippets, load_user_snippets, merge_snippets, parse_global_snippet_file,
-    parse_language_snippet_file, parse_scope,
+    EMPTY_SNIPPET_FILE, EntryProblem, Snippet, SnippetError, SnippetScope, SnippetSource,
+    ensure_user_snippet_file, jsonc_to_json, load_project_snippets, load_user_snippets,
+    merge_snippets, parse_global_snippet_file, parse_language_snippet_file, parse_scope,
 };
 use crate::LanguageId;
 
@@ -236,4 +236,18 @@ fn project_snippets_win_with_same_name_and_prefix() {
             ("Other", "o"),
         ]
     );
+}
+
+#[test]
+fn ensure_user_snippet_file_creates_once_and_keeps_content() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let snippets_dir = dir.path().join("snippets");
+    let path = ensure_user_snippet_file(&snippets_dir, LanguageId::Rust)?;
+    assert_eq!(path, snippets_dir.join("rust.json"));
+    assert_eq!(fs::read_to_string(&path)?, EMPTY_SNIPPET_FILE);
+    fs::write(&path, "{\"A\": {\"prefix\": \"a\", \"body\": \"b\"}}")?;
+    let again = ensure_user_snippet_file(&snippets_dir, LanguageId::Rust)?;
+    assert_eq!(again, path);
+    assert!(fs::read_to_string(&path)?.contains("prefix"));
+    Ok(())
 }

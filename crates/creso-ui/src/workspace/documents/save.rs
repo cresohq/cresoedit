@@ -196,6 +196,10 @@ impl CresoWorkspace {
                 .insert(target_path.to_path_buf(), stamp);
         }
         self.sync_editor_to_document(doc_id, cx);
+        self.explorer
+            .snippets
+            .borrow_mut()
+            .invalidate_for_paths([target_path]);
         self.git.worktree.stale_docs.remove(&doc_id);
         self.extensions.forget_document(doc_id);
         let display_name = target_path

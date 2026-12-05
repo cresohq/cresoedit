@@ -128,6 +128,25 @@ impl CresoWorkspace {
             },
         );
         text.row(
+            "Snippets in completion",
+            &["snippets", "snippet", "completion", "placeholders", "templates"],
+            |label| {
+                let enabled = self.config.snippets;
+                self.render_setting_row(
+                    label,
+                    "Offer user and project snippets in the completion menu (Snippets: Configure Snippets)",
+                    Self::render_pill_choice(
+                        "settings-snippets",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_snippets,
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
             "Git inline blame",
             &["git", "blame", "author", "history", "commit"],
             |label| {

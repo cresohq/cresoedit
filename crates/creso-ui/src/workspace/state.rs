@@ -127,6 +127,15 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) external_open_probe: super::external_probe::ExternalOpenProbe,
     /// `(byte_len, mtime)` recorded immediately after our own saves to ignore watcher echo reloads.
     pub(super) recent_save_stamps: HashMap<PathBuf, (u64, std::time::SystemTime)>,
+    /// User and project snippets, loaded on the first completion request.
+    pub(crate) snippets: crate::snippets::SnippetLibraryHandle,
+}
+
+impl ExplorerWorkspaceState {
+    /// Root of the open project, if any.
+    pub(crate) fn root_path(&self) -> Option<&std::path::Path> {
+        self.tree.as_ref().map(|tree| tree.root_path.as_path())
+    }
 }
 
 pub(crate) struct ModalWorkspaceState {
