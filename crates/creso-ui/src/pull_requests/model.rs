@@ -43,6 +43,8 @@ impl<T> Loadable<T> {
 pub(crate) struct Notice {
     pub(crate) ok: bool,
     pub(crate) text: String,
+    /// A merge failed: offer "Fix and merge with agent".
+    pub(crate) failed_merge: bool,
 }
 
 /// Colors a badge uses.
@@ -149,10 +151,27 @@ impl PrViewModel {
 
     /// Ends the running action with a success or error line.
     pub(crate) fn finish_action(&mut self, result: Result<String, String>) {
+        self.finish(result, false);
+    }
+
+    /// Ends a merge; a failure offers to let an agent fix and merge the PR.
+    pub(crate) fn finish_merge(&mut self, result: Result<String, String>) {
+        self.finish(result, true);
+    }
+
+    fn finish(&mut self, result: Result<String, String>, merge: bool) {
         self.busy = None;
         self.notice = Some(match result {
-            Ok(text) => Notice { ok: true, text },
-            Err(text) => Notice { ok: false, text },
+            Ok(text) => Notice {
+                ok: true,
+                text,
+                failed_merge: false,
+            },
+            Err(text) => Notice {
+                ok: false,
+                text,
+                failed_merge: merge,
+            },
         });
     }
 

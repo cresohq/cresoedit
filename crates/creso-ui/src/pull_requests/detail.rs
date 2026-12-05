@@ -12,11 +12,11 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div,
+    AnyElement, App, ClipboardItem, Context, Div, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, StatefulInteractiveElement, Styled, div,
 };
 
-use super::model::{Loadable, Tone, short_date, summary_badges};
+use super::model::{Loadable, Notice, Tone, short_date, summary_badges};
 use super::ui::{badge, card, hint_row, muted, section_title, tone_color};
 use super::view::{PrAction, PullRequestsView};
 use crate::agent_registry::SharedCliState;
@@ -123,19 +123,74 @@ impl PullRequestsView {
                     .child(badges),
             );
         if let Some(notice) = &self.model.notice {
-            let tone = if notice.ok {
-                Tone::Success
-            } else {
-                Tone::Danger
-            };
-            header = header.child(
+            header = header.child(self.render_notice(notice, pr.is_cross_repository, cx));
+        }
+        header
+    }
+
+    /// Result line with a Copy button; a failed merge also offers an agent to fix and merge.
+    fn render_notice(&self, notice: &Notice, fork: bool, cx: &Context<'_, Self>) -> Div {
+        let tone = if notice.ok {
+            Tone::Success
+        } else {
+            Tone::Danger
+        };
+        let text = notice.text.clone();
+        let mut actions = div().flex().flex_row().gap_1().child(
+            Button::new("pr-notice-copy")
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::Copy).xsmall())
+                .label("Copy")
+                .on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                }),
+        );
+        if notice.failed_merge {
+            let view = cx.weak_entity();
+            actions = actions.child(
+                Button::new("pr-fix-merge")
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Bot).xsmall())
+                    .label("Fix and merge with agent ▾")
+                    .disabled(fork || self.model.busy.is_some())
+                    .tooltip(if fork {
+                        "The PR comes from a fork; an agent cannot push to it"
+                    } else {
+                        "An agent resolves what blocks the merge in a separate worktree, then merges"
+                    })
+                    .dropdown_menu(move |mut menu, _, cx| {
+                        let providers = review_providers(cx);
+                        if providers.is_empty() {
+                            return menu
+                                .item(PopupMenuItem::new("No agent CLI installed").disabled(true));
+                        }
+                        for provider in providers {
+                            let view = view.clone();
+                            menu = menu.item(PopupMenuItem::new(provider.display_name()).on_click(
+                                move |_, window, cx| {
+                                    let _ = view.update(cx, |view, cx| {
+                                        view.fix_merge_with_agent(provider, window, cx);
+                                    });
+                                },
+                            ));
+                        }
+                        menu
+                    }),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
                 div()
                     .text_sm()
                     .text_color(tone_color(tone, cx))
                     .child(notice.text.clone()),
-            );
-        }
-        header
+            )
+            .child(actions)
     }
 
     fn render_actions(&self, cx: &Context<'_, Self>) -> Div {

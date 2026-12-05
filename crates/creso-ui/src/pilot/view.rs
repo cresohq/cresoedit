@@ -290,7 +290,27 @@ impl Render for PilotView {
             body = body.child(hint);
         }
         if let Some(err) = &pilot.error {
-            body = body.child(hint_row(LucideIcon::CircleAlert, err.clone(), cx));
+            let copied = err.clone();
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(hint_row(LucideIcon::CircleAlert, err.clone(), cx))
+                    .child(
+                        Button::new("pilot-error-copy")
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::Copy).xsmall())
+                            .label("Copy")
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                    copied.clone(),
+                                ));
+                            }),
+                    ),
+            );
         }
         if pilot.settings.is_none() {
             body = body.child(muted("Loading Pilot settings…", cx));
