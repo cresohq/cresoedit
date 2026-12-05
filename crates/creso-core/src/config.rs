@@ -132,6 +132,9 @@ pub struct AppConfig {
     pub sticky_scroll: bool,
     /// Most lines sticky scroll pins at once (1–10).
     pub sticky_scroll_max_lines: usize,
+    /// Whether a project's `.editorconfig` sets indentation per file and the line endings,
+    /// final newline, and trailing whitespace on save.
+    pub editorconfig: bool,
     /// Whether deleting files or folders in the Explorer asks for 2-step confirmation first.
     pub confirm_delete: bool,
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
@@ -251,6 +254,7 @@ impl Default for AppConfig {
             bracket_pair_colors: false,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
+            editorconfig: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
             keybindings: BTreeMap::new(),

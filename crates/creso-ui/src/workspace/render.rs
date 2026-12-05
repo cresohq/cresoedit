@@ -75,7 +75,7 @@ impl CresoWorkspace {
                                 .bg(confirm_surface)
                                 .text_color(confirm_text)
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.save_document(doc_id, true, window, cx);
+                                    this.save_document_explicit(doc_id, true, window, cx);
                                 }))
                                 .child("Save & Close"),
                         )

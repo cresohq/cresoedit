@@ -19,6 +19,8 @@ new version heading.
 - Sticky scroll: while you scroll through a long function or class, its first line stays pinned at the top of the editor, outermost scope first. Click a pinned line to jump to it. Turn it on in Settings → Editor (**Sticky scroll**), and set how many lines can be pinned with **Sticky scroll max lines** (default 5).
 - Select All Occurrences (⌃⌘G) puts a cursor on every match of the selection, or of the word under the cursor. It is in the Edit menu and in Quick Open (`>`), and the status bar says so when it stops at 500 cursors.
 - Add Cursor Above / Below and Select Next Occurrence are now in the Edit menu, and you can rebind them in Settings → Keybindings. A changed shortcut keeps working after a restart.
+- The editor follows a project's `.editorconfig`: indentation (spaces or tabs, and width) per file, line endings on every save, and trailing whitespace and the final newline when you save with Cmd+S or Save & Close. Turn it off under Settings → Editor → EditorConfig.
+- The Tab size setting now applies to the editor; before, the editor always indented with 2 spaces.
 
 ### Security
 

@@ -129,6 +129,21 @@ fn from_file_loads_svg_source_for_code_view() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn set_line_ending_marks_dirty_only_when_it_changes() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("crlf.txt");
+    fs::write(&path, "one\r\ntwo\r\n")?;
+    let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
+    doc.set_line_ending(LineEnding::Crlf);
+    assert!(!doc.is_dirty());
+    doc.set_line_ending(LineEnding::Lf);
+    assert!(doc.is_dirty());
+    doc.save()?;
+    assert_eq!(fs::read_to_string(&path)?, "one\ntwo\n");
+    Ok(())
+}
+
+#[test]
 fn line_ending_changes_remain_dirty_after_syncing_text() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("mixed.txt");

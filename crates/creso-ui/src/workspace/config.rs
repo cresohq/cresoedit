@@ -61,6 +61,7 @@ impl CresoWorkspace {
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
+        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         next.preserve_window_layout(&self.config);
         self.config = next;
         self.release_minimaps_when_off(cx);
@@ -87,6 +88,10 @@ impl CresoWorkspace {
         }
         // Another window may have switched the shared theme.
         self.refresh_bracket_palette(cx);
+        if editorconfig_changed {
+            self.apply_editorconfig_setting(window, cx);
+        }
+        self.sync_all_editor_indentation(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }
@@ -106,6 +111,7 @@ impl CresoWorkspace {
         let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
+        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         self.config = next;
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
@@ -126,6 +132,10 @@ impl CresoWorkspace {
         if brackets_changed {
             self.sync_all_bracket_colors(cx);
         }
+        if editorconfig_changed {
+            self.apply_editorconfig_setting(window, cx);
+        }
+        self.sync_all_editor_indentation(cx);
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }

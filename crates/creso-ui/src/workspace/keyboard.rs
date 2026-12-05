@@ -28,7 +28,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(doc_id) = self.active_focused_doc_id() {
-            self.save_document(doc_id, false, window, cx);
+            self.save_document_explicit(doc_id, false, window, cx);
         }
     }
 

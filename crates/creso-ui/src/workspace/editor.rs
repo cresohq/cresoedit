@@ -70,6 +70,7 @@ pub(crate) struct EditorSlot {
 pub(super) struct EditorDisplay {
     soft_wrap: bool,
     show_whitespace: bool,
+    tab_size: gpui_kit::component::input::TabSize,
 }
 
 impl CresoWorkspace {
@@ -98,10 +99,13 @@ impl CresoWorkspace {
         let initial_rope = doc.rope().clone();
         let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
 
+        let tab_size = self.editor_tab_size(doc_id);
+        self.explorer.editorconfig.mark_applied(doc_id, tab_size);
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
         let display = EditorDisplay {
             soft_wrap,
             show_whitespace: self.config.show_whitespace,
+            tab_size,
         };
         let state = Self::new_editor_state(
             doc_id,
@@ -170,6 +174,7 @@ impl CresoWorkspace {
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
+        self.resolve_editorconfig(doc_id, window, cx);
     }
 
     fn subscribe_editor_changes(
@@ -492,6 +497,7 @@ impl CresoWorkspace {
                 .searchable(false)
                 .soft_wrap(display.soft_wrap)
                 .show_whitespaces(display.show_whitespace)
+                .tab_size(display.tab_size)
                 .smart_indent(true)
                 .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
