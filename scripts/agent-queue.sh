@@ -6,6 +6,9 @@
 #   ./scripts/agent-queue.sh --once                      run one issue, then stop
 #   ./scripts/agent-queue.sh --dry-run                   show the order, run nothing
 #
+# Bash reads a running script from the file as it goes: while a queue runs, change this file only
+# by replacing it (write a new file and `mv` it over), never by editing it in place.
+#
 # Order: issues labeled `priority` first, then oldest first. An issue whose body says
 # "Depends on #N" waits until #N is closed (its PR merged). Logs: target/agent-queue/.
 #
