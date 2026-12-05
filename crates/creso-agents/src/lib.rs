@@ -9,6 +9,7 @@ pub mod events;
 pub mod hub;
 mod image_attachment;
 pub mod model;
+mod model_probe;
 mod oneshot;
 pub mod profiles;
 mod prompt_format;
@@ -41,6 +42,7 @@ pub use model::{
     ScheduledPrompt, ScheduledPromptQueue, SessionSummary, ToolCallInfo, ToolCallStatus,
     UsageSnapshot, UsageWindow, collect_chat_edited_files,
 };
+pub use model_probe::probe_models;
 pub use oneshot::{
     CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,
 };

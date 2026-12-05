@@ -4,6 +4,7 @@
 mod actions;
 mod choices;
 mod indicator;
+mod models;
 mod ops;
 pub(crate) mod project;
 pub(crate) mod remote;
