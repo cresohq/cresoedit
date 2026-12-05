@@ -17,13 +17,9 @@ impl AgentCommand {
         !name.is_empty() && !name.starts_with('/') && !name.chars().any(char::is_whitespace)
     }
 
-    /// Text that invokes this command, followed by a space when it expects arguments.
+    /// Text that invokes this command, followed by a space so arguments can be typed right away.
     pub fn invocation(&self) -> String {
-        if self.input_hint.is_some() {
-            format!("/{} ", self.name)
-        } else {
-            format!("/{}", self.name)
-        }
+        format!("/{} ", self.name)
     }
 }
 
@@ -40,8 +36,8 @@ mod tests {
     }
 
     #[test]
-    fn invocation_leaves_room_for_arguments_only_when_expected() {
-        assert_eq!(command("compact", None).invocation(), "/compact");
+    fn invocation_always_leaves_room_for_arguments() {
+        assert_eq!(command("compact", None).invocation(), "/compact ");
         assert_eq!(command("review", Some("PR")).invocation(), "/review ");
     }
 

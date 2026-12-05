@@ -9,7 +9,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::command_menu::{MenuChoice, MenuQuery, MenuRow, PickedChoice};
+use super::command_menu::{MenuChoice, MenuQuery, MenuRow, PickedChoice, runs_command_now};
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
 use crate::workspace::CresoWorkspace;
 
@@ -115,7 +115,7 @@ impl CresoWorkspace {
                 invocation,
                 takes_input,
             } => {
-                let send = !plain && !takes_input;
+                let send = runs_command_now(*takes_input, plain);
                 return self.apply_agent_command(range, invocation.clone(), send, window, cx);
             }
             PickedChoice::Skill(name) => PromptSkillCommand::Insert(name),
@@ -124,7 +124,7 @@ impl CresoWorkspace {
         self.apply_skill_command(range, command, plain, window, cx)
     }
 
-    /// Replaces the `/query` with an agent command and sends it unless it needs arguments.
+    /// Replaces the `/query` with an agent command and sends it when `send` is set.
     fn apply_agent_command(
         &mut self,
         range: Range<usize>,
