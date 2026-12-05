@@ -72,6 +72,7 @@ fn formats_web_documents_with_prettier_and_the_file_name() -> TestResult {
         (LanguageId::Markdown, "README.md", "README.md"),
         (LanguageId::Yaml, "ci.yml", "ci.yml"),
         (LanguageId::Yaml, "notes.txt", "untitled.yaml"),
+        (LanguageId::Css, "icon.svg", "untitled.css"),
     ] {
         let path = empty.path().join(filename);
         let (tool, command) = formatter_command(

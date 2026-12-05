@@ -95,6 +95,7 @@ fn stdin_filename(
         // Prettier cannot infer a parser for SVG, which CresoEdit treats as HTML.
         Some(name)
             if tool == "prettier"
+                && language == LanguageId::Html
                 && name
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case(OsStr::new("svg"))) =>
