@@ -101,6 +101,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ToggleGitPanel,
         #[derive(Eq)]
+        ToggleOutlinePanel,
+        #[derive(Eq)]
         OpenBranchSwitcher,
         #[derive(Eq)]
         RefreshExplorer,

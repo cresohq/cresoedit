@@ -26,6 +26,7 @@ new version heading.
 - New **Format on save** setting (Settings → Editor, off by default): ⌘S and Save & Close format the file first, while autosave never does. If the formatter is missing, slow, or fails, the file is saved unformatted and the status bar says why.
 - The status bar names the formatter that ran, for example "Formatted with rustfmt" or "Saved: main.rs (formatted with rustfmt)".
 - Escape in the editor collapses extra cursors back to one again, after ⌘D, Select All Occurrences, or Alt-click.
+- New Outline sidebar tab (Cmd+Shift+E, or "Outline: Show Sidebar" in the command palette): it lists the classes, functions, methods, and constants of the active file, highlights the one the cursor is in, filters by name, and jumps to a symbol on click.
 
 ### Security
 

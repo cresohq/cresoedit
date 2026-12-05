@@ -99,6 +99,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_focus_project_search))
             .on_action(cx.listener(Self::on_toggle_project_manager))
             .on_action(cx.listener(Self::on_toggle_git_panel))
+            .on_action(cx.listener(Self::on_toggle_outline_panel))
             .on_action(cx.listener(Self::on_open_branch_switcher))
             .on_action(cx.listener(|this, _: &RefreshExplorer, window, cx| {
                 this.refresh_active_project(window, cx);

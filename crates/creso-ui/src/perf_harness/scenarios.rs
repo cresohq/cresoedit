@@ -8,7 +8,7 @@ use gpui_kit::component::input::{FoldRange, Position};
 use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
 
 use super::fixture::{Harness, OpenFile, check};
-use crate::actions::{ToggleGitPanel, ToggleSplitEditor};
+use crate::actions::{ToggleGitPanel, ToggleOutlinePanel, ToggleSplitEditor};
 
 /// Keystrokes or scroll steps per scenario.
 const STEPS: usize = 50;
@@ -83,6 +83,37 @@ fn scrolling_with_bracket_colors(cx: &mut TestAppContext) {
         "the scroll did not reach the editor: {counts:?}"
     );
     check("scrolling_with_bracket_colors", &counts);
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn typing_with_outline_sidebar(cx: &mut TestAppContext) {
+    let harness = Harness::boot("typing_with_outline_sidebar", OpenFile::Main, cx);
+    cx.dispatch_action(harness.window, ToggleOutlinePanel);
+    harness.focus_editor(cx);
+    let counts = harness.measure(cx, type_characters);
+    assert!(harness.focused_text(cx).starts_with(&"a".repeat(STEPS)));
+    check("typing_with_outline_sidebar", &counts);
+}
+
+/// Each step moves the cursor into the next function, so the Outline's highlight moves each time.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn moving_the_cursor_with_outline(cx: &mut TestAppContext) {
+    let harness = Harness::boot("moving_the_cursor_with_outline", OpenFile::Long, cx);
+    cx.dispatch_action(harness.window, ToggleOutlinePanel);
+    harness.focus_editor(cx);
+    let counts = harness.measure(cx, |cx, window| {
+        for _ in 0..STEPS {
+            cx.simulate_keystrokes(window, "down");
+            cx.run_until_parked();
+        }
+    });
+    assert!(
+        counts.get("OutlineView").copied().unwrap_or(0) > 0,
+        "the Outline did not follow the cursor: {counts:?}"
+    );
+    check("moving_the_cursor_with_outline", &counts);
 }
 
 #[gpui_kit::test]

@@ -11,6 +11,17 @@
     "render_split_editor_tree": 1,
     "status_bar": 1
   },
+  "moving_the_cursor_with_outline": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 26,
+    "OutlineView": 51,
+    "PaneView": 51,
+    "SidebarView": 1,
+    "editor_pane": 51,
+    "render_active_modal": 26,
+    "render_split_editor_tree": 26,
+    "status_bar": 1
+  },
   "scrolling_the_editor": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
@@ -116,6 +127,17 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
+    "status_bar": 3
+  },
+  "typing_with_outline_sidebar": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 102,
+    "OutlineView": 1,
+    "PaneView": 152,
+    "SidebarView": 2,
+    "editor_pane": 152,
+    "render_active_modal": 102,
+    "render_split_editor_tree": 102,
     "status_bar": 3
   }
 }

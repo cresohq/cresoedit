@@ -11,9 +11,9 @@ use crate::actions::{
     NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
     QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, SelectAllOccurrences,
     SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen,
-    ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleProjectManager, ToggleShowWhitespace,
-    ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal,
-    ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
+    ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
+    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
+    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -83,6 +83,7 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::action("Toggle Terminal", ToggleTerminal),
             MenuItem::action("Toggle Split View", ToggleSplitEditor),
             MenuItem::action("Toggle Git Panel", ToggleGitPanel),
+            MenuItem::action("Toggle Outline", ToggleOutlinePanel),
             MenuItem::action("Git Branches…", OpenBranchSwitcher),
             MenuItem::separator(),
             MenuItem::action("Zoom In", ZoomIn),
