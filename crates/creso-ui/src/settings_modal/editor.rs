@@ -75,6 +75,44 @@ impl CresoWorkspace {
             )
         });
         self.add_sticky_scroll_rows(text, cx);
+        self.add_editor_marker_rows(text, cx);
+        text.row(
+            "Format on save",
+            &["formatter", "format document"],
+            |label| {
+                let enabled = self.config.format_on_save;
+                self.render_setting_row(
+                    label,
+                    "Format the document with its formatter when you save it (not on autosave)",
+                    Self::render_pill_choice(
+                        "settings-format-on-save",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        |this, _, cx| this.toggle_format_on_save(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Always wrap file extensions",
+            &["always wrap extensions", "soft wrap", "md", "txt"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Keep soft wrap enabled for these extensions even when off (comma-separated)",
+                    div()
+                        .w(rems(11.0))
+                        .child(Input::new(&settings.wrap_extensions_input)),
+                    cx,
+                )
+            },
+        );
+    }
+
+    /// Rows for the faint markers drawn over code: whitespace and indent guides.
+    fn add_editor_marker_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
             "Show whitespace",
             &["whitespace", "spaces", "tabs", "invisibles", "trailing"],
@@ -109,20 +147,6 @@ impl CresoWorkspace {
                         cx,
                         Self::toggle_indent_guides,
                     ),
-                    cx,
-                )
-            },
-        );
-        text.row(
-            "Always wrap file extensions",
-            &["always wrap extensions", "soft wrap", "md", "txt"],
-            |label| {
-                self.render_setting_row(
-                    label,
-                    "Keep soft wrap enabled for these extensions even when off (comma-separated)",
-                    div()
-                        .w(rems(11.0))
-                        .child(Input::new(&settings.wrap_extensions_input)),
                     cx,
                 )
             },

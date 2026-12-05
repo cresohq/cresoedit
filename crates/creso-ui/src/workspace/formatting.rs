@@ -1,11 +1,47 @@
-//! Run document formatting off the UI thread and apply it as one editor edit.
+//! Run document formatting off the UI thread and apply it as one editor edit. Format Document and
+//! Format on save share this path; the decisions live in [`policy`].
 
-use creso_core::{Document, TextEdit, compute_minimal_edit, formatter::format_document};
+mod policy;
+
+use std::path::PathBuf;
+
+use creso_core::formatter::{FormatError, format_document_within};
+use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minimal_edit};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{Context, Focusable as _, Window};
+use gpui_kit::{Context, Entity, Focusable as _, Window};
 
+use self::policy::{
+    FormatMessage, FormatProblem, FormatResult, check_formatter, merge_trigger, plan_outcome,
+};
+pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, saved_message};
 use super::CresoWorkspace;
 use crate::actions::FormatDocument;
+use crate::user_error::ErrorDomain;
+
+/// Formatter output for a snapshot: `Ok(None)` when the text is already formatted.
+type FormatterOutput = Result<Option<TextEdit>, FormatError>;
+
+/// The buffer state a formatter run started from.
+struct FormatRun {
+    doc_id: DocumentId,
+    editor: Entity<EditorState>,
+    language: LanguageId,
+    path: Option<PathBuf>,
+    snapshot: Rope,
+    tool: &'static str,
+    /// The request that started the run (later requests merge into the slot's trigger).
+    requested: FormatTrigger,
+}
+
+/// A finished (or not started) formatter run, ready for [`plan_outcome`].
+struct FinishedFormat {
+    doc_id: DocumentId,
+    trigger: FormatTrigger,
+    result: FormatResult,
+    active: bool,
+    edit: Option<TextEdit>,
+    error: Option<FormatError>,
+}
 
 impl CresoWorkspace {
     pub(super) fn on_format_document(
@@ -17,92 +53,251 @@ impl CresoWorkspace {
         if self.modal.active.is_some() {
             return;
         }
-        let Some(doc) = self.active_focused_document() else {
+        let Some(doc_id) = self.active_focused_document().map(Document::id) else {
             return;
         };
-        let (doc_id, language, path) =
-            (doc.id(), doc.language(), doc.path().map(ToOwned::to_owned));
+        let focused = self
+            .editors
+            .get(&doc_id)
+            .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window));
+        if focused {
+            self.start_format(doc_id, FormatTrigger::Manual, window, cx);
+        }
+    }
+
+    /// Saves after a user action (⌘S, Save & Close). Formats first when Format on save is on,
+    /// then applies the `.editorconfig` save rules. Autosave calls [`Self::save_document`]
+    /// directly and does neither.
+    pub(super) fn save_document_explicit(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let formats = self.config.format_on_save
+            && self.editors.contains_key(&doc_id)
+            && !self.extensions.has_document(doc_id)
+            && !self.markdown_previews.contains_key(&doc_id);
+        if formats {
+            self.start_format(doc_id, FormatTrigger::Save { close_after }, window, cx);
+        } else {
+            self.save_with_editorconfig_rules(doc_id, close_after, window, cx);
+        }
+    }
+
+    pub(crate) fn toggle_format_on_save(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.format_on_save = !self.config.format_on_save;
+        self.persist_config_async(cx);
+        self.set_info(if self.config.format_on_save {
+            "Format on save: On"
+        } else {
+            "Format on save: Off"
+        });
+        cx.notify();
+    }
+
+    /// Takes the format-on-save note for the save of `doc_id` that is completing now.
+    pub(super) fn take_save_format_note(&mut self, doc_id: DocumentId) -> Option<String> {
+        self.editors
+            .get_mut(&doc_id)
+            .and_then(|slot| slot.save_format_notes.take_pending())
+    }
+
+    fn start_format(
+        &mut self,
+        doc_id: DocumentId,
+        trigger: FormatTrigger,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        let (language, path) = (doc.language(), doc.path().map(ToOwned::to_owned));
         let installed = self.language_installed(language);
-        let Some(slot) = self.editors.get_mut(&doc_id) else {
-            return;
-        };
-        let editor = slot.state.read(cx);
-        if slot.formatting || !editor.focus_handle(cx).is_focused(window) {
-            return;
-        }
-        if !installed {
-            self.set_info(format!(
-                "Install {} from Settings → Languages to format this file",
-                language.display_name()
-            ));
-            cx.notify();
-            return;
-        }
-        let snapshot = editor.text().clone();
-        let editor = slot.state.clone();
+        let active = self.active_focused_document().map(Document::id) == Some(doc_id);
         let project_root = self
             .explorer
             .tree
             .as_ref()
             .map(|index| index.root_path.clone());
-        slot.formatting = true;
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        if let Some(running) = slot.formatting {
+            slot.formatting = Some(merge_trigger(running, trigger));
+            return;
+        }
+        let tool = match check_formatter(language, installed) {
+            Ok(tool) => tool,
+            Err(problem) => {
+                let error = match problem {
+                    FormatProblem::Unsupported(name) => Some(FormatError::Unsupported(name)),
+                    FormatProblem::AddonMissing(_) | FormatProblem::Tool { .. } => None,
+                };
+                let finished = FinishedFormat {
+                    doc_id,
+                    trigger,
+                    result: FormatResult::Failed(problem),
+                    active,
+                    edit: None,
+                    error,
+                };
+                self.complete_format(finished, window, cx);
+                return;
+            }
+        };
+        slot.formatting = Some(trigger);
+        let run = FormatRun {
+            doc_id,
+            editor: slot.state.clone(),
+            language,
+            path,
+            snapshot: slot.state.read(cx).text().clone(),
+            tool,
+            requested: trigger,
+        };
+        let timeout = trigger.timeout();
 
         cx.spawn_in(window, async move |this, cx| {
-            let ((snapshot, path), result) = cx
+            let (run, output) = cx
                 .background_executor()
                 .spawn(async move {
-                    let source = snapshot.to_string();
-                    let result = format_document(
-                        language,
-                        path.as_deref(),
+                    let source = run.snapshot.to_string();
+                    let output = format_document_within(
+                        run.language,
+                        run.path.as_deref(),
                         project_root.as_deref(),
                         &source,
+                        timeout,
                     )
                     .map(|formatted| compute_minimal_edit(&source, &formatted));
-                    ((snapshot, path), result)
+                    (run, output)
                 })
                 .await;
-
             let _ = this.update_in(cx, |workspace, window, cx| {
-                let Some(slot) = workspace.editors.get_mut(&doc_id) else {
-                    return;
-                };
-                if slot.state != editor {
-                    return;
-                }
-                slot.formatting = false;
-                let current = workspace.tabs.document(doc_id);
-                let unchanged = current
-                    .is_some_and(|doc| doc.language() == language && doc.path() == path.as_deref())
-                    && editor.read(cx).text() == &snapshot;
-                let active = workspace.active_focused_document().map(Document::id) == Some(doc_id);
-                if !unchanged {
-                    if active {
-                        workspace.set_info("Formatting skipped because the document changed.");
-                        cx.notify();
-                    }
-                    return;
-                }
-                match result {
-                    Ok(Some(edit)) => {
-                        editor.update(cx, |editor, cx| {
-                            replace_preserving_selection(editor, edit, window, cx);
-                        });
-                        if active {
-                            workspace.set_info("Formatted document");
-                        }
-                    }
-                    Ok(None) if active => workspace.set_info("Document is already formatted"),
-                    Err(err) if active => {
-                        workspace.report_error(crate::user_error::ErrorDomain::Io, &err);
-                    }
-                    _ => {}
-                }
-                cx.notify();
+                workspace.finish_format(&run, output, window, cx);
             });
         })
         .detach();
     }
+
+    fn finish_format(
+        &mut self,
+        run: &FormatRun,
+        output: FormatterOutput,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let doc_id = run.doc_id;
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        if slot.state != run.editor {
+            // The editor was replaced while the formatter ran: still honor the save.
+            if let FormatTrigger::Save { close_after } = run.requested {
+                self.save_document(doc_id, close_after, window, cx);
+            }
+            return;
+        }
+        let Some(trigger) = slot.formatting.take() else {
+            return;
+        };
+        let unchanged =
+            self.tabs.document(doc_id).is_some_and(|doc| {
+                doc.language() == run.language && doc.path() == run.path.as_deref()
+            }) && run.editor.read(cx).text() == &run.snapshot;
+        let active = self.active_focused_document().map(Document::id) == Some(doc_id);
+        let (result, edit, error) = match output {
+            _ if !unchanged => (FormatResult::BufferChanged, None, None),
+            Ok(Some(edit)) => (FormatResult::Edit, Some(edit), None),
+            Ok(None) => (FormatResult::AlreadyFormatted, None, None),
+            Err(error) => (
+                FormatResult::Failed(FormatProblem::from_error(&error, run.tool)),
+                None,
+                Some(error),
+            ),
+        };
+        let finished = FinishedFormat {
+            doc_id,
+            trigger,
+            result,
+            active,
+            edit,
+            error,
+        };
+        self.complete_format(finished, window, cx);
+    }
+
+    fn complete_format(
+        &mut self,
+        finished: FinishedFormat,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let FinishedFormat {
+            doc_id,
+            trigger,
+            result,
+            active,
+            edit,
+            error,
+        } = finished;
+        let outcome = plan_outcome(trigger, result, active);
+        if outcome.apply_edit
+            && let Some(edit) = edit
+            && let Some(editor) = self.editors.get(&doc_id).map(|slot| slot.state.clone())
+        {
+            apply_edit_keeping_selection(&editor, edit, window, cx);
+        }
+        match outcome.message {
+            FormatMessage::None => {}
+            FormatMessage::Info(message) => self.set_info(message),
+            FormatMessage::Error => {
+                if let Some(error) = error {
+                    self.report_error(ErrorDomain::Io, &error);
+                }
+            }
+        }
+        if let Some(close_after) = outcome.save {
+            if let Some(slot) = self.editors.get_mut(&doc_id) {
+                slot.save_format_notes.record(result);
+            }
+            self.save_after_format(doc_id, close_after, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn save_after_format(
+        &mut self,
+        doc_id: DocumentId,
+        close_after: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // The editor reports the formatting edit after this update; adopt the text now so the
+        // save writes the formatted buffer.
+        self.adopt_editor_text(doc_id, cx);
+        if self.saving_docs.contains(&doc_id) && self.config.autosave && !close_after {
+            // An autosave is still writing: it saves the newer text when it finishes.
+            self.resave_needed.insert(doc_id);
+            return;
+        }
+        self.save_with_editorconfig_rules(doc_id, close_after, window, cx);
+    }
+}
+
+/// Replaces `edit.byte_range` as one undo step and restores the selection by line and column.
+fn apply_edit_keeping_selection(
+    editor: &Entity<EditorState>,
+    edit: TextEdit,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    editor.update(cx, |editor, cx| {
+        replace_preserving_selection(editor, edit, window, cx);
+    });
 }
 
 /// Applies `edit` as one undo step and restores the selection at the same line and column.

@@ -9,6 +9,24 @@ use super::FormatError;
 use super::project_lookup::{JsFormatter, find_local_prettier, js_formatter};
 use crate::LanguageId;
 
+/// The formatter used for `language` when the project does not pick another one.
+pub(super) const fn default_tool(language: LanguageId) -> Option<&'static str> {
+    Some(match language {
+        LanguageId::Rust => "rustfmt",
+        LanguageId::Go => "gofmt",
+        LanguageId::Shell => "shfmt",
+        LanguageId::Python => "ruff",
+        LanguageId::C | LanguageId::Cpp => "clang-format",
+        LanguageId::Css | LanguageId::Html | LanguageId::Markdown | LanguageId::Yaml => "prettier",
+        LanguageId::JavaScript
+        | LanguageId::Jsx
+        | LanguageId::TypeScript
+        | LanguageId::Tsx
+        | LanguageId::Json => "biome",
+        _ => return None,
+    })
+}
+
 /// Builds the formatter command for `language`.
 ///
 /// `directory` is the folder the formatter runs in (the file's folder, else the project root).
