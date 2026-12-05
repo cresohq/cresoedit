@@ -21,6 +21,7 @@ Files that differ from the published crate:
 | `src/input/mod.rs`, `src/input/editor/display_map/mod.rs` | Module registration. |
 | `src/input/editor/lsp/hover.rs`, `src/input/editor/lsp/overlay.rs` | Let hover providers opt into a host-managed tooltip for short mouse hints, and show hovers they know at once (`immediate_hover`, links) without the mouse delay. |
 | `src/input/editor/lsp/definitions.rs`, `src/input/editor/mod.rs` | Resolve immediate links at the mouse click offset and let providers show compact tooltips on modifier-hover. |
+| `src/input/editor/visible_styles.rs` (new), `src/input/base/kind.rs`, `src/input/editor/mod.rs`, `src/input/base/element.rs` | `VisibleStyleProvider`: application text styles asked during layout for the visible lines only (also without a highlighter), composed over syntax and semantic styles. Used for bracket pair colors. Test: `visible_style_provider_is_asked_for_the_visible_lines_only`. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible
