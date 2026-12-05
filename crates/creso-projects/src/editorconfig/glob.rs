@@ -61,7 +61,15 @@ impl Glob {
             relative
         };
         let text: Vec<char> = subject.chars().collect();
-        match_tokens(&self.tokens, None, &text, &mut { MATCH_STEP_BUDGET })
+        let mut budget = MATCH_STEP_BUDGET;
+        let matched = match_tokens(&self.tokens, None, &text, &mut budget);
+        if budget == 0 {
+            tracing::warn!(
+                path = relative,
+                "EditorConfig glob too complex; section skipped"
+            );
+        }
+        matched
     }
 }
 

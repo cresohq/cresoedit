@@ -156,6 +156,15 @@ fn indentation_for_the_editor() {
         })
     );
 
+    let tab_width_only = EditorConfigProperties::from_raw(&raw(&[("tab_width", "8")]));
+    assert_eq!(
+        tab_width_only.indentation(4),
+        Some(Indentation {
+            size: 8,
+            hard_tabs: false
+        })
+    );
+
     let spaces = EditorConfigProperties::from_raw(&raw(&[("indent_size", "2")]));
     assert_eq!(
         spaces.indentation(4),

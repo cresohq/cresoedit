@@ -93,11 +93,13 @@ impl EditorConfigProperties {
             return None;
         }
         let hard_tabs = self.indent_style == Some(IndentStyle::Tab);
-        // `tab_width` alone only sets how wide a tab displays, not how far spaces indent.
-        let size = if hard_tabs {
-            self.tab_width.or(self.indent_size)
-        } else {
-            self.indent_size
+        // The editor has one width for the indent step and the tab display. With explicit
+        // spaces, `tab_width` (how wide stray tabs display) must not change the indent step;
+        // otherwise a lone `tab_width` still sets how wide tabs display.
+        let size = match self.indent_style {
+            Some(IndentStyle::Tab) => self.tab_width.or(self.indent_size),
+            Some(IndentStyle::Space) => self.indent_size,
+            None => self.indent_size.or(self.tab_width),
         };
         Some(Indentation {
             size: size.unwrap_or(default_size),
