@@ -187,6 +187,8 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let marked_before = self.dirty_indicator_shown(doc_id);
+        let notice_before = self.status.notice.clone();
         if let Some(stamp) = saved_stamp {
             if self.explorer.recent_save_stamps.len() >= 64 {
                 self.explorer.recent_save_stamps.clear();
@@ -196,7 +198,7 @@ impl CresoWorkspace {
                 .insert(target_path.to_path_buf(), stamp);
         }
         self.sync_editor_to_document(doc_id, cx);
-        self.git.worktree.stale_docs.remove(&doc_id);
+        let stale_cleared = self.git.worktree.stale_docs.remove(&doc_id);
         self.extensions.forget_document(doc_id);
         let display_name = target_path
             .file_name()
@@ -212,11 +214,13 @@ impl CresoWorkspace {
             doc.mark_saved_snapshot(snapshot, line_ending);
             path_changed.then_some(previous_language)
         });
+        let path_changed = previous_language.is_some();
         if let Some(previous_language) = previous_language {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
             self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
         }
+        let config_reloaded = reloaded_cfg.is_some();
         if let Some(cfg) = reloaded_cfg {
             self.apply_config_live(cfg, window, cx);
         }
@@ -240,9 +244,20 @@ impl CresoWorkspace {
             if close_after {
                 self.set_info("Saved the earlier revision. The tab still has unsaved changes.");
             }
-            self.modal.pending_close = None;
+            // Notify only for what the workspace or its synced views (status bar, sidebar) show.
+            // Instant autosave saves after every keystroke; such a save leaves the unsaved dot
+            // hidden and repeats the notice, and notifying would rebuild every editor pane.
+            let close_prompt = self.modal.pending_close.take().is_some() || close_after;
+            let redraw = marked_before != self.dirty_indicator_shown(doc_id)
+                || notice_before != self.status.notice
+                || path_changed
+                || config_reloaded
+                || stale_cleared
+                || close_prompt;
             self.update_window_title(window, cx);
-            cx.notify();
+            if redraw {
+                cx.notify();
+            }
         }
     }
 

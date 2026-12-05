@@ -10,8 +10,7 @@
 //! cannot happen when a slot exists. Without whitespace we fall back to a
 //! tight overlay just before the visual start (opening quote or `#`).
 //!
-//! Clicking opens a centered draft panel; Save writes the buffer, Cancel
-//! discards.
+//! Clicking opens a centered draft panel; Save writes the buffer, Cancel discards.
 
 mod shift;
 mod swatch;
@@ -35,7 +34,7 @@ use gpui_kit::{
 
 use crate::actions::EditColorAtCursor;
 use crate::modals::{ActiveModal, modal_backdrop};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, render_cx::RenderCx};
 pub(crate) use shift::shift_color_matches;
 use swatch::{byte_channels, color_at_offset, place_swatch};
 
@@ -622,7 +621,7 @@ impl CresoWorkspace {
     pub(crate) fn render_color_swatches(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<AnyElement> {
         if !self.color_picker_enabled_for_doc(doc_id)
             || self.editors.get(&doc_id)?.color_previews.is_empty()

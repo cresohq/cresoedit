@@ -1,3 +1,4 @@
+use crate::workspace::render_cx::RenderCx;
 use creso_core::DocumentId;
 use creso_extensions::image_api::{AnnotationColor, AnnotationShape};
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -11,7 +12,7 @@ impl CresoWorkspace {
         &self,
         id: DocumentId,
         at_bottom: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<AnyElement> {
         let edit = self.image_viewers.get(&id)?.edit.as_ref()?;
         let marks = edit.preview.as_ref()?.annotations()?;

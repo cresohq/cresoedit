@@ -1,5 +1,6 @@
 //! Lightweight editor breadcrumb bar (`src › Services › OrderService.php › createOrder`).
 
+use crate::workspace::render_cx::RenderCx;
 use std::path::{Path, PathBuf};
 
 use creso_core::DocumentId;
@@ -7,8 +8,8 @@ use creso_projects::active_symbols_at_line;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::RopeExt as _;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
+    AnyElement, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, rems,
 };
 
 use crate::workspace::CresoWorkspace;
@@ -76,7 +77,7 @@ impl CresoWorkspace {
     pub(crate) fn render_editor_breadcrumbs(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<AnyElement> {
         let doc = self.tabs.document(doc_id)?;
         let slot = self.editors.get(&doc_id)?;

@@ -1,5 +1,6 @@
 //! Read-only Markdown previews for open files and generated content.
 
+use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, LanguageId, PaneId};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
@@ -194,7 +195,7 @@ impl CresoWorkspace {
     pub(crate) fn render_markdown_preview(
         &self,
         preview_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         let Some(preview) = self.markdown_previews.get(&preview_id) else {
             return div().size_full().into_any_element();

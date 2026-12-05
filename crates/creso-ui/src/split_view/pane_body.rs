@@ -1,12 +1,13 @@
 use crate::workspace::CresoWorkspace;
+use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
     input::{Editor, Escape},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Styled, div, px,
+    AnyElement, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    Styled, div, px,
 };
 
 impl CresoWorkspace {
@@ -15,7 +16,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         active_doc_id: Option<DocumentId>,
         duplicate: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         active_doc_id.map_or_else(
             || self.render_welcome_screen(cx).into_any_element(),
@@ -53,7 +54,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         self.editors.get(&doc_id).map_or_else(
             || self.render_welcome_screen(cx).into_any_element(),

@@ -7,6 +7,6 @@
 # - New files must never be added here — split them into focused modules instead.
 crates/creso-agents/src/cli_manager.rs 855
 crates/creso-git/src/client/tests.rs 880
-crates/creso-ui/src/app_state.rs 984
+crates/creso-ui/src/app_state.rs 976
 crates/creso-ui/src/git_panel/changes.rs 888
 crates/creso-ui/src/settings_modal/remote.rs 912

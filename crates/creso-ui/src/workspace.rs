@@ -10,6 +10,7 @@ mod editor_commands;
 mod editor_sync;
 mod keyboard;
 mod preferences;
+pub(crate) mod render_cx;
 mod session;
 mod state;
 mod status_bar;
