@@ -104,6 +104,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_dismiss_modal))
             .on_action(cx.listener(Self::on_format_document))
             .on_action(cx.listener(Self::on_select_next_occurrence))
+            .on_action(cx.listener(Self::on_select_all_occurrences))
             .on_action(cx.listener(Self::on_edit_color_at_cursor))
             .on_action(cx.listener(Self::on_move_line_up))
             .on_action(cx.listener(Self::on_move_line_down))

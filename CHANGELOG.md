@@ -5,6 +5,11 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Select All Occurrences (⌃⌘G) puts a cursor on every match of the selection, or of the word under the cursor. It is in the Edit menu and in Quick Open (`>`), and the status bar says so when it stops at 500 cursors.
+- Add Cursor Above / Below and Select Next Occurrence are now in the Edit menu, and you can rebind them in Settings → Keybindings.
+
 ### Security
 
 - Updated the WebAssembly runtime used by language packs and Wasm extensions to fix nine security advisories.

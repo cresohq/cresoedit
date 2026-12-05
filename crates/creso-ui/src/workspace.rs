@@ -40,6 +40,7 @@ mod path_clipboard;
 mod project;
 mod render;
 mod search;
+mod select_all_occurrences;
 mod selection_occurrences;
 pub(crate) mod sidebar;
 mod tab_selection;

@@ -1,6 +1,7 @@
 //! Native macOS application menu bar (`CresoEdit`, `File`, `Edit`, `View`, `Window`).
 
 use creso_core::APP_NAME;
+use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Search, SelectAll, Undo};
 use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
 
@@ -8,10 +9,11 @@ use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     FocusProjectSearch, FormatDocument, MinimizeWindow, MoveLineDown, MoveLineUp, NewTab,
     NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
-    QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, ToggleAgentDock,
-    ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment,
-    ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
-    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
+    QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, SelectAllOccurrences,
+    SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen,
+    ToggleGitPanel, ToggleLineComment, ToggleProjectManager, ToggleSidebar, ToggleSidebarPosition,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
+    ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -56,6 +58,11 @@ pub(crate) fn install_app_menus(cx: &App) {
             MenuItem::os_action("Copy", Copy, OsAction::Copy),
             MenuItem::os_action("Paste", Paste, OsAction::Paste),
             MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+            MenuItem::separator(),
+            MenuItem::action("Select Next Occurrence", SelectNextOccurrence),
+            MenuItem::action("Select All Occurrences", SelectAllOccurrences),
+            MenuItem::action("Add Cursor Above", AddCursorAbove),
+            MenuItem::action("Add Cursor Below", AddCursorBelow),
             MenuItem::separator(),
             MenuItem::action("Move Line Up", MoveLineUp),
             MenuItem::action("Move Line Down", MoveLineDown),
