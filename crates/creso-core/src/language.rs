@@ -171,6 +171,48 @@ impl LanguageId {
         }
     }
 
+    /// Maps a VS Code language identifier (as used in snippet `scope` fields and
+    /// snippet file names) to a [`LanguageId`]. Matching ignores ASCII case and
+    /// surrounding whitespace; unknown identifiers return `None`.
+    pub fn from_vscode_id(id: &str) -> Option<Self> {
+        let language = match id.trim().to_ascii_lowercase().as_str() {
+            "rust" => Self::Rust,
+            "typescript" => Self::TypeScript,
+            "typescriptreact" => Self::Tsx,
+            "javascript" => Self::JavaScript,
+            "javascriptreact" => Self::Jsx,
+            "php" => Self::Php,
+            "python" => Self::Python,
+            "go" => Self::Go,
+            "shellscript" | "shell" | "sh" | "bash" => Self::Shell,
+            "sql" => Self::Sql,
+            "json" | "jsonc" => Self::Json,
+            "toml" => Self::Toml,
+            "yaml" => Self::Yaml,
+            "markdown" | "mdx" => Self::Markdown,
+            "html" => Self::Html,
+            "xml" => Self::Xml,
+            "xliff" => Self::Xliff,
+            "css" | "scss" => Self::Css,
+            "c" => Self::C,
+            "cpp" => Self::Cpp,
+            "csharp" => Self::CSharp,
+            "java" => Self::Java,
+            "kotlin" => Self::Kotlin,
+            "swift" => Self::Swift,
+            "ruby" => Self::Ruby,
+            "lua" => Self::Lua,
+            "zig" => Self::Zig,
+            "dockerfile" => Self::Dockerfile,
+            "terraform" | "hcl" => Self::Hcl,
+            "makefile" => Self::Make,
+            "cmake" => Self::Cmake,
+            "plaintext" => Self::PlainText,
+            _ => return None,
+        };
+        Some(language)
+    }
+
     fn from_named_build_file(name: &str) -> Option<Self> {
         let stem = name.split('.').next()?;
         if stem.eq_ignore_ascii_case("dockerfile") || stem.eq_ignore_ascii_case("containerfile") {
