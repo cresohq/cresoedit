@@ -19,6 +19,7 @@ use gpui_kit::{
 };
 
 use crate::workspace::CresoWorkspace;
+use crate::workspace::render_cx::RenderCx;
 use layout::split_ratio_at;
 pub(crate) use pane_view::PaneView;
 use pane_view::{shown_in_earlier_pane, top_left_pane};
@@ -127,10 +128,10 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         is_fullscreen: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         let Some(pane) = self.layout.pane(pane_id) else {
-            return div().into_any_element();
+            return div().size_full().into_any_element();
         };
         let root = self.layout.root();
         let reserve_traffic_lights =
@@ -152,7 +153,13 @@ impl CresoWorkspace {
             SplitNode::Leaf(pane) => self.pane_view(pane.id).map_or_else(
                 // `sync_pane_views` runs before every render; this only guards a missed sync.
                 || gpui_kit::div().into_any_element(),
-                |view| view.clone().into_any_element(),
+                // Cached: a pane is rebuilt only when it or something it read is notified, not
+                // because the workspace around it rendered again.
+                |view| {
+                    view.clone()
+                        .cached(gpui_kit::StyleRefinement::default().size_full())
+                        .into_any_element()
+                },
             ),
             SplitNode::Split {
                 id,

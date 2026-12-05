@@ -1,3 +1,4 @@
+use crate::workspace::render_cx::RenderCx;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -20,7 +21,7 @@ impl CresoWorkspace {
     pub(super) fn render_image_actions(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Vec<AnyElement> {
         if let Some(edit) = self
             .image_viewers
@@ -94,7 +95,7 @@ impl CresoWorkspace {
         doc: DocumentId,
         preview: &EditPreview,
         scale: f32,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         let fit_bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
         let (down_bounds, move_bounds, up_bounds, out_bounds) = (
@@ -207,7 +208,7 @@ impl CresoWorkspace {
 fn selection_overlay(
     preview: &EditPreview,
     fit_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &RenderCx<'_>,
 ) -> impl IntoElement {
     let selection = preview.crop_selection();
     let marks = preview.visible_annotations();

@@ -1,5 +1,6 @@
 //! Inline Git blame annotations shown at the end of the active cursor line.
 
+use crate::workspace::render_cx::RenderCx;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -340,7 +341,7 @@ impl CresoWorkspace {
         &self,
         pane_id: PaneId,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<AnyElement> {
         if !self.config.git.inline_blame || self.layout.focused_pane() != pane_id {
             return None;

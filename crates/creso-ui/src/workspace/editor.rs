@@ -1,5 +1,6 @@
 //! Editor entities, document synchronization, and editor interactions.
 
+use crate::workspace::render_cx::RenderCx;
 use std::cell::RefCell;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -262,10 +263,12 @@ impl CresoWorkspace {
         slot.revision = slot.revision.wrapping_add(1);
         slot.synced_revision = slot.revision;
         let was_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        let was_marked = self.dirty_indicator_shown(doc_id);
         let Some(updated_text) = self.adopt_editor_text(doc_id, cx) else {
             return;
         };
         let is_dirty = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
+        let dirty_marker_changed = was_marked != self.dirty_indicator_shown(doc_id);
         let preview_pinned = is_dirty && self.pin_edited_preview(doc_id, cx);
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
@@ -279,10 +282,12 @@ impl CresoWorkspace {
         // Panes redraw from their editor's own notification. Notify the workspace only for what
         // it renders itself: the tab's unsaved marker, a pinned preview tab, a Markdown preview of
         // this document, or swatches dropped because the buffer outgrew the preview limit.
-        // Notifying on every keystroke would rebuild every pane and the status bar model.
+        // Notifying on every keystroke would rebuild every pane and the status bar model. With
+        // instant autosave the document turns dirty on every keystroke and clean again when the
+        // save lands, but the marker stays hidden, so that alone is no reason to notify.
         let swatches_cleared = had_swatches && !self.has_color_previews(doc_id);
         let markdown_preview_synced = self.sync_markdown_previews_for_source(doc_id, cx);
-        if was_dirty != is_dirty || preview_pinned || swatches_cleared || markdown_preview_synced {
+        if dirty_marker_changed || preview_pinned || swatches_cleared || markdown_preview_synced {
             cx.notify();
         }
     }
@@ -480,7 +485,7 @@ impl CresoWorkspace {
     pub(crate) fn render_url_link_cursors(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<gpui_kit::AnyElement> {
         let slot = self.editors.get(&doc_id)?;
         if slot.url_links.get_ranges(cx).is_empty() {

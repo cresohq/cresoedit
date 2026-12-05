@@ -1,6 +1,6 @@
 use super::{DragBadgeView, DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, render_cx::RenderCx};
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
 use gpui_kit::component::InteractiveElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -8,8 +8,8 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableMask;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    AnyElement, AppContext, ClickEvent, Context, Div, DragMoveEvent, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
+    AnyElement, AppContext, ClickEvent, Div, DragMoveEvent, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
 
@@ -53,7 +53,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         reserve_top_left_traffic_lights: bool,
         duplicate: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> AnyElement {
         render_span!("editor_pane");
         let pane_id = pane.id;
@@ -138,7 +138,7 @@ impl CresoWorkspace {
             .into_any_element()
     }
 
-    fn render_new_tab_button(pane_id: PaneId, cx: &Context<'_, Self>) -> Div {
+    fn render_new_tab_button(pane_id: PaneId, cx: &RenderCx<'_>) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
         let inactive_text = theme.muted_foreground;
@@ -172,7 +172,7 @@ impl CresoWorkspace {
         is_focused: bool,
         multi_pane: bool,
         reserve_top_left_traffic_lights: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let pane_id = pane.id;
@@ -217,7 +217,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         pane_focused: bool,
         scroll_handle: &ScrollHandle,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let pane_id = pane.id;
         let mut tabs_row = div()
@@ -275,7 +275,7 @@ impl CresoWorkspace {
     fn attach_tab_bar_drops(
         bar: Stateful<Div>,
         pane_id: PaneId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Stateful<Div> {
         bar.on_drop::<DraggedSidebarFiles>(cx.listener(
             move |this, drag: &DraggedSidebarFiles, window, cx| {
@@ -345,7 +345,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         multi_pane: bool,
         scroll_handle: &ScrollHandle,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Div {
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -399,7 +399,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         scroll_left: bool,
         enabled: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let active_text = theme.foreground;
@@ -443,17 +443,14 @@ impl CresoWorkspace {
         &self,
         pane: &EditorPane,
         has_overflow: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<impl IntoElement> {
         let pane_id = pane.id;
         let open_tabs: Vec<(DocumentId, String, bool)> = pane
             .visible_tabs()
             .filter_map(|doc_id| {
                 let doc = self.tabs.document(doc_id)?;
-                let mut label = doc.display_name();
-                if doc.is_dirty() {
-                    label.push_str(" •");
-                }
+                let label = self.open_tabs_menu_label(doc);
                 let is_active = self.git.active_diff.is_none() && pane.active_doc == Some(doc_id);
                 Some((doc_id, label, is_active))
             })
@@ -494,7 +491,7 @@ impl CresoWorkspace {
         pane_id: PaneId,
         doc: &Document,
         appearance: TabAppearance,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let bar_surface = theme.tab_bar;
@@ -604,7 +601,7 @@ impl CresoWorkspace {
         doc: &Document,
         title: &str,
         is_preview: bool,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let dirty_color = cx.theme().warning;
         let mut content = div().flex().flex_row().items_center().gap_1p5();
@@ -630,7 +627,7 @@ impl CresoWorkspace {
         inactive_text: gpui_kit::Hsla,
         active_text: gpui_kit::Hsla,
         hover_surface: gpui_kit::Hsla,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         div()
             .id(("tab-close", tab_key))
@@ -646,7 +643,7 @@ impl CresoWorkspace {
             .child("×")
     }
 
-    fn render_drop_zone_overlay(zone: DropZone, cx: &Context<'_, Self>) -> Div {
+    fn render_drop_zone_overlay(zone: DropZone, cx: &RenderCx<'_>) -> Div {
         let theme = cx.theme();
         let accent = theme.primary;
         let fill = accent.opacity(0.18);

@@ -1,4 +1,5 @@
 //! In-file search controls backed by the editor's native search session.
+use crate::workspace::render_cx::RenderCx;
 use creso_core::DocumentId;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
@@ -236,7 +237,7 @@ impl CresoWorkspace {
     pub(crate) fn render_file_find(
         &self,
         id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Option<gpui_kit::Stateful<Div>> {
         let slot = self.editors.get(&id)?;
         let find = slot.find.as_ref()?;
@@ -313,7 +314,7 @@ impl CresoWorkspace {
         id: DocumentId,
         slot: &crate::workspace::EditorSlot,
         find: &FileFind,
-        cx: &Context<'_, Self>,
+        cx: &RenderCx<'_>,
     ) -> Div {
         let session = slot.state.read(cx).search_session();
         let button = |key: &'static str, icon, tip| {

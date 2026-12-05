@@ -65,6 +65,18 @@ bar each rendered about once per keypress. Each timing is from one run, and the
 Git working tree changed between builds. The Git samples used the working tree
 available during development rather than a large prepared change list.
 
+The second pane kept redrawing for three reasons, which the render-count check
+also showed (`typing_split_panes`: 304 pane renders for 50 keys, twice the single
+pane). Instant autosave notified the workspace twice per keystroke (dirty, then
+saved) although the unsaved dot stays hidden. Each pane rendered through
+`workspace.update(..)`, which counts as a write while the window draws and
+rebuilds every other view that read the workspace. The window-session sync after
+each save wrote the `AppState` global, which the tab bar reads, even when the
+snapshot was unchanged. Panes now render from a read (`RenderCx`) as cached
+views. The workspace notifies only when the dot, status notice, or close prompt
+changes, and the session sync compares before writing. The other pane now
+renders a handful of times over 50 keys instead of three times per key.
+
 For the scroll samples, a temporary driver populated the same in-memory
 conversation with 160 Markdown messages, started at row 80, and dispatched
 180 wheel events of 40 pixels, reversing direction halfway. It requested one
