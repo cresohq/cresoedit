@@ -145,7 +145,7 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 **Writing an issue.** When the user asks to turn something into an issue (in any chat, or with `/issue`), or you find out-of-scope work during a task:
 1. Search open and closed issues (`gh issue list --state all --search "<keywords>"`). Comment on or update an existing issue instead of opening a duplicate.
 2. Read the code involved so the issue names the real files, the current behavior, and the constraints. Do not implement anything.
-3. One issue is one PR that can be reviewed on its own. Split larger work into several issues, list them in a tracking issue with a task list, and write `Depends on #N` where the order matters.
+3. One issue is one feature the user notices, with all its parts as acceptance criteria. Do not split by layer or step (protocol, backend, view, saving, publishing): every issue costs its own `check.sh` run, review, and merge, and every split adds a dependency and merge conflicts. Split only when a part is useful on its own **and** the whole would not fit in one agent run (about 4 hours). Then use as few issues as possible and write `Depends on #N` where the order matters; a tracking issue is only worth it for more than three.
 4. Fill in every section of the template and create the issue with `gh issue create --title … --body-file …`. Product decisions the user has not made go under **Open questions**; do not answer them yourself.
 5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`. Add `agent:ready` only when the user asks for it and **Open questions** says `None.`
 6. Reply with the issue link and the open questions, if any.
