@@ -56,6 +56,25 @@ impl CresoWorkspace {
             )
         });
         text.row(
+            "Show whitespace",
+            &["whitespace", "spaces", "tabs", "invisibles", "trailing"],
+            |label| {
+                let show = self.config.show_whitespace;
+                self.render_setting_row(
+                    label,
+                    "Draw faint markers for spaces and tabs",
+                    Self::render_pill_choice(
+                        "settings-show-whitespace",
+                        if show { "On" } else { "Off" },
+                        show,
+                        cx,
+                        Self::toggle_show_whitespace,
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
             "Always wrap file extensions",
             &["always wrap extensions", "soft wrap", "md", "txt"],
             |label| {
