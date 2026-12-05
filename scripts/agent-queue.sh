@@ -97,12 +97,12 @@ prompt_for() {
     cat <<EOF
 You are running unattended in the CresoEdit overnight queue. Nobody will answer questions until morning.
 
-Work on GitHub issue #${issue} of ${repo} exactly as AGENTS.md §7 describes for unattended work (the work-issue skill): replace agent:ready with agent:working, create a worktree branch agent/${issue}-<slug> from the latest origin/main with CARGO_TARGET_DIR=${root}/target, post the plan as an issue comment, implement it with tests and a changelog entry, run the full ./scripts/check.sh until it ends with CHECKS PASSED., review the diff with a fresh reviewer, open the PR, wait for CI, then merge or hand over with needs-manual-test (§7.3).
+Work on GitHub issue #${issue} of ${repo} exactly as AGENTS.md §7 describes for unattended work (the work-issue skill): replace agent:ready with agent:working, create a worktree branch agent/${issue}-<slug> from the latest origin/main with CARGO_TARGET_DIR=${root}/target, post the plan as an issue comment, implement it with tests and a changelog entry, run the full ./scripts/check.sh until it ends with CHECKS PASSED., review the diff with a fresh reviewer, open the PR, wait for CI for at most 30 minutes (the local check.sh is authoritative; GitHub's macOS runners are often not assigned), then merge or hand over with needs-manual-test (§7.3).
 
 Rules for this run:
 - Work only on #${issue}. Do not touch other issues, other agent/* branches, or the main checkout's working tree.
 - For product questions the issue does not settle: comment on the issue, replace the label with agent:blocked, and stop.
-- If you cannot finish (for example CI keeps failing for reasons outside this issue): comment what is left, replace agent:working with agent:blocked, and stop.
+- If you cannot finish (for example checks keep failing for reasons outside this issue): comment what is left, replace agent:working with agent:blocked, and stop.
 - When you stop, #${issue} must not carry agent:working any more.
 - Remove your worktree when you are done (§7.2 step 8).
 ${resume}
