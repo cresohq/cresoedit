@@ -126,11 +126,6 @@ fn format_on_save_always_saves_and_applies_only_fresh_edits() {
     }
     let failed = plan_outcome(SAVE, FormatResult::Failed(MISSING_RUSTFMT), true);
     assert_eq!(failed.save, Some(false));
-    assert_eq!(failed.save_problem, Some(MISSING_RUSTFMT));
-    assert_eq!(
-        plan_outcome(SAVE, FormatResult::Edit, true).save_problem,
-        None
-    );
 }
 
 #[test]
@@ -162,7 +157,6 @@ fn format_document_reports_only_on_the_active_document() {
         let outcome = plan_outcome(FormatTrigger::Manual, result, false);
         assert_eq!(outcome.message, FormatMessage::None);
         assert_eq!(outcome.save, None);
-        assert_eq!(outcome.save_problem, None);
     }
 }
 
@@ -189,6 +183,10 @@ fn notes_once_per_tool_until_formatting_succeeds() {
         notes.take_pending().is_some(),
         "shown again after a success"
     );
+
+    notes.record(FormatResult::Failed(FormatProblem::AddonMissing("Rust")));
+    notes.record(FormatResult::Edit);
+    assert_eq!(notes.take_pending(), None, "a stale note is dropped");
 }
 
 #[test]

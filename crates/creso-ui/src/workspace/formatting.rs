@@ -29,6 +29,8 @@ struct FormatRun {
     path: Option<PathBuf>,
     snapshot: Rope,
     tool: &'static str,
+    /// The request that started the run (later requests merge into the slot's trigger).
+    requested: FormatTrigger,
 }
 
 /// A finished (or not started) formatter run, ready for [`plan_outcome`].
@@ -37,6 +39,7 @@ struct FinishedFormat {
     trigger: FormatTrigger,
     result: FormatResult,
     active: bool,
+    edit: Option<TextEdit>,
     error: Option<FormatError>,
 }
 
@@ -68,7 +71,7 @@ impl CresoWorkspace {
         &mut self,
         doc_id: DocumentId,
         close_after: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let formats = self.config.format_on_save
@@ -104,7 +107,7 @@ impl CresoWorkspace {
         &mut self,
         doc_id: DocumentId,
         trigger: FormatTrigger,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(doc) = self.tabs.document(doc_id) else {
@@ -137,6 +140,7 @@ impl CresoWorkspace {
                     trigger,
                     result: FormatResult::Failed(problem),
                     active,
+                    edit: None,
                     error,
                 };
                 self.complete_format(finished, window, cx);
@@ -151,6 +155,7 @@ impl CresoWorkspace {
             path,
             snapshot: slot.state.read(cx).text().clone(),
             tool,
+            requested: trigger,
         };
         let timeout = trigger.timeout();
 
@@ -189,6 +194,10 @@ impl CresoWorkspace {
             return;
         };
         if slot.state != run.editor {
+            // The editor was replaced while the formatter ran: still honor the save.
+            if let FormatTrigger::Save { close_after } = run.requested {
+                self.save_document(doc_id, close_after, window, cx);
+            }
             return;
         }
         let Some(trigger) = slot.formatting.take() else {
@@ -209,14 +218,12 @@ impl CresoWorkspace {
                 Some(error),
             ),
         };
-        if let Some(edit) = edit {
-            apply_edit_keeping_selection(&run.editor, edit, window, cx);
-        }
         let finished = FinishedFormat {
             doc_id,
             trigger,
             result,
             active,
+            edit,
             error,
         };
         self.complete_format(finished, window, cx);
@@ -225,7 +232,7 @@ impl CresoWorkspace {
     fn complete_format(
         &mut self,
         finished: FinishedFormat,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let FinishedFormat {
@@ -233,9 +240,16 @@ impl CresoWorkspace {
             trigger,
             result,
             active,
+            edit,
             error,
         } = finished;
         let outcome = plan_outcome(trigger, result, active);
+        if outcome.apply_edit
+            && let Some(edit) = edit
+            && let Some(editor) = self.editors.get(&doc_id).map(|slot| slot.state.clone())
+        {
+            apply_edit_keeping_selection(&editor, edit, window, cx);
+        }
         match outcome.message {
             FormatMessage::None => {}
             FormatMessage::Info(message) => self.set_info(message),
