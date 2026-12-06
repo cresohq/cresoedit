@@ -79,9 +79,11 @@ gh run download --name cresoedit-linux-x86_64 --name cresoedit-linux-aarch64 --d
 gh release upload "$tag" dist/linux-release/*/*
 ```
 
+Every package carries the license under `share/doc/cresoedit/`: `copyright`, the GPL text as `LICENSE.txt`, and `Third-Party-Notices/` with the same notices as the macOS bundle.
+
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 
-To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
+To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
 ## Update the Homebrew cask
 

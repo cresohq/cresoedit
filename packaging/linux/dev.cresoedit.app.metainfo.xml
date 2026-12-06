@@ -4,7 +4,7 @@
   <name>CresoEdit</name>
   <summary>GPU-rendered code editor with coding agents side by side</summary>
   <metadata_license>MIT</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <developer id="dev.cresoedit">
     <name>CresoEdit</name>
   </developer>

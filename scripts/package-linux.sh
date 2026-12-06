@@ -13,6 +13,7 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PACKAGING_DIR="${ROOT_DIR}/packaging/linux"
+APP_PACKAGE="creso-app"
 BIN_NAME="cresoedit"
 APP_ID="dev.cresoedit.app"
 ICON_SOURCE="${ROOT_DIR}/assets/branding/CresoEdit-rounded-xl.png"
@@ -114,9 +115,9 @@ fi
 package_info="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "${ROOT_DIR}/Cargo.toml" | python3 -c '
 import json, sys
 metadata = json.load(sys.stdin)
-print(next(package["version"] for package in metadata["packages"] if package["name"] == "creso-app"))
+print(next(package["version"] for package in metadata["packages"] if package["name"] == sys.argv[1]))
 print(metadata["target_directory"])
-')"
+' "${APP_PACKAGE}")"
 APP_VERSION="${package_info%%$'\n'*}"
 TARGET_DIR="${package_info#*$'\n'}"
 if [[ ! "${APP_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -137,7 +138,8 @@ mkdir -p "${STAGE_DIR}" "${TOOLS_DIR}" "${OUT_DIR}"
 if [ -z "${BINARY}" ]; then
     echo "==> Building release binary (${BIN_NAME})..."
     messages="${WORK_DIR}/cargo-messages.json"
-    cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}" \
+    cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
+        --package "${APP_PACKAGE}" --bin "${BIN_NAME}" \
         --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" >"${messages}"
     # Cargo names the binary and the folder espeak-ng was built in.
     build_info="$(python3 - "${messages}" "${BIN_NAME}" <<'PY'
@@ -189,7 +191,7 @@ done
 # Fills a prefix (usr/ in the .deb and the AppImage, cresoedit/ in the archive):
 #   bin/cresoedit -> ../lib/cresoedit/cresoedit
 #   lib/cresoedit/   the binary, its data, and the marker that tells the updater the package kind
-#   share/           desktop entry, icons, AppStream metadata, licenses
+#   share/           desktop entry, icons, AppStream metadata, license and notices
 assemble_prefix() {
     local prefix="$1" kind="$2" bundle_libraries="$3"
     local payload="${prefix}/lib/${BIN_NAME}" docs="${prefix}/share/doc/${BIN_NAME}"
@@ -219,7 +221,9 @@ assemble_prefix() {
     sed -e "s/@VERSION@/${APP_VERSION}/" -e "s/@DATE@/${RELEASE_DATE}/" \
         "${PACKAGING_DIR}/${APP_ID}.metainfo.xml" >"${prefix}/share/metainfo/${APP_ID}.metainfo.xml"
 
-    install -m 644 "${ROOT_DIR}/LICENSE" "${docs}/copyright"
+    # The GPL asks for its text next to every copy. espeak-ng's notice points at it too.
+    install -m 644 "${PACKAGING_DIR}/copyright" "${docs}/copyright"
+    install -m 644 "${ROOT_DIR}/LICENSE" "${docs}/LICENSE.txt"
     install -m 644 "${NOTICES}" "${docs}/Third-Party-Notices/Cargo.txt"
     install -m 644 "${ROOT_DIR}/licenses/"*.txt "${docs}/Third-Party-Notices/"
     install -m 644 "${ROOT_DIR}/crates/creso-ui/assets/sidebar/LICENSE.txt" \

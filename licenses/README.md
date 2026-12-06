@@ -1,8 +1,8 @@
 # Third-party notices
 
-The macOS bundle contains the generated Cargo dependency notices and these
-additional license texts. Check the upstream notices when updating the
-corresponding dependencies.
+The macOS bundle and the Linux packages contain the generated Cargo dependency
+notices and these additional license texts. Check the upstream notices when
+updating the corresponding dependencies.
 
 - `Lucide.txt` comes from `LICENSE-LUCIDE` in the published `gpui-kit-assets`
   0.11.0 crate. It covers the bundled Lucide and Feather icons.
