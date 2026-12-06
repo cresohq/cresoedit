@@ -15,6 +15,7 @@ use tracing::{error, warn};
 use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
+use crate::launch::new_files;
 
 const WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(800);
 
@@ -30,12 +31,13 @@ fn choose_restored_files(entry_files: Vec<PathBuf>, override_files: Vec<PathBuf>
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "only called from background executor tasks or worker threads"
-)]
-fn existing_file_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths.into_iter().filter(|p| p.is_file()).collect()
+/// The `paths` that can open as tabs: existing files, and the `new` files of a launch.
+/// Only called from background executor tasks or worker threads.
+fn existing_file_paths(paths: Vec<PathBuf>, new: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    paths
+        .into_iter()
+        .filter(|path| new_files::is_openable(path, new))
+        .collect()
 }
 
 /// Open editor tabs after a workspace switch: always the restored set alone. Previous tabs
@@ -237,13 +239,14 @@ impl CresoWorkspace {
 
         let scan_root = root_path.clone();
         let respect_gitignore = self.config.explorer_respect_gitignore;
+        let new = new_files::among(&restored_files, cx);
         self.project_open_task = Some(cx.spawn_in(window, async move |this, cx| {
             let (listing, existing_tabs, watcher) = cx
                 .background_executor()
                 .spawn(async move {
                     let watcher = ProjectWatcher::start(&scan_root);
                     let listing = read_explorer_directory(&scan_root, respect_gitignore);
-                    let tabs = existing_file_paths(restored_files);
+                    let tabs = existing_file_paths(restored_files, &new);
                     (listing, tabs, watcher)
                 })
                 .await;

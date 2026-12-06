@@ -155,6 +155,30 @@ const COMMANDS: &[PaletteCommand] = &[
     },
 ];
 
+/// Commands that only exist on macOS.
+const MACOS_COMMANDS: &[PaletteCommand] = &[
+    PaletteCommand {
+        label: "Shell Command: Install \"cresoedit\" Command",
+        keywords: "terminal cli path open from command line",
+        execute: |_, _, cx| crate::shell_command::install(cx),
+    },
+    PaletteCommand {
+        label: "Shell Command: Uninstall \"cresoedit\" Command",
+        keywords: "terminal cli path remove command line",
+        execute: |_, _, cx| crate::shell_command::uninstall(cx),
+    },
+];
+
+/// The commands of this platform.
+fn all_commands() -> impl Iterator<Item = &'static PaletteCommand> {
+    let platform: &[PaletteCommand] = if cfg!(target_os = "macos") {
+        MACOS_COMMANDS
+    } else {
+        &[]
+    };
+    COMMANDS.iter().chain(platform)
+}
+
 impl PaletteCommand {
     pub(crate) fn run(
         &self,
@@ -171,7 +195,7 @@ pub(crate) fn matching_commands(
     query: &str,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
     let filter = query.trim_start().strip_prefix('>')?.to_ascii_lowercase();
-    Some(COMMANDS.iter().filter(move |command| {
+    Some(all_commands().filter(move |command| {
         let label = command.label.to_ascii_lowercase();
         filter
             .split_whitespace()
@@ -181,7 +205,7 @@ pub(crate) fn matching_commands(
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, matching_commands};
+    use super::{COMMANDS, all_commands, matching_commands};
 
     #[test]
     fn prefix_distinguishes_commands_from_file_queries() {
@@ -190,7 +214,7 @@ mod tests {
         assert!(matching_commands("src/a>b.rs").is_none());
         assert_eq!(
             matching_commands(" > ").map(Iterator::count),
-            Some(COMMANDS.len())
+            Some(all_commands().count())
         );
         assert_eq!(matching_commands(">unknown").map(Iterator::count), Some(0));
     }
@@ -226,6 +250,16 @@ mod tests {
                 .map(|command| command.label);
             assert_eq!(first_match, Some(first_label), "query: {query}");
         }
+    }
+
+    #[test]
+    fn the_shell_command_entries_exist_only_on_macos() {
+        let first = matching_commands(">install cli")
+            .and_then(|mut commands| commands.next())
+            .map(|command| command.label);
+        let expected =
+            cfg!(target_os = "macos").then_some("Shell Command: Install \"cresoedit\" Command");
+        assert_eq!(first, expected);
     }
 
     #[test]

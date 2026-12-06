@@ -24,7 +24,7 @@ pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
 }
 
 /// Decodes `%XX` escapes. `None` when the result is not UTF-8 or contains a NUL byte.
-fn percent_decode(text: &str) -> Option<String> {
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.bytes();
     while let Some(byte) = rest.next() {

@@ -49,6 +49,24 @@ fn atomic_save_preserves_crlf_and_detects_language() -> Result<(), Box<dyn Error
 }
 
 #[test]
+fn a_new_file_opens_empty_and_is_created_by_the_first_save() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("notes.rs");
+    let mut doc = Document::new_at_path(DocumentId::new(1), path.clone());
+    assert_eq!(doc.path(), Some(path.as_path()));
+    assert_eq!(doc.language(), LanguageId::Rust);
+    assert_eq!(doc.text(), "");
+    assert!(!doc.is_dirty());
+    assert!(!path.exists());
+
+    doc.sync_content("fn main() {}\n");
+    assert_eq!(doc.save()?, path);
+    assert_eq!(fs::read_to_string(&path)?, "fn main() {}\n");
+    assert!(!doc.is_dirty());
+    Ok(())
+}
+
+#[test]
 fn saving_untitled_without_path_returns_error() {
     let mut doc = Document::new_untitled(DocumentId::new(3), 1, LanguageId::PlainText);
     assert!(doc.save().is_err());

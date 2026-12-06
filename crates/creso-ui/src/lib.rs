@@ -53,6 +53,7 @@ mod quick_open_query;
 mod remote_bridge;
 mod search_panel;
 mod settings_modal;
+mod shell_command;
 mod sidebar;
 mod snippets;
 mod speech_models;
@@ -107,11 +108,18 @@ pub fn run() -> Result<(), UiError> {
     app.on_reopen(|cx| {
         app_state::handle_reopen(cx);
     });
+    if cfg!(target_os = "macos") {
+        // Finder, the Dock, `open`, and the `cresoedit` command hand their paths over as URLs.
+        app.on_open_urls(launch.open_urls_handler());
+    }
     app.run(move |cx| {
         gpui_kit::init(cx);
         ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
         app_state::bootstrap(metadata, cx);
+        if cfg!(target_os = "macos") {
+            shell_command::register(cx);
+        }
         launch.start(cx);
     });
 

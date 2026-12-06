@@ -83,13 +83,20 @@ fn existing_file_paths_filters_out_missing_and_directories()
     fs::create_dir_all(&dir_path)?;
     let missing_path = base.join("missing.txt");
 
-    let selected = existing_file_paths(vec![
+    let all = vec![
         file_path.clone(),
         dir_path,
-        missing_path,
+        missing_path.clone(),
         base.join("also-missing.txt"),
-    ]);
-    assert_eq!(selected, vec![file_path]);
+    ];
+    let selected = existing_file_paths(all.clone(), &std::collections::HashSet::new());
+    assert_eq!(selected, vec![file_path.clone()]);
+    // A new file a launch asked for stays, to open as an empty tab.
+    let new = std::collections::HashSet::from([missing_path.clone()]);
+    assert_eq!(
+        existing_file_paths(all, &new),
+        vec![file_path, missing_path]
+    );
 
     fs::remove_dir_all(base)?;
     Ok(())
