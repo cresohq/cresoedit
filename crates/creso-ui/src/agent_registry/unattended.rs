@@ -7,9 +7,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, ProviderId, SessionLaunchSpec,
+    WAKEUP_GRACE,
 };
 use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::info;
@@ -253,7 +255,8 @@ impl AgentRegistry {
         {
             return;
         }
-        let Some(end) = cx
+        let now = SystemTime::now();
+        let Some(session) = cx
             .global::<Self>()
             .workspaces
             .get(canonical_cwd)
@@ -263,8 +266,16 @@ impl AgentRegistry {
                     .by_chat
                     .contains_key(&session.chat_id)
             })
-            .and_then(|session| turn_end_of(session, error, cancelled))
         else {
+            return;
+        };
+        let wakeup_deadline = wakeup_only_deadline(session, now);
+        let Some(end) = turn_end_of(session, error, cancelled, now) else {
+            // The agent waits for its own wake-up: check again once that wake-up stops counting,
+            // so the watcher fires even if the wake-up never comes.
+            if let Some(deadline) = wakeup_deadline {
+                Self::recheck_turn_watcher_at(canonical_cwd.to_path_buf(), local_id, deadline, cx);
+            }
             return;
         };
         let (chat_id, end) = end;
@@ -308,14 +319,17 @@ impl AgentRegistry {
 }
 
 /// Builds the turn result; `None` while the session is still working (follow-up prompt queued,
-/// plan continuation started).
+/// plan continuation started) or its agent still has background work or a wake-up pending: the
+/// agent comes back with its answer once that is done.
 fn turn_end_of(
     session: &AgentSessionState,
     error: Option<String>,
     cancelled: bool,
+    now: SystemTime,
 ) -> Option<(String, TurnEnd)> {
     let failed = error.is_some() || session.run_state == AgentRunState::Error;
-    if session.run_state.is_busy() && !failed {
+    let waiting = session.run_state.is_busy() || session.background.keeps_alive(now);
+    if waiting && !failed && !cancelled {
         return None;
     }
     let final_text = session
@@ -338,3 +352,17 @@ fn turn_end_of(
         },
     ))
 }
+
+/// When the agent only waits for a wake-up: the time that wake-up stops counting.
+fn wakeup_only_deadline(session: &AgentSessionState, now: SystemTime) -> Option<SystemTime> {
+    if !session.background.tasks().is_empty() {
+        return None;
+    }
+    session
+        .background
+        .wakeup(now)
+        .and_then(|wakeup| wakeup.at.checked_add(WAKEUP_GRACE))
+}
+
+#[cfg(test)]
+mod tests;
