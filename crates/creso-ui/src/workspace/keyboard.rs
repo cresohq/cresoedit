@@ -8,6 +8,7 @@ use crate::actions::{
 };
 use crate::git_panel::SidebarTab;
 use crate::modals::ActiveModal;
+use crate::onboarding::OnboardingCloseRequest;
 use creso_core::{LanguageId, MoveDirection, UI_SCALE_STEP};
 use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
@@ -284,6 +285,10 @@ impl CresoWorkspace {
             return;
         }
         if crate::tasks::close_task_form(self, window, cx) {
+            return;
+        }
+        if matches!(self.modal.active, Some(ActiveModal::Onboarding { .. })) {
+            self.close_onboarding(OnboardingCloseRequest::Escape, window, cx);
             return;
         }
         if self.modal.active.is_some()

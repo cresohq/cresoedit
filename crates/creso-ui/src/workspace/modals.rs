@@ -13,6 +13,7 @@ use super::{CresoWorkspace, ExplorerPromptKind};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 use crate::modals::{ActiveModal, QuickOpenItem};
+use crate::onboarding::OnboardingCloseRequest;
 
 impl CresoWorkspace {
     pub(crate) fn open_quick_open(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -266,7 +267,8 @@ impl CresoWorkspace {
             return;
         }
         if matches!(self.modal.active, Some(ActiveModal::Onboarding { .. })) {
-            self.complete_onboarding(window, cx);
+            // Only Finish, Skip, and Escape end the first-run wizard; this keeps it open.
+            self.close_onboarding(OnboardingCloseRequest::Dismiss, window, cx);
             return;
         }
         self.cancel_theme_preview(window, cx);

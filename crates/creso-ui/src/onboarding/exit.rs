@@ -1,0 +1,58 @@
+//! When the first-run wizard closes and when it counts as done.
+//!
+//! The wizard ends only on purpose: finishing the last step, **Skip**, or Escape. Anything else
+//! that closes "the open modal" (a click on the backdrop, a command that clears modals before
+//! it runs, a window that is maximized or put into fullscreen) leaves it open on the same step.
+//! The setting that hides it on later starts is written only when it ends on purpose, so a
+//! wizard that disappears any other way (a crash, closing the window) shows again next time.
+
+/// A request to close the open onboarding wizard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloseRequest {
+    /// **Finish** on the last step.
+    Finish,
+    /// The **Skip** button.
+    Skip,
+    /// Escape (the `DismissModal` action).
+    Escape,
+    /// A generic "close whatever modal is open": a click on the backdrop or a command that
+    /// clears modals before it runs.
+    Dismiss,
+}
+
+impl CloseRequest {
+    /// Whether this request ends the wizard and marks the onboarding as done.
+    pub(crate) const fn ends_onboarding(self) -> bool {
+        match self {
+            Self::Finish | Self::Skip | Self::Escape => true,
+            Self::Dismiss => false,
+        }
+    }
+}
+
+/// Whether a start shows the wizard. `completed` is the saved setting, which only an ending
+/// request ([`CloseRequest::ends_onboarding`]) sets.
+pub(crate) const fn shows_on_start(completed: bool) -> bool {
+    !completed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CloseRequest, shows_on_start};
+
+    #[test]
+    fn only_finish_skip_and_escape_end_the_wizard() {
+        assert!(CloseRequest::Finish.ends_onboarding());
+        assert!(CloseRequest::Skip.ends_onboarding());
+        assert!(CloseRequest::Escape.ends_onboarding());
+        // A backdrop click or a command that clears modals leaves it open.
+        assert!(!CloseRequest::Dismiss.ends_onboarding());
+    }
+
+    #[test]
+    fn a_wizard_that_was_never_ended_shows_again_on_the_next_start() {
+        // A crash or a closed window leaves the saved setting unset.
+        assert!(shows_on_start(false));
+        assert!(!shows_on_start(true));
+    }
+}

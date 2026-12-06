@@ -7,7 +7,9 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement, Styled, Window, div, img, px, relative, rems,
 };
 
+mod exit;
 mod shortcut_style;
+pub(crate) use exit::CloseRequest as OnboardingCloseRequest;
 pub(crate) use shortcut_style::style_after as shortcut_style_after;
 mod steps;
 
@@ -69,7 +71,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<ActiveModal> {
-        (!completed).then(|| {
+        exit::shows_on_start(completed).then(|| {
             let focus_handle = cx.focus_handle();
             focus_handle.focus(window, cx);
             ActiveModal::Onboarding {
@@ -111,11 +113,21 @@ impl CresoWorkspace {
                 });
                 cx.notify();
             }
-            None => self.complete_onboarding(window, cx),
+            None => self.close_onboarding(exit::CloseRequest::Finish, window, cx),
         }
     }
 
-    pub(crate) fn complete_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    /// Ends the wizard when `request` is one that ends it ([`exit::CloseRequest`]) and saves
+    /// that it is done. Other requests leave it open on the same step.
+    pub(crate) fn close_onboarding(
+        &mut self,
+        request: exit::CloseRequest,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !request.ends_onboarding() {
+            return;
+        }
         let was_open = matches!(self.modal.active, Some(ActiveModal::Onboarding { .. }));
         self.config.onboarding_completed = true;
         if was_open {
@@ -259,7 +271,7 @@ impl CresoWorkspace {
                     .text_color(muted)
                     .hover(|s| s.text_color(cx.theme().foreground))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.complete_onboarding(window, cx);
+                        this.close_onboarding(exit::CloseRequest::Skip, window, cx);
                     }))
                     .child("Skip"),
             )
