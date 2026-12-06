@@ -86,7 +86,31 @@ cargo about generate --locked --fail --workspace --manifest-path "${ROOT_DIR}/Ca
     --output-file "${CARGO_NOTICES}" "${ROOT_DIR}/licenses/dependencies.hbs"
 
 echo "==> Building release binary (${BIN_NAME})..."
-cargo build --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}"
+BUILD_MESSAGES="${CARGO_TARGET_DIR}/macos-build-messages.json"
+cargo build --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}" \
+    --message-format=json-render-diagnostics >"${BUILD_MESSAGES}"
+# Piper voices need espeak-ng's data at run time. Cargo names the folder this build's
+# espeak-ng was built in; without a copy in the bundle the app only works while that
+# build tree exists.
+ESPEAK_DATA="$(python3 - "${BUILD_MESSAGES}" <<'PY'
+import json, sys
+
+data = ""
+with open(sys.argv[1], encoding="utf-8") as messages:
+    for line in messages:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("reason") == "build-script-executed" and "espeak-rs-sys" in message["package_id"]:
+            data = message["out_dir"] + "/share/espeak-ng-data"
+print(data)
+PY
+)"
+if [[ ! -f "${ESPEAK_DATA}/phontab" ]]; then
+    echo "No espeak-ng data at '${ESPEAK_DATA}' (Piper voices need it)." >&2
+    exit 1
+fi
 
 echo "==> Assembling macOS bundle at ${BUNDLE_DIR}..."
 rm -rf "${BUNDLE_DIR}"
@@ -100,6 +124,11 @@ cp "${CARGO_NOTICES}" "${NOTICES_DIR}/Cargo.txt"
 cp "${ROOT_DIR}/licenses/"*.txt "${NOTICES_DIR}/"
 cp "${ROOT_DIR}/crates/creso-ui/assets/sidebar/LICENSE.txt" "${NOTICES_DIR}/Codicons.txt"
 cp "${ROOT_DIR}/crates/creso-ui/assets/icon-packs/vscode-icons-mac/LICENSE.txt" "${NOTICES_DIR}/VS-Code-Icons.txt"
+# espeak-rs looks for `espeak-ng-data` next to the executable. Contents/MacOS is for code
+# only (codesign treats what is there as nested code), so the data lives in Resources and
+# a relative link next to the binary points at it.
+ditto "${ESPEAK_DATA}" "${RESOURCES_DIR}/espeak-ng-data"
+ln -s "../Resources/espeak-ng-data" "${MACOS_DIR}/espeak-ng-data"
 
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

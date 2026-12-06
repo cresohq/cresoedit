@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- macOS: Reading a message aloud with a Piper voice works on every Mac. The app now brings the speech data the voices need instead of looking for it on the Mac that built it.
+
 ## 2.2.0
 
 ### Linux
