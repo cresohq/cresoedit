@@ -55,6 +55,15 @@ fn app_menus() -> Vec<Menu> {
     ];
     if cfg!(target_os = "macos") {
         app_items.extend([
+            MenuItem::action(
+                "Install \"cresoedit\" Command…",
+                crate::shell_command::InstallShellCommand,
+            ),
+            MenuItem::action(
+                "Uninstall \"cresoedit\" Command…",
+                crate::shell_command::UninstallShellCommand,
+            ),
+            MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
         ]);

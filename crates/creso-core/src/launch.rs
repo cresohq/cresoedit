@@ -3,10 +3,19 @@
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-use crate::file_uri::file_uri_path;
+use crate::file_uri::{file_uri_path, percent_decode};
 
 #[cfg(unix)]
 pub mod instance;
+#[cfg(unix)]
+pub mod shell_command;
+
+/// The bundle identifier of the macOS app. The `cresoedit` command finds the app by it.
+pub const MACOS_BUNDLE_ID: &str = "dev.cresoedit.app";
+
+/// Start of the URL the `cresoedit` command on macOS hands to the app, followed by
+/// `cwd=<dir>` and one `arg=<argument>` per argument, every byte percent-encoded.
+pub const COMMAND_URL_PREFIX: &str = "cresoedit://open?";
 
 /// The files and folders a launch asks to open. Empty for a plain start.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,6 +60,45 @@ impl LaunchRequest {
         }
         Self { paths }
     }
+
+    /// Reads the URLs macOS hands to the app: `file://` URLs from Finder, the Dock, and `open`,
+    /// and the URL of the `cresoedit` command ([`COMMAND_URL_PREFIX`]), whose arguments are read
+    /// like [`Self::from_args`]. Other URLs are skipped.
+    #[must_use]
+    pub fn from_urls(urls: &[impl AsRef<str>]) -> Self {
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for url in urls {
+            let url = url.as_ref();
+            let found = url
+                .strip_prefix(COMMAND_URL_PREFIX)
+                .map_or_else(|| file_uri_path(url).into_iter().collect(), command_paths);
+            for path in found {
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+        Self { paths }
+    }
+}
+
+/// The paths of a `cresoedit` command URL. Empty without an absolute `cwd`.
+fn command_paths(query: &str) -> Vec<PathBuf> {
+    let mut cwd = None;
+    let mut args = Vec::new();
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let Some(value) = percent_decode(value) else {
+            continue;
+        };
+        match key {
+            "cwd" => cwd = Some(PathBuf::from(value)),
+            "arg" => args.push(OsString::from(value)),
+            _ => {}
+        }
+    }
+    cwd.filter(|cwd| cwd.is_absolute())
+        .map_or_else(Vec::new, |cwd| LaunchRequest::from_args(args, &cwd).paths)
 }
 
 /// `path` as an absolute path below `cwd`, with `.` and `..` resolved by name.

@@ -9,7 +9,9 @@ pub(super) struct LaunchTargets {
     pub(super) dirs: Vec<PathBuf>,
     /// Files, with the links of their folder resolved.
     pub(super) files: Vec<PathBuf>,
-    /// Paths that do not exist or cannot be read. They open nothing.
+    /// The files that do not exist yet; also in `files`. They open as empty tabs.
+    pub(super) new_files: Vec<PathBuf>,
+    /// Paths that cannot be read, or do not exist and cannot be created. They open nothing.
     pub(super) unreadable: Vec<PathBuf>,
 }
 

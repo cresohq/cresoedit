@@ -149,6 +149,21 @@ impl Document {
         )
     }
 
+    /// Creates an empty text document for `path`, a file that does not exist yet. The file is
+    /// written by the first save.
+    pub fn new_at_path(id: DocumentId, path: PathBuf) -> Self {
+        let language = LanguageId::from_path(&path);
+        Self::text_document(
+            id,
+            Some(path),
+            String::new(),
+            language,
+            FileKind::Text,
+            "",
+            0,
+        )
+    }
+
     /// Creates a pre-populated untitled document (e.g., demo or scratch buffer).
     pub fn new_scratch(
         id: DocumentId,

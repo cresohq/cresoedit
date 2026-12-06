@@ -7,6 +7,7 @@ use gpui_kit::{Context, Subscription, Window};
 
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
+use crate::launch::new_files;
 
 impl StatusNotice {
     pub(super) fn crash() -> Self {
@@ -51,6 +52,8 @@ impl CresoWorkspace {
         let restored_files: Vec<PathBuf> =
             initial_session.map_or_default(|session| session.open_files.clone());
         let restored_active = initial_session.and_then(|session| session.active_file.clone());
+        // A launch may ask for files that do not exist yet; they open as empty tabs.
+        let new = new_files::among(&restored_files, cx);
 
         if let Some(project_root) = restored_project.clone() {
             let files = restored_files.clone();
@@ -65,9 +68,11 @@ impl CresoWorkspace {
                         )]
                         async move {
                             let project_ok = project_root.is_dir();
-                            let files: Vec<PathBuf> =
-                                files.into_iter().filter(|path| path.is_file()).collect();
-                            let active = active.filter(|path| path.is_file());
+                            let files: Vec<PathBuf> = files
+                                .into_iter()
+                                .filter(|path| new_files::is_openable(path, &new))
+                                .collect();
+                            let active = active.filter(|path| new_files::is_openable(path, &new));
                             (project_ok.then_some(project_root), files, active)
                         },
                     )
@@ -86,18 +91,14 @@ impl CresoWorkspace {
             cx.spawn_in(window, async move |this, cx| {
                 let (files, active) = cx
                     .background_executor()
-                    .spawn(
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "runs on the background executor"
-                        )]
-                        async move {
-                            let files: Vec<PathBuf> =
-                                files.into_iter().filter(|path| path.is_file()).collect();
-                            let active = active.filter(|path| path.is_file());
-                            (files, active)
-                        },
-                    )
+                    .spawn(async move {
+                        let files: Vec<PathBuf> = files
+                            .into_iter()
+                            .filter(|path| new_files::is_openable(path, &new))
+                            .collect();
+                        let active = active.filter(|path| new_files::is_openable(path, &new));
+                        (files, active)
+                    })
                     .await;
                 if files.is_empty() {
                     return;

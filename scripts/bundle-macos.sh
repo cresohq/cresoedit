@@ -130,6 +130,67 @@ cp "${ROOT_DIR}/crates/creso-ui/assets/icon-packs/vscode-icons-mac/LICENSE.txt" 
 ditto "${ESPEAK_DATA}" "${RESOURCES_DIR}/espeak-ng-data"
 ln -s "../Resources/espeak-ng-data" "${MACOS_DIR}/espeak-ng-data"
 
+# Files and folders CresoEdit can open from Finder ("Open With", the Dock icon, `open -a`). The
+# rank `Alternate` lists CresoEdit without taking over the default app of any type. The second
+# entry names common source extensions that have no system type for text.
+DEV_EXTENSIONS=(
+    rs toml ts tsx jsx mjs cjs vue svelte go kt kts gradle dart lua zig nix tf hcl proto
+    graphql gql sql env ini cfg conf lock gitignore gitattributes editorconfig dockerfile mk
+    cmake
+)
+DEV_EXTENSION_ITEMS=""
+for extension in "${DEV_EXTENSIONS[@]}"; do
+    DEV_EXTENSION_ITEMS+="                <string>${extension}</string>"$'\n'
+done
+DOCUMENT_TYPES="    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Text File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.text</string>
+                <string>public.plain-text</string>
+                <string>public.source-code</string>
+                <string>public.script</string>
+                <string>public.shell-script</string>
+                <string>public.json</string>
+                <string>public.xml</string>
+                <string>public.yaml</string>
+                <string>net.daringfireball.markdown</string>
+                <string>public.comma-separated-values-text</string>
+                <string>public.log</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Source File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+${DEV_EXTENSION_ITEMS}            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>"
+
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -137,6 +198,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+${DOCUMENT_TYPES}
     <key>CFBundleDisplayName</key>
     <string>${APP_NAME}</string>
     <key>CFBundleExecutable</key>

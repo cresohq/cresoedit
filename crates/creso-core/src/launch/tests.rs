@@ -56,3 +56,65 @@ fn the_same_path_is_opened_once() {
         paths(&["/work/dir/a.txt", "/work/dir/b.txt"])
     );
 }
+
+fn from_urls(urls: &[&str]) -> Vec<PathBuf> {
+    LaunchRequest::from_urls(urls).paths
+}
+
+#[test]
+fn finder_urls_become_paths() {
+    assert_eq!(
+        from_urls(&[
+            "file:///Users/u/My%20Notes.md",
+            "file:///Users/u/project/",
+            "file:///Users/u/project",
+            "https://example.com/x",
+        ]),
+        paths(&["/Users/u/My Notes.md", "/Users/u/project"])
+    );
+}
+
+#[test]
+fn the_command_url_is_read_like_a_command_line() {
+    // `cresoedit . "a b.txt" -n -- -x ../other ""` run in `/work/dir`.
+    let url = "cresoedit://open?cwd=%2f%77%6f%72%6b%2fdir&arg=%2e&arg=a%20b.txt&arg=-n\
+               &arg=--&arg=-x&arg=..%2Fother&arg=";
+    assert_eq!(
+        from_urls(&[url]),
+        paths(&[
+            "/work/dir",
+            "/work/dir/a b.txt",
+            "/work/dir/-x",
+            "/work/other"
+        ])
+    );
+}
+
+#[test]
+fn the_command_url_without_arguments_asks_for_nothing() {
+    assert_eq!(from_urls(&["cresoedit://open?cwd=%2Fwork"]), paths(&[]));
+}
+
+#[test]
+fn a_command_url_needs_an_absolute_folder() {
+    assert_eq!(from_urls(&["cresoedit://open?arg=a.txt"]), paths(&[]));
+    assert_eq!(
+        from_urls(&["cresoedit://open?cwd=work&arg=a.txt"]),
+        paths(&[])
+    );
+    assert_eq!(
+        from_urls(&["cresoedit://open?cwd=/w&arg=a.txt&unknown=1"]),
+        paths(&["/w/a.txt"])
+    );
+}
+
+#[test]
+fn urls_of_one_hand_over_open_each_path_once() {
+    assert_eq!(
+        from_urls(&[
+            "cresoedit://open?cwd=/w&arg=a.txt&arg=b.txt",
+            "file:///w/a.txt",
+        ]),
+        paths(&["/w/a.txt", "/w/b.txt"])
+    );
+}

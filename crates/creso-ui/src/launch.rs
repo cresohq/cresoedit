@@ -1,28 +1,41 @@
-//! Opens what a `cresoedit` command line asks for (Linux).
+//! Opens the files and folders a launch asks for.
 //!
-//! `cresoedit <files and folders>` and the desktop entry (`Exec=cresoedit %F`) start a process per
-//! call. The first one becomes the app. Every later one hands its paths to the first and exits,
-//! so a file opened from the file manager shows up in the running window. macOS starts the app
-//! once by itself; nothing here runs there.
+//! On Linux, `cresoedit <files and folders>` and the desktop entry (`Exec=cresoedit %F`) start a
+//! process per call. The first one becomes the app. Every later one hands its paths to the first
+//! and exits, so a file opened from the file manager shows up in the running window.
+//!
+//! macOS starts the app once by itself and hands it URLs: `file://` URLs from Finder, the Dock,
+//! and `open`, and the URL of the `cresoedit` command (see [`creso_core::launch::shell_command`]).
+//! Both go through the same plan.
 
+pub(crate) mod new_files;
 mod plan;
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use async_channel::{Receiver, Sender};
 use creso_core::launch::instance::{Claim, InstanceListener, claim};
-use creso_core::{LaunchRequest, WindowSession, canonicalize_project_path};
+use creso_core::{FileKind, LaunchRequest, WindowSession, canonicalize_project_path};
 use gpui_kit::{AnyWindowHandle, App, Entity};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use self::plan::{LaunchTargets, OpenWindow, Step};
 use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
-/// The launch of this process: its own request, and the socket for later launches.
-#[derive(Default)]
+/// The launch of this process: its own request, and the ways later launches arrive.
 pub(crate) struct Launch {
     request: LaunchRequest,
     listener: Option<InstanceListener>,
+    /// Requests that arrive later: from the socket (Linux) or from the system (macOS).
+    later: (Sender<LaunchRequest>, Receiver<LaunchRequest>),
+}
+
+impl Default for Launch {
+    fn default() -> Self {
+        Self::new(LaunchRequest::default(), None)
+    }
 }
 
 /// Reads the command line and makes this process the running instance. `None` when another
@@ -35,17 +48,11 @@ pub(crate) fn claim_instance() -> Option<Launch> {
     let request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
     match claim(&instance_dir(), &request) {
         Ok(Claim::Forwarded) => None,
-        Ok(Claim::Primary(listener)) => Some(Launch {
-            request,
-            listener: Some(listener),
-        }),
+        Ok(Claim::Primary(listener)) => Some(Launch::new(request, Some(listener))),
         Err(err) => {
             // Still start: the user asked for an editor. Later launches open their own app.
             warn!(%err, "Starting without the single-instance socket");
-            Some(Launch {
-                request,
-                listener: None,
-            })
+            Some(Launch::new(request, None))
         }
     }
 }
@@ -62,23 +69,45 @@ fn instance_dir() -> PathBuf {
 }
 
 impl Launch {
+    fn new(request: LaunchRequest, listener: Option<InstanceListener>) -> Self {
+        Self {
+            request,
+            listener,
+            later: async_channel::unbounded(),
+        }
+    }
+
+    /// The handler for the URLs macOS asks the app to open. Requests that arrive before
+    /// [`Self::start`] (the URLs a launch from Finder starts the app with) wait for it.
+    pub(crate) fn open_urls_handler(&self) -> impl FnMut(Vec<String>) + 'static {
+        let sender = self.later.0.clone();
+        move |urls| {
+            let request = LaunchRequest::from_urls(&urls);
+            debug!(paths = request.paths.len(), "The system asked to open URLs");
+            let _ = sender.try_send(request);
+        }
+    }
+
     /// Opens the paths of this launch and of every later one. Call it once the saved windows are
-    /// open. Nothing runs between launches: the listener thread sleeps in `accept`.
+    /// open. Nothing runs between launches: the listener thread sleeps in `accept`, and the task
+    /// below waits on the channel.
     pub(crate) fn start(self, cx: &App) {
-        let Self { request, listener } = self;
+        let Self {
+            request,
+            listener,
+            later: (sender, requests),
+        } = self;
         if !request.paths.is_empty() {
             open_request(request, cx);
         }
-        let Some(listener) = listener else {
-            return;
-        };
-        let (sender, requests) = async_channel::unbounded();
-        if let Err(err) = listener.serve(move |request| {
-            let _ = sender.send_blocking(request);
-        }) {
+        if let Some(listener) = listener
+            && let Err(err) = listener.serve(move |request| {
+                let _ = sender.send_blocking(request);
+            })
+        {
             warn!(?err, "Cannot listen for later launches");
-            return;
         }
+        // Ends at once when nothing holds a sender: no socket and no URL handler.
         cx.spawn(async move |cx| {
             while let Ok(request) = requests.recv().await {
                 cx.update(|cx| open_request(request, cx));
@@ -99,7 +128,8 @@ fn open_request(request: LaunchRequest, cx: &App) {
     .detach();
 }
 
-/// Sorts the paths into folders, files, and paths that cannot be read.
+/// Sorts the paths into folders, files, and paths that cannot be read. A missing text file in an
+/// existing folder is a new file.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 fn read_targets(paths: Vec<PathBuf>) -> LaunchTargets {
     let mut targets = LaunchTargets::default();
@@ -117,6 +147,13 @@ fn read_targets(paths: Vec<PathBuf>) -> LaunchTargets {
                     targets.files.push(file);
                 }
             }
+            Err(err) if err.kind() == ErrorKind::NotFound && can_create(&path) => {
+                let file = in_resolved_folder(&path);
+                if !targets.files.contains(&file) {
+                    targets.new_files.push(file.clone());
+                    targets.files.push(file);
+                }
+            }
             Err(err) => {
                 warn!(path = %path.display(), %err, "Cannot open a launch path");
                 targets.unreadable.push(path);
@@ -124,6 +161,13 @@ fn read_targets(paths: Vec<PathBuf>) -> LaunchTargets {
         }
     }
     targets
+}
+
+/// Whether a missing `path` can open as a new file: a text file in an existing folder. An image
+/// or PDF cannot start out empty.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn can_create(path: &Path) -> bool {
+    FileKind::from_path(path) == FileKind::Text && path.parent().is_some_and(Path::is_dir)
 }
 
 /// `file` with the links of its folder resolved, like the project roots of open windows. A file
@@ -137,6 +181,7 @@ fn in_resolved_folder(file: &Path) -> PathBuf {
 }
 
 fn open_targets(targets: &LaunchTargets, cx: &mut App) {
+    new_files::remember(&targets.new_files, cx);
     let windows: Vec<(AnyWindowHandle, Entity<CresoWorkspace>)> = cx
         .global::<AppState>()
         .windows
@@ -153,11 +198,17 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
             }
         })
         .collect();
-    let active = cx.active_window().and_then(|active| {
+    // macOS hands paths over before it brings the app to the front: no window is active yet, so
+    // the front window of the app's window order stands in.
+    let position = |handle: AnyWindowHandle| {
         windows
             .iter()
-            .position(|(handle, _)| handle.window_id() == active.window_id())
-    });
+            .position(|(open, _)| open.window_id() == handle.window_id())
+    };
+    let active = cx
+        .active_window()
+        .and_then(position)
+        .or_else(|| cx.window_stack()?.into_iter().find_map(position));
 
     let mut front = active;
     for step in plan::plan(targets, &open, active) {

@@ -6,6 +6,7 @@ fn targets(dirs: &[&str], files: &[&str]) -> LaunchTargets {
     LaunchTargets {
         dirs: paths(dirs),
         files: paths(files),
+        new_files: Vec::new(),
         unreadable: Vec::new(),
     }
 }

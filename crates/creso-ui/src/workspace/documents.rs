@@ -1,5 +1,6 @@
 //! Document, pane, preview-tab, and save/open flows.
 
+mod open_paths;
 mod save;
 
 use std::path::PathBuf;
@@ -8,7 +9,6 @@ use std::time::Duration;
 use creso_core::{Document, DocumentId, DropZone, LanguageId, OpenOutcome, PaneId};
 use gpui_kit::component::input::Position;
 use gpui_kit::{Context, Window};
-use tracing::error;
 
 use super::{CresoWorkspace, ImageViewMode};
 
@@ -540,9 +540,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        self.open_paths_with_active_async(paths, None, false, window, cx);
+        let _ = self;
+        open_paths::open_paths(paths, None, false, window, cx);
     }
 
+    /// Opens `paths` as tabs; `active_file` comes to the front.
     pub(super) fn open_paths_with_active_async(
         &self,
         paths: Vec<PathBuf>,
@@ -552,53 +554,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        cx.spawn_in(window, async move |this, cx| {
-            let loaded_docs = cx
-                .background_executor()
-                .spawn(async move {
-                    paths
-                        .into_iter()
-                        .map(|path| {
-                            let res = Document::from_file(DocumentId::new(0), path.clone());
-                            (path, res)
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .await;
-
-            let _ = this.update_in(cx, |ws, window, cx| {
-                let mut active_doc_id = None;
-                for (path, result) in loaded_docs {
-                    match result {
-                        Ok(doc) => {
-                            let is_target_active = active_file
-                                .as_deref()
-                                .is_some_and(|target| target == path.as_path());
-                            let id = ws.register_doc_in_focused_pane(doc, true, false, window, cx);
-                            if is_target_active {
-                                active_doc_id = Some(id);
-                            }
-                        }
-                        Err(err) => {
-                            error!(?path, ?err, "Failed to load file");
-                            ws.set_error(format!("Could not open {}: {err}", path.display()));
-                        }
-                    }
-                }
-                if let Some(doc_id) = active_doc_id {
-                    ws.activate_open_tab(doc_id, window, cx);
-                }
-                ws.pending_restore_files.clear();
-                ws.pending_restore_active = None;
-                ws.modal.pending_close = None;
-                if restore_agent_focus {
-                    ws.focus_agent_prompt_if_visible(window, cx);
-                }
-                ws.update_window_title(window, cx);
-                cx.notify();
-            });
-        })
-        .detach();
+        open_paths::open_paths(paths, active_file, restore_agent_focus, window, cx);
     }
 
     pub(crate) fn request_close_tab_in_pane(
