@@ -6,6 +6,7 @@ new version heading.
 ## Unreleased
 
 - Claude now cancels a wake-up it scheduled only as a fallback ("in 30 minutes or when the task finishes") once the background work is done. The chat stops showing "Waiting · wakes …", and Creso Pilot and agent reviews no longer wait for a wake-up that is not needed anymore.
+- Agent CLIs you turned off under Settings → Agents no longer trigger the "CLI update available" notice or count toward **Update All**.
 
 ## 2.1.0
 

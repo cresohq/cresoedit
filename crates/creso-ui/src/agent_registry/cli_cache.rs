@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis,
-    probe_account_hint, spawn_account_login, spawn_install_cli, spawn_update_cli,
+    AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis, probe_account_hint,
+    spawn_account_login, spawn_install_cli, spawn_update_cli,
 };
 use gpui_kit::{App, BorrowAppContext, Global, Task};
 
@@ -99,17 +99,15 @@ impl SharedCliState {
         })
     }
 
-    /// Providers that are installed, updatable in-app, and have a newer version available.
+    /// Enabled providers that are installed, updatable in-app, and have a newer version available.
+    ///
+    /// Providers disabled in Settings → Agents never prompt for updates.
     #[must_use]
-    pub(crate) fn outdated_updatable_clis(&self) -> Vec<ProviderId> {
-        ALL_PROVIDERS
-            .into_iter()
-            .filter(|p| {
-                self.cli_statuses
-                    .get(p)
-                    .is_some_and(|status| status.can_update_in_app() && status.needs_update())
-            })
-            .collect()
+    pub(crate) fn outdated_updatable_clis(
+        &self,
+        profiles: &AgentProfilesConfig,
+    ) -> Vec<ProviderId> {
+        outdated_enabled_clis(&self.cli_statuses, profiles)
     }
 
     /// Resolves the CLI binary for `provider` using the shared cache with PATH fallback.
@@ -391,5 +389,62 @@ fn notify_all_windows(cx: &mut App) {
                 ws.update(cx, |_, cx| cx.notify());
             }
         });
+    }
+}
+
+/// Enabled providers whose installed CLI can be updated in-app and reports a newer version.
+fn outdated_enabled_clis(
+    statuses: &BTreeMap<ProviderId, CliStatus>,
+    profiles: &AgentProfilesConfig,
+) -> Vec<ProviderId> {
+    profiles
+        .enabled_providers()
+        .filter(|p| {
+            statuses
+                .get(p)
+                .is_some_and(|status| status.can_update_in_app() && status.needs_update())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId};
+
+    use super::outdated_enabled_clis;
+
+    fn outdated(provider: ProviderId) -> CliStatus {
+        CliStatus {
+            provider,
+            binary_path: Some(PathBuf::from("/usr/local/bin/cli")),
+            version: Some("1.0.0".into()),
+            latest_version: Some("2.0.0".into()),
+            update_available: Some(true),
+            install_method: None,
+            healthy: true,
+            detail: None,
+        }
+    }
+
+    #[test]
+    fn disabled_providers_are_not_offered_updates() {
+        let statuses: BTreeMap<_, _> = [ProviderId::Codex, ProviderId::OpenCode]
+            .into_iter()
+            .map(|p| (p, outdated(p)))
+            .collect();
+        let mut profiles = AgentProfilesConfig::default();
+        let mut all = outdated_enabled_clis(&statuses, &profiles);
+        all.sort();
+        let mut expected = vec![ProviderId::Codex, ProviderId::OpenCode];
+        expected.sort();
+        assert_eq!(all, expected);
+        profiles.set_provider_enabled(ProviderId::OpenCode, false);
+        assert_eq!(
+            outdated_enabled_clis(&statuses, &profiles),
+            vec![ProviderId::Codex]
+        );
     }
 }
