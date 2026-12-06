@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
+    SteerOutcome,
 };
 use gpui_kit::{App, BorrowAppContext};
 
@@ -202,6 +203,9 @@ impl AgentRegistry {
                 );
                 Self::evict_if_unused(canonical_cwd, cx);
             }
+            Effect::SteerFinished { requeued } => {
+                Self::handle_steer_finished(canonical_cwd, local_id, requeued, cx);
+            }
             Effect::Exited => {
                 cx.update_global::<Self, _>(|reg, cx| {
                     reg.persist_live_session_inner(canonical_cwd, local_id, cx);
@@ -221,6 +225,21 @@ impl AgentRegistry {
                 );
                 Self::evict_if_unused(canonical_cwd, cx);
             }
+        }
+    }
+
+    fn handle_steer_finished(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        requeued: bool,
+        cx: &mut App,
+    ) {
+        cx.update_global::<Self, _>(|reg, cx| {
+            reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+        });
+        // The turn ended before the steer arrived: send it as the next prompt.
+        if requeued {
+            Self::dispatch_next_queued_prompt(canonical_cwd, local_id, cx);
         }
     }
 
@@ -456,6 +475,34 @@ impl AgentRegistry {
             });
         }
         result
+    }
+
+    /// Sends one queued prompt into the running turn without stopping it. The agent's answer
+    /// arrives as [`AgentEvent::SteerFinished`].
+    pub(crate) fn steer_queued_prompt(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        prompt_id: u64,
+        cx: &mut App,
+    ) -> Result<(), AgentError> {
+        let Some(prompt) =
+            Self::with_session_mut(cwd, local_id, true, cx, |s| s.take_for_steer(prompt_id))
+                .flatten()
+        else {
+            return Ok(());
+        };
+        let sent = cx.global::<Self>().hub.steer_prompt(
+            local_id,
+            prompt.id,
+            prompt.text,
+            prompt.attachments,
+        );
+        if sent.is_err() {
+            Self::with_session_mut(cwd, local_id, true, cx, |s| {
+                s.finish_steer(prompt_id, SteerOutcome::Requeue);
+            });
+        }
+        sent
     }
 
     pub(crate) fn dispatch_next_queued_prompt(

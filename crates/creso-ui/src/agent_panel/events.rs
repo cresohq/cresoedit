@@ -40,6 +40,10 @@ pub(crate) enum Effect {
     },
     Error(String),
     Exited,
+    /// The agent answered a steered message; `requeued` when it went back to the queue.
+    SteerFinished {
+        requeued: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +73,7 @@ pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionI
         | AgentEvent::BackgroundTaskUpdated { local_id, .. }
         | AgentEvent::WakeupChanged { local_id, .. }
         | AgentEvent::TurnCompleted { local_id, .. }
+        | AgentEvent::SteerFinished { local_id, .. }
         | AgentEvent::Error { local_id, .. }
         | AgentEvent::Exited { local_id, .. } => Some(local_id),
         AgentEvent::SessionsListed { .. } => None,
@@ -153,9 +158,11 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
             config_options,
             account_label,
             supports_images,
+            supports_steering,
             ..
         } => {
             session.supports_images = Some(supports_images);
+            session.supports_steering = supports_steering;
             session.remote_session_id = Some(remote_session_id);
             session.models = models;
             session.config_options = config_options;
@@ -221,15 +228,16 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
             Effect::AccountUpdated
         }
         AgentEvent::CodexCheckpointRecorded { checkpoint, .. } => {
-            if let Some(prompt) = session
-                .messages
-                .iter_mut()
-                .rfind(|m| m.role == ChatMessageRole::User)
-            {
-                Arc::make_mut(prompt).checkpoint = Some(checkpoint);
+            if let Some(prompt) = session.turn_prompt_mut() {
+                prompt.checkpoint = Some(checkpoint);
             }
             Effect::None
         }
+        AgentEvent::SteerFinished {
+            prompt_id, outcome, ..
+        } => Effect::SteerFinished {
+            requeued: session.finish_steer(prompt_id, outcome),
+        },
         AgentEvent::Exited { .. } => {
             mark_exited(session);
             Effect::Exited
@@ -360,6 +368,11 @@ fn apply_todos(session: &mut AgentSessionState, todos: Vec<PlanTodo>, merge: boo
 
 fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
     mark_text_break(session);
+    // A tool that ran when a message was steered in stays above that message.
+    if let Some(existing) = session.steered_turn_tool_call(&incoming.call_id) {
+        merge_tool_call(existing, incoming);
+        return;
+    }
     let Some(message) = session.ensure_streaming_assistant() else {
         return;
     };
@@ -368,24 +381,28 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
         .iter_mut()
         .find(|tool| tool.call_id == incoming.call_id)
     {
-        // Partial updates can omit the original tool name, title, and output.
-        existing.status = incoming.status;
-        if !incoming.name.is_empty() {
-            existing.name = incoming.name;
-        }
-        if !incoming.summary.is_empty() {
-            existing.summary = incoming.summary;
-        }
-        if incoming.output.is_some() {
-            existing.output = incoming.output;
-        }
-        for path in incoming.touched_files {
-            if !existing.touched_files.contains(&path) {
-                existing.touched_files.push(path);
-            }
-        }
+        merge_tool_call(existing, incoming);
     } else {
         message.tool_calls.push(incoming);
+    }
+}
+
+/// Partial updates can omit the original tool name, title, and output.
+fn merge_tool_call(existing: &mut ToolCallInfo, incoming: ToolCallInfo) {
+    existing.status = incoming.status;
+    if !incoming.name.is_empty() {
+        existing.name = incoming.name;
+    }
+    if !incoming.summary.is_empty() {
+        existing.summary = incoming.summary;
+    }
+    if incoming.output.is_some() {
+        existing.output = incoming.output;
+    }
+    for path in incoming.touched_files {
+        if !existing.touched_files.contains(&path) {
+            existing.touched_files.push(path);
+        }
     }
 }
 
@@ -396,6 +413,7 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     session.pending_permission = None;
     session.text_needs_break = false;
     session.autonomous_notice = None;
+    session.steered_turn = None;
 
     let outcome = if session.pending_plan.is_some() {
         if !session.ephemeral {
@@ -454,6 +472,9 @@ fn mark_exited(session: &mut AgentSessionState) {
     // Background work and wake-ups end with the CLI process.
     session.background.clear();
     session.autonomous_notice = None;
+    // The CLI that would answer pending steers is gone: send them as normal prompts later.
+    session.requeue_pending_steers();
+    session.steered_turn = None;
     if let Some(last) = session.messages.last_mut().filter(|last| {
         last.is_streaming
             || last

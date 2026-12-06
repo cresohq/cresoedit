@@ -85,6 +85,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         AttachSelectionToAgent,
         #[derive(Eq)]
+        SteerAgentPrompt,
+        #[derive(Eq)]
         ToggleTerminal,
         #[derive(Eq)]
         RunTask,

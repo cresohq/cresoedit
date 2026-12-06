@@ -331,7 +331,7 @@ impl CresoWorkspace {
                     this.refresh_active_chat_changed_files_stats(false, window, cx);
                 }
                 AgentPanelEvent::SendPrompt(session) => {
-                    this.send_agent_prompt(*session, window, cx);
+                    this.send_agent_prompt(*session, false, window, cx);
                 }
                 AgentPanelEvent::ToggleFullscreen => this.toggle_agent_fullscreen(window, cx),
             },

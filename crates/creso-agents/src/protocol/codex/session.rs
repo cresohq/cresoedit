@@ -1,6 +1,7 @@
 mod commands;
 mod policy;
 mod rewind;
+mod steering;
 mod title;
 
 use std::collections::HashMap;
@@ -267,6 +268,7 @@ fn initialize_codex_session(
         config_options,
         account_label,
         supports_images: true,
+        supports_steering: true,
     });
     let name = thread_val.get("thread").and_then(thread_name);
     if let Some(name) = name {
@@ -416,6 +418,21 @@ fn handle_codex_command(
             attachments,
         } => {
             commands::send_prompt(local_id, spec, rpc, state, &prompt, &attachments, event_tx);
+        }
+        SessionCommand::SteerPrompt {
+            prompt_id,
+            prompt,
+            attachments,
+        } => {
+            steering::steer(
+                local_id,
+                rpc,
+                state,
+                prompt_id,
+                &prompt,
+                &attachments,
+                event_tx,
+            );
         }
         SessionCommand::SetConfigOption { option_id, value } => {
             match option_id.as_str() {

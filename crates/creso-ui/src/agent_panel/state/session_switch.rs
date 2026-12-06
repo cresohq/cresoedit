@@ -10,6 +10,9 @@ impl AgentSessionState {
     pub(super) fn reset_for_fresh_session(&mut self) {
         self.remote_session_id = None;
         self.supports_images = None;
+        self.supports_steering = false;
+        self.requeue_pending_steers();
+        self.steered_turn = None;
         self.models.clear();
         self.config_options.clear();
         self.pending_permission = None;

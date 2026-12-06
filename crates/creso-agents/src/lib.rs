@@ -30,7 +30,7 @@ pub use cli_manager::{
     update_shell_command,
 };
 pub use error::AgentError;
-pub use events::{AgentEvent, CliTaskEvent, LocalSessionId};
+pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{
     ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, SessionCommand, SessionLaunchSpec,
     format_account_switch_handoff, format_prompt_with_attachments,

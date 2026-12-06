@@ -28,6 +28,17 @@ pub enum AgentEvent {
         account_label: Option<String>,
         /// Whether the protocol connection accepts inline images.
         supports_images: bool,
+        /// Whether the agent takes messages into a running turn ([`crate::AgentHub::steer_prompt`]).
+        supports_steering: bool,
+    },
+    /// The agent answered a message steered into the running turn.
+    SteerFinished {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// Queue ID passed to [`crate::AgentHub::steer_prompt`].
+        prompt_id: u64,
+        /// Whether the running turn took the message.
+        outcome: SteerOutcome,
     },
     /// A provider supplied the display name for a live chat.
     TitleUpdated {
@@ -179,6 +190,15 @@ pub enum AgentEvent {
         /// Process exit code if available.
         exit_code: Option<i32>,
     },
+}
+
+/// What happened to a message steered into a running turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteerOutcome {
+    /// The running turn took the message; the agent reads it at its next step.
+    Injected,
+    /// The turn ended first or cannot take messages: send it as the next prompt instead.
+    Requeue,
 }
 
 /// Progress events streamed while installing, updating, or signing into a CLI.

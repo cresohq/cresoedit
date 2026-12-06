@@ -18,17 +18,21 @@ use super::mapping::{
     map_permission_request, map_session_update, parse_acp_config_options, parse_cursor_create_plan,
     parse_plan_todos, session_usage_update, todos_to_json,
 };
+use super::steering::{STEERING_METHOD, steering_outcome, steering_params};
 use super::transport::spawn;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
-use crate::{AgentError, AgentEvent, ContextAttachment, LocalSessionId, UsageSnapshot};
+use crate::{
+    AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
+};
 
 use setup::{emit_acp_session_list, initialize_acp_session};
 
 struct AcpSession {
     remote_id: String,
     supports_images: bool,
+    supports_steering: bool,
 }
 
 #[derive(Default)]
@@ -43,6 +47,8 @@ struct AcpEventLoopState {
     wakeups: WakeupTracker,
     /// Async task stop request IDs and the task each one stops.
     task_stops: HashMap<u64, String>,
+    /// `_session/steering` request IDs and the queue ID of the message each one carries.
+    steers: HashMap<u64, u64>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -132,6 +138,19 @@ fn run_acp_event_loop(
             SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
                 if state.prompts_in_flight.remove(&id) {
                     finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
+                } else if let Some(prompt_id) = state.steers.remove(&id) {
+                    if let Err(message) = &outcome {
+                        debug!(
+                            local_id,
+                            prompt_id, message, "Agent refused steered message"
+                        );
+                    }
+                    let outcome = steering_outcome(&outcome);
+                    let _ = event_tx.send_blocking(AgentEvent::SteerFinished {
+                        local_id,
+                        prompt_id,
+                        outcome,
+                    });
                 } else if let Some(task_id) = state.task_stops.remove(&id)
                     && let Err(message) = outcome
                 {
@@ -191,6 +210,14 @@ fn handle_acp_command(
                 Err(err) => report_acp_turn_error(local_id, &err, event_tx),
             }
         }
+        SessionCommand::SteerPrompt {
+            prompt_id,
+            prompt,
+            attachments,
+        } => match send_acp_steer(session, rpc, &prompt, &attachments) {
+            Some(id) => _ = state.steers.insert(id, prompt_id),
+            None => report_requeued_steer(local_id, prompt_id, event_tx),
+        },
         SessionCommand::SetConfigOption { option_id, value } => {
             apply_acp_config_option(
                 local_id,
@@ -205,39 +232,22 @@ fn handle_acp_command(
             request_id,
             option_id,
         } => {
-            if let Some(raw_id) = state.pending_permissions.remove(&request_id) {
-                let result = if option_id.is_empty() {
-                    json!({ "outcome": { "outcome": "cancelled" } })
-                } else {
-                    json!({
-                        "outcome": {
-                            "outcome": "selected",
-                            "optionId": option_id,
-                        }
-                    })
-                };
-                if let Err(err) = rpc.respond_ok(&raw_id, &result) {
-                    let _ = event_tx.send_blocking(AgentEvent::Error {
-                        local_id,
-                        message: format!("Failed to send permission decision: {err}"),
-                    });
-                }
-            }
+            let result = if option_id.is_empty() {
+                json!({ "outcome": { "outcome": "cancelled" } })
+            } else {
+                json!({ "outcome": { "outcome": "selected", "optionId": option_id } })
+            };
+            let what = "permission decision";
+            answer_acp_request(local_id, rpc, &request_id, &result, what, state, event_tx);
         }
         SessionCommand::RespondPlan {
             request_id,
             accepted,
             reason,
         } => {
-            if let Some(raw_id) = state.pending_permissions.remove(&request_id) {
-                let result = cursor_create_plan_result(accepted, reason);
-                if let Err(err) = rpc.respond_ok(&raw_id, &result) {
-                    let _ = event_tx.send_blocking(AgentEvent::Error {
-                        local_id,
-                        message: format!("Failed to send plan decision: {err}"),
-                    });
-                }
-            }
+            let result = cursor_create_plan_result(accepted, reason);
+            let what = "plan decision";
+            answer_acp_request(local_id, rpc, &request_id, &result, what, state, event_tx);
         }
         SessionCommand::SetCodexNetworkAccess(_) => {}
         SessionCommand::CancelTurn => {
@@ -266,6 +276,50 @@ fn handle_acp_command(
         }
     }
     false
+}
+
+/// Answers a pending agent request with `result`, described as `what` in the error.
+fn answer_acp_request(
+    local_id: LocalSessionId,
+    rpc: &JsonRpcProcess,
+    request_id: &str,
+    result: &Value,
+    what: &str,
+    state: &mut AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    if let Some(raw_id) = state.pending_permissions.remove(request_id)
+        && let Err(err) = rpc.respond_ok(&raw_id, result)
+    {
+        let _ = event_tx.send_blocking(AgentEvent::Error {
+            local_id,
+            message: format!("Failed to send {what}: {err}"),
+        });
+    }
+}
+
+/// Sends `_session/steering` without waiting; returns its request ID, or `None` when the agent
+/// cannot take the message.
+fn send_acp_steer(
+    session: &AcpSession,
+    rpc: &JsonRpcProcess,
+    prompt: &str,
+    attachments: &[ContextAttachment],
+) -> Option<u64> {
+    if !session.supports_steering {
+        return None;
+    }
+    let content = acp_prompt_content(prompt, attachments, session.supports_images).ok()?;
+    let params = steering_params(&session.remote_id, &content);
+    rpc.send_ordered(STEERING_METHOD, &params).ok()
+}
+
+fn report_requeued_steer(local_id: LocalSessionId, prompt_id: u64, event_tx: &Sender<AgentEvent>) {
+    let _ = event_tx.send_blocking(AgentEvent::SteerFinished {
+        local_id,
+        prompt_id,
+        outcome: SteerOutcome::Requeue,
+    });
 }
 
 fn acp_prompt_content(

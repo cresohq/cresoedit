@@ -13,6 +13,7 @@ use super::super::mapping::{
     extract_models_from_config_options, parse_acp_config_options, parse_acp_models,
     parse_acp_session_list,
 };
+use super::super::steering::supports_steering;
 use super::super::transport::{initialize, spawn};
 use super::AcpSession;
 use crate::cli_manager::probe_cursor_models;
@@ -110,6 +111,7 @@ pub(super) fn initialize_acp_session(
         .pointer("/agentCapabilities/promptCapabilities/image")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let supports_steering = supports_steering(&init_res);
     let _ = event_tx.send_blocking(AgentEvent::Connected {
         local_id,
         remote_session_id: remote_session_id.clone(),
@@ -117,6 +119,7 @@ pub(super) fn initialize_acp_session(
         config_options,
         account_label: spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
         supports_images,
+        supports_steering,
     });
     if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
@@ -131,6 +134,7 @@ pub(super) fn initialize_acp_session(
     Some(AcpSession {
         remote_id: remote_session_id,
         supports_images,
+        supports_steering,
     })
 }
 

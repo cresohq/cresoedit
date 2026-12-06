@@ -12,11 +12,11 @@ use super::{
     OpenSettings, OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask,
     SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence,
     SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles,
-    SidebarRenameSelected, TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen,
-    ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel,
-    ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
-    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, UnfoldAll, UnfoldAtCursor,
-    ZoomIn, ZoomOut, ZoomReset,
+    SidebarRenameSelected, SteerAgentPrompt, TERMINAL_CONTEXT, ToggleAgentDock,
+    ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
+    ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
+    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme,
+    UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default binding for one user-customizable shortcut.
@@ -38,6 +38,8 @@ const CTX_EDITOR: &[Option<&str>] = &[Some(EDITOR_CONTEXT)];
 /// Code editors only, not single-line inputs that share the `Input` context.
 const CTX_EDITOR_MODE: &[Option<&str>] = &[Some("Input && mode == editor")];
 const CTX_SIDEBAR: &[Option<&str>] = &[Some(SIDEBAR_TREE_CONTEXT)];
+/// The message box of the agent panel.
+const CTX_AGENT_COMPOSER: &[Option<&str>] = &[Some("AgentComposer > Input")];
 
 /// Ordered catalog of all user-configurable keyboard shortcuts shown in Settings → Shortcuts.
 pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
@@ -420,6 +422,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_key: "secondary-shift-l",
         contexts: CTX_GLOBAL_EDITOR_AND_TERMINAL,
         build_action: || Box::new(AttachSelectionToAgent),
+    },
+    ShortcutSpec {
+        id: "steer_agent_prompt",
+        category: "View & Panels",
+        label: "Steer Message into Running Agent Turn",
+        default_key: "secondary-enter",
+        contexts: CTX_AGENT_COMPOSER,
+        build_action: || Box::new(SteerAgentPrompt),
     },
     ShortcutSpec {
         id: "toggle_terminal",
