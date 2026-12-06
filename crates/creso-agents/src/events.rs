@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use crate::{
-    AgentCommand, AgentPlan, CliStatus, ConfigOption, ModelInfo, PermissionRequest, PlanTodo,
-    ProviderId, SessionSummary, ToolCallInfo, UsageSnapshot,
+    AgentCommand, AgentPlan, AutonomousTurnCause, BackgroundTask, CliStatus, ConfigOption,
+    ModelInfo, PermissionRequest, PlanTodo, ProviderId, SessionSummary, ToolCallInfo,
+    UsageSnapshot, WakeupChange,
 };
 
 /// Local numeric session identifier assigned by [`crate::AgentHub`].
@@ -133,6 +134,29 @@ pub enum AgentEvent {
         local_id: LocalSessionId,
         /// Turn identifier and undo data.
         checkpoint: crate::CodexCheckpoint,
+    },
+    /// The agent started a turn with no prompt of ours open (a wake-up fired, a background
+    /// task finished). It streams like any turn and ends with [`AgentEvent::TurnCompleted`].
+    /// Sent again with a more precise cause while the turn runs.
+    AutonomousTurnStarted {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// What started the turn.
+        cause: AutonomousTurnCause,
+    },
+    /// A background task started, changed, or ended (terminal [`BackgroundTask::state`]).
+    BackgroundTaskUpdated {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// Latest state of the task.
+        task: BackgroundTask,
+    },
+    /// The agent scheduled or cancelled a wake-up for itself.
+    WakeupChanged {
+        /// Local hub session ID.
+        local_id: LocalSessionId,
+        /// New wake-up, or its cancellation.
+        change: WakeupChange,
     },
     /// The active turn finished cleanly.
     TurnCompleted {

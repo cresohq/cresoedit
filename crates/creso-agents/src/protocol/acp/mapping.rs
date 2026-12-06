@@ -279,12 +279,7 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
     let output = update
         .get("rawOutput")
         .or_else(|| update.get("raw_output"))
-        .map(|val| {
-            val.as_str().map_or_else(
-                || tool_output_preview(&val.to_string()),
-                tool_output_preview,
-            )
-        });
+        .map(raw_output_preview);
 
     ToolCallInfo {
         call_id,
@@ -293,6 +288,23 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         output,
         status,
         touched_files,
+    }
+}
+
+/// Preview of a raw tool result: plain text, the text of content blocks, or else the JSON.
+fn raw_output_preview(val: &Value) -> String {
+    if let Some(text) = val.as_str() {
+        return tool_output_preview(text);
+    }
+    let blocks: Option<Vec<&str>> = val.as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.get("text").and_then(Value::as_str))
+            .collect()
+    });
+    match blocks {
+        Some(texts) if !texts.is_empty() => tool_output_preview(&texts.join("\n")),
+        _ => tool_output_preview(&val.to_string()),
     }
 }
 

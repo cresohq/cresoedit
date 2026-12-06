@@ -1,0 +1,314 @@
+//! Background work that outlives a prompt turn, as the Claude ACP adapter reports it.
+//!
+//! - `async_task_*` session updates (AIR `asyncTasks` capability): background shell commands,
+//!   monitors, subagents, and the "turn" task that marks a turn Claude Code started on its own.
+//! - `ScheduleWakeup` tool calls: a wake-up the agent set for itself.
+
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime};
+
+use serde_json::{Value, json};
+
+use super::mapping::acp_update_kind;
+use crate::{
+    AutonomousTurnCause, BackgroundTask, BackgroundTaskState, ProviderId, ScheduledWakeup,
+    ToolCallInfo, ToolCallStatus, WakeupChange,
+};
+
+/// Method that stops one async task, including the task of an autonomous turn.
+pub(super) const ASYNC_TASK_STOP_METHOD: &str = "_session/async_task/stop";
+
+/// Task type of the task that stands for a turn the agent started without a prompt.
+const AUTONOMOUS_TURN_TASK_TYPE: &str = "turn";
+
+/// Claude Code's tool that schedules a wake-up.
+const SCHEDULE_WAKEUP_TOOL: &str = "ScheduleWakeup";
+
+/// Client capabilities sent in ACP `initialize`.
+///
+/// The Claude adapter publishes background tasks and agent-started turns only to a client that
+/// declares the AIR `asyncTasks` capability (`_meta.jetbrains.air`).
+pub(super) fn acp_client_capabilities(provider: ProviderId) -> Value {
+    let mut capabilities = json!({ "fs": { "readTextFile": false, "writeTextFile": false } });
+    if provider == ProviderId::Claude
+        && let Some(object) = capabilities.as_object_mut()
+    {
+        object.insert(
+            String::from("_meta"),
+            json!({ "jetbrains": { "air": { "version": 1, "capabilities": ["asyncTasks"] } } }),
+        );
+    }
+    capabilities
+}
+
+/// What an `async_task_*` update means for the chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum AsyncTaskEvent {
+    /// A background task started or changed.
+    Task(BackgroundTask),
+    /// The agent works without a prompt of ours (or names a more precise cause).
+    TurnStarted(AutonomousTurnCause),
+    /// The agent-started turn ended.
+    TurnEnded(BackgroundTaskState),
+}
+
+/// Folds `async_task_*` updates into whole task snapshots.
+#[derive(Debug, Default)]
+pub(super) struct AsyncTaskTracker {
+    tasks: HashMap<String, BackgroundTask>,
+    autonomous_turn: Option<String>,
+}
+
+impl AsyncTaskTracker {
+    /// Applies one session update; returns `None` for other updates or nothing new.
+    pub(super) fn apply(&mut self, update: &Value) -> Option<AsyncTaskEvent> {
+        let kind = acp_update_kind(update);
+        if !kind.starts_with("async_task_") {
+            return None;
+        }
+        let id = string_field(update, "asyncTaskId")?;
+        match kind {
+            "async_task_spawned" => Some(self.spawned(id, update)),
+            "async_task_progress" => self.progress(&id, update),
+            "async_task_state_update" => {
+                let state = BackgroundTaskState::parse(&string_field(update, "state")?)?;
+                self.state_changed(&id, state)
+            }
+            _ => None,
+        }
+    }
+
+    /// Task ID of the agent-started turn that runs now.
+    pub(super) fn autonomous_turn(&self) -> Option<&str> {
+        self.autonomous_turn.as_deref()
+    }
+
+    fn spawned(&mut self, id: String, update: &Value) -> AsyncTaskEvent {
+        let description = string_field(update, "description").unwrap_or_default();
+        let kind = string_field(update, "taskType").unwrap_or_default();
+        if kind == AUTONOMOUS_TURN_TASK_TYPE {
+            self.autonomous_turn = Some(id);
+            return AsyncTaskEvent::TurnStarted(AutonomousTurnCause::from_description(Some(
+                &description,
+            )));
+        }
+        let task = BackgroundTask {
+            id: id.clone(),
+            name: string_field(update, "name").unwrap_or_else(|| description.clone()),
+            kind,
+            description,
+            can_stop: update
+                .get("canStop")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            state: BackgroundTaskState::Running,
+        };
+        self.tasks.insert(id, task.clone());
+        AsyncTaskEvent::Task(task)
+    }
+
+    fn progress(&mut self, id: &str, update: &Value) -> Option<AsyncTaskEvent> {
+        let description = string_field(update, "description")?;
+        if self.autonomous_turn.as_deref() == Some(id) {
+            return Some(AsyncTaskEvent::TurnStarted(
+                AutonomousTurnCause::from_description(Some(&description)),
+            ));
+        }
+        let task = self.tasks.get_mut(id)?;
+        if task.description == description {
+            return None;
+        }
+        task.name.clone_from(&description);
+        task.description = description;
+        Some(AsyncTaskEvent::Task(task.clone()))
+    }
+
+    fn state_changed(&mut self, id: &str, state: BackgroundTaskState) -> Option<AsyncTaskEvent> {
+        if self.autonomous_turn.as_deref() == Some(id) {
+            if !state.is_terminal() {
+                return None;
+            }
+            self.autonomous_turn = None;
+            return Some(AsyncTaskEvent::TurnEnded(state));
+        }
+        if state.is_terminal() {
+            let mut task = self.tasks.remove(id)?;
+            task.state = state;
+            return Some(AsyncTaskEvent::Task(task));
+        }
+        let task = self.tasks.get_mut(id)?;
+        if task.state == state {
+            return None;
+        }
+        task.state = state;
+        Some(AsyncTaskEvent::Task(task.clone()))
+    }
+}
+
+/// Stop reason reported for the end of an agent-started turn.
+pub(super) const fn autonomous_stop_reason(state: BackgroundTaskState) -> &'static str {
+    match state {
+        BackgroundTaskState::Stopped => "cancelled",
+        BackgroundTaskState::Failed => "error",
+        BackgroundTaskState::Running
+        | BackgroundTaskState::Paused
+        | BackgroundTaskState::Completed => "end_turn",
+    }
+}
+
+/// Follows `ScheduleWakeup` tool calls until they complete.
+#[derive(Debug, Default)]
+pub(super) struct WakeupTracker {
+    /// Open `ScheduleWakeup` calls by tool call ID, with their input once known.
+    calls: HashMap<String, Option<Value>>,
+}
+
+impl WakeupTracker {
+    /// Observes one tool call update. Shows a `ScheduleWakeup` call as a compact wake-up row
+    /// instead of the raw harness text, and returns the wake-up change when the call completes.
+    pub(super) fn observe(
+        &mut self,
+        update: &Value,
+        tool: &mut ToolCallInfo,
+        now: SystemTime,
+    ) -> Option<WakeupChange> {
+        if tool_name(update) == Some(SCHEDULE_WAKEUP_TOOL) {
+            self.calls.entry(tool.call_id.clone()).or_default();
+        }
+        let input = self.calls.get_mut(&tool.call_id)?;
+        if let Some(raw) = update
+            .get("rawInput")
+            .or_else(|| update.get("raw_input"))
+            .filter(|raw| raw.is_object())
+        {
+            *input = Some(raw.clone());
+        }
+        present_wakeup_call(tool, input.as_ref());
+        match tool.status {
+            ToolCallStatus::Completed => {
+                let input = self.calls.remove(&tool.call_id).flatten();
+                wakeup_change(input.as_ref(), &tool_result_text(update), now)
+            }
+            ToolCallStatus::Failed => {
+                self.calls.remove(&tool.call_id);
+                None
+            }
+            ToolCallStatus::Pending | ToolCallStatus::Running => None,
+        }
+    }
+}
+
+/// The wake-up a completed `ScheduleWakeup` call set, or its cancellation (`stop: true`).
+///
+/// The delay comes from the result (`… (in 1244s) …`) when it says so, otherwise from the
+/// requested `delaySeconds`, clamped like Claude Code does.
+pub(super) fn wakeup_change(
+    input: Option<&Value>,
+    result_text: &str,
+    now: SystemTime,
+) -> Option<WakeupChange> {
+    if input
+        .and_then(|input| input.get("stop"))
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return Some(WakeupChange::Cancelled);
+    }
+    let reason = wakeup_reason(input).to_owned();
+    if let Some(secs) = delay_from_result(result_text) {
+        let at = now.checked_add(Duration::from_secs(secs))?;
+        return Some(WakeupChange::Scheduled(ScheduledWakeup { at, reason }));
+    }
+    let delay = input?.get("delaySeconds").and_then(|delay| {
+        delay
+            .as_u64()
+            .or_else(|| delay.as_f64().filter(|d| *d >= 0.0).map(f64_secs))
+    })?;
+    Some(WakeupChange::Scheduled(ScheduledWakeup::after(
+        now, delay, reason,
+    )))
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a non-negative delay in seconds; saturating float-to-int cast is intended"
+)]
+const fn f64_secs(value: f64) -> u64 {
+    value as u64
+}
+
+/// Reads `(in 1244s)` from Claude Code's `ScheduleWakeup` result.
+fn delay_from_result(text: &str) -> Option<u64> {
+    let start = text.find("(in ")? + "(in ".len();
+    let rest = text.get(start..)?;
+    let digits_end = rest.find(|c: char| !c.is_ascii_digit())?;
+    if !rest.get(digits_end..)?.starts_with("s)") {
+        return None;
+    }
+    rest.get(..digits_end)?.parse().ok()
+}
+
+fn present_wakeup_call(tool: &mut ToolCallInfo, input: Option<&Value>) {
+    let stop = input
+        .and_then(|input| input.get("stop"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    tool.name = String::from(if stop {
+        "Cancel wake-up"
+    } else {
+        "Schedule wake-up"
+    });
+    wakeup_reason(input).clone_into(&mut tool.summary);
+    tool.output = None;
+}
+
+/// The `reason` the agent gave for its wake-up, trimmed; empty when it gave none.
+fn wakeup_reason(input: Option<&Value>) -> &str {
+    input
+        .and_then(|input| input.get("reason"))
+        .and_then(Value::as_str)
+        .map_or_default(str::trim)
+}
+
+fn tool_name(update: &Value) -> Option<&str> {
+    update.get("name").and_then(Value::as_str).or_else(|| {
+        update
+            .pointer("/_meta/claudeCode/toolName")
+            .and_then(Value::as_str)
+    })
+}
+
+/// Text of a tool result from `rawOutput` or text `content` blocks.
+fn tool_result_text(update: &Value) -> String {
+    let mut text = String::new();
+    let mut push = |value: &Value| {
+        if let Some(s) = value.as_str() {
+            text.push_str(s);
+        } else if let Some(s) = value.get("text").and_then(Value::as_str) {
+            text.push_str(s);
+        } else if let Some(s) = value.pointer("/content/text").and_then(Value::as_str) {
+            text.push_str(s);
+        }
+    };
+    for key in ["rawOutput", "raw_output", "content"] {
+        match update.get(key) {
+            Some(Value::Array(items)) => items.iter().for_each(&mut push),
+            Some(value) => push(value),
+            None => {}
+        }
+    }
+    text
+}
+
+fn string_field(value: &Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+#[cfg(test)]
+mod tests;

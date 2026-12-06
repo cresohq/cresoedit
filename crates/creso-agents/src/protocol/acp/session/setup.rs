@@ -6,6 +6,7 @@ use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::debug;
 
+use super::super::background::acp_client_capabilities;
 use super::super::commands::parse_available_commands;
 use super::super::mapping::{
     acp_title, acp_title_event, acp_title_update, acp_update_kind,
@@ -34,7 +35,7 @@ pub(super) fn initialize_acp_session(
 ) -> Option<AcpSession> {
     let init_res = match initialize(
         rpc,
-        &json!({ "fs": { "readTextFile": false, "writeTextFile": false } }),
+        &acp_client_capabilities(spec.provider),
         RPC_INIT_TIMEOUT,
     ) {
         Ok(res) => res,

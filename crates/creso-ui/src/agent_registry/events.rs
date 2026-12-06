@@ -101,7 +101,9 @@ impl AgentRegistry {
             let update = match &effect {
                 Effect::TurnCompleted { .. } => DesktopUpdateBatch::turn_ended(),
                 Effect::None if edited_files_changed => DesktopUpdateBatch::edited_files(),
-                Effect::None => DesktopUpdateBatch::stream(),
+                Effect::None | Effect::TurnStarted | Effect::BackgroundChanged => {
+                    DesktopUpdateBatch::stream()
+                }
                 _ => DesktopUpdateBatch::session(),
             };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
@@ -174,6 +176,12 @@ impl AgentRegistry {
                     .respond_permission(local_id, request_id, option_id);
             }
             Effect::AccountUpdated => Self::sync_account_hint(canonical_cwd, local_id, cx),
+            Effect::TurnStarted => {
+                Self::handle_autonomous_turn_started(canonical_cwd, local_id, cx);
+            }
+            Effect::BackgroundChanged => {
+                Self::handle_background_changed(canonical_cwd, local_id, cx);
+            }
             Effect::TurnCompleted {
                 stop_reason,
                 outcome,
@@ -267,7 +275,7 @@ impl AgentRegistry {
         Self::schedule_auto_park(local_id, canonical_cwd.to_path_buf(), cx);
     }
 
-    fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &App) {
+    pub(super) fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &App) {
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(AUTO_PARK_AFTER_TURN_DELAY)

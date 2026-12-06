@@ -15,6 +15,7 @@ new version heading.
 
 - New agent providers: **GitHub Copilot CLI**, **Qwen Code**, and **xAI Grok Build**. Install and update them under Settings → Agents, chat with them like any other agent, switch models, and keep several accounts as separate profiles. Copilot and Grok sign in from the app through the browser; Qwen Code signs in with `/auth` in a terminal. A different `grok` program (the community `grok-cli`) is reported as such instead of being used.
 - Picking a slash command in the `/` menu with Enter now puts it into the prompt so you can describe what you want after it (for example `/work-issue fix the login bug`); press Enter again to send. Shift+Enter still runs a command without arguments right away.
+- Claude now comes back on its own like in its CLI: a wake-up it schedules (for example with a self-paced `/loop`) and background work it said it would report on (background commands, monitors) keep the chat's agent running until they are done, also for chats without an open window. Above the composer the chat shows "Wakes up at 21:36 · reason" and the running background tasks with a Stop button. When Claude starts a turn by itself, the chat shows why ("Scheduled wake-up", "Background task finished") and works as usual; Stop interrupts that turn too. Chats with no pending work are still closed after their turn.
 
 ## 2.0.0
 

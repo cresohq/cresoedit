@@ -4,12 +4,15 @@ pub(crate) use setup::list_acp_sessions_once;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
-use tracing::debug;
+use tracing::{debug, warn};
 
+use super::background::{
+    ASYNC_TASK_STOP_METHOD, AsyncTaskEvent, AsyncTaskTracker, WakeupTracker, autonomous_stop_reason,
+};
 use super::mapping::{
     apply_acp_usage, cursor_create_plan_result, cursor_todos_event, extract_usage_payload,
     map_permission_request, map_session_update, parse_acp_config_options, parse_cursor_create_plan,
@@ -34,6 +37,12 @@ struct AcpEventLoopState {
     usage: Arc<Mutex<UsageSnapshot>>,
     /// `session/prompt` request IDs whose response has not arrived yet.
     prompts_in_flight: HashSet<u64>,
+    /// Background tasks and the turn the agent started on its own.
+    async_tasks: AsyncTaskTracker,
+    /// Open `ScheduleWakeup` tool calls.
+    wakeups: WakeupTracker,
+    /// Async task stop request IDs and the task each one stops.
+    task_stops: HashMap<u64, String>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -105,7 +114,7 @@ fn run_acp_event_loop(
                     &session.remote_id,
                     &method,
                     &params,
-                    &state.usage,
+                    &mut state,
                     event_tx,
                 );
             }
@@ -123,6 +132,10 @@ fn run_acp_event_loop(
             SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
                 if state.prompts_in_flight.remove(&id) {
                     finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
+                } else if let Some(task_id) = state.task_stops.remove(&id)
+                    && let Err(message) = outcome
+                {
+                    report_failed_task_stop(local_id, &task_id, &message, &state, event_tx);
                 }
             }
             SessionInput::Rpc(IncomingRpc::StderrLine(line)) => {
@@ -228,15 +241,10 @@ fn handle_acp_command(
         }
         SessionCommand::SetCodexNetworkAccess(_) => {}
         SessionCommand::CancelTurn => {
-            if state.prompts_in_flight.is_empty() {
-                // Nothing to interrupt: end the turn locally so a chat stuck as busy recovers.
-                let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
-                    local_id,
-                    stop_reason: Some(String::from("cancelled")),
-                });
-            } else {
-                let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
-            }
+            cancel_acp_turn(local_id, remote_session_id, rpc, state, event_tx);
+        }
+        SessionCommand::StopBackgroundTask { task_id } => {
+            stop_async_task(local_id, remote_session_id, rpc, task_id, state, event_tx);
         }
         SessionCommand::Rewind { result, .. } => {
             let _ = result.try_send(Err(AgentError::Protocol(String::from(
@@ -388,12 +396,92 @@ fn apply_acp_config_option(
     }
 }
 
+/// Interrupts our prompt, or the turn the agent started itself, or ends a stuck turn locally.
+fn cancel_acp_turn(
+    local_id: LocalSessionId,
+    remote_session_id: &str,
+    rpc: &JsonRpcProcess,
+    state: &mut AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    if !state.prompts_in_flight.is_empty() {
+        let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
+    } else if let Some(turn_id) = state.async_tasks.autonomous_turn().map(str::to_owned) {
+        // The agent started this turn itself: stopping its task interrupts it.
+        stop_async_task(local_id, remote_session_id, rpc, turn_id, state, event_tx);
+    } else {
+        // Nothing to interrupt: end the turn locally so a chat stuck as busy recovers.
+        let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
+            local_id,
+            stop_reason: Some(String::from("cancelled")),
+        });
+    }
+}
+
+/// Sends `_session/async_task/stop` for one task without waiting for the answer.
+fn stop_async_task(
+    local_id: LocalSessionId,
+    remote_session_id: &str,
+    rpc: &JsonRpcProcess,
+    task_id: String,
+    state: &mut AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    let params = json!({ "sessionId": remote_session_id, "asyncTaskId": task_id });
+    match rpc.send_ordered(ASYNC_TASK_STOP_METHOD, &params) {
+        Ok(id) => {
+            state.task_stops.insert(id, task_id);
+        }
+        Err(err) => report_failed_task_stop(local_id, &task_id, &err.to_string(), state, event_tx),
+    }
+}
+
+/// A stop the agent refused. A refused stop of the agent-started turn still ends the turn
+/// locally so the chat does not stay busy.
+fn report_failed_task_stop(
+    local_id: LocalSessionId,
+    task_id: &str,
+    message: &str,
+    state: &AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    warn!(
+        local_id,
+        task_id, message, "Agent did not stop background task"
+    );
+    if state.async_tasks.autonomous_turn() == Some(task_id) {
+        let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
+            local_id,
+            stop_reason: Some(String::from("cancelled")),
+        });
+    }
+}
+
+fn forward_async_task_event(
+    local_id: LocalSessionId,
+    event: AsyncTaskEvent,
+    state: &AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    let event = match event {
+        AsyncTaskEvent::Task(task) => AgentEvent::BackgroundTaskUpdated { local_id, task },
+        AsyncTaskEvent::TurnStarted(cause) => AgentEvent::AutonomousTurnStarted { local_id, cause },
+        // A prompt of ours that runs now ends with its own response.
+        AsyncTaskEvent::TurnEnded(_) if !state.prompts_in_flight.is_empty() => return,
+        AsyncTaskEvent::TurnEnded(task_state) => AgentEvent::TurnCompleted {
+            local_id,
+            stop_reason: Some(autonomous_stop_reason(task_state).to_owned()),
+        },
+    };
+    let _ = event_tx.send_blocking(event);
+}
+
 fn handle_acp_notification(
     local_id: LocalSessionId,
     remote_session_id: &str,
     method: &str,
     params: &Value,
-    usage: &Arc<Mutex<UsageSnapshot>>,
+    state: &mut AcpEventLoopState,
     event_tx: &Sender<AgentEvent>,
 ) {
     match method {
@@ -401,11 +489,25 @@ fn handle_acp_notification(
             let _ = event_tx.send_blocking(cursor_todos_event(local_id, params));
         }
         "session/update" => {
-            if let Some(event) = map_session_update(local_id, remote_session_id, params) {
+            let update = params.get("update").unwrap_or(params);
+            if let Some(event) = state.async_tasks.apply(update) {
+                forward_async_task_event(local_id, event, state, event_tx);
+                return;
+            }
+            if let Some(mut event) = map_session_update(local_id, remote_session_id, params) {
+                let wakeup = match &mut event {
+                    AgentEvent::ToolCallUpdated { tool_call, .. } => {
+                        state.wakeups.observe(update, tool_call, SystemTime::now())
+                    }
+                    _ => None,
+                };
                 let _ = event_tx.send_blocking(event);
+                if let Some(change) = wakeup {
+                    let _ = event_tx.send_blocking(AgentEvent::WakeupChanged { local_id, change });
+                }
             }
             if let Some(usage_val) = session_usage_update(params)
-                && let Ok(mut guard) = usage.lock()
+                && let Ok(mut guard) = state.usage.lock()
                 && apply_acp_usage(usage_val, &mut guard, false)
             {
                 let _ = event_tx.send_blocking(AgentEvent::UsageUpdated {

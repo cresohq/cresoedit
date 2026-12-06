@@ -51,6 +51,11 @@ pub enum SessionCommand {
     SetCodexNetworkAccess(bool),
     /// Cancels the currently streaming turn.
     CancelTurn,
+    /// Stops one background task without cancelling the current turn.
+    StopBackgroundTask {
+        /// Task ID from [`crate::BackgroundTask::id`].
+        task_id: String,
+    },
     /// Rewinds the Codex thread before applying a confirmed file preview.
     Rewind {
         /// Confirmed preview.
@@ -263,6 +268,19 @@ impl AgentHub {
     /// Returns [`AgentError::UnknownSession`] or [`AgentError::ProcessExited`].
     pub fn cancel_turn(&self, local_id: LocalSessionId) -> Result<(), AgentError> {
         self.send_command(local_id, SessionCommand::CancelTurn)
+    }
+
+    /// Asks the agent to stop one of its background tasks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError::UnknownSession`] or [`AgentError::ProcessExited`].
+    pub fn stop_background_task(
+        &self,
+        local_id: LocalSessionId,
+        task_id: String,
+    ) -> Result<(), AgentError> {
+        self.send_command(local_id, SessionCommand::StopBackgroundTask { task_id })
     }
 
     /// Triggers a refresh of usage/rate limits on a live session.

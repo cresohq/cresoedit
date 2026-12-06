@@ -1,5 +1,6 @@
 //! Canonical domain types shared by the agent backends.
 
+mod background;
 mod command;
 mod edited_files;
 mod message;
@@ -11,6 +12,10 @@ mod settings;
 mod tool_call;
 mod usage;
 
+pub use background::{
+    AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ScheduledWakeup,
+    WAKEUP_GRACE, WakeupChange,
+};
 pub use command::AgentCommand;
 pub use edited_files::collect_chat_edited_files;
 pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};

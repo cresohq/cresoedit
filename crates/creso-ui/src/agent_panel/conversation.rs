@@ -2,6 +2,7 @@
 
 use crate::agent_panel::AgentPanelView;
 mod attachments;
+mod background;
 mod changed_files;
 mod composer;
 mod formatting;
@@ -96,6 +97,9 @@ impl AgentPanelView {
         if !session.state.scheduled_prompts.is_empty() && self.state.config.planned_messages_enabled
         {
             root = root.child(self.render_scheduled_prompt_strip(session, cx));
+        }
+        if let Some(background) = self.render_background_work_strip(session, cx) {
+            root = root.child(background);
         }
         if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
             root = root.child(changed_files);
