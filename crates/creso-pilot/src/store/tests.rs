@@ -70,6 +70,7 @@ fn results_are_capped() -> Result<(), Box<dyn Error>> {
             detail: String::new(),
             provider: None,
             finished_at: issue,
+            chat_id: None,
         })?;
     }
     let results = store.load_results()?;

@@ -18,6 +18,9 @@ use crate::pull_requests::ui::{badge, card, muted, section_title};
 
 const RESULTS_SHOWN: usize = 20;
 
+const RETRY_TOOLTIP: &str =
+    "Queue again, first in line: the agent continues its chat, finishes the issue, and reports";
+
 fn provider_label(entry: &PilotProvider) -> String {
     entry
         .model
@@ -138,7 +141,8 @@ impl PilotView {
         }
         let settings = pilot.settings.clone().unwrap_or_default();
         for entry in &pilot.queue {
-            section = section.child(self.render_queue_row(entry, &settings, cx));
+            let retry = pilot.retries.contains_key(&entry.issue.number);
+            section = section.child(self.render_queue_row(entry, &settings, retry, cx));
         }
         section
     }
@@ -147,6 +151,7 @@ impl PilotView {
         &self,
         entry: &QueueEntry,
         settings: &PilotSettings,
+        retry: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let number = entry.issue.number;
@@ -171,6 +176,7 @@ impl PilotView {
                     .truncate()
                     .child(format!("#{number} {}", entry.issue.title)),
             )
+            .children(retry.then(|| badge("retry", Tone::Warning, cx)))
             .children(waiting.map(|text| badge(text, Tone::Warning, cx)))
             .children(
                 entry
@@ -225,14 +231,32 @@ impl PilotView {
     }
 
     pub(super) fn render_results(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
-        let mut section = div()
+        let retryable: Vec<u64> = pilot.retryable().iter().map(|r| r.issue).collect();
+        let header = div()
             .flex()
-            .flex_col()
-            .gap_1()
-            .child(section_title("RESULTS", cx));
+            .flex_row()
+            .items_center()
+            .child(section_title("RESULTS", cx))
+            .child(div().flex_1())
+            .when(retryable.len() > 1, |header| {
+                header.child(
+                    Button::new("pilot-retry-failed")
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                        .label(format!("Retry failed ({})", retryable.len()))
+                        .tooltip(RETRY_TOOLTIP)
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.pilot
+                                .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
+                        })),
+                )
+            });
+        let mut section = div().flex().flex_col().gap_1().child(header);
         if pilot.results.is_empty() {
             return section.child(muted("No issues finished yet.", cx));
         }
+        let mut retry_offered = Vec::new();
         for (index, result) in pilot.results.iter().rev().take(RESULTS_SHOWN).enumerate() {
             let tone = match result.kind {
                 ResultKind::Merged | ResultKind::PrOpen => Tone::Success,
@@ -255,6 +279,23 @@ impl PilotView {
                         .child(format!("#{} {}", result.issue, result.title)),
                 )
                 .child(muted(result.detail.clone(), cx));
+            // Only on the issue's newest row.
+            if retryable.contains(&result.issue) && !retry_offered.contains(&result.issue) {
+                retry_offered.push(result.issue);
+                let issue = result.issue;
+                row = row.child(
+                    Button::new(("pilot-result-retry", index))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                        .label("Retry")
+                        .tooltip(RETRY_TOOLTIP)
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.pilot
+                                .update(cx, |pilot, cx| pilot.retry_issues(Some(issue), cx));
+                        })),
+                );
+            }
             if let Some(url) = url {
                 row = row.child(
                     Button::new(("pilot-result-link", index))

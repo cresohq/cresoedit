@@ -2,7 +2,7 @@
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
 //! queue order and `Depends on #N` parsing, provider fallback and retry timing, the run state
-//! machine, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! machine, retrying failed issues, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
 
 pub mod fallback;
@@ -15,6 +15,7 @@ pub mod outcome;
 pub mod prompt;
 pub mod queue;
 pub mod restore;
+pub mod retry;
 pub mod settings;
 pub mod store;
 
@@ -27,9 +28,13 @@ pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 pub use notify::send_desktop_notification;
 pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
-pub use prompt::{DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, takeover_prompt};
+pub use prompt::{
+    DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, resume_prompt, retry_prompt,
+    takeover_prompt,
+};
 pub use queue::{QueueEntry, build_queue, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
+pub use retry::retryable_failures;
 pub use settings::{EnvVar, FinishMode, PilotProvider, PilotSettings, provider_block_reason};
 pub use store::{IssueResult, PilotStore, ResultKind, StoreError};
 

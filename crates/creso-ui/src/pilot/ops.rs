@@ -11,6 +11,7 @@ use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, QueueEntry,
     ResultKind, WORKING_LABEL, build_queue, parse_agent_report, parse_dependencies, plan_finish,
+    plan_issue_restore,
 };
 
 use super::project::now_secs;
@@ -79,11 +80,16 @@ pub(super) struct Prepare {
     pub(super) base: String,
     pub(super) branch: String,
     pub(super) worktree: PathBuf,
+    /// Retry of a failed run: keep its work (existing worktree, else the issue branch).
+    pub(super) retry: bool,
+    /// Chat title, names a new issue branch on retry.
+    pub(super) chat_title: String,
 }
 
-/// Labels the issue as in progress and creates its worktree from the latest base branch.
+/// Labels the issue as in progress and creates its worktree from the latest base branch (on
+/// retry: from the work of the failed run). Returns the branch the worktree is on.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-pub(super) fn prepare_issue(input: &Prepare) -> Result<(), String> {
+pub(super) fn prepare_issue(input: &Prepare) -> Result<String, String> {
     input
         .gh
         .edit_issue_labels(input.issue, &[WORKING_LABEL], &[input.pickup.as_str()])
@@ -91,6 +97,9 @@ pub(super) fn prepare_issue(input: &Prepare) -> Result<(), String> {
     let repo = GitRepo::discover(&input.project).map_err(|err| err.to_string())?;
     repo.fetch_branch(REMOTE, &input.base)
         .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
+    if input.retry {
+        return prepare_retry(&repo, input);
+    }
     remove_worktree_dir(&repo, &input.worktree);
     if let Some(parent) = input.worktree.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
@@ -101,7 +110,35 @@ pub(super) fn prepare_issue(input: &Prepare) -> Result<(), String> {
         &format!("{REMOTE}/{}", input.base),
     )
     .map_err(|err| format!("Could not create the worktree: {err}"))?;
-    Ok(())
+    Ok(input.branch.clone())
+}
+
+/// Reuses the issue's worktree when it is still there (the chat was continued by hand), else
+/// recreates it on the issue branch (local, then pushed, else new from the base branch).
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn prepare_retry(repo: &GitRepo, input: &Prepare) -> Result<String, String> {
+    if input.worktree.join(".git").exists()
+        && let Some(branch) = GitRepo::discover(&input.worktree)
+            .and_then(|wt| wt.branches())
+            .ok()
+            .and_then(|branches| branches.into_iter().find(|b| b.is_current))
+    {
+        return Ok(branch.name);
+    }
+    let branches = repo.branches().map_err(|err| err.to_string())?;
+    let names: Vec<&str> = branches.iter().map(|b| b.name.as_str()).collect();
+    let plan = plan_issue_restore(input.issue, &input.chat_title, &names, REMOTE, &input.base);
+    if let Some(branch) = plan.fetch.as_deref().filter(|b| *b != input.base) {
+        repo.fetch_branch(REMOTE, branch)
+            .map_err(|err| format!("Could not fetch {branch}: {err}"))?;
+    }
+    remove_worktree_dir(repo, &input.worktree);
+    if let Some(parent) = input.worktree.parent() {
+        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    repo.add_worktree(&input.worktree, &plan.branch, &plan.start_point)
+        .map_err(|err| format!("Could not create the worktree: {err}"))?;
+    Ok(plan.branch)
 }
 
 /// Inputs of [`finish_issue`].
@@ -115,6 +152,7 @@ pub(super) struct Finish {
     pub(super) mode: FinishMode,
     pub(super) final_text: String,
     pub(super) provider: Option<ProviderId>,
+    pub(super) chat_id: Option<String>,
 }
 
 /// Result of [`finish_issue`].
@@ -179,7 +217,9 @@ pub(super) fn finish_issue(input: &Finish) -> Finished {
         mark_failed(&input.gh, number, &reason);
         (ResultKind::Failed, input.issue.url.clone(), reason)
     });
-    cleanup(&input.project, &input.worktree, &input.branch);
+    // A failed run keeps its local branch: a retry continues from its commits.
+    let branch = if done { input.branch.as_str() } else { "" };
+    cleanup(&input.project, &input.worktree, branch);
     Finished {
         result: IssueResult {
             issue: number,
@@ -189,6 +229,7 @@ pub(super) fn finish_issue(input: &Finish) -> Finished {
             detail,
             provider: input.provider,
             finished_at: now_secs(),
+            chat_id: input.chat_id.clone(),
         },
         manual_test: if done && kind != ResultKind::Blocked {
             report.manual_test
@@ -243,6 +284,12 @@ fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Outcome {
         input.issue.url.clone(),
         format!("Merged into {}.", input.base),
     ))
+}
+
+/// Queues a failed issue again: the pickup label replaces the failed label.
+pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<(), String> {
+    gh.edit_issue_labels(number, &[pickup], &[FAILED_LABEL])
+        .map_err(|err| format!("Could not queue #{number} again: {err}"))
 }
 
 /// Labels a failed issue so it is not picked again, and explains why on the issue.

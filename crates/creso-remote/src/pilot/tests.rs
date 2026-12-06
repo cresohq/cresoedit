@@ -28,6 +28,7 @@ fn result(number: u64, kind: ResultKind, at: u64) -> IssueResult {
         detail: String::new(),
         provider: Some(ProviderId::Codex),
         finished_at: at,
+        chat_id: None,
     }
 }
 

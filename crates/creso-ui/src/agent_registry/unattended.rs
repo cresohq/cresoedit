@@ -154,6 +154,65 @@ impl AgentRegistry {
         Ok(created)
     }
 
+    /// Sends `prompt` to an existing `provider` chat of `project` (reconnecting its CLI if it
+    /// was parked). Fails when the chat is gone, runs another provider, its provider is disabled,
+    /// or the prompt could not be sent.
+    pub(crate) fn continue_unattended_chat(
+        project: &Path,
+        chat_id: &str,
+        provider: ProviderId,
+        prompt: &str,
+        cx: &mut App,
+    ) -> Result<(), String> {
+        let canonical_cwd = normalize_workspace_path(project);
+        let session_of = |cx: &App| {
+            cx.try_global::<Self>()
+                .and_then(|reg| reg.workspaces.get(&canonical_cwd))
+                .and_then(|rt| rt.session_by_chat_id(chat_id))
+                .map(|s| (s.provider, s.run_state.is_busy(), s.last_error.clone()))
+        };
+        let (chat_provider, ..) =
+            session_of(cx).ok_or_else(|| String::from("The chat of the earlier run is gone."))?;
+        if chat_provider != provider {
+            return Err(format!(
+                "The earlier chat runs {}.",
+                chat_provider.display_name()
+            ));
+        }
+        let enabled = cx
+            .try_global::<SharedAgentProfiles>()
+            .is_some_and(|p| p.config.is_provider_enabled(provider));
+        if !enabled {
+            return Err(format!(
+                "{} is disabled in Settings → Agents.",
+                provider.display_name()
+            ));
+        }
+        Self::handle_remote_send_prompt(&canonical_cwd, chat_id, prompt, cx);
+        match session_of(cx) {
+            Some((_, true, _)) => {
+                info!(%chat_id, provider = %provider, "Continued unattended agent chat");
+                Ok(())
+            }
+            Some((_, false, error)) => {
+                Err(error.unwrap_or_else(|| String::from("The prompt could not be sent.")))
+            }
+            None => Err(String::from("The chat of the earlier run is gone.")),
+        }
+    }
+
+    /// Newest chat of `project` whose CLI runs in `run_cwd`.
+    pub(crate) fn newest_chat_in(project: &Path, run_cwd: &Path, cx: &App) -> Option<String> {
+        cx.try_global::<Self>()?
+            .workspaces
+            .get(&normalize_workspace_path(project))?
+            .sessions
+            .iter()
+            .rev()
+            .find(|s| !s.ephemeral && s.cwd == run_cwd)
+            .map(|s| s.chat_id.clone())
+    }
+
     /// Calls `callback` once when the chat's turn ends (finished, failed, or CLI exited).
     pub(crate) fn watch_turn_end(
         chat_id: String,

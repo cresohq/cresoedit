@@ -78,6 +78,9 @@ pub struct IssueResult {
     /// Unix time when the issue ended.
     #[serde(default)]
     pub finished_at: u64,
+    /// Chat of the agent's last run, continued when the issue is retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
