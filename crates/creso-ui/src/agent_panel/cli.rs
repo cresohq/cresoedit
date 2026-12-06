@@ -6,6 +6,7 @@ use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
 use gpui_kit::{App, Context};
 
 use crate::agent_registry::SharedCliState;
+use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
@@ -66,11 +67,16 @@ impl CresoWorkspace {
         }
     }
 
-    /// Providers that are installed, updatable in-app, and known to have a newer version.
+    /// Enabled providers that are installed, updatable in-app, and known to have a newer version.
     pub(crate) fn outdated_updatable_clis(&self, cx: &App) -> Vec<ProviderId> {
         let _ = self;
-        cx.try_global::<SharedCliState>()
-            .map_or_else(Vec::new, SharedCliState::outdated_updatable_clis)
+        let (Some(cli), Some(profiles)) = (
+            cx.try_global::<SharedCliState>(),
+            cx.try_global::<SharedAgentProfiles>(),
+        ) else {
+            return Vec::new();
+        };
+        cli.outdated_updatable_clis(&profiles.config)
     }
 
     pub(crate) fn dismiss_cli_update_toast(&mut self, cx: &mut Context<'_, Self>) {
