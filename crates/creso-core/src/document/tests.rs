@@ -356,3 +356,28 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn from_file_opens_pdf_by_path_and_tracks_viewer_edits() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let file_path = dir.path().join("paper.pdf");
+    // Binary content must not be read as text.
+    fs::write(&file_path, b"%PDF-1.7\n\xff\xfe binary")?;
+
+    let mut doc = Document::from_file(DocumentId::new(6), file_path)?;
+    assert!(doc.is_pdf() && doc.is_viewer_only() && !doc.can_edit_text());
+    assert_eq!(doc.kind(), FileKind::Pdf);
+    assert_eq!(doc.text(), "");
+    assert_eq!(doc.byte_size(), 18);
+    assert!(!doc.is_dirty());
+    doc.set_viewer_dirty(true);
+    assert!(doc.is_dirty());
+    doc.set_viewer_dirty(false);
+    assert!(!doc.is_dirty());
+
+    let mut text = Document::new_scratch(DocumentId::new(7), "a.txt", LanguageId::PlainText, "x");
+    text.set_viewer_dirty(true);
+    assert!(!text.is_dirty(), "text documents keep their computed state");
+    assert!(Document::from_file(DocumentId::new(8), dir.path().to_owned()).is_err());
+    Ok(())
+}

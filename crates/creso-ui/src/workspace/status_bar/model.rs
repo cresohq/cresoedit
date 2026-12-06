@@ -106,6 +106,8 @@ impl StatusBarModel {
             language: doc.map_or("—", |doc| {
                 if doc.is_svg() {
                     "SVG"
+                } else if doc.is_pdf() {
+                    "PDF"
                 } else if doc.is_image() {
                     "Image"
                 } else {

@@ -1,8 +1,8 @@
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 
 use zip::ZipArchive;
 
-use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_PACKAGE, read_limited};
+use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_PAGED_PACKAGE, read_limited};
 use crate::color_api::ColorProvider;
 use crate::editor_api::EditorPlugin;
 
@@ -35,13 +35,20 @@ impl Package {
                 }
                 name @ (MODULE_FILE | NATIVE_FILE) if payload.is_none() => {
                     let native = name == NATIVE_FILE;
-                    payload = Some((native, read_limited(file, MAX_PACKAGE)?));
+                    payload = Some((native, read_limited(file, MAX_PAGED_PACKAGE)?));
                 }
                 _ => return Err(AddonError::Invalid("unexpected archive entry")),
             }
         }
         let manifest = manifest.ok_or(AddonError::Invalid("missing extension.toml"))?;
+        // Second stage: the archive was read with the largest limit; the kind sets the real one.
+        if bytes.len() > manifest.kind.max_package() {
+            return Err(AddonError::Size);
+        }
         let (native, payload) = payload.ok_or(AddonError::Invalid("missing executable payload"))?;
+        if payload.len() > manifest.kind.max_package() {
+            return Err(AddonError::Size);
+        }
         if manifest.kind == AddonKind::Language || manifest.kind.is_native() != native {
             return Err(AddonError::Invalid(
                 "payload does not match the add-on kind",
@@ -50,14 +57,12 @@ impl Package {
         Ok(Self { manifest, payload })
     }
 
+    pub(super) fn into_payload(self) -> Vec<u8> {
+        self.payload
+    }
+
     pub(super) fn check_compatibility(&self) -> Result<(), AddonError> {
-        if !self.manifest.supports_api() {
-            return Err(AddonError::Incompatible(self.manifest.api_version));
-        }
-        if !self.manifest.compatible() {
-            return Err(AddonError::Platform);
-        }
-        Ok(())
+        self.manifest.check_compatibility()
     }
 
     pub(super) fn activate(&self) -> Result<AddonRuntime, AddonError> {
@@ -73,8 +78,24 @@ impl Package {
             AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::from_binary(
                 &self.payload,
             )?)),
+            AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
+                crate::paged_api::PagedDocumentTool::from_binary(self.payload.clone()),
+            )),
         }
     }
+}
+
+/// Reads only `extension.toml` from an archive, without loading the executable.
+pub(super) fn read_manifest(reader: impl Read + Seek) -> Result<AddonManifest, AddonError> {
+    let mut archive = ZipArchive::new(reader)?;
+    if archive.len() > 2 {
+        return Err(AddonError::Invalid("unexpected archive entries"));
+    }
+    let file = archive.by_name(MANIFEST_FILE)?;
+    let bytes = read_limited(file, MAX_MANIFEST)?;
+    let text =
+        std::str::from_utf8(&bytes).map_err(|_| AddonError::Invalid("manifest must be UTF-8"))?;
+    parse_manifest(text)
 }
 
 pub(super) fn parse_manifest(text: &str) -> Result<AddonManifest, AddonError> {

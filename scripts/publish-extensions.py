@@ -41,7 +41,9 @@ def read_entry(path):
         raise ValueError(f"Unexpected ZIP filename: {archive.name}")
     if hashlib.sha256(archive.read_bytes()).hexdigest() != entry["sha256"]:
         raise ValueError(f"ZIP hash mismatch: {archive}")
-    return f"addon-{ident}-v{version}", archive
+    # License notices that must ship with the package (PDF Viewer: PDFium's notices).
+    notices = archive.with_name(f"{ident}-{version}-NOTICES.txt")
+    return f"addon-{ident}-v{version}", archive, notices if notices.is_file() else None
 
 
 def publish(directory, key, public_key):
@@ -65,7 +67,7 @@ def publish(directory, key, public_key):
             request["sha"] = json.loads(metadata)["sha"]
         subprocess.run(command, check=True)
 
-        for tag, archive in releases:
+        for tag, archive, notices in releases:
             existing = gh("api", f"repos/{REGISTRY}/releases/tags/{tag}", missing_ok=True)
             if existing:
                 release = json.loads(existing)
@@ -87,6 +89,8 @@ def publish(directory, key, public_key):
             else:
                 gh("release", "create", tag, str(archive), "--repo", REGISTRY,
                    "--latest=false", "--title", tag, "--notes", "CresoEdit extension package.")
+            if notices:
+                gh("release", "upload", tag, str(notices), "--repo", REGISTRY, "--clobber")
             print(tag, flush=True)
 
         request["content"] = base64.b64encode(catalog.read_bytes()).decode("ascii")

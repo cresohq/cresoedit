@@ -32,6 +32,25 @@ receives percentage scale and optional JPEG quality. API version 3 adds
 CresoEdit runs both operations in the background and publishes the result to the chosen
 destination.
 
+## Install PDF Viewer
+
+Install **PDF Viewer** under **Extensions** (search for `pdf`). To try a build of your own, run
+`./scripts/package-pdf-viewer.sh`, then choose the ZIP from `target/addons` under
+**Extensions → Install Trusted Native ZIP…**. A `.pdf` file then opens in its own tab. Scroll,
+zoom with ⌘+ and ⌘− (⌘0 fits the page width), and type a page number in the toolbar to jump
+there. Drag across text to select it, ⌘C copies it, ⌘A selects the whole document, and ⌘F
+searches. **Pages** shows thumbnails: rotate, delete, or drag pages into a new order, and
+⌘-click or Shift-click to change several at once. Select text and choose **Highlight** to mark
+it; click a new highlight and press Delete to remove it again. ⌘S saves the changes into the
+file and **Save As…** writes a copy. Without the extension, a PDF tab offers a button that opens
+this view.
+
+PDF Viewer is a `paged-document` extension: one long-lived process per open PDF that speaks the
+[versioned paged-document API](../crates/creso-extension-api/src/paged.rs) as JSON lines and
+renders pages into files owned by CresoEdit. Only one installed extension can open a given
+format. The package statically links PDFium; [its README](pdf-viewer/README.md) explains where
+that build comes from and how it is verified.
+
 ## Install Joplin
 
 Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.

@@ -1,12 +1,22 @@
-//! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync.
+//! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync,
+//! plus the workspace side of PDF tabs (their view, saving, and events).
 
 use std::path::PathBuf;
 
-use creso_core::{AppConfig, Document, DocumentId, DocumentTextSnapshot, compute_minimal_edit};
-use gpui_kit::{App, Context, Window};
+use creso_core::{
+    AppConfig, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
+    compute_minimal_edit,
+};
+use creso_extensions::paged_api::SaveTarget;
+use gpui_kit::{
+    AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, StyleRefinement,
+    Styled as _, Window,
+};
 use tracing::{error, info, warn};
 
 use crate::workspace::CresoWorkspace;
+use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
+use crate::workspace::render_cx::RenderCx;
 
 impl CresoWorkspace {
     pub(in crate::workspace) fn save_document(
@@ -17,6 +27,11 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.markdown_previews.contains_key(&doc_id) {
+            return;
+        }
+        if self.tabs.document(doc_id).is_some_and(Document::is_pdf) {
+            let target = SaveTarget::InPlace;
+            self.save_pdf(doc_id, target, close_after, cx);
             return;
         }
         if self
@@ -157,6 +172,11 @@ impl CresoWorkspace {
             };
 
             let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.tabs.document(doc_id).is_some_and(Document::is_pdf) {
+                    let target = pdf_save_as_target(target_path);
+                    ws.save_pdf(doc_id, target, close_after, cx);
+                    return;
+                }
                 if ws.extensions.has_document(doc_id) && ws.saving_docs.contains(&doc_id) {
                     ws.set_error("Wait for the current save to finish");
                     cx.notify();
@@ -364,5 +384,197 @@ impl CresoWorkspace {
         }
         slot.synced_revision = slot.revision;
         self.adopt_editor_text(doc_id, cx);
+    }
+
+    /// Creates the PDF tab's view (no process starts until it is drawn).
+    pub(in crate::workspace) fn attach_pdf_view(
+        &mut self,
+        doc_id: DocumentId,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(path) = self
+            .tabs
+            .document(doc_id)
+            .and_then(|doc| doc.path().map(PathBuf::from))
+        else {
+            return;
+        };
+        let at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
+        let view = self
+            .extensions
+            .pdf
+            .ensure(doc_id, path, at_bottom, window, cx);
+        if focus {
+            let handle = view.read(cx).focus_handle(cx);
+            handle.focus(window, cx);
+        }
+    }
+
+    /// The PDF tab's own view, reused between frames unless it changed.
+    pub(crate) fn render_pdf_document(&self, doc_id: DocumentId, _cx: &RenderCx<'_>) -> AnyElement {
+        self.extensions.pdf.view(doc_id).map_or_else(
+            || gpui_kit::div().into_any_element(),
+            |view| {
+                view.clone()
+                    .cached(StyleRefinement::default().size_full())
+                    .into_any_element()
+            },
+        )
+    }
+
+    /// The view of a PDF tab.
+    pub(crate) fn pdf_view(&self, doc_id: DocumentId) -> Option<&Entity<PdfView>> {
+        self.extensions.pdf.view(doc_id)
+    }
+
+    /// Hands the current PDF extension (or its absence) to every PDF tab.
+    pub(in crate::workspace) fn sync_pdf_tool(&mut self, cx: &mut gpui_kit::App) {
+        let tool = self.extensions.pdf_tool();
+        self.extensions.pdf.set_tool(tool.as_ref(), cx);
+    }
+
+    /// Moves the PDF tabs' toolbar to the edge the image previews use.
+    pub(in crate::workspace) fn sync_pdf_toolbar(&self, cx: &mut gpui_kit::App) {
+        let at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
+        self.extensions.pdf.set_toolbar_at_bottom(at_bottom, cx);
+    }
+
+    /// Saves a PDF tab in place or as a copy.
+    pub(in crate::workspace) fn save_pdf(
+        &self,
+        doc_id: DocumentId,
+        target: SaveTarget,
+        close_after: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(view) = self.extensions.pdf.view(doc_id) {
+            view.update(cx, |view, cx| view.save(target, close_after, cx));
+        }
+    }
+
+    pub(in crate::workspace) fn on_pdf_event(
+        &mut self,
+        doc_id: DocumentId,
+        event: PdfViewEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
+            PdfViewEvent::DirtyChanged(dirty) => {
+                if let Some(doc) = self.tabs.document_mut(doc_id) {
+                    doc.set_viewer_dirty(dirty);
+                }
+                if dirty {
+                    self.pin_edited_preview(doc_id, cx);
+                }
+                self.update_window_title(window, cx);
+                cx.notify();
+            }
+            PdfViewEvent::Saved {
+                path,
+                stamp,
+                close_after,
+            } => self.finish_pdf_save(doc_id, &path, stamp, close_after, window, cx),
+            PdfViewEvent::SaveFailed(message) => {
+                self.set_error(format!("Save failed: {message}"));
+                cx.notify();
+            }
+            PdfViewEvent::OpenExtensions => {
+                self.open_filtered_extensions("pdf viewer", window, cx);
+            }
+            PdfViewEvent::RequestSaveAs => self.prompt_save_as(doc_id, false, window, cx),
+        }
+    }
+
+    fn finish_pdf_save(
+        &mut self,
+        doc_id: DocumentId,
+        path: &std::path::Path,
+        stamp: Option<(u64, std::time::SystemTime)>,
+        close_after: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(stamp) = stamp {
+            if self.explorer.recent_save_stamps.len() >= 64 {
+                self.explorer.recent_save_stamps.clear();
+            }
+            self.explorer
+                .recent_save_stamps
+                .insert(path.to_path_buf(), stamp);
+        }
+        let mut path_changed = false;
+        if let Some(doc) = self.tabs.document_mut(doc_id) {
+            path_changed = doc.path() != Some(path);
+            if path_changed {
+                doc.rebind_path(path.to_path_buf());
+            }
+            doc.set_viewer_dirty(false);
+        }
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        self.set_info(format!("Saved: {name}"));
+        if path_changed {
+            self.save_active_project_session(cx);
+        }
+        if self.git_repo_for_file_path(path).is_some() {
+            self.refresh_git_async(window, cx);
+        }
+        if close_after {
+            self.force_close_tab(doc_id, window, cx);
+            return;
+        }
+        self.modal.pending_close = None;
+        self.update_window_title(window, cx);
+        cx.notify();
+    }
+}
+
+/// Save As target for a PDF. The dialog confirmed replacing the chosen file; a name without
+/// `.pdf` gets the extension (so the tab stays a PDF) and never replaces an existing file.
+fn pdf_save_as_target(chosen: PathBuf) -> SaveTarget {
+    let is_pdf = chosen
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+    if is_pdf {
+        return SaveTarget::SaveAs {
+            path: chosen,
+            overwrite: true,
+        };
+    }
+    let mut name = chosen.into_os_string();
+    name.push(".pdf");
+    SaveTarget::SaveAs {
+        path: PathBuf::from(name),
+        overwrite: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{SaveTarget, pdf_save_as_target};
+
+    #[test]
+    fn pdf_save_as_keeps_the_extension_and_only_replaces_confirmed_files() {
+        assert_eq!(
+            pdf_save_as_target(PathBuf::from("/tmp/a.PDF")),
+            SaveTarget::SaveAs {
+                path: PathBuf::from("/tmp/a.PDF"),
+                overwrite: true
+            }
+        );
+        assert_eq!(
+            pdf_save_as_target(PathBuf::from("/tmp/notes.txt")),
+            SaveTarget::SaveAs {
+                path: PathBuf::from("/tmp/notes.txt.pdf"),
+                overwrite: false
+            }
+        );
     }
 }

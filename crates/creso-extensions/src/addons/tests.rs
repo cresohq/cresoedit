@@ -204,9 +204,17 @@ fn manifest() -> String {
     )
 }
 
-fn archive(manifest: &str, extra: Option<(&str, &[u8])>) -> Result<Vec<u8>, AddonError> {
+pub(super) fn archive(manifest: &str, extra: Option<(&str, &[u8])>) -> Result<Vec<u8>, AddonError> {
+    archive_with(manifest, extra, zip::CompressionMethod::Deflated)
+}
+
+pub(super) fn archive_with(
+    manifest: &str,
+    extra: Option<(&str, &[u8])>,
+    method: zip::CompressionMethod,
+) -> Result<Vec<u8>, AddonError> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let options = SimpleFileOptions::default().compression_method(method);
     zip.start_file("extension.toml", options)?;
     zip.write_all(manifest.as_bytes())?;
     if let Some((name, executable)) = extra {

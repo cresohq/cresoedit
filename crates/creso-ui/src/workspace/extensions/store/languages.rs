@@ -14,7 +14,8 @@ use gpui_kit::{
 
 use crate::language_addons::{AddonState, LanguageAddons};
 
-use super::{CresoWorkspace, matches_type, message};
+use super::filter::matches_type;
+use super::{CresoWorkspace, message};
 
 impl CresoWorkspace {
     pub(in crate::workspace::extensions) fn render_language_extensions(

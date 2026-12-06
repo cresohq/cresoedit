@@ -41,6 +41,10 @@ impl CresoWorkspace {
                     return self.render_markdown_preview(doc_id, cx);
                 }
 
+                if self.tabs.document(doc_id).is_some_and(Document::is_pdf) {
+                    return self.render_pdf_document(doc_id, cx);
+                }
+
                 if self.tabs.document(doc_id).is_some_and(Document::is_image) {
                     return self.render_image_document(pane_id, doc_id, cx);
                 }

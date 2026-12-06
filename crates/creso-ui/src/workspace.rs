@@ -39,6 +39,7 @@ mod lifecycle;
 pub(crate) mod markdown_preview;
 mod modals;
 mod path_clipboard;
+pub(crate) mod pdf_view;
 mod project;
 pub(crate) mod pull_requests;
 mod render;

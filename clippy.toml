@@ -6,5 +6,6 @@ doc-valid-idents = [
     "JavaScript",
     "GitHub",
     "EditorConfig",
+    "PDFium",
     "..",
 ]

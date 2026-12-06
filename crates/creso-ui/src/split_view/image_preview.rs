@@ -1,17 +1,46 @@
 use crate::workspace::render_cx::RenderCx;
 use std::path::PathBuf;
 
+use crate::preview_toolbar::{PreviewToolbar, ZoomControls};
 use crate::workspace::{CresoWorkspace, ImageViewMode, ImageViewerState};
 use creso_core::{Document, DocumentId, ImageToolbarPosition, PaneId, format_image_size_label};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable};
 use gpui_kit::{
-    AnyElement, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
+    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
     ParentElement, PinchEvent, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled,
-    StyledImage, div, img, px, relative, rems,
+    StyledImage, div, img, px, relative,
 };
 
 impl CresoWorkspace {
+    pub(crate) fn zoom_image_in(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        self.image_viewers.entry(doc_id).or_default().zoom_in();
+        cx.notify();
+    }
+
+    pub(crate) fn zoom_image_out(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        self.image_viewers.entry(doc_id).or_default().zoom_out();
+        cx.notify();
+    }
+
+    pub(crate) fn adjust_image_zoom(
+        &mut self,
+        doc_id: DocumentId,
+        delta: f32,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.image_viewers
+            .entry(doc_id)
+            .or_default()
+            .adjust_zoom(delta);
+        cx.notify();
+    }
+
+    pub(crate) fn reset_image_zoom(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
+        self.image_viewers.entry(doc_id).or_default().reset_zoom();
+        cx.notify();
+    }
+
     pub(super) fn render_image_document(
         &self,
         pane_id: PaneId,
@@ -78,7 +107,6 @@ impl CresoWorkspace {
         zoom: f32,
         cx: &RenderCx<'_>,
     ) -> impl IntoElement {
-        let theme = cx.theme();
         let toolbar_at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
         let (name, size_label) = self.tabs.document(doc_id).map_or_else(
             || (String::from("Image"), String::from("—")),
@@ -89,111 +117,55 @@ impl CresoWorkspace {
                 )
             },
         );
-
-        let mut row = div()
-            .id(("image-toolbar", doc_id.raw()))
-            .flex()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .py_1()
-            .border_color(theme.border)
-            .bg(theme.secondary)
-            .text_xs()
-            .text_color(theme.muted_foreground)
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    this.open_image_toolbar_context_menu(event.position, window, cx);
-                }),
-            );
-        row = if toolbar_at_bottom {
-            row.border_t_1()
-        } else {
-            row.border_b_1()
-        };
-
-        if is_svg {
-            row = row
-                .child(
-                    Button::new(("img-mode-preview", doc_id.raw()))
-                        .xsmall()
-                        .ghost()
-                        .label("Preview")
-                        .selected(!show_code)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.set_image_view_mode(doc_id, ImageViewMode::Preview, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new(("img-mode-code", doc_id.raw()))
-                        .xsmall()
-                        .ghost()
-                        .label("Code")
-                        .selected(show_code)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.set_image_view_mode(doc_id, ImageViewMode::Code, window, cx);
-                        })),
-                )
-                .child(div().w(px(1.0)).h(rems(1.0)).mx_1().bg(theme.border));
-        }
-
-        if !show_code {
-            row = row.children(Self::render_image_zoom_controls(doc_id, zoom, cx));
-        }
-
-        row.children(self.render_image_actions(doc_id, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(name),
+        let leading = is_svg.then(|| {
+            [
+                Button::new(("img-mode-preview", doc_id.raw()))
+                    .xsmall()
+                    .ghost()
+                    .label("Preview")
+                    .selected(!show_code)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_image_view_mode(doc_id, ImageViewMode::Preview, window, cx);
+                    }))
+                    .into_any_element(),
+                Button::new(("img-mode-code", doc_id.raw()))
+                    .xsmall()
+                    .ghost()
+                    .label("Code")
+                    .selected(show_code)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_image_view_mode(doc_id, ImageViewMode::Code, window, cx);
+                    }))
+                    .into_any_element(),
+                crate::preview_toolbar::separator(cx),
+            ]
+        });
+        let zoom_controls = (!show_code).then(|| {
+            ZoomControls::new(
+                doc_id.raw(),
+                zoom,
+                "Reset zoom to fit",
+                cx.listener(move |this, _, _, cx| this.zoom_image_out(doc_id, cx)),
+                cx.listener(move |this, _, _, cx| this.reset_image_zoom(doc_id, cx)),
+                cx.listener(move |this, _, _, cx| this.zoom_image_in(doc_id, cx)),
             )
-            .child(div().flex_shrink_0().child(size_label))
-    }
-
-    fn render_image_zoom_controls(
-        doc_id: DocumentId,
-        zoom: f32,
-        cx: &RenderCx<'_>,
-    ) -> [AnyElement; 4] {
-        let zoom_pct = f64::from(zoom).mul_add(100.0, 0.0).round();
-        let zoom_label = format!("{zoom_pct}%");
-        [
-            Button::new(("img-zoom-out", doc_id.raw()))
-                .xsmall()
-                .ghost()
-                .label("−")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.zoom_image_out(doc_id, cx);
-                }))
-                .into_any_element(),
-            Button::new(("img-zoom-reset", doc_id.raw()))
-                .xsmall()
-                .ghost()
-                .label(zoom_label)
-                .tooltip("Reset zoom to fit")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.reset_image_zoom(doc_id, cx);
-                }))
-                .into_any_element(),
-            Button::new(("img-zoom-in", doc_id.raw()))
-                .xsmall()
-                .ghost()
-                .label("+")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.zoom_image_in(doc_id, cx);
-                }))
-                .into_any_element(),
-            div()
-                .w(px(1.0))
-                .h(rems(1.0))
-                .mx_1()
-                .bg(cx.theme().border)
-                .into_any_element(),
-        ]
+        });
+        PreviewToolbar::new(
+            ("image-toolbar", doc_id.raw()),
+            toolbar_at_bottom,
+            name,
+            size_label,
+        )
+        .leading(leading.into_iter().flatten())
+        .zoom(zoom_controls)
+        .actions(self.render_image_actions(doc_id, cx))
+        .render(cx)
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                this.open_image_toolbar_context_menu(event.position, window, cx);
+            }),
+        )
     }
 
     fn render_image_preview_canvas(

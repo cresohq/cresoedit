@@ -145,6 +145,7 @@ impl CresoWorkspace {
                 self.tabs.close_by_id(old);
                 self.editors.remove(&old);
                 self.image_viewers.remove(&old);
+                self.extensions.pdf.remove(old);
             }
             self.sync_sidebar_selection_to_active_document();
         } else {
@@ -317,6 +318,7 @@ impl CresoWorkspace {
                 self.tabs.close_by_id(id);
                 self.editors.remove(&id);
                 self.image_viewers.remove(&id);
+                self.extensions.pdf.remove(id);
             }
             // Re-home any tabs from the closed pane into the now-focused pane so nothing is lost.
             let target = self.layout.focused_pane();
@@ -416,6 +418,7 @@ impl CresoWorkspace {
                         self.tabs.close_by_id(old);
                         self.editors.remove(&old);
                         self.image_viewers.remove(&old);
+                        self.extensions.pdf.remove(old);
                     }
                 } else {
                     self.layout.open_in_focused(id);
@@ -442,6 +445,7 @@ impl CresoWorkspace {
                             self.tabs.close_by_id(old);
                             self.editors.remove(&old);
                             self.image_viewers.remove(&old);
+                            self.extensions.pdf.remove(old);
                         }
                         self.sync_sidebar_selection_to_active_document();
                     }
@@ -485,6 +489,7 @@ impl CresoWorkspace {
             self.tabs.close_by_id(preview_id);
             self.editors.remove(&preview_id);
             self.image_viewers.remove(&preview_id);
+            self.extensions.pdf.remove(preview_id);
         }
         // Dropping a browse tab should also clear its sidebar selection so ops
         // target the permanent file still open in the editor.
@@ -508,34 +513,6 @@ impl CresoWorkspace {
         } else {
             self.focus_handle.focus(window, cx);
         }
-        cx.notify();
-    }
-
-    pub(crate) fn zoom_image_in(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        self.image_viewers.entry(doc_id).or_default().zoom_in();
-        cx.notify();
-    }
-
-    pub(crate) fn zoom_image_out(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        self.image_viewers.entry(doc_id).or_default().zoom_out();
-        cx.notify();
-    }
-
-    pub(crate) fn adjust_image_zoom(
-        &mut self,
-        doc_id: DocumentId,
-        delta: f32,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.image_viewers
-            .entry(doc_id)
-            .or_default()
-            .adjust_zoom(delta);
-        cx.notify();
-    }
-
-    pub(crate) fn reset_image_zoom(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        self.image_viewers.entry(doc_id).or_default().reset_zoom();
         cx.notify();
     }
 
@@ -686,13 +663,10 @@ impl CresoWorkspace {
         if is_dirty {
             // Instant autosave: save-then-close for disk/extension docs instead of prompting.
             // Disk persist cannot upgrade an in-flight write with close_after; keep the dialog there.
-            let autosave_close = self.config.autosave
-                && self.tabs.document(doc_id).is_some_and(|doc| {
-                    super::autosave::document_is_autosaveable(
-                        doc.path().is_some(),
-                        self.extensions.has_document(doc_id),
-                    )
-                });
+            let autosave_close = self
+                .tabs
+                .document(doc_id)
+                .is_some_and(|doc| self.autosave_covers(doc));
             let disk_save_in_flight =
                 self.saving_docs.contains(&doc_id) && !self.extensions.has_document(doc_id);
             if autosave_close && !disk_save_in_flight {
@@ -738,6 +712,7 @@ impl CresoWorkspace {
         self.extensions.forget_document(doc_id);
         self.editors.remove(&doc_id);
         self.image_viewers.remove(&doc_id);
+        self.extensions.pdf.remove(doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);
         self.saving_docs.remove(&doc_id);
         self.resave_needed.remove(&doc_id);

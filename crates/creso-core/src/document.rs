@@ -168,8 +168,10 @@ impl Document {
     ///
     /// Returns [`CoreError::Io`] if reading the file fails (including non-UTF-8 text content).
     pub fn from_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
-        if FileKind::from_path(&path).is_image() {
-            return Self::from_image_file(id, path);
+        match FileKind::from_path(&path) {
+            FileKind::Image => return Self::from_image_file(id, path),
+            FileKind::Pdf => return Self::from_pdf_file(id, path),
+            FileKind::Text => {}
         }
 
         let raw = fs::read_to_string(&path)?;
@@ -233,6 +235,30 @@ impl Document {
         Ok(doc)
     }
 
+    /// Opens a PDF by path only; its pages are read by a paged-document extension.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::Io`] if the path is not a readable regular file.
+    pub fn from_pdf_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        let metadata = fs::metadata(&path)?;
+        if !metadata.is_file() {
+            return Err(CoreError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "path is not a regular file",
+            )));
+        }
+        Ok(Self::text_document(
+            id,
+            Some(path),
+            String::new(),
+            LanguageId::PlainText,
+            FileKind::Pdf,
+            "",
+            metadata.len(),
+        ))
+    }
+
     /// Returns the unique document identifier.
     pub const fn id(&self) -> DocumentId {
         self.id
@@ -272,6 +298,25 @@ impl Document {
         self.kind.is_image()
     }
 
+    /// Returns `true` for PDF documents, which have no text buffer.
+    pub const fn is_pdf(&self) -> bool {
+        self.kind.is_pdf()
+    }
+
+    /// Returns `true` for documents shown by a viewer without a text buffer (raster images and
+    /// PDFs).
+    pub fn is_viewer_only(&self) -> bool {
+        self.is_pdf() || (self.is_image() && !self.is_svg())
+    }
+
+    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF).
+    /// Text documents keep their computed state.
+    pub const fn set_viewer_dirty(&mut self, dirty: bool) {
+        if self.kind.is_pdf() {
+            self.dirty = dirty;
+        }
+    }
+
     /// Returns `true` when the path is an SVG (preview + editable source).
     pub fn is_svg(&self) -> bool {
         self.path.as_deref().is_some_and(FileKind::is_svg_path)
@@ -279,7 +324,7 @@ impl Document {
 
     /// Returns `true` when the document has an editable text buffer (including SVG source).
     pub fn can_edit_text(&self) -> bool {
-        !self.is_image() || self.is_svg()
+        !self.is_viewer_only()
     }
 
     /// Returns the on-disk byte size captured when the file was loaded or last saved.

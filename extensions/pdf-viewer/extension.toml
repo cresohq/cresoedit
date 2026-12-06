@@ -1,0 +1,8 @@
+id = "creso.pdf-viewer"
+name = "PDF Viewer"
+description = "Open, read, and search PDFs; rotate, delete, and reorder pages; highlight text."
+version = "1.0.0"
+api_version = 1
+kind = "paged-document"
+platform = "macos-aarch64"
+document_formats = ["pdf"]

@@ -116,6 +116,7 @@ impl CresoWorkspace {
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         self.config = next;
+        self.sync_pdf_toolbar(cx);
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
         if show_whitespace_changed {

@@ -7,8 +7,9 @@ use gpui_kit::component::{
     input::{BufferPoint, EditorState, Input, InputEvent, InputState, Position, RopeExt as _},
 };
 use gpui_kit::{
-    AppContext, Context, Div, Entity, Focusable, InteractiveElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, Focusable, InteractiveElement,
+    IntoElement as _, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, px,
 };
 use num_traits::ToPrimitive as _;
 
@@ -317,86 +318,118 @@ impl CresoWorkspace {
         cx: &RenderCx<'_>,
     ) -> Div {
         let session = slot.state.read(cx).search_session();
-        let button = |key: &'static str, icon, tip| {
-            Button::new((key, id.raw()))
-                .ghost()
-                .xsmall()
-                .icon(icon)
-                .tooltip(tip)
-        };
-        let no_matches = session.matcher.is_empty();
-        let query = &find.query;
         let editor = slot.state.clone();
         let previous = editor.clone();
         let next = editor.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(
-                button("replace-toggle", IconName::Replace, "Show or hide Replace")
-                    .selected(self.config.find_mode.shows_replacement())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.config.find_mode.toggle();
-                        this.persist_config_async(cx);
-                        if let Some(find) = this.editors.get(&id).and_then(|s| s.find.as_ref()) {
-                            let field = if this.config.find_mode.shows_replacement() {
-                                &find.replacement
-                            } else {
-                                &find.query
-                            };
-                            field.update(cx, |input, cx| input.focus(window, cx));
-                        }
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .child(Input::new(query).small()),
-            )
-            .child(
-                button("match-case", IconName::CaseSensitive, "Match case")
-                    .selected(!session.case_insensitive)
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        editor.update(cx, |ed, cx| {
-                            ed.set_search_query(
-                                ed.search_session().query.clone(),
-                                !ed.search_session().case_insensitive,
-                                cx,
-                            );
-                        });
-                        cx.notify();
-                    })),
-            )
-            .child(div().text_xs().child(session.matcher.label()))
-            .child(
-                button("find-prev", IconName::ChevronLeft, "Previous match")
-                    .disabled(no_matches)
-                    .on_click(cx.listener(move |_, _, window, cx| {
-                        previous.update(cx, |ed, cx| {
-                            previous_search_match_centered(ed, window, cx);
-                        });
-                        cx.notify();
-                    })),
-            )
-            .child(
-                button("find-next", IconName::ChevronRight, "Next match")
-                    .disabled(no_matches)
-                    .on_click(cx.listener(move |_, _, window, cx| {
-                        next.update(cx, |ed, cx| {
-                            next_search_match_centered(ed, window, cx);
-                        });
-                        cx.notify();
-                    })),
-            )
-            .child(
-                button("find-close", IconName::Close, "Close (Esc)").on_click(
-                    cx.listener(move |this, _, window, cx| this.close_file_find(id, window, cx)),
-                ),
-            )
+        let replace_toggle = Button::new(("replace-toggle", id.raw()))
+            .ghost()
+            .xsmall()
+            .icon(IconName::Replace)
+            .tooltip("Show or hide Replace")
+            .selected(self.config.find_mode.shows_replacement())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.config.find_mode.toggle();
+                this.persist_config_async(cx);
+                if let Some(find) = this.editors.get(&id).and_then(|s| s.find.as_ref()) {
+                    let field = if this.config.find_mode.shows_replacement() {
+                        &find.replacement
+                    } else {
+                        &find.query
+                    };
+                    field.update(cx, |input, cx| input.focus(window, cx));
+                }
+                cx.notify();
+            }));
+        render_find_row(FindRow {
+            id: id.raw(),
+            query: find.query.clone(),
+            match_case: !session.case_insensitive,
+            label: session.matcher.label().into(),
+            has_matches: !session.matcher.is_empty(),
+            leading: Some(replace_toggle.into_any_element()),
+            on_toggle_case: Box::new(cx.listener(move |_, _, _, cx| {
+                editor.update(cx, |ed, cx| {
+                    ed.set_search_query(
+                        ed.search_session().query.clone(),
+                        !ed.search_session().case_insensitive,
+                        cx,
+                    );
+                });
+                cx.notify();
+            })),
+            on_previous: Box::new(cx.listener(move |_, _, window, cx| {
+                previous.update(cx, |ed, cx| {
+                    previous_search_match_centered(ed, window, cx);
+                });
+                cx.notify();
+            })),
+            on_next: Box::new(cx.listener(move |_, _, window, cx| {
+                next.update(cx, |ed, cx| {
+                    next_search_match_centered(ed, window, cx);
+                });
+                cx.notify();
+            })),
+            on_close: Box::new(
+                cx.listener(move |this, _, window, cx| this.close_file_find(id, window, cx)),
+            ),
+        })
     }
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// The query row of a find bar (text tabs and PDF tabs share it).
+pub(crate) struct FindRow {
+    pub(crate) id: u64,
+    pub(crate) query: Entity<InputState>,
+    pub(crate) match_case: bool,
+    pub(crate) label: SharedString,
+    pub(crate) has_matches: bool,
+    /// A control before the query field (the Replace toggle in text tabs).
+    pub(crate) leading: Option<AnyElement>,
+    pub(crate) on_toggle_case: ClickHandler,
+    pub(crate) on_previous: ClickHandler,
+    pub(crate) on_next: ClickHandler,
+    pub(crate) on_close: ClickHandler,
+}
+
+/// Query field, Match Case, the result label, previous/next, and close.
+pub(crate) fn render_find_row(row: FindRow) -> Div {
+    let button = |key: &'static str, icon, tip| {
+        Button::new((key, row.id))
+            .ghost()
+            .xsmall()
+            .icon(icon)
+            .tooltip(tip)
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .children(row.leading)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .child(Input::new(&row.query).small()),
+        )
+        .child(
+            button("match-case", IconName::CaseSensitive, "Match case")
+                .selected(row.match_case)
+                .on_click(row.on_toggle_case),
+        )
+        .child(div().text_xs().child(row.label))
+        .child(
+            button("find-prev", IconName::ChevronLeft, "Previous match")
+                .disabled(!row.has_matches)
+                .on_click(row.on_previous),
+        )
+        .child(
+            button("find-next", IconName::ChevronRight, "Next match")
+                .disabled(!row.has_matches)
+                .on_click(row.on_next),
+        )
+        .child(button("find-close", IconName::Close, "Close (Esc)").on_click(row.on_close))
 }
 
 /// End caret for a Project Search match selection starting at `start`.

@@ -188,6 +188,54 @@ fn reads_image_tools_alongside_existing_release_kinds() -> Result<(), AddonError
 }
 
 #[test]
+fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonError> {
+    let digest = "ab".repeat(32);
+    let viewer = json!({
+        "manifest": {
+            "id": "creso.pdf-viewer",
+            "name": "PDF Viewer",
+            "description": "",
+            "version": "1.0.0",
+            "api_version": 1,
+            "kind": "paged-document",
+            "platform": "macos-aarch64",
+            "document_formats": ["pdf"]
+        },
+        "sha256": digest
+    });
+    let misplaced = json!({"schema": 1, "releases": [&viewer]});
+    let payload = json!({
+        "schema": 1,
+        "releases": [release("creso.language-rust", "1.0.0", &digest)],
+        "paged_documents": [viewer]
+    });
+    let (signed, public_key) = signed_catalog(&payload.to_string())?;
+    let releases = verify(&serde_json::to_vec(&signed)?, public_key)?;
+    let viewer_release = releases
+        .iter()
+        .find(|entry| entry.manifest.id == "creso.pdf-viewer")
+        .ok_or(AddonError::Invalid("missing viewer"))?;
+    assert_eq!(viewer_release.manifest.kind.max_package(), 32 * 1024 * 1024);
+
+    let (signed, public_key) = signed_catalog(&misplaced.to_string())?;
+    assert!(verify(&serde_json::to_vec(&signed)?, public_key).is_err());
+    Ok(())
+}
+
+#[test]
+fn download_timeout_grows_with_the_package_limit() {
+    assert_eq!(super::download_timeout(0), super::BASE_TIMEOUT);
+    assert_eq!(
+        super::download_timeout(4 * 1024 * 1024),
+        std::time::Duration::from_secs(46)
+    );
+    assert_eq!(
+        super::download_timeout(32 * 1024 * 1024),
+        std::time::Duration::from_secs(158)
+    );
+}
+
+#[test]
 fn rejects_invalid_metadata_even_when_the_catalog_is_signed() -> Result<(), AddonError> {
     let digest = "ab".repeat(32);
     let valid = release("creso.language-rust", "1.0.0", &digest);

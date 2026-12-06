@@ -1,28 +1,30 @@
 //! Platform-independent add-on inventory and package installation.
 
 mod catalog;
+mod manifest;
 mod package;
+#[cfg(all(test, unix))]
+mod paged_tests;
 #[cfg(all(test, unix))]
 mod tests;
 
-use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use semver::Version;
-use serde::Deserialize;
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
 use crate::ExtensionError;
-use crate::color_api::{self, ColorProvider};
-use crate::editor_api::{self, CommandError, EditorPlugin};
+use crate::color_api::ColorProvider;
+use crate::editor_api::{CommandError, EditorPlugin};
 
 pub use catalog::{Release, StoreCatalog};
+pub use creso_extension_api::paged::DocumentFormat;
+use manifest::MAX_PAGED_PACKAGE;
+pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess};
 
 const LANGUAGE_PREFIX: &str = "creso.language-";
-const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
 /// Stable ID of the bundled Color Picker.
 pub const COLOR_PICKER: &str = "creso.color-picker";
@@ -31,249 +33,6 @@ pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
 pub(crate) const EDIT_COLOR: &str = "edit-color-at-cursor";
 
-/// Supported add-on entry points.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum AddonKind {
-    /// A sandboxed WebAssembly editor plugin.
-    Editor,
-    /// Standalone native color provider.
-    ColorPicker,
-    /// A native tool for rectangular selections in the image preview.
-    ImageTool,
-    /// Native document provider using the local extension protocol.
-    DocumentProvider,
-    /// Tree-sitter grammars and highlighting queries.
-    Language,
-}
-
-impl AddonKind {
-    /// Whether the package runs a native process with the user's permissions.
-    pub const fn is_native(self) -> bool {
-        matches!(
-            self,
-            Self::ColorPicker | Self::DocumentProvider | Self::ImageTool
-        )
-    }
-}
-
-/// Access granted when the user invokes a contributed command.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum EditorAccess {
-    /// The plugin receives the command ID only.
-    #[default]
-    None,
-    /// The plugin receives the active selection and language.
-    ReadSelection,
-    /// The plugin can also propose replacing that selection.
-    EditSelection,
-}
-
-/// A command exposed in the editor UI.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct AddonCommand {
-    /// Command ID local to the add-on.
-    pub id: String,
-    /// Label shown in the editor UI.
-    pub label: String,
-    /// Interaction requested by an API 2 image tool. Defaults to rectangular selection.
-    pub image_mode: Option<crate::image_api::ImageMode>,
-    /// Whether this image command receives annotations (API 3).
-    #[serde(default)]
-    pub image_annotations: bool,
-}
-
-impl AddonCommand {
-    /// Input to collect in the image viewer.
-    pub fn image_interaction(&self) -> crate::image_api::ImageMode {
-        if self.image_annotations {
-            crate::image_api::ImageMode::Annotate
-        } else {
-            self.image_mode.unwrap_or_default()
-        }
-    }
-}
-
-/// Metadata embedded in each archive and included in the authenticated catalog.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct AddonManifest {
-    /// Publisher-qualified identifier, for example `creso.color-picker`.
-    pub id: String,
-    /// Display name.
-    pub name: String,
-    /// Short package description.
-    pub description: String,
-    /// Independent package version.
-    pub version: Version,
-    /// Required editor API version.
-    pub api_version: u32,
-    /// Entry point used to activate the add-on.
-    pub kind: AddonKind,
-    /// Required OS and architecture for a native executable.
-    pub platform: Option<String>,
-    /// Editor access requested by commands.
-    #[serde(default)]
-    pub editor_access: EditorAccess,
-    /// Commands contributed by an editor plugin.
-    #[serde(default)]
-    pub commands: Vec<AddonCommand>,
-    /// File formats advertised by an image tool.
-    #[serde(default)]
-    pub image_formats: Vec<crate::image_api::RasterFormat>,
-}
-
-impl AddonManifest {
-    /// Whether this package can be loaded by the current editor API.
-    pub fn compatible(&self) -> bool {
-        self.supports_api()
-            && self.platform.as_ref().is_none_or(|platform| {
-                *platform == format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
-            })
-    }
-
-    const fn supports_api(&self) -> bool {
-        self.api_version == self.expected_api()
-            || (matches!(self.kind, AddonKind::ImageTool) && matches!(self.api_version, 1 | 2))
-    }
-
-    const fn expected_api(&self) -> u32 {
-        match self.kind {
-            AddonKind::Editor => editor_api::VERSION,
-            AddonKind::ColorPicker => color_api::VERSION,
-            AddonKind::ImageTool => crate::image_api::VERSION,
-            AddonKind::Language => 1,
-            AddonKind::DocumentProvider => crate::protocol::VERSION,
-        }
-    }
-
-    fn validate_image_modes(&self) -> Result<(), AddonError> {
-        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
-            && self
-                .commands
-                .iter()
-                .any(|command| command.image_mode.is_some())
-        {
-            return Err(AddonError::Invalid("image modes require image tool API 2"));
-        }
-        if self
-            .commands
-            .iter()
-            .any(|command| command.image_annotations)
-        {
-            if self.kind != AddonKind::ImageTool || self.api_version < 3 {
-                return Err(AddonError::Invalid("annotations require image tool API 3"));
-            }
-            if self
-                .commands
-                .iter()
-                .any(|command| command.image_annotations && command.image_mode.is_some())
-            {
-                return Err(AddonError::Invalid(
-                    "an image command can only request one input mode",
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    fn validate(&self) -> Result<(), AddonError> {
-        let mut command_ids = HashSet::new();
-        if !valid_id(&self.id)
-            || self.name.trim().is_empty()
-            || self.name.len() > 100
-            || self.description.len() > 500
-            || self.commands.len() > 32
-            || self.commands.iter().any(|command| {
-                !valid_segment(&command.id)
-                    || command.label.trim().is_empty()
-                    || command.label.len() > 100
-                    || !command_ids.insert(&command.id)
-            })
-        {
-            return Err(AddonError::Invalid("invalid add-on metadata"));
-        }
-        if (self.kind == AddonKind::Language) != self.id.starts_with(LANGUAGE_PREFIX) {
-            return Err(AddonError::Invalid("invalid language extension ID"));
-        }
-        if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
-            return Err(AddonError::Invalid("invalid document provider ID"));
-        }
-        if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
-            return Err(AddonError::Invalid("image formats require an image tool"));
-        }
-        self.validate_image_modes()?;
-        match self.kind {
-            AddonKind::ImageTool
-                if self
-                    .platform
-                    .as_ref()
-                    .is_none_or(|platform| !valid_segment(platform))
-                    || self.commands.is_empty()
-                    || self.image_formats.is_empty()
-                    || self
-                        .image_formats
-                        .iter()
-                        .enumerate()
-                        .any(|(index, format)| {
-                            self.image_formats
-                                .iter()
-                                .take(index)
-                                .any(|previous| previous == format)
-                        })
-                    || self.editor_access != EditorAccess::None =>
-            {
-                Err(AddonError::Invalid("invalid image tool"))
-            }
-            AddonKind::DocumentProvider
-                if self
-                    .platform
-                    .as_ref()
-                    .is_none_or(|platform| !valid_segment(platform))
-                    || !self.commands.is_empty()
-                    || self.editor_access != EditorAccess::None =>
-            {
-                Err(AddonError::Invalid("invalid document provider"))
-            }
-            AddonKind::Language
-                if self
-                    .id
-                    .strip_prefix(LANGUAGE_PREFIX)
-                    .is_none_or(|id| !valid_segment(id))
-                    || self.platform.is_some()
-                    || !self.commands.is_empty()
-                    || self.editor_access != EditorAccess::None =>
-            {
-                Err(AddonError::Invalid("invalid language extension"))
-            }
-            AddonKind::Editor
-                if self.id == COLOR_PICKER
-                    || self.commands.is_empty()
-                    || self.platform.is_some() =>
-            {
-                Err(AddonError::Invalid("invalid editor add-on"))
-            }
-            AddonKind::ColorPicker
-                if self.id != COLOR_PICKER
-                    || (self.api_version >= color_api::VERSION
-                        && self
-                            .platform
-                            .as_ref()
-                            .is_none_or(|platform| !valid_segment(platform)))
-                    || self.commands.len() != 1
-                    || self
-                        .commands
-                        .first()
-                        .is_none_or(|command| command.id != EDIT_COLOR)
-                    || self.editor_access != EditorAccess::None =>
-            {
-                Err(AddonError::Invalid("invalid color provider"))
-            }
-            _ => Ok(()),
-        }
-    }
-}
-
 /// An add-on reflects the last successfully read on-disk state.
 #[derive(Debug, Clone)]
 pub struct InstalledAddon {
@@ -281,8 +40,10 @@ pub struct InstalledAddon {
     pub manifest: AddonManifest,
     /// Whether the add-on contributes features in this session.
     pub enabled: bool,
-    /// Executable runtime, available when enabled.
+    /// Executable runtime, available when enabled and active.
     pub runtime: Option<AddonRuntime>,
+    /// Why an enabled add-on is not used, for example another viewer claims its format.
+    pub inactive: Option<String>,
 }
 
 /// Executable payload activated from an add-on ZIP.
@@ -296,6 +57,8 @@ pub enum AddonRuntime {
     ImageTool(crate::image_api::ImageTool),
     /// Native document provider sharing the same credentials as its local counterpart.
     DocumentProvider(crate::Extension),
+    /// Native paged-document viewer; its executable is extracted on the first open.
+    PagedDocument(crate::paged_api::PagedDocumentTool),
 }
 
 /// Installed packages and any individual package load errors.
@@ -336,6 +99,14 @@ pub enum AddonError {
     /// The standalone color provider failed to initialize.
     #[error(transparent)]
     Native(#[from] ExtensionError),
+    /// Another installed viewer already opens this format.
+    #[error("{installed} already opens {format} files. Remove it before installing another viewer")]
+    FormatConflict {
+        /// Label of the shared format.
+        format: &'static str,
+        /// Name of the installed extension.
+        installed: String,
+    },
     /// An input exceeded its size limit.
     #[error("Add-on data exceeds the allowed size")]
     Size,
@@ -454,19 +225,44 @@ impl AddonStore {
         result
             .installed
             .sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
+        deactivate_format_conflicts(&mut result.installed);
         Ok(result)
     }
 
     fn load(&self, id: &str, path: &Path) -> Result<InstalledAddon, AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PACKAGE)?;
-        let package = package::Package::read(&bytes)?;
-        if package.manifest.id != id {
+        let mut file = File::open(path)?;
+        if file.metadata()?.len() > MAX_PAGED_PACKAGE as u64 {
+            return Err(AddonError::Size);
+        }
+        let manifest = package::read_manifest(&mut file)?;
+        if manifest.id != id {
             return Err(AddonError::Invalid(
                 "package ID does not match its filename",
             ));
         }
-        package.check_compatibility()?;
+        manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
+        if manifest.kind == AddonKind::PagedDocument {
+            // Nothing is extracted until the first document opens.
+            let runtime = enabled.then(|| {
+                AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
+                    path.to_owned(),
+                    manifest.id.clone(),
+                ))
+            });
+            return Ok(InstalledAddon {
+                manifest,
+                enabled,
+                runtime,
+                inactive: None,
+            });
+        }
+        file.rewind()?;
+        let bytes = read_limited(file, manifest.kind.max_package())?;
+        let package = package::Package::read(&bytes)?;
+        if package.manifest != manifest {
+            return Err(AddonError::Invalid("package changed while loading"));
+        }
         let runtime = if enabled {
             Some(package.activate()?)
         } else {
@@ -476,7 +272,45 @@ impl AddonStore {
             manifest: package.manifest,
             enabled,
             runtime,
+            inactive: None,
         })
+    }
+
+    /// Fails when another installed paged-document extension claims a format of `manifest`.
+    fn check_format_conflict(&self, manifest: &AddonManifest) -> Result<(), AddonError> {
+        if manifest.kind != AddonKind::PagedDocument {
+            return Ok(());
+        }
+        let entries = match self.directory.read_dir() {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            if id == manifest.id
+                || !valid_id(id)
+                || path.extension().is_none_or(|extension| extension != "zip")
+            {
+                continue;
+            }
+            let Ok(installed) = File::open(&path)
+                .map_err(AddonError::from)
+                .and_then(package::read_manifest)
+            else {
+                continue;
+            };
+            if let Some(format) = manifest.shares_document_format(&installed) {
+                return Err(AddonError::FormatConflict {
+                    format: format.label(),
+                    installed: installed.name,
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Installs a verified catalog release. Run in the background.
@@ -493,7 +327,7 @@ impl AddonStore {
     /// # Errors
     /// Returns an error if the archive cannot be read, validated or stored.
     pub fn install_local(&self, path: &Path) -> Result<(), AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PACKAGE)?;
+        let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
         self.install_archive(&bytes, None, false)
     }
 
@@ -502,7 +336,7 @@ impl AddonStore {
     /// # Errors
     /// Returns an error if the archive cannot be read, validated or stored.
     pub fn install_trusted_local(&self, path: &Path) -> Result<(), AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PACKAGE)?;
+        let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
         self.install_archive(&bytes, None, true)
     }
 
@@ -520,7 +354,10 @@ impl AddonStore {
         if package.manifest.kind.is_native() && !allow_native {
             return Err(AddonError::NativeTrustRequired);
         }
-        if let AddonRuntime::ColorPicker(provider) = package.activate()? {
+        self.check_format_conflict(&package.manifest)?;
+        if package.manifest.kind != AddonKind::PagedDocument
+            && let AddonRuntime::ColorPicker(provider) = package.activate()?
+        {
             provider.scan("#ffffff")?;
         }
         fs::create_dir_all(&self.directory)?;
@@ -614,6 +451,40 @@ fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError
         return Err(AddonError::Size);
     }
     Ok(bytes)
+}
+
+/// Reads and validates an installed paged-document package and returns its executable.
+pub(crate) fn paged_executable(path: &Path, id: &str) -> Result<Vec<u8>, AddonError> {
+    let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
+    let package = package::Package::read(&bytes)?;
+    if package.manifest.id != id || package.manifest.kind != AddonKind::PagedDocument {
+        return Err(AddonError::Invalid("the installed package changed"));
+    }
+    package.check_compatibility()?;
+    Ok(package.into_payload())
+}
+
+/// Keeps the first enabled paged-document extension per format (in load order) and marks
+/// later ones that claim the same format inactive.
+fn deactivate_format_conflicts(installed: &mut [InstalledAddon]) {
+    for index in 0..installed.len() {
+        let (earlier, rest) = installed.split_at_mut(index);
+        let Some(addon) = rest.first_mut() else {
+            continue;
+        };
+        if addon.runtime.is_none() {
+            continue;
+        }
+        let winner = earlier.iter().find_map(|other| {
+            other.runtime.as_ref()?;
+            let format = addon.manifest.shares_document_format(&other.manifest)?;
+            Some((format, other.manifest.name.clone()))
+        });
+        if let Some((format, name)) = winner {
+            addon.runtime = None;
+            addon.inactive = Some(format!("{name} already opens {} files", format.label()));
+        }
+    }
 }
 
 fn remove_file(path: &Path) -> io::Result<()> {

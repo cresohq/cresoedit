@@ -43,6 +43,7 @@ mod onboarding;
 #[cfg(test)]
 mod perf_harness;
 mod pilot;
+mod preview_toolbar;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;

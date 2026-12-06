@@ -1,12 +1,12 @@
 # PDF extension design
 
-Status: design for [#15](https://github.com/cresohq/cresoedit/issues/15). Nothing here is implemented yet. The task list in [#15](https://github.com/cresohq/cresoedit/issues/15) tracks the implementation issues.
+Status: implemented in [#72](https://github.com/cresohq/cresoedit/issues/72) (which replaced the task list in [#15](https://github.com/cresohq/cresoedit/issues/15)). Notes (Text annotations) were dropped from version 1; highlights are the only markup. The extension lives in `extensions/pdf-viewer`, the host runtime in `crates/creso-extensions/src/paged_api.rs`, and the tab in `crates/creso-ui/src/workspace/pdf_view/`.
 
 CresoEdit opens and edits PDFs through a trusted native extension, not through code built into the app. The first version covers basics only:
 
 - **View:** scroll, zoom, jump to a page, search and copy text.
 - **Pages:** rotate, delete, reorder; save or "save as".
-- **Markup:** highlight text and add a short note.
+- **Markup:** highlight text.
 
 Editing the PDF's own text, forms, signatures, password-protected files, and text extraction for agents are out of scope.
 
@@ -25,7 +25,7 @@ A PDF needs many renders per session (one per visible page and zoom level), text
 ```toml
 id = "creso.pdf-viewer"
 name = "PDF Viewer"
-description = "View PDFs, rotate, delete, and reorder pages, and add highlights and notes."
+description = "Open, read, and search PDFs; rotate, delete, and reorder pages; highlight text."
 version = "1.0.0"
 api_version = 1
 kind = "paged-document"
@@ -84,11 +84,7 @@ Any request can instead get `error { message }`, which the tab shows as a user-f
 **Save** writes a new PDF to `output`, a temporary file next to the destination:
 
 - `pages` is the final page order. Each entry names a page of the opened snapshot (`source`, zero-based) and the rotation the user added. Pages not listed are deleted. A page may not be listed twice in version 1.
-- `markup` is a list of
-  - `highlight { page, quads: [[x0, y0, x1, y1]], color }`, written as a standard PDF Highlight annotation, and
-  - `note { page, at: [x, y], text, color }`, written as a standard PDF Text (sticky note) annotation, where `text` is at most 500 characters.
-
-  `page` refers to the source page, and coordinates use that page's orientation before the added rotation. `color` is `#RRGGBB`.
+- `markup` is a list of `highlight { page, quads: [[x0, y0, x1, y1]], color }`, written as a standard PDF Highlight annotation. `page` refers to the source page, and coordinates use that page's orientation before the added rotation. `color` is `#RRGGBB`.
 - Existing annotations in the file are kept and rendered, but version 1 cannot edit or remove them.
 
 ## Host runtime (`creso-extensions`)
@@ -113,7 +109,7 @@ All protocol types and validation (manifest rules, response checks, size limits,
 
 ## UI (`creso-ui`)
 
-- `creso_core::FileKind` gets a `Pdf` variant for `.pdf`. The workspace opens a `Pdf` file in a PDF tab when an enabled `paged-document` extension claims `pdf`. What it shows when none does is a product question for the viewer-tab issue (today `.pdf` opens as text). A PDF tab is its own GPUI entity (`workspace/pdf_view/`), not new fields on `CresoWorkspace` (AGENTS.md §3.1).
+- `creso_core::FileKind` gets a `Pdf` variant for `.pdf`. The workspace opens a `Pdf` file in a PDF tab when an enabled `paged-document` extension claims `pdf`. Without one, the tab shows a short message with a button that opens **Extensions** filtered to PDF Viewer. Page tools live in a **Pages** panel (thumbnails, closed by default) and the shared preview toolbar; highlights come in four colors. A PDF tab is its own GPUI entity (`workspace/pdf_view/`), not new fields on `CresoWorkspace` (AGENTS.md §3.1).
 - **Layout state** (`pdf_view/layout.rs`, testable without GPUI) holds the page sizes, the added rotations, zoom, and gaps. It computes the vertical page strip, the visible page range for a scroll offset, the tiles for each visible page, and screen↔page coordinate mapping.
 - **Rendering:** only visible pages plus one page above and below are requested, at `zoom × window scale factor`. Each scroll or zoom bumps a generation number; older queued requests are dropped. During a zoom, the previous bitmap is drawn scaled until the sharp one arrives. Bitmaps live in one LRU cache shared by all PDF tabs and limited to 192 MiB, and off-screen pages are evicted first. Evicting an image also frees its GPU atlas entry (`Window::drop_image`), otherwise the textures would stay allocated.
 - **Text:** `text` is requested only for visible pages, and only once the user starts a selection or a search. It is cached per page. Selection, copy, and search highlighting work on those character boxes.

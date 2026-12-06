@@ -41,17 +41,24 @@ def publish(entries, previous, output, key, expected_public_key):
 
         indexed = {
             (entry["manifest"]["id"], entry["manifest"]["version"]): entry
-            for entry in catalog["releases"] + catalog.get("image_tools", [])
+            for entry in catalog["releases"]
+            + catalog.get("image_tools", [])
+            + catalog.get("paged_documents", [])
         }
         for entry in entries:
             identity = (entry["manifest"]["id"], entry["manifest"]["version"])
             if indexed.setdefault(identity, entry) != entry:
                 raise ValueError("The published version points to a different archive")
         ordered = [indexed[identity] for identity in sorted(indexed)]
-        catalog["releases"] = [entry for entry in ordered if entry["manifest"]["kind"] != "image-tool"]
-        image_tools = [entry for entry in ordered if entry["manifest"]["kind"] == "image-tool"]
-        if image_tools:
-            catalog["image_tools"] = image_tools
+        # Kinds older clients cannot parse live in their own optional lists.
+        separate = {"image-tool": "image_tools", "paged-document": "paged_documents"}
+        catalog["releases"] = [
+            entry for entry in ordered if entry["manifest"]["kind"] not in separate
+        ]
+        for kind, field in separate.items():
+            entries_of_kind = [entry for entry in ordered if entry["manifest"]["kind"] == kind]
+            if entries_of_kind:
+                catalog[field] = entries_of_kind
 
         payload = json.dumps(catalog, separators=(",", ":"), ensure_ascii=False)
         payload_path.write_bytes(payload.encode("utf-8"))
