@@ -9,12 +9,12 @@
 //! the title and the window buttons. This bar then only keeps the menu button.
 
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, TitleBar};
 use gpui_kit::{
-    App, AppContext as _, ClickEvent, Context, Decorations, Entity, IntoElement,
-    ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity, Window, div,
-    px, rems,
+    App, AppContext as _, ClickEvent, Context, Decorations, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, WeakEntity, Window, div, px, rems,
 };
 
 use crate::workspace::CresoWorkspace;
@@ -111,12 +111,23 @@ impl Render for WindowTitleBar {
         let decorations = window.window_decorations();
         let muted = cx.theme().muted_foreground;
         let workspace = self.workspace.clone();
-        let menu = Button::new("app-menu-button")
-            .ghost()
-            .xsmall()
-            .icon(Icon::new(LucideIcon::Menu).small())
-            .tooltip("Menu")
-            .on_click(Self::open_menu);
+        let theme = cx.theme();
+        let (hover_surface, hover_text) = (theme.secondary_hover, theme.foreground);
+        // A plain element like the buttons of the status bar: a `Button` would add a focus
+        // stop to the bar.
+        let menu = div()
+            .id("app-menu-button")
+            .flex()
+            .items_center()
+            .justify_center()
+            .p_0p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .text_color(muted)
+            .hover(move |style| style.bg(hover_surface).text_color(hover_text))
+            .tooltip(|window, cx| Tooltip::new("Menu").build(window, cx))
+            .on_click(Self::open_menu)
+            .child(Icon::new(LucideIcon::Menu).small());
         let mut content = div()
             .flex()
             .flex_row()
