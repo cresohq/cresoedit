@@ -58,7 +58,7 @@ The Linux platform layer of GPUI (Wayland and X11). Files that differ from the p
 |---|---|
 | `src/linux/file_list.rs` (new) | Parses the clipboard formats of copied files (`text/uri-list`, `x-special/gnome-copied-files`) into `ExternalPaths` and adds them to a clipboard item. Unit tests. |
 | `src/linux/wayland/clipboard.rs` | `Clipboard::read` adds the copied files after the text or image (`DataOffer::read_file_list`). |
-| `src/linux/x11/clipboard.rs` | The same for X11: `URI_LIST` / `GNOME_COPIED_FILES` atoms, `Inner::read_file_list`, and `get_any` wraps the upstream reader (now `get_text_or_image`). |
+| `src/linux/x11/clipboard.rs` | The same for X11: `URI_LIST` / `GNOME_COPIED_FILES` atoms, `Inner::read_file_list`, and `get_any` wraps the upstream reader (now `get_text_or_image`). The file list is asked for on a connection of its own, which costs one more `TARGETS` request per read; sharing it would mean changing the upstream `read`. |
 | `src/linux.rs` | Module registration. |
 
 **Why:** upstream reads only text and images from the clipboard. A file manager offers copied

@@ -284,10 +284,9 @@ impl Inner {
         Ok(())
     }
 
-    /// `formats` must be a slice of atoms, where each atom represents a target format.
-    /// The first format from `formats`, which the clipboard owner supports will be the
-    /// format of the return value.
     // CresoEdit patch: the files another program copied, when it offers them as a file list.
+    // It asks the owner for its formats on a connection of its own, so `read` below stays as
+    // upstream has it.
     fn read_file_list(&self, selection: ClipboardKind) -> Option<gpui::ExternalPaths> {
         if self.is_owner(selection).unwrap_or(true) {
             return None;
@@ -307,6 +306,9 @@ impl Inner {
         crate::linux::file_list::parse(&data.bytes)
     }
 
+    /// `formats` must be a slice of atoms, where each atom represents a target format.
+    /// The first format from `formats`, which the clipboard owner supports will be the
+    /// format of the return value.
     fn read(&self, formats: &[Atom], selection: ClipboardKind) -> Result<ClipboardData> {
         // if we are the current owner, we can get the current clipboard ourselves
         if self.is_owner(selection)? {

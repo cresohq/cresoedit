@@ -8,7 +8,8 @@
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 
@@ -66,25 +67,64 @@ const DESKTOP_TERMINALS: &[(&str, &[&str])] = &[
     ("cinnamon", &["gnome-terminal"]),
 ];
 
+/// How long a terminal gets to fail before its start counts as a success.
+const START_GRACE: Duration = Duration::from_millis(300);
+const START_POLL: Duration = Duration::from_millis(20);
+
 fn launch(program: &str, flag: CwdFlag, cwd: &Path) -> TerminalLaunch {
-    let args = match flag {
-        CwdFlag::None => Vec::new(),
+    TerminalLaunch {
+        program: program.to_owned(),
+        args: launch_args(flag, cwd, &[]),
+    }
+}
+
+/// The arguments that open a terminal at `cwd`, around the user's own (`$TERMINAL` may carry
+/// some).
+///
+/// The directory flag comes first, so it is not read as part of a command the user's arguments
+/// end with (`alacritty -e tmux`). A terminal with a subcommand (`wezterm start --cwd`) gets the
+/// flag right after that subcommand. When the user's arguments do not name the subcommand, they
+/// stay as they are: the process working directory is all such a start gets.
+fn launch_args(flag: CwdFlag, cwd: &Path, user: &[&str]) -> Vec<OsString> {
+    let own = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+    let words = match flag {
+        CwdFlag::None => return own(user),
         CwdFlag::Joined(name) => {
             let mut arg = OsString::from(name);
             arg.push("=");
             arg.push(cwd);
-            vec![arg]
+            let mut args = vec![arg];
+            args.extend(own(user));
+            return args;
         }
-        CwdFlag::Separate(words) => words
-            .iter()
-            .map(OsString::from)
-            .chain([cwd.as_os_str().to_owned()])
-            .collect(),
+        CwdFlag::Separate(words) => words,
     };
-    TerminalLaunch {
-        program: program.to_owned(),
-        args,
-    }
+    let subcommand_len = words
+        .iter()
+        .take_while(|word| !word.starts_with('-'))
+        .count();
+    let (subcommand, options) = words.split_at(subcommand_len);
+    // How many of the user's arguments come before the flag.
+    let before = if subcommand.is_empty() {
+        0
+    } else if user.is_empty() {
+        return own(words).into_iter().chain([cwd.into()]).collect();
+    } else {
+        match user
+            .windows(subcommand_len)
+            .position(|window| window == subcommand)
+        {
+            Some(position) => position + subcommand_len,
+            None => return own(user),
+        }
+    };
+    let (leading, trailing) = user.split_at(before);
+    own(leading)
+        .into_iter()
+        .chain(own(options))
+        .chain([cwd.into()])
+        .chain(own(trailing))
+        .collect()
 }
 
 fn known_flag(program: &str) -> CwdFlag {
@@ -119,10 +159,11 @@ pub(super) fn terminal_candidates(
 
     let mut words = terminal_env.unwrap_or_default().split_whitespace();
     if let Some(program) = words.next() {
-        let mut candidate = launch(program, known_flag(program), cwd);
-        // The user's own arguments come first, so a subcommand like `wezterm start` still works.
-        candidate.args.splice(0..0, words.map(OsString::from));
-        add(candidate);
+        let user: Vec<&str> = words.collect();
+        add(TerminalLaunch {
+            program: program.to_owned(),
+            args: launch_args(known_flag(program), cwd, &user),
+        });
     }
     for launcher in LAUNCHERS {
         add(launch(launcher, CwdFlag::None, cwd));
@@ -141,9 +182,9 @@ pub(super) fn terminal_candidates(
     candidates
 }
 
-/// Starts the first terminal that exists. Returns its program name.
+/// Starts the first terminal that exists and does not fail at once. Returns its program name.
 ///
-/// Must run off the UI thread: it starts processes.
+/// Must run off the UI thread: it starts processes and waits [`START_GRACE`] for each.
 pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
     let terminal_env = std::env::var("TERMINAL").ok();
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
@@ -156,9 +197,12 @@ pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
             .stderr(Stdio::null())
             .spawn();
         match spawned {
-            Ok(child) => {
-                reap_when_closed(child, &candidate.program);
-                return Ok(candidate.program);
+            Ok(mut child) => {
+                if started(&mut child) {
+                    reap_when_closed(child, &candidate.program);
+                    return Ok(candidate.program);
+                }
+                warn!(program = %candidate.program, "terminal ended with an error at once");
             }
             Err(err) if err.kind() == ErrorKind::NotFound => {
                 debug!(program = %candidate.program, "terminal not installed");
@@ -169,6 +213,22 @@ pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
     Err(String::from(
         "No terminal emulator found. Set $TERMINAL to the command of your terminal.",
     ))
+}
+
+/// Whether `child` still runs after [`START_GRACE`], or ended without an error before. A
+/// launcher that has no terminal to start (`xdg-terminal-exec` without one configured) ends with
+/// an error at once, and the next candidate gets its turn. A terminal that hands the window to a
+/// running instance ends without one.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn started(child: &mut Child) -> bool {
+    let deadline = Instant::now() + START_GRACE;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(START_POLL),
+            Ok(None) | Err(_) => return true,
+        }
+    }
 }
 
 /// Waits for the terminal on a thread of its own, so a closed terminal does not stay behind as a

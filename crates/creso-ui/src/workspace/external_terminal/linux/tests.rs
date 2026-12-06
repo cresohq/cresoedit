@@ -73,9 +73,9 @@ fn terminal_env_may_carry_arguments_and_a_path() {
         args_of(&candidates, "/usr/bin/kitty"),
         Some(
             [
-                OsString::from("-1"),
                 OsString::from("--directory"),
-                OsString::from("/repo")
+                OsString::from("/repo"),
+                OsString::from("-1")
             ]
             .as_slice()
         )
@@ -106,4 +106,60 @@ fn the_desktop_decides_which_terminal_is_tried_before_the_rest() {
     );
     // A desktop without a terminal of its own starts with the most common one.
     assert_eq!(after_launchers("sway").as_deref(), Some("gnome-terminal"));
+}
+
+#[test]
+fn the_directory_flag_fits_around_the_arguments_of_terminal_env() {
+    let cwd = Path::new("/repo");
+    let args = |env: &str, program: &str| {
+        let candidates = terminal_candidates(Some(env), None, cwd);
+        args_of(&candidates, program).map(|args| {
+            args.iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    };
+    // The flag comes before a command the user's arguments end with.
+    assert_eq!(
+        args("alacritty -e tmux", "alacritty").as_deref(),
+        Some("--working-directory /repo -e tmux")
+    );
+    assert_eq!(
+        args("gnome-terminal -- fish", "gnome-terminal").as_deref(),
+        Some("--working-directory=/repo -- fish")
+    );
+    // A subcommand is not repeated, and the flag follows it.
+    assert_eq!(
+        args("wezterm start", "wezterm").as_deref(),
+        Some("start --cwd /repo")
+    );
+    assert_eq!(
+        args("wezterm --config-file w.lua start -- tmux", "wezterm").as_deref(),
+        Some("--config-file w.lua start --cwd /repo -- tmux")
+    );
+    // Without the subcommand the flag has no place: the process working directory is used.
+    assert_eq!(
+        args("wezterm connect unix", "wezterm").as_deref(),
+        Some("connect unix")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_terminal_that_fails_at_once_did_not_start() -> std::io::Result<()> {
+    use std::process::Command;
+
+    use super::started;
+
+    let mut failing = Command::new("sh").args(["-c", "exit 3"]).spawn()?;
+    assert!(!started(&mut failing));
+    // Handing the window to a running instance ends without an error.
+    let mut handed_over = Command::new("sh").args(["-c", "exit 0"]).spawn()?;
+    assert!(started(&mut handed_over));
+    let mut running = Command::new("sleep").arg("30").spawn()?;
+    assert!(started(&mut running));
+    running.kill()?;
+    running.wait()?;
+    Ok(())
 }
