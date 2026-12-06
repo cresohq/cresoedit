@@ -116,20 +116,22 @@ Several agents often work in the same checkout at once. **Do not fix Clippy, fmt
 ## 6. Build / Cargo disk hygiene
 A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `CARGO_TARGET_DIR`, agent worktrees each running `cargo`) are what blew past ~90 GB — prevent that; do not rely on later cleanup.
 
-### 6.1 No app / release builds without explicit permission
-**Do not build, rebuild, or package an app version on your own.** That includes `./scripts/bundle-macos.sh`, `dist/CresoEdit.app`, release/`--release` packaging, signed/notarized builds, DMG/Sparkle artefacts, and any other “ship a build” step.
+### 6.1 Test builds yes, releases no — and clean up after yourself
+**Build and run the app to check your own change.** A test build that you start, use, and then delete saves the user manual testing. This is allowed without asking:
+- debug builds (`cargo run`, `target/debug/cresoedit`), also with a throwaway config/data dir
+- a release build or app bundle when the change is about packaging, startup, bundled resources, or behavior that only shows in a bundle: `CRESO_BUNDLE_DIR="$PWD/target/agent-bundle/CresoEdit.app" ./scripts/bundle-macos.sh` on macOS, `./scripts/package-linux.sh` into `target/` on Linux
 
-- Default: finish with `./scripts/check.sh` (and debug `cargo` as needed for the task). Packaging is **not** part of done.
-- If you believe a fresh app/release build is required to verify the change, **stop and ask** the user for permission first. Do not proceed until they explicitly allow it.
-- Prior agreement or habit does not authorize a build — only an explicit allow in the current task/session does.
+**Never without an explicit allow from the user in the current session:** signing with a real identity, notarizing, DMG/Sparkle artefacts, GitHub releases, publishing a feed, or anything else that ships a build to users. Never write to `dist/` (the user's own app lives there) or to `/Applications`.
+
+**Clean up before you finish, also on failure:** quit every app instance you started, delete `target/agent-bundle/` and any package you produced, and run `./scripts/prune-build-artifacts.sh --release` after a release build. Leave no extra `target` trees behind (§6.2).
 
 ### 6.2 Shared `target/` and prune
 - Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run. Reuse that same dir for successive builds/tests.
 - If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
-- If `dist/CresoEdit.app` already exists, leave it on the shared workspace paths — do not recreate it unless §6.1 permission was given.
+- Never touch `dist/` (§6.1); bundle into `target/agent-bundle/` instead.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
-- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` only after packaging work that was explicitly allowed).
+- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
 
 ### 6.3 Announce stable app releases
 
@@ -162,12 +164,14 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3) or hand over to the user.
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
 
-Never push to `main` directly in autonomous mode, and never release or package builds (§6.1).
+Never push to `main` directly in autonomous mode, and never sign, release, or publish builds (§6.1). Test builds are fine and expected (§7.3).
 
 ### 7.3 Merge or hand over
 **Merge it yourself** (`gh pr merge --squash --delete-branch`) only when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and you have no reason to think the change needs a person to try it.
 
-**Hand over instead** when something can only be judged by using the app. Add the `needs-manual-test` label, do not merge, and write a **Manual test** section in the PR: numbered steps, what should happen, and what would show a regression. Always hand over for changes to:
+**Test it yourself first.** Before you hand anything over, build the app (§6.1), start it with a throwaway config, and walk through the steps a person would: drive it with the `run` skill or computer use, take screenshots, and compare against `main` where behavior should be unchanged. Fix what you find. Write in the PR which steps you checked yourself and how.
+
+**Hand over** only what you could not judge yourself (feel of typing and scrolling, IME, real hardware, other machines, a real update). Add the `needs-manual-test` label, do not merge, and write a **Manual test** section in the PR with only those remaining steps: numbered, what should happen, and what would show a regression. Always hand over (after your own test) for changes to:
 - how the editor draws text, cursors, or selections, or how it handles keyboard, mouse, IME, or scrolling
 - window layout, focus, or keyboard shortcuts
 - migration or format changes of user data (config, sessions, chats, local history)

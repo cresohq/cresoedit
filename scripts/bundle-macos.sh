@@ -12,7 +12,9 @@ source "${ROOT_DIR}/scripts/macos-signing.sh"
 APP_NAME="CresoEdit"
 BIN_NAME="cresoedit"
 ICON_NAME="CresoEdit.icns"
-BUNDLE_DIR="${ROOT_DIR}/dist/${APP_NAME}.app"
+# Agents bundle into a throwaway directory (AGENTS.md §6.1) so they never replace the
+# user's `dist/CresoEdit.app`.
+BUNDLE_DIR="${CRESO_BUNDLE_DIR:-${ROOT_DIR}/dist/${APP_NAME}.app}"
 CONTENTS_DIR="${BUNDLE_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
