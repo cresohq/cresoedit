@@ -301,19 +301,21 @@ pub(super) fn mark_failed(gh: &GhCli, number: u64, reason: &str) {
     );
 }
 
-/// Gives the issue back to the queue and removes its worktree (Stop / Pause while waiting).
+/// Gives the issue back to the queue (Stop / Pause while waiting) and removes the given worktree
+/// and branch; `None` keeps them for the next run to continue.
 pub(super) fn abort_issue(
     gh: Option<&GhCli>,
     project: &Path,
     number: u64,
     pickup: &str,
-    worktree: &Path,
-    branch: &str,
+    remove: Option<(&Path, &str)>,
 ) {
     if let Some(gh) = gh {
         let _ = gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL]);
     }
-    cleanup(project, worktree, branch);
+    if let Some((worktree, branch)) = remove {
+        cleanup(project, worktree, branch);
+    }
 }
 
 /// Removes the worktree and the local issue branch (it was pushed if it mattered).

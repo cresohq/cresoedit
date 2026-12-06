@@ -177,11 +177,15 @@ impl AgentRegistry {
                         s.provider,
                         s.run_state.is_busy(),
                         s.hub_connected && !s.full_auto,
+                        matches!(
+                            s.run_state,
+                            AgentRunState::Working | AgentRunState::WaitingForApproval
+                        ),
                         s.last_error.clone(),
                     )
                 })
         };
-        let (chat_provider, busy, needs_restart, _) = session_of(cx)
+        let (chat_provider, _, needs_restart, in_turn, _) = session_of(cx)
             .ok_or_else(|| String::from("The chat of the earlier run is not active."))?;
         if chat_provider != provider {
             return Err(format!(
@@ -198,7 +202,8 @@ impl AgentRegistry {
                 provider.display_name()
             ));
         }
-        if busy && needs_restart {
+        // Restarting is fine while it only connects; a running turn would be lost.
+        if in_turn && needs_restart {
             return Err(String::from("The earlier chat is busy with approvals."));
         }
         cx.update_global::<Self, _>(|reg, _| {
