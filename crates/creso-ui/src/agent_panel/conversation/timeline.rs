@@ -116,8 +116,9 @@ impl AgentPanelView {
             return timeline
                 .child(
                     div().py_3().text_xs().text_color(cx.theme().muted_foreground).child(format!(
-                        "{} ready{model_hint}. Drop files or tabs here, or press ⌘⇧L to attach code.",
-                        session.state.provider.display_name()
+                        "{} ready{model_hint}. Drop files or tabs here, or press {} to attach code.",
+                        session.state.provider.display_name(),
+                        crate::actions::shortcut_text("{attach_selection_to_agent}")
                     )),
                 )
                 .into_any_element();

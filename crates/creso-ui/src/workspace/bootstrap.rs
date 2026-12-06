@@ -105,6 +105,8 @@ impl CresoWorkspace {
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
         super::install_view_syncs(&mut window_subscriptions, window, cx);
+        let title = metadata.window_title(None);
+        let title_bar = crate::title_bar::WindowTitleBar::create(&title, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
@@ -129,6 +131,7 @@ impl CresoWorkspace {
             terminal,
             status: super::status_bar::WorkspaceStatus::new(
                 crash_notice.map(|_| StatusNotice::crash()),
+                title_bar,
                 cx,
             ),
             git: GitWorkspaceState::new(git_commit_input),
@@ -215,7 +218,6 @@ impl CresoWorkspace {
             .push(cx.observe_global::<crate::tts_player::TtsPlayer>(|_this, cx| cx.notify()));
         window_subscriptions
             .push(cx.observe_global::<SharedAgentProfiles>(Self::sync_shared_agent_profiles));
-        #[cfg(target_os = "macos")]
         window_subscriptions.push(
             cx.observe_global::<crate::updater::UpdateState>(|_this, cx| {
                 cx.notify();

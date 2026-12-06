@@ -315,9 +315,11 @@ impl GitPanelCx<'_> {
                         .text_xs()
                         .text_color(muted_color)
                         .child(if self.model.has_project {
-                            "No Git repository in this project folder."
+                            SharedString::from("No Git repository in this project folder.")
                         } else {
-                            "Open a project with ⌘⇧O or drag in a folder to use Git."
+                            crate::actions::shortcut_text(
+                                "Open a project with {open_folder} or drag in a folder to use Git.",
+                            )
                         }),
                 )
             },

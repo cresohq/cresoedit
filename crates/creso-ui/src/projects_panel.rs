@@ -116,16 +116,15 @@ impl CresoWorkspace {
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted_color)
-                            .child("PROJECTS (⌘⇧P)"),
-                    )
+                    .child(div().text_xs().text_color(muted_color).child(
+                        crate::actions::shortcut_text("PROJECTS ({toggle_project_manager})"),
+                    ))
                     .child(
                         Button::new("sidebar-pm-add-folder")
                             .icon(Icon::new(LucideIcon::FolderPlus))
-                            .tooltip("Open Project Folder (⌘⇧O)")
+                            .tooltip(crate::actions::shortcut_text(
+                                "Open Project Folder ({open_folder})",
+                            ))
                             .ghost()
                             .xsmall()
                             .on_click(cx.listener(|_this, _, window, cx| {
@@ -139,7 +138,9 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(muted_color)
-                    .child("⌘Click / ↗ New window · ★ Pin · × Remove"),
+                    .child(crate::actions::shortcut_text(
+                        "{click}Click / ↗ New window · ★ Pin · × Remove",
+                    )),
             )
     }
 
@@ -282,7 +283,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(hover_surface))
             .on_click(
                 cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
-                    if event.modifiers().platform {
+                    if crate::actions::is_command_click(event.modifiers()) {
                         app_state::open_project_in_new_window(path_open.clone(), cx);
                     } else {
                         this.sidebar_tab = SidebarTab::Files;

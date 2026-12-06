@@ -91,6 +91,23 @@ pub enum SpeechEngine {
 }
 
 impl SpeechEngine {
+    /// Whether the platform has live dictation of its own. Linux has none.
+    #[must_use]
+    pub const fn system_available() -> bool {
+        cfg!(any(target_os = "macos", target_os = "windows"))
+    }
+
+    /// The engine dictation can use here: Local Whisper stands in for a system engine that does
+    /// not exist on this platform.
+    #[must_use]
+    pub const fn on_this_platform(self) -> Self {
+        if Self::system_available() {
+            self
+        } else {
+            Self::Local
+        }
+    }
+
     /// Short label for settings and the dictation control.
     #[must_use]
     pub const fn display_name(self) -> &'static str {
@@ -295,4 +312,34 @@ fn uuid_v4_simple() -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     format!("{nanos:032x}")
+}
+
+/// Which modifier key runs CresoEdit's shortcuts on Linux. macOS always uses Cmd and ignores
+/// this setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShortcutStyle {
+    /// Standard Linux shortcuts on Ctrl (`Ctrl+S`, `Ctrl+Shift+P`).
+    #[default]
+    Linux,
+    /// The macOS layout with the Super (Windows) key in the role of Cmd (`Super+S`), so Ctrl
+    /// keeps its terminal meaning.
+    Macos,
+}
+
+impl ShortcutStyle {
+    /// Human-readable label for settings and onboarding.
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Linux => "Linux (Ctrl)",
+            Self::Macos => "macOS (Super as Cmd)",
+        }
+    }
+
+    /// Whether this is the default, which is not written to `config.toml`.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }

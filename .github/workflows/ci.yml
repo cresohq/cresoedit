@@ -49,6 +49,29 @@ jobs:
       - name: Run workspace tests
         run: ./scripts/check.sh test
 
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/linux-build-deps
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: true
+          cache-all-crates: true
+      - name: Run workspace lints
+        env:
+          CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ./scripts/check.sh lint
+      - name: Run workspace tests
+        if: github.event_name == 'pull_request'
+        run: ./scripts/check.sh test
+
   deny:
     runs-on: ubuntu-latest
     steps:

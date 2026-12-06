@@ -11,6 +11,13 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{Context, Pixels, Point, Window};
 use std::path::Path;
 
+/// Menu label for showing an entry in the system file manager.
+const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else {
+    "Show in File Manager"
+};
+
 impl CresoWorkspace {
     pub(crate) fn open_sidebar_context_menu(
         &mut self,
@@ -73,7 +80,7 @@ impl CresoWorkspace {
             .separator()
             .menu("Copy Path", Box::new(CopyAbsolutePath))
             .menu("Copy Relative Path", Box::new(CopyRelativePath))
-            .menu("Reveal in Finder", Box::new(SidebarRevealInFinder))
+            .menu(REVEAL_LABEL, Box::new(SidebarRevealInFinder))
             .separator()
             .menu(
                 "Open in Integrated Terminal",

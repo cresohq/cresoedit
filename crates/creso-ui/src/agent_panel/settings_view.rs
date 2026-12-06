@@ -13,8 +13,10 @@ use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
+mod account_hint;
 mod status_badge;
 
+use account_hint::account_hint;
 use status_badge::format_cli_status_badge;
 
 const CODEX_NETWORK_LABEL: &str = "Codex network access";
@@ -518,12 +520,7 @@ impl CresoWorkspace {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let hover_bg = theme.secondary_hover;
-        let hint = self
-            .agent_state(cx)
-            .profiles
-            .active_profile(provider)
-            .and_then(|p| p.account_hint.as_deref())
-            .unwrap_or("Uses macOS Keychain sign-in");
+        let hint = account_hint(self.agent_state(cx).profiles.active_profile(provider));
 
         div()
             .flex()

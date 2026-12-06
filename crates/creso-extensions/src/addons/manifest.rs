@@ -7,7 +7,8 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, valid_id, valid_segment,
+    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, valid_id, valid_platform,
+    valid_segment,
 };
 use crate::{color_api, editor_api};
 
@@ -210,7 +211,7 @@ impl AddonManifest {
         if self
             .platform
             .as_ref()
-            .is_none_or(|platform| !valid_segment(platform))
+            .is_none_or(|platform| !valid_platform(platform))
             || !self.commands.is_empty()
             || self.document_formats.is_empty()
             || has_duplicates(&self.document_formats)
@@ -253,7 +254,7 @@ impl AddonManifest {
                 if self
                     .platform
                     .as_ref()
-                    .is_none_or(|platform| !valid_segment(platform))
+                    .is_none_or(|platform| !valid_platform(platform))
                     || self.commands.is_empty()
                     || self.image_formats.is_empty()
                     || has_duplicates(&self.image_formats)
@@ -265,7 +266,7 @@ impl AddonManifest {
                 if self
                     .platform
                     .as_ref()
-                    .is_none_or(|platform| !valid_segment(platform))
+                    .is_none_or(|platform| !valid_platform(platform))
                     || !self.commands.is_empty()
                     || self.editor_access != EditorAccess::None =>
             {
@@ -295,7 +296,7 @@ impl AddonManifest {
                         && self
                             .platform
                             .as_ref()
-                            .is_none_or(|platform| !valid_segment(platform)))
+                            .is_none_or(|platform| !valid_platform(platform)))
                     || self.commands.len() != 1
                     || self
                         .commands

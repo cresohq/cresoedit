@@ -19,23 +19,30 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut dictation = SettingsSection::new("Dictation", query, &["microphone", "transcribe"]);
-        dictation.row(
-            "Dictation engine",
-            &["system dictation", "local whisper"],
-            |label| self.render_dictation_engine_row(label, cx),
-        );
-        dictation.row(
-            "Dictation language",
-            &["system language", "german", "english", "locale"],
-            |label| {
-                self.render_setting_row(
-                    label,
-                    "Used by System dictation. Local Whisper detects the language automatically.",
-                    self.render_dictation_language_menu(cx),
-                    cx,
-                )
-            },
-        );
+        if SpeechEngine::system_available() {
+            dictation.row(
+                "Dictation engine",
+                &["system dictation", "local whisper"],
+                |label| self.render_dictation_engine_row(label, cx),
+            );
+            dictation.row(
+                "Dictation language",
+                &["system language", "german", "english", "locale"],
+                |label| {
+                    self.render_setting_row(
+                        label,
+                        "Used by System dictation. Local Whisper detects the language automatically.",
+                        self.render_dictation_language_menu(cx),
+                        cx,
+                    )
+                },
+            );
+        } else if dictation.query().is_empty() {
+            // No system dictation here (Linux): Local Whisper is the only engine.
+            dictation.child(div().text_xs().text_color(muted).child(
+                "Dictation uses a local Whisper model: it works offline and transcribes when you stop. Download a model to use it.",
+            ));
+        }
 
         let mut models = SettingsSection::new(
             "Whisper models",

@@ -12,9 +12,12 @@ workspace = true
 
 [dependencies]
 creso-extension-api.workspace = true
-# PDFium, statically linked (see README.md and build.rs).
-pdfium-render = { version = "0.9.6", default-features = false, features = ["static", "pdfium_7881"] }
 serde_json.workspace = true
+
+# PDFium, statically linked (see README.md and build.rs). Only macOS has a pinned PDFium build so
+# far; on other platforms the crate compiles to a stub that answers every request with an error.
+[target.'cfg(target_os = "macos")'.dependencies]
+pdfium-render = { version = "0.9.6", default-features = false, features = ["static", "pdfium_7881"] }
 
 [build-dependencies]
 sha2.workspace = true

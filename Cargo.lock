@@ -1984,6 +1984,7 @@ dependencies = [
  "creso-remote",
  "creso-speech",
  "creso-terminal",
+ "creso-update",
  "gpui-kit",
  "image",
  "jiff",
@@ -2002,6 +2003,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tree-sitter",
+]
+
+[[package]]
+name = "creso-update"
+version = "2.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
 ]
 
 [[package]]
@@ -3286,8 +3301,6 @@ dependencies = [
 [[package]]
 name = "gpui-fast-linux"
 version = "0.1.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23a255287588d2ac6e06a959766d0d986c41e6cdd4f0e34ee4fa23c3fea59499"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_unix 0.22.1",

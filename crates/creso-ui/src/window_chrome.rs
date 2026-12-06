@@ -1,12 +1,38 @@
-//! Helpers for custom-titlebar window dragging.
+//! Window options and helpers for custom-titlebar window dragging.
 //!
 //! CresoEdit uses [`gpui_kit::component::TitleBar::window_options`], which sets
 //! `app_owns_titlebar_drag: true`. `AppKit` therefore never moves the window from the
 //! titlebar region — the UI must call [`gpui_kit::Window::start_window_move`] on
 //! dedicated drag hit-targets (empty tab-bar space, traffic-light spacer, left-panel
-//! top strip).
+//! top strip). On Linux the app's own title bar ([`crate::title_bar`]) is the main drag area.
 
-use gpui_kit::{InteractiveElement, IntoElement, MouseButton, Styled, WindowControlArea, div, px};
+use gpui_kit::component::TitleBar;
+use gpui_kit::{
+    InteractiveElement, IntoElement, MouseButton, Styled, WindowControlArea, WindowDecorations,
+    WindowOptions, div, px,
+};
+
+/// Application id of the windows on Linux: the Wayland `app_id` and the X11 `WM_CLASS`. It is
+/// the name of `cresoedit.desktop`, which lets the desktop match windows to the launcher.
+pub(crate) const LINUX_APP_ID: &str = "cresoedit";
+
+/// Whether the window has macOS traffic lights in its top-left corner. Elsewhere the window
+/// buttons live in the app's own title bar ([`crate::title_bar`]) and nothing is reserved.
+pub(crate) const fn has_traffic_lights() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// The options every editor window starts from: no system title bar, the app moves the window
+/// itself. Linux additionally asks for client-side decorations; a desktop that cannot provide
+/// them answers with its own title bar, which the app then leaves alone.
+pub(crate) fn base_window_options() -> WindowOptions {
+    let mut options = TitleBar::window_options();
+    if !cfg!(target_os = "macos") {
+        options.window_decorations = Some(WindowDecorations::Client);
+        options.app_id = Some(String::from(LINUX_APP_ID));
+    }
+    options
+}
 
 /// Horizontal inset reserved for macOS traffic lights in the editor tab bar.
 pub(crate) const TRAFFIC_LIGHT_INSET: f32 = 76.0;

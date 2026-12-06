@@ -3,7 +3,6 @@
 //! Coordinates open editor windows, shared `AppConfig` and `ProjectStore` persistence,
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use creso_agents::AgentProfilesConfig;
@@ -12,7 +11,6 @@ use creso_core::{
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WindowGeometry, WindowMode, WindowSession,
 };
 use creso_projects::{ProjectEntry, ProjectError, ProjectStore};
-use gpui_kit::component::TitleBar;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, BorrowAppContext, Bounds, DisplayId, Global,
     PathPromptOptions, Pixels, SharedString, Subscription, Task, WeakEntity, Window, WindowBounds,
@@ -22,8 +20,8 @@ use tracing::{error, info, warn};
 
 use crate::UiError;
 use crate::actions::{
-    BoundShortcutKey, NewWindow, OpenFolder, OpenFolderInNewWindow, Quit,
-    apply_customizable_keybindings, bind_initial_keys,
+    BoundShortcutKey, NewWindow, OpenFolder, OpenFolderInNewWindow, Quit, bind_initial_keys,
+    rebind_keys,
 };
 use crate::language_addons::LanguageAddons;
 use crate::menu::{install_app_menus, install_dock_menu};
@@ -111,7 +109,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     let pending_crash_notice = creso_core::take_pending_crash_notice();
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
-    let bound_shortcuts = bind_initial_keys(&config.keybindings, cx);
+    let bound_shortcuts = bind_initial_keys(&config.keybindings, config.shortcut_style, cx);
 
     let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {
         if let Err(err) = cfg.save_default() {
@@ -171,7 +169,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     crate::agent_registry::SharedCliState::init(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
-    #[cfg(target_os = "macos")]
     crate::updater::register(cx);
 
     crate::bug_report::register(cx);
@@ -397,7 +394,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
         return WindowOptions {
             window_bounds: Some(window_bounds),
             display_id,
-            ..TitleBar::window_options()
+            ..crate::window_chrome::base_window_options()
         };
     }
 
@@ -407,7 +404,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
         return WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id,
-            ..TitleBar::window_options()
+            ..crate::window_chrome::base_window_options()
         };
     }
 
@@ -418,7 +415,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
     );
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        ..TitleBar::window_options()
+        ..crate::window_chrome::base_window_options()
     }
 }
 
@@ -831,13 +828,14 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
     .detach();
 }
 
-/// Reapplies customizable keyboard shortcuts using the single canonical tracked binding list.
-pub(crate) fn reapply_keybindings(overrides: &BTreeMap<String, String>, cx: &mut App) {
+/// Reapplies the shortcut style and the customizable shortcuts of `config`, using the single
+/// canonical tracked binding list.
+pub(crate) fn reapply_keybindings(config: &AppConfig, cx: &mut App) {
     if !cx.has_global::<AppState>() {
         return;
     }
     let previous = cx.global::<AppState>().bound_shortcuts.clone();
-    let updated = apply_customizable_keybindings(overrides, &previous, cx);
+    let updated = rebind_keys(&config.keybindings, config.shortcut_style, &previous, cx);
     cx.update_global::<AppState, _>(|state, _| {
         state.bound_shortcuts = updated;
     });

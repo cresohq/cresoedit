@@ -39,7 +39,6 @@ impl CresoWorkspace {
         );
 
         settings_page([
-            #[cfg(target_os = "macos")]
             self.render_settings_updates_section(query, cx),
             self.render_settings_config_share_section(query, cx),
             diagnostics.finish(cx.theme().muted_foreground),

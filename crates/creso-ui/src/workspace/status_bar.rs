@@ -12,14 +12,21 @@ use super::{CresoWorkspace, StatusNotice};
 use crate::agent_panel::AgentStatusBadge;
 use model::StatusBarModel;
 
+/// The bars that show the state of the window: the status bar and, where the system draws no
+/// title bar (Linux), the window's own.
 pub(crate) struct WorkspaceStatus {
     pub(super) view: Entity<StatusBarView>,
+    pub(super) title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
     pub(super) notice: Option<StatusNotice>,
     pub(crate) badge: AgentStatusBadge,
 }
 
 impl WorkspaceStatus {
-    pub(super) fn new(notice: Option<StatusNotice>, cx: &mut Context<'_, CresoWorkspace>) -> Self {
+    pub(super) fn new(
+        notice: Option<StatusNotice>,
+        title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Self {
         let workspace = cx.weak_entity();
         let view = cx.new(|_| StatusBarView {
             workspace,
@@ -29,6 +36,7 @@ impl WorkspaceStatus {
         });
         Self {
             view,
+            title_bar,
             notice,
             badge: AgentStatusBadge::Idle(0),
         }

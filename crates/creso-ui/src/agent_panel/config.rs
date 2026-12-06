@@ -6,6 +6,7 @@ pub(super) struct AgentPanelConfig {
     pub(super) prompt_skills: PromptSkills,
     pub(super) planned_messages_enabled: bool,
     pub(super) speech_model: String,
+    /// The dictation engine in use on this platform, not the stored choice.
     pub(super) speech_engine: SpeechEngine,
     pub(super) input_font_size: f32,
     pub(super) dock_side: SidebarPosition,
@@ -23,7 +24,7 @@ impl From<&AppConfig> for AgentPanelConfig {
             prompt_skills: config.prompt_skills.clone(),
             planned_messages_enabled: config.planned_messages_enabled,
             speech_model: config.speech_model.clone(),
-            speech_engine: config.speech_engine,
+            speech_engine: config.dictation_engine(),
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
             rail_collapsed: config.agent_rail_collapsed,

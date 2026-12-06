@@ -1,6 +1,5 @@
 use std::fs;
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -67,7 +66,7 @@ fn reports_disconnected_worker_for_a_tracked_session() {
 #[cfg(unix)]
 fn write_mock_acp(dir: &std::path::Path) -> Result<PathBuf, std::io::Error> {
     let acp_script = dir.join("mock-acp");
-    fs::write(
+    crate::test_support::write_script(
         &acp_script,
         r#"#!/usr/bin/env python3
 import json, os, sys
@@ -123,14 +122,13 @@ for raw in sys.stdin:
         pending_prompt = None
 "#,
     )?;
-    fs::set_permissions(&acp_script, fs::Permissions::from_mode(0o755))?;
     Ok(acp_script)
 }
 
 #[cfg(unix)]
 fn write_mock_codex(dir: &std::path::Path) -> Result<PathBuf, std::io::Error> {
     let codex_script = dir.join("mock-codex");
-    fs::write(
+    crate::test_support::write_script(
         &codex_script,
         r#"#!/usr/bin/env python3
 import json, os, sys
@@ -225,7 +223,6 @@ for raw in sys.stdin:
         notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "turn-1", "status": "completed"}})
 "#,
     )?;
-    fs::set_permissions(&codex_script, fs::Permissions::from_mode(0o755))?;
     Ok(codex_script)
 }
 

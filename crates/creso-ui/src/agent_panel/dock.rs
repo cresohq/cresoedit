@@ -18,7 +18,7 @@ use gpui_kit::{
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
-use crate::window_chrome::left_panel_drag_strip;
+use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 
 /// Drag token for horizontally resizing the mirrored AI Agent Dock.
 #[derive(Debug, Clone, Copy)]
@@ -35,7 +35,8 @@ impl AgentPanelView {
         let theme = cx.theme();
         let dock_side = self.state.config.dock_side;
 
-        let reserve_left_drag_strip = !is_fullscreen && dock_side == SidebarPosition::Left;
+        let reserve_left_drag_strip =
+            has_traffic_lights() && !is_fullscreen && dock_side == SidebarPosition::Left;
 
         let mut container = div()
             .id("agent-dock-panel")
@@ -213,7 +214,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip("Open Fullscreen AI Workspace (⌘I)")
+                    .tooltip(crate::actions::shortcut_text(
+                        "Open Fullscreen AI Workspace ({toggle_agent_fullscreen})",
+                    ))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -233,7 +236,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label("×")
-                    .tooltip("Hide Agent Dock (⌘L)")
+                    .tooltip(crate::actions::shortcut_text(
+                        "Hide Agent Dock ({toggle_agent_dock})",
+                    ))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.toggle_agent_dock(window, cx);
                     })),

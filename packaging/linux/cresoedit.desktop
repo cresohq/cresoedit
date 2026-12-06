@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CresoEdit
+GenericName=Code Editor
+Comment=GPU-rendered code editor with coding agents side by side
+Exec=cresoedit %F
+Icon=cresoedit
+Terminal=false
+Categories=Development;IDE;TextEditor;
+Keywords=code;editor;text;programming;agent;
+MimeType=text/plain;text/markdown;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-rust;text/x-python;text/x-go;text/x-java;text/x-php;text/javascript;text/css;text/html;text/xml;application/json;application/toml;application/yaml;application/xml;application/x-shellscript;
+StartupWMClass=cresoedit

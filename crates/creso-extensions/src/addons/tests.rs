@@ -294,3 +294,24 @@ fn image_tool_api_three_adds_annotations_and_keeps_older_packages_compatible()
     ));
     Ok(())
 }
+
+#[test]
+fn platforms_are_an_os_and_an_architecture() {
+    for platform in ["macos-aarch64", "linux-x86_64", "linux-aarch64"] {
+        assert!(super::valid_platform(platform), "{platform}");
+    }
+    for platform in [
+        "",
+        "linux",
+        "-x86_64",
+        "linux-",
+        "Linux-x86_64",
+        "linux x86_64",
+        "linux_gnu-x86_64",
+        "linux-x86.64",
+    ] {
+        assert!(!super::valid_platform(platform), "{platform}");
+    }
+    let current = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    assert!(super::valid_platform(&current), "{current}");
+}

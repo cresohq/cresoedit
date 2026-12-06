@@ -1,11 +1,19 @@
-//! Shortcut keystroke formatting, fixed non-customizable bindings, and keymap tests.
+//! Fixed, non-customizable bindings: the ones every style shares and the ones that depend on the
+//! [`KeyStyle`] (anything on the main modifier, plus each platform's own extras).
 
+use gpui_kit::base::input::{
+    Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
+    DeleteToPreviousWordStart, Indent, MoveEnd, MoveHome, MoveToEnd, MoveToNextWord,
+    MoveToPreviousWord, MoveToStart, Outdent, SelectAll, SelectToEnd, SelectToStart,
+    ToggleCodeActions,
+};
 use gpui_kit::component::input::{
     Paste, Redo, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
     SelectToStartOfLine, Undo,
 };
-use gpui_kit::{KeyBinding, Keystroke};
+use gpui_kit::{Action, KeyBinding, NoAction};
 
+use super::style::KeyStyle;
 use super::{
     CloseFileFind, CycleFindField, DismissModal, EDITOR_CONTEXT, MODAL_LIST_CONTEXT,
     MinimizeWindow, ModalSelectNext, ModalSelectPrev, NextTab, PrevTab, Quit, SIDEBAR_TREE_CONTEXT,
@@ -13,164 +21,51 @@ use super::{
     SidebarSelectPrev, TERMINAL_CONTEXT, TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
     ToggleLineComment, ZoomIn,
 };
+use crate::workspace::pdf_view::{
+    PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
+    PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
+};
 
-/// Converts a captured live GPUI [`Keystroke`] into a canonical keybinding string (e.g.
-/// `"cmd-shift-p"`). Returns `None` for bare modifier presses.
-pub(crate) fn keystroke_to_binding_string(keystroke: &Keystroke) -> Option<String> {
-    let key = keystroke.key.trim().to_ascii_lowercase();
-    if key.is_empty()
-        || matches!(
-            key.as_str(),
-            "shift"
-                | "control"
-                | "ctrl"
-                | "alt"
-                | "option"
-                | "platform"
-                | "command"
-                | "cmd"
-                | "meta"
-                | "super"
-                | "win"
-                | "fn"
-                | "capslock"
-        )
-    {
-        return None;
-    }
+/// Code editors only, not single-line inputs that share the `Input` context.
+const EDITOR_MODE_CONTEXT: &str = "Input && mode == editor";
+/// Selectable text outside inputs (Markdown, chat messages).
+const TEXT_VIEW_CONTEXT: &str = "TextView";
 
-    let mut parts: Vec<&str> = Vec::with_capacity(6);
-    if keystroke.modifiers.control {
-        parts.push("ctrl");
-    }
-    if keystroke.modifiers.platform {
-        parts.push("cmd");
-    }
-    if keystroke.modifiers.alt {
-        parts.push("alt");
-    }
-    if keystroke.modifiers.shift {
-        parts.push("shift");
-    }
-    if keystroke.modifiers.function {
-        parts.push("fn");
-    }
-    parts.push(&key);
-    Some(parts.join("-"))
+/// A fixed binding whose keystroke is written with `secondary-` and resolved for a style when it
+/// is registered (see [`super::style::resolve_binding`]).
+pub(super) struct StyledBinding {
+    pub(super) key: &'static str,
+    pub(super) context: Option<&'static str>,
+    pub(super) action: Box<dyn Action>,
 }
 
-/// Formats a GPUI keybinding string (e.g. `"cmd-shift-p"`) into a compact macOS glyph badge
-/// (`"⌘⇧P"`). A chord (`"cmd-k cmd-0"`) shows each keystroke, separated by a space (`"⌘K ⌘0"`).
-pub(crate) fn format_shortcut_display(binding: &str) -> String {
-    let trimmed = binding.trim();
-    if trimmed.is_empty() {
-        return String::from("Unbound");
+fn styled(key: &'static str, action: impl Action, context: Option<&'static str>) -> StyledBinding {
+    StyledBinding {
+        key,
+        context,
+        action: Box::new(action),
     }
-    trimmed
-        .split_whitespace()
-        .map(format_keystroke_display)
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
-/// Formats one keystroke of a binding (no spaces) as a glyph badge.
-fn format_keystroke_display(trimmed: &str) -> String {
-    if trimmed == "-" {
-        return String::from("-");
-    }
-
-    let (modifier_str, key_part) = trimmed.strip_suffix("--").map_or_else(
-        || {
-            trimmed
-                .rsplit_once('-')
-                .map_or((None, trimmed), |(prefix, key)| (Some(prefix), key))
-        },
-        |prefix| (Some(prefix), "-"),
-    );
-
-    let mut out = String::new();
-    if let Some(mods) = modifier_str {
-        for part in mods.split('-').filter(|p| !p.is_empty()) {
-            match part.to_ascii_lowercase().as_str() {
-                "ctrl" | "control" => out.push('⌃'),
-                "alt" | "option" => out.push('⌥'),
-                "shift" => out.push('⇧'),
-                "cmd" | "super" | "win" | "secondary" => out.push('⌘'),
-                "fn" => out.push_str("fn "),
-                other => {
-                    out.push_str(other);
-                    out.push('-');
-                }
-            }
-        }
-    }
-
-    let key_label = match key_part.to_ascii_lowercase().as_str() {
-        "up" => "↑".to_owned(),
-        "down" => "↓".to_owned(),
-        "left" => "←".to_owned(),
-        "right" => "→".to_owned(),
-        "enter" | "return" => "↩".to_owned(),
-        "backspace" => "⌫".to_owned(),
-        "delete" => "⌦".to_owned(),
-        "tab" => "⇥".to_owned(),
-        "escape" => "Esc".to_owned(),
-        "space" => "Space".to_owned(),
-        other => other.to_ascii_uppercase(),
-    };
-    out.push_str(&key_label);
-    out
-}
-
-pub(super) fn fixed_key_bindings() -> Vec<KeyBinding> {
+/// Bindings without the main modifier: the same keystrokes in every style, registered once.
+pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
+    let pdf = Some(PDF_CONTEXT);
     vec![
-        // Application & Window controls
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("cmd-m", MinimizeWindow, None),
-        KeyBinding::new("ctrl-cmd-f", ToggleFullscreen, None),
         // Modal & Find navigation
         KeyBinding::new("escape", DismissModal, None),
         KeyBinding::new("escape", CloseFileFind, Some("FileFind")),
         KeyBinding::new("escape", CloseFileFind, Some("FileFind && Input")),
         KeyBinding::new("tab", CycleFindField, Some("FileFind && Input")),
         KeyBinding::new("shift-tab", CycleFindField, Some("FileFind && Input")),
-        // Zoom keyboard layout aliases (US & German QWERTZ)
-        KeyBinding::new("cmd-=", ZoomIn, None),
-        KeyBinding::new("cmd-shift-=", ZoomIn, None),
-        // Standard macOS Option+Cmd+Left/Right tab cycling aliases alongside Ctrl+Tab
-        KeyBinding::new("cmd-alt-right", NextTab, None),
-        KeyBinding::new("cmd-alt-left", PrevTab, None),
-        // Toggle Line Comment keyboard layout aliases (German QWERTZ Shift+7 = `/`)
-        KeyBinding::new(
-            "cmd-shift-/",
-            ToggleLineComment,
-            Some("Input && mode == editor"),
-        ),
-        KeyBinding::new(
-            "cmd-shift-7",
-            ToggleLineComment,
-            Some("Input && mode == editor"),
-        ),
-        // Reinforced macOS editor selection/history bindings
+        // Reinforced word selection (Option on macOS, Alt on Linux)
         KeyBinding::new(
             "shift-alt-left",
             SelectToPreviousWordStart,
             Some(EDITOR_CONTEXT),
         ),
         KeyBinding::new("shift-alt-right", SelectToNextWordEnd, Some(EDITOR_CONTEXT)),
-        KeyBinding::new("shift-cmd-left", SelectToStartOfLine, Some(EDITOR_CONTEXT)),
-        KeyBinding::new("shift-cmd-right", SelectToEndOfLine, Some(EDITOR_CONTEXT)),
-        KeyBinding::new("cmd-z", Undo, Some(EDITOR_CONTEXT)),
-        KeyBinding::new("cmd-shift-z", Redo, Some(EDITOR_CONTEXT)),
-        #[cfg(target_os = "macos")]
-        KeyBinding::new("ctrl-v", Paste, Some("AgentComposer > Input")),
-        // Plain-text paste (agent composer skips attachments when Shift is held)
-        KeyBinding::new("cmd-shift-v", Paste, Some(EDITOR_CONTEXT)),
-        KeyBinding::new("ctrl-shift-v", Paste, Some(EDITOR_CONTEXT)),
-        // Sidebar navigation & history bindings
+        // Sidebar navigation
         KeyBinding::new("delete", SidebarDeleteSelected, Some(SIDEBAR_TREE_CONTEXT)),
-        KeyBinding::new("cmd-z", Undo, Some(SIDEBAR_TREE_CONTEXT)),
-        KeyBinding::new("cmd-shift-z", Redo, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("up", SidebarSelectPrev, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("down", SidebarSelectNext, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("shift-up", SidebarExtendPrev, Some(SIDEBAR_TREE_CONTEXT)),
@@ -183,138 +78,122 @@ pub(super) fn fixed_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("down", ModalSelectNext, Some(MODAL_LIST_CONTEXT)),
         KeyBinding::new("up", ModalSelectPrev, Some("ModalList && Input")),
         KeyBinding::new("down", ModalSelectNext, Some("ModalList && Input")),
+        // Focused PDF tab
+        KeyBinding::new("delete", PdfDelete, pdf),
+        KeyBinding::new("backspace", PdfDelete, pdf),
+        KeyBinding::new("escape", PdfEscape, pdf),
+        KeyBinding::new("pageup", PdfPageUp, pdf),
+        KeyBinding::new("pagedown", PdfPageDown, pdf),
+        KeyBinding::new("home", PdfFirstPage, pdf),
+        KeyBinding::new("end", PdfLastPage, pdf),
     ]
-    .into_iter()
-    .chain(pdf_key_bindings())
-    .collect()
 }
 
-/// Shortcuts of a focused PDF tab (find, copy, page tools, navigation).
-fn pdf_key_bindings() -> Vec<KeyBinding> {
-    use crate::workspace::pdf_view::{
-        PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight,
-        PdfLastPage, PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
-    };
-    let context = Some(PDF_CONTEXT);
+/// Bindings that depend on the style: everything on the main modifier, then the extras of the
+/// style's platform conventions.
+pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
+    let editor = Some(EDITOR_CONTEXT);
+    let editor_mode = Some(EDITOR_MODE_CONTEXT);
+    let sidebar = Some(SIDEBAR_TREE_CONTEXT);
+    let pdf = Some(PDF_CONTEXT);
+    let mut bindings = vec![
+        // Zoom keyboard layout aliases (US & German QWERTZ)
+        styled("secondary-=", ZoomIn, None),
+        styled("secondary-shift-=", ZoomIn, None),
+        // Toggle Line Comment keyboard layout aliases (German QWERTZ Shift+7 = `/`)
+        styled("secondary-shift-/", ToggleLineComment, editor_mode),
+        styled("secondary-shift-7", ToggleLineComment, editor_mode),
+        // Reinforced editor history bindings
+        styled("secondary-z", Undo, editor),
+        styled("secondary-shift-z", Redo, editor),
+        // Plain-text paste (agent composer skips attachments when Shift is held)
+        styled("secondary-shift-v", Paste, editor),
+        styled("ctrl-shift-v", Paste, editor),
+        // Sidebar history bindings
+        styled("secondary-z", Undo, sidebar),
+        styled("secondary-shift-z", Redo, sidebar),
+        // Focused PDF tab (find, copy, page tools, navigation)
+        styled("secondary-c", PdfCopy, pdf),
+        styled("secondary-a", PdfSelectAll, pdf),
+        styled("secondary-f", PdfFind, pdf),
+        styled("secondary-z", PdfUndo, pdf),
+        styled("secondary-shift-z", PdfRedo, pdf),
+        styled("secondary-shift-h", PdfHighlight, pdf),
+        styled("secondary-up", PdfFirstPage, pdf),
+        styled("secondary-down", PdfLastPage, pdf),
+    ];
+    match style {
+        KeyStyle::Mac => bindings.extend(mac_layout_bindings()),
+        KeyStyle::LinuxSuper => {
+            bindings.extend(mac_layout_bindings());
+            bindings.extend(mac_editing_bindings());
+            bindings.push(styled("f11", ToggleFullscreen, None));
+        }
+        KeyStyle::LinuxCtrl => bindings.extend([
+            styled("ctrl-q", Quit, None),
+            styled("f11", ToggleFullscreen, None),
+            // Browser-style tab cycling alongside Ctrl+Tab
+            styled("ctrl-pagedown", NextTab, None),
+            styled("ctrl-pageup", PrevTab, None),
+            // The terminal's own copy and paste keys: no shortcut may take them there.
+            styled("ctrl-shift-c", NoAction, Some(TERMINAL_CONTEXT)),
+            styled("ctrl-shift-v", NoAction, Some(TERMINAL_CONTEXT)),
+        ]),
+    }
+    // Emacs-style paste that macOS text fields offer everywhere.
+    if cfg!(target_os = "macos") {
+        bindings.push(styled("ctrl-v", Paste, Some("AgentComposer > Input")));
+    }
+    bindings
+}
+
+/// Application and window shortcuts of the macOS layout (Cmd on a Mac, Super on Linux).
+fn mac_layout_bindings() -> Vec<StyledBinding> {
+    let editor = Some(EDITOR_CONTEXT);
     vec![
-        KeyBinding::new("cmd-c", PdfCopy, context),
-        KeyBinding::new("cmd-a", PdfSelectAll, context),
-        KeyBinding::new("cmd-f", PdfFind, context),
-        KeyBinding::new("cmd-z", PdfUndo, context),
-        KeyBinding::new("cmd-shift-z", PdfRedo, context),
-        KeyBinding::new("cmd-shift-h", PdfHighlight, context),
-        KeyBinding::new("delete", PdfDelete, context),
-        KeyBinding::new("backspace", PdfDelete, context),
-        KeyBinding::new("escape", PdfEscape, context),
-        KeyBinding::new("pageup", PdfPageUp, context),
-        KeyBinding::new("pagedown", PdfPageDown, context),
-        KeyBinding::new("home", PdfFirstPage, context),
-        KeyBinding::new("end", PdfLastPage, context),
-        KeyBinding::new("cmd-up", PdfFirstPage, context),
-        KeyBinding::new("cmd-down", PdfLastPage, context),
+        // Application & Window controls
+        styled("secondary-q", Quit, None),
+        styled("secondary-m", MinimizeWindow, None),
+        styled("ctrl-secondary-f", ToggleFullscreen, None),
+        // Standard macOS Option+Cmd+Left/Right tab cycling aliases alongside Ctrl+Tab
+        styled("secondary-alt-right", NextTab, None),
+        styled("secondary-alt-left", PrevTab, None),
+        // Reinforced macOS editor selection bindings
+        styled("shift-secondary-left", SelectToStartOfLine, editor),
+        styled("shift-secondary-right", SelectToEndOfLine, editor),
+    ]
+}
+
+/// The macOS text-editing keys of the editor component. The component registers them only on
+/// macOS, so the macOS layout on Linux adds them here with Super in the role of Cmd. The
+/// component's own Ctrl bindings stay active next to them.
+fn mac_editing_bindings() -> Vec<StyledBinding> {
+    let editor = Some(EDITOR_CONTEXT);
+    let text = Some(TEXT_VIEW_CONTEXT);
+    vec![
+        styled("secondary-a", SelectAll, editor),
+        styled("secondary-c", Copy, editor),
+        styled("secondary-x", Cut, editor),
+        styled("secondary-v", Paste, editor),
+        styled("secondary-left", MoveHome, editor),
+        styled("secondary-right", MoveEnd, editor),
+        styled("secondary-up", MoveToStart, editor),
+        styled("secondary-down", MoveToEnd, editor),
+        styled("secondary-shift-up", SelectToStart, editor),
+        styled("secondary-shift-down", SelectToEnd, editor),
+        styled("alt-left", MoveToPreviousWord, editor),
+        styled("alt-right", MoveToNextWord, editor),
+        styled("secondary-backspace", DeleteToBeginningOfLine, editor),
+        styled("secondary-delete", DeleteToEndOfLine, editor),
+        styled("alt-backspace", DeleteToPreviousWordStart, editor),
+        styled("alt-delete", DeleteToNextWordEnd, editor),
+        styled("secondary-]", Indent, editor),
+        styled("secondary-[", Outdent, editor),
+        styled("secondary-.", ToggleCodeActions, editor),
+        styled("secondary-c", Copy, text),
+        styled("secondary-a", SelectAll, text),
     ]
 }
 
 #[cfg(test)]
-mod tests {
-    use gpui_kit::{Keystroke, Modifiers};
-
-    use super::{fixed_key_bindings, format_shortcut_display, keystroke_to_binding_string};
-    use crate::actions::SHORTCUT_SPECS;
-
-    #[test]
-    fn shortcut_action_ids_are_unique_snake_case() {
-        let mut seen = std::collections::BTreeSet::new();
-        for spec in SHORTCUT_SPECS {
-            assert!(
-                !spec.id.is_empty()
-                    && spec
-                        .id
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
-                "action id must be snake_case: {}",
-                spec.id
-            );
-            assert!(
-                seen.insert(spec.id),
-                "duplicate shortcut action id: {}",
-                spec.id
-            );
-        }
-    }
-
-    #[test]
-    fn all_default_key_bindings_parse_cleanly() {
-        let bindings = fixed_key_bindings();
-        assert!(!bindings.is_empty());
-        for spec in SHORTCUT_SPECS {
-            // A chord (`cmd-k cmd-0`) is a sequence of keystrokes separated by spaces.
-            for keystroke in spec.default_key.split_whitespace() {
-                assert!(
-                    Keystroke::parse(keystroke).is_ok(),
-                    "invalid default keystroke for {}: {}",
-                    spec.id,
-                    spec.default_key
-                );
-            }
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn ctrl_v_pastes_in_the_agent_composer() -> Result<(), Box<dyn std::error::Error>> {
-        use super::Paste;
-        use crate::actions::{AGENT_COMPOSER_CONTEXT, EDITOR_CONTEXT};
-        use gpui_kit::{KeyContext, Keymap};
-
-        let keymap = Keymap::new(fixed_key_bindings());
-        let context = [
-            KeyContext::parse(AGENT_COMPOSER_CONTEXT)?,
-            KeyContext::parse(EDITOR_CONTEXT)?,
-        ];
-        let keys = [Keystroke::parse("ctrl-v")?];
-        let (bindings, _) = keymap.bindings_for_input(&keys, &context);
-        assert!(
-            bindings
-                .iter()
-                .any(|binding| binding.action().partial_eq(&Paste))
-        );
-        let (bindings, _) = keymap.bindings_for_input(&keys, &[KeyContext::parse(EDITOR_CONTEXT)?]);
-        assert!(bindings.is_empty());
-        Ok(())
-    }
-
-    #[test]
-    fn shortcut_display_and_capture_formatting_work_cleanly() {
-        assert_eq!(format_shortcut_display("cmd-shift-p"), "⌘⇧P");
-        assert_eq!(format_shortcut_display("alt-up"), "⌥↑");
-        assert_eq!(format_shortcut_display("cmd--"), "⌘-");
-        assert_eq!(format_shortcut_display(""), "Unbound");
-        assert_eq!(format_shortcut_display("cmd-k cmd-0"), "⌘K ⌘0");
-        assert_eq!(format_shortcut_display("alt-cmd-["), "⌥⌘[");
-
-        let ks = Keystroke {
-            modifiers: Modifiers {
-                platform: true,
-                shift: true,
-                ..Modifiers::none()
-            },
-            key: String::from("k"),
-            key_char: None,
-        };
-        assert_eq!(
-            keystroke_to_binding_string(&ks),
-            Some(String::from("cmd-shift-k"))
-        );
-
-        let bare_mod = Keystroke {
-            modifiers: Modifiers {
-                platform: true,
-                ..Modifiers::none()
-            },
-            key: String::from("platform"),
-            key_char: None,
-        };
-        assert_eq!(keystroke_to_binding_string(&bare_mod), None);
-    }
-}
+mod tests;
