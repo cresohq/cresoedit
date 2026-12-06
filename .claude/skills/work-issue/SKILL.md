@@ -5,6 +5,6 @@ description: Implement a GitHub issue of cresohq/cresoedit end to end (branch, p
 
 Implement the issue given in the arguments exactly as described in `AGENTS.md` §7 ("Autonomous issue work"), together with the quality rules in §2–§5.
 
-1. Read the issue with `gh issue view <N> --comments`. If **Open questions** is not `None.`, ask the user those questions before writing code.
+1. Read the issue with `gh issue view <N> --comments`. If it has a `platform:` label (for example `platform:linux`) and this machine runs another OS (`uname -s`), stop and tell the user: it must be done on that platform (AGENTS.md §7.1), not through SSH from here. If **Open questions** is not `None.`, ask the user those questions before writing code.
 2. Follow §7.2 step by step: label, worktree branch from `origin/main` with the shared `target/`, plan comment, implementation with tests and changelog, full `./scripts/check.sh`, fresh review of the diff (the `code-review` skill), PR, CI.
 3. Merge or hand over per §7.3. Finish with the PR link, the render counts, and the manual test steps if you handed over.

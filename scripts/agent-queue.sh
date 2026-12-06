@@ -17,6 +17,9 @@
 # Bash reads a running script from the file as it goes: while a queue runs, change this file only
 # by replacing it (write a new file and `mv` it over), never by editing it in place.
 #
+# Platform: an issue labeled `platform:linux` (or `platform:macos`) must be implemented on that
+# operating system, so the queue only picks it on a machine that runs it. Other machines skip it.
+#
 # Order: issues labeled `priority` first, then oldest first. An issue whose body says
 # "Depends on #N" waits until #N is closed (its PR merged) or, with --branch, integrated on the
 # branch. Logs: target/agent-queue/.
@@ -93,11 +96,29 @@ say() {
     echo "[$(date +%H:%M:%S)] $*" | tee -a "${log_dir}/queue.log"
 }
 
-# Issue numbers in queue order: `priority` first, then oldest first.
+# The `platform:` label value of this machine (AGENTS.md §7.1).
+case "$(uname -s)" in
+    Linux) host_platform="linux" ;;
+    Darwin) host_platform="macos" ;;
+    *) host_platform="other" ;;
+esac
+
+# jq filter: true for an issue without `platform:` labels or with the label of this machine.
+platform_match='([.labels[].name | select(startswith("platform:"))] | all(. == "platform:'"${host_platform}"'"))'
+
+# Issue numbers in queue order: `priority` first, then oldest first. Issues for another platform
+# are left out.
 queue_order() {
     gh issue list -R "${repo}" --label agent:ready --state open --limit 100 \
         --json number,createdAt,labels \
-        --jq 'sort_by([([.labels[].name] | index("priority") | not), .createdAt]) | .[].number'
+        --jq "map(select(${platform_match})) | sort_by([([.labels[].name] | index(\"priority\") | not), .createdAt]) | .[].number"
+}
+
+# `agent:ready` issues that only another platform can work on.
+other_platform_issues() {
+    gh issue list -R "${repo}" --label agent:ready --state open --limit 100 \
+        --json number,labels \
+        --jq "map(select(${platform_match} | not)) | .[] | \"#\\(.number) (\\([.labels[].name | select(startswith(\"platform:\"))] | join(\",\")))\""
 }
 
 # True when the integration branch carries a commit with a `Closes #N` line that main does not have.
@@ -320,6 +341,10 @@ if [ -n "${branch}" ]; then
     say "Integration branch ${branch}, worktree ${worktree}"
 fi
 say "Order: $(queue_order | tr '\n' ' ')"
+skipped="$(other_platform_issues | tr '\n' ' ')"
+if [ -n "${skipped}" ]; then
+    say "Skipped on ${host_platform}: ${skipped}"
+fi
 if [ "${dry_run}" -eq 1 ]; then
     exit 0
 fi
