@@ -97,6 +97,11 @@ impl CresoWorkspace {
             .or_else(|| self.explorer.root_path().map(Path::to_path_buf))
     }
 
+    /// Whether this window has tabs. A launch must not open a project over them.
+    pub(crate) fn has_open_tabs(&self) -> bool {
+        !self.tabs.documents().is_empty()
+    }
+
     /// Opens `dir` as the project of this window. With `files`, these are its tabs and the last
     /// one is in front; without, the tabs of the project's last session come back.
     pub(crate) fn open_launch_project(

@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
-use super::{LaunchTargets, Step, plan};
+use super::{LaunchTargets, OpenWindow, Step, plan, unreadable_notice};
 
 fn targets(dirs: &[&str], files: &[&str]) -> LaunchTargets {
     LaunchTargets {
         dirs: paths(dirs),
         files: paths(files),
+        unreadable: Vec::new(),
     }
 }
 
@@ -13,8 +14,15 @@ fn paths(list: &[&str]) -> Vec<PathBuf> {
     list.iter().map(PathBuf::from).collect()
 }
 
-fn windows(roots: &[Option<&str>]) -> Vec<Option<PathBuf>> {
-    roots.iter().map(|root| root.map(PathBuf::from)).collect()
+/// Open windows with these project roots. A window without a project is empty.
+fn windows(roots: &[Option<&str>]) -> Vec<OpenWindow> {
+    roots
+        .iter()
+        .map(|root| OpenWindow {
+            root: root.map(PathBuf::from),
+            has_tabs: root.is_some(),
+        })
+        .collect()
 }
 
 #[test]
@@ -161,5 +169,49 @@ fn files_of_a_folder_opened_by_the_same_launch_become_its_tabs() {
             },
             Step::Focus(0)
         ]
+    );
+}
+
+#[test]
+fn a_folder_does_not_replace_the_tabs_of_a_window_without_a_project() {
+    // The window shows loose files, perhaps with edits that are not saved.
+    let notes = [OpenWindow {
+        root: None,
+        has_tabs: true,
+    }];
+    assert_eq!(
+        plan(&targets(&["/p"], &[]), &notes, Some(0)),
+        [Step::NewWindow {
+            project: Some(PathBuf::from("/p")),
+            files: Vec::new()
+        }]
+    );
+    // A loose file still joins the loose files of that window.
+    assert_eq!(
+        plan(&targets(&["/p"], &["/tmp/note.txt"]), &notes, Some(0)),
+        [
+            Step::OpenFiles {
+                window: 0,
+                files: paths(&["/tmp/note.txt"])
+            },
+            Step::NewWindow {
+                project: Some(PathBuf::from("/p")),
+                files: Vec::new()
+            },
+            Step::Focus(0)
+        ]
+    );
+}
+
+#[test]
+fn paths_that_cannot_be_opened_are_named() {
+    assert_eq!(unreadable_notice(&[]), None);
+    assert_eq!(
+        unreadable_notice(&paths(&["/p/TODO.md"])).as_deref(),
+        Some("Cannot open /p/TODO.md: it does not exist or cannot be read")
+    );
+    assert_eq!(
+        unreadable_notice(&paths(&["/p/a", "/p/b", "/p/c"])).as_deref(),
+        Some("Cannot open /p/a and 2 more: they do not exist or cannot be read")
     );
 }

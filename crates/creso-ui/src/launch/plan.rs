@@ -2,12 +2,39 @@
 
 use std::path::{Path, PathBuf};
 
-/// The existing paths of a launch, sorted by what they are.
+/// The paths of a launch, sorted by what they are.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct LaunchTargets {
     /// Folders, with links resolved like the project roots of open windows.
     pub(super) dirs: Vec<PathBuf>,
+    /// Files, with the links of their folder resolved.
     pub(super) files: Vec<PathBuf>,
+    /// Paths that do not exist or cannot be read. They open nothing.
+    pub(super) unreadable: Vec<PathBuf>,
+}
+
+/// What the window says about the paths of a launch that could not be opened.
+pub(super) fn unreadable_notice(paths: &[PathBuf]) -> Option<String> {
+    let (first, rest) = paths.split_first()?;
+    let first = first.display();
+    Some(if rest.is_empty() {
+        format!("Cannot open {first}: it does not exist or cannot be read")
+    } else {
+        format!(
+            "Cannot open {first} and {} more: they do not exist or cannot be read",
+            rest.len()
+        )
+    })
+}
+
+/// What a launch needs to know about an open window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct OpenWindow {
+    /// Its project folder, `None` without a project.
+    pub(super) root: Option<PathBuf>,
+    /// Whether it has tabs. Opening a project replaces them, so a window without a project
+    /// only takes a folder while it is empty: its tabs may hold edits that are not saved.
+    pub(super) has_tabs: bool,
 }
 
 /// One thing to do for a launch. A window is named by its position in the list given to [`plan`].
@@ -35,16 +62,31 @@ pub(super) enum Step {
 struct Destination {
     window: Option<usize>,
     root: Option<PathBuf>,
+    /// An open window without a project and without tabs: a folder may open in it.
+    free: bool,
     opens_project: bool,
     files: Vec<PathBuf>,
 }
 
 impl Destination {
-    const fn new(window: Option<usize>, root: Option<PathBuf>, opens_project: bool) -> Self {
+    /// An open window, as it is before the launch.
+    fn open(window: usize, state: &OpenWindow) -> Self {
         Self {
-            window,
-            root,
-            opens_project,
+            window: Some(window),
+            root: state.root.clone(),
+            free: state.root.is_none() && !state.has_tabs,
+            opens_project: false,
+            files: Vec::new(),
+        }
+    }
+
+    /// A window the launch opens, with `project` or without one.
+    const fn new_window(project: Option<PathBuf>) -> Self {
+        Self {
+            window: None,
+            root: project,
+            free: false,
+            opens_project: false,
             files: Vec::new(),
         }
     }
@@ -72,23 +114,22 @@ impl Destination {
 
 /// Plans a launch.
 ///
-/// `windows` holds the project root of every open window (`None` without a project) and `active`
-/// the position of the window in front.
+/// `windows` holds every open window and `active` the position of the window in front.
 ///
 /// - A folder that is open in a window brings that window to the front. Otherwise it opens in a
-///   window without a project, or in a new window.
+///   window that has neither a project nor tabs, or in a new window.
 /// - A file opens in the window whose project contains it (the innermost one), otherwise in the
 ///   active window.
 /// - A launch without paths brings the active window to the front.
 pub(super) fn plan(
     targets: &LaunchTargets,
-    windows: &[Option<PathBuf>],
+    windows: &[OpenWindow],
     active: Option<usize>,
 ) -> Vec<Step> {
     let mut destinations: Vec<Destination> = windows
         .iter()
         .enumerate()
-        .map(|(window, root)| Destination::new(Some(window), root.clone(), false))
+        .map(|(window, state)| Destination::open(window, state))
         .collect();
     let mut last = None;
     for dir in &targets.dirs {
@@ -129,8 +170,8 @@ pub(super) fn plan(
     steps
 }
 
-/// The destination for a folder: the window that shows it, a window without a project, or a new
-/// window.
+/// The destination for a folder: the window that shows it, an empty window without a project, or
+/// a new window.
 fn place_dir(destinations: &mut Vec<Destination>, dir: &Path) -> usize {
     if let Some(open) = destinations
         .iter()
@@ -141,13 +182,14 @@ fn place_dir(destinations: &mut Vec<Destination>, dir: &Path) -> usize {
     if let Some((free, destination)) = destinations
         .iter_mut()
         .enumerate()
-        .find(|(_, destination)| destination.root.is_none())
+        .find(|(_, destination)| destination.free)
     {
         destination.root = Some(dir.to_path_buf());
+        destination.free = false;
         destination.opens_project = true;
         return free;
     }
-    destinations.push(Destination::new(None, Some(dir.to_path_buf()), true));
+    destinations.push(Destination::new_window(Some(dir.to_path_buf())));
     destinations.len() - 1
 }
 
@@ -162,7 +204,7 @@ fn place_file(destinations: &mut Vec<Destination>, file: &Path, active: Option<u
         })
         .or_else(|| (!destinations.is_empty()).then_some(0))
         .unwrap_or_else(|| {
-            destinations.push(Destination::new(None, None, false));
+            destinations.push(Destination::new_window(None));
             destinations.len() - 1
         })
 }

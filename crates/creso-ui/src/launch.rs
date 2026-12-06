@@ -7,14 +7,14 @@
 
 mod plan;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_core::launch::instance::{Claim, InstanceListener, claim};
 use creso_core::{LaunchRequest, WindowSession, canonicalize_project_path};
 use gpui_kit::{AnyWindowHandle, App, Entity};
 use tracing::warn;
 
-use self::plan::{LaunchTargets, Step};
+use self::plan::{LaunchTargets, OpenWindow, Step};
 use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
@@ -33,7 +33,7 @@ pub(crate) fn claim_instance() -> Option<Launch> {
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     let request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
-    match claim(&creso_core::runtime_dir(), &request) {
+    match claim(&instance_dir(), &request) {
         Ok(Claim::Forwarded) => None,
         Ok(Claim::Primary(listener)) => Some(Launch {
             request,
@@ -47,6 +47,17 @@ pub(crate) fn claim_instance() -> Option<Launch> {
                 listener: None,
             })
         }
+    }
+}
+
+/// The folder of the instance lock and socket. A development build has its own, so it starts
+/// next to an installed CresoEdit instead of handing its launch over to it.
+fn instance_dir() -> PathBuf {
+    let dir = creso_core::runtime_dir();
+    if cfg!(debug_assertions) {
+        dir.join("dev")
+    } else {
+        dir
     }
 }
 
@@ -88,7 +99,7 @@ fn open_request(request: LaunchRequest, cx: &App) {
     .detach();
 }
 
-/// Sorts the paths into folders and files. Paths that cannot be read are left out.
+/// Sorts the paths into folders, files, and paths that cannot be read.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 fn read_targets(paths: Vec<PathBuf>) -> LaunchTargets {
     let mut targets = LaunchTargets::default();
@@ -100,11 +111,29 @@ fn read_targets(paths: Vec<PathBuf>) -> LaunchTargets {
                     targets.dirs.push(dir);
                 }
             }
-            Ok(_) => targets.files.push(path),
-            Err(err) => warn!(path = %path.display(), %err, "Cannot open a launch path"),
+            Ok(_) => {
+                let file = in_resolved_folder(&path);
+                if !targets.files.contains(&file) {
+                    targets.files.push(file);
+                }
+            }
+            Err(err) => {
+                warn!(path = %path.display(), %err, "Cannot open a launch path");
+                targets.unreadable.push(path);
+            }
         }
     }
     targets
+}
+
+/// `file` with the links of its folder resolved, like the project roots of open windows. A file
+/// given through a linked folder is then found in the project that contains it, and opens under
+/// the same path as from the Explorer. The file's own name stays as given.
+fn in_resolved_folder(file: &Path) -> PathBuf {
+    match (file.parent(), file.file_name()) {
+        (Some(folder), Some(name)) => canonicalize_project_path(folder).join(name),
+        _ => file.to_path_buf(),
+    }
 }
 
 fn open_targets(targets: &LaunchTargets, cx: &mut App) {
@@ -114,9 +143,15 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
         .iter()
         .filter_map(|tracked| Some((tracked.handle, tracked.workspace.upgrade()?)))
         .collect();
-    let roots: Vec<Option<PathBuf>> = windows
+    let open: Vec<OpenWindow> = windows
         .iter()
-        .map(|(_, workspace)| workspace.read(cx).launch_project_root())
+        .map(|(_, workspace)| {
+            let workspace = workspace.read(cx);
+            OpenWindow {
+                root: workspace.launch_project_root(),
+                has_tabs: workspace.has_open_tabs(),
+            }
+        })
         .collect();
     let active = cx.active_window().and_then(|active| {
         windows
@@ -124,7 +159,11 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
             .position(|(handle, _)| handle.window_id() == active.window_id())
     });
 
-    for step in plan::plan(targets, &roots, active) {
+    let mut front = active;
+    for step in plan::plan(targets, &open, active) {
+        if let Step::Focus(window) = &step {
+            front = Some(*window);
+        }
         match step {
             Step::OpenFiles { window, files } => {
                 update_workspace(windows.get(window), cx, |workspace, window, cx| {
@@ -153,6 +192,13 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
                 }
             }
         }
+    }
+    // A path that does not exist opens nothing. Say so in the window that came to the front.
+    if let Some(notice) = plan::unreadable_notice(&targets.unreadable) {
+        update_workspace(windows.get(front.unwrap_or(0)), cx, |workspace, _, cx| {
+            workspace.set_error(notice);
+            cx.notify();
+        });
     }
     cx.activate(true);
 }
