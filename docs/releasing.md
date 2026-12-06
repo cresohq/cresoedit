@@ -49,7 +49,7 @@ Build and sign the release on your Mac, then create the GitHub draft:
 
 The script selects the matching tag, verifies that GitHub has the same commit, and reuses the shared Cargo target directory and cached Sparkle tools. For an earlier tagged commit, it builds from a temporary snapshot and keeps your current branch checked out.
 
-The script saves the ZIP, signed appcast, and release notes under `dist/release/`, uploads them to a draft, and prints its URL. Use `--local-only` to prepare files without creating a draft, or use an existing output directory to skip the build:
+The script saves the ZIP, signed appcast, and release notes under `dist/release/`, uploads them to a draft together with the Linux packages (see [Linux packages](#linux-packages)), and prints its URL. Use `--local-only` to prepare files without creating a draft, or use an existing output directory to skip the build:
 
 ```bash
 ./scripts/prepare-macos-release.sh --draft-only dist/release/v1.2.0.ABC123
@@ -69,7 +69,11 @@ Open the printed URL, review the draft, and click **Publish release**. GitHub th
 
 The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
 
-Build them with the **Linux Packages** workflow, which uses the oldest runner per architecture (`ubuntu-22.04` for x86_64, `ubuntu-24.04-arm` for aarch64) so the packages also run on older distributions. It publishes nothing. Start it for the release tag, download its artifacts, and attach them to the draft **before** you publish it:
+They are built by the **Linux Packages** workflow, which uses the oldest runner per architecture (`ubuntu-22.04` for x86_64, `ubuntu-24.04-arm` for aarch64) so the packages also run on older distributions. The workflow itself publishes nothing.
+
+`./scripts/prepare-macos-release.sh` takes care of it: right after it checks the pushed tag, it starts the workflow for that tag (or reuses a run for the same commit that succeeded or is still running), so GitHub builds the Linux packages while the Mac builds and notarizes. After it creates the draft, it waits for the run, checks that all six packages and their `.sha256` files are there, and attaches them. If the run fails, fix it and rerun with `--draft-only <release dir>`; it attaches to the existing draft. `--skip-linux` leaves the Linux packages out. Publish only after the draft lists them, or Linux installs see a release without packages.
+
+To run the workflow by hand:
 
 ```bash
 tag=v1.2.0

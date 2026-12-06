@@ -2,13 +2,15 @@
 set -euo pipefail
 
 if [[ "${1:-}" == "--help" ]]; then
-    echo "Usage: $0 [--local-only [--unsigned] | --draft-only RELEASE_DIR | --check-signing]"
+    echo "Usage: $0 [--local-only [--unsigned] | --draft-only RELEASE_DIR | --check-signing] [--skip-linux]"
     echo "Builds, Developer-ID signs, notarizes, staples, and Sparkle-signs a macOS release,"
-    echo "then creates a GitHub draft from the pushed tag."
+    echo "then creates a GitHub draft from the pushed tag. The Linux Packages workflow runs on"
+    echo "GitHub at the same time; its packages are attached to the draft."
     echo "  --local-only              Build, sign, and notarize without creating a draft."
     echo "  --unsigned                Ad-hoc sign and skip notarization (only with --local-only)."
     echo "  --draft-only RELEASE_DIR  Create a draft from previously built release files."
     echo "  --check-signing           Verify Developer ID certificate and notarytool profile."
+    echo "  --skip-linux              Do not build or attach the Linux packages."
     echo ""
     echo "Environment variables:"
     echo "  CRESO_CODESIGN_IDENTITY   Developer ID Application identity (auto-detected if unique)."
@@ -28,9 +30,14 @@ source "$root_dir/scripts/macos-signing.sh"
 
 mode=""
 unsigned=0
+skip_linux=0
 draft_dir=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --skip-linux)
+            skip_linux=1
+            shift
+            ;;
         --local-only)
             [[ -z "$mode" ]] || fail "Run $0 --help for usage."
             mode="--local-only"
@@ -82,6 +89,67 @@ check_appcast() {
         fail "Expected a signed appcast pointing to the release archive."
 }
 
+linux_workflow="linux-packages.yml"
+linux_run_id=""
+
+# Prints the id of a Linux Packages run for this tag and commit that succeeded or is still running.
+find_linux_run() {
+    local tag="$1" source_commit="$2"
+    gh run list --repo "$release_repo" --workflow "$linux_workflow" --limit 30 \
+        --json databaseId,headBranch,headSha,status,conclusion \
+        --jq "[.[] | select(.headBranch == \"$tag\" and .headSha == \"$source_commit\"
+              and (.status != \"completed\" or .conclusion == \"success\"))][0].databaseId // empty"
+}
+
+# Starts the Linux Packages workflow for the tag (or reuses a matching run) and sets linux_run_id.
+start_linux_packages() {
+    local tag="$1" source_commit="$2"
+    [[ "$skip_linux" -eq 0 ]] || return 0
+    linux_run_id="$(find_linux_run "$tag" "$source_commit")"
+    if [[ -n "$linux_run_id" ]]; then
+        printf 'Reusing Linux Packages run %s for %s\n' "$linux_run_id" "$tag"
+        return 0
+    fi
+    gh workflow run "$linux_workflow" --repo "$release_repo" --ref "$tag" ||
+        fail "Could not start the Linux Packages workflow for $tag."
+    for _ in $(seq 1 30); do
+        sleep 4
+        linux_run_id="$(find_linux_run "$tag" "$source_commit")"
+        if [[ -n "$linux_run_id" ]]; then
+            printf 'Linux Packages run %s builds %s on GitHub\n' "$linux_run_id" "$tag"
+            return 0
+        fi
+    done
+    fail "The Linux Packages run for $tag did not show up. Check the Actions tab, or pass --skip-linux."
+}
+
+# Waits for the Linux Packages run, checks the expected files, and attaches them to the draft.
+attach_linux_packages() {
+    local dir="$1" tag="$2" source_commit="$3" version="${2#v}" linux_dir name
+    [[ "$skip_linux" -eq 0 ]] || return 0
+    [[ -n "$linux_run_id" ]] || start_linux_packages "$tag" "$source_commit"
+    printf 'Waiting for Linux Packages run %s...\n' "$linux_run_id"
+    gh run watch "$linux_run_id" --repo "$release_repo" --exit-status --interval 30 >/dev/null ||
+        fail "Linux Packages run $linux_run_id failed. The draft has no Linux packages yet; rerun with --draft-only $dir."
+    linux_dir="$dir/linux"
+    rm -rf -- "$linux_dir"
+    gh run download "$linux_run_id" --repo "$release_repo" --dir "$linux_dir" ||
+        fail "Could not download the Linux packages of run $linux_run_id."
+    local files=()
+    for name in "CresoEdit-$version-x86_64.AppImage" "CresoEdit-$version-aarch64.AppImage" \
+        "cresoedit_${version}_amd64.deb" "cresoedit_${version}_arm64.deb" \
+        "cresoedit-$version-linux-x86_64.tar.gz" "cresoedit-$version-linux-aarch64.tar.gz"; do
+        local package checksum
+        package="$(find "$linux_dir" -type f -name "$name" -print -quit)"
+        checksum="$(find "$linux_dir" -type f -name "$name.sha256" -print -quit)"
+        [[ -s "$package" && -s "$checksum" ]] || fail "Run $linux_run_id did not produce $name and $name.sha256."
+        files+=("$package" "$checksum")
+    done
+    gh release upload "$tag" "${files[@]}" --repo "$release_repo" --clobber ||
+        fail "Could not attach the Linux packages to the $tag draft."
+    printf 'Attached %s Linux files to the %s draft\n' "${#files[@]}" "$tag"
+}
+
 create_draft() {
     local dir="$1" tag="$2" source_commit="$3" existing url
     verify_remote_tag "$tag" "$source_commit"
@@ -89,6 +157,7 @@ create_draft() {
         --jq 'if .isDraft then "draft " + .url else "published " + .url end' 2>/dev/null)" || existing=""
     case "$existing" in
         draft\ *)
+            attach_linux_packages "$dir" "$tag" "$source_commit"
             printf 'Existing GitHub draft, review its attachments: %s\n' "${existing#draft }"
             return 0
             ;;
@@ -104,6 +173,7 @@ create_draft() {
         fi
         fail "Draft creation did not complete. Release files are available at $dir."
     fi
+    attach_linux_packages "$dir" "$tag" "$source_commit"
     printf 'GitHub release draft: %s\n' "$url"
 }
 
@@ -151,6 +221,8 @@ if tag_commit="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; the
 fi
 if [[ "$mode" != --local-only ]]; then
     verify_remote_tag "$tag" "$source_commit"
+    # The Linux packages build on GitHub while this Mac builds and notarizes.
+    start_linux_packages "$tag" "$source_commit"
 fi
 
 changelog="$(git show "$source_commit:CHANGELOG.md")"
