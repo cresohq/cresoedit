@@ -22,9 +22,7 @@ use std::collections::BTreeMap;
 use gpui_kit::Keystroke;
 
 pub(crate) use self::defaults::default_key;
-pub(crate) use self::keymap::{
-    apply_customizable_keybindings, apply_shortcut_style, bind_initial_keys,
-};
+pub(crate) use self::keymap::{bind_initial_keys, rebind_keys};
 pub(crate) use self::labels::shortcut_text;
 pub(crate) use self::shortcut_specs::{SHORTCUT_SPECS, ShortcutSpec};
 pub(crate) use self::style::{

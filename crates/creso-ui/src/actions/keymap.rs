@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use creso_core::ShortcutStyle;
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
@@ -21,6 +22,11 @@ const QUICK_OPEN_ALIAS: &str = "secondary-p";
 /// plain Ctrl+letter (see [`shell_keys`]).
 const KEPT_IN_TERMINAL: &[&str] = &["toggle_terminal"];
 
+/// How many bindings at the start of the keymap depend on neither the style nor the user's
+/// overrides: those of the UI components (text input, lists, menus), then
+/// [`plain_key_bindings`]. A change of style puts them back on the keys it disables.
+static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
+
 /// Puts the configured style in effect, then registers the fixed keybindings plus all
 /// customizable shortcuts (with user overrides).
 pub(crate) fn bind_initial_keys(
@@ -31,28 +37,91 @@ pub(crate) fn bind_initial_keys(
     let style = KeyStyle::from_config(configured);
     set_current(style);
     cx.bind_keys(plain_key_bindings());
+    BASE_BINDING_COUNT.store(
+        cx.key_bindings().borrow().bindings().len(),
+        Ordering::Relaxed,
+    );
     cx.bind_keys(styled_bindings(style, cx));
     apply_customizable_keybindings(overrides, &overridden_default_keys(overrides, style), cx)
 }
 
+/// Puts the shortcut style (Linux) and the user's overrides in effect while the app runs.
+/// `previously_bound` holds the customizable shortcuts as they are bound now; the result holds
+/// them as they are bound afterwards.
+pub(crate) fn rebind_keys(
+    overrides: &BTreeMap<String, String>,
+    configured: ShortcutStyle,
+    previously_bound: &[BoundShortcutKey],
+    cx: &mut App,
+) -> Vec<BoundShortcutKey> {
+    match apply_shortcut_style(configured, overrides, previously_bound, cx) {
+        Some(as_at_start) => apply_customizable_keybindings(overrides, &as_at_start, cx),
+        None => apply_customizable_keybindings(overrides, previously_bound, cx),
+    }
+}
+
 /// Puts the configured style in effect while the app runs. When it differs from the current
-/// one, the fixed bindings move to the new style and every window is redrawn with the new
-/// labels. Follow it with [`apply_customizable_keybindings`], which moves the customizable
-/// shortcuts. Returns whether the style changed (never on macOS).
-pub(crate) fn apply_shortcut_style(configured: ShortcutStyle, cx: &mut App) -> bool {
+/// one, the keys of the previous style stop working (the fixed ones and `previously_bound`, the
+/// customizable ones), the fixed bindings of the new style are bound, and every window is
+/// redrawn with the new labels.
+///
+/// Returns the keys the following [`apply_customizable_keybindings`] has to disable, the same as
+/// at a start in the new style. `None` when the style did not change (always on macOS).
+fn apply_shortcut_style(
+    configured: ShortcutStyle,
+    overrides: &BTreeMap<String, String>,
+    previously_bound: &[BoundShortcutKey],
+    cx: &mut App,
+) -> Option<Vec<BoundShortcutKey>> {
     let previous = KeyStyle::current();
     if !set_current(KeyStyle::from_config(configured)) {
-        return false;
+        return None;
     }
+    let style = KeyStyle::current();
     let mut bindings = Vec::new();
     for binding in styled_key_bindings(previous) {
         let key = resolve_binding(binding.key, previous);
         bindings.extend(load_binding(&key, Box::new(NoAction), binding.context, cx));
     }
-    bindings.extend(styled_bindings(KeyStyle::current(), cx));
+    for (key, context) in previously_bound {
+        bindings.extend(load_binding(key, Box::new(NoAction), *context, cx));
+    }
+    let restored = {
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let base = BASE_BINDING_COUNT.load(Ordering::Relaxed);
+        let disabled: Vec<&KeyBinding> = keymap
+            .bindings()
+            .skip(base)
+            .filter(|binding| binding.action().as_any().is::<NoAction>())
+            .chain(&bindings)
+            .collect();
+        bindings_behind(keymap.bindings().take(base), &disabled)
+    };
+    bindings.extend(restored);
+    bindings.extend(styled_bindings(style, cx));
     cx.bind_keys(bindings);
     cx.refresh_windows();
-    true
+    Some(overridden_default_keys(overrides, style))
+}
+
+/// The bindings of `base` on a key that one of `disabled` takes, in their order.
+///
+/// A [`NoAction`] silences every binding that ranks below it, not only the one it is meant
+/// for: the text input's own `Ctrl+Z` goes with the app's. A start in the new style has no such
+/// entries, so after a change of style the base bindings are bound again on top of them. The
+/// bindings of the new style and the user's follow, as at a start.
+fn bindings_behind<'a>(
+    base: impl Iterator<Item = &'a KeyBinding>,
+    disabled: &[&KeyBinding],
+) -> Vec<KeyBinding> {
+    base.filter(|binding| {
+        disabled
+            .iter()
+            .any(|off| off.keystrokes() == binding.keystrokes())
+    })
+    .cloned()
+    .collect()
 }
 
 /// The style's fixed bindings, plus the terminal pass-through for the plain Ctrl keys among them.
@@ -155,7 +224,7 @@ fn overridden_default_keys(
 /// Applies updated customizable shortcut bindings live, unbinding previously bound keys via
 /// [`NoAction`] so changed shortcuts take effect immediately without restarting. Also refreshes
 /// the shortcut labels shown in the UI.
-pub(crate) fn apply_customizable_keybindings(
+fn apply_customizable_keybindings(
     overrides: &BTreeMap<String, String>,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,

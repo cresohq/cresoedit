@@ -109,6 +109,35 @@ enum CheckKind {
     Manual,
 }
 
+/// What a check does in a phase.
+#[derive(Debug, PartialEq, Eq)]
+enum CheckStep {
+    /// Ask for the latest release.
+    Probe,
+    /// Show what is already known again.
+    ShowAgain,
+    /// Leave everything as it is.
+    Skip,
+}
+
+/// A running check or install is left alone. An update that is installed or downloaded and
+/// waits for the user is never asked for again: the running version is still the old one, so
+/// the answer would offer the same release and install it a second time. An update that is
+/// only known is asked for again when the user checks, not on the timer.
+const fn check_step(phase: &UpdatePhase, kind: CheckKind) -> CheckStep {
+    match (phase, kind) {
+        (UpdatePhase::RestartRequired | UpdatePhase::InstallerReady, CheckKind::Manual) => {
+            CheckStep::ShowAgain
+        }
+        (UpdatePhase::Checking | UpdatePhase::Installing, _)
+        | (
+            UpdatePhase::Available | UpdatePhase::RestartRequired | UpdatePhase::InstallerReady,
+            CheckKind::Automatic,
+        ) => CheckStep::Skip,
+        _ => CheckStep::Probe,
+    }
+}
+
 #[derive(Debug, Error)]
 enum UpdateError {
     #[error("Install a CresoEdit release to use in-app updates.")]
@@ -349,24 +378,17 @@ fn schedule_daily_check(cx: &App) -> Task<()> {
 }
 
 fn start_check(cx: &mut App, kind: CheckKind) {
-    let phase = &cx.global::<UpdateState>().phase;
-    if matches!(phase, UpdatePhase::Checking | UpdatePhase::Installing) {
-        return;
-    }
-    // Keep an already-known update visible; no need to re-probe on the timer. The same holds
-    // for an update that is installed or downloaded and waits for the user.
-    if kind == CheckKind::Automatic
-        && matches!(
-            phase,
-            UpdatePhase::Available | UpdatePhase::RestartRequired | UpdatePhase::InstallerReady
-        )
-    {
+    let step = check_step(&cx.global::<UpdateState>().phase, kind);
+    if step == CheckStep::Skip {
         return;
     }
     if kind == CheckKind::Manual {
         cx.update_global::<UpdateState, _>(|state, _| {
             state.dismissed = false;
         });
+    }
+    if step == CheckStep::ShowAgain {
+        return;
     }
     set_phase(UpdatePhase::Checking, cx);
     let background = cx.background_executor().clone();
@@ -409,4 +431,41 @@ fn set_phase(phase: UpdatePhase, cx: &mut App) {
     cx.update_global::<UpdateState, _>(|state, _| {
         state.phase = phase;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CheckKind, CheckStep, UpdatePhase, check_step};
+
+    #[test]
+    fn a_check_never_replaces_an_update_that_waits_for_the_user() {
+        for waiting in [UpdatePhase::RestartRequired, UpdatePhase::InstallerReady] {
+            assert_eq!(
+                check_step(&waiting, CheckKind::Manual),
+                CheckStep::ShowAgain
+            );
+            assert_eq!(check_step(&waiting, CheckKind::Automatic), CheckStep::Skip);
+        }
+        for busy in [UpdatePhase::Checking, UpdatePhase::Installing] {
+            assert_eq!(check_step(&busy, CheckKind::Manual), CheckStep::Skip);
+            assert_eq!(check_step(&busy, CheckKind::Automatic), CheckStep::Skip);
+        }
+        // A known update is looked up again by the user, not by the timer.
+        assert_eq!(
+            check_step(&UpdatePhase::Available, CheckKind::Manual),
+            CheckStep::Probe
+        );
+        assert_eq!(
+            check_step(&UpdatePhase::Available, CheckKind::Automatic),
+            CheckStep::Skip
+        );
+        for idle in [
+            UpdatePhase::Idle,
+            UpdatePhase::UpToDate,
+            UpdatePhase::Failed(String::from("offline")),
+        ] {
+            assert_eq!(check_step(&idle, CheckKind::Manual), CheckStep::Probe);
+            assert_eq!(check_step(&idle, CheckKind::Automatic), CheckStep::Probe);
+        }
+    }
 }

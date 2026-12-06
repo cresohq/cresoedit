@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
-use super::{binding_contexts, is_shell_key, overridden_default_keys, shell_keys};
+use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
+
+use super::{binding_contexts, bindings_behind, is_shell_key, overridden_default_keys, shell_keys};
 use crate::actions::style::KeyStyle;
-use crate::actions::{EDITOR_CONTEXT, SHORTCUT_SPECS, TERMINAL_CONTEXT};
+use crate::actions::{EDITOR_CONTEXT, NewTab, NextTab, PrevTab, SHORTCUT_SPECS, TERMINAL_CONTEXT};
 
 #[test]
 fn startup_disables_only_overridden_defaults() {
@@ -118,5 +120,36 @@ fn toggle_terminal_is_also_bound_inside_the_terminal_under_ctrl() -> Result<(), 
             other.id
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_change_of_style_keeps_what_the_components_bind_on_a_disabled_key()
+-> Result<(), Box<dyn std::error::Error>> {
+    // `NextTab` stands for the text input's own undo on Ctrl+Z, `NewTab` for the app's.
+    let base = vec![
+        KeyBinding::new("ctrl-z", NextTab, Some(EDITOR_CONTEXT)),
+        KeyBinding::new("ctrl-y", PrevTab, Some(EDITOR_CONTEXT)),
+    ];
+    let previous_style = KeyBinding::new("ctrl-z", NewTab, Some(EDITOR_CONTEXT));
+    let disabled = KeyBinding::new("ctrl-z", NoAction, Some(EDITOR_CONTEXT));
+    let key = [Keystroke::parse("ctrl-z")?];
+    let input = [KeyContext::parse(EDITOR_CONTEXT)?];
+
+    let mut bindings = base.clone();
+    bindings.extend([previous_style, disabled.clone()]);
+    let (bound, _) = Keymap::new(bindings.clone()).bindings_for_input(&key, &input);
+    assert!(bound.is_empty(), "NoAction silences the component as well");
+
+    let restored = bindings_behind(base.iter(), &[&disabled]);
+    assert_eq!(restored.len(), 1, "only the binding on the disabled key");
+    bindings.extend(restored);
+    let (bound, _) = Keymap::new(bindings).bindings_for_input(&key, &input);
+    assert_eq!(bound.len(), 1);
+    assert!(
+        bound
+            .first()
+            .is_some_and(|binding| binding.action().partial_eq(&NextTab))
+    );
     Ok(())
 }

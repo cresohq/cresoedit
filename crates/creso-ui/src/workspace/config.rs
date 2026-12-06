@@ -47,8 +47,7 @@ impl CresoWorkspace {
 
     /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app.
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
-        crate::actions::apply_shortcut_style(self.config.shortcut_style, cx);
-        app_state::reapply_keybindings(&self.config.keybindings, cx);
+        app_state::reapply_keybindings(&self.config, cx);
     }
 
     /// Switches between Ctrl and Super-as-Cmd shortcuts (Linux only; macOS ignores the value).
@@ -133,7 +132,11 @@ impl CresoWorkspace {
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
+        let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
         self.config = next;
+        if auto_check_changed {
+            crate::updater::set_auto_check(self.config.auto_check_updates, cx);
+        }
         self.sync_pdf_toolbar(cx);
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
