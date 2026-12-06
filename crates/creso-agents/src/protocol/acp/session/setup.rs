@@ -6,7 +6,7 @@ use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::debug;
 
-use super::super::background::acp_client_capabilities;
+use super::super::background::{acp_client_capabilities, acp_session_params};
 use super::super::commands::parse_available_commands;
 use super::super::mapping::{
     acp_title, acp_title_event, acp_title_update, acp_update_kind,
@@ -275,14 +275,14 @@ fn open_or_resume_acp_session(
         || {
             let res = rpc.call(
                 "session/new",
-                &json!({ "cwd": cwd, "mcpServers": [] }),
+                &acp_session_params(spec.provider, &cwd, None),
                 RPC_INIT_TIMEOUT,
             );
             (res, None)
         },
         |existing_id| match rpc.call(
             "session/load",
-            &json!({ "sessionId": existing_id, "cwd": cwd, "mcpServers": [] }),
+            &acp_session_params(spec.provider, &cwd, Some(existing_id)),
             RPC_INIT_TIMEOUT,
         ) {
             Ok(val) => (Ok(val), Some(existing_id.to_owned())),
@@ -294,7 +294,7 @@ fn open_or_resume_acp_session(
                 );
                 let fresh = rpc.call(
                     "session/new",
-                    &json!({ "cwd": cwd, "mcpServers": [] }),
+                    &acp_session_params(spec.provider, &cwd, None),
                     RPC_INIT_TIMEOUT,
                 );
                 (fresh, None)
