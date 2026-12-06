@@ -2,6 +2,7 @@
 //!
 //! The workspace applies the returned effects after updating the session data.
 
+mod background;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -16,6 +17,7 @@ use creso_agents::{
     clamp_chat_title,
 };
 
+use self::background::{apply_autonomous_turn, background_effect, settle_out_of_turn};
 use super::state::{AgentSessionState, PlanHandoff};
 
 pub(crate) enum Effect {
@@ -28,6 +30,10 @@ pub(crate) enum Effect {
         option_id: String,
     },
     AccountUpdated,
+    /// The agent started a turn on its own.
+    TurnStarted,
+    /// Background tasks or the scheduled wake-up changed.
+    BackgroundChanged,
     TurnCompleted {
         stop_reason: Option<String>,
         outcome: TurnOutcome,
@@ -59,6 +65,9 @@ pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionI
         | AgentEvent::UsageUpdated { local_id, .. }
         | AgentEvent::AccountUpdated { local_id, .. }
         | AgentEvent::CodexCheckpointRecorded { local_id, .. }
+        | AgentEvent::AutonomousTurnStarted { local_id, .. }
+        | AgentEvent::BackgroundTaskUpdated { local_id, .. }
+        | AgentEvent::WakeupChanged { local_id, .. }
         | AgentEvent::TurnCompleted { local_id, .. }
         | AgentEvent::Error { local_id, .. }
         | AgentEvent::Exited { local_id, .. } => Some(local_id),
@@ -105,6 +114,16 @@ pub(crate) fn reduce_agent_event(
             }
             Effect::Error(message)
         }
+        AgentEvent::AutonomousTurnStarted { cause, .. } => session
+            .map_or(Effect::None, |session| {
+                apply_autonomous_turn(session, &cause, now)
+            }),
+        AgentEvent::BackgroundTaskUpdated { task, .. } => session.map_or(Effect::None, |session| {
+            background_effect(session.background.apply_task(task))
+        }),
+        AgentEvent::WakeupChanged { change, .. } => session.map_or(Effect::None, |session| {
+            background_effect(session.background.apply_wakeup(change))
+        }),
         other => session.map_or(Effect::None, |session| {
             reduce_session_update(session, other)
         }),
@@ -112,6 +131,21 @@ pub(crate) fn reduce_agent_event(
 }
 
 fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
+    let out_of_turn = session.run_state == AgentRunState::Idle
+        && matches!(
+            event,
+            AgentEvent::TextDelta { .. }
+                | AgentEvent::ThinkingDelta { .. }
+                | AgentEvent::ToolCallUpdated { .. }
+        );
+    let effect = reduce_update(session, event);
+    if out_of_turn {
+        return settle_out_of_turn(session);
+    }
+    effect
+}
+
+fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
     match event {
         AgentEvent::Connected {
             remote_session_id,
@@ -201,6 +235,9 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
             Effect::Exited
         }
         AgentEvent::SessionsListed { .. }
+        | AgentEvent::AutonomousTurnStarted { .. }
+        | AgentEvent::BackgroundTaskUpdated { .. }
+        | AgentEvent::WakeupChanged { .. }
         | AgentEvent::PermissionRequested { .. }
         | AgentEvent::PlanRequested { .. }
         | AgentEvent::TurnCompleted { .. }
@@ -358,6 +395,7 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     }
     session.pending_permission = None;
     session.text_needs_break = false;
+    session.autonomous_notice = None;
 
     let outcome = if session.pending_plan.is_some() {
         if !session.ephemeral {
@@ -413,6 +451,9 @@ fn note_user_stop(session: &mut AgentSessionState) {
 fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
     session.send_now = None;
+    // Background work and wake-ups end with the CLI process.
+    session.background.clear();
+    session.autonomous_notice = None;
     if let Some(last) = session.messages.last_mut().filter(|last| {
         last.is_streaming
             || last

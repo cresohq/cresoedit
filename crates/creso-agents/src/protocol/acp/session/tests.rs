@@ -17,9 +17,9 @@ fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> 
         }
     });
 
-    let usage = Arc::default();
+    let mut state = AcpEventLoopState::default();
     let (events, received) = async_channel::unbounded();
-    handle_acp_notification(7, "chat-1", "session/update", &params, &usage, &events);
+    handle_acp_notification(7, "chat-1", "session/update", &params, &mut state, &events);
     assert!(matches!(
         received.try_recv()?,
         AgentEvent::TextDelta { local_id: 7, delta } if delta == "Done."
@@ -30,6 +30,24 @@ fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> 
     ));
     assert!(received.is_empty());
     Ok(())
+}
+
+/// Launch spec for a fake Claude agent run by `/bin/sh` in `cwd`.
+fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
+    SessionLaunchSpec {
+        provider: ProviderId::Claude,
+        binary: PathBuf::from("/bin/sh"),
+        profile: None,
+        cwd: cwd.to_path_buf(),
+        resume_remote_id: None,
+        initial_model: None,
+        initial_config: BTreeMap::new(),
+        approval_mode: ApprovalMode::Ask,
+        codex_network_access: false,
+        oneshot_text: false,
+        unattended: false,
+        extra_env: Vec::new(),
+    }
 }
 
 /// Collects session events until `done` matches one, failing after a few seconds.
@@ -66,20 +84,7 @@ IFS= read -r next"#;
     let dir = tempfile::tempdir()?;
     let (rpc, incoming) =
         JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = SessionLaunchSpec {
-        provider: ProviderId::Claude,
-        binary: PathBuf::from("/bin/sh"),
-        profile: None,
-        cwd: dir.path().to_path_buf(),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: false,
-        oneshot_text: false,
-        unattended: false,
-        extra_env: Vec::new(),
-    };
+    let spec = fake_agent_spec(dir.path());
     let session = AcpSession {
         remote_id: String::from("s1"),
         supports_images: false,
@@ -116,6 +121,81 @@ IFS= read -r next"#;
             })?;
             assert!(matches!(
                 cancel.as_slice(),
+                [AgentEvent::TurnCompleted { local_id: 7, stop_reason: Some(reason) }]
+                    if reason == "cancelled"
+            ));
+            Ok(())
+        })();
+        let _ = cmd_tx.send_blocking(SessionCommand::Close);
+        result
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn agent_started_turn_streams_and_stop_interrupts_it() -> Result<(), Box<dyn std::error::Error>> {
+    // Fake agent: the prompt schedules a wake-up and ends; the wake-up turn starts on its own,
+    // then waits for our stop of its task.
+    let script = r#"IFS= read -r prompt || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"w1","name":"ScheduleWakeup","status":"completed","rawInput":{"delaySeconds":300,"reason":"check CI"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"async_task_spawned","asyncTaskId":"autonomous-turn-1","name":"Claude is working","taskType":"turn","description":"A scheduled wakeup fired.","showInTranscript":false,"canStop":true}}}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"woke up"}}}}'
+IFS= read -r stop || exit 1
+case "$stop" in *_session/async_task/stop*autonomous-turn-1*) ;; *) exit 3 ;; esac
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"async_task_state_update","asyncTaskId":"autonomous-turn-1","state":"stopped"}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
+IFS= read -r next"#;
+    let dir = tempfile::tempdir()?;
+    let (rpc, incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = fake_agent_spec(dir.path());
+    let session = AcpSession {
+        remote_id: String::from("s1"),
+        supports_images: false,
+    };
+    let (cmd_tx, cmd_rx) = async_channel::unbounded();
+    let (event_tx, events) = async_channel::unbounded();
+    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
+
+    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, &mux, &event_tx));
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            cmd_tx.send_blocking(SessionCommand::SendPrompt {
+                prompt: String::from("loop"),
+                attachments: Vec::new(),
+            })?;
+            let turn = collect_until(&events, |event| {
+                matches!(event, AgentEvent::TurnCompleted { .. })
+            })?;
+            let tool = turn
+                .iter()
+                .position(|event| matches!(event, AgentEvent::ToolCallUpdated { tool_call, .. } if tool_call.name == "Schedule wake-up"))
+                .ok_or("missing wake-up tool call")?;
+            assert!(matches!(
+                turn.get(tool + 1),
+                Some(AgentEvent::WakeupChanged { change: crate::WakeupChange::Scheduled(wakeup), .. })
+                    if wakeup.reason == "check CI"
+            ));
+
+            let woke = collect_until(
+                &events,
+                |event| matches!(event, AgentEvent::TextDelta { delta, .. } if delta == "woke up"),
+            )?;
+            assert!(matches!(
+                woke.first(),
+                Some(AgentEvent::AutonomousTurnStarted {
+                    local_id: 7,
+                    cause: crate::AutonomousTurnCause::ScheduledWakeup
+                })
+            ));
+
+            cmd_tx.send_blocking(SessionCommand::CancelTurn)?;
+            let stopped = collect_until(&events, |event| {
+                matches!(event, AgentEvent::TurnCompleted { .. })
+            })?;
+            assert!(matches!(
+                stopped.as_slice(),
                 [AgentEvent::TurnCompleted { local_id: 7, stop_reason: Some(reason) }]
                     if reason == "cancelled"
             ));

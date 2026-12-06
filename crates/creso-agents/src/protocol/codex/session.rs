@@ -451,7 +451,8 @@ fn handle_codex_command(
                 }
             }
         }
-        SessionCommand::RespondPlan { .. } => {}
+        // Codex reports no background tasks to stop.
+        SessionCommand::RespondPlan { .. } | SessionCommand::StopBackgroundTask { .. } => {}
         SessionCommand::SetCodexNetworkAccess(enabled) => {
             state.network_access = enabled;
         }

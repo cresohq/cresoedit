@@ -16,6 +16,8 @@ impl AgentSessionState {
         self.pending_plan = None;
         self.plan_handoff = PlanHandoff::None;
         self.last_error = None;
+        self.background.clear();
+        self.autonomous_notice = None;
         self.needs_history_handoff = self.messages.iter().any(|message| {
             matches!(
                 message.role,

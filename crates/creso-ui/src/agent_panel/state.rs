@@ -5,13 +5,13 @@ mod session_switch;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::{
-    AccountProfile, AgentCommand, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole,
-    ConfigOption, ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest, PlanDecision,
-    PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat, StoredPromptQueue,
-    ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
+    AccountProfile, AgentCommand, AgentPlan, AgentRunState, BackgroundWork, ChatMessage,
+    ChatMessageRole, ConfigOption, ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest,
+    PlanDecision, PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat,
+    StoredPromptQueue, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
 };
 
 /// Tracks the handoff between Cursor plan approval and the execution turn.
@@ -76,6 +76,10 @@ pub(crate) struct AgentSessionState {
     pub(crate) full_auto: bool,
     /// Extra environment for the CLI of an unattended chat (kept for reconnects).
     pub(crate) run_env: Vec<(String, String)>,
+    /// Background tasks and a scheduled wake-up that need the CLI process to stay alive.
+    pub(crate) background: BackgroundWork,
+    /// Message ID of the notice that says why the running agent-started turn began.
+    pub(crate) autonomous_notice: Option<u64>,
 }
 
 impl AgentSessionState {
@@ -168,6 +172,8 @@ impl AgentSessionState {
             needs_history_handoff: false,
             full_auto: false,
             run_env: Vec::new(),
+            background: BackgroundWork::default(),
+            autonomous_notice: None,
         }
     }
 
@@ -229,6 +235,8 @@ impl AgentSessionState {
             needs_history_handoff: stored.needs_history_handoff,
             full_auto: false,
             run_env: Vec::new(),
+            background: BackgroundWork::default(),
+            autonomous_notice: None,
         }
     }
 
@@ -409,8 +417,12 @@ impl AgentSessionState {
     /// Idle connected sessions can drop their CLI subprocess without losing chat history.
     ///
     /// Busy turns and active rewinds keep the process so parallel agents and approvals stay alive.
-    pub(crate) const fn can_park_subprocess(&self) -> bool {
-        self.hub_connected && !self.run_state.is_busy() && !self.rewinding
+    /// So do running background tasks and a pending wake-up: the CLI runs and times them.
+    pub(crate) fn can_park_subprocess(&self) -> bool {
+        self.hub_connected
+            && !self.run_state.is_busy()
+            && !self.rewinding
+            && !self.background.keeps_alive(SystemTime::now())
     }
 
     /// True when a finished turn can be automatically parked with zero data loss on resume.
@@ -439,6 +451,8 @@ impl AgentSessionState {
     pub(crate) fn mark_parked(&mut self) {
         self.hub_connected = false;
         self.turn_started_at = None;
+        // The CLI process took its background work and wake-up timer with it.
+        self.background.clear();
         if self.run_state != AgentRunState::Error {
             self.run_state = AgentRunState::Idle;
         }

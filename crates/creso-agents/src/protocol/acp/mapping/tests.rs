@@ -159,3 +159,11 @@ fn maps_available_commands_update() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(names, ["web", "test"]);
     Ok(())
 }
+
+#[test]
+fn raw_output_content_blocks_show_their_text() {
+    let blocks = json!([{ "type": "text", "text": "line one" }, { "type": "text", "text": "two" }]);
+    assert_eq!(raw_output_preview(&blocks), "line one\ntwo");
+    assert_eq!(raw_output_preview(&json!("plain")), "plain");
+    assert_eq!(raw_output_preview(&json!({ "exit": 0 })), r#"{"exit":0}"#);
+}
