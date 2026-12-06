@@ -22,6 +22,19 @@ use crate::workspace::CresoWorkspace;
 /// Height of the bar in rems (30 px at 100% UI zoom), a little taller than a tab bar.
 pub(crate) const TITLE_BAR_REMS: f32 = 1.875;
 
+/// Whether windows on this platform draw the bar: everywhere but macOS, which keeps the system
+/// menu bar and the traffic lights.
+pub(crate) const fn is_shown() -> bool {
+    !cfg!(target_os = "macos")
+}
+
+/// Distance in rems from the top of the window to the area that modal backdrops may cover. The
+/// bar stays above them, so its window buttons, drag area, and menu keep working while a modal
+/// is open and a click there never counts as a click on the backdrop.
+pub(crate) const fn modal_top_inset_rems() -> f32 {
+    if is_shown() { TITLE_BAR_REMS } else { 0.0 }
+}
+
 /// What the bar shows of the window frame. Compared on every move or resize, so the bar is
 /// only redrawn when one of these changes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,7 +78,7 @@ impl WindowTitleBar {
         window: &mut Window,
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Option<Entity<Self>> {
-        if cfg!(target_os = "macos") {
+        if !is_shown() {
             return None;
         }
         window.set_window_title(title);
@@ -170,7 +183,7 @@ impl Render for WindowTitleBar {
 mod tests {
     use gpui_kit::{Decorations, Tiling};
 
-    use super::shows_title;
+    use super::{TITLE_BAR_REMS, is_shown, modal_top_inset_rems, shows_title};
 
     #[test]
     fn the_title_is_left_to_the_system_under_server_side_decorations() {
@@ -181,5 +194,15 @@ mod tests {
         assert!(shows_title(Decorations::Client {
             tiling: Tiling::tiled()
         }));
+    }
+
+    #[test]
+    fn modal_backdrops_leave_the_bar_uncovered() {
+        if is_shown() {
+            assert!((modal_top_inset_rems() - TITLE_BAR_REMS).abs() < f32::EPSILON);
+        } else {
+            assert!(modal_top_inset_rems().abs() < f32::EPSILON);
+        }
+        assert_eq!(is_shown(), !cfg!(target_os = "macos"));
     }
 }

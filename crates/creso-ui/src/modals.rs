@@ -15,7 +15,7 @@ use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, InteractiveElement,
     IntoElement, MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, px, rgba,
+    Styled, Subscription, Window, div, px, rems, rgba,
 };
 
 use crate::actions::MODAL_LIST_CONTEXT;
@@ -116,7 +116,8 @@ pub(crate) enum ActiveModal {
 ///
 /// Guarantees `.occlude()`, vertical/horizontal centering, plus scroll-wheel and mouse-down
 /// propagation blocking so hovering or scrolling anywhere inside an overlay can never bleed
-/// through to background editors or sidebars.
+/// through to background editors or sidebars. It covers the window below the app's own title
+/// bar (Linux), so the window buttons and the drag area keep working while a modal is open.
 pub(crate) fn modal_backdrop(
     id: impl Into<ElementId>,
     on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -126,6 +127,7 @@ pub(crate) fn modal_backdrop(
         .occlude()
         .absolute()
         .inset_0()
+        .top(rems(crate::title_bar::modal_top_inset_rems()))
         .flex()
         .items_center()
         .justify_center()

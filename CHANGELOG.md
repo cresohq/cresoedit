@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- The first-run onboarding stays open until you finish it, press **Skip**, or press Escape. Maximizing the window, going fullscreen, or clicking outside the card no longer closes it, and if it closes any other way (for example a crash), it shows again on the next start. On Linux, the title bar (window buttons, dragging, double-click to maximize, and the menu button) stays usable while any dialog is open.
 - Shortcuts keep working after you hide the sidebar while typing in it (for example in the Project Manager's filter): the focus moves to the editor instead of getting lost until the next click. If anything else holding the focus disappears, the focus falls back to the window, so shortcuts stay available.
 - macOS: Open files and folders in CresoEdit from the Terminal. **CresoEdit → Install "cresoedit" Command…** (also in the Command Palette) puts a `cresoedit` command in `/usr/local/bin`; `cresoedit .`, `cresoedit <file or folder>`, or several paths open them in the running app, or start it. The command keeps working after an update or when you move the app. **Uninstall "cresoedit" Command…** removes it again.
 - macOS: CresoEdit now shows up under **Open With** in Finder for text and source files and for folders, without becoming the default app for any of them. Dropping files or folders on the Dock icon and `open -a CresoEdit <path>` open them, too.
