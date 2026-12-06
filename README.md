@@ -4,7 +4,7 @@
 
 <h1 align="center">CresoEdit</h1>
 
-<p align="center"><strong>Native Mac editing. Your choice of coding agent.</strong></p>
+<p align="center"><strong>Native editing on Mac and Linux. Your choice of coding agent.</strong></p>
 
 <p align="center">
   A GPU-rendered code editor built in Rust. Write code with Codex, Claude Code,
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Apple Silicon</a></strong>
+  <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Mac and Linux</a></strong>
   · <a href="#creso-pilot">Creso Pilot</a>
   · <a href="#agents">Agents</a>
   · <a href="#remote-companion">Remote Companion</a>
@@ -30,6 +30,7 @@
   <a href="https://github.com/cresohq/cresoedit/releases"><img src="https://img.shields.io/github/downloads/cresohq/cresoedit/total?color=1f6feb" alt="Total downloads"></a>
   <a href="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml"><img src="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
+  <a href="#linux"><img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20aarch64-57606a?logo=linux&amp;logoColor=white" alt="Linux on x86_64 and aarch64"></a>
   <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6e7781" alt="GPL-3.0 License"></a>
   <a href="https://github.com/jaywcjlove/awesome-mac#ides"><img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Mac"></a>
@@ -200,6 +201,8 @@ The Remote Companion serves only your own devices on your network or reverse pro
 
 ## Install
 
+### macOS
+
 **Homebrew**
 
 ```sh
@@ -216,7 +219,9 @@ The release build requires **Apple Silicon and macOS 13 Ventura or later**. Inst
 
 CresoEdit checks for updates automatically; check manually with **CresoEdit → Check for Updates…**. Release builds use Sparkle to verify signed updates. See the [changelog](CHANGELOG.md).
 
-**Linux**
+### Linux
+
+> **Linux support is new, and Linux users are wanted.** CresoEdit is built and used every day on a Mac; the Linux version is tested on KDE Plasma, but not used daily. If you use it on Linux, your bug reports and feedback make the biggest difference: [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your distribution, desktop (GNOME, KDE, …), Wayland or X11, and keyboard. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
 CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Releases that include Linux packages offer three downloads per architecture, each with a `.sha256` checksum file:
 
@@ -226,13 +231,12 @@ CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. R
 | `cresoedit_…_amd64.deb` | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
 | `cresoedit-…-linux-x86_64.tar.gz` | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
 
-The packages need glibc 2.35 or later (2.39 on aarch64) and a graphics driver with Vulkan or OpenGL ES. Until a release carries them, [build from source](#build-from-source).
+The packages need glibc 2.35 or later (2.39 on aarch64) and a graphics driver with Vulkan or OpenGL ES.
 
 On first start CresoEdit asks which **shortcut style** you want: the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd. Change it later under **Settings → Keyboard Shortcuts**. `cresoedit <file or folder>` opens the path in the running window.
 
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer.
 
-**Other platforms.** A [Windows port](docs/windows-port.md) is planned. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
 ## Keyboard shortcuts
 
