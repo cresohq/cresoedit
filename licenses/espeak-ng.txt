@@ -1,0 +1,29 @@
+espeak-ng (with speechPlayer and ucd-tools)
+===========================================
+
+CresoEdit's Piper read-aloud voices turn text into phonemes with espeak-ng.
+The espeak-ng, speechPlayer and ucd-tools sources bundled in the
+`espeak-rs-sys` 0.2.0 crate are compiled and linked statically into the
+CresoEdit binary.
+
+Copyright (C) 2005 to 2013 by Jonathan Duddington
+Copyright (C) 2012-2021 Reece H. Dunn
+Copyright (C) 2014 NV Access Limited (speechPlayer)
+and other espeak-ng contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full license text is in LICENSE.txt next to these notices (the same
+GNU General Public License, version 3, that covers CresoEdit).
+
+Source code:
+- espeak-ng: https://github.com/espeak-ng/espeak-ng
+- as built into CresoEdit: https://crates.io/crates/espeak-rs-sys/0.2.0
+- CresoEdit itself: https://github.com/cresohq/cresoedit
