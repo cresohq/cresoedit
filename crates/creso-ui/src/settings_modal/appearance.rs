@@ -38,7 +38,7 @@ impl CresoWorkspace {
 
         self.render_setting_row(
             label,
-            "Preview and select (⌘⇧K)",
+            crate::actions::shortcut_text("Preview and select ({open_theme_picker})"),
             Button::new("settings-theme-picker")
                 .small()
                 .label(name)
@@ -53,7 +53,9 @@ impl CresoWorkspace {
         let scale_pct = (self.config.ui_scale * 100.0).round();
         self.render_setting_row(
             label,
-            "Zoom this window only, including the sidebar (⌘+ / ⌘- / ⌘0)",
+            crate::actions::shortcut_text(
+                "Zoom this window only, including the sidebar ({zoom_in} / {zoom_out} / {zoom_reset})",
+            ),
             div()
                 .flex()
                 .flex_row()

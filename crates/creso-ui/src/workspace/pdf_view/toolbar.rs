@@ -29,7 +29,7 @@ impl PdfView {
             ZoomControls::new(
                 id,
                 self.view.zoom,
-                "Fit width (⌘0)",
+                crate::actions::shortcut_text("Fit width ({zoom_reset})"),
                 cx.listener(|this, _, _, cx| this.zoom_step(false, cx)),
                 cx.listener(|this, _, _, cx| this.fit_width(cx)),
                 cx.listener(|this, _, _, cx| this.zoom_step(true, cx)),
@@ -79,7 +79,9 @@ impl PdfView {
         } else {
             button("pdf-highlight")
                 .label("Highlight")
-                .tooltip("Highlight the selected text (⌘⇧H)")
+                .tooltip(crate::actions::shortcut_text(
+                    "Highlight the selected text ({key:secondary-shift-h})",
+                ))
                 .disabled(!editable || !has_selection)
                 .on_click(cx.listener(|this, _, _, cx| this.highlight_selection(cx)))
                 .into_any_element()

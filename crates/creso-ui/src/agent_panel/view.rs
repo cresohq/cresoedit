@@ -118,7 +118,9 @@ impl AgentPanelView {
                     .ghost()
                     .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
                     .label("Files")
-                    .tooltip("Back to code editor (⌘I)")
+                    .tooltip(crate::actions::shortcut_text(
+                        "Back to code editor ({toggle_agent_fullscreen})",
+                    ))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),

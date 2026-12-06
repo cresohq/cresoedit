@@ -217,7 +217,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
-        if mods.platform {
+        if crate::actions::is_command_click(mods) {
             if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
                 if selected.contains(&key) {
                     selected.remove(&key);

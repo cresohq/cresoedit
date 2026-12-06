@@ -6,7 +6,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::command_palette::{PaletteCommand, matching_commands};
@@ -240,11 +240,13 @@ impl CresoWorkspace {
 
         if items.is_empty() {
             let empty_msg = if command_mode {
-                "No matching commands."
+                SharedString::from("No matching commands.")
             } else if self.explorer.tree.is_none() {
-                "Drag a folder into the window or press ⌘⇧O to open a project."
+                crate::actions::shortcut_text(
+                    "Drag a folder into the window or press {open_folder} to open a project.",
+                )
             } else {
-                "No matching files in the repository."
+                SharedString::from("No matching files in the repository.")
             };
             list = list.child(
                 div()

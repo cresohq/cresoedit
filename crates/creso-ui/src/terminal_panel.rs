@@ -2,6 +2,7 @@
 //!
 //! [`TerminalView`] presents bounded snapshots of the visible PTY viewport.
 
+mod commands;
 mod frames;
 mod grid;
 mod keymap;
@@ -12,6 +13,7 @@ mod urls;
 mod view;
 mod workspace_bridge;
 
+use commands::{TerminalCommand, terminal_command};
 use grid::{
     TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_canvas_width,
     terminal_panel_chrome_height,
@@ -523,15 +525,16 @@ impl TerminalView {
         cx: &mut Context<'_, Self>,
     ) {
         let ks = &event.keystroke;
-        if ks.modifiers.platform {
-            if ks.key == "c" && !ks.modifiers.alt && !ks.modifiers.control {
+        let style = crate::actions::KeyStyle::current();
+        match terminal_command(&ks.key, ks.modifiers, style) {
+            Some(TerminalCommand::Copy) => {
                 if self.copy_selection(cx) {
                     window.prevent_default();
                     cx.stop_propagation();
                 }
                 return;
             }
-            if ks.key == "v" {
+            Some(TerminalCommand::Paste) => {
                 if let Some(item) = cx.read_from_clipboard()
                     && let Some(text) = item.text()
                     && let Some(session) = self.active_session().cloned()
@@ -546,7 +549,7 @@ impl TerminalView {
                 }
                 return;
             }
-            if ks.key == "k" {
+            Some(TerminalCommand::Clear) => {
                 if let Some(session) = self.active_session().cloned() {
                     session.clear();
                     self.clear_selection();
@@ -556,7 +559,8 @@ impl TerminalView {
                 }
                 return;
             }
-            return;
+            Some(TerminalCommand::Ignore) => return,
+            None => {}
         }
 
         if let Some(bytes) = encode_terminal_key(

@@ -1,11 +1,23 @@
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
+use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::formatting::reset_formatter_prompts;
 use creso_core::ImageToolbarPosition;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
 use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+
+const EDITORCONFIG_HINT: &str = "Follow a project's .editorconfig: indentation per file; line endings on every save; trailing whitespace and final newline on {save_file}";
+const EDITORCONFIG_KEYWORDS: &[&str] = &[
+    "editorconfig",
+    ".editorconfig",
+    "indentation",
+    "line endings",
+    "trailing whitespace",
+    "final newline",
+];
+const SYMBOL_NAVIGATION_HINT: &str = "Enable symbol indexing, Quick Open symbol search (@ / #), hover previews, and Go to Definition ({click}Click / {go_to_definition})";
 
 impl CresoWorkspace {
     pub(super) fn render_settings_editor_section(
@@ -44,30 +56,26 @@ impl CresoWorkspace {
         text.row("Tab size", &["indentation", "spaces"], |label| {
             self.render_editor_tab_size_row(label, cx)
         });
-        text.row(
-            "EditorConfig",
-            &["editorconfig", ".editorconfig", "indentation", "line endings", "trailing whitespace", "final newline"],
-            |label| {
-                let enabled = self.config.editorconfig;
-                self.render_setting_row(
-                    label,
-                    "Follow a project's .editorconfig: indentation per file; line endings on every save; trailing whitespace and final newline on ⌘S",
-                    Self::render_pill_choice(
-                        "settings-editorconfig",
-                        if enabled { "On" } else { "Off" },
-                        enabled,
-                        cx,
-                        Self::toggle_editorconfig,
-                    ),
+        text.row("EditorConfig", EDITORCONFIG_KEYWORDS, |label| {
+            let enabled = self.config.editorconfig;
+            self.render_setting_row(
+                label,
+                shortcut_text(EDITORCONFIG_HINT),
+                Self::render_pill_choice(
+                    "settings-editorconfig",
+                    if enabled { "On" } else { "Off" },
+                    enabled,
                     cx,
-                )
-            },
-        );
+                    Self::toggle_editorconfig,
+                ),
+                cx,
+            )
+        });
         text.row("Soft wrap", &["word wrap", "line wrapping"], |label| {
             let soft_wrap = self.config.soft_wrap;
             self.render_setting_row(
                 label,
-                "Wrap long lines to fit the editor (⌥Z)",
+                shortcut_text("Wrap long lines to fit the editor ({toggle_soft_wrap})"),
                 Self::render_pill_choice(
                     "settings-soft-wrap",
                     if soft_wrap { "On" } else { "Off" },
@@ -327,7 +335,7 @@ impl CresoWorkspace {
                 let enabled = self.config.symbol_navigation;
                 self.render_setting_row(
                     label,
-                    "Enable symbol indexing, Quick Open symbol search (@ / #), hover previews, and Go to Definition (⌘Click / F12)",
+                    shortcut_text(SYMBOL_NAVIGATION_HINT),
                     Self::render_pill_choice(
                         "settings-symbol-navigation",
                         if enabled { "On" } else { "Off" },

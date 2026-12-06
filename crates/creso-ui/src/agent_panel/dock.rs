@@ -213,7 +213,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip("Open Fullscreen AI Workspace (⌘I)")
+                    .tooltip(crate::actions::shortcut_text(
+                        "Open Fullscreen AI Workspace ({toggle_agent_fullscreen})",
+                    ))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -233,7 +235,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label("×")
-                    .tooltip("Hide Agent Dock (⌘L)")
+                    .tooltip(crate::actions::shortcut_text(
+                        "Hide Agent Dock ({toggle_agent_dock})",
+                    ))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.toggle_agent_dock(window, cx);
                     })),

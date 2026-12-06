@@ -4,6 +4,7 @@ mod autosave;
 mod bootstrap;
 mod canonical_paths;
 mod config;
+mod demo_tabs;
 pub(crate) mod documents;
 mod editor;
 mod editor_commands;

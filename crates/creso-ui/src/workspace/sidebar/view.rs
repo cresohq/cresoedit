@@ -176,7 +176,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-search".into(),
                     file_icon("sidebar/search.svg"),
-                    "Search (⌘⇧F)".into(),
+                    crate::actions::shortcut_text("Search ({focus_project_search})").into(),
                     tab == SidebarTab::Search,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.focus_project_search(window, cx))),
@@ -185,7 +185,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-projects".into(),
                     file_icon("sidebar/folder.svg"),
-                    "Projects (⌘⇧P)".into(),
+                    crate::actions::shortcut_text("Projects ({toggle_project_manager})").into(),
                     tab == SidebarTab::Projects,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.open_project_manager(window, cx))),

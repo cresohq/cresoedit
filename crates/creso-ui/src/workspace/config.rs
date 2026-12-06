@@ -45,8 +45,26 @@ impl CresoWorkspace {
         self.set_file_display(next, cx);
     }
 
+    /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app.
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
+        crate::actions::apply_shortcut_style(self.config.shortcut_style, cx);
         app_state::reapply_keybindings(&self.config.keybindings, cx);
+    }
+
+    /// Switches between Ctrl and Super-as-Cmd shortcuts (Linux only; macOS ignores the value).
+    pub(crate) fn set_shortcut_style(
+        &mut self,
+        style: creso_core::ShortcutStyle,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.shortcut_style == style {
+            return;
+        }
+        self.config.shortcut_style = style;
+        self.reapply_keybindings(cx);
+        self.persist_config_async(cx);
+        self.set_info(format!("Shortcut style: {}", style.display_name()));
+        cx.notify();
     }
 
     pub(crate) fn sync_shared_config(

@@ -183,6 +183,13 @@ impl CresoWorkspace {
                 self.move_onboarding_theme_selection(delta, window, cx);
                 return;
             }
+            Some(ActiveModal::Onboarding {
+                step: crate::onboarding::OnboardingStep::Shortcuts,
+                ..
+            }) => {
+                self.move_onboarding_shortcut_style(delta, cx);
+                return;
+            }
             Some(
                 ActiveModal::ColorPicker { .. }
                 | ActiveModal::CreateBranch(_)

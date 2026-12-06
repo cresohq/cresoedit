@@ -1,4 +1,7 @@
-//! Global actions, shortcut catalog, and dynamic macOS-first keybindings for CresoEdit.
+//! Global actions, shortcut catalog, and dynamic keybindings for CresoEdit.
+//!
+//! Shortcuts are written with `secondary-` for the main modifier: Cmd on macOS, Ctrl or Super on
+//! Linux, depending on the [`KeyStyle`] in effect (see [`style`]).
 //!
 //! # Stable action IDs (frozen for 1.0)
 //!
@@ -8,14 +11,25 @@
 //! ever required.
 
 mod bindings;
+mod defaults;
 mod keymap;
+mod labels;
 mod shortcut_specs;
+mod style;
 
 use std::collections::BTreeMap;
 
-pub(crate) use self::bindings::{format_shortcut_display, keystroke_to_binding_string};
-pub(crate) use self::keymap::{apply_customizable_keybindings, bind_initial_keys};
+use gpui_kit::Keystroke;
+
+pub(crate) use self::defaults::default_key;
+pub(crate) use self::keymap::{
+    apply_customizable_keybindings, apply_shortcut_style, bind_initial_keys,
+};
+pub(crate) use self::labels::shortcut_text;
 pub(crate) use self::shortcut_specs::{SHORTCUT_SPECS, ShortcutSpec};
+pub(crate) use self::style::{
+    KeyStyle, format_binding, is_command_click, resolve_binding, same_binding,
+};
 
 gpui_kit::actions!(
     creso,
@@ -251,12 +265,36 @@ pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 /// binding can cleanly disable the previous keystroke via [`NoAction`](gpui_kit::NoAction).
 pub(crate) type BoundShortcutKey = (String, Option<&'static str>);
 
-/// Returns the currently active keybinding string for `spec`, applying any user override.
+/// Returns the currently active keybinding string for `spec`, applying any user override. The
+/// string is as written in the catalog or `config.toml`; [`resolve_binding`] gives the
+/// keystrokes it stands for.
 pub(crate) fn effective_shortcut(
     spec: &ShortcutSpec,
     overrides: &BTreeMap<String, String>,
 ) -> String {
-    overrides
-        .get(spec.id)
-        .map_or_else(|| spec.default_key.to_owned(), |v| v.trim().to_owned())
+    effective_shortcut_in(spec, overrides, KeyStyle::current())
+}
+
+/// [`effective_shortcut`] for an explicit style.
+pub(crate) fn effective_shortcut_in(
+    spec: &ShortcutSpec,
+    overrides: &BTreeMap<String, String>,
+    style: KeyStyle,
+) -> String {
+    overrides.get(spec.id).map_or_else(
+        || default_key(spec, style).to_owned(),
+        |v| v.trim().to_owned(),
+    )
+}
+
+/// Formats a keybinding string (e.g. `"secondary-shift-p"`) for display in the style in effect:
+/// `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` or `"Super+Shift+P"` on Linux.
+pub(crate) fn format_shortcut_display(binding: &str) -> String {
+    style::format_binding(binding, KeyStyle::current())
+}
+
+/// Converts a captured live GPUI [`Keystroke`] into a keybinding string for `config.toml`.
+/// Returns `None` for bare modifier presses.
+pub(crate) fn keystroke_to_binding_string(keystroke: &Keystroke) -> Option<String> {
+    style::captured_binding(keystroke, KeyStyle::current())
 }

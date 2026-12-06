@@ -71,6 +71,30 @@ fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let cfg = AppConfig::default();
+    assert_eq!(cfg.shortcut_style, super::ShortcutStyle::Linux);
+    cfg.save_to(&path)?;
+    assert!(!fs::read_to_string(&path)?.contains("shortcut_style"));
+
+    let cfg = AppConfig {
+        shortcut_style: super::ShortcutStyle::Macos,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(fs::read_to_string(&path)?.contains("shortcut_style = \"macos\""));
+    assert_eq!(
+        AppConfig::load(&path)?.shortcut_style,
+        super::ShortcutStyle::Macos
+    );
+    Ok(())
+}
+
+#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

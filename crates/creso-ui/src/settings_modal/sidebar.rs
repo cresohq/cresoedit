@@ -54,7 +54,7 @@ impl CresoWorkspace {
         let visible = self.config.sidebar_visible;
         self.render_setting_row(
             label,
-            "Press ⌘B to show or hide the sidebar",
+            crate::actions::shortcut_text("Press {toggle_sidebar} to show or hide the sidebar"),
             Self::render_pill_choice(
                 "settings-sidebar-visible",
                 if visible { "On" } else { "Off" },

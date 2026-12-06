@@ -16,7 +16,7 @@ mod persistence;
 mod types;
 
 pub use types::{
-    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel,
+    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel, ShortcutStyle,
     SidebarPosition, SpeechEngine, StatusBarItems,
 };
 
@@ -220,7 +220,8 @@ pub struct AppConfig {
     /// Whether file lists (Git changes, Project Search) show full relative paths or names only.
     #[serde(alias = "git_file_display")]
     pub file_display: FileDisplay,
-    /// Whether CresoEdit probes for app updates shortly after launch (macOS release builds).
+    /// Whether CresoEdit checks for app updates in the background (release builds: shortly after
+    /// launch on macOS, at most once a day on Linux).
     pub auto_check_updates: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
     ///
@@ -238,6 +239,9 @@ pub struct AppConfig {
     /// Whether the first-run setup wizard has been completed or skipped.
     #[serde(default)]
     pub onboarding_completed: bool,
+    /// Modifier key of CresoEdit's shortcuts on Linux (ignored on macOS).
+    #[serde(default, skip_serializing_if = "ShortcutStyle::is_default")]
+    pub shortcut_style: ShortcutStyle,
 }
 
 impl Default for AppConfig {
@@ -308,6 +312,7 @@ impl Default for AppConfig {
             log_level: LogLevel::default(),
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,
+            shortcut_style: ShortcutStyle::default(),
         }
     }
 }

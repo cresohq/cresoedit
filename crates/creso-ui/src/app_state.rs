@@ -111,7 +111,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     let pending_crash_notice = creso_core::take_pending_crash_notice();
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
-    let bound_shortcuts = bind_initial_keys(&config.keybindings, cx);
+    let bound_shortcuts = bind_initial_keys(&config.keybindings, config.shortcut_style, cx);
 
     let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {
         if let Err(err) = cfg.save_default() {

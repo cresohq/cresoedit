@@ -296,3 +296,33 @@ fn uuid_v4_simple() -> String {
         .map_or(0, |d| d.as_nanos());
     format!("{nanos:032x}")
 }
+
+/// Which modifier key runs CresoEdit's shortcuts on Linux. macOS always uses Cmd and ignores
+/// this setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShortcutStyle {
+    /// Standard Linux shortcuts on Ctrl (`Ctrl+S`, `Ctrl+Shift+P`).
+    #[default]
+    Linux,
+    /// The macOS layout with the Super (Windows) key in the role of Cmd (`Super+S`), so Ctrl
+    /// keeps its terminal meaning.
+    Macos,
+}
+
+impl ShortcutStyle {
+    /// Human-readable label for settings and onboarding.
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Linux => "Linux (Ctrl)",
+            Self::Macos => "macOS (Super as Cmd)",
+        }
+    }
+
+    /// Whether this is the default, which is not written to `config.toml`.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}

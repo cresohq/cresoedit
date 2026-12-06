@@ -28,7 +28,9 @@ impl CresoWorkspace {
                     div()
                         .text_xs()
                         .text_color(muted_color)
-                        .child("Open a project with ⌘⇧O or drag in a folder to search its files."),
+                        .child(crate::actions::shortcut_text(
+                            "Open a project with {open_folder} or drag in a folder to search its files.",
+                        )),
                 )
                 .into_any_element();
         }
@@ -80,7 +82,7 @@ impl CresoWorkspace {
                         div()
                             .text_xs()
                             .text_color(muted_color)
-                            .child("PROJECT SEARCH (⌘⇧F)"),
+                            .child(crate::actions::shortcut_text("PROJECT SEARCH ({focus_project_search})")),
                     )
                     .child(self.render_search_options(cx)),
             )
