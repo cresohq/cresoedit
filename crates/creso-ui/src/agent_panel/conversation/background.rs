@@ -4,13 +4,13 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use creso_agents::{BackgroundTask, ScheduledWakeup};
+use creso_agents::{BackgroundTask, BackgroundWork, ScheduledWakeup};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
+use gpui_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
 use jiff::tz::TimeZone;
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
@@ -28,7 +28,13 @@ impl AgentPanelView {
         if wakeup.is_none() && work.tasks().is_empty() {
             return None;
         }
-        let theme = cx.theme();
+        let accent = background_accent(cx);
+        let count = work.tasks().len();
+        let header = if count == 0 {
+            String::from("Waiting for wake-up")
+        } else {
+            format!("Running in background ({count})")
+        };
         let mut strip = div()
             .flex()
             .flex_col()
@@ -36,9 +42,32 @@ impl AgentPanelView {
             .px_2()
             .py_1p5()
             .rounded_md()
-            .bg(theme.secondary.opacity(0.45))
+            .bg(accent.opacity(0.1))
             .border_1()
-            .border_color(theme.border);
+            .border_color(accent.opacity(0.7))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1p5()
+                    .child(
+                        Icon::new(if count == 0 {
+                            LucideIcon::Clock
+                        } else {
+                            LucideIcon::Terminal
+                        })
+                        .xsmall()
+                        .text_color(accent),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(accent)
+                            .child(header),
+                    ),
+            );
         if let Some(wakeup) = wakeup {
             strip = strip.child(background_row(
                 LucideIcon::Clock,
@@ -90,7 +119,7 @@ fn background_row(
         .flex_row()
         .items_center()
         .gap_1p5()
-        .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
+        .child(Icon::new(icon).xsmall().text_color(background_accent(cx)))
         .child(
             div()
                 .flex_1()
@@ -106,19 +135,54 @@ fn background_row(
     }
 }
 
+/// Accent color of background work, distinct from Ready (muted) and Working (primary).
+pub(in crate::agent_panel) fn background_accent(cx: &Context<'_, AgentPanelView>) -> Hsla {
+    cx.theme().info
+}
+
+/// Status that replaces "Ready" while the agent still has work in the background:
+/// `Background · 2 tasks · wakes 21:36` or `Waiting · wakes 21:36`.
+pub(in crate::agent_panel) fn background_status_label(
+    work: &BackgroundWork,
+    now: SystemTime,
+    tz: &TimeZone,
+) -> Option<String> {
+    let wakes = work.wakeup(now).map(|wakeup| {
+        clock_time(wakeup.at, tz).map_or_else(
+            || String::from("wakes soon"),
+            |time| format!("wakes {time}"),
+        )
+    });
+    match (work.tasks().len(), wakes) {
+        (0, None) => None,
+        (0, Some(wakes)) => Some(format!("Waiting · {wakes}")),
+        (count, wakes) => {
+            let tasks = if count == 1 {
+                String::from("1 task")
+            } else {
+                format!("{count} tasks")
+            };
+            Some(wakes.map_or_else(
+                || format!("Background · {tasks}"),
+                |wakes| format!("Background · {tasks} · {wakes}"),
+            ))
+        }
+    }
+}
+
+/// `21:36` in `tz`.
+fn clock_time(at: SystemTime, tz: &TimeZone) -> Option<String> {
+    let secs = i64::try_from(at.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()?;
+    let when = jiff::Timestamp::from_second(secs)
+        .ok()?
+        .to_zoned_datetime(tz.clone());
+    Some(format!("{:02}:{:02}", when.hour(), when.minute()))
+}
+
 /// `Wakes up at 21:36 · check CI` in the local time zone.
 pub(super) fn wakeup_label(wakeup: &ScheduledWakeup, tz: &TimeZone) -> String {
-    let time = wakeup
-        .at
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|since| i64::try_from(since.as_secs()).ok())
-        .and_then(|secs| jiff::Timestamp::from_second(secs).ok())
-        .map(|ts| ts.to_zoned_datetime(tz.clone()))
-        .map_or_else(
-            || String::from("soon"),
-            |when| format!("at {:02}:{:02}", when.hour(), when.minute()),
-        );
+    let time =
+        clock_time(wakeup.at, tz).map_or_else(|| String::from("soon"), |t| format!("at {t}"));
     let reason = wakeup.reason.trim();
     if reason.is_empty() {
         format!("Wakes up {time}")

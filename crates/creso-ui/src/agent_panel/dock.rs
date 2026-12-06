@@ -270,7 +270,7 @@ impl AgentPanelView {
         // In the fullscreen rail, no chat is highlighted while the PR or Pilot view is shown.
         let is_active = self.state.active_chat_id.as_deref() == Some(session.chat_id.as_str())
             && (!full_width || self.stage_views.stage == super::stage::AiStage::Chat);
-        let dot_color = run_state_color(session.run_state, cx);
+        let dot_color = session_status_color(session, cx);
         let tab_id = if full_width {
             "full-rail-session"
         } else {
@@ -593,6 +593,19 @@ pub(crate) fn provider_icon(provider: ProviderId) -> Div {
         .size(rems(1.5))
         .flex_shrink_0()
         .child(img(path).size_full())
+}
+
+/// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
+/// works in the background gets the background accent instead of the muted Ready color.
+pub(crate) fn session_status_color(
+    session: &AgentSessionState,
+    cx: &Context<'_, AgentPanelView>,
+) -> gpui_kit::Hsla {
+    if session.has_background_work() {
+        super::conversation::background_accent(cx)
+    } else {
+        run_state_color(session.run_state, cx)
+    }
 }
 
 pub(crate) fn run_state_color(
