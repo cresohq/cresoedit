@@ -1,0 +1,72 @@
+//! Attaching a dormant chat to a new CLI subprocess (see `ensure_session_connected`).
+
+use std::path::Path;
+use std::time::Instant;
+
+use creso_agents::{AccountProfile, AgentRunState, LocalSessionId, ProviderId, SessionLaunchSpec};
+use gpui_kit::{App, BorrowAppContext};
+
+use super::AgentRegistry;
+
+impl AgentRegistry {
+    pub(super) fn record_connect_error(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        message: String,
+        cx: &mut App,
+    ) {
+        cx.update_global::<Self, _>(|reg, _| {
+            if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
+                && let Some(s) = rt.session_mut(local_id)
+            {
+                s.last_error = Some(message);
+                s.run_state = AgentRunState::Error;
+            }
+        });
+        Self::notify_workspace_windows(canonical_cwd, cx);
+    }
+
+    pub(super) fn spawn_reconnected_session(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        provider: ProviderId,
+        profile: Option<&AccountProfile>,
+        spec: SessionLaunchSpec,
+        cx: &mut App,
+    ) -> LocalSessionId {
+        let new_id = cx.update_global::<Self, _>(|reg, _| match reg.hub.spawn_session(spec) {
+            Ok(live_id) => {
+                if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
+                    && let Some(s) = rt.session_mut(local_id)
+                {
+                    s.local_id = live_id;
+                    s.apply_profile(profile);
+                    s.hub_connected = true;
+                    s.run_state = AgentRunState::Connecting;
+                    s.turn_started_at = Some(Instant::now());
+                    s.last_error = None;
+                }
+                reg.session_index.remove(&local_id);
+                reg.session_index
+                    .insert(live_id, canonical_cwd.to_path_buf());
+                live_id
+            }
+            Err(err) => {
+                if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
+                    && let Some(s) = rt.session_mut(local_id)
+                {
+                    s.last_error = Some(format!(
+                        "Failed to reconnect {}: {err}",
+                        provider.display_name()
+                    ));
+                    s.run_state = AgentRunState::Error;
+                }
+                local_id
+            }
+        });
+
+        Self::ensure_working_timer_running(cx);
+        Self::notify_workspace_windows(canonical_cwd, cx);
+        new_id
+    }
+}

@@ -179,6 +179,7 @@ impl CresoWorkspace {
             oneshot_text: false,
             unattended: false,
             extra_env: Vec::new(),
+            restore_cwd: None,
         };
 
         match AgentRegistry::switch_session_account(

@@ -117,6 +117,7 @@ impl AgentRegistry {
             oneshot_text: false,
             unattended: chat.full_auto,
             extra_env: chat.env.clone(),
+            restore_cwd: None,
         };
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg

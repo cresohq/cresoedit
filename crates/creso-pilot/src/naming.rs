@@ -26,6 +26,16 @@ pub fn issue_branch_name(number: u64, title: &str) -> String {
     }
 }
 
+/// Title of the chat an issue run starts (`Pilot #<number>: <issue title>`).
+pub fn chat_title(number: u64, title: &str) -> String {
+    format!("Pilot #{number}: {title}")
+}
+
+/// Issue title from a [`chat_title`] of issue `number`; `None` once the chat was renamed.
+pub fn title_from_chat(chat_title: &str, number: u64) -> Option<&str> {
+    chat_title.strip_prefix(&format!("Pilot #{number}: "))
+}
+
 /// Worktree folder for an issue inside the Pilot's per-project folder (outside the project).
 pub fn worktree_path(worktrees_dir: &Path, number: u64) -> PathBuf {
     worktrees_dir.join(format!("issue-{number}"))
@@ -35,7 +45,7 @@ pub fn worktree_path(worktrees_dir: &Path, number: u64) -> PathBuf {
 mod tests {
     use std::path::Path;
 
-    use super::{issue_branch_name, worktree_path};
+    use super::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 
     #[test]
     fn slugifies_titles() {
@@ -47,6 +57,15 @@ mod tests {
         let long = issue_branch_name(1, &"word ".repeat(30));
         assert!(long.len() <= "pilot/1-".len() + 40);
         assert!(!long.ends_with('-'));
+    }
+
+    #[test]
+    fn chat_titles_round_trip() {
+        let title = chat_title(80, "Show: slash commands");
+        assert_eq!(title, "Pilot #80: Show: slash commands");
+        assert_eq!(title_from_chat(&title, 80), Some("Show: slash commands"));
+        assert_eq!(title_from_chat(&title, 8), None);
+        assert_eq!(title_from_chat("Renamed", 80), None);
     }
 
     #[test]

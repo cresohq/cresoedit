@@ -135,6 +135,7 @@ impl AgentRegistry {
             oneshot_text: false,
             unattended: false,
             extra_env: Vec::new(),
+            restore_cwd: crate::pilot::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
         };
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))

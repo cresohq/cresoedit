@@ -8,6 +8,7 @@ mod models;
 mod ops;
 pub(crate) mod project;
 pub(crate) mod remote;
+mod restore;
 mod settings_render;
 mod view;
 mod view_sections;
@@ -20,6 +21,7 @@ use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
 pub(crate) use indicator::PilotIndicator;
 pub(crate) use project::PilotProject;
+pub(crate) use restore::chat_cwd_restore;
 pub(crate) use settings_render::docs_button;
 pub(crate) use view::PilotView;
 

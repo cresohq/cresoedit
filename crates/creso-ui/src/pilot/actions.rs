@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use creso_pilot::{
     DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
-    PilotSettings, PromptContext, ProviderAvailability, ResultKind, classify_failure,
+    PilotSettings, PromptContext, ProviderAvailability, ResultKind, chat_title, classify_failure,
     expand_prompt, first_available, issue_branch_name, retry_delay, send_desktop_notification,
     takeover_prompt, worktree_path,
 };
@@ -55,10 +55,18 @@ impl PilotProject {
             .as_ref()
             .map_or_else(String::new, |s| s.pickup_label().to_owned());
         let repo = self.repo.clone();
+        let base_setting = self.settings.as_ref().and_then(|s| s.base_branch.clone());
+        let project = self.project.clone();
         self.queue_loading = true;
-        let task = cx
-            .background_executor()
-            .spawn(async move { ops::load_queue(&gh, &label, repo) });
+        let task = cx.background_executor().spawn(async move {
+            let (queue, repo) = ops::load_queue(&gh, &label, repo)
+                .map_err(|err| format!("Could not load the queue: {err}"))?;
+            if pick && queue.iter().any(creso_pilot::QueueEntry::is_ready) {
+                let base = ops::base_branch(base_setting.as_deref(), Some(&repo));
+                ops::check_base(&project, &base)?;
+            }
+            Ok((queue, repo))
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
@@ -79,7 +87,8 @@ impl PilotProject {
                         }
                     }
                     Err(err) => {
-                        pilot.error = Some(format!("Could not load the queue: {err}"));
+                        tracing::warn!(%err, "Creso Pilot could not load the queue");
+                        pilot.error = Some(err);
                         if pick {
                             pilot.dispatch(PilotEvent::QueueFailed, cx);
                         } else {
@@ -106,12 +115,7 @@ impl PilotProject {
             Self::defer_event(PilotEvent::PrepareFailed, cx);
             return;
         };
-        let base = settings
-            .base_branch
-            .clone()
-            .filter(|b| !b.trim().is_empty())
-            .or_else(|| self.repo.as_ref().map(|r| r.default_branch.clone()))
-            .unwrap_or_else(|| String::from("main"));
+        let base = ops::base_branch(settings.base_branch.as_deref(), self.repo.as_ref());
         let branch = issue_branch_name(number, &issue.title);
         let worktree = worktree_path(&self.store.worktrees_dir(), number);
         let providers = settings.providers_for(number);
@@ -152,6 +156,7 @@ impl PilotProject {
                 match result {
                     Ok(()) => pilot.dispatch(PilotEvent::Prepared, cx),
                     Err(err) => {
+                        tracing::warn!(%err, issue = number, "Creso Pilot could not prepare the issue");
                         if let Some(run) = pilot.current.as_mut() {
                             run.prepare_error = Some(err);
                         }
@@ -186,7 +191,7 @@ impl PilotProject {
             profile_id: entry.profile_id.as_deref(),
             model: entry.model.clone(),
             prompt,
-            title: format!("Pilot #{}: {}", run.issue.number, run.issue.title),
+            title: chat_title(run.issue.number, &run.issue.title),
             full_auto: true,
             env: settings.run_env(&self.project.to_string_lossy()),
         };

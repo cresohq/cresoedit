@@ -30,7 +30,7 @@ pub use cli_manager::{
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId};
 pub use hub::{
-    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, SessionCommand, SessionLaunchSpec,
+    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, SessionCommand, SessionLaunchSpec,
     format_account_switch_handoff, format_prompt_with_attachments,
 };
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};

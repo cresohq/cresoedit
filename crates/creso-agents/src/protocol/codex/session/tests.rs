@@ -87,6 +87,7 @@ fn initial_effort_prefers_saved_reasoning_value() {
         oneshot_text: false,
         unattended: false,
         extra_env: Vec::new(),
+        restore_cwd: None,
     };
     assert_eq!(resolve_codex_initial_effort(&spec), "medium");
     spec.initial_config
