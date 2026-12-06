@@ -322,11 +322,11 @@ pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
     serde_json::to_writer(&mut input, request)?;
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
-    let mut child = command
+    command
         .stdin(input)
         .stdout(File::try_clone(&output)?)
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    let mut child = crate::spawn::spawn_retrying_busy(&mut command)?;
     let status = match child.wait_timeout(timeout) {
         Ok(Some(status)) => status,
         result => {

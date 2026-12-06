@@ -14,7 +14,7 @@ use tracing::warn;
 
 use crate::app_state::AppState;
 
-use super::sparkle_paths;
+use super::sparkle::sparkle_paths;
 
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 

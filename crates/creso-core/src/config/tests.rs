@@ -71,6 +71,30 @@ fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let cfg = AppConfig::default();
+    assert_eq!(cfg.shortcut_style, super::ShortcutStyle::Linux);
+    cfg.save_to(&path)?;
+    assert!(!fs::read_to_string(&path)?.contains("shortcut_style"));
+
+    let cfg = AppConfig {
+        shortcut_style: super::ShortcutStyle::Macos,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(fs::read_to_string(&path)?.contains("shortcut_style = \"macos\""));
+    assert_eq!(
+        AppConfig::load(&path)?.shortcut_style,
+        super::ShortcutStyle::Macos
+    );
+    Ok(())
+}
+
+#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
@@ -484,4 +508,27 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
         Vec::<String>::new()
     );
     Ok(())
+}
+
+#[test]
+fn dictation_uses_local_whisper_where_the_system_has_no_engine() {
+    // Written out per platform instead of asking `system_available`: macOS and Windows must keep
+    // their system engine.
+    let has_system_engine = cfg!(any(target_os = "macos", target_os = "windows"));
+    let expected = if has_system_engine {
+        SpeechEngine::System
+    } else {
+        SpeechEngine::Local
+    };
+    assert_eq!(SpeechEngine::system_available(), has_system_engine);
+    assert_eq!(SpeechEngine::System.on_this_platform(), expected);
+    assert_eq!(SpeechEngine::Local.on_this_platform(), SpeechEngine::Local);
+
+    // The stored choice stays "system" everywhere, so a config shared with a Mac is not rewritten.
+    let mut cfg = AppConfig::default();
+    cfg.clamp_values();
+    assert_eq!(cfg.speech_engine, SpeechEngine::System);
+    assert_eq!(cfg.dictation_engine(), expected);
+    cfg.speech_engine = SpeechEngine::Local;
+    assert_eq!(cfg.dictation_engine(), SpeechEngine::Local);
 }

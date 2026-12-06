@@ -2,8 +2,13 @@
 # Docs: https://embarkstudios.github.io/cargo-deny/
 
 [graph]
-# CresoEdit ships for macOS only; ignore platform-specific crates for other targets.
-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+# CresoEdit ships for macOS and Linux; ignore platform-specific crates for other targets.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
 all-features = false
 
 [output]

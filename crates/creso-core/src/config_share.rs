@@ -15,7 +15,7 @@ use toml::Value;
 
 use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
-    LogLevel, RemoteAccessConfig, SidebarPosition, SpeechEngine, StatusBarItems,
+    LogLevel, RemoteAccessConfig, ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
     WorkspaceGitPanelState,
     config::{AppConfig, SCHEMA_VERSION},
     icon_pack::FolderIconStyle,
@@ -113,6 +113,9 @@ struct LocalConfig<'a> {
     git_panel_workspaces: &'a BTreeMap<String, WorkspaceGitPanelState>,
     remote: &'a RemoteAccessConfig,
     onboarding_completed: bool,
+    /// Depends on the machine (Linux only), so it is not shared.
+    #[serde(skip_serializing_if = "ShortcutStyle::is_default")]
+    shortcut_style: ShortcutStyle,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -190,6 +193,7 @@ impl<'a> LocalConfig<'a> {
             git_panel_workspaces: &config.git_panel_workspaces,
             remote: &config.remote,
             onboarding_completed: config.onboarding_completed,
+            shortcut_style: config.shortcut_style,
         }
     }
 }

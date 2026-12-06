@@ -1,6 +1,7 @@
 //! Render-count scenarios. Each replays one everyday interaction and checks the renders it causes.
 //!
-//! Scenario names are keys in `perf-baseline.json`; renaming one needs a baseline update.
+//! Scenario names are keys in the baseline files; renaming one needs a baseline update on
+//! macOS and on Linux.
 
 use std::time::Duration;
 

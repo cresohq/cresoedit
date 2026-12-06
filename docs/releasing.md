@@ -1,6 +1,6 @@
 # Releasing CresoEdit
 
-Maintainer notes for local app bundles, signed releases, and Sparkle updates.
+Maintainer notes for local app bundles, signed releases, Sparkle updates, and the Linux packages.
 End users only need the [install steps in the README](../README.md#install).
 
 ## Local app bundle
@@ -56,6 +56,34 @@ The script saves the ZIP, signed appcast, and release notes under `dist/release/
 ```
 
 Open the printed URL, review the draft, and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
+
+## Linux packages
+
+`scripts/package-linux.sh` builds the Linux packages for the machine it runs on, with one `.sha256` file per package:
+
+| Package | File name |
+| --- | --- |
+| AppImage | `CresoEdit-X.Y.Z-x86_64.AppImage`, `CresoEdit-X.Y.Z-aarch64.AppImage` |
+| Debian package | `cresoedit_X.Y.Z_amd64.deb`, `cresoedit_X.Y.Z_arm64.deb` |
+| Archive | `cresoedit-X.Y.Z-linux-x86_64.tar.gz`, `cresoedit-X.Y.Z-linux-aarch64.tar.gz` |
+
+The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
+
+Build them with the **Linux Packages** workflow, which uses the oldest runner per architecture (`ubuntu-22.04` for x86_64, `ubuntu-24.04-arm` for aarch64) so the packages also run on older distributions. It publishes nothing. Start it for the release tag, download its artifacts, and attach them to the draft **before** you publish it:
+
+```bash
+tag=v1.2.0
+gh workflow run linux-packages.yml --ref "$tag"
+gh run watch "$(gh run list --workflow linux-packages.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run download --name cresoedit-linux-x86_64 --name cresoedit-linux-aarch64 --dir dist/linux-release
+gh release upload "$tag" dist/linux-release/*/*
+```
+
+Every package carries the license under `share/doc/cresoedit/`: `copyright`, the GPL text as `LICENSE.txt`, and `Third-Party-Notices/` with the same notices as the macOS bundle. The AppImage and the archive add the licenses of the keyboard libraries they bring along (`packaging/linux/licenses/`), and the AppImage adds the license of its runtime. When you raise `APPIMAGE_RUNTIME_VERSION` in the script, update the three checksums below it.
+
+A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
+
+To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
 ## Update the Homebrew cask
 

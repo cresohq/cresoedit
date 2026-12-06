@@ -1,8 +1,8 @@
 # Third-party notices
 
-The macOS bundle contains the generated Cargo dependency notices and these
-additional license texts. Check the upstream notices when updating the
-corresponding dependencies.
+The macOS bundle and the Linux packages contain the generated Cargo dependency
+notices and these additional license texts. Check the upstream notices when
+updating the corresponding dependencies.
 
 - `Lucide.txt` comes from `LICENSE-LUCIDE` in the published `gpui-kit-assets`
   0.11.0 crate. It covers the bundled Lucide and Feather icons.
@@ -16,6 +16,14 @@ corresponding dependencies.
 The bundle script also copies the notices shipped with the VS Code icon pack
 and the Codicons. The Sparkle build supplies its license from the pinned
 upstream checkout when the updater is included.
+
+The Linux AppImage and `.tar.gz` bring their own copies of
+`libxkbcommon.so.0`, `libxkbcommon-x11.so.0` and `libxcb-xkb.so.1`, taken from
+the build machine. Their license texts are in `packaging/linux/licenses/`:
+`libxkbcommon.txt` is `LICENSE` of libxkbcommon 1.13.2 and `libxcb.txt` is
+`COPYING` of libxcb 1.17.0. The AppImage also gets the `LICENSE` file of the
+AppImage runtime, which `scripts/package-linux.sh` downloads for the pinned
+runtime version.
 
 ## License decision
 

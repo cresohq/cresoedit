@@ -8,10 +8,7 @@ use super::CresoWorkspace;
 impl CresoWorkspace {
     /// Stacks app / CLI update toasts in the bottom-right corner.
     pub(super) fn render_corner_toasts(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement> {
-        #[cfg(target_os = "macos")]
         let app_toast = crate::updater::render_toast_card(cx);
-        #[cfg(not(target_os = "macos"))]
-        let app_toast = None::<gpui_kit::Div>;
         let cli_toast = self.render_cli_update_toast(cx);
         if app_toast.is_none() && cli_toast.is_none() {
             return None;

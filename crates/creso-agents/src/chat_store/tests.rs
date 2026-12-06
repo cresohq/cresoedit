@@ -515,3 +515,15 @@ fn queued_prompts_survive_a_reload_even_before_the_first_reply()
     assert_eq!(plain.queue, StoredPromptQueue::default());
     Ok(())
 }
+
+/// Chats are data, so on Linux they live under `$XDG_DATA_HOME`, not in `~/.config`.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_stores_chats_in_the_data_directory() {
+    let store_dir = WorkspaceChatStore::default_store_dir();
+    assert!(store_dir.ends_with("cresoedit/agent-chats"));
+    if let (Some(data), Some(config)) = (dirs::data_dir(), dirs::config_dir()) {
+        assert!(store_dir.starts_with(&data));
+        assert!(!store_dir.starts_with(&config));
+    }
+}

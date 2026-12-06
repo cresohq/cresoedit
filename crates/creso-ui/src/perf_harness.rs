@@ -3,8 +3,8 @@
 //! Each scenario boots a real [`CresoWorkspace`](crate::workspace::CresoWorkspace) in a headless
 //! GPUI test window, replays user input, and counts the `creso_render` spans each view records
 //! (`render_span!`). The counts are deterministic, so they are compared exactly against
-//! `crates/creso-ui/perf-baseline.json`: more renders than the baseline is a regression, fewer
-//! means the baseline must be lowered.
+//! `crates/creso-ui/perf-baseline.json` (`perf-baseline-linux.json` on Linux): more renders than
+//! the baseline is a regression, fewer means the baseline must be lowered.
 //!
 //! The scenarios read and write CresoEdit's config files, so they only run inside a throwaway
 //! `HOME` prepared by `scripts/perf-check.sh` (which `scripts/check.sh` calls).

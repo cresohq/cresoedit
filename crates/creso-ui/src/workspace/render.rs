@@ -160,9 +160,9 @@ impl CresoWorkspace {
                     .px_2()
                     .text_xs()
                     .text_color(muted_text)
-                    .child(
-                        "⌘T Find File · ⌘Y Terminal · ⌘B Sidebar · ⌥↑/↓ Move Line · ⌘+/⌘- Zoom · ⌘, Settings",
-                    ),
+                    .child(crate::actions::shortcut_text(
+                        "{quick_open} Find File · {toggle_terminal} Terminal · {toggle_sidebar} Sidebar · {move_line_up}/↓ Move Line · {zoom_in}/{zoom_out} Zoom · {open_settings} Settings",
+                    )),
             )
     }
 
@@ -198,7 +198,9 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|_this, _, window, cx| {
                         Self::open_folder_dialog(window, cx);
                     }))
-                    .child("Open Project Folder (⌘⇧O)"),
+                    .child(crate::actions::shortcut_text(
+                        "Open Project Folder ({open_folder})",
+                    )),
             )
             .child(
                 div()
@@ -215,7 +217,9 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_project_manager(window, cx);
                     }))
-                    .child("Project Manager (⌘⇧P)"),
+                    .child(crate::actions::shortcut_text(
+                        "Project Manager ({toggle_project_manager})",
+                    )),
             )
     }
 

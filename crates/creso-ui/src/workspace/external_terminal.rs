@@ -1,6 +1,7 @@
 //! Open a system or integrated terminal at a chosen working directory.
 
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 use gpui_kit::component::native_menu::NativeMenu;
@@ -39,10 +40,13 @@ fn spawn_external_terminal(cwd: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn spawn_external_terminal(_cwd: &Path) -> Result<(), String> {
-    Err(String::from(
-        "Opening an external terminal is only supported on macOS",
-    ))
+mod linux;
+
+#[cfg(not(target_os = "macos"))]
+fn spawn_external_terminal(cwd: &Path) -> Result<(), String> {
+    linux::spawn_external_terminal(cwd).map(|program| {
+        tracing::debug!(program, "opened external terminal");
+    })
 }
 
 impl CresoWorkspace {

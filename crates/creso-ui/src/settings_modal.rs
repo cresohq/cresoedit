@@ -17,7 +17,6 @@ mod sidebar;
 mod skills;
 mod speech;
 mod tasks;
-#[cfg(target_os = "macos")]
 mod updates;
 
 use gpui_kit::component::{

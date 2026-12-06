@@ -15,6 +15,8 @@ pub mod profiles;
 mod prompt_format;
 mod protocol;
 mod rewind;
+#[cfg(all(test, unix))]
+mod test_support;
 
 pub use chat_store::{
     ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS,

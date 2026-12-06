@@ -30,7 +30,11 @@ impl CresoWorkspace {
                 let auto = self.config.auto_check_updates;
                 self.render_setting_row(
                     label,
-                    "Probe shortly after launch, then every hour while open",
+                    if cfg!(target_os = "macos") {
+                        "Probe shortly after launch, then every hour while open"
+                    } else {
+                        "Look for a new release once a day, in the background"
+                    },
                     Self::render_pill_choice(
                         "settings-auto-check-updates",
                         if auto { "On" } else { "Off" },
@@ -50,6 +54,7 @@ impl CresoWorkspace {
                 "check for updates",
                 "install",
                 "relaunch",
+                "restart",
                 "download",
             ],
             |label| {
@@ -61,12 +66,14 @@ impl CresoWorkspace {
                     crate::updater::UpdatePhase::Installing => "Installing…",
                     crate::updater::UpdatePhase::UpToDate => "You are up to date",
                     crate::updater::UpdatePhase::Failed(message) => message.as_str(),
+                    crate::updater::UpdatePhase::RestartRequired => "Restart to finish the update",
+                    crate::updater::UpdatePhase::InstallerReady => "Update downloaded",
                 };
                 let busy = matches!(
                     phase,
                     crate::updater::UpdatePhase::Checking | crate::updater::UpdatePhase::Installing
                 );
-                let available = matches!(phase, crate::updater::UpdatePhase::Available);
+                let pending = crate::updater::pending_action(cx);
 
                 let mut actions = div().flex().flex_row().items_center().gap_1();
                 if !busy {
@@ -77,12 +84,12 @@ impl CresoWorkspace {
                         |_, _, cx| crate::updater::check_now(cx),
                     ));
                 }
-                if available && !busy {
+                if let Some((label, action)) = pending.filter(|_| !busy) {
                     actions = actions.child(Self::render_step_button(
                         "settings-install-relaunch",
-                        "Install and Relaunch",
+                        label,
                         cx,
-                        |_, _, cx| crate::updater::install_and_relaunch(cx),
+                        move |_, _, cx| crate::updater::run_action(action, cx),
                     ));
                 }
 

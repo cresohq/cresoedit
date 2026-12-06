@@ -1,0 +1,15 @@
+name: Linux build dependencies
+description: Installs the system packages CresoEdit needs to build and test on Ubuntu.
+
+runs:
+  using: composite
+  steps:
+    - name: Install system packages
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential clang cmake pkg-config \
+          libasound2-dev libfontconfig1-dev libfreetype-dev libssl-dev \
+          libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+          fonts-dejavu-core

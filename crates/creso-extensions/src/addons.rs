@@ -444,6 +444,21 @@ fn valid_segment(segment: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// A native target as `<os>-<arch>` in the spelling of `std::env::consts`, e.g. `macos-aarch64`
+/// or `linux-x86_64` (architectures may contain an underscore).
+fn valid_platform(platform: &str) -> bool {
+    platform.len() <= 64
+        && platform.split_once('-').is_some_and(|(os, arch)| {
+            let word = |text: &str, extra: u8| {
+                !text.is_empty()
+                    && text.bytes().all(|byte| {
+                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == extra
+                    })
+            };
+            word(os, b'-') && word(arch, b'_')
+        })
+}
+
 fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError> {
     let mut bytes = Vec::new();
     reader.take(max as u64 + 1).read_to_end(&mut bytes)?;

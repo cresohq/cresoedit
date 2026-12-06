@@ -52,14 +52,11 @@ fn binary_disappearing_after_discovery_is_reported_as_launch_failure() -> std::i
 #[cfg(unix)]
 #[test]
 fn pi_adapter_reports_version_via_acp() -> Result<(), Box<dyn std::error::Error>> {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::probe_cli_version;
 
     let dir = tempfile::tempdir()?;
     let binary = dir.path().join("pi-acp");
-    fs::write(
+    crate::test_support::write_script(
         &binary,
         r#"#!/bin/sh
 [ "$#" -eq 0 ] || exit 1
@@ -70,7 +67,6 @@ case "$request" in
 esac
 "#,
     )?;
-    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
     assert_eq!(
         probe_cli_version(ProviderId::Pi, &binary)?.as_deref(),
         Some("0.0.35")
@@ -81,24 +77,20 @@ esac
 #[cfg(unix)]
 #[test]
 fn probe_distinguishes_outdated_current_and_unavailable_versions() -> std::io::Result<()> {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::{InstallMethod, detect_cli};
 
     let dir = tempfile::tempdir()?;
     let binary = dir.path().join("cursor");
-    fs::write(&binary, "")?;
-    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    crate::test_support::write_script(&binary, "")?;
     for (current, latest, expected) in [
         ("1.9.0", "1.10.0", Some(true)),
         ("1.10.0", "1.10.0", Some(false)),
         ("1.11.0", "1.10.0", Some(false)),
         ("1.10.0", "", None),
     ] {
-        fs::write(
+        crate::test_support::write_script(
             &binary,
-            format!(
+            &format!(
                 r#"#!/bin/sh
 case "$*" in
   --version) printf '%s\n' '{current}' ;;
@@ -121,16 +113,12 @@ esac
 #[cfg(unix)]
 #[test]
 fn community_grok_binary_is_reported_as_a_different_cli() -> std::io::Result<()> {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = tempfile::tempdir()?;
     let binary = dir.path().join("grok");
-    fs::write(
+    crate::test_support::write_script(
         &binary,
         "#!/bin/sh\nprintf '%s\\n' '@vibe-kit/grok-cli 0.0.34'\n",
     )?;
-    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
     let status = probe_detected_cli(ProviderId::Grok, Some(binary), false);
     assert!(!status.healthy);
     assert!(status.version.is_none());

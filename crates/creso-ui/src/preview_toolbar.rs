@@ -16,7 +16,7 @@ type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub(crate) struct ZoomControls {
     id: u64,
     zoom: f32,
-    reset_tooltip: &'static str,
+    reset_tooltip: SharedString,
     on_out: Handler,
     on_reset: Handler,
     on_in: Handler,
@@ -26,7 +26,7 @@ impl ZoomControls {
     pub(crate) fn new(
         id: u64,
         zoom: f32,
-        reset_tooltip: &'static str,
+        reset_tooltip: impl Into<SharedString>,
         on_out: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         on_reset: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         on_in: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -34,7 +34,7 @@ impl ZoomControls {
         Self {
             id,
             zoom,
-            reset_tooltip,
+            reset_tooltip: reset_tooltip.into(),
             on_out: Box::new(on_out),
             on_reset: Box::new(on_reset),
             on_in: Box::new(on_in),

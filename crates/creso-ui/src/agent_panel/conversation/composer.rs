@@ -492,9 +492,9 @@ impl AgentPanelView {
                     .ghost()
                     .icon(Icon::new(LucideIcon::Plus).xsmall())
                     .label("Context")
-                    .tooltip(
-                        "Attach file, editor, or terminal selection (⌘⇧L) — or drag & drop files/tabs here",
-                    )
+                    .tooltip(crate::actions::shortcut_text(
+                        "Attach file, editor, or terminal selection ({attach_selection_to_agent}) — or drag & drop files/tabs here",
+                    ))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::RequestAttachActiveTab);
                     })),

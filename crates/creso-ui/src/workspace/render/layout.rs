@@ -19,7 +19,7 @@ impl CresoWorkspace {
         let left_panel_visible = (self.config.sidebar_visible
             && self.config.sidebar_position == SidebarPosition::Left)
             || (show_agent_dock && self.config.agent_dock_position() == SidebarPosition::Left);
-        !is_fullscreen && !left_panel_visible
+        crate::window_chrome::has_traffic_lights() && !is_fullscreen && !left_panel_visible
     }
 
     fn render_center_column(&self, cx: &Context<'_, Self>) -> impl IntoElement {

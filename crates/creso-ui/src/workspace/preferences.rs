@@ -1,9 +1,9 @@
 use super::CresoWorkspace;
 
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, SHORTCUT_SPECS,
-    ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
-    format_shortcut_display,
+    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, KeyStyle,
+    SHORTCUT_SPECS, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
+    default_key, format_shortcut_display, same_binding,
 };
 use crate::app_state;
 use crate::icon_pack_registry::IconPackRegistry;
@@ -271,12 +271,13 @@ impl CresoWorkspace {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let style = KeyStyle::current();
         let default_key = SHORTCUT_SPECS
             .iter()
             .find(|spec| spec.id == action_id)
-            .map_or("", |spec| spec.default_key);
+            .map_or("", |spec| default_key(spec, style));
 
-        if binding == default_key {
+        if same_binding(binding, default_key, style) {
             self.config.keybindings.remove(action_id);
         } else {
             self.config
@@ -357,10 +358,10 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn toggle_auto_check_updates(&mut self, cx: &mut Context<'_, Self>) {
         self.config.auto_check_updates = !self.config.auto_check_updates;
         self.persist_config_async(cx);
+        crate::updater::set_auto_check(self.config.auto_check_updates, cx);
         self.set_info(if self.config.auto_check_updates {
             "Automatic update checks: On"
         } else {

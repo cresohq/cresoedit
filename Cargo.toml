@@ -13,6 +13,7 @@ members = [
     "crates/creso-extension-api",
     "crates/creso-speech",
     "crates/creso-remote",
+    "crates/creso-update",
     "crates/creso-ui",
     "crates/creso-app",
     "extensions/joplin",
@@ -21,7 +22,7 @@ members = [
     "extensions/pdf-viewer",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
-exclude = ["vendor/gpui-base"]
+exclude = ["vendor/gpui-base", "vendor/gpui-fast-linux"]
 
 [workspace.package]
 version = "2.1.0"
@@ -43,6 +44,7 @@ creso-extensions = { path = "crates/creso-extensions" }
 creso-extension-api = { path = "crates/creso-extension-api" }
 creso-speech = { path = "crates/creso-speech" }
 creso-remote = { path = "crates/creso-remote" }
+creso-update = { path = "crates/creso-update" }
 creso-ui = { path = "crates/creso-ui" }
 
 gpui-kit = { version = "0.12", features = ["gpui-fast", "speech", "tree-sitter"] }
@@ -138,3 +140,4 @@ strip = "symbols"
 # Local performance patches to upstream crates. See vendor/README.md for what changed and why.
 [patch.crates-io]
 gpui-base = { path = "vendor/gpui-base" }
+gpui-fast-linux = { path = "vendor/gpui-fast-linux" }

@@ -50,6 +50,41 @@ needed hand-resolving only the import, relayout, module and state-field hunks.
 [longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
 `default_rope`). Once a release contains it, only `default_rope` remains local.
 
+## `gpui-fast-linux` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
+
+The Linux platform layer of GPUI (Wayland and X11). Files that differ from the published crate:
+
+| File | Change |
+|---|---|
+| `src/linux/file_list.rs` (new) | Parses the clipboard formats of copied files (`text/uri-list`, `x-special/gnome-copied-files`) into `ExternalPaths` and adds them to a clipboard item. Unit tests. |
+| `src/linux/wayland/clipboard.rs` | `Clipboard::read` adds the copied files after the text or image (`DataOffer::read_file_list`). |
+| `src/linux/x11/clipboard.rs` | The same for X11: `URI_LIST` / `GNOME_COPIED_FILES` atoms, `Inner::read_file_list`, and `get_any` wraps the upstream reader (now `get_text_or_image`). The file list is asked for on a connection of its own, which costs one more `TARGETS` request per read; sharing it would mean changing the upstream `read`. |
+| `src/linux.rs` | Module registration. |
+
+**Why:** upstream reads only text and images from the clipboard. A file manager offers copied
+files as a file list; under Wayland, Qt file managers (Dolphin) offer nothing else, so
+`cx.read_from_clipboard()` returned `None` and files could not be pasted into the Explorer or the
+agent composer. The application cannot read another clipboard format itself, because the Wayland
+selection belongs to GPUI's connection. Text and image reading are unchanged; the primary
+selection is not touched.
+
+**Testing:** the crate cannot be resolved on its own (an optional upstream dependency conflicts),
+so run its tests through the workspace lockfile:
+
+```bash
+cargo test --locked -p gpui-fast-linux --lib -- file_list
+```
+
+By hand: copy files in Dolphin and in a GTK file manager and paste them into the Explorer, under
+Wayland and X11 (`docs/linux-port.md`).
+
+**Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
+exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux
+is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (without `Cargo.lock`,
+`.cargo-ok`, `.cargo_vcs_info.json`), commit it unmodified, then re-apply the four files above. If
+the new release reads `text/uri-list` from the clipboard itself, delete the directory, the
+`[patch.crates-io]` entry, the `exclude` entry and this section instead.
+
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 
 1. **Check whether the patch is still needed.** If the target `gpui-base` release contains

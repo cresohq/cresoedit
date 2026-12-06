@@ -28,12 +28,13 @@ pub(super) struct Process {
 impl Process {
     /// Starts `executable` with a cleared environment.
     pub(super) fn spawn(executable: &Path) -> Result<Self, ExtensionError> {
-        let mut child = Command::new(executable)
+        let mut command = Command::new(executable);
+        command
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
+            .stderr(Stdio::piped());
+        let mut child = crate::spawn::spawn_retrying_busy(&mut command)?;
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or(ExtensionError::InvalidResponse)?;
         if let Some(stderr) = child.stderr.take() {

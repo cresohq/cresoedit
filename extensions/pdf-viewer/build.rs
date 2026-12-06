@@ -26,7 +26,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(out, "cargo:rerun-if-changed=build.rs")?;
     writeln!(out, "cargo:rerun-if-env-changed=CRESO_PDFIUM_LIB_DIR")?;
     if env::var("CARGO_CFG_TARGET_OS")? != "macos" {
-        return Err("The PDF Viewer extension is only built for macOS".into());
+        // No pinned PDFium for this platform yet: the crate builds as a stub (see src/lib.rs), so
+        // `cargo build --workspace` keeps working there.
+        return Ok(());
     }
     let directory = match env::var_os("CRESO_PDFIUM_LIB_DIR") {
         Some(directory) => PathBuf::from(directory),

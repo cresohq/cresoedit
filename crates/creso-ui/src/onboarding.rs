@@ -1,4 +1,5 @@
-//! First-run setup wizard: welcome → theme → project → agents/shortcuts → features.
+//! First-run setup wizard: welcome → shortcut style (Linux) → theme → project →
+//! agents/shortcuts → features.
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
@@ -6,6 +7,12 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement, Styled, Window, div, img, px, relative, rems,
 };
 
+mod shortcut_style;
+pub(crate) use shortcut_style::style_after as shortcut_style_after;
+mod steps;
+
+pub(crate) use self::steps::OnboardingStep;
+use crate::actions::{KeyStyle, shortcut_text};
 use crate::app_state;
 use crate::assets::APP_ICON_PATH;
 use crate::modals::ActiveModal;
@@ -15,56 +22,28 @@ use crate::workspace::CresoWorkspace;
 /// Public GitHub repository URL used by the features step star CTA.
 pub(crate) const ONBOARDING_GITHUB_URL: &str = "https://github.com/cresohq/cresoedit";
 
-/// Steps shown by the first-run setup wizard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OnboardingStep {
-    Welcome,
-    Theme,
-    Project,
-    Agents,
-    Features,
-}
+/// Line under the welcome title.
+const WELCOME_TAGLINE: &str = if cfg!(target_os = "macos") {
+    "Native Mac editing. Your choice of coding agent."
+} else {
+    "Native Linux editing. Your choice of coding agent."
+};
 
-impl OnboardingStep {
-    /// Returns the next step, or `None` when the wizard is finished.
-    pub(crate) const fn next(self) -> Option<Self> {
-        match self {
-            Self::Welcome => Some(Self::Theme),
-            Self::Theme => Some(Self::Project),
-            Self::Project => Some(Self::Agents),
-            Self::Agents => Some(Self::Features),
-            Self::Features => None,
-        }
-    }
-
-    /// 1-based index for the step indicator.
-    pub(crate) const fn number(self) -> u8 {
-        match self {
-            Self::Welcome => 1,
-            Self::Theme => 2,
-            Self::Project => 3,
-            Self::Agents => 4,
-            Self::Features => 5,
-        }
-    }
-}
-
-/// Total number of wizard steps (for the step indicator).
-pub(crate) const ONBOARDING_STEP_COUNT: u8 = 5;
-
-/// Shortcut rows shown on the Agents step (`keys`, `description`).
+/// Shortcut rows shown on the Agents step (`keys`, `description`). The keys are
+/// [`shortcut_text`] templates, so they show the user's style and overrides.
 pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, &str)] = &[
-    ("⌘⇧O", "Open project folder"),
-    ("⌘T", "Find file / Quick Open"),
-    ("⌘Y", "Toggle terminal"),
-    ("⌘B", "Toggle sidebar"),
-    ("⌘L", "Agent dock beside code"),
-    ("⌘I", "Fullscreen AI workspace"),
-    ("⌘⇧K", "Color theme picker"),
-    ("⌘,", "Settings"),
+    ("{open_folder}", "Open project folder"),
+    ("{quick_open}", "Find file / Quick Open"),
+    ("{toggle_terminal}", "Toggle terminal"),
+    ("{toggle_sidebar}", "Toggle sidebar"),
+    ("{toggle_agent_dock}", "Agent dock beside code"),
+    ("{toggle_agent_fullscreen}", "Fullscreen AI workspace"),
+    ("{open_theme_picker}", "Color theme picker"),
+    ("{open_settings}", "Settings"),
 ];
 
-/// Feature callouts on the final tips step (`title`, `detail`).
+/// Feature callouts on the final tips step (`title`, `detail`). The details are
+/// [`shortcut_text`] templates.
 pub(crate) const ONBOARDING_FEATURES: &[(&str, &str)] = &[
     (
         "📱 Remote on your phone",
@@ -76,7 +55,7 @@ pub(crate) const ONBOARDING_FEATURES: &[(&str, &str)] = &[
     ),
     (
         "⚙️ Explore Settings",
-        "Open ⌘, for themes, keybindings, Git profiles, agents, speech, and Remote Companion.",
+        "Open {open_settings} for themes, keybindings, Git profiles, agents, speech, and Remote Companion.",
     ),
     (
         "⭐ Star me on GitHub",
@@ -219,6 +198,9 @@ impl CresoWorkspace {
         let step = *step;
         let body = match step {
             OnboardingStep::Welcome => self.render_onboarding_welcome(cx).into_any_element(),
+            OnboardingStep::Shortcuts => {
+                shortcut_style::render_step(self.config.shortcut_style, cx).into_any_element()
+            }
             OnboardingStep::Theme => self
                 .render_onboarding_theme(theme_scroll, cx)
                 .into_any_element(),
@@ -261,12 +243,11 @@ impl CresoWorkspace {
             .flex_row()
             .items_center()
             .justify_between()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(format!("Step {} of {ONBOARDING_STEP_COUNT}", step.number())),
-            )
+            .child(div().text_xs().text_color(muted).child(format!(
+                "Step {} of {}",
+                step.number(),
+                steps::step_count()
+            )))
             .child(
                 div()
                     .id("onboarding-skip")
@@ -305,7 +286,7 @@ impl CresoWorkspace {
                     .text_sm()
                     .text_color(theme.muted_foreground)
                     .text_center()
-                    .child("Native Mac editing. Your choice of coding agent."),
+                    .child(WELCOME_TAGLINE),
             )
     }
 
@@ -343,7 +324,9 @@ impl CresoWorkspace {
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("↑ ↓ to preview · click to select · change anytime later with ⌘⇧K."),
+                    .child(shortcut_text(
+                        "↑ ↓ to preview · click to select · change anytime later with {open_theme_picker}.",
+                    )),
             )
             .child(list)
     }
@@ -419,9 +402,9 @@ impl CresoWorkspace {
                     .text_color(theme.foreground)
                     .child("Open a project"),
             )
-            .child(div().text_sm().text_color(theme.muted_foreground).child(
-                "Choose a folder to start editing. You can open another project anytime with ⌘⇧O.",
-            ))
+            .child(div().text_sm().text_color(theme.muted_foreground).child(shortcut_text(
+                "Choose a folder to start editing. You can open another project anytime with {open_folder}.",
+            )))
             .child(
                 div()
                     .id("onboarding-open-folder")
@@ -441,6 +424,12 @@ impl CresoWorkspace {
 
     fn render_onboarding_agents(cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
+        // Spelled-out Linux labels (`Ctrl+Shift+O`) need more room than the macOS glyphs.
+        let key_width = if KeyStyle::current() == KeyStyle::Mac {
+            rems(4.)
+        } else {
+            rems(7.5)
+        };
         let mut shortcuts = div().flex().flex_col().gap_1();
         for (keys, label) in ONBOARDING_SHORTCUTS {
             shortcuts = shortcuts.child(
@@ -451,11 +440,11 @@ impl CresoWorkspace {
                     .gap_3()
                     .child(
                         div()
-                            .min_w(rems(4.))
+                            .min_w(key_width)
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(theme.foreground)
-                            .child(*keys),
+                            .child(shortcut_text(keys)),
                     )
                     .child(
                         div()
@@ -481,18 +470,18 @@ impl CresoWorkspace {
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child(
-                        "Chat with Codex, Cursor, Claude Code, or Antigravity beside your code (⌘L) or take over the workspace (⌘I). Install CLIs from the agent dock or Settings → Agents.",
-                    ),
+                    .child(shortcut_text(
+                        "Chat with Codex, Cursor, Claude Code, or Antigravity beside your code ({toggle_agent_dock}) or take over the workspace ({toggle_agent_fullscreen}). Install CLIs from the agent dock or Settings → Agents.",
+                    )),
             )
             .child(shortcuts)
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(
-                        "Customize any shortcut later in Settings → Keybindings (⌘,).",
-                    ),
+                    .child(shortcut_text(
+                        "Customize any shortcut later in Settings → Keybindings ({open_settings}).",
+                    )),
             )
     }
 
@@ -517,7 +506,7 @@ impl CresoWorkspace {
                         div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child(*detail),
+                            .child(shortcut_text(detail)),
                     ),
             );
         }
@@ -587,33 +576,26 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ONBOARDING_FEATURES, ONBOARDING_GITHUB_URL, ONBOARDING_SHORTCUTS, ONBOARDING_STEP_COUNT,
-        OnboardingStep,
-    };
-
-    #[test]
-    fn steps_advance_in_order_then_finish() {
-        assert_eq!(OnboardingStep::Welcome.next(), Some(OnboardingStep::Theme));
-        assert_eq!(OnboardingStep::Theme.next(), Some(OnboardingStep::Project));
-        assert_eq!(OnboardingStep::Project.next(), Some(OnboardingStep::Agents));
-        assert_eq!(
-            OnboardingStep::Agents.next(),
-            Some(OnboardingStep::Features)
-        );
-        assert_eq!(OnboardingStep::Features.next(), None);
-        assert_eq!(OnboardingStep::Welcome.number(), 1);
-        assert_eq!(OnboardingStep::Features.number(), ONBOARDING_STEP_COUNT);
-    }
+    use super::{ONBOARDING_FEATURES, ONBOARDING_GITHUB_URL, ONBOARDING_SHORTCUTS};
+    use crate::actions::SHORTCUT_SPECS;
 
     #[test]
     fn shortcut_list_covers_core_actions() {
         assert!(ONBOARDING_SHORTCUTS.len() >= 6);
         let keys: Vec<&str> = ONBOARDING_SHORTCUTS.iter().map(|(k, _)| *k).collect();
-        assert!(keys.contains(&"⌘L"));
-        assert!(keys.contains(&"⌘I"));
-        assert!(keys.contains(&"⌘⇧O"));
-        assert!(keys.contains(&"⌘,"));
+        for expected in [
+            "{toggle_agent_dock}",
+            "{toggle_agent_fullscreen}",
+            "{open_folder}",
+            "{open_settings}",
+        ] {
+            assert!(keys.contains(&expected), "{expected}");
+        }
+        // Every row names a shortcut of the catalog, so it never reads "Unbound" by mistake.
+        for key in keys {
+            let id = key.trim_start_matches('{').trim_end_matches('}');
+            assert!(SHORTCUT_SPECS.iter().any(|spec| spec.id == id), "{key}");
+        }
     }
 
     #[test]

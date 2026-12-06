@@ -23,7 +23,7 @@ use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
 use crate::pilot::{PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
-use crate::window_chrome::left_panel_drag_strip;
+use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct SidebarView {
@@ -176,7 +176,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-search".into(),
                     file_icon("sidebar/search.svg"),
-                    "Search (⌘⇧F)".into(),
+                    crate::actions::shortcut_text("Search ({focus_project_search})").into(),
                     tab == SidebarTab::Search,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.focus_project_search(window, cx))),
@@ -185,7 +185,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-projects".into(),
                     file_icon("sidebar/folder.svg"),
-                    "Projects (⌘⇧P)".into(),
+                    crate::actions::shortcut_text("Projects ({toggle_project_manager})").into(),
                     tab == SidebarTab::Projects,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.open_project_manager(window, cx))),
@@ -231,8 +231,9 @@ impl Render for SidebarView {
             return div().into_any_element();
         };
         let theme = cx.theme();
-        let reserve_left_drag_strip =
-            !window.is_fullscreen() && chrome.position == SidebarPosition::Left;
+        let reserve_left_drag_strip = has_traffic_lights()
+            && !window.is_fullscreen()
+            && chrome.position == SidebarPosition::Left;
         let mut container = div()
             .flex()
             .flex_col()

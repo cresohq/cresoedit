@@ -247,15 +247,29 @@ pub(super) fn check(scenario: &str, counts: &Counts) {
 }
 
 /// Returns the sandbox `HOME`, refusing to run against a real user profile.
+///
+/// `HOME` alone does not say where the app writes: on Linux its folders follow the XDG
+/// variables first. So every folder the app resolves must lie in the sandbox too.
 fn sandbox_home() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let sandbox = std::env::var_os(SANDBOX_ENV).map(PathBuf::from);
+    let app_dirs = [
+        creso_core::paths::app_support_dir(),
+        creso_core::paths::app_data_dir(),
+        creso_core::paths::app_state_dir(),
+        creso_core::paths::runtime_dir(),
+    ];
     match (home, sandbox) {
-        (Some(home), Some(sandbox)) if home == sandbox => home,
+        (Some(home), Some(sandbox)) if home == sandbox && all_inside(&app_dirs, &sandbox) => home,
         _ => panic!(
             "render scenarios write CresoEdit config files; run them with ./scripts/perf-check.sh"
         ),
     }
+}
+
+/// Whether every one of `dirs` lies in `sandbox`.
+fn all_inside(dirs: &[PathBuf], sandbox: &Path) -> bool {
+    dirs.iter().all(|dir| dir.starts_with(sandbox))
 }
 
 /// Writes a small committed Git project and returns its path.

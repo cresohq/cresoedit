@@ -25,10 +25,56 @@ pub fn app_support_dir() -> PathBuf {
         .join(APP_DIR_NAME)
 }
 
+/// Resolves the directory for data the app writes itself and that is not configuration: local
+/// file history and similar stores.
+///
+/// On Linux this is `$XDG_DATA_HOME/cresoedit` (`~/.local/share/cresoedit`), so
+/// `~/.config/cresoedit` only holds settings. Other platforms keep [`app_support_dir`].
+#[must_use]
+pub fn app_data_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if let Some(data) = dirs::data_dir() {
+        return data.join(APP_DIR_NAME);
+    }
+    app_support_dir()
+}
+
+/// Resolves the directory for state that can be lost without losing work (logs, crash reports).
+///
+/// On Linux this is `$XDG_STATE_HOME/cresoedit` (`~/.local/state/cresoedit`). Other platforms
+/// keep [`app_support_dir`].
+#[must_use]
+pub fn app_state_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if let Some(state) = dirs::state_dir() {
+        return state.join(APP_DIR_NAME);
+    }
+    app_support_dir()
+}
+
+/// Resolves the directory for the lock and socket of the running instance.
+///
+/// `$XDG_RUNTIME_DIR/cresoedit` on Linux. Without a runtime directory (and on other platforms)
+/// it is `run/` in [`app_state_dir`].
+#[must_use]
+pub fn runtime_dir() -> PathBuf {
+    dirs::runtime_dir().map_or_else(
+        || app_state_dir().join("run"),
+        |runtime| runtime.join(APP_DIR_NAME),
+    )
+}
+
+/// Resolves the folder for files the user asked to download (`~/Downloads`), or `downloads/` in
+/// [`app_data_dir`] when the system names none.
+#[must_use]
+pub fn downloads_dir() -> PathBuf {
+    dirs::download_dir().unwrap_or_else(|| app_data_dir().join("downloads"))
+}
+
 /// Resolves the directory used for rotating logs and crash reports.
 #[must_use]
 pub fn logs_dir() -> PathBuf {
-    app_support_dir().join(LOGS_DIR_NAME)
+    app_state_dir().join(LOGS_DIR_NAME)
 }
 
 /// Path of the pending crash report written by the panic hook.
@@ -133,6 +179,31 @@ mod tests {
     use super::{
         CRASH_LAST_NAME, CRASH_PENDING_NAME, take_pending_crash_notice_in, write_crash_report_in,
     };
+
+    /// The XDG split: settings, data, and state live in three different base directories.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_keeps_data_and_state_out_of_the_config_directory() {
+        use super::{APP_DIR_NAME, app_data_dir, app_state_dir, app_support_dir, logs_dir};
+
+        let in_base = |base: Option<std::path::PathBuf>| base.map(|base| base.join(APP_DIR_NAME));
+        assert_eq!(Some(app_support_dir()), in_base(dirs::config_dir()));
+        assert_eq!(Some(app_data_dir()), in_base(dirs::data_dir()));
+        assert_eq!(Some(app_state_dir()), in_base(dirs::state_dir()));
+        assert_eq!(logs_dir(), app_state_dir().join("logs"));
+        assert_ne!(app_data_dir(), app_support_dir());
+        assert_ne!(app_state_dir(), app_support_dir());
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn other_platforms_keep_everything_in_the_support_directory() {
+        use super::{app_data_dir, app_state_dir, app_support_dir, logs_dir};
+
+        assert_eq!(app_data_dir(), app_support_dir());
+        assert_eq!(app_state_dir(), app_support_dir());
+        assert_eq!(logs_dir(), app_support_dir().join("logs"));
+    }
 
     fn unique_temp_logs() -> std::path::PathBuf {
         let nonce = SystemTime::now()

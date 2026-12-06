@@ -27,7 +27,9 @@ impl CresoWorkspace {
             let confirm = self.config.confirm_delete;
             self.render_setting_row(
                 label,
-                "Ask before deleting files in the Explorer (⌘Z can undo)",
+                crate::actions::shortcut_text(
+                    "Ask before deleting files in the Explorer ({key:secondary-z} can undo)",
+                ),
                 Self::render_pill_choice(
                     "settings-confirm-delete",
                     if confirm { "On" } else { "Off" },

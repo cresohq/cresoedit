@@ -72,9 +72,20 @@ pub(super) fn report(scenario: &str, deviations: &[Deviation]) -> String {
     text
 }
 
+/// File name of the checked-in baseline for this platform.
+///
+/// Linux has its own: the window's own title bar is one more view, and other font metrics move
+/// what sits under the pointer of the scroll scenarios. Every other platform uses the macOS
+/// counts.
+const BASELINE_FILE: &str = if cfg!(target_os = "linux") {
+    "perf-baseline-linux.json"
+} else {
+    "perf-baseline.json"
+};
+
 /// Location of the checked-in baseline.
 pub(super) fn baseline_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("perf-baseline.json")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(BASELINE_FILE)
 }
 
 /// Whether this run records new counts instead of comparing them.

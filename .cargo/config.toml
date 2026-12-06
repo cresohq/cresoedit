@@ -1,0 +1,8 @@
+# Build settings that Cargo passes to build scripts as environment variables.
+#
+# The `cmake` crate reads CMAKE_TOOLCHAIN_FILE_<target triple>. On Linux it points at a file that
+# pins options of bundled C/C++ dependencies (see the comments there). macOS builds are not
+# affected.
+[env]
+CMAKE_TOOLCHAIN_FILE_x86_64_unknown_linux_gnu = { value = "scripts/cmake/linux-bundled-deps.cmake", relative = true }
+CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_gnu = { value = "scripts/cmake/linux-bundled-deps.cmake", relative = true }

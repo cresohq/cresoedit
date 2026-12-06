@@ -97,12 +97,27 @@ fn installer_output_keeps_the_end_of_stderr() {
     assert_eq!(install_output(b"", b""), "");
 }
 
+/// Writes an executable script without opening it for writing in this process.
+///
+/// Linux refuses to run a file that any process still has open for writing (`ETXTBSY`). A
+/// child forked by another test while this one writes its script holds the write handle until
+/// it execs. With `sh` as the writer, this process never has such a handle.
 #[cfg(unix)]
 fn script(dir: &Path, body: &str) -> Result<PathBuf, Box<dyn Error>> {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
     let path = dir.join("fake-installer");
-    fs::write(&path, format!("#!/bin/sh\n{body}\n"))?;
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "sh"])
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = writer.stdin.take() {
+        stdin.write_all(format!("#!/bin/sh\n{body}\n").as_bytes())?;
+    }
+    if !writer.wait()?.success() {
+        return Err("could not write the fake installer".into());
+    }
     Ok(path)
 }
 

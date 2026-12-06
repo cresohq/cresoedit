@@ -45,8 +45,25 @@ impl CresoWorkspace {
         self.set_file_display(next, cx);
     }
 
+    /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app.
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
-        app_state::reapply_keybindings(&self.config.keybindings, cx);
+        app_state::reapply_keybindings(&self.config, cx);
+    }
+
+    /// Switches between Ctrl and Super-as-Cmd shortcuts (Linux only; macOS ignores the value).
+    pub(crate) fn set_shortcut_style(
+        &mut self,
+        style: creso_core::ShortcutStyle,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.shortcut_style == style {
+            return;
+        }
+        self.config.shortcut_style = style;
+        self.reapply_keybindings(cx);
+        self.persist_config_async(cx);
+        self.set_info(format!("Shortcut style: {}", style.display_name()));
+        cx.notify();
     }
 
     pub(crate) fn sync_shared_config(
@@ -115,7 +132,11 @@ impl CresoWorkspace {
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
+        let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
         self.config = next;
+        if auto_check_changed {
+            crate::updater::set_auto_check(self.config.auto_check_updates, cx);
+        }
         self.sync_pdf_toolbar(cx);
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);

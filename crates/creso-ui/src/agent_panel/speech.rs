@@ -21,7 +21,7 @@ impl AgentPanelState {
     ) -> (Entity<SpeechState>, Subscription) {
         let locale = persisted_speech_locale(config.speech_locale.as_deref());
         Self::new_speech_state(
-            config.speech_engine,
+            config.dictation_engine(),
             &config.speech_model,
             locale,
             window,
@@ -140,7 +140,7 @@ impl CresoWorkspace {
         }
         model_id.clone_into(&mut self.config.speech_model);
         self.persist_config_async(cx);
-        if self.config.speech_engine == SpeechEngine::Local {
+        if self.config.dictation_engine() == SpeechEngine::Local {
             self.rebuild_agent_speech_state(window, cx);
         }
         cx.notify();
@@ -158,7 +158,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let local = self.config.speech_engine == SpeechEngine::Local;
+        let local = self.config.dictation_engine() == SpeechEngine::Local;
         match event {
             SpeechEvent::Started => {
                 let speech_prefix = self.agent_state(cx).prompt_input.read(cx).content();
@@ -311,7 +311,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.config.speech_engine != SpeechEngine::Local {
+        if self.config.dictation_engine() != SpeechEngine::Local {
             return false;
         }
         let status = self.agent_state(cx).speech_state.read(cx).status();

@@ -42,6 +42,10 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 ureq.workspace = true
+whisper-rs = { version = "0.16", default-features = false }
+
+# Whisper's Metal backend needs Apple frameworks; other platforms use the CPU backend.
+[target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16", default-features = false, features = ["metal"] }
 
 [dev-dependencies]

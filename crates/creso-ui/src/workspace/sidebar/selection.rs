@@ -94,7 +94,7 @@ impl CresoWorkspace {
             return;
         }
 
-        if mods.platform {
+        if crate::actions::is_command_click(mods) {
             if self.explorer.selected_tree_paths.contains(path) {
                 self.explorer.selected_tree_paths.remove(path);
             } else {

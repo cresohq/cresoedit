@@ -216,7 +216,23 @@ The release build requires **Apple Silicon and macOS 13 Ventura or later**. Inst
 
 CresoEdit checks for updates automatically; check manually with **CresoEdit → Check for Updates…**. Release builds use Sparkle to verify signed updates. See the [changelog](CHANGELOG.md).
 
-**Other platforms.** CresoEdit currently ships for Apple Silicon Macs only. A [Linux port](docs/linux-port.md) is planned, followed by [Windows](docs/windows-port.md).
+**Linux**
+
+CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Releases that include Linux packages offer three downloads per architecture, each with a `.sha256` checksum file:
+
+| Package | Install |
+| --- | --- |
+| `CresoEdit-…-x86_64.AppImage` | `chmod +x CresoEdit-*.AppImage`, then run it |
+| `cresoedit_…_amd64.deb` | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
+| `cresoedit-…-linux-x86_64.tar.gz` | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
+
+The packages need glibc 2.35 or later (2.39 on aarch64) and a graphics driver with Vulkan or OpenGL ES. Until a release carries them, [build from source](#build-from-source).
+
+On first start CresoEdit asks which **shortcut style** you want: the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd. Change it later under **Settings → Keyboard Shortcuts**. `cresoedit <file or folder>` opens the path in the running window.
+
+CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer.
+
+**Other platforms.** A [Windows port](docs/windows-port.md) is planned. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
 ## Keyboard shortcuts
 
@@ -237,11 +253,28 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 | `⌘⇧K` | Preview and select a theme |
 | `⌘,` | Open settings |
 
-See and change every shortcut under **Settings → Keyboard Shortcuts**.
+See and change every shortcut under **Settings → Keyboard Shortcuts**. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
 
 ## Build from source
 
-Install Xcode Command Line Tools, CMake, and `rustup`. The workspace pins its Rust toolchain in `rust-toolchain.toml`.
+The workspace pins its Rust toolchain in `rust-toolchain.toml`; install it with `rustup`.
+
+**macOS:** install Xcode Command Line Tools and CMake.
+
+**Linux:** install a C/C++ toolchain, Clang, CMake, and the development packages for ALSA, Wayland, X11 (xcb, xkbcommon), fontconfig, FreeType, and OpenSSL. At run time CresoEdit also needs a Vulkan or OpenGL ES driver.
+
+```bash
+# Debian / Ubuntu
+sudo apt install build-essential clang cmake pkg-config \
+  libasound2-dev libfontconfig1-dev libfreetype-dev libssl-dev \
+  libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+# Arch
+sudo pacman -S --needed base-devel rustup clang cmake pkgconf alsa-lib wayland libxkbcommon \
+  libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers openssl
+```
+
+Then, on either system:
 
 ```bash
 git clone https://github.com/cresohq/cresoedit.git

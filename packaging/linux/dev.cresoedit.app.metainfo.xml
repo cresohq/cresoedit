@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.cresoedit.app</id>
+  <name>CresoEdit</name>
+  <summary>GPU-rendered code editor with coding agents side by side</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="dev.cresoedit">
+    <name>CresoEdit</name>
+  </developer>
+  <description>
+    <p>
+      CresoEdit is a native code editor built in Rust and rendered on the GPU. Write code with
+      Codex, Claude Code, Cursor and more coding agents side by side, or let Creso Pilot turn
+      your GitHub issues into pull requests.
+    </p>
+    <p>
+      It comes with a project explorer, quick open, Git and GitHub panels, an integrated
+      terminal, local file history, themes and extensions.
+    </p>
+  </description>
+  <launchable type="desktop-id">cresoedit.desktop</launchable>
+  <url type="homepage">https://github.com/cresohq/cresoedit</url>
+  <url type="bugtracker">https://github.com/cresohq/cresoedit/issues</url>
+  <url type="vcs-browser">https://github.com/cresohq/cresoedit</url>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+    <category>TextEditor</category>
+  </categories>
+  <provides>
+    <binary>cresoedit</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

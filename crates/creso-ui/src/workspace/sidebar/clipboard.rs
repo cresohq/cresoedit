@@ -87,10 +87,11 @@ impl CresoWorkspace {
         cx.write_to_clipboard(ClipboardItem::new_string(paths_as_text(&paths)));
         let count = paths.len();
         self.explorer.file_clipboard = paths;
+        let paste = crate::actions::shortcut_text("{sidebar_paste}");
         self.set_info(if count == 1 {
-            String::from("Copied 1 item (right-click to paste or press ⌘V)")
+            format!("Copied 1 item (right-click to paste or press {paste})")
         } else {
-            format!("Copied {count} items (right-click to paste or press ⌘V)")
+            format!("Copied {count} items (right-click to paste or press {paste})")
         });
         cx.notify();
     }

@@ -19,14 +19,17 @@ sidebar and agent dock visible, and replays these scenarios (50 steps each):
 | `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
 
 For each scenario it counts the `creso_render` spans per view and compares them
-exactly with `crates/creso-ui/perf-baseline.json`. The test platform draws
+exactly with `crates/creso-ui/perf-baseline.json` (on Linux:
+`perf-baseline-linux.json`, which also counts the window's own title bar and
+differs in what sits under the pointer of the scroll scenarios). The test platform draws
 after every batch of effects instead of once per display frame, so the counts
 are higher than in the running app, but they are deterministic: a view that
 starts rendering on a path where it did not before shows up as a new or larger
 number. Record improvements with `./scripts/perf-check.sh --update`.
 
 The scenarios write CresoEdit config files, so the script runs them with a
-temporary `HOME`; they refuse to run without it. The harness lives in
+temporary `HOME` (on Linux also temporary XDG folders); they refuse to run when
+one of the app's folders lies outside it. The harness lives in
 `crates/creso-ui/src/perf_harness/`.
 
 ## Workspace rendering

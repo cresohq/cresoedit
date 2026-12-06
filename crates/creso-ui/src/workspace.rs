@@ -205,6 +205,14 @@ impl Render for CresoWorkspace {
         .size_full()
         .bg(bg_canvas)
         .text_color(text_primary)
+        .children(self.status.title_bar.clone().map(|bar| {
+            bar.cached(
+                gpui_kit::StyleRefinement::default()
+                    .h(gpui_kit::rems(crate::title_bar::TITLE_BAR_REMS))
+                    .w_full()
+                    .flex_shrink_0(),
+            )
+        }))
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
         .child(
             self.status.view.clone().cached(

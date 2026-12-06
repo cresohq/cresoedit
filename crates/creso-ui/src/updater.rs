@@ -1,20 +1,30 @@
-//! Sparkle-backed macOS updates with in-app UI (no OS-native update prompts).
+//! In-app updates with in-app UI (no OS-native update prompts).
+//!
+//! macOS updates through Sparkle ([`sparkle`]). Linux looks at the GitHub releases and replaces
+//! the installed package itself ([`linux`]). Both share the phases, the toast and the settings
+//! row; the backend is picked at compile time.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
-use gpui_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
-use gpui_kit::{
-    App, BorrowAppContext, Div, FontWeight, Global, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, StatefulInteractiveElement, Styled, div, px, relative, rems,
-};
+use creso_core::APP_VERSION;
+use creso_update::Installed;
+use gpui_kit::{App, BorrowAppContext, ClipboardItem, Global, Task};
 use thiserror::Error;
 use tracing::{info, warn};
 
+mod linux;
+#[cfg(target_os = "macos")]
 mod release_notes;
+mod sparkle;
+mod toast;
 
+#[cfg(target_os = "macos")]
 pub(crate) use release_notes::show_release_notes_on_launch;
+pub(crate) use toast::{UpdateAction, render_toast_card};
+
+use linux::{Found, Offer};
+use sparkle::{SparkleMode, run_sparkle};
+use toast::{ToastFacts, ToastModel, toast_model};
 
 gpui_kit::actions!(
     creso,
@@ -35,6 +45,10 @@ pub(crate) enum UpdatePhase {
     Installing,
     UpToDate,
     Failed(String),
+    /// Linux: the new version is in place and runs after a restart.
+    RestartRequired,
+    /// Linux: the `.deb` is downloaded and waits for the system's installer.
+    InstallerReady,
 }
 
 #[derive(Default)]
@@ -42,19 +56,86 @@ pub(crate) struct UpdateState {
     pub(crate) phase: UpdatePhase,
     /// User dismissed the corner toast for this session (manual check still shows it).
     dismissed: bool,
+    /// Linux: the release the last check found.
+    found: Option<Found>,
+    /// Linux: what the last install left behind.
+    installed: Option<Installed>,
+    /// Linux: the daily check. Dropped while automatic checks are off.
+    daily_check: Option<Task<()>>,
 }
 
 impl Global for UpdateState {}
+
+impl UpdateState {
+    /// The toast content for the current phase.
+    fn toast(&self) -> Option<ToastModel> {
+        let version = self
+            .found
+            .as_ref()
+            .map(|found| found.update.version.to_string());
+        let command = match &self.installed {
+            Some(Installed::Downloaded { package }) => Some(linux::install_command(package)),
+            _ => None,
+        };
+        let offer = if cfg!(target_os = "macos") {
+            Offer::Sparkle
+        } else {
+            self.found.as_ref().map_or(Offer::ReleasePage, Found::offer)
+        };
+        toast_model(
+            &self.phase,
+            &ToastFacts {
+                offer,
+                version: version.as_deref(),
+                current: APP_VERSION,
+                command: command.as_deref(),
+            },
+        )
+    }
+}
 
 /// Delay before the first automatic probe after launch.
 const AUTO_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(5);
 /// Interval between automatic probes while CresoEdit stays open.
 const AUTO_CHECK_INTERVAL: Duration = Duration::from_hours(1);
+/// Linux: the first look at the daily check happens once the app has settled.
+const DAILY_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(30);
+/// Linux: pause after a check before the next one is planned (a failed check is tried again).
+const DAILY_CHECK_RETRY_PAUSE: Duration = Duration::from_hours(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CheckKind {
     Automatic,
     Manual,
+}
+
+/// What a check does in a phase.
+#[derive(Debug, PartialEq, Eq)]
+enum CheckStep {
+    /// Ask for the latest release.
+    Probe,
+    /// Show what is already known again.
+    ShowAgain,
+    /// Leave everything as it is.
+    Skip,
+}
+
+/// A running check or install is left alone. An update that is installed or downloaded and
+/// waits for the user is never asked for again: the running version is still the old one, so
+/// the answer would offer the same release and install it a second time. An update that is
+/// only known is asked for again when the user checks, not on the timer.
+const fn check_step(phase: &UpdatePhase, kind: CheckKind) -> CheckStep {
+    match (phase, kind) {
+        (UpdatePhase::RestartRequired | UpdatePhase::InstallerReady, CheckKind::Manual) => {
+            CheckStep::ShowAgain
+        }
+        (UpdatePhase::Checking | UpdatePhase::Installing, _)
+        | (
+            UpdatePhase::Available | UpdatePhase::RestartRequired | UpdatePhase::InstallerReady,
+            CheckKind::Automatic,
+        ) => CheckStep::Skip,
+        _ => CheckStep::Probe,
+    }
 }
 
 #[derive(Debug, Error)]
@@ -68,12 +149,21 @@ enum UpdateError {
         status: std::process::ExitStatus,
         detail: String,
     },
+    #[error(transparent)]
+    Release(#[from] creso_update::UpdateError),
 }
 
 pub(crate) fn register(cx: &mut App) {
     cx.set_global(UpdateState::default());
     cx.on_action(|_: &CheckForUpdates, cx| start_check(cx, CheckKind::Manual));
-    schedule_automatic_check(cx);
+    if cfg!(target_os = "macos") {
+        schedule_automatic_check(cx);
+    } else {
+        let enabled = cx
+            .try_global::<crate::app_state::AppState>()
+            .is_some_and(|state| state.config.auto_check_updates);
+        set_auto_check(enabled, cx);
+    }
 }
 
 /// Starts a user-initiated update probe (Settings / menu).
@@ -81,193 +171,83 @@ pub(crate) fn check_now(cx: &mut App) {
     start_check(cx, CheckKind::Manual);
 }
 
-/// Returns whether the bottom-right update toast should be visible.
-pub(crate) fn should_show_toast(cx: &App) -> bool {
-    let state = cx.global::<UpdateState>();
-    toast_is_visible(&state.phase, state.dismissed)
-}
-
-/// Corner toast stays up while an update is available (unless dismissed) or installing.
-const fn toast_is_visible(phase: &UpdatePhase, dismissed: bool) -> bool {
-    match phase {
-        UpdatePhase::Available => !dismissed,
-        // Keep progress feedback until Sparkle relaunches (or install fails).
-        UpdatePhase::Installing => true,
-        _ => false,
+/// Follows the "Check for updates automatically" setting. On Linux the daily check only exists
+/// while the setting is on; macOS reads the setting on every probe.
+pub(crate) fn set_auto_check(enabled: bool, cx: &mut App) {
+    if cfg!(target_os = "macos") || !cx.has_global::<UpdateState>() {
+        return;
     }
+    let running = cx.global::<UpdateState>().daily_check.is_some();
+    if enabled == running {
+        return;
+    }
+    let task = enabled.then(|| schedule_daily_check(cx));
+    cx.update_global::<UpdateState, _>(|state, _| state.daily_check = task);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ToastCopy {
-    title: &'static str,
-    detail: &'static str,
+/// The action the settings row offers next to "Check Now", with its label.
+pub(crate) fn pending_action(cx: &App) -> Option<(&'static str, UpdateAction)> {
+    let state = cx.try_global::<UpdateState>()?;
+    if !matches!(
+        state.phase,
+        UpdatePhase::Available | UpdatePhase::RestartRequired | UpdatePhase::InstallerReady
+    ) {
+        return None;
+    }
+    state.toast()?.actions.last().copied()
 }
 
-const fn toast_copy(phase: &UpdatePhase) -> Option<ToastCopy> {
-    match phase {
-        UpdatePhase::Available => Some(ToastCopy {
-            title: "Update available",
-            detail: "A newer CresoEdit release is ready to install.",
-        }),
-        UpdatePhase::Installing => Some(ToastCopy {
-            title: "Installing update…",
-            detail: "Downloading and installing. CresoEdit will relaunch when ready.",
-        }),
-        _ => None,
+/// Runs a button of the toast or the settings row.
+pub(crate) fn run_action(action: UpdateAction, cx: &mut App) {
+    match action {
+        UpdateAction::Dismiss => dismiss_toast(cx),
+        UpdateAction::Install => install_and_relaunch(cx),
+        UpdateAction::Restart => {
+            if let Some(Installed::Replaced { restart }) = &cx.global::<UpdateState>().installed {
+                cx.set_restart_path(restart.clone());
+                cx.restart();
+            }
+        }
+        UpdateAction::OpenInstaller => {
+            if let Some(Installed::Downloaded { package }) = &cx.global::<UpdateState>().installed {
+                cx.open_with_system(package);
+            }
+        }
+        UpdateAction::CopyInstallCommand => {
+            if let Some(Installed::Downloaded { package }) = &cx.global::<UpdateState>().installed {
+                let command = linux::install_command(package);
+                cx.write_to_clipboard(ClipboardItem::new_string(command));
+            }
+        }
+        UpdateAction::OpenReleasePage => {
+            let page = cx
+                .global::<UpdateState>()
+                .found
+                .as_ref()
+                .map(|found| found.update.page_url.clone());
+            if let Some(page) = page {
+                cx.open_url(&page);
+            }
+            dismiss_toast(cx);
+        }
     }
 }
 
 /// Hides the corner toast for this session without clearing the available state.
 pub(crate) fn dismiss_toast(cx: &mut App) {
-    cx.update_global::<UpdateState, _>(|state, _| {
-        // Ignore dismiss while Sparkle is still installing.
-        if matches!(state.phase, UpdatePhase::Installing) {
-            return;
+    cx.update_global::<UpdateState, _>(|state, _| match state.phase {
+        // Ignore dismiss while the update is still installing.
+        UpdatePhase::Installing => {}
+        // Linux: the answer to a manual check was read. A later update shows its toast again.
+        UpdatePhase::UpToDate | UpdatePhase::Failed(_) if !cfg!(target_os = "macos") => {
+            state.phase = UpdatePhase::Idle;
         }
-        state.dismissed = true;
+        _ => state.dismissed = true,
     });
 }
 
-/// App-update toast card (caller positions it in the corner stack).
-pub(crate) fn render_toast_card(cx: &App) -> Option<impl IntoElement> {
-    if !should_show_toast(cx) {
-        return None;
-    }
-    let phase = cx.global::<UpdateState>().phase.clone();
-    let copy = toast_copy(&phase)?;
-    let installing = matches!(phase, UpdatePhase::Installing);
-    let theme = cx.theme();
-    let fg = theme.popover_foreground;
-    let muted = theme.muted_foreground;
-    let hover = theme.secondary_hover;
-    let mut card = div()
-        .id("update-toast")
-        .occlude()
-        .w(rems(20.0))
-        .max_w(relative(0.92))
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_3()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.popover)
-        .text_color(fg)
-        .shadow_lg()
-        .on_scroll(|_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .child(toast_header(copy, installing, fg, muted, hover));
-    if !installing {
-        card = card.child(toast_actions(
-            theme.primary,
-            theme.primary_foreground,
-            theme.secondary,
-            theme.secondary_foreground,
-            hover,
-        ));
-    }
-    Some(card)
-}
-
-fn toast_header(copy: ToastCopy, installing: bool, fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
-    let mut title_row = div().flex().flex_row().items_center().gap_1p5();
-    if installing {
-        title_row = title_row.child(Spinner::new().xsmall().color(muted));
-    }
-    title_row = title_row.child(
-        div()
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(copy.title),
-    );
-
-    let mut header = div()
-        .flex()
-        .flex_row()
-        .items_start()
-        .justify_between()
-        .gap_2()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(title_row)
-                .child(div().text_xs().text_color(muted).child(copy.detail)),
-        );
-    if !installing {
-        header = header.child(
-            div()
-                .id("update-toast-dismiss")
-                .px_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_xs()
-                .text_color(muted)
-                .hover(move |s| s.bg(hover).text_color(fg))
-                .on_click(|_, _, cx| {
-                    cx.stop_propagation();
-                    dismiss_toast(cx);
-                })
-                .child("×"),
-        );
-    }
-    header
-}
-
-fn toast_actions(
-    primary: Hsla,
-    primary_fg: Hsla,
-    secondary: Hsla,
-    secondary_fg: Hsla,
-    hover: Hsla,
-) -> Div {
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .gap_1p5()
-        .child(
-            div()
-                .id("update-toast-later")
-                .px_2p5()
-                .py_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_xs()
-                .bg(secondary)
-                .text_color(secondary_fg)
-                .hover(move |s| s.bg(hover))
-                .on_click(|_, _, cx| {
-                    cx.stop_propagation();
-                    dismiss_toast(cx);
-                })
-                .child("Later"),
-        )
-        .child(
-            div()
-                .id("update-toast-install")
-                .px_2p5()
-                .py_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_xs()
-                .bg(primary)
-                .text_color(primary_fg)
-                .on_click(|_, _, cx| {
-                    cx.stop_propagation();
-                    install_and_relaunch(cx);
-                })
-                .child("Install and Relaunch"),
-        )
-}
-
-/// Downloads, installs, and relaunches via Sparkle (terminates this process).
+/// Downloads and installs the update. macOS relaunches through Sparkle (terminates this
+/// process); Linux replaces the installed package and then offers a restart.
 pub(crate) fn install_and_relaunch(cx: &mut App) {
     if matches!(
         cx.global::<UpdateState>().phase,
@@ -276,13 +256,14 @@ pub(crate) fn install_and_relaunch(cx: &mut App) {
         return;
     }
     set_phase(UpdatePhase::Installing, cx);
+    let found = cx.global::<UpdateState>().found.clone();
     let background = cx.background_executor().clone();
     cx.spawn(async move |cx| {
         let result = background
-            .spawn(async { run_sparkle(SparkleMode::InstallAndRelaunch) })
+            .spawn(async move { install(found.as_ref()) })
             .await;
         cx.update(|cx| match result {
-            Ok(_) => {
+            Ok(None) => {
                 // Sparkle should have terminated us; if we are still running, surface a hint.
                 set_phase(
                     UpdatePhase::Failed(
@@ -292,13 +273,62 @@ pub(crate) fn install_and_relaunch(cx: &mut App) {
                     cx,
                 );
             }
+            Ok(Some(installed)) => {
+                let phase = match installed {
+                    Installed::Replaced { .. } => UpdatePhase::RestartRequired,
+                    Installed::Downloaded { .. } => UpdatePhase::InstallerReady,
+                };
+                cx.update_global::<UpdateState, _>(|state, _| {
+                    state.installed = Some(installed);
+                    state.dismissed = false;
+                    state.phase = phase;
+                });
+            }
             Err(error) => {
                 warn!(%error, "CresoEdit update install failed");
-                set_phase(UpdatePhase::Failed(error.to_string()), cx);
+                cx.update_global::<UpdateState, _>(|state, _| {
+                    // Linux shows the failure as a toast, also after "Later" on the offer.
+                    if !cfg!(target_os = "macos") {
+                        state.dismissed = false;
+                    }
+                    state.phase = UpdatePhase::Failed(error.to_string());
+                });
             }
         });
     })
     .detach();
+}
+
+/// Installs with the platform's backend. `None` when the backend relaunches the app itself.
+/// Background only.
+fn install(found: Option<&Found>) -> Result<Option<Installed>, UpdateError> {
+    if cfg!(target_os = "macos") {
+        run_sparkle(SparkleMode::InstallAndRelaunch).map(|_| None)
+    } else {
+        linux::install(found).map(Some)
+    }
+}
+
+/// What a look for updates found.
+enum Probe {
+    UpToDate,
+    /// A newer release. Linux knows which one; Sparkle keeps that to itself.
+    Available(Option<Found>),
+}
+
+/// Looks for an update with the platform's backend. Background only.
+fn probe(kind: CheckKind) -> Result<Probe, UpdateError> {
+    if cfg!(target_os = "macos") {
+        let available = run_sparkle(SparkleMode::Probe)?;
+        Ok(if available {
+            Probe::Available(None)
+        } else {
+            Probe::UpToDate
+        })
+    } else {
+        let found = linux::probe(kind == CheckKind::Automatic)?;
+        Ok(found.map_or(Probe::UpToDate, |found| Probe::Available(Some(found))))
+    }
 }
 
 fn schedule_automatic_check(cx: &App) {
@@ -325,13 +355,31 @@ fn schedule_automatic_check(cx: &App) {
     .detach();
 }
 
+/// Linux: checks once a day, counted across restarts. The task sleeps until the check is due
+/// and ends for a build that no package installed.
+fn schedule_daily_check(cx: &App) -> Task<()> {
+    cx.spawn(async move |cx| {
+        let background = cx.background_executor().clone();
+        background.timer(DAILY_CHECK_INITIAL_DELAY).await;
+        loop {
+            let due = background
+                .spawn(async { linux::seconds_until_check_due() })
+                .await;
+            match due {
+                None => return,
+                Some(0) => {
+                    cx.update(|cx| start_check(cx, CheckKind::Automatic));
+                    background.timer(DAILY_CHECK_RETRY_PAUSE).await;
+                }
+                Some(seconds) => background.timer(Duration::from_secs(seconds)).await,
+            }
+        }
+    })
+}
+
 fn start_check(cx: &mut App, kind: CheckKind) {
-    let phase = &cx.global::<UpdateState>().phase;
-    if matches!(phase, UpdatePhase::Checking | UpdatePhase::Installing) {
-        return;
-    }
-    // Keep an already-known update visible; no need to re-probe on the timer.
-    if kind == CheckKind::Automatic && matches!(phase, UpdatePhase::Available) {
+    let step = check_step(&cx.global::<UpdateState>().phase, kind);
+    if step == CheckStep::Skip {
         return;
     }
     if kind == CheckKind::Manual {
@@ -339,19 +387,23 @@ fn start_check(cx: &mut App, kind: CheckKind) {
             state.dismissed = false;
         });
     }
+    if step == CheckStep::ShowAgain {
+        return;
+    }
     set_phase(UpdatePhase::Checking, cx);
     let background = cx.background_executor().clone();
     cx.spawn(async move |cx| {
-        let result = background
-            .spawn(async { run_sparkle(SparkleMode::Probe) })
-            .await;
+        let result = background.spawn(async move { probe(kind) }).await;
         cx.update(|cx| match result {
-            Ok(true) => {
+            Ok(Probe::Available(found)) => {
                 info!("CresoEdit update available");
-                set_phase(UpdatePhase::Available, cx);
+                cx.update_global::<UpdateState, _>(|state, _| {
+                    state.found = found;
+                    state.phase = UpdatePhase::Available;
+                });
             }
 
-            Ok(false) => {
+            Ok(Probe::UpToDate) => {
                 if kind == CheckKind::Manual {
                     set_phase(UpdatePhase::UpToDate, cx);
                 } else {
@@ -381,130 +433,39 @@ fn set_phase(phase: UpdatePhase, cx: &mut App) {
     });
 }
 
-#[derive(Debug, Clone, Copy)]
-enum SparkleMode {
-    Probe,
-    InstallAndRelaunch,
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "only called from background executor tasks or worker threads"
-)]
-fn run_sparkle(mode: SparkleMode) -> Result<bool, UpdateError> {
-    let (sparkle, bundle) = sparkle_paths()?;
-    let output = sparkle_command(&sparkle, &bundle, mode).output()?;
-    match (mode, output.status.code()) {
-        (SparkleMode::Probe, Some(4)) => Ok(false),
-        (SparkleMode::Probe | SparkleMode::InstallAndRelaunch, Some(0)) => Ok(true),
-        _ => Err(UpdateError::Sparkle {
-            status: output.status,
-            detail: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        }),
-    }
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "only called from background executor tasks or worker threads"
-)]
-fn sparkle_paths() -> Result<(PathBuf, PathBuf), UpdateError> {
-    let executable = std::env::current_exe()?;
-    let bundle = executable
-        .ancestors()
-        .nth(3)
-        .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
-        .ok_or(UpdateError::Unbundled)?;
-    let sparkle = bundle.join("Contents/Helpers/sparkle.app/Contents/MacOS/sparkle");
-    if !sparkle.is_file() {
-        return Err(UpdateError::Unbundled);
-    }
-    Ok((sparkle, bundle.to_path_buf()))
-}
-
-fn sparkle_command(sparkle: &Path, bundle: &Path, mode: SparkleMode) -> Command {
-    let mut command = Command::new(sparkle);
-    command.args([
-        "--user-agent-name",
-        "CresoEdit",
-        "--allow-major-upgrades",
-        // Skip Sparkle's first-run permission prompt so automatic probes can proceed.
-        "--grant-automatic-checks",
-    ]);
-    match mode {
-        SparkleMode::Probe => {
-            // Probing already checks immediately and Sparkle rejects combining the flags.
-            command.arg("--probe");
-        }
-        SparkleMode::InstallAndRelaunch => {
-            // No --defer-install: Sparkle terminates the app, installs, and relaunches.
-            // --interactive only allows an authorization prompt when replacing a protected
-            // install location — not Sparkle's update UI.
-            command.args(["--check-immediately", "--interactive"]);
-        }
-    }
-    command.arg(bundle);
-    command
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{CheckKind, CheckStep, UpdatePhase, check_step};
 
     #[test]
-    fn sparkle_probe_passes_only_probe_compatible_options() {
-        let command = sparkle_command(
-            Path::new("sparkle"),
-            Path::new("CresoEdit.app"),
-            SparkleMode::Probe,
-        );
-        assert!(command.get_args().eq([
-            "--user-agent-name",
-            "CresoEdit",
-            "--allow-major-upgrades",
-            "--grant-automatic-checks",
-            "--probe",
-            "CresoEdit.app",
-        ]));
-    }
-
-    #[test]
-    fn sparkle_install_checks_immediately_and_allows_authorization() {
-        let command = sparkle_command(
-            Path::new("sparkle"),
-            Path::new("CresoEdit.app"),
-            SparkleMode::InstallAndRelaunch,
-        );
-        assert!(command.get_args().eq([
-            "--user-agent-name",
-            "CresoEdit",
-            "--allow-major-upgrades",
-            "--grant-automatic-checks",
-            "--check-immediately",
-            "--interactive",
-            "CresoEdit.app",
-        ]));
-    }
-
-    #[test]
-    fn install_toast_stays_visible_even_if_previous_toast_was_dismissed() {
-        assert!(toast_is_visible(&UpdatePhase::Installing, true));
-        assert!(toast_is_visible(&UpdatePhase::Available, false));
-        assert!(!toast_is_visible(&UpdatePhase::Available, true));
-        assert!(!toast_is_visible(&UpdatePhase::Checking, false));
-        assert!(!toast_is_visible(&UpdatePhase::Idle, false));
-    }
-
-    #[test]
-    fn install_toast_copy_explains_wait_and_relaunch() {
+    fn a_check_never_replaces_an_update_that_waits_for_the_user() {
+        for waiting in [UpdatePhase::RestartRequired, UpdatePhase::InstallerReady] {
+            assert_eq!(
+                check_step(&waiting, CheckKind::Manual),
+                CheckStep::ShowAgain
+            );
+            assert_eq!(check_step(&waiting, CheckKind::Automatic), CheckStep::Skip);
+        }
+        for busy in [UpdatePhase::Checking, UpdatePhase::Installing] {
+            assert_eq!(check_step(&busy, CheckKind::Manual), CheckStep::Skip);
+            assert_eq!(check_step(&busy, CheckKind::Automatic), CheckStep::Skip);
+        }
+        // A known update is looked up again by the user, not by the timer.
         assert_eq!(
-            toast_copy(&UpdatePhase::Installing),
-            Some(ToastCopy {
-                title: "Installing update…",
-                detail: "Downloading and installing. CresoEdit will relaunch when ready.",
-            })
+            check_step(&UpdatePhase::Available, CheckKind::Manual),
+            CheckStep::Probe
         );
-        assert!(toast_copy(&UpdatePhase::Available).is_some());
-        assert!(toast_copy(&UpdatePhase::Idle).is_none());
+        assert_eq!(
+            check_step(&UpdatePhase::Available, CheckKind::Automatic),
+            CheckStep::Skip
+        );
+        for idle in [
+            UpdatePhase::Idle,
+            UpdatePhase::UpToDate,
+            UpdatePhase::Failed(String::from("offline")),
+        ] {
+            assert_eq!(check_step(&idle, CheckKind::Manual), CheckStep::Probe);
+            assert_eq!(check_step(&idle, CheckKind::Automatic), CheckStep::Probe);
+        }
     }
 }

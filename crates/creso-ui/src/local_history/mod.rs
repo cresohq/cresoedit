@@ -44,7 +44,7 @@ impl LocalHistory {
                 .or_insert_with(|| {
                     Arc::new(HistoryStore::new(
                         root,
-                        &creso_core::app_support_dir().join("history"),
+                        &creso_core::app_data_dir().join("history"),
                         HistoryLimits::default(),
                     ))
                 }),
