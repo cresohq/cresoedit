@@ -14,6 +14,8 @@ cargo install --locked --features cli cargo-about --version 0.9.3
 
 The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset licenses are in `Contents/Resources/Third-Party-Notices/`.
 
+`Contents/Resources/espeak-ng-data/` is espeak-ng's data, which Piper voices need for read-aloud. The script copies it from the same build as the binary (the `espeak-rs-sys` build output, not `crates/*/assets/`), and `Contents/MacOS/espeak-ng-data` is a relative link to it, because espeak-rs looks for the folder next to the executable.
+
 ## Prerequisites for signed releases
 
 Build releases on an Apple Silicon Mac with Xcode, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the key in the macOS Keychain under the `cresohq` account.
