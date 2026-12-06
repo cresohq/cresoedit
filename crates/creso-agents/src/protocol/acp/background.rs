@@ -41,6 +41,35 @@ pub(super) fn acp_client_capabilities(provider: ProviderId) -> Value {
     capabilities
 }
 
+/// Appended to Claude Code's system prompt: a wake-up set as a fallback for a background task
+/// otherwise fires (and keeps the chat busy) long after the task is done.
+pub(super) const WAKEUP_FALLBACK_INSTRUCTION: &str = "If you schedule a wake-up (ScheduleWakeup) only as a fallback while you wait for background work (for example \"in 30 minutes or when the task finishes\"), cancel it with ScheduleWakeup `stop: true` as soon as that work is done and the wake-up is no longer needed. Keep a wake-up only when you still need it.";
+
+/// `session/new` and `session/load` parameters for `cwd`.
+///
+/// For Claude they append [`WAKEUP_FALLBACK_INSTRUCTION`] to the system prompt through the
+/// adapter's `_meta.systemPrompt` extension; a loaded session gets it again, as the adapter
+/// starts a new Claude Code process for it.
+pub(super) fn acp_session_params(
+    provider: ProviderId,
+    cwd: &str,
+    session_id: Option<&str>,
+) -> Value {
+    let mut params = json!({ "cwd": cwd, "mcpServers": [] });
+    if let Some(object) = params.as_object_mut() {
+        if let Some(id) = session_id {
+            object.insert(String::from("sessionId"), json!(id));
+        }
+        if provider == ProviderId::Claude {
+            object.insert(
+                String::from("_meta"),
+                json!({ "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } }),
+            );
+        }
+    }
+    params
+}
+
 /// What an `async_task_*` update means for the chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum AsyncTaskEvent {
