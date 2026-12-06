@@ -3,11 +3,15 @@
 //! Retry queues a failed issue again, in front of the rest of the queue. When the Pilot takes it,
 //! the worktree is rebuilt from the failed run's work and the agent continues the run's chat
 //! with the request to finish the issue and report ([`creso_pilot::resume_prompt`]). When that
-//! chat cannot be continued (gone, other provider first), a new chat starts with the workflow
-//! and the failure reason ([`creso_pilot::retry_prompt`]).
+//! chat was archived, it is restored first. When it cannot be continued (deleted, other provider
+//! first), a new chat starts with the workflow and the failure reason
+//! ([`creso_pilot::retry_prompt`]).
 
 use creso_agents::ProviderId;
-use creso_pilot::{IssueResult, PilotSettings, resume_prompt, retryable_failures, worktree_path};
+use creso_pilot::{
+    IssueResult, PilotSettings, PilotState, RunPhase, chat_title, resume_prompt,
+    retryable_failures, worktree_path,
+};
 use gpui_kit::Context;
 
 use super::ops;
@@ -57,7 +61,8 @@ impl PilotProject {
                         // issue's worktree.
                         chat_id: result.chat_id.clone().or_else(|| {
                             let worktree = worktree_path(&self.store.worktrees_dir(), result.issue);
-                            AgentRegistry::newest_chat_in(&self.project, &worktree, cx)
+                            let title = chat_title(result.issue, &result.title);
+                            AgentRegistry::newest_chat_in(&self.project, &worktree, &title, cx)
                         }),
                         reason: result.detail.clone(),
                     },
@@ -111,6 +116,7 @@ impl PilotProject {
         let Some(run) = self.current.as_ref() else {
             return false;
         };
+        let issue = run.issue.number;
         // A provider of this round already failed: the next one starts a new chat.
         if run.chat_id.is_some() || run.last_failure.is_some() {
             return false;
@@ -126,15 +132,21 @@ impl PilotProject {
         else {
             return false;
         };
-        match AgentRegistry::continue_unattended_chat(
-            &self.project,
-            &chat_id,
+        let resume = Resume {
+            issue,
+            chat_id,
             provider,
-            &prompt,
-            cx,
-        ) {
+            index,
+            prompt,
+            env: settings.run_env(&self.project.to_string_lossy()),
+        };
+        match resume.send(&self.project, cx) {
             Ok(()) => {
-                self.agent_started(chat_id, provider, index, cx);
+                self.agent_started(resume.chat_id, provider, index, cx);
+                true
+            }
+            Err(_) if AgentRegistry::is_archived_chat(&self.project, &resume.chat_id, cx) => {
+                self.restore_and_resume(resume, cx);
                 true
             }
             Err(err) => {
@@ -142,5 +154,76 @@ impl PilotProject {
                 false
             }
         }
+    }
+
+    /// Restores the archived chat of the failed run, then continues it. Stop during the restore
+    /// leaves the restored chat alone.
+    fn restore_and_resume(&self, resume: Resume, cx: &mut Context<'_, Self>) {
+        tracing::info!(chat_id = %resume.chat_id, "Creso Pilot restores the archived chat of the retried issue");
+        let pilot = cx.weak_entity();
+        let project = self.project.clone();
+        let chat_id = resume.chat_id.clone();
+        cx.defer(move |cx| {
+            AgentRegistry::restore_archived_chat(&project, &chat_id, cx, move |result, cx| {
+                // The callback may run inside the restore call: update the Pilot afterwards.
+                cx.defer(move |cx| {
+                    let _ =
+                        pilot.update(cx, |pilot, cx| pilot.on_chat_restored(resume, result, cx));
+                });
+            });
+        });
+    }
+
+    fn on_chat_restored(
+        &mut self,
+        resume: Resume,
+        result: Result<String, String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let waiting = self.current.as_ref().is_some_and(|run| {
+            run.issue.number == resume.issue && run.chat_id.is_none() && run.last_failure.is_none()
+        }) && matches!(
+            self.state,
+            PilotState::Working {
+                phase: RunPhase::Working,
+                ..
+            }
+        );
+        if !waiting {
+            return;
+        }
+        match result.and_then(|_| resume.send(&self.project, cx)) {
+            Ok(()) => self.agent_started(resume.chat_id, resume.provider, resume.index, cx),
+            Err(err) => {
+                tracing::info!(%err, "Creso Pilot could not continue the restored chat; starting a new one");
+                if let Some(retry) = self.current.as_mut().and_then(|run| run.retry.as_mut()) {
+                    retry.chat_id = None;
+                }
+                self.start_agent(resume.index, cx);
+            }
+        }
+    }
+}
+
+/// Continuing the failed run's chat.
+struct Resume {
+    issue: u64,
+    chat_id: String,
+    provider: ProviderId,
+    index: usize,
+    prompt: String,
+    env: Vec<(String, String)>,
+}
+
+impl Resume {
+    fn send(&self, project: &std::path::Path, cx: &mut gpui_kit::App) -> Result<(), String> {
+        AgentRegistry::continue_unattended_chat(
+            project,
+            &self.chat_id,
+            self.provider,
+            &self.prompt,
+            self.env.clone(),
+            cx,
+        )
     }
 }

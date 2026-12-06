@@ -182,7 +182,7 @@ impl PilotProject {
     }
 
     /// Starts the first usable provider at or after `from`.
-    fn start_agent(&mut self, from: usize, cx: &mut Context<'_, Self>) {
+    pub(super) fn start_agent(&mut self, from: usize, cx: &mut Context<'_, Self>) {
         let now = now_secs();
         self.refresh_availability(cx);
         let Some(run) = self.current.as_ref() else {

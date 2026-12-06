@@ -154,14 +154,17 @@ impl AgentRegistry {
         Ok(created)
     }
 
-    /// Sends `prompt` to an existing `provider` chat of `project` (reconnecting its CLI if it
-    /// was parked). Fails when the chat is gone, runs another provider, its provider is disabled,
-    /// or the prompt could not be sent.
+    /// Sends `prompt` to an existing `provider` chat of `project` and runs it unattended from
+    /// now on (full-auto, `env`). A chat whose CLI runs with approvals is restarted for that
+    /// (the CLI resumes the conversation). Fails when the chat is not active (gone or archived),
+    /// runs another provider, its provider is disabled, it is busy with approvals, or the prompt
+    /// could not be sent.
     pub(crate) fn continue_unattended_chat(
         project: &Path,
         chat_id: &str,
         provider: ProviderId,
         prompt: &str,
+        env: Vec<(String, String)>,
         cx: &mut App,
     ) -> Result<(), String> {
         let canonical_cwd = normalize_workspace_path(project);
@@ -169,10 +172,17 @@ impl AgentRegistry {
             cx.try_global::<Self>()
                 .and_then(|reg| reg.workspaces.get(&canonical_cwd))
                 .and_then(|rt| rt.session_by_chat_id(chat_id))
-                .map(|s| (s.provider, s.run_state.is_busy(), s.last_error.clone()))
+                .map(|s| {
+                    (
+                        s.provider,
+                        s.run_state.is_busy(),
+                        s.hub_connected && !s.full_auto,
+                        s.last_error.clone(),
+                    )
+                })
         };
-        let (chat_provider, ..) =
-            session_of(cx).ok_or_else(|| String::from("The chat of the earlier run is gone."))?;
+        let (chat_provider, busy, needs_restart, _) = session_of(cx)
+            .ok_or_else(|| String::from("The chat of the earlier run is not active."))?;
         if chat_provider != provider {
             return Err(format!(
                 "The earlier chat runs {}.",
@@ -188,29 +198,76 @@ impl AgentRegistry {
                 provider.display_name()
             ));
         }
+        if busy && needs_restart {
+            return Err(String::from("The earlier chat is busy with approvals."));
+        }
+        cx.update_global::<Self, _>(|reg, _| {
+            let Some(s) = reg.workspaces.get_mut(&canonical_cwd).and_then(|rt| {
+                rt.sessions
+                    .iter_mut()
+                    .find(|s| !s.ephemeral && s.chat_id == chat_id)
+            }) else {
+                return;
+            };
+            if needs_restart {
+                // Its CLI asks for approvals: the next prompt reconnects it in full-auto.
+                reg.hub.close_session(s.local_id);
+                s.mark_parked();
+            }
+            s.full_auto = true;
+            s.run_env = env;
+        });
         Self::handle_remote_send_prompt(&canonical_cwd, chat_id, prompt, cx);
         match session_of(cx) {
-            Some((_, true, _)) => {
+            Some((_, true, ..)) => {
                 info!(%chat_id, provider = %provider, "Continued unattended agent chat");
                 Ok(())
             }
-            Some((_, false, error)) => {
+            Some((.., error)) => {
                 Err(error.unwrap_or_else(|| String::from("The prompt could not be sent.")))
             }
-            None => Err(String::from("The chat of the earlier run is gone.")),
+            None => Err(String::from("The chat of the earlier run is not active.")),
         }
     }
 
-    /// Newest chat of `project` whose CLI runs in `run_cwd`.
-    pub(crate) fn newest_chat_in(project: &Path, run_cwd: &Path, cx: &App) -> Option<String> {
-        cx.try_global::<Self>()?
+    /// `true` when `chat_id` is one of `project`'s archived chats (restorable).
+    pub(crate) fn is_archived_chat(project: &Path, chat_id: &str, cx: &App) -> bool {
+        let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
+            return false;
+        };
+        cx.try_global::<Self>()
+            .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
+            .is_some_and(|rt| {
+                rt.visible_archived_chats(&profiles.config)
+                    .any(|chat| chat.id == chat_id)
+            })
+    }
+
+    /// Newest chat of `project` whose CLI runs in `run_cwd`, else the newest archived chat
+    /// titled `title` (archived chats do not keep their folder).
+    pub(crate) fn newest_chat_in(
+        project: &Path,
+        run_cwd: &Path,
+        title: &str,
+        cx: &App,
+    ) -> Option<String> {
+        let rt = cx
+            .try_global::<Self>()?
             .workspaces
-            .get(&normalize_workspace_path(project))?
+            .get(&normalize_workspace_path(project))?;
+        if let Some(active) = rt
             .sessions
             .iter()
             .rev()
             .find(|s| !s.ephemeral && s.cwd == run_cwd)
-            .map(|s| s.chat_id.clone())
+        {
+            return Some(active.chat_id.clone());
+        }
+        let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
+        rt.visible_archived_chats(profiles)
+            .filter(|chat| chat.title == title)
+            .max_by_key(|chat| chat.updated_at_secs)
+            .map(|chat| chat.id.clone())
     }
 
     /// Calls `callback` once when the chat's turn ends (finished, failed, or CLI exited).
