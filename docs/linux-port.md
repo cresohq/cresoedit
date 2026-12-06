@@ -29,7 +29,7 @@ Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "maco
 - **Copying files out of the Explorer** puts their paths on the clipboard as text. Pasting them into a file manager as files is not supported.
 - **Dictation** always uses Local Whisper: Linux has no system dictation, so the engine and language settings are not shown and a stored `speech_engine = "system"` counts as `local`. The file keeps the value, so a `config.toml` shared with a Mac still selects system dictation there. Whisper runs on the CPU; GPU backends are not enabled.
 - **Packages** exist as AppImage, `.deb`, and `.tar.gz`. There is no Flatpak, Snap, rpm, AUR package, or APT repository, and the packages are not signed.
-- The aarch64 packages are built on Ubuntu 24.04 and need glibc 2.39. The x86_64 packages need glibc 2.35.
+- The packages are built on Ubuntu 24.04 and need glibc 2.39: the prebuilt static ONNX Runtime behind Piper voices needs glibc 2.38 or newer, so an older build machine fails to link.
 
 ## Verification
 
