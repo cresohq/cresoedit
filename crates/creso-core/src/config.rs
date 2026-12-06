@@ -318,7 +318,16 @@ impl Default for AppConfig {
 }
 
 impl AppConfig {
-    /// Clamps numeric settings to safe ranges and replaces choices this platform does not have.
+    /// The engine dictation uses on this platform.
+    ///
+    /// `speech_engine` keeps what the user chose, so a `config.toml` shared with a Mac is not
+    /// rewritten on Linux, where the system engine does not exist.
+    #[must_use]
+    pub const fn dictation_engine(&self) -> SpeechEngine {
+        self.speech_engine.on_this_platform()
+    }
+
+    /// Clamps numeric settings to safe ranges.
     pub fn clamp_values(&mut self) {
         self.font_size = if self.font_size.is_finite() {
             self.font_size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
@@ -334,7 +343,6 @@ impl AppConfig {
             crate::sticky_scroll::MAX_STICKY_SCROLL_LINES,
         );
         self.autosave_delay_ms = self.autosave_delay_ms.min(30_000);
-        self.speech_engine = self.speech_engine.on_this_platform();
         self.sidebar_width = if self.sidebar_width.is_finite() {
             self.sidebar_width
                 .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)

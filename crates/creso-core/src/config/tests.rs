@@ -512,22 +512,23 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
 
 #[test]
 fn dictation_uses_local_whisper_where_the_system_has_no_engine() {
-    let expected = if SpeechEngine::system_available() {
+    // Written out per platform instead of asking `system_available`: macOS and Windows must keep
+    // their system engine.
+    let has_system_engine = cfg!(any(target_os = "macos", target_os = "windows"));
+    let expected = if has_system_engine {
         SpeechEngine::System
     } else {
         SpeechEngine::Local
     };
-    assert_eq!(SpeechEngine::default(), expected);
-    assert_eq!(AppConfig::default().speech_engine, expected);
+    assert_eq!(SpeechEngine::system_available(), has_system_engine);
+    assert_eq!(SpeechEngine::System.on_this_platform(), expected);
+    assert_eq!(SpeechEngine::Local.on_this_platform(), SpeechEngine::Local);
 
-    // A stored "system" (for example from a Mac) is replaced on load, Local Whisper never is.
-    let mut cfg = AppConfig {
-        speech_engine: SpeechEngine::System,
-        ..AppConfig::default()
-    };
+    // The stored choice stays "system" everywhere, so a config shared with a Mac is not rewritten.
+    let mut cfg = AppConfig::default();
     cfg.clamp_values();
-    assert_eq!(cfg.speech_engine, expected);
+    assert_eq!(cfg.speech_engine, SpeechEngine::System);
+    assert_eq!(cfg.dictation_engine(), expected);
     cfg.speech_engine = SpeechEngine::Local;
-    cfg.clamp_values();
-    assert_eq!(cfg.speech_engine, SpeechEngine::Local);
+    assert_eq!(cfg.dictation_engine(), SpeechEngine::Local);
 }

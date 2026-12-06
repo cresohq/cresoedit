@@ -80,20 +80,14 @@ impl FileDisplay {
 }
 
 /// Which speech engine powers Agent dictation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SpeechEngine {
     /// Platform `SFSpeechRecognizer` / `WinRT` with live partial transcripts.
+    #[default]
     System,
     /// Local Whisper model: record with waveform, transcribe on stop.
     Local,
-}
-
-impl Default for SpeechEngine {
-    /// The system's dictation where it has one, Local Whisper elsewhere.
-    fn default() -> Self {
-        Self::System.on_this_platform()
-    }
 }
 
 impl SpeechEngine {
@@ -103,8 +97,8 @@ impl SpeechEngine {
         cfg!(any(target_os = "macos", target_os = "windows"))
     }
 
-    /// The engine dictation can use here: Local Whisper replaces a system engine that does not
-    /// exist on this platform.
+    /// The engine dictation can use here: Local Whisper stands in for a system engine that does
+    /// not exist on this platform.
     #[must_use]
     pub const fn on_this_platform(self) -> Self {
         if Self::system_available() {
