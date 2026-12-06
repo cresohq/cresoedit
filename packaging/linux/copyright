@@ -1,12 +1,12 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: CresoEdit
 Source: https://github.com/cresohq/cresoedit
-Comment: The licenses of the bundled third-party software are in the
- Third-Party-Notices folder next to this file.
+Comment: The licenses of the third-party software and assets in this package
+ are in the Third-Party-Notices folder next to this file.
 
 Files: *
 Copyright: 2026 Bennet Witczak and contributors
-License: GPL-3.0-or-later
+License: GPL-3+
  CresoEdit is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software
  Foundation, either version 3 of the License, or (at your option) any later
@@ -16,4 +16,5 @@ License: GPL-3.0-or-later
  WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
  A PARTICULAR PURPOSE. See the GNU General Public License for more details.
  .
- The full license text is in LICENSE.txt next to this file.
+ The full license text is in LICENSE.txt next to this file. On Debian systems
+ it is also in /usr/share/common-licenses/GPL-3.

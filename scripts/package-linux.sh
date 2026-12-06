@@ -23,6 +23,7 @@ ICON_SIZES=(16 24 32 48 64 128 256 512)
 # copies in lib/cresoedit/lib, where the rpath of the binary finds them. The .deb depends on the
 # system packages instead.
 BUNDLED_LIBRARIES=(libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1)
+# Their license texts are in packaging/linux/licenses and go into the same packages.
 # DT_RPATH (not RUNPATH), so the copies also find each other.
 # shellcheck disable=SC2016  # $ORIGIN is for the dynamic linker, not for the shell.
 RPATH_LINK_ARG='link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN/lib'
@@ -38,6 +39,8 @@ declare -A APPIMAGE_RUNTIME_SHA256=(
     [x86_64]="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
     [aarch64]="00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444"
 )
+# The runtime's LICENSE file at the same tag. It names the libraries linked into the runtime.
+APPIMAGE_RUNTIME_LICENSE_SHA256="aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1"
 
 usage() {
     cat <<EOF
@@ -214,6 +217,7 @@ assemble_prefix() {
             fi
             install -m 644 "${path}" "${payload}/lib/${library}"
         done
+        install -m 644 "${PACKAGING_DIR}/licenses/"*.txt "${docs}/Third-Party-Notices/"
     fi
 
     install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${prefix}/share/applications/${BIN_NAME}.desktop"
@@ -286,8 +290,8 @@ EOF
     write_checksum "${name}"
 }
 
-# Downloads a pinned tool once and refuses a file with another checksum.
-fetch_tool() {
+# Downloads a pinned file once and refuses one with another checksum.
+fetch_pinned() {
     local url="$1" sha256="$2" file="$3"
     if [ ! -f "${file}" ] || ! echo "${sha256}  ${file}" | sha256sum --check --status; then
         curl --fail --silent --show-error --location --retry 3 --output "${file}" "${url}"
@@ -297,7 +301,11 @@ fetch_tool() {
             exit 1
         }
     fi
-    chmod +x "${file}"
+}
+
+fetch_tool() {
+    fetch_pinned "$@"
+    chmod +x "$3"
 }
 
 build_appimage() {
@@ -305,13 +313,19 @@ build_appimage() {
     local appdir="${STAGE_DIR}/CresoEdit.AppDir"
     local tool="${TOOLS_DIR}/appimagetool-${APPIMAGETOOL_VERSION}-${ARCH}.AppImage"
     local runtime="${TOOLS_DIR}/runtime-${APPIMAGE_RUNTIME_VERSION}-${ARCH}"
+    local runtime_license="${TOOLS_DIR}/runtime-${APPIMAGE_RUNTIME_VERSION}-LICENSE.txt"
     echo "==> Packing ${name}..."
     fetch_tool "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-${ARCH}.AppImage" \
         "${APPIMAGETOOL_SHA256[${ARCH}]}" "${tool}"
     fetch_tool "https://github.com/AppImage/type2-runtime/releases/download/${APPIMAGE_RUNTIME_VERSION}/runtime-${ARCH}" \
         "${APPIMAGE_RUNTIME_SHA256[${ARCH}]}" "${runtime}"
+    fetch_pinned "https://raw.githubusercontent.com/AppImage/type2-runtime/${APPIMAGE_RUNTIME_VERSION}/LICENSE" \
+        "${APPIMAGE_RUNTIME_LICENSE_SHA256}" "${runtime_license}"
 
     assemble_prefix "${appdir}/usr" "appimage" yes
+    # The runtime in front of the image is a program of its own, with its own license.
+    install -m 644 "${runtime_license}" \
+        "${appdir}/usr/share/doc/${BIN_NAME}/Third-Party-Notices/AppImage-runtime.txt"
     ln -s "usr/bin/${BIN_NAME}" "${appdir}/AppRun"
     install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${appdir}/${BIN_NAME}.desktop"
     install -m 644 "${ICONS_DIR}/256x256/apps/${BIN_NAME}.png" "${appdir}/${BIN_NAME}.png"

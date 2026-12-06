@@ -79,7 +79,7 @@ gh run download --name cresoedit-linux-x86_64 --name cresoedit-linux-aarch64 --d
 gh release upload "$tag" dist/linux-release/*/*
 ```
 
-Every package carries the license under `share/doc/cresoedit/`: `copyright`, the GPL text as `LICENSE.txt`, and `Third-Party-Notices/` with the same notices as the macOS bundle.
+Every package carries the license under `share/doc/cresoedit/`: `copyright`, the GPL text as `LICENSE.txt`, and `Third-Party-Notices/` with the same notices as the macOS bundle. The AppImage and the archive add the licenses of the keyboard libraries they bring along (`packaging/linux/licenses/`), and the AppImage adds the license of its runtime. When you raise `APPIMAGE_RUNTIME_VERSION` in the script, update the three checksums below it.
 
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 

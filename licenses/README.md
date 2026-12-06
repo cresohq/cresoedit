@@ -17,6 +17,14 @@ The bundle script also copies the notices shipped with the VS Code icon pack
 and the Codicons. The Sparkle build supplies its license from the pinned
 upstream checkout when the updater is included.
 
+The Linux AppImage and `.tar.gz` bring their own copies of
+`libxkbcommon.so.0`, `libxkbcommon-x11.so.0` and `libxcb-xkb.so.1`, taken from
+the build machine. Their license texts are in `packaging/linux/licenses/`:
+`libxkbcommon.txt` is `LICENSE` of libxkbcommon 1.13.2 and `libxcb.txt` is
+`COPYING` of libxcb 1.17.0. The AppImage also gets the `LICENSE` file of the
+AppImage runtime, which `scripts/package-linux.sh` downloads for the pinned
+runtime version.
+
 ## License decision
 
 CresoEdit is licensed under GPL-3.0-or-later since 2026-12-06 (before: MIT).
