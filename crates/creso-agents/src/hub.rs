@@ -7,6 +7,10 @@ use std::thread;
 
 use async_channel::{Receiver, Sender};
 
+mod cwd;
+
+pub use cwd::CwdRestore;
+
 use crate::protocol::acp::{list_acp_sessions_once, run_acp_session};
 use crate::protocol::codex::{list_codex_threads_once, run_codex_session};
 use crate::{
@@ -104,6 +108,8 @@ pub struct SessionLaunchSpec {
     pub unattended: bool,
     /// Extra environment variables for the agent process (e.g. a shared `CARGO_TARGET_DIR`).
     pub extra_env: Vec<(String, String)>,
+    /// Recreates `cwd` when it was removed (e.g. a finished Creso Pilot worktree).
+    pub restore_cwd: Option<CwdRestore>,
 }
 
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.
@@ -152,20 +158,16 @@ impl AgentHub {
 
         thread::Builder::new()
             .name(format!("creso-agent-{}-{local_id}", provider.as_str()))
-            .spawn(move || match provider {
-                ProviderId::Antigravity
-                | ProviderId::Cursor
-                | ProviderId::Claude
-                | ProviderId::OpenCode
-                | ProviderId::Pi
-                | ProviderId::Copilot
-                | ProviderId::Qwen
-                | ProviderId::Grok => {
-                    run_acp_session(local_id, &spec, &cmd_rx, &event_tx);
+            .spawn(move || {
+                if let Err(message) = cwd::ensure_cwd(&spec.cwd, spec.restore_cwd.as_ref()) {
+                    let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+                    let _ = event_tx.send_blocking(AgentEvent::Exited {
+                        local_id,
+                        exit_code: None,
+                    });
+                    return;
                 }
-                ProviderId::Codex => {
-                    run_codex_session(local_id, &spec, &cmd_rx, &event_tx);
-                }
+                run_provider_session(provider, local_id, &spec, &cmd_rx, &event_tx);
             })?;
 
         self.sessions
@@ -393,6 +395,27 @@ impl Drop for AgentHub {
 pub use crate::prompt_format::{
     ACCOUNT_SWITCH_HANDOFF_BUDGET, format_account_switch_handoff, format_prompt_with_attachments,
 };
+
+/// Runs the session's protocol loop until the session ends.
+fn run_provider_session(
+    provider: ProviderId,
+    local_id: LocalSessionId,
+    spec: &SessionLaunchSpec,
+    cmd_rx: &Receiver<SessionCommand>,
+    event_tx: &Sender<AgentEvent>,
+) {
+    match provider {
+        ProviderId::Antigravity
+        | ProviderId::Cursor
+        | ProviderId::Claude
+        | ProviderId::OpenCode
+        | ProviderId::Pi
+        | ProviderId::Copilot
+        | ProviderId::Qwen
+        | ProviderId::Grok => run_acp_session(local_id, spec, cmd_rx, event_tx),
+        ProviderId::Codex => run_codex_session(local_id, spec, cmd_rx, event_tx),
+    }
+}
 
 #[cfg(test)]
 mod tests;

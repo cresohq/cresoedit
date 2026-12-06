@@ -47,6 +47,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
         oneshot_text: false,
         unattended: false,
         extra_env: Vec::new(),
+        restore_cwd: None,
     }
 }
 

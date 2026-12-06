@@ -10,4 +10,5 @@ pub(crate) mod review;
 pub(crate) mod ui;
 mod view;
 
+pub(crate) use fix::prepare_worktree as prepare_fix_worktree;
 pub(crate) use view::PullRequestsView;

@@ -14,6 +14,7 @@ mod ephemeral;
 pub(crate) mod events;
 pub(crate) mod persistence;
 mod provider_switch;
+mod reconnect;
 pub(crate) mod remote_ops;
 pub(crate) mod runtime;
 mod scheduled;

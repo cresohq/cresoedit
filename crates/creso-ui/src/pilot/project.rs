@@ -219,7 +219,7 @@ impl PilotProject {
     /// Feeds an event to the state machine and runs the resulting actions.
     pub(crate) fn dispatch(&mut self, event: PilotEvent, cx: &mut Context<'_, Self>) {
         let (next, actions) = transition(self.state, event);
-        tracing::debug!(?event, from = ?self.state, to = ?next, ?actions, "Creso Pilot transition");
+        tracing::info!(?event, from = ?self.state, to = ?next, ?actions, "Creso Pilot transition");
         self.state = next;
         if !matches!(next, PilotState::Waiting { .. }) {
             self.retry_at = None;

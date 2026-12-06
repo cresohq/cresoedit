@@ -28,7 +28,7 @@ pub(crate) fn pr_number_of_dir(name: &str) -> Option<u64> {
 
 /// Creates (or recreates) the fix worktree for a PR from `origin/<head>`.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-fn prepare_worktree(
+pub(crate) fn prepare_worktree(
     project: &Path,
     dir: &Path,
     number: u64,

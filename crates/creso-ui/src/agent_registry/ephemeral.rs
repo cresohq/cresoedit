@@ -57,6 +57,7 @@ impl AgentRegistry {
             oneshot_text: true,
             unattended: false,
             extra_env: Vec::new(),
+            restore_cwd: None,
         };
 
         let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {

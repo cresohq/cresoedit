@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use creso_agents::{
-    AccountProfile, AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment,
-    LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title,
-    format_history_handoff,
+    AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment, LocalSessionId, PlanDecision,
+    ProviderId, SessionLaunchSpec, clamp_chat_title, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
@@ -84,6 +83,7 @@ impl AgentRegistry {
             oneshot_text: false,
             unattended: false,
             extra_env: Vec::new(),
+            restore_cwd: None,
         };
 
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
@@ -146,8 +146,10 @@ impl AgentRegistry {
                 if s.hub_connected || !profiles.is_provider_enabled(s.provider) {
                     return None;
                 }
+                let restore_cwd =
+                    crate::pilot::chat_cwd_restore(&canonical_cwd, &s.cwd, &s.title, cx);
                 Some((
-                    (s.provider, s.profile_id.clone(), s.cwd.clone()),
+                    (s.provider, s.profile_id.clone(), s.cwd.clone(), restore_cwd),
                     s.remote_session_id.clone(),
                     s.selected_model.clone(),
                     s.thought_config_overrides(),
@@ -156,7 +158,7 @@ impl AgentRegistry {
             });
 
         let Some((
-            (provider, profile_id, session_cwd),
+            (provider, profile_id, session_cwd, restore_cwd),
             resume_remote_id,
             initial_model,
             initial_config,
@@ -207,6 +209,7 @@ impl AgentRegistry {
             oneshot_text: false,
             unattended: full_auto,
             extra_env,
+            restore_cwd,
         };
 
         Self::spawn_reconnected_session(
@@ -217,67 +220,6 @@ impl AgentRegistry {
             spec,
             cx,
         )
-    }
-
-    fn record_connect_error(
-        canonical_cwd: &Path,
-        local_id: LocalSessionId,
-        message: String,
-        cx: &mut App,
-    ) {
-        cx.update_global::<Self, _>(|reg, _| {
-            if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
-                && let Some(s) = rt.session_mut(local_id)
-            {
-                s.last_error = Some(message);
-                s.run_state = AgentRunState::Error;
-            }
-        });
-        Self::notify_workspace_windows(canonical_cwd, cx);
-    }
-
-    fn spawn_reconnected_session(
-        canonical_cwd: &Path,
-        local_id: LocalSessionId,
-        provider: ProviderId,
-        profile: Option<&AccountProfile>,
-        spec: SessionLaunchSpec,
-        cx: &mut App,
-    ) -> LocalSessionId {
-        let new_id = cx.update_global::<Self, _>(|reg, _| match reg.hub.spawn_session(spec) {
-            Ok(live_id) => {
-                if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
-                    && let Some(s) = rt.session_mut(local_id)
-                {
-                    s.local_id = live_id;
-                    s.apply_profile(profile);
-                    s.hub_connected = true;
-                    s.run_state = AgentRunState::Connecting;
-                    s.turn_started_at = Some(Instant::now());
-                    s.last_error = None;
-                }
-                reg.session_index.remove(&local_id);
-                reg.session_index
-                    .insert(live_id, canonical_cwd.to_path_buf());
-                live_id
-            }
-            Err(err) => {
-                if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
-                    && let Some(s) = rt.session_mut(local_id)
-                {
-                    s.last_error = Some(format!(
-                        "Failed to reconnect {}: {err}",
-                        provider.display_name()
-                    ));
-                    s.run_state = AgentRunState::Error;
-                }
-                local_id
-            }
-        });
-
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(canonical_cwd, cx);
-        new_id
     }
 
     /// Dispatches a prompt immediately on a connected live session.

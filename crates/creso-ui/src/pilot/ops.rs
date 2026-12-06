@@ -44,6 +44,32 @@ pub(super) fn load_queue(
     Ok((queue, repo))
 }
 
+/// The branch issues start from: the Pilot setting, else the repository's default branch.
+pub(super) fn base_branch(setting: Option<&str>, repo: Option<&RepoInfo>) -> String {
+    setting
+        .filter(|branch| !branch.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| repo.map(|repo| repo.default_branch.clone()))
+        .filter(|branch| !branch.trim().is_empty())
+        .unwrap_or_else(|| String::from("main"))
+}
+
+/// Checks that `base` can be fetched from the remote before an issue is taken, so a base branch
+/// that was never pushed stops the Pilot with a clear message instead of failing issues.
+pub(super) fn check_base(project: &Path, base: &str) -> Result<(), String> {
+    let repo = GitRepo::discover(project).map_err(|err| err.to_string())?;
+    repo.fetch_branch(REMOTE, base)
+        .map_err(|err| base_fetch_error(base, &err.to_string()))
+}
+
+fn base_fetch_error(base: &str, err: &str) -> String {
+    if err.contains("couldn't find remote ref") {
+        format!("The base branch {base} is not on {REMOTE}. Push it, then press Play again.")
+    } else {
+        format!("Could not fetch the base branch {base}: {err}")
+    }
+}
+
 /// Inputs of [`prepare_issue`].
 pub(super) struct Prepare {
     pub(super) project: PathBuf,
@@ -261,5 +287,44 @@ fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
     }
     if worktree.exists() {
         let _ = fs::remove_dir_all(worktree);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_github::RepoInfo;
+
+    use super::{base_branch, base_fetch_error};
+
+    fn repo(default_branch: &str) -> RepoInfo {
+        RepoInfo {
+            name_with_owner: String::from("o/r"),
+            default_branch: default_branch.to_owned(),
+        }
+    }
+
+    #[test]
+    fn base_prefers_the_setting_then_the_default_branch() {
+        assert_eq!(
+            base_branch(Some("nightshift"), Some(&repo("main"))),
+            "nightshift"
+        );
+        assert_eq!(base_branch(Some("  "), Some(&repo("develop"))), "develop");
+        assert_eq!(base_branch(None, Some(&repo(""))), "main");
+        assert_eq!(base_branch(None, None), "main");
+    }
+
+    #[test]
+    fn unpushed_base_gets_a_clear_message() {
+        let missing = base_fetch_error(
+            "nightshift",
+            "git fetch failed: fatal: couldn't find remote ref nightshift",
+        );
+        assert_eq!(
+            missing,
+            "The base branch nightshift is not on origin. Push it, then press Play again."
+        );
+        let offline = base_fetch_error("main", "Could not resolve host");
+        assert!(offline.starts_with("Could not fetch the base branch main"));
     }
 }
