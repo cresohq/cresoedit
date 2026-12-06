@@ -1984,6 +1984,7 @@ dependencies = [
  "creso-remote",
  "creso-speech",
  "creso-terminal",
+ "creso-update",
  "gpui-kit",
  "image",
  "jiff",
@@ -2002,6 +2003,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tree-sitter",
+]
+
+[[package]]
+name = "creso-update"
+version = "2.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
 ]
 
 [[package]]

@@ -20,6 +20,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
+- `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
 - `vendor/`: Patched upstream crates (currently `gpui-base` and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
@@ -27,7 +28,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives only in `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.

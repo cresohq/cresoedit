@@ -67,7 +67,6 @@ mod title_bar;
 mod tts_models;
 mod tts_player;
 mod ui_scale;
-#[cfg(target_os = "macos")]
 mod updater;
 mod user_error;
 mod whisper_recognizer;

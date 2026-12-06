@@ -218,7 +218,6 @@ impl CresoWorkspace {
             .push(cx.observe_global::<crate::tts_player::TtsPlayer>(|_this, cx| cx.notify()));
         window_subscriptions
             .push(cx.observe_global::<SharedAgentProfiles>(Self::sync_shared_agent_profiles));
-        #[cfg(target_os = "macos")]
         window_subscriptions.push(
             cx.observe_global::<crate::updater::UpdateState>(|_this, cx| {
                 cx.notify();

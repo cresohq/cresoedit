@@ -30,6 +30,7 @@ creso-agents.workspace = true
 creso-extensions.workspace = true
 creso-speech.workspace = true
 creso-remote.workspace = true
+creso-update.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 jiff = "1.0"

@@ -79,7 +79,8 @@ pub use line_ops::{
 };
 pub use paths::{
     app_data_dir, app_state_dir, app_support_dir, crash_last_path, crash_pending_path,
-    ensure_logs_dir, logs_dir, runtime_dir, take_pending_crash_notice, write_crash_report,
+    downloads_dir, ensure_logs_dir, logs_dir, runtime_dir, take_pending_crash_notice,
+    write_crash_report,
 };
 pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,

@@ -358,10 +358,10 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn toggle_auto_check_updates(&mut self, cx: &mut Context<'_, Self>) {
         self.config.auto_check_updates = !self.config.auto_check_updates;
         self.persist_config_async(cx);
+        crate::updater::set_auto_check(self.config.auto_check_updates, cx);
         self.set_info(if self.config.auto_check_updates {
             "Automatic update checks: On"
         } else {

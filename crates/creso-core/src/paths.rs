@@ -64,6 +64,13 @@ pub fn runtime_dir() -> PathBuf {
     )
 }
 
+/// Resolves the folder for files the user asked to download (`~/Downloads`), or `downloads/` in
+/// [`app_data_dir`] when the system names none.
+#[must_use]
+pub fn downloads_dir() -> PathBuf {
+    dirs::download_dir().unwrap_or_else(|| app_data_dir().join("downloads"))
+}
+
 /// Resolves the directory used for rotating logs and crash reports.
 #[must_use]
 pub fn logs_dir() -> PathBuf {

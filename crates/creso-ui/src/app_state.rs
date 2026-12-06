@@ -170,7 +170,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     crate::agent_registry::SharedCliState::init(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
-    #[cfg(target_os = "macos")]
     crate::updater::register(cx);
 
     crate::bug_report::register(cx);

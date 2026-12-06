@@ -48,13 +48,11 @@ fn compact_menu_items(menus: Vec<Menu>) -> Vec<MenuItem> {
 
 /// The menus of the app, the application menu first.
 fn app_menus() -> Vec<Menu> {
-    let mut app_items = vec![MenuItem::action("Settings…", OpenSettings)];
-    #[cfg(target_os = "macos")]
-    app_items.push(MenuItem::action(
-        "Check for Updates…",
-        crate::updater::CheckForUpdates,
-    ));
-    app_items.push(MenuItem::separator());
+    let mut app_items = vec![
+        MenuItem::action("Settings…", OpenSettings),
+        MenuItem::action("Check for Updates…", crate::updater::CheckForUpdates),
+        MenuItem::separator(),
+    ];
     if cfg!(target_os = "macos") {
         app_items.extend([
             MenuItem::os_submenu("Services", SystemMenuType::Services),
