@@ -12,6 +12,7 @@ use gpui_kit::{App, Context};
 
 use super::ops;
 use super::project::{CurrentRun, PilotProject, now_secs};
+use super::retry::RetryRequest;
 use crate::agent_registry::{AgentRegistry, SharedCliState, TurnEnd, UnattendedChat};
 use crate::app_state::SharedAgentProfiles;
 
@@ -503,23 +504,29 @@ impl PilotProject {
                 waiting_on: Vec::new(),
             },
         );
-        // An aborted retry stays a retry (same chat, branch kept) for the next Play.
-        let branch = match run.retry.clone() {
+        // A run whose agent already worked continues on the next Play: same chat, worktree and
+        // branch kept (also an aborted retry).
+        let resume = match run.retry.clone() {
             Some(mut retry) => {
                 retry.chat_id = run.chat_id.clone().or(retry.chat_id);
-                self.retries.insert(run.issue.number, retry);
-                String::new()
+                Some(retry)
             }
-            None => run.branch.clone(),
+            None => run.chat_id.clone().map(|chat_id| RetryRequest {
+                chat_id: Some(chat_id),
+                reason: String::from("The run was stopped by the user."),
+            }),
         };
+        let keep = resume.is_some();
+        if let Some(resume) = resume {
+            self.retries.insert(run.issue.number, resume);
+        }
         let task = cx.background_executor().spawn(async move {
             ops::abort_issue(
                 gh.as_ref(),
                 &project,
                 run.issue.number,
                 &pickup,
-                &run.worktree,
-                &branch,
+                (!keep).then_some((run.worktree.as_path(), run.branch.as_str())),
             );
         });
         cx.spawn(async move |this, cx| {
