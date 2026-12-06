@@ -30,10 +30,10 @@ fn style_summary(style: ShortcutStyle) -> String {
     };
     let label = |binding| format_binding(binding, keys);
     format!(
-        "{} saves · {} copies · {} opens Settings · {} quits. {note}",
+        "{} saves · {} copies · {} finds a file · {} quits. {note}",
         label("secondary-s"),
         label("secondary-c"),
-        label("secondary-,"),
+        label("secondary-t"),
         label("secondary-q"),
     )
 }
@@ -110,7 +110,7 @@ impl CresoWorkspace {
             .rounded_md()
             .border_1()
             .border_color(if selected {
-                theme.primary
+                theme.muted_foreground
             } else {
                 theme.border
             })
@@ -135,7 +135,7 @@ impl CresoWorkspace {
                             .rounded_full()
                             .border_1()
                             .border_color(theme.muted_foreground)
-                            .when_selected(selected, theme.primary),
+                            .when_selected(selected, theme.foreground),
                     )
                     .child(
                         div()
@@ -184,11 +184,11 @@ mod tests {
     #[test]
     fn summaries_show_each_style_s_real_keys() {
         let linux = style_summary(ShortcutStyle::Linux);
-        assert!(linux.starts_with("Ctrl+S saves · Ctrl+C copies · Ctrl+, opens Settings"));
+        assert!(linux.starts_with("Ctrl+S saves · Ctrl+C copies · Ctrl+T finds a file"));
         assert!(linux.contains("Ctrl+Q quits"));
         assert!(!linux.contains("Super"));
         let mac = style_summary(ShortcutStyle::Macos);
-        assert!(mac.starts_with("Super+S saves · Super+C copies · Super+, opens Settings"));
+        assert!(mac.starts_with("Super+S saves · Super+C copies · Super+T finds a file"));
         assert!(mac.contains("Super+Q quits"));
     }
 

@@ -105,6 +105,8 @@ impl CresoWorkspace {
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
         super::install_view_syncs(&mut window_subscriptions, window, cx);
+        let title = metadata.window_title(None);
+        let title_bar = crate::title_bar::WindowTitleBar::create(&title, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
@@ -131,6 +133,7 @@ impl CresoWorkspace {
                 crash_notice.map(|_| StatusNotice::crash()),
                 cx,
             ),
+            title_bar,
             git: GitWorkspaceState::new(git_commit_input),
             search,
             explorer: ExplorerWorkspaceState {

@@ -12,7 +12,6 @@ use creso_core::{
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WindowGeometry, WindowMode, WindowSession,
 };
 use creso_projects::{ProjectEntry, ProjectError, ProjectStore};
-use gpui_kit::component::TitleBar;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, BorrowAppContext, Bounds, DisplayId, Global,
     PathPromptOptions, Pixels, SharedString, Subscription, Task, WeakEntity, Window, WindowBounds,
@@ -397,7 +396,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
         return WindowOptions {
             window_bounds: Some(window_bounds),
             display_id,
-            ..TitleBar::window_options()
+            ..crate::window_chrome::base_window_options()
         };
     }
 
@@ -407,7 +406,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
         return WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id,
-            ..TitleBar::window_options()
+            ..crate::window_chrome::base_window_options()
         };
     }
 
@@ -418,7 +417,7 @@ fn resolve_window_options(saved: Option<&WindowGeometry>, cx: &App) -> WindowOpt
     );
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        ..TitleBar::window_options()
+        ..crate::window_chrome::base_window_options()
     }
 }
 

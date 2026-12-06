@@ -112,7 +112,7 @@ impl CresoWorkspace {
         (restored_project, restored_files, restored_active)
     }
 
-    pub(super) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.shutdown_runtime_resources(cx);
         self.save_active_project_session(cx);
         let snapshot = self.snapshot_window_session(window, cx);

@@ -81,7 +81,11 @@ impl CresoWorkspace {
             }
             (None, None) => None,
         };
-        window.set_window_title(&self.metadata.window_title(context.as_deref()));
+        let title = self.metadata.window_title(context.as_deref());
+        window.set_window_title(&title);
+        if let Some(bar) = &self.title_bar {
+            bar.update(cx, |bar, cx| bar.set_title(&title, cx));
+        }
         self.sync_window_session(window, cx);
     }
 }

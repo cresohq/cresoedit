@@ -23,7 +23,7 @@ use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
 use crate::pilot::{PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
-use crate::window_chrome::left_panel_drag_strip;
+use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct SidebarView {
@@ -231,8 +231,9 @@ impl Render for SidebarView {
             return div().into_any_element();
         };
         let theme = cx.theme();
-        let reserve_left_drag_strip =
-            !window.is_fullscreen() && chrome.position == SidebarPosition::Left;
+        let reserve_left_drag_strip = has_traffic_lights()
+            && !window.is_fullscreen()
+            && chrome.position == SidebarPosition::Left;
         let mut container = div()
             .flex()
             .flex_col()
