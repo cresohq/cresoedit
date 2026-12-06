@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+# Builds the Linux packages of CresoEdit for this machine's architecture: an AppImage, a .deb and
+# a .tar.gz, each with a .sha256 file next to it.
+#
+# The in-app updater (crates/creso-update) relies on the file names and on the layout written
+# here. Keep both in step. See docs/releasing.md.
+set -euo pipefail
+umask 022
+
+if [ -d "${HOME}/.cargo/bin" ]; then
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+fi
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PACKAGING_DIR="${ROOT_DIR}/packaging/linux"
+BIN_NAME="cresoedit"
+APP_ID="dev.cresoedit.app"
+ICON_SOURCE="${ROOT_DIR}/assets/branding/CresoEdit-rounded-xl.png"
+ICON_SIZES=(16 24 32 48 64 128 256 512)
+
+# Keyboard libraries that not every desktop installs. The AppImage and the archive carry their own
+# copies in lib/cresoedit/lib, where the rpath of the binary finds them. The .deb depends on the
+# system packages instead.
+BUNDLED_LIBRARIES=(libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1)
+# DT_RPATH (not RUNPATH), so the copies also find each other.
+# shellcheck disable=SC2016  # $ORIGIN is for the dynamic linker, not for the shell.
+RPATH_LINK_ARG='link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN/lib'
+
+# AppImage tooling, pinned by checksum (github.com/AppImage/appimagetool and type2-runtime).
+APPIMAGETOOL_VERSION="1.9.1"
+APPIMAGE_RUNTIME_VERSION="20251108"
+declare -A APPIMAGETOOL_SHA256=(
+    [x86_64]="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+    [aarch64]="f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158"
+)
+declare -A APPIMAGE_RUNTIME_SHA256=(
+    [x86_64]="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+    [aarch64]="00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444"
+)
+
+usage() {
+    cat <<EOF
+Usage: $0 [--out <dir>] [--formats <list>] [--binary <file> --espeak-data <dir>]
+
+  --out <dir>          Where the packages go (default: dist/linux).
+  --formats <list>     Comma-separated: appimage, deb, tar.gz (default: all three).
+  --binary <file>      Package this binary instead of building the release binary. It must be
+                       linked with "-C ${RPATH_LINK_ARG}".
+  --espeak-data <dir>  The espeak-ng-data folder that belongs to --binary.
+EOF
+}
+
+OUT_DIR="${ROOT_DIR}/dist/linux"
+FORMATS="appimage,deb,tar.gz"
+BINARY=""
+ESPEAK_DATA=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out) OUT_DIR="${2:?--out needs a directory}"; shift 2 ;;
+        --formats) FORMATS="${2:?--formats needs a list}"; shift 2 ;;
+        --binary) BINARY="${2:?--binary needs a file}"; shift 2 ;;
+        --espeak-data) ESPEAK_DATA="${2:?--espeak-data needs a directory}"; shift 2 ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+if { [ -n "${BINARY}" ] && [ -z "${ESPEAK_DATA}" ]; } || { [ -z "${BINARY}" ] && [ -n "${ESPEAK_DATA}" ]; }; then
+    echo "--binary and --espeak-data belong together." >&2
+    exit 2
+fi
+for format in ${FORMATS//,/ }; do
+    case "${format}" in
+        appimage | deb | tar.gz) ;;
+        *) echo "Unknown format: ${format}" >&2; exit 2 ;;
+    esac
+done
+wants() { [[ ",${FORMATS}," == *",$1,"* ]]; }
+
+if [ "$(uname -s)" != "Linux" ]; then
+    echo "The Linux packages are built on Linux." >&2
+    exit 1
+fi
+case "$(uname -m)" in
+    x86_64) ARCH="x86_64"; DEB_ARCH="amd64" ;;
+    aarch64 | arm64) ARCH="aarch64"; DEB_ARCH="arm64" ;;
+    *) echo "No CresoEdit packages for $(uname -m)." >&2; exit 1 ;;
+esac
+
+need() {
+    local tool
+    for tool in "$@"; do
+        if ! command -v "${tool}" >/dev/null 2>&1; then
+            echo "Missing tool: ${tool}" >&2
+            exit 1
+        fi
+    done
+}
+need cargo python3 tar sha256sum ldd
+if wants deb; then need ar md5sum; fi
+if wants appimage; then need curl; fi
+if command -v magick >/dev/null 2>&1; then
+    IMAGEMAGICK=(magick)
+elif command -v convert >/dev/null 2>&1; then
+    IMAGEMAGICK=(convert)
+else
+    echo "Missing tool: ImageMagick (magick or convert) for the icons" >&2
+    exit 1
+fi
+if ! command -v cargo-about >/dev/null 2>&1; then
+    echo "Install cargo-about with: cargo install --locked --features cli cargo-about --version 0.9.3" >&2
+    exit 1
+fi
+
+package_info="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "${ROOT_DIR}/Cargo.toml" | python3 -c '
+import json, sys
+metadata = json.load(sys.stdin)
+print(next(package["version"] for package in metadata["packages"] if package["name"] == "creso-app"))
+print(metadata["target_directory"])
+')"
+APP_VERSION="${package_info%%$'\n'*}"
+TARGET_DIR="${package_info#*$'\n'}"
+if [[ ! "${APP_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Expected a three-part CresoEdit version, got ${APP_VERSION}." >&2
+    exit 1
+fi
+if [[ -n "${CRESO_RELEASE_TAG:-}" && "${CRESO_RELEASE_TAG}" != "v${APP_VERSION}" ]]; then
+    echo "Release tag ${CRESO_RELEASE_TAG} does not match Cargo version ${APP_VERSION}." >&2
+    exit 1
+fi
+
+WORK_DIR="${TARGET_DIR}/linux-packaging"
+STAGE_DIR="${WORK_DIR}/stage"
+TOOLS_DIR="${WORK_DIR}/tools"
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}" "${TOOLS_DIR}" "${OUT_DIR}"
+
+if [ -z "${BINARY}" ]; then
+    echo "==> Building release binary (${BIN_NAME})..."
+    messages="${WORK_DIR}/cargo-messages.json"
+    cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}" \
+        --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" >"${messages}"
+    # Cargo names the binary and the folder espeak-ng was built in.
+    build_info="$(python3 - "${messages}" "${BIN_NAME}" <<'PY'
+import json, sys
+
+binary = data = ""
+with open(sys.argv[1], encoding="utf-8") as messages:
+    for line in messages:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        reason = message.get("reason")
+        if reason == "compiler-artifact" and message.get("executable"):
+            if message["target"]["name"] == sys.argv[2]:
+                binary = message["executable"]
+        elif reason == "build-script-executed" and "espeak-rs-sys" in message["package_id"]:
+            data = message["out_dir"] + "/share/espeak-ng-data"
+print(binary)
+print(data)
+PY
+)"
+    BINARY="${build_info%%$'\n'*}"
+    ESPEAK_DATA="${build_info#*$'\n'}"
+fi
+if [ ! -x "${BINARY}" ]; then
+    echo "No binary at '${BINARY}'." >&2
+    exit 1
+fi
+if [ ! -f "${ESPEAK_DATA}/phontab" ]; then
+    echo "No espeak-ng data at '${ESPEAK_DATA}' (Piper voices need it)." >&2
+    exit 1
+fi
+
+echo "==> Generating third-party notices..."
+NOTICES="${WORK_DIR}/third-party-notices.txt"
+cargo about generate --locked --fail --workspace --target "${ARCH}-unknown-linux-gnu" \
+    --manifest-path "${ROOT_DIR}/Cargo.toml" --output-file "${NOTICES}" \
+    "${ROOT_DIR}/licenses/dependencies.hbs"
+
+echo "==> Rendering icons..."
+ICONS_DIR="${STAGE_DIR}/icons"
+for size in "${ICON_SIZES[@]}"; do
+    mkdir -p "${ICONS_DIR}/${size}x${size}/apps"
+    "${IMAGEMAGICK[@]}" "${ICON_SOURCE}" -resize "${size}x${size}" -strip \
+        "${ICONS_DIR}/${size}x${size}/apps/${BIN_NAME}.png"
+done
+
+# Fills a prefix (usr/ in the .deb and the AppImage, cresoedit/ in the archive):
+#   bin/cresoedit -> ../lib/cresoedit/cresoedit
+#   lib/cresoedit/   the binary, its data, and the marker that tells the updater the package kind
+#   share/           desktop entry, icons, AppStream metadata, licenses
+assemble_prefix() {
+    local prefix="$1" kind="$2" bundle_libraries="$3"
+    local payload="${prefix}/lib/${BIN_NAME}" docs="${prefix}/share/doc/${BIN_NAME}"
+    mkdir -p "${prefix}/bin" "${payload}" "${docs}/Third-Party-Notices" \
+        "${prefix}/share/applications" "${prefix}/share/icons/hicolor" "${prefix}/share/metainfo"
+
+    install -m 755 "${BINARY}" "${payload}/${BIN_NAME}"
+    ln -s "../lib/${BIN_NAME}/${BIN_NAME}" "${prefix}/bin/${BIN_NAME}"
+    printf '%s\n' "${kind}" >"${payload}/package-kind"
+    cp -R "${ESPEAK_DATA}" "${payload}/espeak-ng-data"
+
+    if [ "${bundle_libraries}" = "yes" ]; then
+        mkdir -p "${payload}/lib"
+        local library path
+        for library in "${BUNDLED_LIBRARIES[@]}"; do
+            path="$(ldd "${BINARY}" | awk -v name="${library}" '$1 == name { print $3 }')"
+            if [ ! -f "${path}" ]; then
+                echo "The binary does not load ${library}; cannot bundle it." >&2
+                exit 1
+            fi
+            install -m 644 "${path}" "${payload}/lib/${library}"
+        done
+    fi
+
+    install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${prefix}/share/applications/${BIN_NAME}.desktop"
+    cp -R "${ICONS_DIR}/." "${prefix}/share/icons/hicolor/"
+    sed -e "s/@VERSION@/${APP_VERSION}/" -e "s/@DATE@/${RELEASE_DATE}/" \
+        "${PACKAGING_DIR}/${APP_ID}.metainfo.xml" >"${prefix}/share/metainfo/${APP_ID}.metainfo.xml"
+
+    install -m 644 "${ROOT_DIR}/LICENSE" "${docs}/copyright"
+    install -m 644 "${NOTICES}" "${docs}/Third-Party-Notices/Cargo.txt"
+    install -m 644 "${ROOT_DIR}/licenses/"*.txt "${docs}/Third-Party-Notices/"
+    install -m 644 "${ROOT_DIR}/crates/creso-ui/assets/sidebar/LICENSE.txt" \
+        "${docs}/Third-Party-Notices/Codicons.txt"
+    install -m 644 "${ROOT_DIR}/crates/creso-ui/assets/icon-packs/vscode-icons-mac/LICENSE.txt" \
+        "${docs}/Third-Party-Notices/VS-Code-Icons.txt"
+}
+
+# Writes NAME.sha256 next to a package, in the format of `sha256sum`.
+write_checksum() {
+    local name="$1"
+    (cd "${OUT_DIR}" && sha256sum "${name}" >"${name}.sha256")
+    echo "    ${OUT_DIR}/${name}"
+}
+
+# A tar archive with root as the owner and a stable order.
+archive() {
+    local dir="$1" file="$2"
+    shift 2
+    tar -C "${dir}" --sort=name --owner=0 --group=0 --numeric-owner -czf "${file}" "$@"
+}
+
+build_tarball() {
+    local name="${BIN_NAME}-${APP_VERSION}-linux-${ARCH}.tar.gz"
+    echo "==> Packing ${name}..."
+    assemble_prefix "${STAGE_DIR}/tar/${BIN_NAME}" "tar.gz" yes
+    archive "${STAGE_DIR}/tar" "${OUT_DIR}/${name}" "${BIN_NAME}"
+    write_checksum "${name}"
+}
+
+build_deb() {
+    local name="${BIN_NAME}_${APP_VERSION}_${DEB_ARCH}.deb"
+    local root="${STAGE_DIR}/deb/root" control="${STAGE_DIR}/deb/control"
+    echo "==> Packing ${name}..."
+    assemble_prefix "${root}/usr" "deb" no
+    mkdir -p "${control}"
+    cat >"${control}/control" <<EOF
+Package: ${BIN_NAME}
+Version: ${APP_VERSION}
+Architecture: ${DEB_ARCH}
+Maintainer: CresoEdit <cresohq@users.noreply.github.com>
+Installed-Size: $(du -sk "${root}" | cut -f1)
+Depends: libc6 (>= ${GLIBC_VERSION}), libgcc-s1, libstdc++6, libasound2, libxcb1, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1
+Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, pipewire-alsa | libasound2-plugins, xdg-desktop-portal, xdg-utils, git
+Section: editors
+Priority: optional
+Homepage: https://github.com/cresohq/cresoedit
+Description: GPU-rendered code editor with coding agents side by side
+ CresoEdit is a native code editor built in Rust. Write code with Codex,
+ Claude Code, Cursor and more coding agents side by side, or let Creso Pilot
+ turn your GitHub issues into pull requests.
+EOF
+    (cd "${root}" && find . -type f -printf '%P\0' | sort -z | xargs -0 md5sum) >"${control}/md5sums"
+    archive "${control}" "${STAGE_DIR}/deb/control.tar.gz" ./control ./md5sums
+    archive "${root}" "${STAGE_DIR}/deb/data.tar.gz" .
+    printf '2.0\n' >"${STAGE_DIR}/deb/debian-binary"
+    rm -f "${OUT_DIR}/${name}"
+    # The order of the three members is part of the format.
+    (cd "${STAGE_DIR}/deb" && ar rc "${OUT_DIR}/${name}" debian-binary control.tar.gz data.tar.gz)
+    write_checksum "${name}"
+}
+
+# Downloads a pinned tool once and refuses a file with another checksum.
+fetch_tool() {
+    local url="$1" sha256="$2" file="$3"
+    if [ ! -f "${file}" ] || ! echo "${sha256}  ${file}" | sha256sum --check --status; then
+        curl --fail --silent --show-error --location --retry 3 --output "${file}" "${url}"
+        echo "${sha256}  ${file}" | sha256sum --check --status || {
+            echo "Checksum mismatch for ${url}" >&2
+            rm -f "${file}"
+            exit 1
+        }
+    fi
+    chmod +x "${file}"
+}
+
+build_appimage() {
+    local name="CresoEdit-${APP_VERSION}-${ARCH}.AppImage"
+    local appdir="${STAGE_DIR}/CresoEdit.AppDir"
+    local tool="${TOOLS_DIR}/appimagetool-${APPIMAGETOOL_VERSION}-${ARCH}.AppImage"
+    local runtime="${TOOLS_DIR}/runtime-${APPIMAGE_RUNTIME_VERSION}-${ARCH}"
+    echo "==> Packing ${name}..."
+    fetch_tool "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-${ARCH}.AppImage" \
+        "${APPIMAGETOOL_SHA256[${ARCH}]}" "${tool}"
+    fetch_tool "https://github.com/AppImage/type2-runtime/releases/download/${APPIMAGE_RUNTIME_VERSION}/runtime-${ARCH}" \
+        "${APPIMAGE_RUNTIME_SHA256[${ARCH}]}" "${runtime}"
+
+    assemble_prefix "${appdir}/usr" "appimage" yes
+    ln -s "usr/bin/${BIN_NAME}" "${appdir}/AppRun"
+    install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${appdir}/${BIN_NAME}.desktop"
+    install -m 644 "${ICONS_DIR}/256x256/apps/${BIN_NAME}.png" "${appdir}/${BIN_NAME}.png"
+    ln -s "${BIN_NAME}.png" "${appdir}/.DirIcon"
+
+    rm -f "${OUT_DIR}/${name}"
+    # --appimage-extract-and-run: the tool is an AppImage itself and build machines have no FUSE.
+    ARCH="${ARCH}" "${tool}" --appimage-extract-and-run --no-appstream \
+        --runtime-file "${runtime}" "${appdir}" "${OUT_DIR}/${name}" >"${WORK_DIR}/appimagetool.log" 2>&1 || {
+        cat "${WORK_DIR}/appimagetool.log" >&2
+        exit 1
+    }
+    chmod 755 "${OUT_DIR}/${name}"
+    write_checksum "${name}"
+}
+
+RELEASE_DATE="$(date -u ${SOURCE_DATE_EPOCH:+--date="@${SOURCE_DATE_EPOCH}"} +%Y-%m-%d)"
+GLIBC_VERSION="$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')"
+
+if wants tar.gz; then build_tarball; fi
+if wants deb; then build_deb; fi
+if wants appimage; then build_appimage; fi
+
+rm -rf "${STAGE_DIR}"
+echo "Done. Packages for CresoEdit ${APP_VERSION} (${ARCH}) are in ${OUT_DIR}."
