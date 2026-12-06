@@ -20,6 +20,8 @@ use super::CresoWorkspace;
 use super::editor_sync::LineFeedTracker;
 use super::selection_occurrences::SelectionOccurrences;
 
+mod pending;
+pub(super) use pending::PendingEditorChange;
 /// Debounce window before running off-thread editor analysis (symbols, Git gutter/blame diffs,
 /// and URL link scanning) after a keystroke so rapid typing stays zero-jank on the UI thread.
 const EDITOR_ANALYSIS_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -97,6 +99,10 @@ impl CresoWorkspace {
         let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
+        if doc.is_pdf() {
+            self.attach_pdf_view(doc_id, focus_editor, window, cx);
+            return;
+        }
         if doc.is_image() && !doc.is_svg() {
             self.image_viewers.entry(doc_id).or_default();
             if focus_editor {
@@ -656,34 +662,19 @@ impl CresoWorkspace {
         if self.focus_onboarding_if_open(window, cx) {
             return;
         }
-        if let Some(doc_id) = self.active_focused_doc_id()
+        let active = self.active_focused_doc_id();
+        if let Some(doc_id) = active
             && let Some(slot) = self.editors.get(&doc_id)
         {
             slot.state.update(cx, |editor, cx| editor.focus(window, cx));
+        } else if let Some(view) = active.and_then(|doc_id| self.pdf_view(doc_id)) {
+            let handle = gpui_kit::Focusable::focus_handle(view.read(cx), cx);
+            handle.focus(window, cx);
         } else {
             // Keep workspace focus active when all tabs are closed so global shortcuts (`Cmd+T`,
             // `Cmd+N`, `Cmd+Y`, `Cmd+B`) continue working without clicking in the window.
             self.focus_handle.focus(window, cx);
         }
-    }
-}
-
-// History replay can queue a Change for every replacement. The deferred update
-// sees the final text after the callbacks for that batch have been delivered.
-#[derive(Default)]
-pub(super) struct PendingEditorChange(bool);
-
-impl PendingEditorChange {
-    const fn schedule(&mut self) -> bool {
-        !std::mem::replace(&mut self.0, true)
-    }
-
-    const fn complete(&mut self) {
-        self.0 = false;
-    }
-
-    pub(super) const fn is_pending(&self) -> bool {
-        self.0
     }
 }
 
@@ -697,18 +688,7 @@ const fn analysis_needs_text(len: usize, extract_symbols: bool, has_head: bool) 
 
 #[cfg(test)]
 mod tests {
-    use super::{PendingEditorChange, analysis_needs_text};
-
-    #[test]
-    fn schedules_one_document_update_for_a_batch_of_change_events() {
-        let mut pending = PendingEditorChange::default();
-        let updates = (0..500).filter(|_| pending.schedule()).count();
-        assert_eq!(updates, 1);
-
-        pending.complete();
-        assert!(pending.schedule());
-        assert!(!pending.schedule());
-    }
+    use super::analysis_needs_text;
 
     #[test]
     fn large_buffers_skip_materializing_text_for_analysis() {

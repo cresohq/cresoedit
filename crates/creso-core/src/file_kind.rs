@@ -10,6 +10,8 @@ pub enum FileKind {
     Text,
     /// Raster or vector image shown in the image preview pane.
     Image,
+    /// PDF document shown by a paged-document extension.
+    Pdf,
 }
 
 impl FileKind {
@@ -22,6 +24,7 @@ impl FileKind {
         match ext.to_ascii_lowercase().as_str() {
             "avif" | "bmp" | "gif" | "ico" | "jpeg" | "jpg" | "png" | "svg" | "tif" | "tiff"
             | "webp" => Self::Image,
+            "pdf" => Self::Pdf,
             _ => Self::Text,
         }
     }
@@ -31,12 +34,18 @@ impl FileKind {
         match self {
             Self::Text => "Text",
             Self::Image => "Image",
+            Self::Pdf => "PDF",
         }
     }
 
     /// Returns `true` for image preview documents.
     pub const fn is_image(self) -> bool {
         matches!(self, Self::Image)
+    }
+
+    /// Returns `true` for PDF documents.
+    pub const fn is_pdf(self) -> bool {
+        matches!(self, Self::Pdf)
     }
 
     /// Returns `true` when `path` has an SVG extension.
@@ -93,6 +102,8 @@ mod tests {
             ("logo.svg", FileKind::Image),
             ("scan.tiff", FileKind::Image),
             ("badge.ico", FileKind::Image),
+            ("paper.pdf", FileKind::Pdf),
+            ("SCAN.PDF", FileKind::Pdf),
             ("main.rs", FileKind::Text),
             ("README.md", FileKind::Text),
             ("Makefile", FileKind::Text),

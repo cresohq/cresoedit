@@ -1,5 +1,6 @@
 //! Workspace state and document lifecycle for native extension panels.
 
+mod paged;
 mod panel;
 mod store;
 
@@ -84,6 +85,8 @@ pub(super) struct ExtensionSidebar {
     secret: Entity<InputState>,
     _search_sub: Subscription,
     documents: HashMap<DocumentId, ExtensionDocument>,
+    /// PDF tabs, opened through the paged-document extension, and their bitmap cache.
+    pub(super) pdf: super::pdf_view::PdfTabs,
 }
 
 impl ExtensionSidebar {
@@ -121,6 +124,7 @@ impl ExtensionSidebar {
             secret,
             _search_sub: search_sub,
             documents: HashMap::new(),
+            pdf: super::pdf_view::PdfTabs::default(),
         }
     }
 

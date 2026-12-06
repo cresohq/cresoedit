@@ -22,11 +22,17 @@
     "render_split_editor_tree": 1,
     "status_bar": 1
   },
+  "scrolling_a_pdf": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "PdfView": 53,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
   "scrolling_the_editor": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1
@@ -35,7 +41,6 @@
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1
@@ -52,7 +57,6 @@
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1

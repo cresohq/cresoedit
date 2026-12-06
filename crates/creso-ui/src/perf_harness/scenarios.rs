@@ -262,6 +262,20 @@ fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) 
     harness
 }
 
+/// A PDF tab scrolled through a fake document: only the PDF view may render per step.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn scrolling_a_pdf(cx: &mut TestAppContext) {
+    let harness = Harness::boot("scrolling_a_pdf", OpenFile::Pdf, cx);
+    harness.open_fake_pdf(40, cx);
+    let counts = harness.measure(cx, scroll_editor);
+    assert!(
+        counts.get("PdfView").copied().unwrap_or(0) > 0,
+        "the scroll did not reach the PDF tab: {counts:?}"
+    );
+    check("scrolling_a_pdf", &counts);
+}
+
 /// Scrolls the editor down one step per frame.
 fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
     let mut window_cx = VisualTestContext::from_window(window, cx);

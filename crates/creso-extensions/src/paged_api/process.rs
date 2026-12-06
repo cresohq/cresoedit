@@ -1,0 +1,132 @@
+//! One running extension process with piped stdin/stdout and a drained stderr.
+
+use std::io::{self, BufReader, Write as _};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::Duration;
+
+use creso_extension_api::paged::{MAX_RESPONSE_LINE, PagedRequest, PagedResponse};
+use wait_timeout::ChildExt as _;
+
+use super::lines::{self, Line};
+use crate::ExtensionError;
+
+/// stderr bytes kept for the debug log.
+const STDERR_HEAD: usize = 4096;
+
+type LineResult = Result<Vec<u8>, ExtensionError>;
+
+/// A running process. Requests go out one at a time; responses arrive from a reader thread.
+#[derive(Debug)]
+pub(super) struct Process {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    responses: Receiver<LineResult>,
+}
+
+impl Process {
+    /// Starts `executable` with a cleared environment.
+    pub(super) fn spawn(executable: &Path) -> Result<Self, ExtensionError> {
+        let mut child = Command::new(executable)
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().ok_or(ExtensionError::InvalidResponse)?;
+        if let Some(stderr) = child.stderr.take() {
+            std::thread::Builder::new()
+                .name("paged-extension-stderr".into())
+                .spawn(move || {
+                    let head = lines::drain_keeping_head(stderr, STDERR_HEAD);
+                    if !head.is_empty() {
+                        tracing::debug!(
+                            target: "creso_extensions::paged",
+                            stderr = %String::from_utf8_lossy(&head),
+                            "paged-document extension wrote to stderr"
+                        );
+                    }
+                })?;
+        }
+        let (sender, responses) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("paged-extension-stdout".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                loop {
+                    let line = match lines::read_line(&mut reader, MAX_RESPONSE_LINE) {
+                        Ok(Some(Line::Complete(line))) => Ok(line),
+                        Ok(Some(Line::TooLong)) => Err(ExtensionError::ResponseTooLarge),
+                        Ok(None) => break,
+                        Err(error) => Err(ExtensionError::Io(error)),
+                    };
+                    let stop = line.is_err();
+                    if sender.send(line).is_err() || stop {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            child,
+            stdin,
+            responses,
+        })
+    }
+
+    /// Sends `request` and waits up to `timeout` for the response with the same id.
+    pub(super) fn call(
+        &mut self,
+        request: &PagedRequest,
+        timeout: Duration,
+    ) -> Result<PagedResponse, ExtensionError> {
+        self.send(request)?;
+        let line = match self.responses.recv_timeout(timeout) {
+            Ok(line) => line?,
+            Err(RecvTimeoutError::Timeout) => return Err(ExtensionError::Timeout),
+            Err(RecvTimeoutError::Disconnected) => return Err(self.exit_error()),
+        };
+        let response: PagedResponse = serde_json::from_slice(&line)?;
+        if response.id() != request.id() {
+            return Err(ExtensionError::InvalidResponse);
+        }
+        Ok(response)
+    }
+
+    /// Writes one request line.
+    pub(super) fn send(&mut self, request: &PagedRequest) -> Result<(), ExtensionError> {
+        let stdin = self.stdin.as_mut().ok_or(ExtensionError::InvalidResponse)?;
+        let mut line = serde_json::to_vec(request)?;
+        line.push(b'\n');
+        match stdin.write_all(&line).and_then(|()| stdin.flush()) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Err(self.exit_error()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn exit_error(&mut self) -> ExtensionError {
+        match self.child.wait_timeout(Duration::from_millis(200)) {
+            Ok(Some(status)) => ExtensionError::Exit(status),
+            _ => ExtensionError::InvalidResponse,
+        }
+    }
+
+    /// Sends `close`, waits up to `grace` for the exit, then kills the process.
+    pub(super) fn close(mut self, request: &PagedRequest, grace: Duration) {
+        let _ = self.send(request);
+        self.stdin = None;
+        if !matches!(self.child.wait_timeout(grace), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    /// Closes stdin and kills without waiting; returns the child for reaping elsewhere.
+    pub(super) fn abandon(mut self) -> Child {
+        self.stdin = None;
+        let _ = self.child.kill();
+        self.child
+    }
+}

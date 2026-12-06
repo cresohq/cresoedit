@@ -35,6 +35,10 @@ pub enum ExtensionError {
     ResponseTooLarge,
     #[error("The extension returned invalid JSON")]
     Protocol(#[from] serde_json::Error),
+    #[error("The extension returned invalid data")]
+    InvalidResponse,
+    #[error("The file changed on disk after it was opened. Use Save As… to keep your changes")]
+    Conflict,
     #[error("{0}")]
     Io(#[from] io::Error),
 }

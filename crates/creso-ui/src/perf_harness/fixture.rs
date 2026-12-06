@@ -38,6 +38,8 @@ pub(super) enum OpenFile {
     Long,
     /// Both files, with the short one active (a split needs a second tab).
     MainAndLong,
+    /// A PDF (shown by a fake document; no extension is installed in the sandbox).
+    Pdf,
 }
 
 impl Harness {
@@ -66,6 +68,7 @@ impl Harness {
             OpenFile::Main => vec![main],
             OpenFile::Long => vec![long],
             OpenFile::MainAndLong => vec![main, long],
+            OpenFile::Pdf => vec![project.join("paper.pdf")],
         };
         write_user_files(&project, &files, configure);
 
@@ -186,6 +189,27 @@ impl Harness {
         cx.run_until_parked();
     }
 
+    /// Backs the open PDF tab with a fake document of `pages` letter pages.
+    pub(super) fn open_fake_pdf(&self, pages: usize, cx: &TestAppContext) {
+        let workspace = self.workspace(cx);
+        let attached = cx.update(|cx| {
+            let view = workspace
+                .read(cx)
+                .active_focused_doc_id()
+                .and_then(|id| workspace.read(cx).pdf_view(id).cloned());
+            view.map(|view| {
+                view.update(cx, |view, cx| {
+                    view.attach_backend(
+                        Box::new(crate::workspace::pdf_view::FakeBackend::letter_pages(pages)),
+                        cx,
+                    );
+                });
+            })
+        });
+        assert!(attached.is_some(), "no PDF tab is open");
+        cx.run_until_parked();
+    }
+
     /// Text of the focused editor.
     pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
         self.read_workspace(cx, |workspace, cx| {
@@ -241,6 +265,10 @@ fn write_project(project: &Path) -> PathBuf {
     write(&src.join("main.rs"), MAIN_RS);
     write(&src.join("long.rs"), &long_source());
     write(&project.join("README.md"), "# Perf fixture\n");
+    write(
+        &project.join("paper.pdf"),
+        "%PDF-1.7\n% replaced by a fake document\n",
+    );
     git(project, &["init", "--quiet", "--initial-branch=main"]);
     git(project, &["add", "."]);
     git(project, &["commit", "--quiet", "--message", "Fixture"]);

@@ -1,0 +1,318 @@
+//! Package manifest (`extension.toml`) types and validation.
+
+use std::collections::HashSet;
+
+use creso_extension_api::paged::DocumentFormat;
+use semver::Version;
+use serde::Deserialize;
+
+use super::{
+    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, valid_id, valid_segment,
+};
+use crate::{color_api, editor_api};
+
+/// Largest package for every kind except `paged-document`.
+pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
+/// Largest `paged-document` package (the viewer links its engine statically).
+pub(super) const MAX_PAGED_PACKAGE: usize = 32 * 1024 * 1024;
+
+/// Supported add-on entry points.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum AddonKind {
+    /// A sandboxed WebAssembly editor plugin.
+    Editor,
+    /// Standalone native color provider.
+    ColorPicker,
+    /// A native tool for rectangular selections in the image preview.
+    ImageTool,
+    /// Native document provider using the local extension protocol.
+    DocumentProvider,
+    /// Tree-sitter grammars and highlighting queries.
+    Language,
+    /// Native viewer for paged documents such as PDF, one process per open document.
+    PagedDocument,
+}
+
+impl AddonKind {
+    /// Whether the package runs a native process with the user's permissions.
+    pub const fn is_native(self) -> bool {
+        matches!(
+            self,
+            Self::ColorPicker | Self::DocumentProvider | Self::ImageTool | Self::PagedDocument
+        )
+    }
+
+    /// Largest package archive accepted for this kind.
+    pub const fn max_package(self) -> usize {
+        match self {
+            Self::PagedDocument => MAX_PAGED_PACKAGE,
+            _ => MAX_PACKAGE,
+        }
+    }
+}
+
+/// Access granted when the user invokes a contributed command.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum EditorAccess {
+    /// The plugin receives the command ID only.
+    #[default]
+    None,
+    /// The plugin receives the active selection and language.
+    ReadSelection,
+    /// The plugin can also propose replacing that selection.
+    EditSelection,
+}
+
+/// A command exposed in the editor UI.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct AddonCommand {
+    /// Command ID local to the add-on.
+    pub id: String,
+    /// Label shown in the editor UI.
+    pub label: String,
+    /// Interaction requested by an API 2 image tool. Defaults to rectangular selection.
+    pub image_mode: Option<crate::image_api::ImageMode>,
+    /// Whether this image command receives annotations (API 3).
+    #[serde(default)]
+    pub image_annotations: bool,
+}
+
+impl AddonCommand {
+    /// Input to collect in the image viewer.
+    pub fn image_interaction(&self) -> crate::image_api::ImageMode {
+        if self.image_annotations {
+            crate::image_api::ImageMode::Annotate
+        } else {
+            self.image_mode.unwrap_or_default()
+        }
+    }
+}
+
+/// Metadata embedded in each archive and included in the authenticated catalog.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct AddonManifest {
+    /// Publisher-qualified identifier, for example `creso.color-picker`.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Short package description.
+    pub description: String,
+    /// Independent package version.
+    pub version: Version,
+    /// Required editor API version.
+    pub api_version: u32,
+    /// Entry point used to activate the add-on.
+    pub kind: AddonKind,
+    /// Required OS and architecture for a native executable.
+    pub platform: Option<String>,
+    /// Editor access requested by commands.
+    #[serde(default)]
+    pub editor_access: EditorAccess,
+    /// Commands contributed by an editor plugin.
+    #[serde(default)]
+    pub commands: Vec<AddonCommand>,
+    /// File formats advertised by an image tool.
+    #[serde(default)]
+    pub image_formats: Vec<crate::image_api::RasterFormat>,
+    /// File formats claimed by a paged-document extension.
+    #[serde(default)]
+    pub document_formats: Vec<DocumentFormat>,
+}
+
+impl AddonManifest {
+    /// Whether this package can be loaded by the current editor API.
+    pub fn compatible(&self) -> bool {
+        self.supports_api()
+            && self.platform.as_ref().is_none_or(|platform| {
+                *platform == format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+            })
+    }
+
+    pub(super) fn check_compatibility(&self) -> Result<(), AddonError> {
+        if !self.supports_api() {
+            return Err(AddonError::Incompatible(self.api_version));
+        }
+        if !self.compatible() {
+            return Err(AddonError::Platform);
+        }
+        Ok(())
+    }
+
+    /// Whether both are paged-document extensions that claim a common format.
+    pub(super) fn shares_document_format(&self, other: &Self) -> Option<DocumentFormat> {
+        if self.kind != AddonKind::PagedDocument || other.kind != AddonKind::PagedDocument {
+            return None;
+        }
+        self.document_formats
+            .iter()
+            .copied()
+            .find(|format| other.document_formats.contains(format))
+    }
+
+    pub(super) const fn supports_api(&self) -> bool {
+        self.api_version == self.expected_api()
+            || (matches!(self.kind, AddonKind::ImageTool) && matches!(self.api_version, 1 | 2))
+    }
+
+    const fn expected_api(&self) -> u32 {
+        match self.kind {
+            AddonKind::Editor => editor_api::VERSION,
+            AddonKind::ColorPicker => color_api::VERSION,
+            AddonKind::ImageTool => crate::image_api::VERSION,
+            AddonKind::Language => 1,
+            AddonKind::DocumentProvider => crate::protocol::VERSION,
+            AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
+        }
+    }
+
+    fn validate_image_modes(&self) -> Result<(), AddonError> {
+        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
+            && self
+                .commands
+                .iter()
+                .any(|command| command.image_mode.is_some())
+        {
+            return Err(AddonError::Invalid("image modes require image tool API 2"));
+        }
+        if self
+            .commands
+            .iter()
+            .any(|command| command.image_annotations)
+        {
+            if self.kind != AddonKind::ImageTool || self.api_version < 3 {
+                return Err(AddonError::Invalid("annotations require image tool API 3"));
+            }
+            if self
+                .commands
+                .iter()
+                .any(|command| command.image_annotations && command.image_mode.is_some())
+            {
+                return Err(AddonError::Invalid(
+                    "an image command can only request one input mode",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_document_formats(&self) -> Result<(), AddonError> {
+        if self.kind != AddonKind::PagedDocument {
+            return if self.document_formats.is_empty() {
+                Ok(())
+            } else {
+                Err(AddonError::Invalid(
+                    "document formats require a paged-document extension",
+                ))
+            };
+        }
+        if self
+            .platform
+            .as_ref()
+            .is_none_or(|platform| !valid_segment(platform))
+            || !self.commands.is_empty()
+            || self.document_formats.is_empty()
+            || has_duplicates(&self.document_formats)
+            || self.editor_access != EditorAccess::None
+        {
+            return Err(AddonError::Invalid("invalid paged-document extension"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate(&self) -> Result<(), AddonError> {
+        let mut command_ids = HashSet::new();
+        if !valid_id(&self.id)
+            || self.name.trim().is_empty()
+            || self.name.len() > 100
+            || self.description.len() > 500
+            || self.commands.len() > 32
+            || self.commands.iter().any(|command| {
+                !valid_segment(&command.id)
+                    || command.label.trim().is_empty()
+                    || command.label.len() > 100
+                    || !command_ids.insert(&command.id)
+            })
+        {
+            return Err(AddonError::Invalid("invalid add-on metadata"));
+        }
+        if (self.kind == AddonKind::Language) != self.id.starts_with(LANGUAGE_PREFIX) {
+            return Err(AddonError::Invalid("invalid language extension ID"));
+        }
+        if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
+            return Err(AddonError::Invalid("invalid document provider ID"));
+        }
+        if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
+            return Err(AddonError::Invalid("image formats require an image tool"));
+        }
+        self.validate_document_formats()?;
+        self.validate_image_modes()?;
+        match self.kind {
+            AddonKind::ImageTool
+                if self
+                    .platform
+                    .as_ref()
+                    .is_none_or(|platform| !valid_segment(platform))
+                    || self.commands.is_empty()
+                    || self.image_formats.is_empty()
+                    || has_duplicates(&self.image_formats)
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid image tool"))
+            }
+            AddonKind::DocumentProvider
+                if self
+                    .platform
+                    .as_ref()
+                    .is_none_or(|platform| !valid_segment(platform))
+                    || !self.commands.is_empty()
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid document provider"))
+            }
+            AddonKind::Language
+                if self
+                    .id
+                    .strip_prefix(LANGUAGE_PREFIX)
+                    .is_none_or(|id| !valid_segment(id))
+                    || self.platform.is_some()
+                    || !self.commands.is_empty()
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid language extension"))
+            }
+            AddonKind::Editor
+                if self.id == COLOR_PICKER
+                    || self.commands.is_empty()
+                    || self.platform.is_some() =>
+            {
+                Err(AddonError::Invalid("invalid editor add-on"))
+            }
+            AddonKind::ColorPicker
+                if self.id != COLOR_PICKER
+                    || (self.api_version >= color_api::VERSION
+                        && self
+                            .platform
+                            .as_ref()
+                            .is_none_or(|platform| !valid_segment(platform)))
+                    || self.commands.len() != 1
+                    || self
+                        .commands
+                        .first()
+                        .is_none_or(|command| command.id != EDIT_COLOR)
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid color provider"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+fn has_duplicates<T: PartialEq>(items: &[T]) -> bool {
+    items
+        .iter()
+        .enumerate()
+        .any(|(index, item)| items.iter().take(index).any(|previous| previous == item))
+}

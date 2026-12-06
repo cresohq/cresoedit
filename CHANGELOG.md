@@ -5,6 +5,12 @@ new version heading.
 
 ## Unreleased
 
+### PDF Viewer
+
+- New **PDF Viewer** extension: after installing it under **Extensions** (search `pdf`), `.pdf` files open in their own tab. Scroll and zoom (⌘+, ⌘−, ⌘0 fits the width, or pinch), type a page number to jump, drag to select text and copy it with ⌘C, Select All with ⌘A, and search with ⌘F in the same find bar as text tabs. **Pages** shows thumbnails where you rotate, delete, and drag pages into a new order (⌘/Shift-click selects several); **Highlight** (⌘⇧H) marks the selected text in one of four colors. Edits show at once and can be undone; ⌘S saves them into the PDF and **Save As…** writes a copy. Instant autosave does not apply to PDFs. If the file changed on disk in the meantime, saving keeps your edits and offers **Save As…**. Password-protected PDFs show a clear message.
+- Without the extension, a PDF tab shows a button that opens **Extensions** filtered to PDF Viewer instead of unreadable text.
+- Image and PDF tabs share one preview toolbar; Settings → Editor → **Previews** → **Preview toolbar position** moves it for both.
+
 ### Agents
 
 - Picking a slash command in the `/` menu with Enter now puts it into the prompt so you can describe what you want after it (for example `/work-issue fix the login bug`); press Enter again to send. Shift+Enter still runs a command without arguments right away.

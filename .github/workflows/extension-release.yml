@@ -74,6 +74,10 @@ jobs:
               rustup toolchain install --no-self-update
               ./scripts/package-image-editor.sh dist/extensions
               ;;
+            pdf-viewer)
+              rustup toolchain install --no-self-update
+              ./scripts/package-pdf-viewer.sh dist/extensions
+              ;;
             joplin)
               rustup toolchain install --no-self-update
               bash scripts/package-joplin-extension.sh dist/extensions

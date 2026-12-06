@@ -5,7 +5,7 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
-use super::{AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, MAX_PACKAGE, read_limited};
+use super::{AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, read_limited};
 
 /// GitHub organization hosting `cresoedit` and `cresoedit-addons`.
 ///
@@ -16,6 +16,10 @@ const ADDONS_REPO: &str = "cresoedit-addons";
 const CATALOG_REF: &str = "addon-catalog";
 const CATALOG_FILE: &str = "catalog-v2.json";
 const MAX_CATALOG: usize = 1024 * 1024;
+/// Timeout for small requests such as the catalog itself.
+const BASE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Slowest download rate a package download still has to tolerate.
+const MIN_DOWNLOAD_BYTES_PER_SECOND: u64 = 256 * 1024;
 /// Catalog payload schema accepted by this build.
 pub(crate) const CATALOG_SCHEMA: u32 = 1;
 
@@ -64,6 +68,9 @@ struct Catalog {
     // Older builds ignore this field and can still read their supported release kinds.
     #[serde(default)]
     image_tools: Vec<Release>,
+    // Added with paged-document extensions (PDF Viewer); older builds ignore it.
+    #[serde(default)]
+    paged_documents: Vec<Release>,
 }
 
 impl StoreCatalog {
@@ -111,7 +118,13 @@ impl StoreCatalog {
         }
         let id = &release.manifest.id;
         let version = release.manifest.version.to_string();
-        let bytes = fetch(&self.agent, &release_zip_url(id, &version), MAX_PACKAGE)?;
+        let limit = release.manifest.kind.max_package();
+        let bytes = fetch_with_timeout(
+            &self.agent,
+            &release_zip_url(id, &version),
+            limit,
+            download_timeout(limit),
+        )?;
         let digest = format!("{:x}", Sha256::digest(&bytes));
         if digest != release.sha256 {
             return Err(AddonError::Verification);
@@ -135,13 +148,20 @@ fn verify(bytes: &[u8], key: [u8; 32]) -> Result<Vec<Release>, AddonError> {
         .iter()
         .any(|entry| entry.manifest.kind != AddonKind::ImageTool)
         || catalog
-            .releases
+            .paged_documents
             .iter()
-            .any(|entry| entry.manifest.kind == AddonKind::ImageTool)
+            .any(|entry| entry.manifest.kind != AddonKind::PagedDocument)
+        || catalog.releases.iter().any(|entry| {
+            matches!(
+                entry.manifest.kind,
+                AddonKind::ImageTool | AddonKind::PagedDocument
+            )
+        })
     {
         return Err(AddonError::Invalid("invalid release kind in catalog"));
     }
     catalog.releases.append(&mut catalog.image_tools);
+    catalog.releases.append(&mut catalog.paged_documents);
     let mut versions = HashSet::new();
     for release in &catalog.releases {
         release.manifest.validate()?;
@@ -177,14 +197,32 @@ fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(true)
-        .timeout_global(Some(Duration::from_secs(30)))
+        .timeout_global(Some(BASE_TIMEOUT))
         .build()
         .into()
 }
 
+/// Time allowed to download `limit` bytes: the base timeout plus the size at a slow rate.
+fn download_timeout(limit: usize) -> Duration {
+    let bytes = u64::try_from(limit).unwrap_or(u64::MAX);
+    BASE_TIMEOUT + Duration::from_secs(bytes.div_ceil(MIN_DOWNLOAD_BYTES_PER_SECOND))
+}
+
 fn fetch(agent: &ureq::Agent, url: &str, limit: usize) -> Result<Vec<u8>, AddonError> {
+    fetch_with_timeout(agent, url, limit, BASE_TIMEOUT)
+}
+
+fn fetch_with_timeout(
+    agent: &ureq::Agent,
+    url: &str,
+    limit: usize,
+    timeout: Duration,
+) -> Result<Vec<u8>, AddonError> {
     let mut response = agent
         .get(url)
+        .config()
+        .timeout_global(Some(timeout))
+        .build()
         .header("User-Agent", "CresoEdit")
         .call()
         .map_err(Box::new)?;

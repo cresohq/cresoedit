@@ -175,6 +175,35 @@ pub(super) fn fixed_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("up", ModalSelectPrev, Some("ModalList && Input")),
         KeyBinding::new("down", ModalSelectNext, Some("ModalList && Input")),
     ]
+    .into_iter()
+    .chain(pdf_key_bindings())
+    .collect()
+}
+
+/// Shortcuts of a focused PDF tab (find, copy, page tools, navigation).
+fn pdf_key_bindings() -> Vec<KeyBinding> {
+    use crate::workspace::pdf_view::{
+        PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight,
+        PdfLastPage, PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
+    };
+    let context = Some(PDF_CONTEXT);
+    vec![
+        KeyBinding::new("cmd-c", PdfCopy, context),
+        KeyBinding::new("cmd-a", PdfSelectAll, context),
+        KeyBinding::new("cmd-f", PdfFind, context),
+        KeyBinding::new("cmd-z", PdfUndo, context),
+        KeyBinding::new("cmd-shift-z", PdfRedo, context),
+        KeyBinding::new("cmd-shift-h", PdfHighlight, context),
+        KeyBinding::new("delete", PdfDelete, context),
+        KeyBinding::new("backspace", PdfDelete, context),
+        KeyBinding::new("escape", PdfEscape, context),
+        KeyBinding::new("pageup", PdfPageUp, context),
+        KeyBinding::new("pagedown", PdfPageDown, context),
+        KeyBinding::new("home", PdfFirstPage, context),
+        KeyBinding::new("end", PdfLastPage, context),
+        KeyBinding::new("cmd-up", PdfFirstPage, context),
+        KeyBinding::new("cmd-down", PdfLastPage, context),
+    ]
 }
 
 #[cfg(test)]

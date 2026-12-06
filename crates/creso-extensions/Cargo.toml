@@ -9,6 +9,14 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+# Fake paged-document extension for the host runtime tests (`tests/paged_runtime.rs`).
+[[bin]]
+name = "creso-fake-paged-extension"
+path = "tests/support/fake_paged.rs"
+test = false
+doc = false
+bench = false
+
 [dependencies]
 creso-extension-api.workspace = true
 dirs.workspace = true
@@ -20,6 +28,7 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+tracing.workspace = true
 ureq.workspace = true
 wait-timeout.workspace = true
 wasmtime = { version = "36.0.24", default-features = false, features = ["cranelift", "runtime", "std"] }

@@ -1,3 +1,4 @@
+mod filter;
 mod languages;
 
 use std::ops::Range;
@@ -23,6 +24,7 @@ use gpui_kit::{
 
 use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
+use filter::{matches_query, matches_type};
 
 const MAX_SELECTION_BYTES: usize = 32 * 1024;
 
@@ -72,7 +74,7 @@ impl Addons {
         }
     }
 
-    fn installed(&self) -> &[InstalledAddon] {
+    pub(super) fn installed(&self) -> &[InstalledAddon] {
         self.inventory
             .as_ref()
             .map_or(&[], |inventory| &inventory.installed)
@@ -152,6 +154,8 @@ impl CresoWorkspace {
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
+                // Without an inventory, PDF tabs show the install prompt instead of waiting.
+                ws.sync_pdf_tool(cx);
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }
@@ -257,7 +261,8 @@ impl CresoWorkspace {
             AddonRuntime::ColorPicker(provider) => Some(provider),
             AddonRuntime::Editor(_)
             | AddonRuntime::DocumentProvider(_)
-            | AddonRuntime::ImageTool(_) => None,
+            | AddonRuntime::ImageTool(_)
+            | AddonRuntime::PagedDocument(_) => None,
         }
     }
 
@@ -511,13 +516,21 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.open_filtered_extensions("type:language", window, cx);
+    }
+
+    /// Shows the Extensions view with `filter` in its search field.
+    pub(crate) fn open_filtered_extensions(
+        &mut self,
+        filter: &'static str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.dismiss_modal(window, cx);
         self.config.sidebar_visible = true;
         self.open_extensions_manager(window, cx);
-        self.extensions
-            .addons
-            .search
-            .update(cx, |input, cx| input.set_value("type:language", window, cx));
+        let search = &self.extensions.addons.search;
+        search.update(cx, |input, cx| input.set_value(filter, window, cx));
     }
 
     fn addon_status_messages(state: &Addons) -> Vec<&str> {
@@ -649,8 +662,12 @@ impl CresoWorkspace {
                     })),
             );
         }
+        let inactive = installed.and_then(|addon| addon.inactive.as_deref());
+        details = details.children(inactive.map(|reason| message(reason, cx)));
         let status = if installed.is_some_and(|addon| !addon.enabled) {
             Some("Disabled")
+        } else if inactive.is_some() {
+            Some("Inactive")
         } else {
             is_installed.then_some("Installed")
         };
@@ -726,49 +743,5 @@ impl CresoWorkspace {
             row = row.child(message(NATIVE_EXTENSION_PERMISSIONS, cx));
         }
         row
-    }
-}
-
-fn matches_query(query: &str, fields: &[&str]) -> bool {
-    query.split_whitespace().all(|word| {
-        fields
-            .iter()
-            .any(|field| field.to_lowercase().contains(word))
-    })
-}
-
-fn matches_type(query: &str, kind: &str, fields: &[&str]) -> bool {
-    query.split_whitespace().all(|word| {
-        word.strip_prefix("type:")
-            .map_or_else(|| matches_query(word, fields), |filter| filter == kind)
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::matches_type;
-
-    #[test]
-    fn filters_extension_types_and_matches_file_endings() {
-        assert!(matches_type(
-            "type:language .py",
-            "language",
-            &["Python", ".py, .pyi"]
-        ));
-        assert!(!matches_type(
-            "type:extension python",
-            "language",
-            &["Python"]
-        ));
-        assert!(matches_type(
-            "type:extension color",
-            "extension",
-            &["Color Picker"]
-        ));
-        assert!(!matches_type(
-            "type:language wrong",
-            "language",
-            &["Python"]
-        ));
     }
 }

@@ -18,6 +18,7 @@ members = [
     "extensions/joplin",
     "extensions/color-picker",
     "extensions/image-editor",
+    "extensions/pdf-viewer",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
 exclude = ["vendor/gpui-base"]

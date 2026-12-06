@@ -18,10 +18,12 @@ impl CresoWorkspace {
         self.add_editor_behavior_rows(&mut text, settings, cx);
         self.add_editor_feature_rows(&mut text, settings, cx);
 
-        let mut previews = SettingsSection::new("Image previews", query, &["image", "svg"]);
-        previews.row("Image toolbar position", &["top", "bottom"], |label| {
-            self.render_image_toolbar_position_row(label, cx)
-        });
+        let mut previews = SettingsSection::new("Previews", query, &["image", "svg", "pdf"]);
+        previews.row(
+            "Preview toolbar position",
+            &["top", "bottom", "toolbar"],
+            |label| self.render_image_toolbar_position_row(label, cx),
+        );
 
         settings_page([
             text.finish(muted),

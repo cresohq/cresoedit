@@ -159,6 +159,7 @@ impl CresoWorkspace {
         self.git.active_diff = None;
         self.editors.clear();
         self.image_viewers.clear();
+        self.extensions.pdf.clear();
         self.markdown_previews.clear();
         self.tabs.clear();
         self.layout = SplitTree::new();

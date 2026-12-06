@@ -21,12 +21,18 @@ impl CresoWorkspace {
     /// Suppressed for disk-backed and extension documents while instant autosave is enabled so
     /// the dot does not flicker on every keystroke while the background save is in flight.
     pub(crate) fn show_dirty_indicator(&self, doc: &Document) -> bool {
-        let covers = self.config.autosave
+        doc.is_dirty() && !self.autosave_covers(doc)
+    }
+
+    /// Whether Instant autosave saves `doc` by itself. PDF tabs are saved only with ⌘S or
+    /// Save As….
+    pub(super) fn autosave_covers(&self, doc: &Document) -> bool {
+        self.config.autosave
+            && !doc.is_pdf()
             && document_is_autosaveable(
                 doc.path().is_some(),
                 self.extensions.has_document(doc.id()),
-            );
-        doc.is_dirty() && !covers
+            )
     }
 
     /// Whether the tab of `doc_id` shows the unsaved indicator dot (see
@@ -60,9 +66,7 @@ impl CresoWorkspace {
             return;
         };
         // Disk files and extension docs (e.g. Joplin) follow Instant autosave; untitled needs Save As.
-        if !doc.is_dirty()
-            || !document_is_autosaveable(doc.path().is_some(), self.extensions.has_document(doc_id))
-        {
+        if !doc.is_dirty() || !self.autosave_covers(doc) {
             return;
         }
 
