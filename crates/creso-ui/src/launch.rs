@@ -219,3 +219,6 @@ fn update_workspace(
         workspace.update(cx, |workspace, cx| update(workspace, window, cx));
     });
 }
+
+#[cfg(test)]
+mod tests;
