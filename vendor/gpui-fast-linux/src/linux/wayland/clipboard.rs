@@ -182,7 +182,16 @@ impl Clipboard {
         self.self_mime.clone()
     }
 
-    pub fn send(&self, _mime_type: String, fd: OwnedFd) {
+    pub fn send(&self, mime_type: String, fd: OwnedFd) {
+        // CresoEdit patch: copied files in the file list formats, see `write_to_clipboard`.
+        if let Some(files) = self
+            .contents
+            .as_ref()
+            .and_then(|contents| crate::linux::file_list::encode(contents, &mime_type))
+        {
+            self.send_bytes(fd, files);
+            return;
+        }
         if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
             self.send_bytes(fd, text.as_bytes().to_owned());
         }

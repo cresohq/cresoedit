@@ -128,7 +128,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) selected_tree_paths: HashSet<PathBuf>,
     pub(crate) selection_anchor: Option<PathBuf>,
     pub(crate) focused_tree_path: Option<PathBuf>,
-    pub(super) file_clipboard: Vec<PathBuf>,
+    /// Files copied with the Explorer's Copy command, to recognize them on the clipboard.
+    pub(crate) file_clipboard: Vec<PathBuf>,
     /// Paths targeted by the latest Explorer / tab context menu for Copy Path actions.
     pub(super) path_copy_targets: Vec<PathBuf>,
     /// Working directory for the latest Open in External/Integrated Terminal action.

@@ -7,7 +7,7 @@ use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Image, Window};
 
 use super::{CresoWorkspace, SidebarUndoOp, sidebar_drop_destination};
 use crate::actions::{SidebarCopySelected, SidebarPasteFiles};
-use crate::clipboard::{clipboard_paths, read_clipboard};
+use crate::clipboard::{clipboard_paths, holds_copied_files, read_clipboard, write_files};
 
 enum ExplorerPaste {
     Files(Vec<PathBuf>),
@@ -20,10 +20,7 @@ impl ExplorerPaste {
         if !paths.is_empty() {
             return Some(Self::Files(paths));
         }
-        let text_matches_copy = !copied_paths.is_empty()
-            && item
-                .text()
-                .is_some_and(|text| text == paths_as_text(copied_paths));
+        let text_matches_copy = holds_copied_files(&item, copied_paths);
         let image = item.into_entries().find_map(|entry| match entry {
             ClipboardEntry::Image(image) if !image.bytes.is_empty() => Some(image),
             _ => None,
@@ -54,14 +51,6 @@ impl ExplorerPaste {
     }
 }
 
-fn paths_as_text(paths: &[PathBuf]) -> String {
-    paths
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[expect(
     clippy::disallowed_methods,
     reason = "only called from background executor tasks or worker threads"
@@ -84,7 +73,7 @@ impl CresoWorkspace {
         if paths.is_empty() {
             return;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(paths_as_text(&paths)));
+        write_files(cx, &paths);
         let count = paths.len();
         self.explorer.file_clipboard = paths;
         let paste = crate::actions::shortcut_text("{sidebar_paste}");
@@ -168,6 +157,7 @@ mod tests {
     use gpui_kit::{ExternalPaths, ImageFormat};
 
     use super::*;
+    use crate::clipboard::{files_item, paths_as_text};
 
     #[test]
     fn explorer_paste_uses_the_current_clipboard() {
@@ -187,6 +177,11 @@ mod tests {
         let text = ClipboardItem::new_string(paths_as_text(&copied));
         assert!(matches!(
             ExplorerPaste::from_clipboard(text, &copied),
+            Some(ExplorerPaste::Files(paths)) if paths == copied
+        ));
+        let copied = [PathBuf::from("/repo/a.txt"), PathBuf::from("/repo/docs")];
+        assert!(matches!(
+            ExplorerPaste::from_clipboard(files_item(&copied), &[]),
             Some(ExplorerPaste::Files(paths)) if paths == copied
         ));
     }
