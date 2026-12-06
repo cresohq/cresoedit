@@ -4,14 +4,12 @@ mod autosave;
 mod bootstrap;
 mod canonical_paths;
 mod config;
-mod demo_tabs;
 pub(crate) mod documents;
 mod editor;
 mod editor_commands;
 mod editor_sync;
 mod editorconfig;
 mod keyboard;
-mod launch;
 mod preferences;
 pub(crate) mod render_cx;
 mod session;
@@ -156,8 +154,6 @@ pub(crate) struct CresoWorkspace {
     pub(crate) agent_layout: Option<AgentPanelLayout>,
     pub(crate) agent_panel: Entity<AgentPanelView>,
     pub(crate) status: status_bar::WorkspaceStatus,
-    /// The window's own title bar, where the system does not provide one (Linux).
-    pub(crate) title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
     pub(crate) modal: ModalWorkspaceState,
     pub(crate) explorer: ExplorerWorkspaceState,
     pub(crate) search: SearchWorkspaceState,
@@ -209,7 +205,7 @@ impl Render for CresoWorkspace {
         .size_full()
         .bg(bg_canvas)
         .text_color(text_primary)
-        .children(self.title_bar.clone().map(|bar| {
+        .children(self.status.title_bar.clone().map(|bar| {
             bar.cached(
                 gpui_kit::StyleRefinement::default()
                     .h(gpui_kit::rems(crate::title_bar::TITLE_BAR_REMS))

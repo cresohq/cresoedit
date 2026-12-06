@@ -18,7 +18,9 @@ mod conflicts;
 mod search_capture;
 mod style_row;
 use conflicts::{ShortcutAssignment, shortcut_conflicts};
+use creso_core::ShortcutStyle;
 use search_capture::is_text_field_command;
+use style_row::style_row_visible;
 
 const SHORTCUT_CATEGORIES: &[&str] = &[
     "Navigation",
@@ -377,6 +379,41 @@ impl CresoWorkspace {
                         .child(format!("Conflicts with {}", conflicts.join(", "))),
                 )
             })
+    }
+
+    /// The choice between Ctrl shortcuts and the macOS layout on the Super key, or `None` when
+    /// the platform or the search hides it.
+    pub(super) fn render_shortcut_style_row(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        if !style_row_visible(query, cfg!(target_os = "macos")) {
+            return None;
+        }
+        let current = self.config.shortcut_style;
+        let pill = |id, style: ShortcutStyle| {
+            Self::render_pill_choice(
+                id,
+                style.display_name(),
+                current == style,
+                cx,
+                move |this, _, cx| this.set_shortcut_style(style, cx),
+            )
+        };
+        Some(
+            self.render_setting_row(
+                "Shortcut style",
+                "Use the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd",
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_1()
+                    .child(pill("settings-shortcut-style-linux", ShortcutStyle::Linux))
+                    .child(pill("settings-shortcut-style-macos", ShortcutStyle::Macos)),
+                cx,
+            ),
+        )
     }
 }
 

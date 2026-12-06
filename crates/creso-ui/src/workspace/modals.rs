@@ -187,7 +187,9 @@ impl CresoWorkspace {
                 step: crate::onboarding::OnboardingStep::Shortcuts,
                 ..
             }) => {
-                self.move_onboarding_shortcut_style(delta, cx);
+                let style =
+                    crate::onboarding::shortcut_style_after(self.config.shortcut_style, delta);
+                self.set_shortcut_style(style, cx);
                 return;
             }
             Some(

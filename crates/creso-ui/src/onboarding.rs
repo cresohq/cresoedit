@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 mod shortcut_style;
+pub(crate) use shortcut_style::style_after as shortcut_style_after;
 mod steps;
 
 pub(crate) use self::steps::OnboardingStep;
@@ -197,7 +198,9 @@ impl CresoWorkspace {
         let step = *step;
         let body = match step {
             OnboardingStep::Welcome => self.render_onboarding_welcome(cx).into_any_element(),
-            OnboardingStep::Shortcuts => self.render_onboarding_shortcuts(cx).into_any_element(),
+            OnboardingStep::Shortcuts => {
+                shortcut_style::render_step(self.config.shortcut_style, cx).into_any_element()
+            }
             OnboardingStep::Theme => self
                 .render_onboarding_theme(theme_scroll, cx)
                 .into_any_element(),

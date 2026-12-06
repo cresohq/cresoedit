@@ -131,9 +131,9 @@ impl CresoWorkspace {
             terminal,
             status: super::status_bar::WorkspaceStatus::new(
                 crash_notice.map(|_| StatusNotice::crash()),
+                title_bar,
                 cx,
             ),
-            title_bar,
             git: GitWorkspaceState::new(git_commit_input),
             search,
             explorer: ExplorerWorkspaceState {

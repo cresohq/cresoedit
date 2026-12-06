@@ -9,8 +9,6 @@ use gpui_kit::{
 };
 
 use crate::actions::{KeyStyle, format_binding};
-use crate::modals::ActiveModal;
-use crate::onboarding::OnboardingStep;
 use crate::workspace::CresoWorkspace;
 
 /// The styles in the order the step lists them; the first is the default.
@@ -39,7 +37,7 @@ fn style_summary(style: ShortcutStyle) -> String {
 }
 
 /// The style `delta` rows away from `current`, clamped to the list (↑/↓ in the step).
-fn style_after(current: ShortcutStyle, delta: isize) -> ShortcutStyle {
+pub(crate) fn style_after(current: ShortcutStyle, delta: isize) -> ShortcutStyle {
     let index = STYLES
         .iter()
         .position(|style| *style == current)
@@ -49,109 +47,91 @@ fn style_after(current: ShortcutStyle, delta: isize) -> ShortcutStyle {
     STYLES.get(index).copied().unwrap_or_default()
 }
 
-impl CresoWorkspace {
-    /// Moves the choice with ↑/↓ during the wizard's shortcut style step.
-    pub(crate) fn move_onboarding_shortcut_style(
-        &mut self,
-        delta: isize,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if matches!(
-            self.modal.active,
-            Some(ActiveModal::Onboarding {
-                step: OnboardingStep::Shortcuts,
-                ..
-            })
-        ) {
-            self.set_shortcut_style(style_after(self.config.shortcut_style, delta), cx);
-        }
+/// The step's content: one row per style, `current` selected.
+pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspace>) -> Div {
+    let theme = cx.theme();
+    let mut list = div().flex().flex_col().gap_2();
+    for (index, style) in STYLES.into_iter().enumerate() {
+        list = list.child(style_row(index, style, current == style, cx));
     }
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .text_lg()
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .text_color(theme.foreground)
+                .child("Choose your shortcuts"),
+        )
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child("↑ ↓ or click to choose · change anytime later in Settings → Keybindings."),
+        )
+        .child(list)
+}
 
-    pub(super) fn render_onboarding_shortcuts(&self, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let mut list = div().flex().flex_col().gap_2();
-        for (index, style) in STYLES.into_iter().enumerate() {
-            list = list.child(self.onboarding_shortcut_style_row(index, style, cx));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child("Choose your shortcuts"),
-            )
-            .child(
-                div().text_sm().text_color(theme.muted_foreground).child(
-                    "↑ ↓ or click to choose · change anytime later in Settings → Keybindings.",
+fn style_row(
+    index: usize,
+    style: ShortcutStyle,
+    selected: bool,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    div()
+        .id(("onboarding-shortcut-style", index))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .border_1()
+        .border_color(if selected {
+            theme.muted_foreground
+        } else {
+            theme.border
+        })
+        .cursor_pointer()
+        .bg(if selected {
+            theme.sidebar_accent
+        } else {
+            theme.popover
+        })
+        .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_shortcut_style(style, cx);
+        }))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .size(px(10.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme.muted_foreground)
+                        .when_selected(selected, theme.foreground),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(theme.foreground)
+                        .child(style.display_name()),
                 ),
-            )
-            .child(list)
-    }
-
-    fn onboarding_shortcut_style_row(
-        &self,
-        index: usize,
-        style: ShortcutStyle,
-        cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
-        let theme = cx.theme();
-        let selected = self.config.shortcut_style == style;
-        div()
-            .id(("onboarding-shortcut-style", index))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .border_1()
-            .border_color(if selected {
-                theme.muted_foreground
-            } else {
-                theme.border
-            })
-            .cursor_pointer()
-            .bg(if selected {
-                theme.sidebar_accent
-            } else {
-                theme.popover
-            })
-            .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.set_shortcut_style(style, cx);
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme.muted_foreground)
-                            .when_selected(selected, theme.foreground),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(style.display_name()),
-                    ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(style_summary(style)),
-            )
-    }
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(style_summary(style)),
+        )
 }
 
 /// Fills the radio dot of the selected row.
