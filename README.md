@@ -77,6 +77,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 - **See what changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Undo the edits of a single message, or rewind a Codex chat.
 - **Reuse your prompts.** Type `/` to insert a saved skill or run an agent command such as Claude Code's `/compact` or Codex `/review`.
+- **Agents come back on their own.** When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what is still running. Creso Pilot waits for the answer instead of giving up.
 - **Out of usage? Schedule the next message.** Use the clock in the composer to pick a time. Planned messages send on their own while CresoEdit is running, even when the project's window is closed.
 - **Dictate a prompt, listen to the reply.** Offline dictation with a downloadable Whisper model, and Piper voices that read replies aloud (**Settings → Speech**).
 
@@ -117,7 +118,7 @@ Available models, permissions, and account features depend on the provider.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B`; read inline blame; and let your agent write the commit message.
 - **Terminal and tasks.** `⌘`-click a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R`.
-- **And more.** Split view, Markdown and image previews, Local History, `.editorconfig` support, and customizable shortcuts, fonts, and file icons.
+- **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, and customizable shortcuts, fonts, and file icons.
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
@@ -159,7 +160,7 @@ Open **Extensions** in the sidebar to browse, install, update, or remove add-ons
 ![The Extensions sidebar filtered to type:language, showing installed language packs next to the editor.](docs/media/language-extensions.webp)
 
 - **Tree-sitter language packs** add syntax highlighting to open files as soon as you install them.
-- **Color Picker** ships with CresoEdit and edits color literals directly in your code. **Joplin** connects to the Web Clipper service in Joplin Desktop.
+- **Color Picker** ships with CresoEdit and edits color literals directly in your code. **PDF Viewer** opens PDFs in a tab where you zoom, search, copy text, highlight, and rotate, delete, or reorder pages. **Joplin** connects to the Web Clipper service in Joplin Desktop.
 - **Build your own** editor commands in WebAssembly or document providers as native extensions. Install your package from a ZIP to try it locally.
 
 The online catalog is signed. Native extensions run with your user permissions. [Extension guide and packaging examples](extensions/README.md)
