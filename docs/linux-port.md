@@ -27,29 +27,35 @@ Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "maco
 
 - **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) are built for macOS only. Installing one on Linux reports that it was built for another platform. Tracked in [#85](https://github.com/cresohq/cresoedit/issues/85). Language add-ons (WebAssembly) work.
 - **Copying files out of the Explorer** puts their paths on the clipboard as text. Pasting them into a file manager as files is not supported.
-- **Whisper** runs on the CPU. GPU backends are not enabled.
+- **Dictation** always uses Local Whisper: Linux has no system dictation, so the engine and language settings are not shown and a stored `speech_engine = "system"` is read as `local`. Whisper runs on the CPU; GPU backends are not enabled.
 - **Packages** exist as AppImage, `.deb`, and `.tar.gz`. There is no Flatpak, Snap, rpm, AUR package, or APT repository, and the packages are not signed.
 - The aarch64 packages are built on Ubuntu 24.04 and need glibc 2.39. The x86_64 packages need glibc 2.35.
 
 ## Verification
 
-Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under Wayland and under X11 (Xwayland), driven with synthetic input and screenshots:
+Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under Wayland and under X11 (Xwayland), driven with synthetic input and screenshots. Since 2026-12-06 the steps below ran against the packages themselves: the AppImage under Wayland and the unpacked `.tar.gz` under X11.
 
 | Area | State | Notes |
 | --- | --- | --- |
 | Build, Clippy, tests, docs | Verified (x86_64) | `./scripts/check.sh`. aarch64 is not built locally; the packages workflow covers it. |
-| Start under Wayland and X11 | Verified | Own title bar, `WM_CLASS` / app id `cresoedit`. |
-| Onboarding shortcut style, labels, Settings | Verified | Arrow keys and click, labels in the menus, `Ctrl+,` opens Settings. |
+| Package script | Verified (x86_64) | All three packages built with `--out` under `target/`. Checksums, `.deb` control data and `md5sums`, the layout, `package-kind`, bundled libraries, license files, `desktop-file-validate`, and `appstreamcli validate` checked. The `.deb` was unpacked, not installed (no `apt` on the test machine). |
+| Start under Wayland and X11 | Verified | Own title bar, `WM_CLASS` / app id `cresoedit` (matches the desktop entry). |
+| Onboarding | Verified | All six steps; the shortcut step with arrow keys and click. |
+| Title bar | Verified | Drag, double-click to maximize and restore, the maximize, minimize and close buttons, resizing from a corner. The buttons follow the desktop's button layout (GNOME's default shows only Close). |
 | Window menu | Verified | All submenus, Settings, Check for Updates, Quit. |
-| `cresoedit <dir>` / `<files>`, second instance | Verified | Files open as tabs in the running window; the second process exits with 0. |
-| Close through the title bar, session restore | Verified | The next start restores the project. |
-| Pasting copied files and screenshots into the Explorer | Verified (Wayland and X11) | Qt (`text/uri-list` only) and GNOME formats, names with spaces and umlauts, a copied image. |
-| Manual update check | Verified | "You are up to date" toast and Settings status against the real release list. |
+| Editor shortcuts (Ctrl style) | Verified | `Ctrl+S`, `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`, `Ctrl+A/C/X/V`, `Ctrl+F`, `Ctrl+T`, `Ctrl+,`, `Ctrl+B`, `Ctrl+J`, `Ctrl+Q`, each checked against the file on disk or a screenshot. |
+| Switching the shortcut style while the app runs | Verified (X11) | `Ctrl+Z` in a text field still undoes after the switch to Super. |
+| Integrated terminal | Verified | Runs commands, `Ctrl+C` interrupts, mouse selection with `Ctrl+Shift+C`, `Ctrl+Shift+V`. |
+| `cresoedit <dir>` / `<files>`, second instance | Verified | Files open as tabs in the running window; the second process exits with 0 and brings a minimized window back. A folder leaves a window with loose tabs alone; a missing path is named in the status bar. |
+| Close through the title bar, quit, session restore | Verified | The next start restores the project and its tabs. |
+| Pasting copied files into the Explorer | Verified (Wayland and X11) | Qt (`text/uri-list` only) and GNOME formats, names with spaces and umlauts. |
+| Pasting a copied image into the Explorer | Verified with the debug build | |
+| External terminal, Show in File Manager, Open Folder dialog | Verified (KDE) | Konsole opens in the project folder, Dolphin selects the file, the portal's folder dialog opens. |
+| Manual update check | Verified in all three package kinds | "You are up to date" toast and Settings status against the real release list. |
 | Update download and install (AppImage, `.tar.gz`, `.deb`) | Unit tests only | Needs a published release with Linux packages. |
-| Package script and workflow | Not run | Building packages needs the maintainer's go-ahead (`AGENTS.md` §6.1). |
+| Speech settings, model downloads | Verified | A Whisper model and a Piper voice download into `$XDG_DATA_HOME/cresoedit`. The packaged espeak-ng data equals the build's. |
+| Dictation and reading aloud | Not verified | Needs a microphone, speakers, and an agent reply. Both use ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
+| Linux Packages workflow, aarch64, installing the `.deb` | Not run | The workflow is started by hand (`docs/releasing.md`). |
 | Pasting into the agent composer | Not verified | Uses the same clipboard path as the Explorer. |
-| File dialogs, open URL, show in file manager | Not verified | Handled by GPUI through portals and `xdg-open`. |
-| External terminal | Not verified in a session | The launcher selection is unit-tested. |
-| Dictation and Piper voices | Not verified | Both use ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
-| GNOME, tiling window managers, fractional scaling, multi-monitor | Not verified | |
-| Agents, Remote Companion, Git panel, terminal | Not verified beyond the test suite | No Linux-specific code besides shortcuts. |
+| IME, fractional scaling, multi-monitor, GNOME, tiling window managers | Not verified | |
+| Agents, Remote Companion, Git panel | Not verified beyond the test suite | No Linux-specific code besides shortcuts. |

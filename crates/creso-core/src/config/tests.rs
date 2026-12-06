@@ -509,3 +509,25 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
     );
     Ok(())
 }
+
+#[test]
+fn dictation_uses_local_whisper_where_the_system_has_no_engine() {
+    let expected = if SpeechEngine::system_available() {
+        SpeechEngine::System
+    } else {
+        SpeechEngine::Local
+    };
+    assert_eq!(SpeechEngine::default(), expected);
+    assert_eq!(AppConfig::default().speech_engine, expected);
+
+    // A stored "system" (for example from a Mac) is replaced on load, Local Whisper never is.
+    let mut cfg = AppConfig {
+        speech_engine: SpeechEngine::System,
+        ..AppConfig::default()
+    };
+    cfg.clamp_values();
+    assert_eq!(cfg.speech_engine, expected);
+    cfg.speech_engine = SpeechEngine::Local;
+    cfg.clamp_values();
+    assert_eq!(cfg.speech_engine, SpeechEngine::Local);
+}
