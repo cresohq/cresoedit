@@ -7,15 +7,16 @@ use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
 
 use super::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    EDITOR_CONTEXT, EditColorAtCursor, FocusProjectSearch, FormatDocument, MoveLineDown,
-    MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher, OpenFile, OpenFolder, OpenSettings,
-    OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask,
+    EDITOR_CONTEXT, EditColorAtCursor, FocusProjectSearch, FoldAll, FoldAtCursor, FormatDocument,
+    MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher, OpenFile, OpenFolder,
+    OpenSettings, OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask,
     SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence,
     SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles,
     SidebarRenameSelected, TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen,
     ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel,
     ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
-    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, UnfoldAll, UnfoldAtCursor,
+    ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default binding for one user-customizable shortcut.
@@ -242,6 +243,38 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_key: "alt-shift-f",
         contexts: CTX_EDITOR,
         build_action: || Box::new(FormatDocument),
+    },
+    ShortcutSpec {
+        id: "fold",
+        category: "Editor",
+        label: "Fold",
+        default_key: "alt-cmd-[",
+        contexts: CTX_EDITOR_MODE,
+        build_action: || Box::new(FoldAtCursor),
+    },
+    ShortcutSpec {
+        id: "unfold",
+        category: "Editor",
+        label: "Unfold",
+        default_key: "alt-cmd-]",
+        contexts: CTX_EDITOR_MODE,
+        build_action: || Box::new(UnfoldAtCursor),
+    },
+    ShortcutSpec {
+        id: "fold_all",
+        category: "Editor",
+        label: "Fold All",
+        default_key: "cmd-k cmd-0",
+        contexts: CTX_EDITOR_MODE,
+        build_action: || Box::new(FoldAll),
+    },
+    ShortcutSpec {
+        id: "unfold_all",
+        category: "Editor",
+        label: "Unfold All",
+        default_key: "cmd-k cmd-j",
+        contexts: CTX_EDITOR_MODE,
+        build_action: || Box::new(UnfoldAll),
     },
     ShortcutSpec {
         id: "toggle_line_comment",

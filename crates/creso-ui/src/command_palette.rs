@@ -3,6 +3,7 @@
 use gpui_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
+use crate::workspace::fold_commands;
 
 pub(crate) struct PaletteCommand {
     pub(crate) label: &'static str,
@@ -86,6 +87,26 @@ const COMMANDS: &[PaletteCommand] = &[
         label: "Editor: Select All Occurrences",
         keywords: "multi cursor multiple selections matches",
         execute: CresoWorkspace::select_all_occurrences,
+    },
+    PaletteCommand {
+        label: "Editor: Fold",
+        keywords: "collapse region block code folding",
+        execute: fold_commands::fold_at_cursor,
+    },
+    PaletteCommand {
+        label: "Editor: Unfold",
+        keywords: "expand region block code folding",
+        execute: fold_commands::unfold_at_cursor,
+    },
+    PaletteCommand {
+        label: "Editor: Fold All",
+        keywords: "collapse all regions blocks code folding",
+        execute: fold_commands::fold_all,
+    },
+    PaletteCommand {
+        label: "Editor: Unfold All",
+        keywords: "expand all regions blocks code folding",
+        execute: fold_commands::unfold_all,
     },
     PaletteCommand {
         label: "Git: Switch Branch",
@@ -197,6 +218,8 @@ mod tests {
             (">run task", "Tasks: Run Task"),
             (">tasks", "Tasks: Run Task"),
             (">configure snippets", "Snippets: Configure Snippets"),
+            (">code folding", "Editor: Fold"),
+            (">unfold all", "Editor: Unfold All"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())

@@ -23,6 +23,11 @@ new version heading.
 - Failed Creso Pilot issues have a **Retry** button in Results (**Retry failed** for several at once). The issue goes back to the front of the queue, and when the Pilot takes it, the agent continues in the chat of the failed run on the same branch: it is told why the run stopped and asked to finish the issue, not to leave work running in the background, and to report when it is done. If that chat cannot be continued, a new chat starts with the reason. A failed run now keeps its local issue branch, so commits that were not pushed are still there for the retry.
 - Pressing Play in Creso Pilot with a base branch that is not on `origin` yet now stops right away with "The base branch … is not on origin. Push it, then press Play again." No issue is taken or labeled.
 
+### Editor
+
+- When **Format Document** or Format on save finds that the formatter is not installed (Biome, Prettier, Ruff, shfmt, clang-format, rustfmt, or gofmt), a dialog names the tool and offers **Install**: it installs it with Homebrew (or `rustup` for rustfmt, Go for gofmt), shows the progress and any error, and formats the document right away. Without Homebrew it shows the command to copy and a link to the tool's install page. On save the dialog has **Don't show again** per tool; Settings → Editor → **Missing formatter prompts** → **Reset** asks again.
+- New **Fold** (⌥⌘[), **Unfold** (⌥⌘]), **Fold All** (⌘K ⌘0), and **Unfold All** (⌘K ⌘J) commands, also in the command palette and Settings → Keybindings. They work in every language with fold toggles in the gutter, including multi-line JSON objects and arrays. Fold again to fold the block around the current one.
+
 ## 2.0.0
 
 ### Creso Pilot and pull requests

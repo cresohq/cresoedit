@@ -203,6 +203,54 @@ pub(crate) fn plan_outcome(
     }
 }
 
+/// What a failed format does about a formatter that is not installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InstallPrompt {
+    /// No missing tool, or nothing to show for it.
+    None,
+    /// Open the install modal for `tool`. `offer_dismiss` adds "Don't show again" (Format on
+    /// save only: Format Document run by hand always asks).
+    Show {
+        tool: &'static str,
+        offer_dismiss: bool,
+    },
+    /// Format on save for a tool the user turned the prompt off for: save without formatting and
+    /// without a note.
+    Quiet,
+}
+
+/// Decides whether a format result opens the install modal. `dismissed` lists the tools whose
+/// prompt was turned off for Format on save; `active` is whether the document is the focused one
+/// (Format Document only reports on the document the user is looking at).
+pub(crate) fn install_prompt(
+    trigger: FormatTrigger,
+    result: FormatResult,
+    active: bool,
+    dismissed: &[String],
+) -> InstallPrompt {
+    let FormatResult::Failed(FormatProblem::Tool {
+        tool,
+        kind: ToolProblem::Missing,
+    }) = result
+    else {
+        return InstallPrompt::None;
+    };
+    match trigger {
+        FormatTrigger::Manual if active => InstallPrompt::Show {
+            tool,
+            offer_dismiss: false,
+        },
+        FormatTrigger::Manual => InstallPrompt::None,
+        FormatTrigger::Save { .. } if dismissed.iter().any(|name| name == tool) => {
+            InstallPrompt::Quiet
+        }
+        FormatTrigger::Save { .. } => InstallPrompt::Show {
+            tool,
+            offer_dismiss: true,
+        },
+    }
+}
+
 /// Format-on-save notes for one document: each problem is shown once per tool (or reason) until
 /// formatting the document succeeds again.
 #[derive(Debug, Default)]

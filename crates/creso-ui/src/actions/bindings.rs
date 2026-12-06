@@ -60,12 +60,21 @@ pub(crate) fn keystroke_to_binding_string(keystroke: &Keystroke) -> Option<Strin
 }
 
 /// Formats a GPUI keybinding string (e.g. `"cmd-shift-p"`) into a compact macOS glyph badge
-/// (`"⌘⇧P"`).
+/// (`"⌘⇧P"`). A chord (`"cmd-k cmd-0"`) shows each keystroke, separated by a space (`"⌘K ⌘0"`).
 pub(crate) fn format_shortcut_display(binding: &str) -> String {
     let trimmed = binding.trim();
     if trimmed.is_empty() {
         return String::from("Unbound");
     }
+    trimmed
+        .split_whitespace()
+        .map(format_keystroke_display)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Formats one keystroke of a binding (no spaces) as a glyph badge.
+fn format_keystroke_display(trimmed: &str) -> String {
     if trimmed == "-" {
         return String::from("-");
     }
@@ -239,9 +248,10 @@ mod tests {
         let bindings = fixed_key_bindings();
         assert!(!bindings.is_empty());
         for spec in SHORTCUT_SPECS {
-            if !spec.default_key.is_empty() {
+            // A chord (`cmd-k cmd-0`) is a sequence of keystrokes separated by spaces.
+            for keystroke in spec.default_key.split_whitespace() {
                 assert!(
-                    Keystroke::parse(spec.default_key).is_ok(),
+                    Keystroke::parse(keystroke).is_ok(),
                     "invalid default keystroke for {}: {}",
                     spec.id,
                     spec.default_key
@@ -280,6 +290,8 @@ mod tests {
         assert_eq!(format_shortcut_display("alt-up"), "⌥↑");
         assert_eq!(format_shortcut_display("cmd--"), "⌘-");
         assert_eq!(format_shortcut_display(""), "Unbound");
+        assert_eq!(format_shortcut_display("cmd-k cmd-0"), "⌘K ⌘0");
+        assert_eq!(format_shortcut_display("alt-cmd-["), "⌥⌘[");
 
         let ks = Keystroke {
             modifiers: Modifiers {

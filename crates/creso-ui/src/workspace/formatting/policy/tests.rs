@@ -4,8 +4,9 @@ use creso_core::LanguageId;
 use creso_core::formatter::FormatError;
 
 use super::{
-    FormatMessage, FormatProblem, FormatResult, FormatTrigger, SaveFormatNotes, SaveNote,
-    ToolProblem, check_formatter, merge_trigger, plan_outcome, saved_message,
+    FormatMessage, FormatProblem, FormatResult, FormatTrigger, InstallPrompt, SaveFormatNotes,
+    SaveNote, ToolProblem, check_formatter, install_prompt, merge_trigger, plan_outcome,
+    saved_message,
 };
 
 const SAVE: FormatTrigger = FormatTrigger::Save { close_after: false };
@@ -217,4 +218,66 @@ fn save_status_mentions_skipped_formatting() {
         saved_message("main.rs", Some(&SaveNote::AlreadyFormatted("rustfmt"))),
         "Saved: main.rs (already formatted, rustfmt)"
     );
+}
+
+#[test]
+fn only_a_missing_tool_opens_the_install_modal() {
+    let missing = FormatResult::Failed(MISSING_RUSTFMT);
+    let show = |offer_dismiss| InstallPrompt::Show {
+        tool: "rustfmt",
+        offer_dismiss,
+    };
+    assert_eq!(
+        install_prompt(FormatTrigger::Manual, missing, true, &[]),
+        show(false)
+    );
+    assert_eq!(install_prompt(SAVE, missing, true, &[]), show(true));
+    // Saves ask even when the document is not the focused one (Save & Close of another tab).
+    assert_eq!(install_prompt(SAVE_CLOSE, missing, false, &[]), show(true));
+    assert_eq!(
+        install_prompt(FormatTrigger::Manual, missing, false, &[]),
+        InstallPrompt::None
+    );
+    for kind in [ToolProblem::Timeout, ToolProblem::Failed, ToolProblem::Io] {
+        let failed = FormatResult::Failed(FormatProblem::Tool {
+            tool: "rustfmt",
+            kind,
+        });
+        assert_eq!(
+            install_prompt(FormatTrigger::Manual, failed, true, &[]),
+            InstallPrompt::None
+        );
+        assert_eq!(install_prompt(SAVE, failed, true, &[]), InstallPrompt::None);
+    }
+    for result in [
+        FormatResult::Edit("rustfmt"),
+        FormatResult::AlreadyFormatted("rustfmt"),
+        FormatResult::BufferChanged,
+        FormatResult::Failed(FormatProblem::AddonMissing("Rust")),
+        FormatResult::Failed(FormatProblem::Unsupported("SQL")),
+    ] {
+        assert_eq!(install_prompt(SAVE, result, true, &[]), InstallPrompt::None);
+    }
+}
+
+#[test]
+fn dont_show_again_silences_only_format_on_save_for_that_tool() {
+    let missing = FormatResult::Failed(MISSING_RUSTFMT);
+    let dismissed = ["biome".to_owned(), "rustfmt".to_owned()];
+    assert_eq!(
+        install_prompt(SAVE, missing, true, &dismissed),
+        InstallPrompt::Quiet
+    );
+    assert_eq!(
+        install_prompt(FormatTrigger::Manual, missing, true, &dismissed),
+        InstallPrompt::Show {
+            tool: "rustfmt",
+            offer_dismiss: false
+        }
+    );
+    let other = ["biome".to_owned()];
+    assert!(matches!(
+        install_prompt(SAVE, missing, true, &other),
+        InstallPrompt::Show { .. }
+    ));
 }

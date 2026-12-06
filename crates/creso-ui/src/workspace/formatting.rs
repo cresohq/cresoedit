@@ -1,6 +1,7 @@
 //! Run document formatting off the UI thread and apply it as one editor edit. Format Document and
 //! Format on save share this path; the decisions live in [`policy`].
 
+mod install_modal;
 mod policy;
 
 use std::path::PathBuf;
@@ -10,8 +11,10 @@ use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minim
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
 
+pub(crate) use self::install_modal::{remember_formatter_install_choice, reset_formatter_prompts};
 use self::policy::{
-    FormatMessage, FormatProblem, FormatResult, check_formatter, merge_trigger, plan_outcome,
+    FormatMessage, FormatProblem, FormatResult, InstallPrompt, check_formatter, install_prompt,
+    merge_trigger, plan_outcome,
 };
 pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, SaveNote, saved_message};
 use super::CresoWorkspace;
@@ -37,6 +40,7 @@ struct FormatRun {
 /// A finished (or not started) formatter run, ready for [`plan_outcome`].
 struct FinishedFormat {
     doc_id: DocumentId,
+    language: LanguageId,
     trigger: FormatTrigger,
     result: FormatResult,
     active: bool,
@@ -139,6 +143,7 @@ impl CresoWorkspace {
                 };
                 let finished = FinishedFormat {
                     doc_id,
+                    language,
                     trigger,
                     result: FormatResult::Failed(problem),
                     active,
@@ -227,6 +232,7 @@ impl CresoWorkspace {
         };
         let finished = FinishedFormat {
             doc_id,
+            language: run.language,
             trigger,
             result,
             active,
@@ -244,6 +250,7 @@ impl CresoWorkspace {
     ) {
         let FinishedFormat {
             doc_id,
+            language,
             trigger,
             result,
             active,
@@ -251,6 +258,20 @@ impl CresoWorkspace {
             error,
         } = finished;
         let outcome = plan_outcome(trigger, result, active);
+        let prompt = install_prompt(
+            trigger,
+            result,
+            active,
+            &self.config.formatter_prompts_dismissed,
+        );
+        // Another modal stays open: then Format Document reports the error as before.
+        let prompt_tool = match prompt {
+            InstallPrompt::Show {
+                tool,
+                offer_dismiss,
+            } if self.modal.active.is_none() => Some((tool, offer_dismiss)),
+            _ => None,
+        };
         if outcome.apply_edit
             && let Some(edit) = edit
             && let Some(editor) = self.editors.get(&doc_id).map(|slot| slot.state.clone())
@@ -260,6 +281,8 @@ impl CresoWorkspace {
         match outcome.message {
             FormatMessage::None => {}
             FormatMessage::Info(message) => self.set_info(message),
+            // The install modal says that the tool is missing.
+            FormatMessage::Error if prompt_tool.is_some() => {}
             FormatMessage::Error => {
                 if let Some(error) = error {
                     self.report_error(ErrorDomain::Io, &error);
@@ -268,9 +291,24 @@ impl CresoWorkspace {
         }
         if let Some(close_after) = outcome.save {
             if let Some(slot) = self.editors.get_mut(&doc_id) {
-                slot.save_format_notes.record(result);
+                if prompt == InstallPrompt::Quiet {
+                    slot.save_format_notes.take_pending();
+                } else {
+                    slot.save_format_notes.record(result);
+                }
             }
             self.save_after_format(doc_id, close_after, window, cx);
+        }
+        if let Some(tool) = prompt_tool {
+            install_modal::open_formatter_install(
+                self,
+                doc_id,
+                trigger,
+                tool,
+                language.display_name(),
+                window,
+                cx,
+            );
         }
         cx.notify();
     }

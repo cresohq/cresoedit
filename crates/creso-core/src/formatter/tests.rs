@@ -224,6 +224,20 @@ fn reads_large_buffers_and_rejects_failed_or_empty_output() -> Result<(), Format
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_missing_rustup_component_counts_as_a_missing_tool() {
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "echo \"error: 'rustfmt' is not installed for the toolchain 'stable-aarch64-apple-darwin'\" >&2; exit 1",
+    ]);
+    assert!(matches!(
+        run_formatter("rustfmt", &mut command, "fn main() {}\n", FORMAT_TIMEOUT),
+        Err(FormatError::MissingTool("rustfmt"))
+    ));
+}
+
 #[test]
 fn names_the_default_formatter_per_language() {
     assert_eq!(formatter_tool(LanguageId::Rust), Some("rustfmt"));

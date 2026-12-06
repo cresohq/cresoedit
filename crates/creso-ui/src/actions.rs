@@ -117,6 +117,14 @@ gpui_kit::actions!(
         #[derive(Eq)]
         FormatDocument,
         #[derive(Eq)]
+        FoldAtCursor,
+        #[derive(Eq)]
+        UnfoldAtCursor,
+        #[derive(Eq)]
+        FoldAll,
+        #[derive(Eq)]
+        UnfoldAll,
+        #[derive(Eq)]
         SelectNextOccurrence,
         #[derive(Eq)]
         SelectAllOccurrences,

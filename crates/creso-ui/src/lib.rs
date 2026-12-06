@@ -31,6 +31,8 @@ mod completion;
 mod editor_urls;
 mod file_find;
 mod file_icon_view;
+mod fold_targets;
+mod formatter_install;
 mod git_blame;
 mod git_panel;
 mod icon_pack_registry;
