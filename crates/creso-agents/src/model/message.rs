@@ -90,6 +90,12 @@ impl PromptQueue {
         self.items.remove(idx)
     }
 
+    /// Puts a prompt taken out of the queue back at its head, keeping its ID.
+    pub fn requeue_front(&mut self, prompt: QueuedPrompt) {
+        self.next_id = self.next_id.max(prompt.id);
+        self.items.push_front(prompt);
+    }
+
     /// Removes all queued prompts.
     pub fn clear(&mut self) {
         self.items.clear();

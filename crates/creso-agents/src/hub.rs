@@ -28,6 +28,16 @@ pub enum SessionCommand {
         /// Optional code/file attachments.
         attachments: Vec<ContextAttachment>,
     },
+    /// Adds a user message to the running turn without stopping it. Answered with
+    /// [`AgentEvent::SteerFinished`].
+    SteerPrompt {
+        /// Queue ID echoed in [`AgentEvent::SteerFinished`].
+        prompt_id: u64,
+        /// User prompt text.
+        prompt: String,
+        /// Optional code/file attachments.
+        attachments: Vec<ContextAttachment>,
+    },
     /// Updates a runtime option (model, reasoning effort, mode).
     SetConfigOption {
         /// Option identifier.
@@ -189,6 +199,29 @@ impl AgentHub {
         self.send_command(
             local_id,
             SessionCommand::SendPrompt {
+                prompt,
+                attachments,
+            },
+        )
+    }
+
+    /// Steers a user prompt into the turn that is running on a live session. The session answers
+    /// with [`AgentEvent::SteerFinished`] carrying `prompt_id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError::UnknownSession`] or [`AgentError::ProcessExited`].
+    pub fn steer_prompt(
+        &self,
+        local_id: LocalSessionId,
+        prompt_id: u64,
+        prompt: String,
+        attachments: Vec<ContextAttachment>,
+    ) -> Result<(), AgentError> {
+        self.send_command(
+            local_id,
+            SessionCommand::SteerPrompt {
+                prompt_id,
                 prompt,
                 attachments,
             },

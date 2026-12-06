@@ -217,6 +217,44 @@ impl CresoWorkspace {
         }
         cx.notify();
     }
+
+    /// Sends a queued prompt into the running turn without stopping it.
+    pub(in crate::agent_panel) fn steer_queued_prompt(
+        &mut self,
+        local_id: u64,
+        id: u64,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self
+            .agent_session_ref(local_id, cx)
+            .is_some_and(|session| session.ui.queue_edit.is_some())
+        {
+            return;
+        }
+        let cwd = self.bound_agent_cwd(cx);
+        if let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx) {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+        }
+        cx.notify();
+    }
+
+    /// Steers the prompt just queued from the composer; it stays queued when the agent cannot
+    /// take it now.
+    pub(in crate::agent_panel) fn steer_last_queued_prompt(
+        &mut self,
+        local_id: u64,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let last = self
+            .agent_session_ref(local_id, cx)
+            .and_then(|session| session.state.prompt_queue.iter().last().map(|item| item.id));
+        let cwd = self.bound_agent_cwd(cx);
+        if let Some(id) = last
+            && let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx)
+        {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+        }
+    }
 }
 
 #[cfg(test)]

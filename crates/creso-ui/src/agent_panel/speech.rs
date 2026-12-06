@@ -181,7 +181,7 @@ impl CresoWorkspace {
                 if let Some(session_id) =
                     self.update_agent_state(cx, |agents| agents.speech_send_after_final.take())
                 {
-                    self.send_agent_prompt(session_id, window, cx);
+                    self.send_agent_prompt(session_id, false, window, cx);
                 }
             }
             SpeechEvent::Cancelled => {

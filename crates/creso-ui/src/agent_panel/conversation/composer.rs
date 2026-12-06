@@ -1,5 +1,5 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
-use crate::actions::AGENT_COMPOSER_CONTEXT;
+use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::speech_models::{SpeechModelState, SpeechModels};
@@ -78,7 +78,7 @@ impl AgentPanelView {
                 })
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     if !this.handle_skill_enter(false, window, cx) {
-                        this.send_agent_prompt(local_id, window, cx);
+                        this.send_agent_prompt(local_id, false, window, cx);
                     }
                 })),
         );
@@ -273,6 +273,11 @@ impl AgentPanelView {
             .capture_action(self.workspace_listener(move |this, _: &Paste, window, cx| {
                 this.paste_agent_clipboard(local_id, window, cx);
             }))
+            .on_action(
+                self.workspace_listener(move |this, _: &SteerAgentPrompt, window, cx| {
+                    this.send_agent_prompt(local_id, true, window, cx);
+                }),
+            )
             .child(
                 self.agent_textarea(&self.state.prompt_input)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),

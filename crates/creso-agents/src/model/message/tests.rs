@@ -145,3 +145,19 @@ fn restored_queue_keeps_order_and_never_reuses_ids() {
     let texts: Vec<_> = restored.iter().map(|item| item.text.as_str()).collect();
     assert_eq!(texts, ["Second", "Third", "Fourth"]);
 }
+
+#[test]
+fn requeued_prompt_goes_first_and_keeps_its_id() {
+    let mut queue = PromptQueue::default();
+    let first = queue.enqueue("First".into(), Vec::new());
+    let second = queue.enqueue("Second".into(), Vec::new());
+    let steered = queue.remove(second);
+    assert_eq!(steered.as_ref().map(|item| item.id), Some(second));
+
+    if let Some(steered) = steered {
+        queue.requeue_front(steered);
+    }
+    let order: Vec<u64> = queue.iter().map(|item| item.id).collect();
+    assert_eq!(order, [second, first]);
+    assert!(queue.enqueue("Third".into(), Vec::new()) > second);
+}

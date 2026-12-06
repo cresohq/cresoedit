@@ -89,6 +89,7 @@ IFS= read -r next"#;
     let session = AcpSession {
         remote_id: String::from("s1"),
         supports_images: false,
+        supports_steering: false,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -154,6 +155,7 @@ IFS= read -r next"#;
     let session = AcpSession {
         remote_id: String::from("s1"),
         supports_images: false,
+        supports_steering: false,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -199,6 +201,79 @@ IFS= read -r next"#;
                 stopped.as_slice(),
                 [AgentEvent::TurnCompleted { local_id: 7, stop_reason: Some(reason) }]
                     if reason == "cancelled"
+            ));
+            Ok(())
+        })();
+        let _ = cmd_tx.send_blocking(SessionCommand::Close);
+        result
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn steers_into_the_running_turn_and_requeues_after_it_ended()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Fake agent: takes the first steer while the prompt runs, then ends the turn and answers
+    // the second steer with `promptRequired`.
+    let script = r#"IFS= read -r prompt || exit 1
+IFS= read -r steer || exit 1
+for part in _session/steering promptRequired 'Use v2'; do
+  case "$steer" in *"$part"*) ;; *) exit 3 ;; esac
+done
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"outcome":"injected"}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}'
+IFS= read -r late || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"outcome":"promptRequired","reason":"noRunningTurn"}}'
+IFS= read -r next"#;
+    let dir = tempfile::tempdir()?;
+    let (rpc, incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = fake_agent_spec(dir.path());
+    let session = AcpSession {
+        remote_id: String::from("s1"),
+        supports_images: false,
+        supports_steering: true,
+    };
+    let (cmd_tx, cmd_rx) = async_channel::unbounded();
+    let (event_tx, events) = async_channel::unbounded();
+    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
+    let steer = |prompt_id: u64, prompt: &str| SessionCommand::SteerPrompt {
+        prompt_id,
+        prompt: prompt.to_owned(),
+        attachments: Vec::new(),
+    };
+    let steer_finished = |event: &AgentEvent| matches!(event, AgentEvent::SteerFinished { .. });
+
+    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, &mux, &event_tx));
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            cmd_tx.send_blocking(SessionCommand::SendPrompt {
+                prompt: String::from("hi"),
+                attachments: Vec::new(),
+            })?;
+            cmd_tx.send_blocking(steer(5, "Use v2"))?;
+            let injected = collect_until(&events, steer_finished)?;
+            assert!(matches!(
+                injected.last(),
+                Some(AgentEvent::SteerFinished {
+                    local_id: 7,
+                    prompt_id: 5,
+                    outcome: SteerOutcome::Injected
+                })
+            ));
+            collect_until(&events, |event| {
+                matches!(event, AgentEvent::TurnCompleted { .. })
+            })?;
+
+            cmd_tx.send_blocking(steer(6, "Too late"))?;
+            let late = collect_until(&events, steer_finished)?;
+            assert!(matches!(
+                late.as_slice(),
+                [AgentEvent::SteerFinished {
+                    local_id: 7,
+                    prompt_id: 6,
+                    outcome: SteerOutcome::Requeue
+                }]
             ));
             Ok(())
         })();

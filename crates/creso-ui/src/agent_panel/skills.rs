@@ -146,7 +146,7 @@ impl CresoWorkspace {
             agents.skill_picker = SkillPicker::default();
         });
         if send {
-            self.send_agent_prompt(local_id, window, cx);
+            self.send_agent_prompt(local_id, false, window, cx);
         } else {
             self.focus_agent_prompt_input(window, cx);
         }

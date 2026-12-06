@@ -337,9 +337,11 @@ impl CresoWorkspace {
     }
 
     /// Sends the current prompt input to `local_id`, or queues it if the agent is currently busy.
+    /// With `steer`, a queued prompt goes into the running turn when the agent can take it.
     pub(crate) fn send_agent_prompt(
         &mut self,
         local_id: LocalSessionId,
+        steer: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -430,6 +432,9 @@ impl CresoWorkspace {
             }
             if first_while_connecting == Some(true) {
                 self.update_agent_ui(local_id, cx, |ui| ui.pin_timeline_to_bottom());
+            }
+            if steer {
+                self.steer_last_queued_prompt(local_id, cx);
             }
         } else {
             if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {

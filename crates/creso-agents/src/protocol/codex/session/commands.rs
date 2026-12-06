@@ -199,6 +199,41 @@ fn image_inputs(attachments: &[ContextAttachment]) -> impl Iterator<Item = Value
     })
 }
 
+/// The `UserInput` items of a skill or plain prompt. Built-in commands need their own request.
+fn user_input(
+    invocation: &Invocation<'_>,
+    text: &str,
+    attachments: &[ContextAttachment],
+) -> Vec<Value> {
+    let mut input = Vec::new();
+    match invocation {
+        Invocation::Skill { name, path } => {
+            input.push(json!({ "type": "skill", "name": name, "path": path }));
+            input.push(json!({ "type": "text", "text": skill_text(text) }));
+        }
+        Invocation::Plain if !text.is_empty() => {
+            input.push(json!({ "type": "text", "text": text }));
+        }
+        Invocation::Plain | Invocation::Compact | Invocation::Review(_) => {}
+    }
+    input.extend(image_inputs(attachments));
+    input
+}
+
+/// The `turn/steer` input for a prompt, the same items `turn/start` gets. `None` for `/compact`
+/// and `/review`, which start a turn of their own.
+pub(super) fn steer_input(
+    commands: &CodexCommands,
+    prompt: &str,
+    attachments: &[ContextAttachment],
+) -> Option<Vec<Value>> {
+    let text = format_prompt_with_attachments(prompt, attachments);
+    match classify(&text, &commands.skill_paths) {
+        Invocation::Compact | Invocation::Review(_) => None,
+        invocation => Some(user_input(&invocation, &text, attachments)),
+    }
+}
+
 /// Sends a composer prompt: runs a built-in command, invokes a skill, or starts a plain turn.
 pub(super) fn send_prompt(
     local_id: LocalSessionId,
@@ -210,8 +245,7 @@ pub(super) fn send_prompt(
     event_tx: &Sender<AgentEvent>,
 ) {
     let text = format_prompt_with_attachments(prompt, attachments);
-    let mut input = Vec::new();
-    match classify(&text, &state.commands.skill_paths) {
+    let input = match classify(&text, &state.commands.skill_paths) {
         Invocation::Compact => {
             let params = json!({ "threadId": state.thread_id });
             return start_special_turn(
@@ -231,16 +265,8 @@ pub(super) fn send_prompt(
             });
             return start_special_turn(local_id, rpc, state, "review/start", &params, event_tx);
         }
-        Invocation::Skill { name, path } => {
-            input.push(json!({ "type": "skill", "name": name, "path": path }));
-            input.push(json!({ "type": "text", "text": skill_text(&text) }));
-        }
-        Invocation::Plain if !text.is_empty() => {
-            input.push(json!({ "type": "text", "text": text }));
-        }
-        Invocation::Plain => {}
-    }
-    input.extend(image_inputs(attachments));
+        invocation => user_input(&invocation, &text, attachments),
+    };
     send_turn_start(local_id, rpc, state, &input, event_tx);
     if state.active_turn_id.is_some()
         && !state.title_requested

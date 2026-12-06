@@ -9,6 +9,7 @@ new version heading.
 - macOS: CresoEdit now shows up under **Open With** in Finder for text and source files and for folders, without becoming the default app for any of them. Dropping files or folders on the Dock icon and `open -a CresoEdit <path>` open them, too.
 - `cresoedit notes.txt` for a file that does not exist yet opens an empty tab for it (macOS and Linux); the file is created when you save. A path whose folder does not exist still shows "Cannot open …".
 - Files and folders copied in the Explorer now paste as files in Finder and in Linux file managers (Dolphin, Files, and others). Pasting them into a text field still inserts their paths.
+- Steer a queued message into the agent's running turn: while Claude Code, OpenCode, or Codex is working, each queued message has a **Steer** button, and `Cmd+Enter` (`Ctrl+Enter` on Linux) in the message box steers what you typed. The agent reads it at its next step and changes course without stopping, and the message shows up in the chat where the agent took it. If the turn ended first, the message is sent as the next prompt instead. The shortcut can be changed under Settings → Keybindings.
 - macOS: Reading a message aloud with a Piper voice works on every Mac. The app now brings the speech data the voices need instead of looking for it on the Mac that built it.
 
 ## 2.2.0

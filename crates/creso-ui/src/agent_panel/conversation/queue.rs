@@ -2,6 +2,7 @@ mod presentation;
 
 use super::attachments::{inline_token_icons, render_inline_token};
 use super::formatting::format_queue_preview;
+use crate::actions::shortcut_text;
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::input::QueuedPromptEdit;
@@ -11,6 +12,7 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
 
 impl AgentPanelView {
@@ -144,6 +146,21 @@ impl AgentPanelView {
                     this.send_queued_prompt_now(local_id, id, cx);
                 })),
         )
+        .when(session.state.offers_steering(), |row| {
+            row.child(
+                Button::new(("agent-queue-steer", id))
+                    .xsmall()
+                    .ghost()
+                    .label("Steer")
+                    .tooltip(shortcut_text(
+                        "Add to the running turn without stopping it ({steer_agent_prompt})",
+                    ))
+                    .disabled(!session.state.can_steer() || session.ui.queue_edit.is_some())
+                    .on_click(self.workspace_listener(move |this, _, _, cx| {
+                        this.steer_queued_prompt(local_id, id, cx);
+                    })),
+            )
+        })
         .child(
             Button::new(("agent-queue-edit", id))
                 .xsmall()

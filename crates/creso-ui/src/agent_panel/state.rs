@@ -1,6 +1,9 @@
 //! GPUI-independent agent session state and transitions.
 
 mod session_switch;
+mod steering;
+
+pub(crate) use steering::SteeredTurn;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
@@ -56,7 +59,13 @@ pub(crate) struct AgentSessionState {
     pub(crate) attachments: Vec<ContextAttachment>,
     pub(crate) pending_image_pastes: HashSet<u64>,
     pub(crate) supports_images: Option<bool>,
+    /// The CLI takes queued messages into a running turn.
+    pub(crate) supports_steering: bool,
     pub(crate) prompt_queue: PromptQueue,
+    /// Queued prompts steered into the running turn, waiting for the agent's answer.
+    pub(crate) pending_steers: Vec<QueuedPrompt>,
+    /// Set once a message was steered into the running turn.
+    pub(crate) steered_turn: Option<SteeredTurn>,
     /// Prompts waiting for a wall-clock send time, saved with the chat.
     pub(crate) scheduled_prompts: ScheduledPromptQueue,
     pub(crate) send_now: Option<u64>,
@@ -159,7 +168,10 @@ impl AgentSessionState {
             attachments: Vec::new(),
             pending_image_pastes: HashSet::new(),
             supports_images: None,
+            supports_steering: false,
             prompt_queue: PromptQueue::default(),
+            pending_steers: Vec::new(),
+            steered_turn: None,
             scheduled_prompts: ScheduledPromptQueue::default(),
             send_now: None,
             text_needs_break: false,
@@ -222,7 +234,10 @@ impl AgentSessionState {
             attachments: Vec::new(),
             pending_image_pastes: HashSet::new(),
             supports_images: None,
+            supports_steering: false,
             prompt_queue: PromptQueue::from_prompts(stored.queue.prompts),
+            pending_steers: Vec::new(),
+            steered_turn: None,
             scheduled_prompts: ScheduledPromptQueue::from_prompts(stored.queue.scheduled),
             send_now: None,
             text_needs_break: false,
@@ -377,10 +392,17 @@ impl AgentSessionState {
             archived,
             needs_history_handoff: self.needs_history_handoff,
             queue: StoredPromptQueue {
-                prompts: self.prompt_queue.iter().cloned().collect(),
+                // A steer the agent has not answered yet is saved as queued, so it is never lost.
+                prompts: self
+                    .pending_steers
+                    .iter()
+                    .chain(self.prompt_queue.iter())
+                    .cloned()
+                    .collect(),
                 scheduled: self.scheduled_prompts.iter().cloned().collect(),
                 // A busy chat drains its queue after the turn; an idle one with prompts is paused.
-                resume: !self.prompt_queue.is_empty() && self.run_state.is_busy(),
+                resume: !(self.prompt_queue.is_empty() && self.pending_steers.is_empty())
+                    && self.run_state.is_busy(),
             },
             updated_at_secs: 0,
         }
@@ -458,6 +480,7 @@ impl AgentSessionState {
         self.turn_started_at = None;
         // The CLI process took its background work and wake-up timer with it.
         self.background.clear();
+        self.requeue_pending_steers();
         if self.run_state != AgentRunState::Error {
             self.run_state = AgentRunState::Idle;
         }
