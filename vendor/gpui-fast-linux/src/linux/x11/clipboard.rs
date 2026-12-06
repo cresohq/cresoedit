@@ -1018,6 +1018,27 @@ impl Clipboard {
         self.inner.write(data, selection, wait)
     }
 
+    // CresoEdit patch: copied files next to the text, so file managers can paste them.
+    pub(crate) fn set_text_and_files(
+        &self,
+        message: Cow<'_, str>,
+        item: &ClipboardItem,
+        selection: ClipboardKind,
+        wait: WaitConfig,
+    ) -> Result<()> {
+        let mut data = vec![ClipboardData {
+            bytes: message.into_owned().into_bytes(),
+            format: self.inner.atoms.UTF8_STRING,
+        }];
+        let formats = [self.inner.atoms.URI_LIST, self.inner.atoms.GNOME_COPIED_FILES];
+        for (mime_type, format) in crate::linux::file_list::MIME_TYPES.into_iter().zip(formats) {
+            if let Some(bytes) = crate::linux::file_list::encode(item, mime_type) {
+                data.push(ClipboardData { bytes, format });
+            }
+        }
+        self.inner.write(data, selection, wait)
+    }
+
     fn image_format_atom(&self, format: ImageFormat) -> Atom {
         match format {
             ImageFormat::Png => self.inner.atoms.PNG__MIME,

@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Files and folders copied in the Explorer now paste as files in Finder and in Linux file managers (Dolphin, Files, and others). Pasting them into a text field still inserts their paths.
 - macOS: Reading a message aloud with a Piper voice works on every Mac. The app now brings the speech data the voices need instead of looking for it on the Mac that built it.
 
 ## 2.2.0

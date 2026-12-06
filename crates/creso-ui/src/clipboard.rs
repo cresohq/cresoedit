@@ -2,13 +2,52 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, ClipboardEntry, ClipboardItem};
+use gpui_kit::{App, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths};
 
 pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
     item.entries().iter().flat_map(|entry| match entry {
         ClipboardEntry::ExternalPaths(paths) => paths.paths(),
         _ => &[],
     })
+}
+
+/// The text form of copied files: one path per line.
+pub(crate) fn paths_as_text(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Copied files as a clipboard item: the paths as text for text fields, then the files for file
+/// managers (the Linux backend offers them as `text/uri-list` and `x-special/gnome-copied-files`).
+pub(crate) fn files_item(paths: &[PathBuf]) -> ClipboardItem {
+    ClipboardItem {
+        entries: vec![
+            ClipboardEntry::String(ClipboardString::new(paths_as_text(paths))),
+            ClipboardEntry::ExternalPaths(ExternalPaths(paths.iter().cloned().collect())),
+        ],
+    }
+}
+
+/// Whether `item` is what [`write_files`] wrote for `paths`, read back from the clipboard.
+pub(crate) fn holds_copied_files(item: &ClipboardItem, paths: &[PathBuf]) -> bool {
+    !paths.is_empty() && item.text().is_some_and(|text| text == paths_as_text(paths))
+}
+
+/// Puts `paths` on the clipboard as files that a file manager can paste, and as text.
+pub(crate) fn write_files(cx: &App, paths: &[PathBuf]) {
+    #[cfg(target_os = "macos")]
+    {
+        // GPUI writes only the text of an item with several entries on macOS.
+        let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
+        if macos::write_files(&pasteboard, paths) {
+            return;
+        }
+        tracing::warn!("could not write the copied files to the pasteboard; writing text only");
+    }
+    cx.write_to_clipboard(files_item(paths));
 }
 
 pub(crate) fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
@@ -42,8 +81,59 @@ mod macos {
     use std::path::PathBuf;
 
     use gpui_kit::{ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat};
-    use objc2_app_kit::NSPasteboard;
-    use objc2_foundation::{NSString, NSURL};
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardWriting};
+    use objc2_foundation::{NSArray, NSString, NSURL};
+
+    /// Writes one pasteboard item per path with its file URL, as Finder does, so Finder pastes
+    /// the files. The first item also carries all paths as text, one per line, which is what
+    /// text fields paste. `AppKit` derives the legacy file list GPUI reads from the file URLs.
+    pub(super) fn write_files(pasteboard: &NSPasteboard, paths: &[PathBuf]) -> bool {
+        let file_url_type = NSString::from_str("public.file-url");
+        let text_type = NSString::from_str("public.utf8-plain-text");
+        let items = paths
+            .iter()
+            .enumerate()
+            .map(|(index, path)| {
+                let item = NSPasteboardItem::new();
+                item.setString_forType(&NSString::from_str(&file_url(path)), &file_url_type);
+                if index == 0 {
+                    item.setString_forType(
+                        &NSString::from_str(&super::paths_as_text(paths)),
+                        &text_type,
+                    );
+                }
+                ProtocolObject::<dyn NSPasteboardWriting>::from_retained(item)
+            })
+            .collect::<Vec<_>>();
+        if items.is_empty() {
+            return false;
+        }
+        pasteboard.clearContents();
+        pasteboard.writeObjects(&NSArray::from_retained_slice(&items))
+    }
+
+    /// A `file://` URL for `path` with every byte outside the unreserved set and `/`
+    /// percent-encoded. Built by hand because `NSURL` decomposes Unicode (NFD) and asks the file
+    /// system whether the path is a folder; Finder pastes folders without a trailing slash.
+    pub(super) fn file_url(path: &std::path::Path) -> String {
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let mut url = String::from("file://");
+        for &byte in path.as_os_str().as_bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                url.push(char::from(byte));
+            } else {
+                url.push('%');
+                for digit in [byte >> 4, byte & 0xF] {
+                    url.extend(
+                        char::from_digit(u32::from(digit), 16).map(|c| c.to_ascii_uppercase()),
+                    );
+                }
+            }
+        }
+        url
+    }
 
     pub(super) fn file_urls(pasteboard: &NSPasteboard) -> Option<ClipboardItem> {
         // GPUI reads the legacy file list. Finder can also put a file URL on each item.
@@ -122,13 +212,37 @@ mod macos {
                 assert_eq!(file_url_path(&NSString::from_str(url)), None);
             }
         }
+
+        #[test]
+        fn copied_files_are_written_as_finder_file_urls_and_text() {
+            let paths = [
+                PathBuf::from("/tmp/a b/\u{e4} #1%?.txt"),
+                PathBuf::from("/tmp/docs"),
+            ];
+            assert_eq!(
+                file_url(&paths[0]),
+                "file:///tmp/a%20b/%C3%A4%20%231%25%3F.txt"
+            );
+            let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+            assert!(write_files(&pasteboard, &paths));
+            assert!(matches!(
+                file_urls(&pasteboard).as_ref().map(ClipboardItem::entries),
+                Some([ClipboardEntry::ExternalPaths(read)]) if read.paths() == paths
+            ));
+            let text = pasteboard.stringForType(&NSString::from_str("public.utf8-plain-text"));
+            assert_eq!(
+                text.map(|text| text.to_string()),
+                Some(super::super::paths_as_text(&paths))
+            );
+            assert!(!write_files(&pasteboard, &[]));
+            pasteboard.clearContents();
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::{ClipboardString, ExternalPaths};
 
     #[test]
     fn pasted_files_use_the_path_entries_alongside_text() {
@@ -145,5 +259,23 @@ mod tests {
         assert!(clipboard_paths(&item).eq(paths.iter()));
         let text = ClipboardItem::new_string("/tmp/second file".into());
         assert!(clipboard_paths(&text).next().is_none());
+    }
+
+    #[test]
+    fn copied_files_are_offered_as_text_and_files() {
+        let paths = [PathBuf::from("/repo/a.txt"), PathBuf::from("/repo/docs")];
+        let item = files_item(&paths);
+        assert_eq!(item.text().as_deref(), Some("/repo/a.txt\n/repo/docs"));
+        assert!(clipboard_paths(&item).eq(paths.iter()));
+        assert!(holds_copied_files(&item, &paths));
+        assert!(!holds_copied_files(&item, &paths[..1]));
+        assert!(!holds_copied_files(&files_item(&[]), &[]));
+        let finder = ClipboardItem {
+            entries: vec![
+                ClipboardEntry::String(ClipboardString::new("a.txt".into())),
+                ClipboardEntry::ExternalPaths(ExternalPaths(paths[..1].iter().cloned().collect())),
+            ],
+        };
+        assert!(!holds_copied_files(&finder, &paths[..1]));
     }
 }

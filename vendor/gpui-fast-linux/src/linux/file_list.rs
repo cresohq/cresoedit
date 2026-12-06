@@ -1,9 +1,11 @@
-//! CresoEdit patch: files copied in a file manager, read from the clipboard.
+//! CresoEdit patch: copied files on the clipboard, in the formats of file managers.
 //!
 //! A file manager offers copied files as `text/uri-list` (Qt, GTK 4) or as
-//! `x-special/gnome-copied-files` (GTK 3), and often as plain text too. Upstream reads the text
-//! and images only; under Wayland a Qt file manager offers no text at all, so nothing was read.
-//! The files are returned as [`ClipboardEntry::ExternalPaths`], after the text or image entry.
+//! `x-special/gnome-copied-files` (GTK 3), and often as plain text too. Upstream reads and
+//! writes the text and images only; under Wayland a Qt file manager offers no text at all, so
+//! nothing was read. The files are returned as [`ClipboardEntry::ExternalPaths`], after the text
+//! or image entry. A clipboard item written with `ExternalPaths` is offered in both formats next
+//! to its text ([`offered_mime_types`], [`encode`]), so the files can be pasted in a file manager.
 
 use std::path::PathBuf;
 
@@ -11,6 +13,43 @@ use gpui::{ClipboardEntry, ClipboardItem, ExternalPaths};
 
 /// Mime types that carry copied files, in the order they are preferred.
 pub(crate) const MIME_TYPES: [&str; 2] = ["text/uri-list", "x-special/gnome-copied-files"];
+
+/// The mime types [`encode`] offers for `item`: [`MIME_TYPES`] when it holds files, else none.
+pub(crate) fn offered_mime_types(item: &ClipboardItem) -> &'static [&'static str] {
+    if file_uris(item).next().is_some() {
+        &MIME_TYPES
+    } else {
+        &[]
+    }
+}
+
+/// The files of `item` in the format of `mime_type`, if it is one of [`MIME_TYPES`] and `item`
+/// holds files: a `text/uri-list` (RFC 2483, CRLF line ends) or the GNOME format, which starts
+/// with the `copy` verb. Paths are percent-encoded `file://` URIs.
+pub(crate) fn encode(item: &ClipboardItem, mime_type: &str) -> Option<Vec<u8>> {
+    let uris: Vec<String> = file_uris(item).collect();
+    if uris.is_empty() {
+        return None;
+    }
+    let content = match mime_type {
+        "text/uri-list" => uris.iter().map(|uri| format!("{uri}\r\n")).collect(),
+        "x-special/gnome-copied-files" => format!("copy\n{}", uris.join("\n")),
+        _ => return None,
+    };
+    Some(content.into_bytes())
+}
+
+/// The `file://` URIs of the absolute paths in the `ExternalPaths` entries of `item`.
+fn file_uris(item: &ClipboardItem) -> impl Iterator<Item = String> + '_ {
+    item.entries()
+        .iter()
+        .flat_map(|entry| match entry {
+            ClipboardEntry::ExternalPaths(paths) => paths.paths(),
+            _ => &[],
+        })
+        .filter_map(|path| url::Url::from_file_path(path).ok())
+        .map(String::from)
+}
 
 /// The local files in the content of one of [`MIME_TYPES`]: one `file://` URI per line. Empty
 /// lines, `#` comments and the `copy` / `cut` line of the GNOME format are skipped, and so are
@@ -101,5 +140,57 @@ mod tests {
         assert_eq!(paths(&only_files), [PathBuf::from("/tmp/a.txt")]);
 
         assert!(with_files(None, None).is_none());
+    }
+
+    fn copied(paths: &[&str]) -> ClipboardItem {
+        ClipboardItem {
+            entries: vec![
+                ClipboardEntry::String(gpui::ClipboardString::new(paths.join("\n"))),
+                ClipboardEntry::ExternalPaths(ExternalPaths(
+                    paths.iter().map(PathBuf::from).collect(),
+                )),
+            ],
+        }
+    }
+
+    #[test]
+    fn copied_files_are_offered_as_percent_encoded_uris() {
+        let item = copied(&["/home/u/a b.txt", "/home/u/\u{e4} #1%?.md", "/home/u/dir"]);
+        assert_eq!(offered_mime_types(&item), MIME_TYPES);
+        let uris = "file:///home/u/a%20b.txt\r\nfile:///home/u/%C3%A4%20%231%25%3F.md\r\n\
+                    file:///home/u/dir\r\n";
+        assert_eq!(encode(&item, "text/uri-list").as_deref(), Some(uris.as_bytes()));
+        let gnome = "copy\nfile:///home/u/a%20b.txt\nfile:///home/u/%C3%A4%20%231%25%3F.md\n\
+                     file:///home/u/dir";
+        assert_eq!(
+            encode(&item, "x-special/gnome-copied-files").as_deref(),
+            Some(gnome.as_bytes())
+        );
+        assert_eq!(encode(&item, "text/plain;charset=utf-8"), None);
+    }
+
+    #[test]
+    fn copied_files_read_back_as_the_same_paths() {
+        let item = copied(&["/home/u/a b.txt", "/home/u/\u{e4} #1%?.md"]);
+        for mime_type in MIME_TYPES {
+            let bytes = encode(&item, mime_type).expect("encoded files");
+            assert_eq!(
+                parse(&bytes).map(|files| files.paths().to_vec()),
+                Some(vec![
+                    PathBuf::from("/home/u/a b.txt"),
+                    PathBuf::from("/home/u/\u{e4} #1%?.md"),
+                ])
+            );
+        }
+    }
+
+    #[test]
+    fn text_and_relative_paths_offer_no_files() {
+        for item in [ClipboardItem::new_string("/home/u/a.txt".into()), copied(&["a.txt"])] {
+            assert!(offered_mime_types(&item).is_empty());
+            for mime_type in MIME_TYPES {
+                assert_eq!(encode(&item, mime_type), None);
+            }
+        }
     }
 }
