@@ -14635,6 +14635,11 @@ impl InputBaseState<crate::input::EditorMode> {
         self.display_map.fold_candidates()
     }
 
+    /// CresoEdit patch: the fold candidates that are folded now.
+    pub fn folded_ranges(&self) -> &[crate::input::FoldRange] {
+        self.display_map.folded_ranges()
+    }
+
     /// Unfold any folded ranges that hide the given position.
     ///
     /// Use this to reveal a position before acting on it (e.g. before

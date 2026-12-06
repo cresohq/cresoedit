@@ -76,6 +76,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.cancel_theme_preview(window, cx);
+        crate::workspace::formatting::remember_formatter_install_choice(self, cx);
         self.modal.active = Some(modal);
         if let Some(handle) = focus_handle {
             handle.focus(window, cx);

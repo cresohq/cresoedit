@@ -116,7 +116,8 @@ impl CresoWorkspace {
 
     /// Editing commands that act on the focused editor (formatting, cursors, line moves).
     fn with_editor_actions(root: Div, cx: &Context<'_, Self>) -> Div {
-        root.on_action(cx.listener(Self::on_format_document))
+        let root = root
+            .on_action(cx.listener(Self::on_format_document))
             .on_action(cx.listener(Self::on_select_next_occurrence))
             .on_action(cx.listener(Self::on_select_all_occurrences))
             .on_action(cx.listener(Self::on_edit_color_at_cursor))
@@ -124,7 +125,8 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_move_line_down))
             .on_action(cx.listener(Self::on_duplicate_line_up))
             .on_action(cx.listener(Self::on_duplicate_line_down))
-            .on_action(cx.listener(Self::on_toggle_line_comment))
+            .on_action(cx.listener(Self::on_toggle_line_comment));
+        super::fold_commands::with_fold_actions(root, cx)
     }
 
     pub(super) fn on_duplicate_line_up(

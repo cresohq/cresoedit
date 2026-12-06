@@ -1,8 +1,10 @@
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
+use crate::workspace::formatting::reset_formatter_prompts;
 use creso_core::ImageToolbarPosition;
-use gpui_kit::component::{ActiveTheme, input::Input};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
 use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
 
 impl CresoWorkspace {
@@ -93,6 +95,31 @@ impl CresoWorkspace {
                         cx,
                         |this, _, cx| this.toggle_format_on_save(cx),
                     ),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Missing formatter prompts",
+            &["formatter", "don't show again", "install", "reset"],
+            |label| {
+                let dismissed = &self.config.formatter_prompts_dismissed;
+                let description = if dismissed.is_empty() {
+                    "Format on save asks to install a formatter that is not installed".to_owned()
+                } else {
+                    format!(
+                        "Format on save does not ask about: {}",
+                        dismissed.join(", ")
+                    )
+                };
+                self.render_setting_row(
+                    label,
+                    description,
+                    Button::new("settings-reset-formatter-prompts")
+                        .small()
+                        .label("Reset")
+                        .disabled(dismissed.is_empty())
+                        .on_click(cx.listener(|this, _, _, cx| reset_formatter_prompts(this, cx))),
                     cx,
                 )
             },

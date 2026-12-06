@@ -190,6 +190,7 @@ impl CresoWorkspace {
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
+                | ActiveModal::FormatterInstall { .. }
                 | ActiveModal::Onboarding { .. },
             )
             | None => 0,
@@ -244,6 +245,7 @@ impl CresoWorkspace {
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
+                | ActiveModal::FormatterInstall { .. }
                 | ActiveModal::Onboarding { .. },
             )
             | None => {}
@@ -259,6 +261,7 @@ impl CresoWorkspace {
             return;
         }
         self.cancel_theme_preview(window, cx);
+        super::formatting::remember_formatter_install_choice(self, cx);
         let was_inline_rename = self
             .modal
             .explorer_prompt

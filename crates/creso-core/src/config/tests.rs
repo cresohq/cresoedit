@@ -454,3 +454,34 @@ fn sticky_scroll_is_off_by_default_and_its_line_count_is_clamped() {
     cfg.clamp_values();
     assert_eq!(cfg.sticky_scroll_max_lines, 10);
 }
+
+#[test]
+fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    // Configs written before the setting existed ask about every tool.
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    let mut cfg = AppConfig::load(&path)?;
+    assert_eq!(cfg.formatter_prompts_dismissed, Vec::<String>::new());
+    assert!(!cfg.formatter_prompt_dismissed("biome"));
+
+    assert!(cfg.dismiss_formatter_prompt("ruff"));
+    assert!(cfg.dismiss_formatter_prompt("biome"));
+    assert!(!cfg.dismiss_formatter_prompt("biome"));
+    cfg.save_to(&path)?;
+
+    let mut loaded = AppConfig::load(&path)?;
+    assert_eq!(loaded.formatter_prompts_dismissed, vec!["biome", "ruff"]);
+    assert!(loaded.formatter_prompt_dismissed("biome"));
+    assert!(!loaded.formatter_prompt_dismissed("prettier"));
+
+    assert!(loaded.reset_formatter_prompts());
+    assert!(!loaded.reset_formatter_prompts());
+    loaded.save_to(&path)?;
+    assert_eq!(
+        AppConfig::load(&path)?.formatter_prompts_dismissed,
+        Vec::<String>::new()
+    );
+    Ok(())
+}

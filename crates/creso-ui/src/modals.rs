@@ -97,6 +97,11 @@ pub(crate) enum ActiveModal {
         picker: Entity<crate::tasks::TaskPicker>,
         _subscription: Subscription,
     },
+    /// Offer to install a formatter that is not installed (Format Document, Format on save).
+    FormatterInstall {
+        prompt: Entity<crate::formatter_install::FormatterInstall>,
+        _subscription: Subscription,
+    },
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
     DefinitionPicker {
         symbol: String,
@@ -190,6 +195,7 @@ impl CresoWorkspace {
                 Self::render_local_history_card(modal, cx).into_any_element()
             }
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
+            ActiveModal::FormatterInstall { prompt, .. } => prompt.clone().into_any_element(),
             ActiveModal::DefinitionPicker {
                 symbol,
                 targets,

@@ -29,6 +29,7 @@ Files that differ from the published crate:
 | `src/input/editor/display_map/display_map.rs` | `DisplayMap::fold_candidates_version`, so caches can tell when the fold candidates changed (sticky scroll). |
 | `src/input/mod.rs`, `src/input/editor/lsp/mod.rs`, `src/input/editor/lsp/overlay.rs` | `Lsp::completion_insert_handler`: the host can expand an accepted completion item itself (text plus selections, one undo step), used for snippets. |
 | `src/input/editor/indent.rs` | `indent_tab_size()`: public getter for the editor's indent settings. |
+| `src/input/base/state.rs` (`folded_ranges`) | Read-only access to the folded ranges, so Fold / Unfold at the cursor can pick the innermost open or folded range. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked
 every glyph. In a SQL dump with 6–69 KB lines that is ~400,000 glyphs per frame for ~200 visible
