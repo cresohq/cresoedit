@@ -22,7 +22,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
-- `vendor/`: Patched upstream crates (currently `gpui-base`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
+- `vendor/`: Patched upstream crates (currently `gpui-base` and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.

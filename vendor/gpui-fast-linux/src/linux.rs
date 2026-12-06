@@ -1,6 +1,9 @@
 // Modified by Longbridge for gpui-fast.
 mod dispatcher;
 mod display_connection;
+// CresoEdit patch: copied files on the clipboard.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(crate) mod file_list;
 mod headless;
 mod keyboard;
 mod platform;

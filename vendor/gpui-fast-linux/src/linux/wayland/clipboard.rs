@@ -117,6 +117,14 @@ impl<T: ReceiveData> DataOffer<T> {
         Some(ClipboardItem::new_string(result))
     }
 
+    // CresoEdit patch: files copied in a file manager.
+    fn read_file_list(&self, connection: &Connection) -> Option<gpui::ExternalPaths> {
+        let mime_type = crate::linux::file_list::MIME_TYPES
+            .into_iter()
+            .find(|mime_type| self.has_mime_type(mime_type))?;
+        crate::linux::file_list::parse(&self.read_bytes(connection, mime_type)?)
+    }
+
     fn read_image(&self, connection: &Connection) -> Option<ClipboardItem> {
         for format in ImageFormat::iter() {
             let mime_type = format.mime_type();
@@ -200,9 +208,12 @@ impl Clipboard {
             return self.contents.clone();
         }
 
+        // CresoEdit patch: copied files are added as `ExternalPaths` after the text or image.
+        let files = offer.read_file_list(&self.connection);
         let item = offer
             .read_text(&self.connection)
-            .or_else(|| offer.read_image(&self.connection))?;
+            .or_else(|| offer.read_image(&self.connection));
+        let item = crate::linux::file_list::with_files(item, files)?;
 
         self.cached_read = Some(item.clone());
         Some(item)
