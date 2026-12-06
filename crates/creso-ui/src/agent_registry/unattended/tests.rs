@@ -1,0 +1,80 @@
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+use creso_agents::{
+    AgentRunState, BackgroundTask, BackgroundTaskState, ChatMessageRole, ProviderId,
+    ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
+};
+
+use super::{turn_end_of, wakeup_only_deadline};
+use crate::agent_panel::AgentSessionState;
+
+fn idle_session() -> AgentSessionState {
+    let mut session = AgentSessionState::new(
+        1,
+        "pilot-chat".into(),
+        PathBuf::from("/worktree"),
+        ProviderId::Claude,
+        None,
+        None,
+        "Issue #1".into(),
+    );
+    session.run_state = AgentRunState::Idle;
+    session.push_message(
+        ChatMessageRole::Assistant,
+        "Waiting for CI, I will report back.".into(),
+        Vec::new(),
+        false,
+    );
+    session
+}
+
+fn running_task() -> BackgroundTask {
+    BackgroundTask {
+        id: "b1".into(),
+        name: "gh run watch".into(),
+        kind: "shell".into(),
+        description: "gh run watch".into(),
+        can_stop: true,
+        state: BackgroundTaskState::Running,
+    }
+}
+
+#[test]
+fn turn_end_waits_while_the_agent_has_background_work() {
+    let now = SystemTime::now();
+    let mut session = idle_session();
+    session.background.apply_task(running_task());
+    assert!(turn_end_of(&session, None, false, now).is_none());
+
+    // Errors and a user stop still end the run right away.
+    assert!(turn_end_of(&session, Some("CLI exited".into()), false, now).is_some());
+    let stopped = turn_end_of(&session, None, true, now).map(|(_, end)| end.cancelled);
+    assert_eq!(stopped, Some(true));
+
+    let mut done = running_task();
+    done.state = BackgroundTaskState::Completed;
+    session.background.apply_task(done);
+    let end = turn_end_of(&session, None, false, now).map(|(chat, end)| (chat, end.ok));
+    assert_eq!(end, Some(("pilot-chat".into(), true)));
+}
+
+#[test]
+fn turn_end_waits_for_a_pending_wakeup_until_it_stops_counting() {
+    let now = SystemTime::now();
+    let mut session = idle_session();
+    let at = now + Duration::from_secs(600);
+    session
+        .background
+        .apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup {
+            at,
+            reason: "check CI".into(),
+        }));
+    assert!(turn_end_of(&session, None, false, now).is_none());
+    assert_eq!(wakeup_only_deadline(&session, now), Some(at + WAKEUP_GRACE));
+    assert!(turn_end_of(&session, None, false, at + WAKEUP_GRACE).is_some());
+
+    // With a running task the task's end is the signal, not a deadline.
+    session.background.apply_task(running_task());
+    assert_eq!(wakeup_only_deadline(&session, now), None);
+}
