@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use creso_core::{LogLevel, WindowSession};
 use gpui_kit::{Context, Subscription, Window};
 
+use super::focus_fallback::{self, FocusTarget};
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 use crate::launch::new_files;
@@ -21,7 +22,7 @@ impl StatusNotice {
 impl CresoWorkspace {
     pub(super) fn register_window_lifecycle_hooks(
         window: &mut Window,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) -> Vec<Subscription> {
         let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
             this.sync_window_session(window, cx);
@@ -30,6 +31,11 @@ impl CresoWorkspace {
             if window.is_window_active() {
                 this.sync_window_session(window, cx);
             }
+        });
+        // Safety net: when the focused element disappears, keep the keys flowing through the
+        // workspace instead of leaving the window without shortcuts (#94).
+        let focus_lost_sub = cx.on_focus_lost(window, |this, window, cx| {
+            this.restore_lost_focus(window, cx);
         });
         let weak_self = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -40,7 +46,35 @@ impl CresoWorkspace {
             }
             true
         });
-        vec![bounds_sub, activation_sub]
+        vec![bounds_sub, activation_sub, focus_lost_sub]
+    }
+
+    /// Moves the focus to `target`. [`FocusTarget::Ancestor`] falls back to the workspace when
+    /// GPUI is not dispatching a focus loss.
+    pub(crate) fn move_focus(
+        &self,
+        target: FocusTarget,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match target {
+            FocusTarget::Keep => {}
+            FocusTarget::ActiveEditor => self.focus_active_editor(window, cx),
+            FocusTarget::Ancestor => match window.focus_lost_restore_target(cx) {
+                Some(handle) => handle.focus(window, cx),
+                None => self.focus_handle.focus(window, cx),
+            },
+            FocusTarget::Workspace => self.focus_handle.focus(window, cx),
+        }
+    }
+
+    /// Safety net for a window whose focused element is gone: keeps the keys flowing through the
+    /// workspace. Called by GPUI only when the focus is lost, so it costs nothing otherwise.
+    fn restore_lost_focus(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let has_ancestor = window.focus_lost_restore_target(cx).is_some();
+        let target = focus_fallback::after_focus_lost(has_ancestor);
+        tracing::debug!(?target, "focused element disappeared; restoring focus");
+        self.move_focus(target, window, cx);
     }
 
     pub(super) fn schedule_initial_restore(

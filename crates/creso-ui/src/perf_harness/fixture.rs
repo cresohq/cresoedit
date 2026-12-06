@@ -116,6 +116,40 @@ impl Harness {
         cx.read(|cx| read(workspace.read(cx), cx))
     }
 
+    /// Reads the workspace together with its window, for focus checks.
+    pub(super) fn read_window<R>(
+        &self,
+        cx: &TestAppContext,
+        read: impl FnOnce(&CresoWorkspace, &gpui_kit::Window, &gpui_kit::App) -> R,
+    ) -> R {
+        let workspace = self.workspace(cx);
+        let result = cx.update(|cx| {
+            self.window
+                .update(cx, |_, window, cx| read(workspace.read(cx), window, cx))
+        });
+        result.unwrap_or_else(|_| panic!("the workspace window closed"))
+    }
+
+    /// Runs `update` on the workspace with its window.
+    pub(super) fn update_workspace(
+        &self,
+        cx: &TestAppContext,
+        update: impl FnOnce(
+            &mut CresoWorkspace,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<'_, CresoWorkspace>,
+        ),
+    ) {
+        let workspace = self.workspace(cx);
+        let updated = cx.update(|cx| {
+            self.window.update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| update(workspace, window, cx));
+            })
+        });
+        assert!(updated.is_ok(), "the workspace window closed");
+        cx.run_until_parked();
+    }
+
     /// Moves keyboard focus back to the active editor.
     pub(super) fn focus_editor(&self, cx: &TestAppContext) {
         let workspace = self.workspace(cx);

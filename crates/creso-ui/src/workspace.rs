@@ -21,6 +21,7 @@ mod explorer;
 mod extensions;
 mod external_probe;
 mod external_terminal;
+pub(crate) mod focus_fallback;
 pub(crate) mod fold_commands;
 pub(crate) mod formatting;
 mod git_commit_history;

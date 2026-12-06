@@ -1,6 +1,6 @@
 //! Sidebar and Explorer interactions: selection, file operations, context menus, and history.
 
-use super::{CresoWorkspace, SidebarUndoOp};
+use super::{CresoWorkspace, SidebarUndoOp, focus_fallback};
 use crate::actions::ToggleOutlinePanel;
 use crate::app_state;
 use crate::git_panel::SidebarTab;
@@ -48,8 +48,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn toggle_sidebar(&mut self, cx: &mut Context<'_, Self>) {
-        self.config.sidebar_visible = !self.config.sidebar_visible;
+    /// Whether the focused element of the last drawn frame is inside the sidebar.
+    pub(crate) fn sidebar_has_focus(window: &Window) -> bool {
+        window
+            .context_stack()
+            .iter()
+            .any(|context| context.contains(focus_fallback::SIDEBAR_CONTEXT))
+    }
+
+    pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let hiding = self.config.sidebar_visible;
+        self.config.sidebar_visible = !hiding;
+        if hiding {
+            // A hidden field cannot receive keys: hand the focus to the editor (#94).
+            let target = focus_fallback::after_hiding_panel(Self::sidebar_has_focus(window));
+            self.move_focus(target, window, cx);
+        }
         self.persist_config_async(cx);
         cx.notify();
     }
