@@ -5,8 +5,8 @@ use std::time::Duration;
 use creso_pilot::{
     DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
     PilotSettings, PromptContext, ProviderAvailability, ResultKind, chat_title, classify_failure,
-    expand_prompt, first_available, issue_branch_name, retry_delay, send_desktop_notification,
-    takeover_prompt, worktree_path,
+    expand_prompt, first_available, issue_branch_name, retry_delay, retry_prompt,
+    send_desktop_notification, takeover_prompt, worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -75,6 +75,9 @@ impl PilotProject {
                     Ok((queue, repo)) => {
                         pilot.repo = Some(repo);
                         pilot.error = None;
+                        let mut queue = queue;
+                        // Retried issues go first (stable: the queue order stays otherwise).
+                        queue.sort_by_key(|entry| !pilot.retries.contains_key(&entry.issue.number));
                         let next = queue
                             .iter()
                             .find(|entry| entry.is_ready())
@@ -119,6 +122,8 @@ impl PilotProject {
         let branch = issue_branch_name(number, &issue.title);
         let worktree = worktree_path(&self.store.worktrees_dir(), number);
         let providers = settings.providers_for(number);
+        let retry = self.retries.remove(&number);
+        let title = chat_title(number, &issue.title);
         self.current = Some(CurrentRun {
             issue,
             base: base.clone(),
@@ -132,6 +137,7 @@ impl PilotProject {
             last_failure: None,
             final_text: String::new(),
             prepare_error: None,
+            retry: retry.clone(),
         });
         let input = ops::Prepare {
             project: self.project.clone(),
@@ -141,6 +147,8 @@ impl PilotProject {
             base,
             branch,
             worktree,
+            retry: retry.is_some(),
+            chat_title: title,
         };
         let store = self.store.clone();
         let task = cx.background_executor().spawn(async move {
@@ -154,7 +162,12 @@ impl PilotProject {
                     pilot.workflow = workflow;
                 }
                 match result {
-                    Ok(()) => pilot.dispatch(PilotEvent::Prepared, cx),
+                    Ok(branch) => {
+                        if let Some(run) = pilot.current.as_mut() {
+                            run.branch = branch;
+                        }
+                        pilot.dispatch(PilotEvent::Prepared, cx);
+                    }
                     Err(err) => {
                         tracing::warn!(%err, issue = number, "Creso Pilot could not prepare the issue");
                         if let Some(run) = pilot.current.as_mut() {
@@ -183,6 +196,12 @@ impl PilotProject {
             return;
         };
         let settings = self.settings.clone().unwrap_or_default();
+        if self.resume_failed_chat(index, entry.provider, &settings, cx) {
+            return;
+        }
+        let Some(run) = self.current.as_ref() else {
+            return;
+        };
         let prompt = self.agent_prompt(&settings);
         let chat = UnattendedChat {
             project: &self.project,
@@ -196,21 +215,7 @@ impl PilotProject {
             env: settings.run_env(&self.project.to_string_lossy()),
         };
         match AgentRegistry::create_unattended_chat(chat, cx) {
-            Ok(created) => {
-                let pilot = cx.weak_entity();
-                AgentRegistry::watch_turn_end(
-                    created.chat_id.clone(),
-                    move |end, cx| {
-                        let _ = pilot.update(cx, |pilot, cx| pilot.on_turn_end(end, cx));
-                    },
-                    cx,
-                );
-                if let Some(run) = self.current.as_mut() {
-                    run.chat_id = Some(created.chat_id);
-                    run.provider = Some(entry.provider);
-                }
-                self.dispatch(PilotEvent::AgentStarted(index), cx);
-            }
+            Ok(created) => self.agent_started(created.chat_id, entry.provider, index, cx),
             Err(err) => {
                 tracing::warn!(%err, provider = %entry.provider, "Creso Pilot could not start a provider");
                 if let Some(run) = self.current.as_mut() {
@@ -244,30 +249,65 @@ impl PilotProject {
         let Some(run) = self.current.as_ref() else {
             return String::new();
         };
+        let workflow = self
+            .with_prompt_context(settings, |ctx| {
+                expand_prompt(self.workflow.as_deref().unwrap_or(DEFAULT_WORKFLOW), ctx)
+            })
+            .unwrap_or_default();
+        match (run.last_failure, run.retry.as_ref()) {
+            (Some((provider, kind)), _) => {
+                takeover_prompt(&workflow, provider.display_name(), kind.label())
+            }
+            (None, Some(retry)) => retry_prompt(&workflow, &retry.reason),
+            (None, None) => workflow,
+        }
+    }
+
+    /// Calls `f` with the prompt placeholders of the current run.
+    pub(super) fn with_prompt_context<R>(
+        &self,
+        settings: &PilotSettings,
+        f: impl FnOnce(&PromptContext<'_>) -> R,
+    ) -> Option<R> {
+        let run = self.current.as_ref()?;
         let repo = self
             .repo
             .as_ref()
             .map_or("this repository", |r| r.name_with_owner.as_str());
         let worktree = run.worktree.to_string_lossy();
-        let workflow = expand_prompt(
-            self.workflow.as_deref().unwrap_or(DEFAULT_WORKFLOW),
-            &PromptContext {
-                issue_number: run.issue.number,
-                issue_title: &run.issue.title,
-                issue_url: &run.issue.url,
-                repo,
-                base_branch: &run.base,
-                branch: &run.branch,
-                worktree: &worktree,
-                finish: settings.finish,
+        Some(f(&PromptContext {
+            issue_number: run.issue.number,
+            issue_title: &run.issue.title,
+            issue_url: &run.issue.url,
+            repo,
+            base_branch: &run.base,
+            branch: &run.branch,
+            worktree: &worktree,
+            finish: settings.finish,
+        }))
+    }
+
+    /// Watches the chat the agent now works in and tells the machine.
+    pub(super) fn agent_started(
+        &mut self,
+        chat_id: String,
+        provider: creso_agents::ProviderId,
+        index: usize,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let pilot = cx.weak_entity();
+        AgentRegistry::watch_turn_end(
+            chat_id.clone(),
+            move |end, cx| {
+                let _ = pilot.update(cx, |pilot, cx| pilot.on_turn_end(end, cx));
             },
+            cx,
         );
-        match run.last_failure {
-            Some((provider, kind)) => {
-                takeover_prompt(&workflow, provider.display_name(), kind.label())
-            }
-            None => workflow,
+        if let Some(run) = self.current.as_mut() {
+            run.chat_id = Some(chat_id);
+            run.provider = Some(provider);
         }
+        self.dispatch(PilotEvent::AgentStarted(index), cx);
     }
 
     fn on_turn_end(&mut self, end: TurnEnd, cx: &mut Context<'_, Self>) {
@@ -316,8 +356,14 @@ impl PilotProject {
         };
         let Some(gh) = self.gh(cx) else {
             let project = self.project.clone();
+            let branch = if run.retry.is_some() {
+                ""
+            } else {
+                run.branch.as_str()
+            }
+            .to_owned();
             cx.background_executor()
-                .spawn(async move { ops::cleanup(&project, &run.worktree, &run.branch) })
+                .spawn(async move { ops::cleanup(&project, &run.worktree, &branch) })
                 .detach();
             self.error = Some(String::from("The GitHub CLI (gh) stopped working."));
             self.record_result(None, None, cx);
@@ -333,6 +379,7 @@ impl PilotProject {
             mode: self.settings.as_ref().map_or_default(|s| s.finish),
             final_text: run.final_text,
             provider: run.provider,
+            chat_id: run.chat_id,
         };
         let task = cx
             .background_executor()
@@ -365,12 +412,20 @@ impl PilotProject {
             detail: reason.clone(),
             provider: None,
             finished_at: now_secs(),
+            // A retry that could not be prepared keeps the chat for the next retry.
+            chat_id: run.retry.as_ref().and_then(|retry| retry.chat_id.clone()),
+        };
+        // A retry keeps the issue branch with the earlier run's commits.
+        let branch = if run.retry.is_some() {
+            String::new()
+        } else {
+            run.branch.clone()
         };
         let task = cx.background_executor().spawn(async move {
             if let Some(gh) = gh {
                 ops::mark_failed(&gh, run.issue.number, &reason);
             }
-            ops::cleanup(&project, &run.worktree, &run.branch);
+            ops::cleanup(&project, &run.worktree, &branch);
         });
         cx.spawn(async move |this, cx| {
             task.await;
@@ -448,6 +503,15 @@ impl PilotProject {
                 waiting_on: Vec::new(),
             },
         );
+        // An aborted retry stays a retry (same chat, branch kept) for the next Play.
+        let branch = match run.retry.clone() {
+            Some(mut retry) => {
+                retry.chat_id = run.chat_id.clone().or(retry.chat_id);
+                self.retries.insert(run.issue.number, retry);
+                String::new()
+            }
+            None => run.branch.clone(),
+        };
         let task = cx.background_executor().spawn(async move {
             ops::abort_issue(
                 gh.as_ref(),
@@ -455,7 +519,7 @@ impl PilotProject {
                 run.issue.number,
                 &pickup,
                 &run.worktree,
-                &run.branch,
+                &branch,
             );
         });
         cx.spawn(async move |this, cx| {

@@ -20,6 +20,7 @@ new version heading.
 ### Creso Pilot
 
 - Replying to a Creso Pilot chat after its run ended works again instead of failing with "No such file or directory". The Pilot recreates the issue's worktree at the same place: on the issue branch if it still exists or was pushed, otherwise on a fresh issue branch from the base branch. The chat keeps its history. The same applies to "Fix and merge with agent" chats. Other chats whose folder is gone now say so plainly.
+- Failed Creso Pilot issues have a **Retry** button in Results (**Retry failed** for several at once). The issue goes back to the front of the queue, and when the Pilot takes it, the agent continues in the chat of the failed run on the same branch: it is told why the run stopped and asked to finish the issue, not to leave work running in the background, and to report when it is done. If that chat cannot be continued, a new chat starts with the reason. A failed run now keeps its local issue branch, so commits that were not pushed are still there for the retry.
 - Pressing Play in Creso Pilot with a base branch that is not on `origin` yet now stops right away with "The base branch … is not on origin. Push it, then press Play again." No issue is taken or labeled.
 
 ## 2.0.0

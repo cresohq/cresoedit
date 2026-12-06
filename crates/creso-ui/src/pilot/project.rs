@@ -4,6 +4,7 @@
 //! loaded on first open, the queue only on open/refresh/Play, and while running exactly one
 //! issue is in flight. The only timer is the retry timer while waiting for a provider.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,6 +16,7 @@ use creso_pilot::{
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
+use super::retry::RetryRequest;
 use crate::pull_requests::gh_status::SharedGhStatus;
 
 /// The issue being worked on.
@@ -39,6 +41,8 @@ pub(crate) struct CurrentRun {
     pub(crate) final_text: String,
     /// Why preparing the issue failed.
     pub(crate) prepare_error: Option<String>,
+    /// The issue is a retry of a failed run: its chat is continued (first provider only).
+    pub(crate) retry: Option<RetryRequest>,
 }
 
 /// Notifies remote observers that something visible changed.
@@ -54,6 +58,8 @@ pub(crate) struct PilotProject {
     pub(crate) queue_loading: bool,
     pub(crate) current: Option<CurrentRun>,
     pub(crate) results: Vec<IssueResult>,
+    /// Failed issues queued again, taken before the rest of the queue.
+    pub(crate) retries: BTreeMap<u64, RetryRequest>,
     pub(crate) manual_tests: ManualTestList,
     pub(crate) error: Option<String>,
     /// Unix seconds of the next retry while waiting for a provider.
@@ -89,6 +95,7 @@ impl PilotProject {
             queue_loading: false,
             current: None,
             results: Vec::new(),
+            retries: BTreeMap::new(),
             manual_tests: ManualTestList::default(),
             error: None,
             retry_at: None,

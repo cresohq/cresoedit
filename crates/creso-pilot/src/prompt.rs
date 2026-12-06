@@ -32,6 +32,36 @@ PILOT-CHECKS: passed | failed
 <!-- /manual-test -->
 ";
 
+/// The report the agent ends its final message with (the end of [`DEFAULT_WORKFLOW`]).
+const REPORT_TEMPLATE: &str = r"PILOT-RESULT: done | blocked | failed
+PILOT-CHECKS: passed | failed
+<!-- manual-test -->
+## #{issue_number} {issue_title}
+**What changed:** one or two sentences a user would notice.
+1. Numbered steps to try the change in the app, each with what should happen.
+<!-- /manual-test -->
+";
+
+/// Sent into the chat of a failed run when the issue is retried: the agent finishes the work it
+/// started and reports.
+pub fn resume_prompt(reason: &str, ctx: &PromptContext<'_>) -> String {
+    let template = format!(
+        "Creso Pilot ended your run on issue #{{issue_number}} before it was finished: {reason}\n\n\
+Finish the issue now. The worktree at {{worktree}} is on branch `{{branch}}` again. Committed work is there, but uncommitted changes from before may be gone: check `git status` and `git log` first and redo what is missing.\n\n\
+Follow the workflow from your first message to the end: the project's checks until they pass, your own review, then commit and push the branch (`git push -u origin {{branch}}`). Then: {{finish_steps}}\n\n\
+Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot finish the issue, say why and report `failed`.\n\n\
+When you are done, end your final message with exactly this report:\n\n{REPORT_TEMPLATE}"
+    );
+    expand_prompt(&template, ctx)
+}
+
+/// Prompt for a new chat when a failed issue is retried and its old chat cannot be continued.
+pub fn retry_prompt(workflow: &str, reason: &str) -> String {
+    format!(
+        "A previous run on this issue ended before it was finished: {reason}\nContinue from the current state of the worktree: check `git status` and `git log` first and keep any useful work. Finish the whole workflow before you end your turn and do not leave work running in the background.\n\n{workflow}"
+    )
+}
+
 /// Values substituted into the workflow prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptContext<'a> {
@@ -116,7 +146,10 @@ pub fn takeover_prompt(workflow: &str, previous: &str, reason: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_WORKFLOW, PromptContext, expand_prompt, takeover_prompt};
+    use super::{
+        DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, expand_prompt, resume_prompt,
+        retry_prompt, takeover_prompt,
+    };
     use crate::FinishMode;
 
     fn ctx(finish: FinishMode) -> PromptContext<'static> {
@@ -156,6 +189,37 @@ mod tests {
     fn takeover_mentions_the_previous_provider() {
         let prompt = takeover_prompt("WORKFLOW", "Codex", "usage limit reached");
         assert!(prompt.starts_with("Codex stopped working on this issue (usage limit reached)."));
+        assert!(prompt.ends_with("WORKFLOW"));
+    }
+
+    #[test]
+    fn the_default_workflow_ends_with_the_report() {
+        assert!(DEFAULT_WORKFLOW.ends_with(REPORT_TEMPLATE));
+    }
+
+    #[test]
+    fn resume_asks_to_finish_and_report() {
+        for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
+            let prompt = resume_prompt("The agent did not report a result.", &ctx(finish));
+            assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
+            assert!(prompt.starts_with(
+                "Creso Pilot ended your run on issue #42 before it was finished: The agent did not report a result."
+            ));
+            assert!(prompt.contains("/tmp/wt is on branch `pilot/42-add-dark-mode`"));
+            assert!(prompt.contains("Do not end your turn while work is still running"));
+            assert!(prompt.contains("PILOT-RESULT: done | blocked | failed"));
+            assert!(prompt.contains("## #42 Add dark mode"));
+        }
+        let pr = resume_prompt("x", &ctx(FinishMode::OpenPr));
+        assert!(pr.contains("gh pr create --base main --head pilot/42-add-dark-mode"));
+    }
+
+    #[test]
+    fn retry_keeps_the_workflow_and_names_the_reason() {
+        let prompt = retry_prompt("WORKFLOW", "No changes were committed.");
+        assert!(prompt.starts_with(
+            "A previous run on this issue ended before it was finished: No changes were committed."
+        ));
         assert!(prompt.ends_with("WORKFLOW"));
     }
 }

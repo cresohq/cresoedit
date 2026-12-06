@@ -9,6 +9,7 @@ mod ops;
 pub(crate) mod project;
 pub(crate) mod remote;
 mod restore;
+mod retry;
 mod settings_render;
 mod view;
 mod view_sections;
