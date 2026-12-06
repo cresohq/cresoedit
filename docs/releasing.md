@@ -69,7 +69,7 @@ Open the printed URL, review the draft, and click **Publish release**. GitHub th
 
 The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
 
-They are built by the **Linux Packages** workflow, which uses the oldest runner per architecture (`ubuntu-22.04` for x86_64, `ubuntu-24.04-arm` for aarch64) so the packages also run on older distributions. The workflow itself publishes nothing.
+They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39; the prebuilt static ONNX Runtime needs glibc 2.38 or newer). It runs from `main` and checks out the tag given as `release_tag`, so a fixed workflow also builds an existing tag. The workflow itself publishes nothing.
 
 `./scripts/prepare-macos-release.sh` takes care of it: right after it checks the pushed tag, it starts the workflow for that tag (or reuses a run for the same commit that succeeded or is still running), so GitHub builds the Linux packages while the Mac builds and notarizes. After it creates the draft, it waits for the run, checks that all six packages and their `.sha256` files are there, and attaches them. If the run fails, fix it and rerun with `--draft-only <release dir>`; it attaches to the existing draft. `--skip-linux` leaves the Linux packages out. Publish only after the draft lists them, or Linux installs see a release without packages.
 
@@ -77,7 +77,7 @@ To run the workflow by hand:
 
 ```bash
 tag=v1.2.0
-gh workflow run linux-packages.yml --ref "$tag"
+gh workflow run linux-packages.yml --ref main -f "release_tag=$tag"
 gh run watch "$(gh run list --workflow linux-packages.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 gh run download --name cresoedit-linux-x86_64 --name cresoedit-linux-aarch64 --dir dist/linux-release
 gh release upload "$tag" dist/linux-release/*/*

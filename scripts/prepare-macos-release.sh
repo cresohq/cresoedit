@@ -92,12 +92,13 @@ check_appcast() {
 linux_workflow="linux-packages.yml"
 linux_run_id=""
 
-# Prints the id of a Linux Packages run for this tag and commit that succeeded or is still running.
+# Prints the id of a Linux Packages run for this tag that succeeded or is still running. The workflow
+# runs from main (so a fixed workflow also builds an existing tag) and checks out the tag itself.
 find_linux_run() {
-    local tag="$1" source_commit="$2"
+    local tag="$1"
     gh run list --repo "$release_repo" --workflow "$linux_workflow" --limit 30 \
-        --json databaseId,headBranch,headSha,status,conclusion \
-        --jq "[.[] | select(.headBranch == \"$tag\" and .headSha == \"$source_commit\"
+        --json databaseId,displayTitle,status,conclusion \
+        --jq "[.[] | select(.displayTitle == \"Linux Packages $tag\"
               and (.status != \"completed\" or .conclusion == \"success\"))][0].databaseId // empty"
 }
 
@@ -105,16 +106,16 @@ find_linux_run() {
 start_linux_packages() {
     local tag="$1" source_commit="$2"
     [[ "$skip_linux" -eq 0 ]] || return 0
-    linux_run_id="$(find_linux_run "$tag" "$source_commit")"
+    linux_run_id="$(find_linux_run "$tag")"
     if [[ -n "$linux_run_id" ]]; then
         printf 'Reusing Linux Packages run %s for %s\n' "$linux_run_id" "$tag"
         return 0
     fi
-    gh workflow run "$linux_workflow" --repo "$release_repo" --ref "$tag" ||
+    gh workflow run "$linux_workflow" --repo "$release_repo" --ref main -f "release_tag=$tag" ||
         fail "Could not start the Linux Packages workflow for $tag."
     for _ in $(seq 1 30); do
         sleep 4
-        linux_run_id="$(find_linux_run "$tag" "$source_commit")"
+        linux_run_id="$(find_linux_run "$tag")"
         if [[ -n "$linux_run_id" ]]; then
             printf 'Linux Packages run %s builds %s on GitHub\n' "$linux_run_id" "$tag"
             return 0

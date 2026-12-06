@@ -1,9 +1,15 @@
 name: Linux Packages
+run-name: Linux Packages ${{ inputs.release_tag || github.ref_name }}
 
 # Builds the AppImage, the .deb and the .tar.gz for both architectures and keeps them as workflow
 # artifacts. It publishes nothing: docs/releasing.md describes how they get onto a release.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to build (for example v2.2.0). Empty builds the selected ref.
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -19,15 +25,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest runner per architecture, so the packages run on older distributions too.
+          # Ubuntu 24.04 (glibc 2.39): the prebuilt static ONNX Runtime that Piper links needs
+          # glibc 2.38 or newer, so an older runner fails to link.
           - arch: x86_64
-            runner: ubuntu-22.04
+            runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_tag || github.ref }}
           persist-credentials: false
       - uses: ./.github/actions/linux-build-deps
       - name: Install packaging tools
@@ -43,7 +51,7 @@ jobs:
         run: cargo install --locked --features cli cargo-about --version 0.9.3
       - name: Build the packages
         env:
-          CRESO_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          CRESO_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name || '') }}
         run: ./scripts/package-linux.sh
       - name: Check the packages
         run: |

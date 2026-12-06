@@ -231,7 +231,7 @@ CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. R
 | `cresoedit_…_amd64.deb` | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
 | `cresoedit-…-linux-x86_64.tar.gz` | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
 
-The packages need glibc 2.35 or later (2.39 on aarch64) and a graphics driver with Vulkan or OpenGL ES.
+The packages need glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedora 40, or a current Arch) and a graphics driver with Vulkan or OpenGL ES.
 
 On first start CresoEdit asks which **shortcut style** you want: the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd. Change it later under **Settings → Keyboard Shortcuts**. `cresoedit <file or folder>` opens the path in the running window.
 
