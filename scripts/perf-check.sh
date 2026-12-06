@@ -43,8 +43,16 @@ if [ "$(uname -s)" = "Linux" ]; then
     baseline="perf-baseline-linux.json"
 fi
 
+# On Linux the app's folders follow the XDG variables before HOME, so a set XDG_CONFIG_HOME
+# would point the scenarios at the real profile. Give every one of them a place in the sandbox.
+mkdir -p "${sandbox}/run"
+chmod 700 "${sandbox}/run"
+
 echo "==> Checking render counts (${baseline})"
 HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" \
+    XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
+    XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
+    XDG_RUNTIME_DIR="${sandbox}/run" \
     cargo test --locked --workspace --lib -- --ignored --test-threads=1 perf_harness::scenarios
 
 if [ "${update}" -eq 1 ]; then
