@@ -22,7 +22,7 @@ use crate::local_history::{TurnActivity, edit_claim};
 ///
 /// Gives background title generation (e.g. Codex `thread/name/set`) and immediate follow-up
 /// prompts a brief moment to complete while ensuring zero idle CLI processes remain in RAM.
-const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
+pub(super) const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
 
 impl AgentRegistry {
     /// Applies a drained batch of hub events on the UI thread, coalescing desktop window
@@ -275,7 +275,7 @@ impl AgentRegistry {
         Self::schedule_auto_park(local_id, canonical_cwd.to_path_buf(), cx);
     }
 
-    pub(super) fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &App) {
+    fn schedule_auto_park(local_id: LocalSessionId, canonical_cwd: PathBuf, cx: &App) {
         cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(AUTO_PARK_AFTER_TURN_DELAY)
