@@ -86,6 +86,8 @@ fn running_task_blocks_parking_until_it_ends() {
     ));
     assert!(!session.can_park_subprocess());
     assert!(!session.can_auto_park_after_turn());
+    assert!(session.has_background_work());
+    assert_eq!(session.activity_label(), "Running in background");
     // The same state again is no change.
     assert!(matches!(
         apply(&mut session, shell_task(BackgroundTaskState::Running)),
@@ -94,6 +96,8 @@ fn running_task_blocks_parking_until_it_ends() {
 
     apply(&mut session, shell_task(BackgroundTaskState::Completed));
     assert!(session.can_auto_park_after_turn());
+    assert!(!session.has_background_work());
+    assert_eq!(session.activity_label(), "Ready");
 }
 
 #[test]

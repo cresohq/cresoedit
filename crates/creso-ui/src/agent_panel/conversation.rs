@@ -16,6 +16,7 @@ mod scheduled;
 mod timeline;
 mod tools;
 
+pub(super) use background::background_accent;
 pub(super) use changed_files::ChatFileStatsCache;
 pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::{Timeline, TimelineView};
@@ -23,8 +24,10 @@ pub(super) use timeline::{Timeline, TimelineView};
 use self::formatting::chat_profile_chip_label;
 use self::markdown::agent_markdown_view;
 use crate::agent_panel::AgentSessionRef;
-use crate::agent_panel::dock::run_state_color;
+use crate::agent_panel::dock::session_status_color;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
+use std::time::SystemTime;
+
 use creso_agents::{AgentRunState, UsageSnapshot};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -35,6 +38,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
 };
+use jiff::tz::TimeZone;
 
 impl AgentPanelView {
     /// Renders one complete interactive agent conversation with drag-and-drop file attachment.
@@ -122,7 +126,17 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
+        let background_label = (session.state.run_state == AgentRunState::Idle)
+            .then(|| {
+                background::background_status_label(
+                    &session.state.background,
+                    SystemTime::now(),
+                    &TimeZone::system(),
+                )
+            })
+            .flatten();
         let base_state_label = match (session.state.run_state, session.state.elapsed_label()) {
+            (AgentRunState::Idle, _) if let Some(label) = background_label => label,
             (AgentRunState::Working, Some(elapsed)) => format!("Working · {elapsed}"),
             (AgentRunState::Connecting, Some(elapsed)) => format!("Connecting · {elapsed}"),
             (AgentRunState::WaitingForApproval, Some(elapsed)) => format!("Approval · {elapsed}"),
@@ -160,7 +174,7 @@ impl AgentPanelView {
                             .w(px(6.0))
                             .h(px(6.0))
                             .rounded_full()
-                            .bg(run_state_color(session.state.run_state, cx)),
+                            .bg(session_status_color(session.state, cx)),
                     )
                     .child(self.render_session_provider_control(session, cx))
                     .child(div().text_xs().text_color(muted).child(state_label)),

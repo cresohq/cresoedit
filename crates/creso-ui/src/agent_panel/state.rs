@@ -425,6 +425,11 @@ impl AgentSessionState {
             && !self.background.keeps_alive(SystemTime::now())
     }
 
+    /// Idle, but the agent still runs background tasks or waits for a wake-up.
+    pub(crate) fn has_background_work(&self) -> bool {
+        self.run_state == AgentRunState::Idle && self.background.keeps_alive(SystemTime::now())
+    }
+
     /// True when a finished turn can be automatically parked with zero data loss on resume.
     pub(crate) fn can_auto_park_after_turn(&self) -> bool {
         self.can_park_subprocess()
@@ -510,6 +515,7 @@ impl AgentSessionState {
 
     pub(super) fn activity_label(&self) -> &str {
         match self.run_state {
+            AgentRunState::Idle if self.has_background_work() => "Running in background",
             AgentRunState::Idle => "Ready",
             AgentRunState::Connecting => "Connecting…",
             AgentRunState::WaitingForApproval => "Waiting for approval",
