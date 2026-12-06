@@ -152,7 +152,10 @@ impl AgentHub {
                 | ProviderId::Cursor
                 | ProviderId::Claude
                 | ProviderId::OpenCode
-                | ProviderId::Pi => {
+                | ProviderId::Pi
+                | ProviderId::Copilot
+                | ProviderId::Qwen
+                | ProviderId::Grok => {
                     run_acp_session(local_id, &spec, &cmd_rx, &event_tx);
                 }
                 ProviderId::Codex => {
@@ -297,7 +300,10 @@ impl AgentHub {
                     | ProviderId::Cursor
                     | ProviderId::Claude
                     | ProviderId::OpenCode
-                    | ProviderId::Pi => {
+                    | ProviderId::Pi
+                    | ProviderId::Copilot
+                    | ProviderId::Qwen
+                    | ProviderId::Grok => {
                         list_acp_sessions_once(provider, &binary, profile.as_ref(), &cwd)
                     }
                     ProviderId::Codex => list_codex_threads_once(&binary, profile.as_ref(), &cwd),

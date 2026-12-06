@@ -73,7 +73,9 @@ fn write_mock_acp(dir: &std::path::Path) -> Result<PathBuf, std::io::Error> {
 import json, os, sys
 provider = os.path.basename(sys.argv[0])
 claude = provider == "mock-acp" and sys.argv[1:] == []
-assert sys.argv[1:] == ([] if claude or provider == "pi-acp" else ["acp"])
+launch_args = {"pi-acp": [], "copilot": ["--acp", "--stdio"], "qwen": ["--acp"], "grok": ["agent", "stdio"]}
+new_providers = ("opencode", "pi-acp", "copilot", "qwen", "grok")
+assert sys.argv[1:] == ([] if claude else launch_args.get(provider, ["acp"])), sys.argv
 if claude:
     assert os.environ["CLAUDE_CONFIG_DIR"] == os.getcwd()
 current_model = "gemini-pro"
@@ -97,7 +99,7 @@ for raw in sys.stdin:
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {}}), flush=True)
     elif m == "session/list":
         sessions = [{"sessionId": "claude-existing", "title": "Claude session", "cwd": os.getcwd()}] if claude else []
-        if provider in ("opencode", "pi-acp"):
+        if provider in new_providers:
             sessions = [{"sessionId": "existing", "title": provider, "cwd": os.getcwd()}]
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"sessions": sessions}}), flush=True)
     elif m == "session/prompt":
@@ -105,7 +107,7 @@ for raw in sys.stdin:
         if prompt == [{"type": "text", "text": "Wait for cancellation"}]:
             pending_prompt = rid
             continue
-        if provider in ("opencode", "pi-acp"):
+        if provider in new_providers:
             assert current_model == "gemini-ultra"
             assert prompt == [{"type": "text", "text": "Hello"}], prompt
         else:
@@ -465,6 +467,9 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
     for (provider, executable) in [
         (ProviderId::OpenCode, "opencode"),
         (ProviderId::Pi, "pi-acp"),
+        (ProviderId::Copilot, "copilot"),
+        (ProviderId::Qwen, "qwen"),
+        (ProviderId::Grok, "grok"),
     ] {
         let binary = cwd.join(executable);
         fs::rename(write_mock_acp(&cwd)?, &binary)?;

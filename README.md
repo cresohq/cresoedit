@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/fd143429-54f6-49f9-837e-e329a96a2be4
 ## Why CresoEdit?
 
 - **Truly native.** Written in Rust on [GPUI](https://www.gpui.rs/) and rendered on the GPU. No Electron, no WebView, and not a VS Code fork.
-- **Bring your own agent.** Six agent CLIs in one chat UI. Turn on the ones you use, switch provider or account mid-conversation, and keep the subscriptions you already have.
+- **Bring your own agent.** Nine agent CLIs in one chat UI. Turn on the ones you use, switch provider or account mid-conversation, and keep the subscriptions you already have.
 - **Agents that ship.** Creso Pilot works through your `agent:ready` issues one by one and ends each with a pull request. Agents review PRs, fix merge conflicts, and write test notes for you.
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
 - **Local-first and open source.** No telemetry, MIT licensed. The Remote Companion runs on your own network and is off until you turn it on.
@@ -71,7 +71,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 **Two ways to work with an agent.** Open the dock with `⌘L` to keep the chat next to your code, or press `⌘I` to give the agent the whole window. Attach the current file or a selection with `⌘⇧L`.
 
-**Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, and Claude Code also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
+**Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
 ![The full-window AI workspace with a finished agent chat and the provider menu open to switch to Antigravity, Codex, or Cursor.](docs/media/agents.webp)
 
@@ -92,6 +92,9 @@ Install, update, enable, or disable every CLI under **Settings → Agents**. Cre
 | Claude Code | `claude-agent-acp` | ✓ | Installs `@agentclientprotocol/claude-agent-acp`; needs Node.js and `npm` |
 | OpenCode | `opencode acp` | | Free models work without an account; run `opencode auth login` for other providers |
 | Pi | `pi-acp` + `pi` | | Needs Node.js 22.19+, `npm`, and a configured [model](https://docs.pi.dev/latest/models); tools run through Pi's own permissions |
+| GitHub Copilot | `copilot --acp` | ✓ | Needs a Copilot plan (Free included); sign in from **Settings → Agents** |
+| Qwen Code | `qwen --acp` | ✓ | Run `qwen` in a terminal and use `/auth` to sign in or connect a model provider |
+| xAI Grok Build | `grok agent stdio` | ✓ | Needs SuperGrok, X Premium+, or an `XAI_API_KEY`; sign in from **Settings → Agents** |
 
 Available models, permissions, and account features depend on the provider.
 

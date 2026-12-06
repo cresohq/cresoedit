@@ -1,0 +1,89 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::{FOREIGN_GROK_DETAIL, foreign_path_detail, foreign_version_detail, search_dirs};
+use crate::ProviderId;
+
+fn touch(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, "")
+}
+
+#[test]
+fn rejects_community_grok_and_grok_build_agent_links_by_path() {
+    let community = Path::new("/usr/local/lib/node_modules/@vibe-kit/grok-cli/dist/index.js");
+    assert_eq!(
+        foreign_path_detail(ProviderId::Grok, community),
+        Some(FOREIGN_GROK_DETAIL)
+    );
+    let official = Path::new("/Users/test/.grok/downloads/grok-1.0.104-darwin-arm64");
+    assert_eq!(foreign_path_detail(ProviderId::Grok, official), None);
+    assert!(foreign_path_detail(ProviderId::Cursor, official).is_some());
+    assert_eq!(
+        foreign_path_detail(
+            ProviderId::Cursor,
+            Path::new("/Users/test/.local/bin/agent")
+        ),
+        None
+    );
+}
+
+#[test]
+fn rejects_community_grok_by_version_output() {
+    assert_eq!(
+        foreign_version_detail(ProviderId::Grok, "@vibe-kit/grok-cli 0.0.34"),
+        Some(FOREIGN_GROK_DETAIL)
+    );
+    assert_eq!(
+        foreign_version_detail(ProviderId::Grok, "grok 1.0.104"),
+        None
+    );
+    assert_eq!(
+        foreign_version_detail(ProviderId::Copilot, "superagent 1.0"),
+        None
+    );
+}
+
+#[test]
+fn search_skips_foreign_binaries_and_keeps_looking() -> std::io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let community_dir = temp.path().join("node_modules/@vibe-kit/grok-cli/bin");
+    let official_dir = temp.path().join(".local/bin");
+    touch(&community_dir.join("grok"))?;
+    touch(&official_dir.join("grok"))?;
+    let exists = |path: &Path| path.is_file();
+
+    let search = search_dirs(
+        ProviderId::Grok,
+        [community_dir.clone(), official_dir.clone()],
+        exists,
+    );
+    assert_eq!(search.path, Some(official_dir.join("grok")));
+    assert_eq!(search.skipped, Some(FOREIGN_GROK_DETAIL));
+
+    let only_community = search_dirs(ProviderId::Grok, [community_dir], exists);
+    assert_eq!(only_community.path, None);
+    assert_eq!(only_community.skipped, Some(FOREIGN_GROK_DETAIL));
+    Ok(())
+}
+
+#[test]
+fn cursor_search_ignores_the_agent_link_from_grok_build() -> std::io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let grok_bin = temp.path().join(".grok/bin");
+    let cursor_bin = temp.path().join(".local/bin");
+    touch(&grok_bin.join("agent"))?;
+    let exists = |path: &Path| path.is_file();
+
+    let search = search_dirs(ProviderId::Cursor, [grok_bin.clone()], exists);
+    assert_eq!(search.path, None);
+    assert!(search.skipped.is_some());
+
+    touch(&cursor_bin.join("cursor-agent"))?;
+    let dirs: [PathBuf; 2] = [grok_bin, cursor_bin.clone()];
+    let search = search_dirs(ProviderId::Cursor, dirs, exists);
+    assert_eq!(search.path, Some(cursor_bin.join("cursor-agent")));
+    Ok(())
+}

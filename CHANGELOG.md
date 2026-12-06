@@ -13,6 +13,7 @@ new version heading.
 
 ### Agents
 
+- New agent providers: **GitHub Copilot CLI**, **Qwen Code**, and **xAI Grok Build**. Install and update them under Settings → Agents, chat with them like any other agent, switch models, and keep several accounts as separate profiles. Copilot and Grok sign in from the app through the browser; Qwen Code signs in with `/auth` in a terminal. A different `grok` program (the community `grok-cli`) is reported as such instead of being used.
 - Picking a slash command in the `/` menu with Enter now puts it into the prompt so you can describe what you want after it (for example `/work-issue fix the login bug`); press Enter again to send. Shift+Enter still runs a command without arguments right away.
 
 ## 2.0.0

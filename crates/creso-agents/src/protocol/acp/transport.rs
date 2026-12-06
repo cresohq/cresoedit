@@ -22,7 +22,12 @@ pub(super) fn spawn(
 const fn acp_launch_args(provider: ProviderId) -> &'static [&'static str] {
     match provider {
         ProviderId::Claude | ProviderId::Pi => &[],
-        _ => &["acp"],
+        ProviderId::Copilot => &["--acp", "--stdio"],
+        ProviderId::Qwen => &["--acp"],
+        ProviderId::Grok => &["agent", "stdio"],
+        ProviderId::Antigravity | ProviderId::Cursor | ProviderId::OpenCode | ProviderId::Codex => {
+            &["acp"]
+        }
     }
 }
 
@@ -60,4 +65,19 @@ pub(super) fn initialize(
         }),
         timeout,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::acp_launch_args;
+    use crate::ProviderId;
+
+    #[test]
+    fn launches_each_acp_provider_with_its_entry_point() {
+        assert_eq!(acp_launch_args(ProviderId::Copilot), ["--acp", "--stdio"]);
+        assert_eq!(acp_launch_args(ProviderId::Qwen), ["--acp"]);
+        assert_eq!(acp_launch_args(ProviderId::Grok), ["agent", "stdio"]);
+        assert_eq!(acp_launch_args(ProviderId::Cursor), ["acp"]);
+        assert_eq!(acp_launch_args(ProviderId::Pi), [] as [&str; 0]);
+    }
 }

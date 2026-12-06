@@ -6,29 +6,50 @@ use crate::{CliStatus, InstallMethod, ProviderId};
 /// Returns the shell command that will be executed to update `provider` given its current status.
 pub fn update_shell_command(provider: ProviderId, status: Option<&CliStatus>) -> String {
     match provider {
-        ProviderId::Antigravity | ProviderId::Cursor | ProviderId::OpenCode => {
+        ProviderId::Antigravity | ProviderId::Cursor | ProviderId::OpenCode | ProviderId::Grok => {
             let subcommand = if provider == ProviderId::OpenCode {
                 "upgrade"
             } else {
                 "update"
             };
-            status.and_then(|s| s.binary_path.as_ref()).map_or_else(
-                || provider.install_shell_command().to_owned(),
-                |bin| format!("{} {subcommand}", shell_quote(&bin.display().to_string())),
-            )
+            self_update_or_install(provider, status, subcommand)
         }
         ProviderId::Claude | ProviderId::Pi => npm_adapter_update(provider, status),
+        ProviderId::Copilot => match status.and_then(|s| s.install_method) {
+            Some(InstallMethod::Homebrew) => String::from("brew upgrade --cask copilot-cli"),
+            Some(InstallMethod::Npm) => String::from("npm install -g @github/copilot@latest"),
+            Some(InstallMethod::Standalone | InstallMethod::Custom) | None => {
+                self_update_or_install(provider, status, "update")
+            }
+        },
+        ProviderId::Qwen => match status.and_then(|s| s.install_method) {
+            Some(InstallMethod::Homebrew) => String::from("brew upgrade qwen-code"),
+            Some(InstallMethod::Npm) => String::from("npm install -g @qwen-code/qwen-code@latest"),
+            // Qwen Code has no self-update: the standalone installer replaces the bundle.
+            Some(InstallMethod::Standalone | InstallMethod::Custom) | None => {
+                provider.install_shell_command().to_owned()
+            }
+        },
         ProviderId::Codex => match status.and_then(|s| s.install_method) {
             Some(InstallMethod::Homebrew) => String::from("brew upgrade --cask codex"),
             Some(InstallMethod::Npm) => String::from("npm update -g @openai/codex"),
             Some(InstallMethod::Standalone | InstallMethod::Custom) | None => {
-                status.and_then(|s| s.binary_path.as_ref()).map_or_else(
-                    || provider.install_shell_command().to_owned(),
-                    |bin| format!("{} update", shell_quote(&bin.display().to_string())),
-                )
+                self_update_or_install(provider, status, "update")
             }
         },
     }
+}
+
+/// Runs the CLI's own update subcommand, or the installer when no binary is known.
+fn self_update_or_install(
+    provider: ProviderId,
+    status: Option<&CliStatus>,
+    subcommand: &str,
+) -> String {
+    status.and_then(|s| s.binary_path.as_ref()).map_or_else(
+        || provider.install_shell_command().to_owned(),
+        |bin| format!("{} {subcommand}", shell_quote(&bin.display().to_string())),
+    )
 }
 
 fn npm_adapter_update(provider: ProviderId, status: Option<&CliStatus>) -> String {
@@ -52,39 +73,4 @@ fn npm_adapter_update(provider: ProviderId, status: Option<&CliStatus>) -> Strin
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::*;
-
-    #[test]
-    fn new_providers_update_the_detected_installation() {
-        let pi = CliStatus {
-            provider: ProviderId::Pi,
-            binary_path: Some(PathBuf::from("/custom npm/bin/pi-acp")),
-            install_method: Some(InstallMethod::Npm),
-            version: None,
-            latest_version: None,
-            update_available: None,
-            healthy: true,
-            detail: None,
-        };
-        assert!(pi.can_update_in_app());
-        assert_eq!(
-            update_shell_command(pi.provider, Some(&pi)),
-            "npm install -g --prefix '/custom npm' @earendil-works/pi-coding-agent pi-acp"
-        );
-
-        let opencode = CliStatus {
-            provider: ProviderId::OpenCode,
-            binary_path: Some(PathBuf::from("/opt/homebrew/bin/opencode")),
-            install_method: Some(InstallMethod::Homebrew),
-            ..pi
-        };
-        assert!(opencode.can_update_in_app());
-        assert_eq!(
-            update_shell_command(opencode.provider, Some(&opencode)),
-            "'/opt/homebrew/bin/opencode' upgrade"
-        );
-    }
-}
+mod tests;
