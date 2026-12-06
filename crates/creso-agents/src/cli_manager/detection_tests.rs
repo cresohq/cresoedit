@@ -1,4 +1,5 @@
-use super::{ProviderId, normalize_version_token, probe_detected_cli, version_is_newer};
+use super::update_check::{normalize_version_token, version_is_newer};
+use super::{ProviderId, probe_detected_cli};
 
 #[test]
 fn normalizes_and_compares_cli_versions() {
@@ -114,5 +115,28 @@ esac
         assert_eq!(status.latest_version.as_deref(), expected.map(|_| latest));
         assert_eq!(status.update_available, expected);
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn community_grok_binary_is_reported_as_a_different_cli() -> std::io::Result<()> {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("grok");
+    fs::write(
+        &binary,
+        "#!/bin/sh\nprintf '%s\\n' '@vibe-kit/grok-cli 0.0.34'\n",
+    )?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    let status = probe_detected_cli(ProviderId::Grok, Some(binary), false);
+    assert!(!status.healthy);
+    assert!(status.version.is_none());
+    assert_eq!(
+        status.detail.as_deref(),
+        Some(super::binary_identity::FOREIGN_GROK_DETAIL)
+    );
     Ok(())
 }

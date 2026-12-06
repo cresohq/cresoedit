@@ -21,6 +21,38 @@ fn infers_install_methods_from_path() {
         infer_install_method(Path::new("/custom/path/agy"), true),
         InstallMethod::Custom
     );
+    assert_eq!(
+        infer_install_method(
+            Path::new(
+                "/opt/homebrew/Cellar/qwen-code/0.29.4/libexec/lib/node_modules/@qwen-code/qwen-code/cli.js"
+            ),
+            false
+        ),
+        InstallMethod::Homebrew
+    );
+    assert_eq!(
+        infer_install_method(
+            Path::new("/opt/homebrew/lib/node_modules/@github/copilot/index.js"),
+            false
+        ),
+        InstallMethod::Npm
+    );
+}
+
+#[test]
+fn terminal_sign_in_names_the_profile_directory() {
+    let hint = ProviderId::Qwen.terminal_login_hint().unwrap_or_default();
+    assert_eq!(terminal_login_message(ProviderId::Qwen, &[]), hint);
+    let env = [(
+        String::from("QWEN_HOME"),
+        String::from("/Users/test/profiles/qwen work"),
+    )];
+    assert_eq!(
+        terminal_login_message(ProviderId::Qwen, &env),
+        format!(
+            "{hint} For this account, start it with QWEN_HOME='/Users/test/profiles/qwen work' in front."
+        )
+    );
 }
 
 #[test]
@@ -106,17 +138,4 @@ fn cleans_account_hint_prefixes() {
         Some(String::from("Alice"))
     );
     assert_eq!(parse_account_hint_line("Not logged in"), None);
-}
-
-#[test]
-fn parses_cursor_about_update_status() -> Result<(), Box<dyn std::error::Error>> {
-    let sample = r#"{
-            "cliVersion": "2026.11.22-e9042b2",
-            "latestStatus": "update_available",
-            "latestVersion": "2026.11.28-abcdef0"
-        }"#;
-    let about: CursorAboutJson = serde_json::from_str(sample)?;
-    assert_eq!(about.latest_status.as_deref(), Some("update_available"));
-    assert_eq!(about.latest_version.as_deref(), Some("2026.11.28-abcdef0"));
-    Ok(())
 }

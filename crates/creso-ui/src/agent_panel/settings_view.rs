@@ -13,6 +13,10 @@ use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
+mod status_badge;
+
+use status_badge::format_cli_status_badge;
+
 const CODEX_NETWORK_LABEL: &str = "Codex network access";
 const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
 
@@ -419,18 +423,20 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let fg = theme.foreground;
 
-        if let Some(hint) = provider.terminal_login_hint() {
-            return div()
-                .pt_2()
-                .border_t_1()
-                .border_color(theme.border)
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(hint);
-        }
-
+        let terminal_hint = provider.terminal_login_hint();
         if !provider.supports_isolated_profiles() {
-            return self.render_single_account_switch_block(provider, installed, cx);
+            return terminal_hint.map_or_else(
+                || self.render_single_account_switch_block(provider, installed, cx),
+                |hint| {
+                    div()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(hint)
+                },
+            );
         }
 
         let profiles = self.agent_state(cx).profiles.profiles_for(provider);
@@ -453,7 +459,13 @@ impl CresoWorkspace {
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .child("Accounts"),
-            );
+            )
+            .children(terminal_hint.map(|hint| {
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(hint)
+            }));
 
         for (idx, profile) in profiles.into_iter().enumerate() {
             let is_active = active_id == Some(profile.id.as_str());
@@ -694,36 +706,4 @@ impl CresoWorkspace {
         }
         row_actions
     }
-}
-
-fn format_cli_status_badge(
-    status: Option<&CliStatus>,
-    task: Option<&CliTaskProgress>,
-    running: bool,
-) -> String {
-    if running {
-        return task.map_or_else(|| String::from("Working…"), |t| t.action_label.clone());
-    }
-    if let Some(st) = status
-        && st.is_installed()
-    {
-        let ver = st.version.as_deref().unwrap_or("installed");
-        let method = st.install_method.map_or("", |m| m.display_name());
-        let base = if method.is_empty() {
-            ver.to_owned()
-        } else {
-            format!("{ver} · {method}")
-        };
-        return if st.needs_update() {
-            st.latest_version.as_deref().map_or_else(
-                || format!("{base} · update available"),
-                |latest| format!("{base} · update to {latest}"),
-            )
-        } else if st.update_available == Some(false) {
-            format!("{base} · up to date")
-        } else {
-            base
-        };
-    }
-    String::from("Not installed")
 }

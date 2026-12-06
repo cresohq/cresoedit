@@ -19,16 +19,25 @@ pub enum ProviderId {
     OpenCode,
     /// Pi coding agent through the `pi-acp` adapter.
     Pi,
+    /// GitHub Copilot CLI (`copilot --acp --stdio`).
+    Copilot,
+    /// Qwen Code CLI (`qwen --acp`).
+    Qwen,
+    /// xAI Grok Build CLI (`grok agent stdio`).
+    Grok,
 }
 
 /// Ordered list of all built-in CLI providers shown in setup and switchers.
-pub const ALL_PROVIDERS: [ProviderId; 6] = [
+pub const ALL_PROVIDERS: [ProviderId; 9] = [
     ProviderId::Antigravity,
     ProviderId::Codex,
     ProviderId::Cursor,
     ProviderId::Claude,
     ProviderId::OpenCode,
     ProviderId::Pi,
+    ProviderId::Copilot,
+    ProviderId::Qwen,
+    ProviderId::Grok,
 ];
 
 impl ProviderId {
@@ -41,6 +50,9 @@ impl ProviderId {
             Self::Claude => "claude",
             Self::OpenCode => "opencode",
             Self::Pi => "pi",
+            Self::Copilot => "copilot",
+            Self::Qwen => "qwen",
+            Self::Grok => "grok",
         }
     }
 
@@ -53,6 +65,9 @@ impl ProviderId {
             Self::Claude => "Claude Code",
             Self::OpenCode => "OpenCode",
             Self::Pi => "Pi",
+            Self::Copilot => "Copilot",
+            Self::Qwen => "Qwen Code",
+            Self::Grok => "Grok",
         }
     }
 
@@ -65,6 +80,9 @@ impl ProviderId {
             Self::Claude => "CLD",
             Self::OpenCode => "OC",
             Self::Pi => "PI",
+            Self::Copilot => "CP",
+            Self::Qwen => "QW",
+            Self::Grok => "GRK",
         }
     }
 
@@ -77,6 +95,9 @@ impl ProviderId {
             Self::Claude => &["claude-agent-acp"],
             Self::OpenCode => &["opencode"],
             Self::Pi => &["pi-acp"],
+            Self::Copilot => &["copilot"],
+            Self::Qwen => &["qwen"],
+            Self::Grok => &["grok"],
         }
     }
 
@@ -89,6 +110,9 @@ impl ProviderId {
             Self::Claude => "CLAUDE_AGENT_ACP_BIN",
             Self::OpenCode => "OPENCODE_BIN",
             Self::Pi => "PI_ACP_BIN",
+            Self::Copilot => "COPILOT_BIN",
+            Self::Qwen => "QWEN_BIN",
+            Self::Grok => "GROK_BIN",
         }
     }
 
@@ -107,15 +131,25 @@ impl ProviderId {
             Self::Pi => {
                 r#"npm install -g --prefix "$HOME/.npm-global" @earendil-works/pi-coding-agent pi-acp"#
             }
+            Self::Copilot => "curl -fsSL https://gh.io/copilot-install | bash",
+            Self::Qwen => {
+                "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash"
+            }
+            Self::Grok => "curl -fsSL https://x.ai/cli/install.sh | bash",
         }
     }
 
     /// Human-readable description of the underlying protocol used to drive this CLI.
     pub const fn protocol_label(self) -> &'static str {
         match self {
-            Self::Antigravity | Self::Cursor | Self::Claude | Self::OpenCode | Self::Pi => {
-                "ACP (JSON-RPC 2.0)"
-            }
+            Self::Antigravity
+            | Self::Cursor
+            | Self::Claude
+            | Self::OpenCode
+            | Self::Pi
+            | Self::Copilot
+            | Self::Qwen
+            | Self::Grok => "ACP (JSON-RPC 2.0)",
             Self::Codex => "App Server (JSON-RPC 2.0)",
         }
     }
@@ -132,6 +166,9 @@ impl ProviderId {
             Self::Codex => Some("CODEX_HOME"),
             Self::Cursor => Some("CURSOR_CONFIG_DIR"),
             Self::Claude => Some("CLAUDE_CONFIG_DIR"),
+            Self::Copilot => Some("COPILOT_HOME"),
+            Self::Qwen => Some("QWEN_HOME"),
+            Self::Grok => Some("GROK_HOME"),
         }
     }
 
@@ -144,6 +181,9 @@ impl ProviderId {
             Self::Pi => Some(
                 "Configure a local model or run pi in a terminal and use /login to connect a model provider.",
             ),
+            Self::Qwen => {
+                Some("Run qwen in a terminal and use /auth to sign in or connect a model provider.")
+            }
             _ => None,
         }
     }
@@ -167,6 +207,9 @@ impl ProviderId {
             Self::Claude => "https://claude.ai/settings/usage",
             Self::OpenCode => "https://opencode.ai/docs/cli/providers/",
             Self::Pi => "https://pi.dev/",
+            Self::Copilot => "https://github.com/settings/copilot",
+            Self::Qwen => "https://github.com/QwenLM/qwen-code",
+            Self::Grok => "https://console.x.ai",
         }
     }
 
@@ -179,6 +222,9 @@ impl ProviderId {
             "claude" | "claude-code" => Some(Self::Claude),
             "opencode" | "open-code" => Some(Self::OpenCode),
             "pi" | "pi-acp" => Some(Self::Pi),
+            "copilot" | "copilot-cli" | "github-copilot" => Some(Self::Copilot),
+            "qwen" | "qwen-code" => Some(Self::Qwen),
+            "grok" | "grok-build" => Some(Self::Grok),
             _ => None,
         }
     }
@@ -250,7 +296,9 @@ impl CliStatus {
                 ProviderId::Claude | ProviderId::Pi => {
                     self.install_method == Some(InstallMethod::Npm)
                 }
-                ProviderId::OpenCode => self.install_method != Some(InstallMethod::Custom),
+                ProviderId::OpenCode | ProviderId::Qwen => {
+                    self.install_method != Some(InstallMethod::Custom)
+                }
                 _ => true,
             }
     }
@@ -274,5 +322,23 @@ mod tests {
             assert_eq!(ProviderId::parse(provider.as_str()), Some(provider));
         }
         Ok(())
+    }
+
+    #[test]
+    fn new_providers_have_names_badges_and_profile_homes() {
+        for (provider, name, badge, home) in [
+            (ProviderId::Copilot, "Copilot", "CP", "COPILOT_HOME"),
+            (ProviderId::Qwen, "Qwen Code", "QW", "QWEN_HOME"),
+            (ProviderId::Grok, "Grok", "GRK", "GROK_HOME"),
+        ] {
+            assert_eq!(provider.display_name(), name);
+            assert_eq!(provider.short_badge(), badge);
+            assert_eq!(provider.profile_env_var(), Some(home));
+            assert_eq!(provider.protocol_label(), "ACP (JSON-RPC 2.0)");
+        }
+        assert!(ProviderId::Qwen.terminal_login_hint().is_some());
+        assert!(ProviderId::Copilot.terminal_login_hint().is_none());
+        assert!(ProviderId::Grok.terminal_login_hint().is_none());
+        assert_eq!(ProviderId::parse("qwen-code"), Some(ProviderId::Qwen));
     }
 }

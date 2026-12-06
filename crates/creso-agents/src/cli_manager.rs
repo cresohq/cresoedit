@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -21,21 +21,6 @@ use crate::{
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
 const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// Maximum time allowed for remote latest-version lookups.
-const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(8);
-
-/// Antigravity standalone release manifests (`{os}_{arch}.json`).
-const ANTIGRAVITY_MANIFEST_BASE: &str =
-    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
-
-/// Codex standalone release channel metadata.
-const CODEX_LATEST_CHANNEL_URL: &str = "https://releases.openai.com/codex/channels/latest";
-
-/// Latest stable npm release of the Claude Code ACP adapter.
-const CLAUDE_ACP_LATEST_URL: &str =
-    "https://registry.npmjs.org/@agentclientprotocol%2fclaude-agent-acp/latest";
-const PI_ACP_LATEST_URL: &str = "https://registry.npmjs.org/pi-acp/latest";
-
 /// Builds a PATH string enriched with standard macOS / Unix CLI install locations so GUI-launched
 /// CresoEdit reliably discovers `~/.local/bin`, Homebrew, npm global bins, and Cargo bins.
 pub fn enriched_path_env() -> String {
@@ -49,6 +34,7 @@ pub fn enriched_path_env() -> String {
             ".cargo/bin",
             ".antigravity/bin",
             ".opencode/bin",
+            ".grok/bin",
             "bin",
         ] {
             let candidate = home.join(rel);
@@ -84,28 +70,25 @@ pub fn enriched_path_env() -> String {
 
 /// Resolves a provider binary path from custom overrides, environment variable, or enriched PATH.
 pub fn resolve_binary(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
+    resolve_override(provider, custom_override).or_else(|| search_enriched_path(provider).path)
+}
+
+/// Returns the user's explicit binary (custom path, then the provider's env variable).
+fn resolve_override(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
     if let Some(path) = custom_override
         && is_executable_file(path)
     {
         return Some(path.to_path_buf());
     }
-    if let Ok(env_path) = env::var(provider.env_override_var()) {
-        let candidate = PathBuf::from(env_path);
-        if is_executable_file(&candidate) {
-            return Some(candidate);
-        }
-    }
+    env::var(provider.env_override_var())
+        .ok()
+        .map(PathBuf::from)
+        .filter(|candidate| is_executable_file(candidate))
+}
 
+fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
     let search_path = enriched_path_env();
-    for dir in env::split_paths(&search_path) {
-        for name in provider.binary_names() {
-            let candidate = dir.join(name);
-            if is_executable_file(&candidate) {
-                return Some(candidate);
-            }
-        }
-    }
-    None
+    binary_identity::search_dirs(provider, env::split_paths(&search_path), is_executable_file)
 }
 
 /// Infers how a CLI binary was installed based on its canonical path.
@@ -115,12 +98,12 @@ pub fn infer_install_method(path: &Path, is_custom: bool) -> InstallMethod {
     }
     let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let text = resolved.to_string_lossy();
-    if text.contains("node_modules") {
+    // Homebrew formulas of npm packages (e.g. `qwen-code`) keep a `node_modules` tree in the Cellar.
+    if text.contains("/Cellar/") || text.contains("/Caskroom/") {
+        InstallMethod::Homebrew
+    } else if text.contains("node_modules") {
         InstallMethod::Npm
-    } else if text.contains("/opt/homebrew/")
-        || text.contains("/Cellar/")
-        || text.contains("/Caskroom/")
-    {
+    } else if text.contains("/opt/homebrew/") {
         InstallMethod::Homebrew
     } else if text.contains(".npm") || text.contains(".nvm") {
         InstallMethod::Npm
@@ -132,11 +115,15 @@ pub fn infer_install_method(path: &Path, is_custom: bool) -> InstallMethod {
 /// Probes a single provider CLI and returns its installation and version status.
 pub fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
     let custom_matched = custom_override.is_some_and(is_executable_file);
-    probe_detected_cli(
-        provider,
-        resolve_binary(provider, custom_override),
-        custom_matched,
-    )
+    if let Some(binary) = resolve_override(provider, custom_override) {
+        return probe_detected_cli(provider, Some(binary), custom_matched);
+    }
+    let search = search_enriched_path(provider);
+    let mut status = probe_detected_cli(provider, search.path, false);
+    if let (false, Some(skipped)) = (status.is_installed(), search.skipped) {
+        status.detail = Some(skipped.to_owned());
+    }
+    status
 }
 
 fn probe_detected_cli(
@@ -159,7 +146,15 @@ fn probe_detected_cli(
 
     let install_method = Some(infer_install_method(&binary_path, custom_matched));
     let (version, healthy, detail) = match probe_cli_version(provider, &binary_path) {
-        Ok(version) => (version, true, None),
+        Ok(version) => {
+            let foreign = version
+                .as_deref()
+                .and_then(|line| binary_identity::foreign_version_detail(provider, line));
+            foreign.map_or_else(
+                || (version, true, None),
+                |foreign| (None, false, Some(foreign.to_owned())),
+            )
+        }
         Err(err) => (None, false, Some(err)),
     };
 
@@ -194,9 +189,13 @@ fn probe_cli_version(provider: ProviderId, binary: &Path) -> Result<Option<Strin
         .map(ToOwned::to_owned))
 }
 
+mod binary_identity;
 #[cfg(test)]
 mod detection_tests;
+mod update_check;
 mod update_command;
+
+use update_check::enrich_update_availability;
 
 pub use update_command::update_shell_command;
 
@@ -269,14 +268,13 @@ pub fn spawn_account_login(
     let command = match provider {
         ProviderId::Antigravity => format!("{quoted} acp --login"),
         ProviderId::Claude => format!("{quoted} --cli auth login"),
-        ProviderId::Codex | ProviderId::Cursor => format!("{quoted} login"),
-        ProviderId::OpenCode | ProviderId::Pi => {
-            return Err(AgentError::Unsupported(
-                provider
-                    .terminal_login_hint()
-                    .unwrap_or_default()
-                    .to_owned(),
-            ));
+        ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => format!("{quoted} login"),
+        ProviderId::Grok => format!("{quoted} login || {quoted} login --device-auth"),
+        ProviderId::OpenCode | ProviderId::Pi | ProviderId::Qwen => {
+            return Err(AgentError::Unsupported(terminal_login_message(
+                provider,
+                &env_overrides,
+            )));
         }
     };
     spawn_streaming_shell_task(
@@ -289,6 +287,18 @@ pub fn spawn_account_login(
         tx,
     );
     Ok(())
+}
+
+/// Explains how to sign in from a terminal, naming the profile directory for isolated accounts.
+fn terminal_login_message(provider: ProviderId, env_overrides: &[(String, String)]) -> String {
+    let hint = provider.terminal_login_hint().unwrap_or_default();
+    match env_overrides.first() {
+        Some((var, dir)) => format!(
+            "{hint} For this account, start it with {var}={} in front.",
+            shell_quote(dir)
+        ),
+        None => hint.to_owned(),
+    }
 }
 
 /// Probes the signed-in account identity for a provider and profile.
@@ -318,7 +328,12 @@ pub fn probe_account_hint(
                 run_probe_with_exit(binary_path, &["--cli", "auth", "status"], &env, Some(1))?;
             parse_claude_account_hint(&output)
         }
-        ProviderId::Antigravity | ProviderId::OpenCode | ProviderId::Pi => Ok(None),
+        ProviderId::Antigravity
+        | ProviderId::OpenCode
+        | ProviderId::Pi
+        | ProviderId::Copilot
+        | ProviderId::Qwen
+        | ProviderId::Grok => Ok(None),
     }
 }
 
@@ -582,236 +597,6 @@ fn strip_case_insensitive_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a 
     } else {
         None
     }
-}
-
-fn enrich_update_availability(status: &mut CliStatus) {
-    let Some(binary) = status.binary_path.as_deref() else {
-        return;
-    };
-    let outcome = match status.provider {
-        ProviderId::Cursor => probe_cursor_update(binary),
-        ProviderId::Antigravity => probe_antigravity_update(status.version.as_deref()),
-        ProviderId::Codex => probe_codex_update(status.version.as_deref()),
-        ProviderId::Claude => {
-            probe_npm_adapter_update(CLAUDE_ACP_LATEST_URL, status.version.as_deref())
-        }
-        ProviderId::Pi => probe_npm_adapter_update(PI_ACP_LATEST_URL, status.version.as_deref()),
-        ProviderId::OpenCode => return,
-    };
-    match outcome {
-        Ok(check) => {
-            status.latest_version = Some(check.latest_version);
-            status.update_available = Some(check.update_available);
-        }
-        Err(err) => {
-            debug!(
-                provider = status.provider.as_str(),
-                error = %err,
-                "CLI update check failed"
-            );
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct UpdateCheck {
-    latest_version: String,
-    update_available: bool,
-}
-
-#[derive(Debug, Deserialize)]
-struct CursorAboutJson {
-    #[serde(default, rename = "latestVersion")]
-    latest_version: Option<String>,
-    #[serde(default, rename = "latestStatus")]
-    latest_status: Option<String>,
-    #[serde(default, rename = "cliVersion")]
-    cli_version: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct VersionManifest {
-    version: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct CodexChannelLatest {
-    #[serde(default)]
-    tag_name: Option<String>,
-}
-
-fn probe_cursor_update(binary: &Path) -> Result<UpdateCheck, String> {
-    let output = run_probe_command(binary, &["about", "--format", "json"], &[])?;
-    let about: CursorAboutJson =
-        serde_json::from_str(output.trim()).map_err(|err| format!("cursor about json: {err}"))?;
-    let latest = about
-        .latest_version
-        .filter(|v| !v.is_empty())
-        .ok_or_else(|| String::from("cursor about missing latestVersion"))?;
-    let current = about
-        .cli_version
-        .filter(|v| !v.is_empty())
-        .unwrap_or_default();
-    let update_available = match about.latest_status.as_deref() {
-        Some("update_available") => true,
-        Some("up_to_date") => false,
-        _ => !current.is_empty() && version_is_newer(&latest, &current),
-    };
-    Ok(UpdateCheck {
-        latest_version: latest,
-        update_available,
-    })
-}
-
-fn probe_antigravity_update(current_version: Option<&str>) -> Result<UpdateCheck, String> {
-    let platform = antigravity_manifest_platform()
-        .ok_or_else(|| String::from("unsupported platform for antigravity update check"))?;
-    let url = format!("{ANTIGRAVITY_MANIFEST_BASE}/{platform}.json");
-    let body = http_get_text(&url)?;
-    let manifest: VersionManifest =
-        serde_json::from_str(&body).map_err(|err| format!("antigravity manifest: {err}"))?;
-    Ok(finish_remote_update_check(
-        current_version,
-        manifest.version,
-    ))
-}
-
-fn probe_codex_update(current_version: Option<&str>) -> Result<UpdateCheck, String> {
-    let body = http_get_text(CODEX_LATEST_CHANNEL_URL)?;
-    let channel: CodexChannelLatest =
-        serde_json::from_str(&body).map_err(|err| format!("codex channel: {err}"))?;
-    let tag = channel
-        .tag_name
-        .filter(|v| !v.is_empty())
-        .ok_or_else(|| String::from("codex channel missing tag_name"))?;
-    let latest = normalize_version_token(&tag)
-        .ok_or_else(|| format!("could not parse codex tag '{tag}'"))?
-        .to_owned();
-    Ok(finish_remote_update_check(current_version, latest))
-}
-
-fn probe_npm_adapter_update(
-    url: &str,
-    current_version: Option<&str>,
-) -> Result<UpdateCheck, String> {
-    let body = http_get_text(url)?;
-    let manifest: VersionManifest =
-        serde_json::from_str(&body).map_err(|err| format!("npm ACP adapter manifest: {err}"))?;
-    Ok(finish_remote_update_check(
-        current_version,
-        manifest.version,
-    ))
-}
-
-fn finish_remote_update_check(
-    current_version: Option<&str>,
-    latest_version: String,
-) -> UpdateCheck {
-    let update_available = current_version
-        .and_then(normalize_version_token)
-        .is_some_and(|current| version_is_newer(&latest_version, current));
-    UpdateCheck {
-        latest_version,
-        update_available,
-    }
-}
-
-fn http_get_text(url: &str) -> Result<String, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .timeout_global(Some(UPDATE_CHECK_TIMEOUT))
-        .build()
-        .into();
-    let mut response = agent
-        .get(url)
-        .header("User-Agent", "CresoEdit")
-        .call()
-        .map_err(|err| format!("GET {url}: {err}"))?;
-    let mut body = String::new();
-    response
-        .body_mut()
-        .as_reader()
-        .take(64 * 1024)
-        .read_to_string(&mut body)
-        .map_err(|err| format!("read {url}: {err}"))?;
-    Ok(body)
-}
-
-fn antigravity_manifest_platform() -> Option<&'static str> {
-    let os = match env::consts::OS {
-        "macos" => "darwin",
-        "linux" => "linux",
-        _ => return None,
-    };
-    let arch = match env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "amd64",
-        _ => return None,
-    };
-    Some(match (os, arch) {
-        ("darwin", "arm64") => "darwin_arm64",
-        ("darwin", "amd64") => "darwin_amd64",
-        ("linux", "arm64") => "linux_arm64",
-        ("linux", "amd64") => "linux_amd64",
-        _ => return None,
-    })
-}
-
-/// Extracts a comparable version token from CLI/`--version` or release-tag text.
-fn normalize_version_token(raw: &str) -> Option<&str> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let without_prefix = trimmed
-        .strip_prefix("rust-v")
-        .or_else(|| trimmed.strip_prefix("v"))
-        .unwrap_or(trimmed);
-    let candidate = without_prefix
-        .split_whitespace()
-        .find(|part| part.chars().next().is_some_and(|c| c.is_ascii_digit()))
-        .unwrap_or(without_prefix)
-        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_');
-    if candidate.is_empty() {
-        None
-    } else {
-        Some(candidate)
-    }
-}
-
-/// Returns `true` when `latest` is strictly newer than `current`.
-fn version_is_newer(latest: &str, current: &str) -> bool {
-    let Some(latest_n) = normalize_version_token(latest) else {
-        return latest.trim() != current.trim();
-    };
-    let Some(current_n) = normalize_version_token(current) else {
-        return true;
-    };
-    if latest_n == current_n {
-        return false;
-    }
-    match (
-        parse_version_parts(latest_n),
-        parse_version_parts(current_n),
-    ) {
-        (Some(latest_parts), Some(current_parts)) => latest_parts > current_parts,
-        _ => latest_n != current_n,
-    }
-}
-
-fn parse_version_parts(version: &str) -> Option<Vec<u64>> {
-    let primary = version.split('-').next().unwrap_or(version);
-    let mut parts = Vec::new();
-    for piece in primary.split('.') {
-        if piece.is_empty() {
-            return None;
-        }
-        let Ok(value) = piece.parse::<u64>() else {
-            return None;
-        };
-        parts.push(value);
-    }
-    if parts.is_empty() { None } else { Some(parts) }
 }
 
 fn parse_models_table(output: &str) -> Vec<ModelInfo> {
