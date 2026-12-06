@@ -13,8 +13,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, TitleBar};
 use gpui_kit::{
     App, AppContext as _, ClickEvent, Context, Decorations, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, WeakEntity, Window, div, px, rems,
+    IntoElement, MouseButton, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, div, px, rems,
 };
 
 use crate::workspace::CresoWorkspace;
@@ -114,7 +114,8 @@ impl Render for WindowTitleBar {
         let theme = cx.theme();
         let (hover_surface, hover_text) = (theme.secondary_hover, theme.foreground);
         // A plain element like the buttons of the status bar: a `Button` would add a focus
-        // stop to the bar.
+        // stop to the bar. It takes the press like the window buttons do, so the bar does not
+        // turn a click with the smallest motion into a window move.
         let menu = div()
             .id("app-menu-button")
             .flex()
@@ -126,6 +127,10 @@ impl Render for WindowTitleBar {
             .text_color(muted)
             .hover(move |style| style.bg(hover_surface).text_color(hover_text))
             .tooltip(|window, cx| Tooltip::new("Menu").build(window, cx))
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
             .on_click(Self::open_menu)
             .child(Icon::new(LucideIcon::Menu).small());
         let mut content = div()
