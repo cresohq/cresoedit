@@ -52,6 +52,18 @@ pub fn app_state_dir() -> PathBuf {
     app_support_dir()
 }
 
+/// Resolves the directory for the lock and socket of the running instance.
+///
+/// `$XDG_RUNTIME_DIR/cresoedit` on Linux. Without a runtime directory (and on other platforms)
+/// it is `run/` in [`app_state_dir`].
+#[must_use]
+pub fn runtime_dir() -> PathBuf {
+    dirs::runtime_dir().map_or_else(
+        || app_state_dir().join("run"),
+        |runtime| runtime.join(APP_DIR_NAME),
+    )
+}
+
 /// Resolves the directory used for rotating logs and crash reports.
 #[must_use]
 pub fn logs_dir() -> PathBuf {

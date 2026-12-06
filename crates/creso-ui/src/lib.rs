@@ -37,6 +37,7 @@ mod git_blame;
 mod git_panel;
 mod icon_pack_registry;
 mod language_addons;
+mod launch;
 mod local_history;
 mod menu;
 mod minimap;
@@ -98,6 +99,11 @@ pub fn run() -> Result<(), UiError> {
         "Launching CresoEdit UI"
     );
 
+    let Some(launch) = launch::claim_instance() else {
+        info!("Handed this launch to the running CresoEdit");
+        return Ok(());
+    };
+
     let app = gpui_kit::application().with_assets(assets::CresoAssets);
     app.on_reopen(|cx| {
         app_state::handle_reopen(cx);
@@ -107,6 +113,7 @@ pub fn run() -> Result<(), UiError> {
         ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
         app_state::bootstrap(metadata, cx);
+        launch.start(cx);
     });
 
     Ok(())

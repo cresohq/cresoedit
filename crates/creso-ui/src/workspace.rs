@@ -11,6 +11,7 @@ mod editor_commands;
 mod editor_sync;
 mod editorconfig;
 mod keyboard;
+mod launch;
 mod preferences;
 pub(crate) mod render_cx;
 mod session;

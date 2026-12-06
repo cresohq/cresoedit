@@ -11,6 +11,7 @@ pub mod config;
 mod config_share;
 pub mod document;
 pub mod file_kind;
+pub mod file_uri;
 pub mod font;
 pub mod formatter;
 pub mod git_settings;
@@ -20,6 +21,7 @@ pub mod indent_detect;
 pub mod language;
 pub mod language_addons;
 pub mod large_file;
+pub mod launch;
 pub mod layout;
 pub mod paths;
 pub mod prompt_skills;
@@ -54,6 +56,7 @@ pub use document::{
     rope_contains_cr,
 };
 pub use file_kind::FileKind;
+pub use file_uri::file_uri_path;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use indent_detect::{detect_indent_width, detect_rope_indent_width};
@@ -65,6 +68,7 @@ pub use large_file::{
     MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, exceeds_syntax_highlight_limits,
     rope_exceeds_syntax_highlight_limits,
 };
+pub use launch::LaunchRequest;
 pub use layout::{
     DEFAULT_SPLIT_RATIO, DropZone, EditorPane, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, PaneId, SplitAxis,
     SplitNode, SplitTree, detect_drop_zone,
@@ -75,7 +79,7 @@ pub use line_ops::{
 };
 pub use paths::{
     app_data_dir, app_state_dir, app_support_dir, crash_last_path, crash_pending_path,
-    ensure_logs_dir, logs_dir, take_pending_crash_notice, write_crash_report,
+    ensure_logs_dir, logs_dir, runtime_dir, take_pending_crash_notice, write_crash_report,
 };
 pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
