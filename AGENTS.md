@@ -141,10 +141,11 @@ When publishing an authorized stable CresoEdit app release, post one announcemen
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example the overnight queue) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
 
-`./scripts/agent-queue.sh` runs the unattended queue: it starts a fresh Claude Code agent per `agent:ready` issue (issues labeled `priority` first, then oldest first) and waits for it to finish before the next one. An issue that says `Depends on #N` waits until #N is closed, which happens when its PR is merged. With `--branch <name>`, all issues stack on one integration branch instead (§7.4). Logs go to `target/agent-queue/`.
+`./scripts/agent-queue.sh` runs the unattended queue: it starts a fresh Claude Code agent per `agent:ready` issue (issues labeled `priority` first, then oldest first) and waits for it to finish before the next one. It skips issues whose `platform:` label names another operating system than the machine it runs on (§7.1). An issue that says `Depends on #N` waits until #N is closed, which happens when its PR is merged. With `--branch <name>`, all issues stack on one integration branch instead (§7.4). Logs go to `target/agent-queue/`.
 
 ### 7.1 Issues
 - Unattended work starts only from an open issue in `cresohq/cresoedit` with the `agent:ready` label (in a chat, the user's request is enough). The user writes the issue or asks an agent to write it from the [agent task template](.github/ISSUE_TEMPLATE/agent-task.md).
+- **Platform label.** An issue labeled `platform:linux` (or `platform:macos`) must be implemented, checked (`./scripts/check.sh`), and tested in the app on a machine that runs that operating system, by an agent running on that machine itself: not through SSH, a VM, or cross-compilation from another machine. On any other machine, do not start it: leave the labels as they are and tell the user (the queue skips it there). Add the label when writing an issue whose acceptance criteria need that OS to build, run, or verify the change.
 - **Decide technical questions yourself** (§3.3). **Do not guess on product questions** (scope, naming, defaults the issue does not settle, UI that users will see in a way the issue does not describe). Ask them in an issue comment, replace `agent:ready` with `agent:blocked`, and stop.
 
 **Writing an issue.** When the user asks to turn something into an issue (in any chat, or with `/issue`), or you find out-of-scope work during a task:
@@ -152,7 +153,7 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 2. Read the code involved so the issue names the real files, the current behavior, and the constraints. Do not implement anything.
 3. One issue is one feature the user notices, with all its parts as acceptance criteria. Do not split by layer or step (protocol, backend, view, saving, publishing): every issue costs its own `check.sh` run, review, and merge, and every split adds a dependency and merge conflicts. Size is not a reason to split: an agent run takes minutes, not hours. Split only into separate features that each make sense to a user on their own, and write `Depends on #N` where the order matters.
 4. Fill in every section of the template and create the issue with `gh issue create --title … --body-file …`. Product decisions the user has not made go under **Open questions**; do not answer them yourself.
-5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`. Add `agent:ready` only when the user asks for it and **Open questions** says `None.`
+5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`, plus a platform label when the work needs a specific OS (see above). Add `agent:ready` only when the user asks for it and **Open questions** says `None.`
 6. Reply with the issue link and the open questions, if any.
 
 ### 7.2 Workflow per issue
