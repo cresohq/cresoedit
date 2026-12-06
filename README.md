@@ -31,7 +31,7 @@
   <a href="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml"><img src="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
   <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6e7781" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6e7781" alt="GPL-3.0 License"></a>
   <a href="https://github.com/jaywcjlove/awesome-mac#ides"><img src="https://awesome.re/mentioned-badge.svg" alt="Mentioned in Awesome Mac"></a>
   <a href="https://github.com/abordage/awesome-mac#-50-rising"><img src="https://img.shields.io/badge/mentioned%20in-Awesome%20Mac%20%28abordage%29-8a3d76" alt="Mentioned in Awesome Mac by abordage"></a>
   <a href="https://github.com/zed-industries/awesome-gpui#developer-tools"><img src="https://img.shields.io/badge/mentioned%20in-Awesome%20GPUI-0e7490" alt="Mentioned in Awesome GPUI"></a>
@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/fd143429-54f6-49f9-837e-e329a96a2be4
 - **Bring your own agent.** Nine agent CLIs in one chat UI. Turn on the ones you use, switch provider or account mid-conversation, and keep the subscriptions you already have.
 - **Agents that ship.** Creso Pilot works through your `agent:ready` issues one by one and ends each with a pull request. Agents review PRs, fix merge conflicts, and write test notes for you.
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
-- **Local-first and open source.** No telemetry, MIT licensed. The Remote Companion runs on your own network and is off until you turn it on.
+- **Local-first and open source.** No telemetry, licensed under the GPL-3.0. The Remote Companion runs on your own network and is off until you turn it on.
 
 ![CresoEdit with a Claude Code chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
 
@@ -264,4 +264,6 @@ Maintainers: local app bundles, signed releases, and Sparkle updates are documen
 
 ## License
 
-[MIT](LICENSE) · [Third-party notices](licenses/README.md)
+Copyright © 2026 Bennet Witczak and contributors. CresoEdit is free software under the [GNU General Public License v3.0 or later](LICENSE).
+
+[GPL-3.0-or-later](LICENSE) · [Third-party notices](licenses/README.md)

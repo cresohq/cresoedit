@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- CresoEdit is now licensed under the GNU General Public License v3.0 or later (previously MIT). The license notices now name espeak-ng, the speech engine behind Piper read-aloud voices.
 - Claude now cancels a wake-up it scheduled only as a fallback ("in 30 minutes or when the task finishes") once the background work is done. The chat stops showing "Waiting · wakes …", and Creso Pilot and agent reviews no longer wait for a wake-up that is not needed anymore.
 - Agent CLIs you turned off under Settings → Agents no longer trigger the "CLI update available" notice or count toward **Update All**.
 
