@@ -149,10 +149,10 @@ impl CresoWorkspace {
     pub(super) fn on_toggle_sidebar(
         &mut self,
         _: &ToggleSidebar,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.toggle_sidebar(cx);
+        self.toggle_sidebar(window, cx);
     }
 
     pub(super) fn on_toggle_sidebar_position(

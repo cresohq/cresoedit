@@ -60,7 +60,7 @@ impl CresoWorkspace {
                 if visible { "On" } else { "Off" },
                 visible,
                 cx,
-                |this, _, cx| this.toggle_sidebar(cx),
+                Self::toggle_sidebar,
             ),
             cx,
         )

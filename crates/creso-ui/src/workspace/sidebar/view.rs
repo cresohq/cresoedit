@@ -11,8 +11,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement,
-    Styled, Subscription, WeakEntity, Window, div, px,
+    App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    StyleRefinement, Styled, Subscription, WeakEntity, Window, div, px,
 };
 
 use creso_core::SidebarPosition;
@@ -25,6 +25,7 @@ use crate::pilot::{PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 use crate::workspace::CresoWorkspace;
+use crate::workspace::focus_fallback::SIDEBAR_CONTEXT;
 
 pub(crate) struct SidebarView {
     workspace: WeakEntity<CresoWorkspace>,
@@ -235,6 +236,8 @@ impl Render for SidebarView {
             && !window.is_fullscreen()
             && chrome.position == SidebarPosition::Left;
         let mut container = div()
+            // Lets hiding the sidebar tell whether it held the focus.
+            .key_context(SIDEBAR_CONTEXT)
             .flex()
             .flex_col()
             .flex_shrink_0()

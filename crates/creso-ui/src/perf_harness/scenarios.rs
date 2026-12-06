@@ -3,6 +3,8 @@
 //! Scenario names are keys in the baseline files; renaming one needs a baseline update on
 //! macOS and on Linux.
 
+mod focus;
+
 use std::time::Duration;
 
 use gpui_kit::component::input::{FoldRange, Position};
