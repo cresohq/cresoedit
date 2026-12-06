@@ -132,6 +132,18 @@ impl PdfView {
         let Some((index, point)) = self.page_point_at(event.position) else {
             return;
         };
+        if event.modifiers.secondary(cx) {
+            // ⌘-click picks pages for the page tools without opening the Pages panel.
+            if !self.selected_pages.remove(&index) {
+                self.selected_pages.insert(index);
+            }
+            self.selection = None;
+            cx.notify();
+            return;
+        }
+        if !event.modifiers.shift {
+            self.selected_pages.clear();
+        }
         self.selected_highlight = self.highlight_at(index, point);
         if self.selected_highlight.is_some() {
             self.selection = None;

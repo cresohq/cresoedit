@@ -162,6 +162,10 @@ impl Render for PdfView {
             .on_action(cx.listener(|this, _: &PdfCopy, _, cx| this.copy_selection(cx)))
             .on_action(cx.listener(|this, _: &PdfSelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &PdfFind, window, cx| this.open_find(window, cx)))
+            // ⌘F is also bound globally to Find in File; handle it here when it bubbles up.
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Search, window, cx| {
+                this.open_find(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &PdfUndo, _, cx| this.undo(cx)))
             .on_action(cx.listener(|this, _: &PdfRedo, _, cx| this.redo(cx)))
             .on_action(cx.listener(|this, _: &PdfDelete, _, cx| this.delete_selected(cx)))
