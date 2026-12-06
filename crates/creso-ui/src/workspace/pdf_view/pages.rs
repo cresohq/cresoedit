@@ -135,6 +135,9 @@ impl PdfView {
             .border_1()
             .border_color(theme.border)
             .overflow_hidden();
+        if self.selected_pages.contains(&page.index) {
+            element = element.border_2().border_color(theme.primary);
+        }
         if let Some(image) = self.cache.get(&key) {
             element = element.child(full_image(image));
         } else {

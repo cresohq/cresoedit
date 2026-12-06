@@ -669,7 +669,10 @@ impl CresoWorkspace {
             slot.state.update(cx, |editor, cx| editor.focus(window, cx));
         } else if let Some(view) = active.and_then(|doc_id| self.pdf_view(doc_id)) {
             let handle = gpui_kit::Focusable::focus_handle(view.read(cx), cx);
-            handle.focus(window, cx);
+            // Keep focus in the tab's own fields (page number, find).
+            if !handle.contains_focused(window, cx) {
+                handle.focus(window, cx);
+            }
         } else {
             // Keep workspace focus active when all tabs are closed so global shortcuts (`Cmd+T`,
             // `Cmd+N`, `Cmd+Y`, `Cmd+B`) continue working without clicking in the window.
