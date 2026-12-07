@@ -1,18 +1,21 @@
 use super::{
     StatusBarView,
-    model::{GitBadges, StatusBarModel},
+    model::{GitBadges, StatusBarModel, one_line},
 };
 use crate::{
-    agent_panel::AgentStatusBadge, color_preview::literal_to_hsla, git_panel::SidebarTab,
-    workspace::StatusLevel,
+    agent_panel::AgentStatusBadge,
+    color_preview::literal_to_hsla,
+    git_panel::SidebarTab,
+    workspace::{StatusLevel, StatusNotice},
 };
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
+    tooltip::Tooltip,
 };
 use gpui_kit::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px, rems,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
 impl Render for StatusBarView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -214,12 +217,20 @@ impl StatusBarView {
         let border_color = theme.border;
         let muted_text = theme.muted_foreground;
         let active_text = theme.foreground;
-        let error_text = theme.danger;
 
-        let mut left = div().flex().flex_row().items_center().gap_3();
+        // The left group takes what the right controls leave and clips anything that still does
+        // not fit; inside it the notice gives up its space first, then the path.
+        let mut left = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden();
 
         if let Some(git_badges) = &model.git {
-            left = left.child(self.render_git_badges(git_badges, cx));
+            left = left.child(self.render_git_badges(git_badges, cx).flex_shrink_0());
         }
 
         if let Some(identity_label) = &model.identity {
@@ -227,6 +238,8 @@ impl StatusBarView {
             left = left.child(
                 div()
                     .id("status-git-identity")
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
                     .px_1p5()
                     .rounded_sm()
                     .cursor_pointer()
@@ -240,18 +253,17 @@ impl StatusBarView {
         }
 
         if let Some(path) = &model.path {
-            left = left.child(div().text_color(active_text).child(path.clone()));
+            left = left.child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(active_text)
+                    .child(path.clone()),
+            );
         }
 
         if let Some(notice) = &model.notice {
-            let color = match notice.level {
-                StatusLevel::Info => muted_text,
-                StatusLevel::Error | StatusLevel::Crash => error_text,
-            };
-            left = left.child(div().text_color(color).child(notice.message.clone()));
-            if notice.level == StatusLevel::Crash {
-                left = left.child(crate::bug_report::crash_link(active_text, cx));
-            }
+            left = left.child(render_notice(notice, cx));
         }
 
         div()
@@ -264,6 +276,7 @@ impl StatusBarView {
             // workspace's flex column, so without an explicit width it shrinks to its content.
             .w_full()
             .h(rems(1.75))
+            .gap_3()
             .px_3()
             .bg(bar_surface)
             .border_t_1()
@@ -278,7 +291,11 @@ impl StatusBarView {
                 }),
             )
             .child(left)
-            .child(self.render_status_right_controls(model, cx))
+            .child(
+                self.render_status_right_controls(model, cx)
+                    .flex_shrink_0()
+                    .whitespace_nowrap(),
+            )
     }
 
     fn render_git_badges(&self, git: &GitBadges, cx: &Context<'_, Self>) -> Div {
@@ -374,5 +391,46 @@ impl StatusBarView {
                 }))
                 .into_any_element(),
         )
+    }
+}
+
+/// The notice on one line, ending in "…" when it does not fit, with the full message (all lines)
+/// in a tooltip. It only takes the room the rest of the bar leaves (`flex_1` starts from zero), so
+/// it shrinks before anything else; a crash link stays right next to the text.
+fn render_notice(notice: &StatusNotice, cx: &Context<'_, StatusBarView>) -> Div {
+    let theme = cx.theme();
+    let color = match notice.level {
+        StatusLevel::Info => theme.muted_foreground,
+        StatusLevel::Error | StatusLevel::Crash => theme.danger,
+    };
+    let full = SharedString::from(notice.message.clone());
+    let row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .flex_1()
+        .min_w_0()
+        .child(
+            div()
+                .id("status-notice")
+                .min_w_0()
+                .truncate()
+                .text_color(color)
+                .tooltip(move |window, cx| {
+                    Tooltip::new(full.clone())
+                        .max_w(rems(32.))
+                        .build(window, cx)
+                })
+                .child(one_line(&notice.message)),
+        );
+    if notice.level == StatusLevel::Crash {
+        row.child(
+            div()
+                .flex_shrink_0()
+                .child(crate::bug_report::crash_link(theme.foreground, cx)),
+        )
+    } else {
+        row
     }
 }
