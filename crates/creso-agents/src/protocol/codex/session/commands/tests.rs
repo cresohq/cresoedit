@@ -4,6 +4,7 @@ use serde_json::json;
 
 use super::{
     Invocation, classify, command_list, leading_command, parse_skills, review_target, skill_text,
+    user_input,
 };
 
 fn skill_paths() -> HashMap<String, String> {
@@ -104,4 +105,13 @@ fn reviews_uncommitted_changes_unless_instructions_are_given() {
 fn mentions_skills_with_a_dollar_sign() {
     assert_eq!(skill_text("/deploy now"), "$deploy now");
     assert_eq!(skill_text("plain"), "plain");
+}
+
+#[test]
+fn sends_markdown_only_prompts_unchanged() {
+    for prompt in ["1.", "-", "#", "---", "```"] {
+        assert_eq!(classify(prompt, &skill_paths()), Invocation::Plain);
+        let input = user_input(&Invocation::Plain, prompt, &[]);
+        assert_eq!(input, vec![json!({ "type": "text", "text": prompt })]);
+    }
 }

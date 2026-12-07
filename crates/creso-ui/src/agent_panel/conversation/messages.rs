@@ -1,11 +1,13 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
 use super::markdown::{agent_markdown_view, linkify_markdown_urls};
+use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
+use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -14,7 +16,8 @@ use gpui_kit::component::{
     input::Textarea,
 };
 use gpui_kit::{
-    App, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, WeakEntity, div, px,
 };
 
 impl AgentPanelView {
@@ -114,7 +117,7 @@ impl AgentPanelView {
             .child(Self::message_header("You", true, actions, cx))
             .children(Self::render_message_header_chips(header_chips, cx));
         if !body_blocks.is_empty() {
-            let mut body = self.render_message_body(local_id, id, body_blocks, cx);
+            let mut body = self.render_message_body(local_id, id, true, body_blocks, cx);
             if user_message_is_collapsible(&prompt.text) {
                 body = body
                     .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -172,7 +175,7 @@ impl AgentPanelView {
         let msg_id = msg.id;
         let collapsible = is_user && user_message_is_collapsible(&msg.text);
         let expanded = session.ui.expanded_user_messages.contains(&msg_id);
-        let mut body = self.render_message_body(local_id, msg_id, body_blocks, cx);
+        let mut body = self.render_message_body(local_id, msg_id, is_user, body_blocks, cx);
         if collapsible && !expanded {
             body = body
                 .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -255,6 +258,7 @@ impl AgentPanelView {
         &self,
         local_id: u64,
         msg_id: u64,
+        is_user: bool,
         body_blocks: Vec<MessageBlock<'_>>,
         cx: &App,
     ) -> Div {
@@ -264,12 +268,11 @@ impl AgentPanelView {
         if body_blocks.len() == 1
             && let Some(MessageBlock::Markdown(md)) = body_blocks.first()
         {
-            let linkified = linkify_markdown_urls(md);
-            return div().text_xs().text_color(fg).child(agent_markdown_view(
-                ("agent-msg-md", (local_id << 20) ^ msg_id),
-                linkified,
-                &ws,
-            ));
+            let key = (local_id << 20) ^ msg_id;
+            return div()
+                .text_xs()
+                .text_color(fg)
+                .child(markdown_block(key, md, is_user, &ws));
         }
 
         let chip_bg = theme.background.opacity(0.7);
@@ -277,13 +280,8 @@ impl AgentPanelView {
         for (block_idx, block) in body_blocks.into_iter().enumerate() {
             match block {
                 MessageBlock::Markdown(md) => {
-                    let linkified = linkify_markdown_urls(md);
                     let md_key = (local_id << 20) ^ (msg_id << 8) ^ (block_idx as u64);
-                    body = body.child(agent_markdown_view(
-                        ("agent-msg-md", md_key),
-                        linkified,
-                        &ws,
-                    ));
+                    body = body.child(markdown_block(md_key, md, is_user, &ws));
                 }
                 MessageBlock::InlineLine(parts) => {
                     let mut row = div()
@@ -545,4 +543,18 @@ impl AgentPanelView {
         }
         box_div
     }
+}
+
+/// A Markdown body block. Own messages whose Markdown would draw nothing (`1.`, `-`, `#`, …) show
+/// the typed text instead, so the bubble never looks empty.
+fn markdown_block(
+    key: u64,
+    md: &str,
+    is_user: bool,
+    ws: &WeakEntity<CresoWorkspace>,
+) -> AnyElement {
+    if is_user && user_body_display(md) == UserBodyDisplay::Raw {
+        return div().min_w_0().child(md.to_owned()).into_any_element();
+    }
+    agent_markdown_view(("agent-msg-md", key), linkify_markdown_urls(md), ws).into_any_element()
 }

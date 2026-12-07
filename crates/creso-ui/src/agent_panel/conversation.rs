@@ -15,6 +15,7 @@ mod queue;
 mod scheduled;
 mod timeline;
 mod tools;
+mod user_markdown;
 
 pub(super) use background::background_accent;
 pub(super) use changed_files::ChatFileStatsCache;
