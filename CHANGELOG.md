@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Remote Companion: coming back to the phone after a while now shows what happened in the meantime. When the page becomes visible again, it checks the connection and reconnects at once if it went stale, then reloads the open chat (including the agent's full last reply and whether it is still working), the chat list, Git, and Pilot. The chat keeps its scroll position when nothing changed, and a half-typed prompt stays in the composer.
 - Agent chat: a message that is only Markdown syntax, such as `1.`, `-`, `#`, `>`, or `---`, now shows in your message exactly as you typed it instead of as an empty bubble. Messages with real Markdown content look as before.
 - Long status bar messages, such as a multi-line Git error, stay on one line inside the bar and end with "…" when they do not fit. They no longer spill over the bar or push the controls on the right out of the window; the message gives up its room before the Git branch, identity, and file path do. Hover it to read the full message.
 - An open Markdown preview now follows its file when the file changes without typing: when an agent or another program writes it, after a Git checkout, discard, or branch switch, after project search & replace, a local history restore, or an agent rewind. Before, the preview only updated while you typed and stayed stale otherwise. It keeps its scroll position.

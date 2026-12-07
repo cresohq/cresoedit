@@ -134,6 +134,11 @@ export const api = {
   },
 };
 
+/** How long a liveness probe may wait for any message before the socket counts as dead. */
+const PROBE_TIMEOUT_MS = 4000;
+/** A connect attempt older than this is restarted when the page becomes visible again. */
+const STALE_CONNECT_MS = 5000;
+
 export class RemoteSocket {
   constructor({ onEvent, onStatus }) {
     this.onEvent = onEvent;
@@ -142,6 +147,8 @@ export class RemoteSocket {
     this.closed = false;
     this.backoffMs = 1000;
     this.timer = null;
+    this.probeTimer = null;
+    this.connectStartedAt = 0;
   }
 
   connect() {
@@ -151,14 +158,8 @@ export class RemoteSocket {
 
   close() {
     this.closed = true;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
+    this.clearTimers();
+    this.dropSocket();
     this.onStatus("offline");
   }
 
@@ -170,6 +171,67 @@ export class RemoteSocket {
     return false;
   }
 
+  /**
+   * Makes sure the socket is really alive, e.g. after the page was hidden. A suspended mobile
+   * browser may never deliver the close event of a dead socket, so a closed or stuck socket is
+   * replaced at once and an open one must answer a ping within PROBE_TIMEOUT_MS.
+   */
+  checkAlive() {
+    if (this.closed) return;
+    const ws = this.ws;
+    if (!ws || ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+      this.reconnectNow();
+      return;
+    }
+    if (ws.readyState === WebSocket.CONNECTING) {
+      if (Date.now() - this.connectStartedAt > STALE_CONNECT_MS) this.reconnectNow();
+      return;
+    }
+    if (this.probeTimer) return;
+    try {
+      ws.send(JSON.stringify({ type: "ping" }));
+    } catch {
+      this.reconnectNow();
+      return;
+    }
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      if (this.ws === ws) this.reconnectNow();
+    }, PROBE_TIMEOUT_MS);
+  }
+
+  /** Abandons the current socket (without waiting for its close event) and connects again. */
+  reconnectNow() {
+    if (this.closed) return;
+    this.clearTimers();
+    this.dropSocket();
+    this.backoffMs = 1000;
+    this.openSocket();
+  }
+
+  clearTimers() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (this.probeTimer) {
+      clearTimeout(this.probeTimer);
+      this.probeTimer = null;
+    }
+  }
+
+  dropSocket() {
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      try {
+        ws.close();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+
   openSocket() {
     if (this.closed) return;
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -178,13 +240,21 @@ export class RemoteSocket {
 
     const ws = new WebSocket(url);
     this.ws = ws;
+    this.connectStartedAt = Date.now();
 
     ws.addEventListener("open", () => {
+      if (this.ws !== ws) return;
       this.backoffMs = 1000;
       this.onStatus("online");
     });
 
     ws.addEventListener("message", (event) => {
+      if (this.ws !== ws) return;
+      // Any message proves the socket is alive.
+      if (this.probeTimer) {
+        clearTimeout(this.probeTimer);
+        this.probeTimer = null;
+      }
       try {
         const parsed = JSON.parse(event.data);
         this.onEvent(parsed);
@@ -194,7 +264,9 @@ export class RemoteSocket {
     });
 
     ws.addEventListener("close", () => {
-      if (this.closed) return;
+      if (this.closed || this.ws !== ws) return;
+      this.ws = null;
+      this.clearTimers();
       this.onStatus("reconnecting");
       const delay = this.backoffMs;
       this.backoffMs = Math.min(this.backoffMs * 1.6, 10000);
