@@ -29,6 +29,8 @@ const state = {
   pairingBusy: false,
   themeMode: loadThemeMode(), // "system" | "dark" | "light"
   alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
+  resyncSeq: 0, // bumped per reconnect resync; older resyncs drop their results
+  openChatRevision: 0, // bumped per live update of the open chat
 };
 
 const queueRenderKeys = new WeakMap();
@@ -53,6 +55,10 @@ systemColorQuery.addEventListener("change", () => {
 desktopLayoutQuery.addEventListener("change", () => {
   render();
 });
+// A suspended mobile browser may never report that the socket died: check it on return.
+document.addEventListener("visibilitychange", checkConnectionOnReturn);
+window.addEventListener("pageshow", checkConnectionOnReturn);
+window.addEventListener("online", checkConnectionOnReturn);
 registerServiceWorker();
 bootstrap();
 
@@ -166,10 +172,56 @@ function handleUnauthorized() {
   render();
 }
 
+function checkConnectionOnReturn() {
+  if (state.authed && document.visibilityState === "visible") {
+    socket.checkAlive();
+  }
+}
+
+/**
+ * Reloads everything the client shows after the server's `resync` event (sent on every connect
+ * and when this client fell behind), so updates missed while disconnected are not lost.
+ */
+async function resyncAfterReconnect() {
+  const seq = ++state.resyncSeq;
+  const open = state.openChat;
+  const chatRevision = state.openChatRevision;
+  const [me, detail] = await Promise.all([
+    api.me().catch(() => null),
+    open ? api.chatDetail(open.workspaceId, open.chatId).catch(() => null) : null,
+    loadWorkspaceData(state.selectedWorkspaceId),
+  ]);
+  if (seq !== state.resyncSeq || !state.authed) return;
+  const approvalsChanged = Boolean(me) && me.allow_approvals !== state.me?.allow_approvals;
+  if (me) state.me = me;
+
+  const current = state.openChat;
+  const sameChat =
+    current && open && current.workspaceId === open.workspaceId && current.chatId === open.chatId;
+  // A live `chat_updated` that arrived during the request is newer than this snapshot.
+  const freshDetail =
+    detail &&
+    sameChat &&
+    state.openChatRevision === chatRevision &&
+    JSON.stringify(detail) !== JSON.stringify(current.detail);
+  if (freshDetail) current.detail = detail;
+  // Re-render only on a real change, so the scroll position stays put otherwise.
+  if (current && (freshDetail || approvalsChanged)) {
+    renderChatTimelineOnly();
+  }
+  renderHomePreservingScroll();
+}
+
 function handleServerEvent(ev) {
   if (!ev || !ev.type) return;
 
   switch (ev.type) {
+    case "resync": {
+      state.workspaces = ev.workspaces || [];
+      ensureValidWorkspaceSelection();
+      resyncAfterReconnect();
+      break;
+    }
     case "workspaces_updated": {
       const prevSelected = state.selectedWorkspaceId;
       state.workspaces = ev.workspaces || [];
@@ -212,6 +264,7 @@ function handleServerEvent(ev) {
         state.openChat.chatId === ev.chat?.summary?.chat_id
       ) {
         state.openChat.detail = ev.chat;
+        state.openChatRevision += 1;
         renderChatTimelineOnly();
       }
       break;

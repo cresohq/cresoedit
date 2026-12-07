@@ -381,6 +381,13 @@ pub enum ServerEvent {
         /// Current list of open workspaces.
         workspaces: Vec<WorkspaceOverviewDto>,
     },
+    /// Sent on connect and after the client fell behind: reload everything shown.
+    Resync {
+        /// Current list of open workspaces.
+        workspaces: Vec<WorkspaceOverviewDto>,
+    },
+    /// Reply to [`ClientWsCommand::Ping`]; proves the socket is still alive.
+    Pong,
     /// A specific chat's live state or messages changed.
     ChatUpdated {
         /// Owning workspace ID.
@@ -444,6 +451,8 @@ pub enum ServerEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientWsCommand {
+    /// Liveness probe; answered with [`ServerEvent::Pong`].
+    Ping,
     /// Send a prompt to an active chat.
     SendPrompt {
         /// Target workspace ID.
