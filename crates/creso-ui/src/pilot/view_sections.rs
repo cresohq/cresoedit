@@ -130,7 +130,9 @@ impl PilotView {
             .flex()
             .flex_row()
             .items_center()
-            .child(section_title(format!("QUEUE ({})", pilot.queue.len()), cx))
+            .gap_2()
+            .child(section_title("QUEUE", cx))
+            .child(self.queue_label_chip(pilot, cx))
             .child(div().flex_1())
             .child(
                 Button::new("pilot-queue-refresh")
@@ -153,7 +155,12 @@ impl PilotView {
                 .settings
                 .as_ref()
                 .map_or("agent:ready", |s| s.pickup_label());
-            return section.child(muted(format!("No open issues labeled {label}."), cx));
+            let text = if self.is_unknown_pickup_label(label, cx) {
+                format!("No issue has the label {label} yet.")
+            } else {
+                format!("No open issues labeled {label}.")
+            };
+            return section.child(muted(text, cx));
         }
         let settings = pilot.settings.clone().unwrap_or_default();
         for entry in &pilot.queue {

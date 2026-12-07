@@ -4,7 +4,7 @@
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
-use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::choices::base_branch_choices;
@@ -16,7 +16,6 @@ use crate::app_state::SharedAgentProfiles;
 /// Editable copy of the settings while the form is open.
 pub(crate) struct SettingsForm {
     pub(super) draft: PilotSettings,
-    pub(super) pickup: Entity<InputState>,
     pub(super) env: Entity<TextareaState>,
     /// Base branch choices, loaded in the background when the form opens (`None` = loading).
     pub(super) branches: Option<Vec<String>>,
@@ -24,10 +23,6 @@ pub(crate) struct SettingsForm {
 
 impl SettingsForm {
     fn new(settings: PilotSettings, window: &mut Window, cx: &mut App) -> Self {
-        let pickup = cx.new(|cx| InputState::new(window, cx).placeholder("agent:ready"));
-        pickup.update(cx, |s, cx| {
-            s.set_value(settings.pickup_label.clone(), window, cx);
-        });
         let env = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 6)
@@ -38,7 +33,6 @@ impl SettingsForm {
         });
         Self {
             draft: settings,
-            pickup,
             env,
             branches: None,
         }
@@ -47,11 +41,7 @@ impl SettingsForm {
     /// Settings with the inputs applied.
     fn collect(&self, cx: &App) -> PilotSettings {
         let mut settings = self.draft.clone();
-        self.pickup
-            .read(cx)
-            .value()
-            .trim()
-            .clone_into(&mut settings.pickup_label);
+        settings.pickup_label = settings.pickup_label.trim().to_owned();
         settings.env = EnvVar::parse_lines(&self.env.read(cx).value());
         settings
     }
@@ -70,6 +60,7 @@ pub(super) fn block_reason(provider: ProviderId, cx: &App) -> Option<&'static st
 
 impl PilotView {
     pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.close_label_picker(cx);
         if self.form.take().is_none() {
             let settings = self.pilot.read(cx).settings.clone().unwrap_or_default();
             for entry in &settings.providers {
@@ -105,9 +96,19 @@ impl PilotView {
         let Some(form) = self.form.take() else {
             return;
         };
+        self.close_label_picker(cx);
         let settings = form.collect(cx);
-        self.pilot
-            .update(cx, |pilot, cx| pilot.save_settings(settings, cx));
+        self.pilot.update(cx, |pilot, cx| {
+            let label_changed = pilot
+                .settings
+                .as_ref()
+                .is_some_and(|old| old.pickup_label() != settings.pickup_label());
+            pilot.save_settings(settings, cx);
+            // The queue lists the new label's issues right away.
+            if label_changed {
+                pilot.refresh_queue(cx);
+            }
+        });
         cx.notify();
     }
 

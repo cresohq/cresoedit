@@ -74,6 +74,7 @@ impl PilotProject {
         let base_setting = self.settings.as_ref().and_then(|s| s.base_branch.clone());
         let project = self.project.clone();
         self.queue_loading = true;
+        let loaded_label = label.clone();
         let task = cx.background_executor().spawn(async move {
             let (queue, repo) = ops::load_queue(&gh, &label, repo)?;
             if pick && queue.iter().any(QueueEntry::is_ready) {
@@ -86,6 +87,16 @@ impl PilotProject {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.queue_loading = false;
+                // The pickup label changed while this ran: load again with the new one.
+                if pilot
+                    .settings
+                    .as_ref()
+                    .map_or("", PilotSettings::pickup_label)
+                    != loaded_label
+                {
+                    pilot.load_queue(pick, cx);
+                    return;
+                }
                 // Only the load started by this Play explains why it stopped (not one that
                 // finished after Stop or Pause).
                 let explains_play = pick && pilot.state == PilotState::Picking;

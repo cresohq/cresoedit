@@ -7,7 +7,7 @@ use creso_agents::ALL_PROVIDERS;
 use creso_pilot::{FinishMode, PLACEHOLDERS, PilotProvider};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, Textarea};
+use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Selectable as _, Sizable};
@@ -75,6 +75,7 @@ fn section(title: &'static str, cx: &App) -> Div {
 
 impl PilotView {
     pub(super) fn render_settings(
+        &self,
         form: &SettingsForm,
         pilot: &PilotProject,
         cx: &Context<'_, Self>,
@@ -104,7 +105,7 @@ impl PilotView {
                     .child(docs_button("pilot-settings-docs")),
             )
             .child(Self::render_providers(form, cx))
-            .child(Self::render_issue_settings(form, cx))
+            .child(self.render_issue_settings(form, cx))
             .child(Self::render_workflow_settings(pilot, cx))
             .child(Self::render_safety_settings(form, cx))
             .child(
@@ -245,7 +246,7 @@ impl PilotView {
             })
     }
 
-    fn render_issue_settings(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
+    fn render_issue_settings(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let finish = form.draft.finish;
         let finish_button = |id: &'static str, mode: FinishMode| {
             Button::new(id)
@@ -261,7 +262,7 @@ impl PilotView {
             .child(row(
                 "Pickup label",
                 "Open issues with this label are worked on.",
-                div().w(px(240.0)).child(Input::new(&form.pickup).small()),
+                self.pickup_label_control(form, cx),
                 cx,
             ))
             .child(row(

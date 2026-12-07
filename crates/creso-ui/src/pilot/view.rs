@@ -6,11 +6,13 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
+    AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
+    div, px,
 };
 
 use super::PilotProject;
+use super::label_picker::{LabelList, PickerSlot};
 use super::view_settings::SettingsForm;
 use crate::pull_requests::gh_status::SharedGhStatus;
 use crate::pull_requests::model::Tone;
@@ -29,7 +31,11 @@ pub(crate) struct PilotView {
     pub(super) archive_open: bool,
     /// How many archived results are listed (newest first).
     pub(super) archive_shown: usize,
-    _observe: Subscription,
+    /// The repository's labels for the pickup label picker (fetched when the picker opens).
+    pub(super) label_list: Entity<LabelList>,
+    /// The pickup label picker, created when it first opens.
+    pub(super) label_picker: Option<PickerSlot>,
+    _observe: [Subscription; 2],
 }
 
 impl PilotView {
@@ -39,6 +45,8 @@ impl PilotView {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let observe = cx.observe(&pilot, |_, _, cx| cx.notify());
+        let label_list = cx.new(|_| LabelList::default());
+        let observe_labels = cx.observe(&label_list, |_, _, cx| cx.notify());
         Self {
             pilot,
             workspace,
@@ -47,7 +55,9 @@ impl PilotView {
             confirming_archive_all: false,
             archive_open: false,
             archive_shown: super::view_archive::ARCHIVE_PAGE,
-            _observe: observe,
+            label_list,
+            label_picker: None,
+            _observe: [observe, observe_labels],
         }
     }
 
@@ -349,7 +359,7 @@ impl Render for PilotView {
                     .flex()
                     .justify_center()
                     .w_full()
-                    .child(Self::render_settings(form, pilot, cx)),
+                    .child(self.render_settings(form, pilot, cx)),
             );
         } else {
             body = body

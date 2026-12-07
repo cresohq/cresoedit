@@ -8,6 +8,7 @@
 pub mod cli;
 pub mod error;
 pub mod issues;
+pub mod labels;
 pub mod patch;
 pub mod pr;
 pub mod review;
@@ -15,6 +16,7 @@ pub mod review;
 pub use cli::{GhCli, GhStatus, detect_gh, gh_install_command, homebrew_available};
 pub use error::GhError;
 pub use issues::{IssueState, IssueSummary, RepoInfo};
+pub use labels::{LabelPage, RepoLabel};
 pub use patch::{FilePatch, split_patch_by_file};
 pub use pr::{
     CheckState, CheckSummary, MergeMethod, PrComment, PrFile, PullRequestDetail, PullRequestState,
