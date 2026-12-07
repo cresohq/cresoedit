@@ -185,7 +185,7 @@ Methods, project timings, and how to compare editors: [docs/performance.md](docs
 
 ## Privacy
 
-CresoEdit has **no telemetry or analytics**. Crash reports stay on your Mac in the logs folder; **Help → Report a Bug…** drafts a report that you review and paste into GitHub yourself.
+CresoEdit has **no telemetry or analytics**. Crash reports stay on your computer in the logs folder; **Help → Report a Bug…** drafts a report that you review and paste into GitHub yourself.
 
 CresoEdit only connects to the network for:
 
