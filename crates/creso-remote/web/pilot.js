@@ -137,7 +137,10 @@ export function renderPilotTab(container, pilot, actions) {
     const row = el("div", "git-file-row");
     const text = el("div", "git-path-wrap");
     text.append(el("span", "git-filename", `#${item.number} ${item.title}`));
-    if (item.waiting_on.length > 0) {
+    if (item.needs) {
+      row.classList.add("is-muted");
+      text.append(el("span", "git-dir", item.needs));
+    } else if (item.waiting_on.length > 0) {
       text.append(el("span", "git-dir", `waits for ${item.waiting_on.map((n) => `#${n}`).join(", ")}`));
     }
     row.append(text);

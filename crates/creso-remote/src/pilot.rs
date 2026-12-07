@@ -6,7 +6,7 @@ mod tests;
 
 use creso_agents::ProviderId;
 use creso_github::IssueSummary;
-use creso_pilot::{IssueResult, ManualTestList, PilotState, QueueEntry, ResultKind};
+use creso_pilot::{IssueResult, ManualTestList, PilotState, Platform, QueueEntry, ResultKind};
 use serde::{Deserialize, Serialize};
 
 /// Results shown on the phone.
@@ -70,6 +70,9 @@ pub struct PilotQueueItemDto {
     pub url: String,
     /// Open dependencies.
     pub waiting_on: Vec<u64>,
+    /// "Needs Linux" / "Needs macOS" when the issue is for another platform than the desktop's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
 }
 
 /// A finished issue.
@@ -216,6 +219,7 @@ pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
                 title: entry.issue.title.clone(),
                 url: entry.issue.url.clone(),
                 waiting_on: entry.waiting_on.clone(),
+                needs: entry.needs.map(Platform::needs_label),
             })
             .collect(),
         results: source

@@ -1248,6 +1248,7 @@ button {
 }
 
 .git-file-row:last-child { border-bottom: none; }
+.git-file-row.is-muted { opacity: 0.55; }
 
 .git-badge {
   width: 22px;

@@ -9,9 +9,9 @@ use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
-    BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, QueueEntry,
-    QueueLoadFailure, ResultKind, WORKING_LABEL, build_queue, parse_agent_report,
-    parse_dependencies, plan_finish, plan_issue_restore,
+    BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, Platform,
+    QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL, build_queue, other_platform,
+    parse_agent_report, parse_dependencies, plan_finish, plan_issue_restore,
 };
 
 use super::project::now_secs;
@@ -40,7 +40,7 @@ pub(super) fn load_queue(
             .repo_info()
             .map_err(|err| QueueLoadFailure::from_gh_error(&err))?,
     };
-    let queue = build_queue(issues, &open)
+    let queue = build_queue(issues, &open, Platform::current())
         .into_iter()
         .filter(|entry| !entry.issue.has_label(WORKING_LABEL))
         .collect();
@@ -292,6 +292,16 @@ fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Outcome {
 
 /// Queues a failed issue again: the pickup label replaces the failed label.
 pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<(), String> {
+    // An issue for another platform keeps its labels (the other machine's Pilot owns it).
+    let issue = gh
+        .issue(number)
+        .map_err(|err| format!("Could not queue #{number} again: {err}"))?;
+    if let Some(platform) = other_platform(&issue, Platform::current()) {
+        return Err(format!(
+            "#{number} is labeled {}, so Creso Pilot on this machine does not queue it again.",
+            platform.label()
+        ));
+    }
     gh.edit_issue_labels(number, &[pickup], &[FAILED_LABEL])
         .map_err(|err| format!("Could not queue #{number} again: {err}"))
 }

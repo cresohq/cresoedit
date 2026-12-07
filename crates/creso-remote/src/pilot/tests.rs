@@ -1,6 +1,8 @@
 use creso_agents::ProviderId;
 use creso_github::{IssueState, IssueSummary};
-use creso_pilot::{IssueResult, ManualTestList, PilotState, QueueEntry, ResultKind, RunPhase};
+use creso_pilot::{
+    IssueResult, ManualTestList, PilotState, Platform, QueueEntry, ResultKind, RunPhase,
+};
 
 use super::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, PilotCurrentSource, PilotRunState, PilotSource, pilot_hints,
@@ -35,10 +37,18 @@ fn result(number: u64, kind: ResultKind, at: u64) -> IssueResult {
 #[test]
 fn maps_running_state_with_current_issue_queue_and_results() {
     let current = issue(7);
-    let queue = vec![QueueEntry {
-        issue: issue(8),
-        waiting_on: vec![7],
-    }];
+    let queue = vec![
+        QueueEntry {
+            issue: issue(8),
+            waiting_on: vec![7],
+            needs: None,
+        },
+        QueueEntry {
+            issue: issue(9),
+            waiting_on: Vec::new(),
+            needs: Some(Platform::Linux),
+        },
+    ];
     let results = vec![
         result(1, ResultKind::Merged, 10),
         result(2, ResultKind::Blocked, 20),
@@ -78,6 +88,8 @@ fn maps_running_state_with_current_issue_queue_and_results() {
         dto.queue.first().map(|q| q.waiting_on.clone()),
         Some(vec![7])
     );
+    let needs: Vec<Option<&str>> = dto.queue.iter().map(|q| q.needs.as_deref()).collect();
+    assert_eq!(needs, [None, Some("Needs Linux")]);
     // Newest first.
     assert_eq!(dto.results.first().map(|r| r.number), Some(2));
     assert_eq!(

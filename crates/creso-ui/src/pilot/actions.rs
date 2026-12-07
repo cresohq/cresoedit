@@ -592,6 +592,7 @@ impl PilotProject {
             creso_pilot::QueueEntry {
                 issue: run.issue.clone(),
                 waiting_on: Vec::new(),
+                needs: creso_pilot::other_platform(&run.issue, creso_pilot::Platform::current()),
             },
         );
         // A run whose agent already worked continues on the next Play: same chat, worktree and

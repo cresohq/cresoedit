@@ -178,11 +178,7 @@ impl PilotView {
         cx: &Context<'_, Self>,
     ) -> Div {
         let number = entry.issue.number;
-        let waiting = (!entry.waiting_on.is_empty()).then(|| {
-            let deps: Vec<String> = entry.waiting_on.iter().map(|n| format!("#{n}")).collect();
-            format!("waits for {}", deps.join(", "))
-        });
-        div()
+        let row = div()
             .flex()
             .flex_row()
             .items_center()
@@ -191,14 +187,25 @@ impl PilotView {
             .py_1()
             .rounded_md()
             .border_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .flex_1()
-                    .text_sm()
-                    .truncate()
-                    .child(format!("#{number} {}", entry.issue.title)),
-            )
+            .border_color(cx.theme().border);
+        let title = div()
+            .flex_1()
+            .text_sm()
+            .truncate()
+            .child(format!("#{number} {}", entry.issue.title));
+        // Labeled for another platform: never started here, so only greyed out and named.
+        if let Some(platform) = entry.needs {
+            return row
+                .text_color(cx.theme().muted_foreground)
+                .child(title)
+                .children(retry.then(|| badge("retry", Tone::Warning, cx)))
+                .child(badge(platform.needs_label(), Tone::Neutral, cx));
+        }
+        let waiting = (!entry.waiting_on.is_empty()).then(|| {
+            let deps: Vec<String> = entry.waiting_on.iter().map(|n| format!("#{n}")).collect();
+            format!("waits for {}", deps.join(", "))
+        });
+        row.child(title)
             .children(retry.then(|| badge("retry", Tone::Warning, cx)))
             .children(waiting.map(|text| badge(text, Tone::Warning, cx)))
             .children(

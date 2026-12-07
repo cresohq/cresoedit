@@ -1,10 +1,68 @@
-//! Queue order and `Depends on #N` parsing.
+//! Queue order, `Depends on #N` parsing, and `platform:` labels.
 
 use std::collections::BTreeSet;
 
 use creso_github::IssueSummary;
 
 use crate::PRIORITY_LABEL;
+
+/// An operating system an issue can be labeled for (`platform:linux`, `platform:macos`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Platform {
+    /// `platform:linux`.
+    Linux,
+    /// `platform:macos`.
+    MacOs,
+}
+
+impl Platform {
+    /// Every platform with a label, in label order.
+    pub const ALL: [Self; 2] = [Self::Linux, Self::MacOs];
+
+    /// The platform this build runs on, or `None` on any other operating system.
+    pub const fn current() -> Option<Self> {
+        if cfg!(target_os = "linux") {
+            Some(Self::Linux)
+        } else if cfg!(target_os = "macos") {
+            Some(Self::MacOs)
+        } else {
+            None
+        }
+    }
+
+    /// The issue label, e.g. `platform:linux`.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Linux => "platform:linux",
+            Self::MacOs => "platform:macos",
+        }
+    }
+
+    /// Name shown to the user, e.g. "macOS".
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Linux => "Linux",
+            Self::MacOs => "macOS",
+        }
+    }
+
+    /// Short queue badge, e.g. "Needs Linux".
+    pub fn needs_label(self) -> String {
+        format!("Needs {}", self.display_name())
+    }
+}
+
+/// The other platform an issue is labeled for, or `None` when `host` can work on it.
+///
+/// Issues without a `platform:` label run anywhere, and issues labeled only for `host` run on
+/// `host`. An issue that also names another platform (both labels) needs both machines, so no
+/// single machine starts it: the same rule as `scripts/agent-queue.sh` (AGENTS.md §7.1). On an
+/// unknown host every `platform:` label is another platform.
+pub fn other_platform(issue: &IssueSummary, host: Option<Platform>) -> Option<Platform> {
+    Platform::ALL
+        .into_iter()
+        .find(|platform| Some(*platform) != host && issue.has_label(platform.label()))
+}
 
 /// One issue in the queue with the open issues it still waits for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,12 +71,14 @@ pub struct QueueEntry {
     pub issue: IssueSummary,
     /// Dependencies that are still open.
     pub waiting_on: Vec<u64>,
+    /// The other platform the issue is labeled for; this machine never starts it.
+    pub needs: Option<Platform>,
 }
 
 impl QueueEntry {
-    /// `true` when all dependencies are closed.
+    /// `true` when all dependencies are closed and this machine's platform can work on it.
     pub const fn is_ready(&self) -> bool {
-        self.waiting_on.is_empty()
+        self.waiting_on.is_empty() && self.needs.is_none()
     }
 }
 
@@ -67,8 +127,13 @@ fn issue_refs_until_sentence_end(text: &str) -> Vec<u64> {
     out
 }
 
-/// Orders issues `priority` first, then oldest first, and marks open dependencies.
-pub fn build_queue(issues: Vec<IssueSummary>, open_issues: &BTreeSet<u64>) -> Vec<QueueEntry> {
+/// Orders issues `priority` first, then oldest first, and marks open dependencies and issues
+/// labeled for another platform than `host`.
+pub fn build_queue(
+    issues: Vec<IssueSummary>,
+    open_issues: &BTreeSet<u64>,
+    host: Option<Platform>,
+) -> Vec<QueueEntry> {
     let mut entries: Vec<QueueEntry> = issues
         .into_iter()
         .map(|issue| {
@@ -76,7 +141,12 @@ pub fn build_queue(issues: Vec<IssueSummary>, open_issues: &BTreeSet<u64>) -> Ve
                 .into_iter()
                 .filter(|dep| *dep != issue.number && open_issues.contains(dep))
                 .collect();
-            QueueEntry { issue, waiting_on }
+            let needs = other_platform(&issue, host);
+            QueueEntry {
+                issue,
+                waiting_on,
+                needs,
+            }
         })
         .collect();
     entries.sort_by(|a, b| {
