@@ -10,8 +10,8 @@ use creso_git::GitRepo;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, QueueEntry,
-    ResultKind, WORKING_LABEL, build_queue, parse_agent_report, parse_dependencies, plan_finish,
-    plan_issue_restore,
+    QueueLoadFailure, ResultKind, WORKING_LABEL, build_queue, parse_agent_report,
+    parse_dependencies, plan_finish, plan_issue_restore,
 };
 
 use super::project::now_secs;
@@ -23,10 +23,10 @@ pub(super) fn load_queue(
     gh: &GhCli,
     label: &str,
     repo: Option<RepoInfo>,
-) -> Result<(Vec<QueueEntry>, RepoInfo), String> {
+) -> Result<(Vec<QueueEntry>, RepoInfo), QueueLoadFailure> {
     let issues = gh
         .open_issues_with_label(label)
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| QueueLoadFailure::from_gh_error(&err))?;
     // Only the referenced dependencies are looked up (works for repositories of any size).
     let deps: BTreeSet<u64> = issues
         .iter()
@@ -36,7 +36,9 @@ pub(super) fn load_queue(
     let open: BTreeSet<u64> = gh.open_among(&deps).into_iter().collect();
     let repo = match repo {
         Some(repo) => repo,
-        None => gh.repo_info().map_err(|err| err.to_string())?,
+        None => gh
+            .repo_info()
+            .map_err(|err| QueueLoadFailure::from_gh_error(&err))?,
     };
     let queue = build_queue(issues, &open)
         .into_iter()
@@ -57,10 +59,12 @@ pub(super) fn base_branch(setting: Option<&str>, repo: Option<&RepoInfo>) -> Str
 
 /// Checks that `base` can be fetched from the remote before an issue is taken, so a base branch
 /// that was never pushed stops the Pilot with a clear message instead of failing issues.
-pub(super) fn check_base(project: &Path, base: &str) -> Result<(), String> {
-    let repo = GitRepo::discover(project).map_err(|err| err.to_string())?;
+pub(super) fn check_base(project: &Path, base: &str) -> Result<(), QueueLoadFailure> {
+    let repo = GitRepo::discover(project).map_err(|err| {
+        QueueLoadFailure::BaseBranch(format!("Could not open the Git repository: {err}"))
+    })?;
     repo.fetch_branch(REMOTE, base)
-        .map_err(|err| base_fetch_error(base, &err.to_string()))
+        .map_err(|err| QueueLoadFailure::BaseBranch(base_fetch_error(base, &err.to_string())))
 }
 
 fn base_fetch_error(base: &str, err: &str) -> String {

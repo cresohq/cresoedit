@@ -12,7 +12,8 @@ use creso_agents::ProviderId;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     ArchiveOp, FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings,
-    PilotState, PilotStore, ProviderAvailability, QueueEntry, transition,
+    PilotState, PilotStore, ProviderAvailability, ProviderBlock, QueueEntry, StopReason,
+    transition,
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
@@ -32,6 +33,10 @@ pub(crate) struct CurrentRun {
     pub(crate) providers: Vec<creso_pilot::PilotProvider>,
     /// Per provider: availability for this round (cleared on retry, limits kept).
     pub(crate) availability: Vec<ProviderAvailability>,
+    /// Per provider: why it could not run this round (parallel to `availability`).
+    pub(crate) blocks: Vec<Option<ProviderBlock>>,
+    /// Why no provider could run the issue (shown while waiting for a provider).
+    pub(crate) waiting_reason: Option<StopReason>,
     /// Chat of the current agent run.
     pub(crate) chat_id: Option<String>,
     /// Provider of the current agent run.
@@ -71,6 +76,8 @@ pub(crate) struct PilotProject {
     pub(crate) retries: BTreeMap<u64, RetryRequest>,
     pub(crate) manual_tests: ManualTestList,
     pub(crate) error: Option<String>,
+    /// Why the last Play stopped right away; kept until the next Play or a queue change.
+    pub(crate) stop_notice: Option<StopReason>,
     /// Unix seconds of the next retry while waiting for a provider.
     pub(crate) retry_at: Option<u64>,
     pub(crate) repo: Option<RepoInfo>,
@@ -111,6 +118,7 @@ impl PilotProject {
             retries: BTreeMap::new(),
             manual_tests: ManualTestList::default(),
             error: None,
+            stop_notice: None,
             retry_at: None,
             repo: None,
             workflow: None,
@@ -238,6 +246,9 @@ impl PilotProject {
 
     /// Feeds an event to the state machine and runs the resulting actions.
     pub(crate) fn dispatch(&mut self, event: PilotEvent, cx: &mut Context<'_, Self>) {
+        if event == PilotEvent::Play {
+            self.stop_notice = None;
+        }
         let (next, actions) = transition(self.state, event);
         tracing::info!(?event, from = ?self.state, to = ?next, ?actions, "Creso Pilot transition");
         self.state = next;

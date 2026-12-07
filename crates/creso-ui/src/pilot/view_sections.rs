@@ -17,7 +17,7 @@ use super::view::PilotView;
 use super::view_archive::result_tone;
 use crate::clock_format::format_unix_time;
 use crate::pull_requests::model::Tone;
-use crate::pull_requests::ui::{badge, card, muted, section_title};
+use crate::pull_requests::ui::{badge, card, hint_row, muted, section_title};
 
 const RESULTS_SHOWN: usize = 20;
 
@@ -50,8 +50,18 @@ impl PilotView {
                 PilotState::Paused => "Paused. Press Play to continue with the next issue.",
                 _ => "Not running. Press Play to work through the queue.",
             };
-            return section.child(muted(text, cx));
+            let notice = pilot
+                .stop_notice
+                .as_ref()
+                .filter(|_| pilot.state == PilotState::Idle)
+                .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
+            return section.children(notice).child(muted(text, cx));
         };
+        let waiting_reason = run
+            .waiting_reason
+            .as_ref()
+            .filter(|_| matches!(pilot.state, PilotState::Waiting { .. }))
+            .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
         let phase = match pilot.state {
             PilotState::Working { phase, .. } => phase.label().to_owned(),
             PilotState::Waiting { .. } => pilot.retry_at.map_or_else(
@@ -109,7 +119,8 @@ impl PilotView {
                         format_unix_time(run.started_at)
                     ),
                     cx,
-                )),
+                ))
+                .children(waiting_reason),
         );
         section
     }
