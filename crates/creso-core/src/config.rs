@@ -300,7 +300,7 @@ impl Default for AppConfig {
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,
             show_tab_icons: true,
-            show_tab_close_button: false,
+            show_tab_close_button: true,
             show_tab_bar_new_button: false,
             preview_tabs: true,
             image_toolbar_position: ImageToolbarPosition::Top,
