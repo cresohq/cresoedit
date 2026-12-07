@@ -17,7 +17,7 @@ const LAST_CHECK_FILE: &str = "last-update-check";
 #[derive(Debug, Clone)]
 pub(super) struct Found {
     pub(super) update: Arc<AvailableUpdate>,
-    /// `None` when no package installed this build (`cargo build`, a distribution's package).
+    /// `None` when no package installed this build (`cargo build`).
     installation: Option<Installation>,
 }
 
@@ -30,6 +30,8 @@ pub(super) enum Offer {
     Replace,
     /// Download the `.deb` for the system's installer.
     Deb,
+    /// A distribution package (AUR): tell the user to update with the package manager.
+    PackageManager,
     /// Only point to the release page.
     ReleasePage,
 }
@@ -41,6 +43,7 @@ impl Found {
             .as_ref()
             .map(|installation| installation.kind);
         match (self.update.package.is_some(), kind) {
+            (_, Some(PackageKind::System)) => Offer::PackageManager,
             (true, Some(PackageKind::Deb)) => Offer::Deb,
             (true, Some(PackageKind::AppImage | PackageKind::Tarball)) => Offer::Replace,
             _ => Offer::ReleasePage,
@@ -156,6 +159,13 @@ mod tests {
             Offer::ReleasePage
         );
         assert_eq!(found(None, false).offer(), Offer::ReleasePage);
+        // A distribution package is updated by its package manager, whatever the release has.
+        for has_package in [false, true] {
+            assert_eq!(
+                found(Some(PackageKind::System), has_package).offer(),
+                Offer::PackageManager
+            );
+        }
     }
 
     #[test]
@@ -164,6 +174,7 @@ mod tests {
             None,
             Some(found(None, false)),
             Some(found(Some(PackageKind::Deb), false)),
+            Some(found(Some(PackageKind::System), false)),
         ] {
             assert!(matches!(
                 install(candidate.as_ref()),

@@ -108,3 +108,19 @@ fn the_package_matches_the_installation_and_needs_its_checksum() -> TestResult {
     assert_eq!(package(None, Some(Arch::X86_64)), None);
     Ok(())
 }
+
+#[test]
+fn a_distribution_package_hears_of_the_release_but_gets_no_package() -> TestResult {
+    let release = Release::parse(RELEASE_JSON)?;
+    let update = available_update(
+        "2.1.0",
+        &release,
+        Some(&installed(PackageKind::System)),
+        Some(Arch::X86_64),
+    )
+    .ok_or("no update")?;
+    assert_eq!(update.version, release.version);
+    assert_eq!(update.page_url, release.page_url);
+    assert_eq!(update.package, None);
+    Ok(())
+}
