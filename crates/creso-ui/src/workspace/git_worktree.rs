@@ -493,6 +493,23 @@ impl CresoWorkspace {
         }
     }
 
+    /// Refreshes everything derived from a document's text after it was replaced without edit
+    /// events (disk reload, project replace): URL links, bracket colors, color swatches, and every
+    /// open Markdown preview of it.
+    pub(super) fn refresh_after_text_replaced(
+        &mut self,
+        id: DocumentId,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.refresh_editor_url_links(id, cx);
+        self.reset_bracket_colors(id, cx);
+        self.refresh_color_previews(id, window, cx);
+        if self.sync_markdown_previews_for_source(id, cx) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn reload_worktree_document(
         &mut self,
         id: DocumentId,
@@ -531,9 +548,7 @@ impl CresoWorkspace {
                     if let Some(slot) = self.editors.get(&id) {
                         slot.clear_git_marks(cx);
                     }
-                    self.refresh_editor_url_links(id, cx);
-                    self.reset_bracket_colors(id, cx);
-                    self.refresh_color_previews(id, window, cx);
+                    self.refresh_after_text_replaced(id, window, cx);
                 }
                 if drop_image_cache {
                     super::image_viewer::invalidate_path_image_cache(path, cx);

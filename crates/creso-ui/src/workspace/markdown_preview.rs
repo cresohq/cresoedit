@@ -28,6 +28,17 @@ pub(super) struct OpenMarkdownPreview {
     source_id: DocumentId,
 }
 
+/// Previews (from `(preview, source)` pairs) that show `changed` and must take its new text.
+fn previews_showing(
+    previews: impl IntoIterator<Item = (DocumentId, DocumentId)>,
+    changed: DocumentId,
+) -> Vec<DocumentId> {
+    previews
+        .into_iter()
+        .filter_map(|(preview, source)| (source == changed).then_some(preview))
+        .collect()
+}
+
 fn is_markdown(doc: &Document) -> bool {
     !doc.is_image()
         && (doc.language() == LanguageId::Markdown
@@ -155,16 +166,23 @@ impl CresoWorkspace {
 
     /// Pushes the current source buffer into every open Markdown preview of it.
     ///
+    /// Call it after every change to the source text: typing (the editor change handler) and
+    /// replacements without edit events ([`Self::refresh_after_text_replaced`]). Does nothing,
+    /// and copies no text, when no preview of `source_id` is open.
+    ///
     /// Returns whether any preview was updated (so the caller can notify).
     pub(super) fn sync_markdown_previews_for_source(
         &self,
         source_id: DocumentId,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let views: Vec<_> = self
+        let sources = self
             .markdown_previews
-            .values()
-            .filter(|preview| preview.source_id == source_id)
+            .iter()
+            .map(|(&preview, state)| (preview, state.source_id));
+        let views: Vec<_> = previews_showing(sources, source_id)
+            .into_iter()
+            .filter_map(|preview| self.markdown_previews.get(&preview))
             .map(|preview| preview.view.clone())
             .collect();
         if views.is_empty() {
@@ -216,5 +234,37 @@ impl CresoWorkspace {
                     .child(TextView::new(&preview.view).selectable(true)),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::previews_showing;
+    use creso_core::DocumentId;
+
+    fn id(raw: u64) -> DocumentId {
+        DocumentId::new(raw)
+    }
+
+    #[test]
+    fn no_previews_need_nothing() {
+        assert_eq!(previews_showing([], id(1)), Vec::<DocumentId>::new());
+    }
+
+    #[test]
+    fn only_previews_of_the_changed_source_update() {
+        let previews = [(id(10), id(1)), (id(11), id(2)), (id(12), id(1))];
+        assert_eq!(previews_showing(previews, id(1)), vec![id(10), id(12)]);
+    }
+
+    #[test]
+    fn a_change_to_an_unpreviewed_document_updates_nothing() {
+        let previews = [(id(10), id(1)), (id(11), id(2))];
+        assert_eq!(previews_showing(previews, id(3)), Vec::<DocumentId>::new());
+    }
+
+    #[test]
+    fn a_standalone_preview_is_its_own_source() {
+        assert_eq!(previews_showing([(id(5), id(5))], id(5)), vec![id(5)]);
     }
 }
