@@ -180,6 +180,9 @@ pub struct AppConfig {
     pub agent_fullscreen_split: bool,
     /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
     pub agent_rail_collapsed: bool,
+    /// Whether the AI Agent Dock shows its chat tabs in one row that scrolls sideways
+    /// (`true`) instead of wrapping them onto several lines (`false`, the default).
+    pub agent_chat_tabs_compact: bool,
     /// Per-window UI zoom scale factor (kept local via [`Self::preserve_window_layout`]).
     pub ui_scale: f32,
     /// Integrated terminal panel height in logical pixels.
@@ -293,6 +296,7 @@ impl Default for AppConfig {
             clock_format: ClockFormat::System,
             agent_fullscreen_split: false,
             agent_rail_collapsed: false,
+            agent_chat_tabs_compact: false,
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,
             show_tab_icons: true,
