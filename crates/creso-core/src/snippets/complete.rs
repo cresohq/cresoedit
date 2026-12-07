@@ -94,6 +94,8 @@ pub const fn snippet_language_id(language: LanguageId) -> &'static str {
         LanguageId::Xml => "xml",
         LanguageId::Xliff => "xliff",
         LanguageId::Css => "css",
+        LanguageId::Less => "less",
+        LanguageId::Scss => "scss",
         LanguageId::C => "c",
         LanguageId::Cpp => "cpp",
         LanguageId::CSharp => "csharp",

@@ -243,7 +243,7 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         LanguageId::Zig => &ZIG,
         LanguageId::Json => &JSON,
         LanguageId::Php => &PHP,
-        LanguageId::Css => &CSS,
+        LanguageId::Css | LanguageId::Less | LanguageId::Scss => &CSS,
         LanguageId::Hcl => &HCL,
         LanguageId::Python => &PYTHON,
         LanguageId::Toml => &TOML,

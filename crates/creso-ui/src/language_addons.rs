@@ -408,7 +408,7 @@ const fn aliases(key: &str) -> &'static [&'static str] {
         b"bash" => &["sh", "shell"],
         b"cpp" => &["c++", "cc", "cxx"],
         b"csharp" => &["c#", "cs", "c_sharp"],
-        b"css" => &["scss"],
+        b"css" => &["pcss", "postcss"],
         b"dockerfile" => &["docker", "containerfile"],
         b"hcl" => &["terraform", "tf", "tfvars"],
         b"html" => &["htm", "svg"],

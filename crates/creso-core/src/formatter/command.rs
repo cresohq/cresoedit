@@ -17,7 +17,12 @@ pub(super) const fn default_tool(language: LanguageId) -> Option<&'static str> {
         LanguageId::Shell => "shfmt",
         LanguageId::Python => "ruff",
         LanguageId::C | LanguageId::Cpp => "clang-format",
-        LanguageId::Css | LanguageId::Html | LanguageId::Markdown | LanguageId::Yaml => "prettier",
+        LanguageId::Css
+        | LanguageId::Less
+        | LanguageId::Scss
+        | LanguageId::Html
+        | LanguageId::Markdown
+        | LanguageId::Yaml => "prettier",
         LanguageId::JavaScript
         | LanguageId::Jsx
         | LanguageId::TypeScript
@@ -49,6 +54,8 @@ pub(super) fn formatter_command(
         LanguageId::C => ("clang-format", "untitled.c"),
         LanguageId::Cpp => ("clang-format", "untitled.cpp"),
         LanguageId::Css => ("prettier", "untitled.css"),
+        LanguageId::Less => ("prettier", "untitled.less"),
+        LanguageId::Scss => ("prettier", "untitled.scss"),
         LanguageId::Html => ("prettier", "untitled.html"),
         LanguageId::Markdown => ("prettier", "untitled.md"),
         LanguageId::Yaml => ("prettier", "untitled.yaml"),

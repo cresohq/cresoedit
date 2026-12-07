@@ -66,7 +66,12 @@ fn formats_web_documents_with_prettier_and_the_file_name() -> TestResult {
     let empty = tempfile::tempdir()?;
     for (language, filename, expected) in [
         (LanguageId::Css, "site.css", "site.css"),
-        (LanguageId::Css, "theme.scss", "theme.scss"),
+        (LanguageId::Css, "theme.pcss", "theme.pcss"),
+        (LanguageId::Css, "theme.scss", "untitled.css"),
+        (LanguageId::Scss, "theme.scss", "theme.scss"),
+        (LanguageId::Scss, "notes.txt", "untitled.scss"),
+        (LanguageId::Less, "theme.less", "theme.less"),
+        (LanguageId::Less, "notes.txt", "untitled.less"),
         (LanguageId::Html, "index.html", "index.html"),
         (LanguageId::Html, "icon.svg", "icon.html"),
         (LanguageId::Markdown, "README.md", "README.md"),
@@ -244,6 +249,8 @@ fn names_the_default_formatter_per_language() {
     assert_eq!(formatter_tool(LanguageId::Tsx), Some("biome"));
     assert_eq!(formatter_tool(LanguageId::Cpp), Some("clang-format"));
     assert_eq!(formatter_tool(LanguageId::Css), Some("prettier"));
+    assert_eq!(formatter_tool(LanguageId::Less), Some("prettier"));
+    assert_eq!(formatter_tool(LanguageId::Scss), Some("prettier"));
     assert_eq!(formatter_tool(LanguageId::Sql), None);
 }
 

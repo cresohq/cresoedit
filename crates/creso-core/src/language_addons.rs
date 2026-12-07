@@ -57,7 +57,7 @@ pub const ADDONS: &[AddonSpec] = &[
     AddonSpec::new("cpp", "C++", ".cpp, .cc, .cxx, .hpp", &["cpp"]),
     AddonSpec::new("csharp", "C#", ".cs, .csx", &["csharp"]),
     AddonSpec::new("cmake", "CMake", "CMakeLists.txt, .cmake", &["cmake"]),
-    AddonSpec::new("css", "CSS / SCSS", ".css, .scss", &["css"]),
+    AddonSpec::new("css", "CSS / PostCSS", ".css, .pcss, .postcss", &["css"]),
     AddonSpec::new(
         "dockerfile",
         "Dockerfile",
@@ -75,6 +75,7 @@ pub const ADDONS: &[AddonSpec] = &[
     ),
     AddonSpec::new("json", "JSON / JSONC", ".json, .jsonc", &["json"]),
     AddonSpec::new("kotlin", "Kotlin", ".kt, .kts", &["kotlin"]),
+    AddonSpec::new("less", "LESS", ".less", &["less"]),
     AddonSpec::new("lua", "Lua", ".lua", &["lua"]),
     AddonSpec::new(
         "make",
@@ -97,6 +98,7 @@ pub const ADDONS: &[AddonSpec] = &[
         &["ruby"],
     ),
     AddonSpec::new("rust", "Rust", ".rs", &["rust"]),
+    AddonSpec::new("scss", "SCSS", ".scss", &["scss"]),
     AddonSpec::new("bash", "Shell", ".sh, .bash, .bashrc", &["bash"]),
     AddonSpec::new("sql", "SQL", ".sql", &["sql"]),
     AddonSpec::new("swift", "Swift", ".swift", &["swift"]),
@@ -472,6 +474,14 @@ mod tests {
         assert!(LanguageAddon::load_metadata(spec, directory.path())?.is_none());
         LanguageAddon::remove(spec, directory.path())?;
         Ok(())
+    }
+
+    #[test]
+    fn stylesheet_dialects_use_their_own_packages() {
+        let id = |language| AddonSpec::for_language(language).map(|spec| spec.id);
+        assert_eq!(id(LanguageId::Css), Some("css"));
+        assert_eq!(id(LanguageId::Less), Some("less"));
+        assert_eq!(id(LanguageId::Scss), Some("scss"));
     }
 
     #[test]
