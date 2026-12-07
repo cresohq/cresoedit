@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.3.0
+
 ### Creso Pilot
 
 - Creso Pilot says why it stopped right after Play instead of quietly going back to idle. The **Now** section names the reason, for example "No open issues labeled agent:ready in owner/repo.", every labeled issue still waiting on `Depends on #N` (with the issues it waits on), `gh` not signed in, no GitHub repository found for the project, or a base branch that is not pushed. While the Pilot waits for a provider, it lists each provider and why it cannot run (turned off, CLI not installed, usage limit reached, …). The notice shows whether desktop notifications are on or off and stays until the next Play or until the queue changes. The desktop notification carries the same reason.
