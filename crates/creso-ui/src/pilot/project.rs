@@ -4,18 +4,19 @@
 //! loaded on first open, the queue only on open/refresh/Play, and while running exactly one
 //! issue is in flight. The only timer is the retry timer while waiting for a provider.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::ProviderId;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
-    FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings, PilotState,
-    PilotStore, ProviderAvailability, QueueEntry, transition,
+    ArchiveOp, FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings,
+    PilotState, PilotStore, ProviderAvailability, QueueEntry, transition,
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
+use super::archive::ArchiveState;
 use super::retry::RetryRequest;
 use crate::pull_requests::gh_status::SharedGhStatus;
 
@@ -58,6 +59,14 @@ pub(crate) struct PilotProject {
     pub(crate) queue_loading: bool,
     pub(crate) current: Option<CurrentRun>,
     pub(crate) results: Vec<IssueResult>,
+    /// Archived results, read when the Pilot view opens.
+    pub(crate) archive: ArchiveState,
+    /// Archive changes not saved yet, saved one after another in click order.
+    pub(super) archive_ops: VecDeque<ArchiveOp>,
+    /// Saves the front of `archive_ops`.
+    pub(super) archive_save: Option<Task<()>>,
+    /// Issues finished since the app started (new results for the Companion's alerts).
+    pub(crate) finished_count: u64,
     /// Failed issues queued again, taken before the rest of the queue.
     pub(crate) retries: BTreeMap<u64, RetryRequest>,
     pub(crate) manual_tests: ManualTestList,
@@ -95,6 +104,10 @@ impl PilotProject {
             queue_loading: false,
             current: None,
             results: Vec::new(),
+            archive: ArchiveState::NotLoaded,
+            archive_ops: VecDeque::new(),
+            archive_save: None,
+            finished_count: 0,
             retries: BTreeMap::new(),
             manual_tests: ManualTestList::default(),
             error: None,

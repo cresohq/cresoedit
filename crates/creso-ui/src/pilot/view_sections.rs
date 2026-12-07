@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use creso_pilot::{ManualTestOp, PilotProvider, PilotSettings, PilotState, QueueEntry, ResultKind};
+use creso_pilot::{ManualTestOp, PilotProvider, PilotSettings, PilotState, QueueEntry};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -12,9 +12,9 @@ use gpui_kit::{
 };
 
 use super::PilotProject;
-use super::actions::needs_attention;
 use super::thinking_menu::thinking_button;
 use super::view::PilotView;
+use super::view_archive::result_tone;
 use crate::clock_format::format_unix_time;
 use crate::pull_requests::model::Tone;
 use crate::pull_requests::ui::{badge, card, muted, section_title};
@@ -267,6 +267,8 @@ impl PilotView {
 
     pub(super) fn render_results(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let retryable: Vec<u64> = pilot.retryable().iter().map(|r| r.issue).collect();
+        // Archive actions appear once the archive is loaded (it opens with the view).
+        let can_archive = pilot.archive.loaded().is_some();
         let header = div()
             .flex()
             .flex_row()
@@ -286,6 +288,17 @@ impl PilotView {
                                 .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
                         })),
                 )
+            })
+            .when(can_archive && !pilot.results.is_empty(), |header| {
+                header.child(
+                    Button::new("pilot-archive-all")
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Inbox).xsmall())
+                        .label("Archive all")
+                        .tooltip("Move every result to the archive")
+                        .on_click(cx.listener(|view, _, _, cx| view.archive_all(cx))),
+                )
             });
         let mut section = div().flex().flex_col().gap_1().child(header);
         if pilot.results.is_empty() {
@@ -293,11 +306,7 @@ impl PilotView {
         }
         let mut retry_offered = Vec::new();
         for (index, result) in pilot.results.iter().rev().take(RESULTS_SHOWN).enumerate() {
-            let tone = match result.kind {
-                ResultKind::Merged | ResultKind::PrOpen => Tone::Success,
-                kind if needs_attention(kind) && kind == ResultKind::Blocked => Tone::Warning,
-                _ => Tone::Danger,
-            };
+            let tone = result_tone(result.kind);
             let url = result.url.clone();
             let mut row = div()
                 .id(("pilot-result", index))
@@ -339,6 +348,9 @@ impl PilotView {
                         .icon(Icon::new(LucideIcon::ExternalLink).xsmall())
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 );
+            }
+            if can_archive {
+                row = row.child(Self::archive_row_button(index, result, cx));
             }
             section = section.child(row);
         }

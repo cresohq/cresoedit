@@ -2,6 +2,7 @@
 //! the fullscreen AI workspace, and the sidebar indicator.
 
 mod actions;
+mod archive;
 mod choices;
 mod indicator;
 mod models;
@@ -13,6 +14,7 @@ mod retry;
 mod settings_render;
 mod thinking_menu;
 mod view;
+mod view_archive;
 mod view_sections;
 mod view_settings;
 

@@ -7,10 +7,11 @@ use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder as _, px,
 };
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::ZonedDateTime;
 
 use super::{AgentPanelView, provider_icon};
 use crate::agent_registry::StoreLoadState;
+use crate::clock_format::day_and_time_label as archived_at_label;
 
 impl AgentPanelView {
     /// Renders the archive list with provider filters and actions for each chat.
@@ -243,31 +244,6 @@ impl AgentPanelView {
             .when(show_delete_all, |bar| {
                 bar.child(Self::render_delete_all_archived_button(scope, cx))
             })
-    }
-}
-
-/// Local date and time of an archived chat's last change: `Today 14:32`, `Yesterday 09:05`,
-/// `03 Dec 14:32` within the current year, `03 Dec 2025 14:32` before it. With `twelve_hour`
-/// the time reads `2:32 PM`.
-fn archived_at_label(updated_at_secs: u64, now: &ZonedDateTime, twelve_hour: bool) -> String {
-    let Some(at) = i64::try_from(updated_at_secs)
-        .ok()
-        .and_then(|secs| Timestamp::from_second(secs).ok())
-        .map(|ts| ts.to_zoned_datetime(now.time_zone().clone()))
-    else {
-        return String::new();
-    };
-    let time = at.strftime(crate::clock_format::time_of_day_pattern(twelve_hour));
-    let day = at.date();
-    let today = now.date();
-    if day == today {
-        format!("Today {time}")
-    } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
-        format!("Yesterday {time}")
-    } else if day.year() == today.year() {
-        format!("{} {time}", at.strftime("%d %b"))
-    } else {
-        format!("{} {time}", at.strftime("%d %b %Y"))
     }
 }
 

@@ -165,6 +165,8 @@ The Pilot view lists:
 - the queue,
 - the last results (merged, PR open, blocked, failed) with links.
 
+**Archive all** in the results header moves every result to the archive, so the list shows what is new. It asks first when a result still needs you (failed, blocked, or a pull request still open). The archive button on a row archives just that result. **Archived (N)** below the results lists the archived ones, newest first; **Restore** puts one back. Archiving only hides results: branches, worktrees, pull requests, and chats are left alone.
+
 **Manual tests** collects the agent's test notes after each issue. Tick an entry when you tested it, remove it, or press **Open file** to edit `manual-tests.md` in the editor.
 
 ### Where things are stored
@@ -177,6 +179,7 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 | `workflow.md` | Edited workflow prompt (only if you edited it). |
 | `manual-tests.md` | Manual test list. |
 | `results.json` | The last 50 results. |
+| `results-archive.json` | Archived results (the newest 500). |
 | `github.json` | Remembered merge method of the PR view. |
 | `worktrees/`, `pr-worktrees/` | Temporary worktrees of running issues and of "Fix and merge" chats. |
 
@@ -185,7 +188,7 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 The Companion has a **Pilot** tab per workspace. It shows:
 - the Pilot's state,
 - the current issue with phase, agent, and elapsed time, plus **Open chat**,
-- the queue and the last results with GitHub links,
+- the queue and the last results with GitHub links (archived results are left out),
 - the manual test list, read-only.
 
 It updates live. Finished issues and "no provider available" also show up as alerts.

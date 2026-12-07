@@ -74,6 +74,35 @@ fn pattern_is_12_hour(pattern: &str) -> bool {
     false
 }
 
+/// Local date and time of a Unix timestamp (an archived chat's last change, a finished Pilot
+/// result): `Today 14:32`, `Yesterday 09:05`, `03 Dec 14:32` within the current year,
+/// `03 Dec 2025 14:32` before it. With `twelve_hour` the time reads `2:32 PM`.
+pub(crate) fn day_and_time_label(
+    secs: u64,
+    now: &jiff::ZonedDateTime,
+    twelve_hour: bool,
+) -> String {
+    let Some(at) = i64::try_from(secs)
+        .ok()
+        .and_then(|secs| jiff::Timestamp::from_second(secs).ok())
+        .map(|ts| ts.to_zoned_datetime(now.time_zone().clone()))
+    else {
+        return String::new();
+    };
+    let time = at.strftime(time_of_day_pattern(twelve_hour));
+    let day = at.date();
+    let today = now.date();
+    if day == today {
+        format!("Today {time}")
+    } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
+        format!("Yesterday {time}")
+    } else if day.year() == today.year() {
+        format!("{} {time}", at.strftime("%d %b"))
+    } else {
+        format!("{} {time}", at.strftime("%d %b %Y"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

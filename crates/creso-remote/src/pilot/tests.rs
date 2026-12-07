@@ -62,6 +62,7 @@ fn maps_running_state_with_current_issue_queue_and_results() {
         results: &results,
         manual_tests: &tests,
         start_blocker: None,
+        finished: 2,
     });
     assert_eq!(dto.state, PilotRunState::Running);
     let current = dto.current.as_ref();
@@ -99,6 +100,7 @@ fn pausing_and_waiting_map_to_their_states() {
         results: &[],
         manual_tests: &empty,
         start_blocker: Some("Add a provider"),
+        finished: 0,
     };
     let pausing = PilotState::Working {
         issue: 1,
@@ -130,7 +132,7 @@ fn hints_for_new_results_and_waiting() {
         result(2, ResultKind::PrOpen, 20),
         result(3, ResultKind::Failed, 30),
     ];
-    let dto = |state, results: &[IssueResult]| {
+    let dto = |state, results: &[IssueResult], finished| {
         pilot_status_dto(&PilotSource {
             state,
             current: None,
@@ -139,10 +141,11 @@ fn hints_for_new_results_and_waiting() {
             results,
             manual_tests: &empty,
             start_blocker: None,
+            finished,
         })
     };
-    let before = dto(PilotState::Picking, &old_results);
-    let after = dto(PilotState::Waiting { issue: 4 }, &new_results);
+    let before = dto(PilotState::Picking, &old_results, 1);
+    let after = dto(PilotState::Waiting { issue: 4 }, &new_results, 3);
     let hints = pilot_hints(Some(&before), &after);
     let kinds: Vec<_> = hints.iter().map(|(kind, _)| *kind).collect();
     assert_eq!(kinds, [HINT_ISSUE_DONE, HINT_ISSUE_DONE, HINT_NO_PROVIDER]);
@@ -155,4 +158,37 @@ fn hints_for_new_results_and_waiting() {
     assert_eq!(pilot_hints(None, &after).len(), 0);
     // Unchanged snapshot: nothing.
     assert_eq!(pilot_hints(Some(&after), &after).len(), 0);
+}
+
+#[test]
+fn archiving_and_restoring_results_send_no_hints() {
+    let empty = ManualTestList::default();
+    let dto = |results: &[IssueResult], finished| {
+        pilot_status_dto(&PilotSource {
+            state: PilotState::Idle,
+            current: None,
+            retry_at: None,
+            queue: &[],
+            results,
+            manual_tests: &empty,
+            start_blocker: None,
+            finished,
+        })
+    };
+    let all = vec![
+        result(1, ResultKind::Merged, 10),
+        result(2, ResultKind::PrOpen, 20),
+        result(3, ResultKind::Failed, 30),
+    ];
+    let before = dto(&all, 3);
+    let without_newest = dto(all.get(..2).unwrap_or_default(), 3);
+    // The newest result archived, everything archived, and the newest restored again.
+    assert_eq!(pilot_hints(Some(&before), &without_newest).len(), 0);
+    assert_eq!(pilot_hints(Some(&before), &dto(&[], 3)).len(), 0);
+    assert_eq!(pilot_hints(Some(&without_newest), &before).len(), 0);
+    // An issue finishing after "Archive all" still sends its hint.
+    let finished = dto(&[result(4, ResultKind::Merged, 40)], 4);
+    let hints = pilot_hints(Some(&dto(&[], 3)), &finished);
+    assert_eq!(hints.len(), 1);
+    assert!(hints.first().is_some_and(|(_, m)| m.contains("#4 ")));
 }

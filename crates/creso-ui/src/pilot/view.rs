@@ -23,6 +23,12 @@ pub(crate) struct PilotView {
     pub(super) form: Option<SettingsForm>,
     /// The full-auto warning is open.
     pub(super) confirming: bool,
+    /// "Archive all" waits for confirmation (results that still need the user).
+    pub(super) confirming_archive_all: bool,
+    /// The archived results are listed.
+    pub(super) archive_open: bool,
+    /// How many archived results are listed (newest first).
+    pub(super) archive_shown: usize,
     _observe: Subscription,
 }
 
@@ -38,6 +44,9 @@ impl PilotView {
             workspace,
             form: None,
             confirming: false,
+            confirming_archive_all: false,
+            archive_open: false,
+            archive_shown: super::view_archive::ARCHIVE_PAGE,
             _observe: observe,
         }
     }
@@ -51,6 +60,7 @@ impl PilotView {
         let gh_checked = SharedGhStatus::refresh(cx);
         self.pilot.update(cx, |pilot, cx| {
             pilot.ensure_loaded(cx);
+            pilot.ensure_archive_loaded(cx);
             pilot.reload_manual_tests(cx);
         });
         // Show the queue once `gh` is known to work (and the settings are loaded).
@@ -346,6 +356,7 @@ impl Render for PilotView {
                 .child(Self::render_current(pilot, cx))
                 .child(self.render_queue(pilot, cx))
                 .child(Self::render_results(pilot, cx))
+                .child(self.render_archive(pilot, cx))
                 .child(Self::render_manual_tests(pilot, cx));
         }
         let header = self.render_header(pilot, cx);
@@ -372,6 +383,8 @@ impl Render for PilotView {
             );
         if self.confirming {
             root = root.child(Self::render_confirm(cx));
+        } else if self.confirming_archive_all {
+            root = root.child(self.render_archive_confirm(cx));
         }
         root
     }

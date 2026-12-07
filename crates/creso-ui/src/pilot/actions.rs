@@ -503,6 +503,10 @@ impl PilotProject {
                 })
                 .detach();
             self.results.push(result);
+            // Same limit as `results.json`, so archiving works on the same list in memory.
+            let excess = self.results.len().saturating_sub(creso_pilot::MAX_RESULTS);
+            self.results.drain(..excess);
+            self.finished_count += 1;
         }
         self.dispatch(PilotEvent::Finished, cx);
     }
@@ -611,9 +615,4 @@ impl PilotProject {
         })
         .detach();
     }
-}
-
-/// `true` for results that need attention (blocked or failed).
-pub(crate) const fn needs_attention(kind: ResultKind) -> bool {
-    matches!(kind, ResultKind::Blocked | ResultKind::Failed)
 }

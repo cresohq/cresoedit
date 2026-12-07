@@ -1,13 +1,14 @@
 //! Per-project storage under CresoEdit's app data (never inside the repository).
 //!
 //! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `workflow.md` (an edited
-//! workflow prompt), `manual-tests.md`, `results.json`, `github.json` (PR view preferences),
-//! and `worktrees/`.
+//! workflow prompt), `manual-tests.md`, `results.json`, `results-archive.json` (archived
+//! results), `github.json` (PR view preferences), and `worktrees/`.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use creso_agents::ProviderId;
 use creso_github::MergeMethod;
@@ -15,10 +16,17 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+use crate::archive::{ArchiveOp, apply_archive_op};
 use crate::{ManualTestList, PilotSettings};
 
 /// Results kept in `results.json`.
-const MAX_RESULTS: usize = 50;
+pub const MAX_RESULTS: usize = 50;
+
+const RESULTS_FILE: &str = "results.json";
+const ARCHIVE_FILE: &str = "results-archive.json";
+
+/// Serializes read-modify-write of the results files (a run finishing while the user archives).
+static RESULTS_LOCK: Mutex<()> = Mutex::new(());
 
 /// Storage failure.
 #[derive(Debug, Error)]
@@ -253,7 +261,44 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when the file exists but cannot be read.
     pub fn load_results(&self) -> Result<Vec<IssueResult>, StoreError> {
-        Ok(read_json(&self.dir.join("results.json"))?.unwrap_or_default())
+        Ok(read_json(&self.dir.join(RESULTS_FILE))?.unwrap_or_default())
+    }
+
+    /// Loads archived results, oldest first (empty when nothing was archived yet).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the file exists but cannot be read.
+    pub fn load_archive(&self) -> Result<Vec<IssueResult>, StoreError> {
+        Ok(read_json(&self.dir.join(ARCHIVE_FILE))?.unwrap_or_default())
+    }
+
+    /// Archives or restores results and saves both lists. Returns the results and the archive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when reading or writing fails.
+    pub fn update_archive(
+        &self,
+        op: &ArchiveOp,
+    ) -> Result<(Vec<IssueResult>, Vec<IssueResult>), StoreError> {
+        let _guard = RESULTS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut results = self.load_results()?;
+        let mut archive = self.load_archive()?;
+        if apply_archive_op(op, &mut results, &mut archive, MAX_RESULTS) {
+            // Save the list that gained the entry first: a crash in between duplicates a
+            // result instead of losing it.
+            let results_path = self.dir.join(RESULTS_FILE);
+            let archive_path = self.dir.join(ARCHIVE_FILE);
+            if matches!(op, ArchiveOp::Archive(_)) {
+                write_json(&archive_path, &archive)?;
+                write_json(&results_path, &results)?;
+            } else {
+                write_json(&results_path, &results)?;
+                write_json(&archive_path, &archive)?;
+            }
+        }
+        Ok((results, archive))
     }
 
     /// Appends a result, keeping the newest 50.
@@ -262,11 +307,12 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when reading or writing fails.
     pub fn append_result(&self, result: IssueResult) -> Result<Vec<IssueResult>, StoreError> {
+        let _guard = RESULTS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         let mut results = self.load_results()?;
         results.push(result);
         let excess = results.len().saturating_sub(MAX_RESULTS);
         results.drain(..excess);
-        write_json(&self.dir.join("results.json"), &results)?;
+        write_json(&self.dir.join(RESULTS_FILE), &results)?;
         Ok(results)
     }
 
