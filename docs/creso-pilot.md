@@ -73,6 +73,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
 ### How an issue is worked on
 
 1. **Pick.** The Pilot loads the open issues with the pickup label. Issues labeled `priority` go first, then the oldest. An issue that says `Depends on #N` waits until #N is closed.
+   - **Platform labels.** An issue labeled `platform:linux` is only picked up by a Pilot running on Linux, and `platform:macos` only on macOS. On the other system it stays in the queue, greyed out with "Needs Linux" or "Needs macOS". The Pilot never starts it, does not retry it, and leaves its labels alone, so the Pilot on the right machine can still take it. An issue with both labels needs both systems, so no Pilot starts it. Issues without a `platform:` label run everywhere. This works in every project; only these two label names count.
 2. **Prepare.**
    - The issue gets the `agent:working` label instead of the pickup label.
    - The Pilot fetches the base branch and creates a worktree on a new branch `pilot/<number>-<title>`, outside your project folder.
@@ -212,6 +213,7 @@ Settings can only be changed on the desktop. While a Companion client is connect
 | "GitHub CLI (gh) is not installed / not signed in" | Settings → Agents → GitHub → Install… / Sign in…, then Check. |
 | Play is disabled | Add a provider in the Pilot settings; make sure `gh` is signed in. |
 | The queue is empty | Check the pickup label, that the issues are open, and that `Depends on #N` issues are closed. |
+| An issue shows "Needs Linux" / "Needs macOS" | It carries a `platform:` label for the other system. Run the Pilot on that system, or remove the label if the issue does not need it. |
 | An issue keeps failing | Read the Pilot's comment on the issue and the run's chat, fix the issue text, and put the pickup label back. |
 | "Waiting for a provider" | All providers failed or hit their limits. Fix the sign-in or wait; **Retry now** tries immediately. |
 | The model menu says "Could not load models" | The provider's CLI did not answer; check it under Settings → Agents. You can still use "Default model". |
