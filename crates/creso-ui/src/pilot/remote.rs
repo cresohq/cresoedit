@@ -97,6 +97,7 @@ pub(crate) fn sync_pilots(bridge: &RemoteBridge, revisions: &mut HashMap<PathBuf
             results: &pilot.results,
             manual_tests: &pilot.manual_tests,
             start_blocker: blocker,
+            finished: pilot.finished_count,
         });
         let name = project
             .file_name()

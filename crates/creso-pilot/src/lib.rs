@@ -2,9 +2,10 @@
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
 //! queue order and `Depends on #N` parsing, provider fallback and retry timing, the run state
-//! machine, thinking levels, retrying failed issues, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! machine, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
 
+pub mod archive;
 pub mod fallback;
 pub mod finish;
 pub mod machine;
@@ -20,6 +21,7 @@ pub mod settings;
 pub mod store;
 pub mod thinking;
 
+pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
 pub use fallback::{
     FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
 };
@@ -37,7 +39,7 @@ pub use queue::{QueueEntry, build_queue, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
 pub use retry::retryable_failures;
 pub use settings::{EnvVar, FinishMode, PilotProvider, PilotSettings, provider_block_reason};
-pub use store::{IssueResult, PilotStore, ResultKind, StoreError};
+pub use store::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
 pub use thinking::{
     PilotThinking, ThinkingChoice, config_with_thinking, model_thought_options, resolve_thinking,
     thinking_choices, thinking_label,

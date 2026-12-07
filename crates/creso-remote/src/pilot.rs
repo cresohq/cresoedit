@@ -127,6 +127,10 @@ pub struct PilotStatusDto {
     /// Why it cannot be started, when it is idle or paused.
     #[serde(default)]
     pub start_blocker: Option<String>,
+    /// Issues finished since the desktop started; grows by one per finished issue, so new
+    /// results are told apart from archived or restored ones.
+    #[serde(default)]
+    pub finished: u64,
 }
 
 /// The issue being worked on, as the desktop knows it.
@@ -159,6 +163,8 @@ pub struct PilotSource<'a> {
     pub manual_tests: &'a ManualTestList,
     /// Why Play is not possible (not set up, not confirmed, `gh` missing), if it is not.
     pub start_blocker: Option<&'a str>,
+    /// Issues finished since the desktop started.
+    pub finished: u64,
 }
 
 /// Maps the desktop's Pilot state to the Companion DTO.
@@ -182,6 +188,7 @@ pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
     let startable = matches!(source.state, PilotState::Idle | PilotState::Paused);
     PilotStatusDto {
         can_start: startable && source.start_blocker.is_none(),
+        finished: source.finished,
         start_blocker: startable
             .then_some(source.start_blocker)
             .flatten()
@@ -247,6 +254,10 @@ pub const HINT_NO_PROVIDER: &str = "pilot_no_provider";
 
 /// Notification hints between two snapshots: one per newly finished issue, and one when the
 /// Pilot starts waiting for a provider. Returns `(kind, message)` pairs.
+///
+/// Newly finished issues are the newest results, as many as the desktop's finish counter grew.
+/// Archiving or restoring results on the desktop does not change the counter, so it sends no
+/// hints.
 pub fn pilot_hints(
     previous: Option<&PilotStatusDto>,
     next: &PilotStatusDto,
@@ -254,11 +265,12 @@ pub fn pilot_hints(
     let Some(previous) = previous else {
         return Vec::new();
     };
-    let newest_known = previous.results.first().map(|r| (r.number, r.finished_at));
+    let new_results =
+        usize::try_from(next.finished.saturating_sub(previous.finished)).unwrap_or(usize::MAX);
     let mut hints: Vec<(&'static str, String)> = next
         .results
         .iter()
-        .take_while(|r| Some((r.number, r.finished_at)) != newest_known)
+        .take(new_results)
         .map(|r| {
             (
                 HINT_ISSUE_DONE,
