@@ -292,3 +292,30 @@ fn follow_file(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
     assert!(!text.contains("^C"), "{text}");
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn paste_wraps_text_while_the_program_has_bracketed_paste_on()
+-> Result<(), Box<dyn std::error::Error>> {
+    let script = "printf '\\033[?2004h'; exec cat -v";
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping live PTY paste test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(
+        wait_until(|| lock_unpoisoned(&session.emulator).bracketed_paste()),
+        "program never turned on bracketed paste"
+    );
+    session.paste("echo pasted\n")?;
+    assert!(
+        wait_until(|| screen_text(&session).contains("^[[200~echo pasted")),
+        "paste markers missing: {}",
+        screen_text(&session)
+    );
+    session.terminate();
+    Ok(())
+}

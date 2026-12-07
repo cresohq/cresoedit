@@ -553,7 +553,7 @@ impl TerminalView {
                     && let Some(session) = self.writable_session()
                 {
                     session.scroll_to_bottom();
-                    if let Err(err) = session.write_str(&text) {
+                    if let Err(err) = session.paste(&text) {
                         warn!(?err, "Terminal paste failed");
                     }
                     self.clear_selection();

@@ -130,12 +130,14 @@ impl TerminalEmulator {
         let physical = trim_trailing_blank_rows(self.capture_physical_rows());
         let lines = logical_lines(&physical);
         let title = self.parser.callbacks().title.clone();
+        let input_modes = self.parser.screen().input_mode_formatted();
         self.parser = vt100::Parser::new_with_callbacks(
             rows,
             cols,
             self.scrollback_len,
             TerminalCallbacks { title },
         );
+        self.parser.process(input_modes.as_bytes());
         for (idx, line) in lines.iter().enumerate() {
             if !line.is_empty() {
                 self.parser.process(line.as_bytes());
@@ -189,14 +191,24 @@ impl TerminalEmulator {
     }
 
     /// Resets the emulator screen, cursor, and scrollback cleanly while preserving grid size.
+    ///
+    /// Input modes the program turned on (bracketed paste, application cursor/keypad, mouse
+    /// reporting) are kept: the program does not know the screen was cleared on our side.
     pub fn clear_screen(&mut self) {
         let (rows, cols) = self.parser.screen().size();
+        let input_modes = self.parser.screen().input_mode_formatted();
         self.parser = vt100::Parser::new_with_callbacks(
             rows,
             cols,
             self.scrollback_len,
             TerminalCallbacks::default(),
         );
+        self.parser.process(input_modes.as_bytes());
+    }
+
+    /// Returns `true` while the program has bracketed paste mode on (`CSI ?2004h`).
+    pub fn bracketed_paste(&self) -> bool {
+        self.parser.screen().bracketed_paste()
     }
 
     /// Builds an immutable [`TerminalSnapshot`] of the current viewport with coalesced styled spans.

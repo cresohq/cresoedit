@@ -281,3 +281,27 @@ fn debug_impl_formats_emulator_state() {
     assert!(formatted.contains("rows: 10"));
     assert!(formatted.contains("cols: 40"));
 }
+
+#[test]
+fn bracketed_paste_follows_the_program() {
+    let mut emu = TerminalEmulator::new(6, 20, 100);
+    assert!(!emu.bracketed_paste());
+    emu.process(b"\x1b[?2004h");
+    assert!(emu.bracketed_paste());
+    emu.process(b"\x1b[?2004l");
+    assert!(!emu.bracketed_paste());
+}
+
+#[test]
+fn clear_and_width_reflow_keep_input_modes() {
+    let mut emu = TerminalEmulator::new(6, 20, 100);
+    emu.process(b"$ \x1b[?2004h");
+    emu.clear_screen();
+    assert!(emu.bracketed_paste());
+    emu.resize(6, 30);
+    assert!(emu.bracketed_paste());
+    emu.process(b"\x1b[?2004l");
+    emu.clear_screen();
+    emu.resize(6, 20);
+    assert!(!emu.bracketed_paste());
+}
