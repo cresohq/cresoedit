@@ -1963,6 +1963,7 @@ name = "creso-terminal"
 version = "2.2.0"
 dependencies = [
  "portable-pty",
+ "proptest",
  "thiserror 2.0.21",
  "tracing",
  "vt100",

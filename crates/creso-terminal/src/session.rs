@@ -15,6 +15,7 @@ use tracing::{debug, warn};
 use crate::command::{CommandSpec, TerminalExit, is_login_shell, shell_command_args};
 use crate::emulator::{MIN_COLS, MIN_ROWS, TerminalEmulator};
 use crate::error::TerminalError;
+use crate::paste::encode_paste;
 use crate::snapshot::TerminalSnapshot;
 
 /// Default number of scrollback lines retained by a live terminal session.
@@ -239,6 +240,24 @@ impl TerminalSession {
     /// Returns [`TerminalError::Write`] if writing to or flushing the PTY fails.
     pub fn write_str(&self, text: &str) -> Result<(), TerminalError> {
         self.write_bytes(text.as_bytes())
+    }
+
+    /// Pastes `text` like other terminals do (see [`encode_paste`]).
+    ///
+    /// When the program has bracketed paste mode on, the text is wrapped in paste markers so a
+    /// shell puts it on the command line instead of running it; line breaks become carriage
+    /// returns either way. Empty text sends nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalError::Write`] if writing to or flushing the PTY fails.
+    pub fn paste(&self, text: &str) -> Result<(), TerminalError> {
+        let bracketed = lock_unpoisoned(&self.emulator).bracketed_paste();
+        let bytes = encode_paste(text, bracketed);
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        self.write_bytes(&bytes)
     }
 
     /// Resizes both the underlying PTY and the VT100 emulator grid (clamped to at least `2x10`).

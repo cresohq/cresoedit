@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Terminal: pasting a command with ⌘V (Ctrl+Shift+V on Linux) no longer runs it right away, even when the copied text ends with a line break. In zsh, bash, fish, and other programs that support bracketed paste, the text lands on the command line so you can edit it, and Enter runs it. Programs like vim, Claude Code, or Codex receive the whole paste as one paste. The terminal also keeps this mode after you resize or clear it.
 - Remote Companion: coming back to the phone after a while now shows what happened in the meantime. When the page becomes visible again, it checks the connection and reconnects at once if it went stale, then reloads the open chat (including the agent's full last reply and whether it is still working), the chat list, Git, and Pilot. The chat keeps its scroll position when nothing changed, and a half-typed prompt stays in the composer.
 - Agent chat: a message that is only Markdown syntax, such as `1.`, `-`, `#`, `>`, or `---`, now shows in your message exactly as you typed it instead of as an empty bubble. Messages with real Markdown content look as before.
 - Long status bar messages, such as a multi-line Git error, stay on one line inside the bar and end with "…" when they do not fit. They no longer spill over the bar or push the controls on the right out of the window; the message gives up its room before the Git branch, identity, and file path do. Hover it to read the full message.
