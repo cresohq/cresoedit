@@ -6,6 +6,7 @@ use std::rc::Rc;
 use creso_core::{
     DetectedUrl, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, find_urls_capped, url_at_offset_in_line,
 };
+use gpui_kit::base::input::pointer_modifiers;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, InputHitArea, Rope, RopeExt as _, TextDecoration};
 use gpui_kit::component::tooltip::Tooltip;
@@ -353,12 +354,14 @@ pub(crate) fn paint_url_link_cursors(
     window: &mut Window,
     cx: &App,
 ) {
+    // An inactive window (the browser came to the front) gets no modifier updates.
+    let modifiers = pointer_modifiers(window.modifiers(), window);
     let secondary_held = if open_link_shortcut_label(cx) == "⌘Click" {
-        window.modifiers().platform
+        modifiers.platform
     } else {
-        window.modifiers().control
+        modifiers.control
     };
-    if !secondary_held || window.modifiers().alt || url_ranges.is_empty() {
+    if !secondary_held || modifiers.alt || url_ranges.is_empty() {
         return;
     }
     let viewport = overlay_bounds.intersect(&editor.input_bounds());

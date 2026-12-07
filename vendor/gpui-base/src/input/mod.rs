@@ -142,6 +142,8 @@ pub use lsp::{
     DocumentColorProvider, DocumentRangeSemanticTokensProvider, HoverPopoverState, HoverProvider,
     InputOverlayKind, Lsp, ShowDocumentHandler, highlight_characters, highlight_contains,
     highlight_prefix,
+    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
+    pointer_modifiers,
 };
 pub use lsp_types::Position;
 pub use mask_pattern::MaskPattern;
