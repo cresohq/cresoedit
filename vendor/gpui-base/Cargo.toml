@@ -276,6 +276,7 @@ version = "0.6"
 version = "0.3"
 features = [
     "NSAccessibility",
+    "NSEvent",
     "NSView",
     "NSWindow",
     "NSWorkspace",

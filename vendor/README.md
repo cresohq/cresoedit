@@ -29,6 +29,7 @@ Files that differ from the published crate:
 | `src/input/editor/display_map/display_map.rs` | `DisplayMap::fold_candidates_version`, so caches can tell when the fold candidates changed (sticky scroll). |
 | `src/input/mod.rs`, `src/input/editor/lsp/mod.rs`, `src/input/editor/lsp/overlay.rs` | `Lsp::completion_insert_handler`: the host can expand an accepted completion item itself (text plus selections, one undo step), used for snippets. |
 | `src/input/editor/indent.rs` | `indent_tab_size()`: public getter for the editor's indent settings. |
+| `src/input/editor/lsp/pointer_modifiers.rs` (new), `src/input/editor/lsp/{hover.rs,definitions.rs,mod.rs}`, `src/input/mod.rs`, `Cargo.toml` (`NSEvent` feature), `src/input/base/state.rs` (test) | `pointer_modifiers`: while the window is inactive, modifier-hover and modifier-click read the current keyboard state from AppKit (`+[NSEvent modifierFlags]`) instead of the mouse event, whose flags lack the held Cmd key once another app (the browser opened by a Cmd-click) is active. Unchanged for active windows and on other platforms. Tests: `pointer_modifiers::tests`, `modifier_hover_follows_links_while_the_window_is_inactive`. |
 | `src/input/base/state.rs` (`folded_ranges`) | Read-only access to the folded ranges, so Fold / Unfold at the cursor can pick the innermost open or folded range. |
 
 **Why:** without soft wrap, every visible line was shaped in full every frame, and painting walked

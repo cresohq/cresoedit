@@ -11566,6 +11566,67 @@ mod tests {
         }
     }
 
+    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
+    #[gpui::test]
+    fn modifier_hover_follows_links_while_the_window_is_inactive(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let shown = Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
+                state.lsp_mut().hover_provider = Some(Rc::new(TestLinks));
+                let shown = shown.clone();
+                state.lsp_mut().show_document = Some(Rc::new(move |params, _, _| {
+                    shown.borrow_mut().push(params.uri.as_str().to_owned());
+                    true
+                }));
+            });
+        });
+        setup_cursors(
+            &mut cx,
+            &view.input,
+            "https://fi|rst.example\nhttps://second.example",
+        );
+        let held = cx.update(|_, cx| secondary_modifier(cx));
+        let center = |cx: &mut VisualTestContext, range: Range<usize>| {
+            view.input
+                .read_with(cx, |state, _| state.range_to_bounds(&range).unwrap().center())
+        };
+
+        // Cmd-click the first link; the browser takes focus while Cmd stays held.
+        let first = center(&mut cx, 7..9);
+        cx.simulate_mouse_down(first, MouseButton::Left, held);
+        cx.simulate_mouse_up(first, MouseButton::Left, held);
+        crate::input::lsp::set_test_current_modifiers(Some(held));
+        cx.deactivate_window();
+
+        // macOS delivers the mouse moves without the held modifier.
+        let second = center(&mut cx, 30..33);
+        cx.simulate_mouse_move(second, None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.input.read_with(&cx, |state, _| {
+            assert!(state.extras.hover_definition.is_same(30));
+            assert_eq!(state.hover_tooltip().unwrap().symbol_range, 22..44);
+        });
+        cx.simulate_mouse_down(second, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_up(second, MouseButton::Left, gpui::Modifiers::default());
+        assert_eq!(
+            *shown.borrow(),
+            ["https://first.example", "https://second.example"]
+        );
+
+        // Releasing Cmd while another app is active removes the highlight on the next move.
+        crate::input::lsp::set_test_current_modifiers(Some(gpui::Modifiers::default()));
+        cx.simulate_mouse_move(first, None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.input.read_with(&cx, |state, _| {
+            assert!(state.extras.hover_definition.is_empty());
+        });
+        crate::input::lsp::set_test_current_modifiers(None);
+    }
+
     #[gpui::test]
     fn modifier_click_navigates_at_the_pointer_without_hover(cx: &mut TestAppContext) {
         cx.update(crate::init);
