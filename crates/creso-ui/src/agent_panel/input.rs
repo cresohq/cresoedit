@@ -14,7 +14,7 @@ use super::inline_attachments::{
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
 use crate::agent_registry::AgentRegistry;
-use crate::clipboard::{clipboard_paths, holds_copied_files, read_clipboard};
+use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
 
 /// A copied editor selection that can be pasted as a context attachment.
@@ -188,8 +188,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let paths = clipboard_paths(item).cloned().collect::<Vec<_>>();
-        // Files copied in the Explorer paste as their paths, as text, like in other text fields.
-        if !paths.is_empty() && !holds_copied_files(item, &self.explorer.file_clipboard) {
+        if !paths.is_empty() {
             self.attach_dropped_paths_to_agent(paths, window, cx);
             return true;
         }
