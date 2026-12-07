@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use creso_pilot::{
     DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
-    PilotProvider, PilotSettings, PromptContext, ProviderAvailability, ResultKind, chat_title,
-    classify_failure, config_with_thinking, expand_prompt, first_available, issue_branch_name,
-    retry_delay, retry_prompt, send_desktop_notification, takeover_prompt, worktree_path,
+    PilotProvider, PilotSettings, PilotState, PromptContext, ProviderAvailability, ProviderBlock,
+    QueueEntry, QueueLoadFailure, ResultKind, StopReason, chat_title, classify_failure,
+    config_with_thinking, expand_prompt, first_available, issue_branch_name, queue_stop_reason,
+    retry_delay, retry_prompt, send_desktop_notification, takeover_prompt, unavailable_providers,
+    worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -33,13 +35,22 @@ impl PilotProject {
                 self.retry_at = None;
             }
             PilotAction::NotifyQueueEmpty => {
-                self.notify(String::from("The queue is empty. Creso Pilot stopped."), cx);
+                let reason = self
+                    .stop_notice
+                    .as_ref()
+                    .map_or_else(|| String::from("The queue is empty."), ToString::to_string);
+                self.notify(format!("{reason} Creso Pilot stopped."), cx);
             }
             PilotAction::NotifyNoProvider => {
-                self.notify(
-                    String::from("No provider is available. Creso Pilot retries automatically."),
-                    cx,
-                );
+                let reason = self
+                    .current
+                    .as_ref()
+                    .and_then(|run| run.waiting_reason.as_ref())
+                    .map_or_else(
+                        || StopReason::NoProvider(Vec::new()).to_string(),
+                        ToString::to_string,
+                    );
+                self.notify(reason, cx);
             }
         }
     }
@@ -47,9 +58,11 @@ impl PilotProject {
     /// Loads the queue. With `pick`, the next ready issue is handed to the state machine.
     pub(super) fn load_queue(&mut self, pick: bool, cx: &mut Context<'_, Self>) {
         let Some(gh) = self.gh(cx) else {
-            self.error = Some(String::from("The GitHub CLI (gh) is not ready."));
             if pick {
+                self.stop_notice = Some(StopReason::Failed(QueueLoadFailure::GhNotReady));
                 self.dispatch(PilotEvent::QueueFailed, cx);
+            } else {
+                self.error = Some(String::from("The GitHub CLI (gh) is not ready."));
             }
             return;
         };
@@ -62,9 +75,8 @@ impl PilotProject {
         let project = self.project.clone();
         self.queue_loading = true;
         let task = cx.background_executor().spawn(async move {
-            let (queue, repo) = ops::load_queue(&gh, &label, repo)
-                .map_err(|err| format!("Could not load the queue: {err}"))?;
-            if pick && queue.iter().any(creso_pilot::QueueEntry::is_ready) {
+            let (queue, repo) = ops::load_queue(&gh, &label, repo)?;
+            if pick && queue.iter().any(QueueEntry::is_ready) {
                 let base = ops::base_branch(base_setting.as_deref(), Some(&repo));
                 ops::check_base(&project, &base)?;
             }
@@ -74,9 +86,11 @@ impl PilotProject {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.queue_loading = false;
+                // Only the load started by this Play explains why it stopped (not one that
+                // finished after Stop or Pause).
+                let explains_play = pick && pilot.state == PilotState::Picking;
                 match result {
                     Ok((queue, repo)) => {
-                        pilot.repo = Some(repo);
                         pilot.error = None;
                         let mut queue = queue;
                         // Retried issues go first (stable: the queue order stays otherwise).
@@ -85,6 +99,20 @@ impl PilotProject {
                             .iter()
                             .find(|entry| entry.is_ready())
                             .map(|entry| entry.issue.number);
+                        if explains_play {
+                            let settings = pilot.settings.clone().unwrap_or_default();
+                            pilot.stop_notice = queue_stop_reason(
+                                Ok(&queue),
+                                Some(&repo.name_with_owner),
+                                &settings,
+                            );
+                        } else if pilot.queue != queue
+                            || matches!(pilot.stop_notice, Some(StopReason::Failed(_)))
+                        {
+                            // The queue changed (or loads again): the old reason is stale.
+                            pilot.stop_notice = None;
+                        }
+                        pilot.repo = Some(repo);
                         pilot.queue = queue;
                         if pick {
                             pilot.dispatch(PilotEvent::QueueLoaded(next), cx);
@@ -92,9 +120,13 @@ impl PilotProject {
                             pilot.changed(cx);
                         }
                     }
-                    Err(err) => {
-                        tracing::warn!(%err, "Creso Pilot could not load the queue");
-                        pilot.error = Some(err);
+                    Err(failure) => {
+                        tracing::warn!(%failure, "Creso Pilot could not load the queue");
+                        if explains_play {
+                            pilot.stop_notice = Some(StopReason::Failed(failure));
+                        } else {
+                            pilot.error = Some(failure.to_string());
+                        }
                         if pick {
                             pilot.dispatch(PilotEvent::QueueFailed, cx);
                         } else {
@@ -134,6 +166,8 @@ impl PilotProject {
             worktree: worktree.clone(),
             started_at: now_secs(),
             availability: vec![ProviderAvailability::Available; providers.len()],
+            blocks: vec![None; providers.len()],
+            waiting_reason: None,
             providers,
             chat_id: None,
             provider: None,
@@ -227,7 +261,11 @@ impl PilotProject {
                     if let Some(slot) = run.availability.get_mut(index) {
                         *slot = ProviderAvailability::Unavailable;
                     }
-                    run.last_failure = Some((entry.provider, classify_failure(&err)));
+                    let kind = classify_failure(&err);
+                    if let Some(block) = run.blocks.get_mut(index) {
+                        *block = Some(ProviderBlock::Failed(kind));
+                    }
+                    run.last_failure = Some((entry.provider, kind));
                 }
                 Self::defer_event(PilotEvent::ProviderFailed, cx);
             }
@@ -263,11 +301,18 @@ impl PilotProject {
         let Some(run) = self.current.as_mut() else {
             return;
         };
-        for (entry, slot) in run.providers.iter().zip(run.availability.iter_mut()) {
-            let usable = profiles.is_some_and(|p| p.is_provider_enabled(entry.provider))
-                && cli.is_some_and(|cli| cli.is_installed(entry.provider));
-            if !usable {
+        let slots = run.availability.iter_mut().zip(run.blocks.iter_mut());
+        for (entry, (slot, block)) in run.providers.iter().zip(slots) {
+            let reason = if !profiles.is_some_and(|p| p.is_provider_enabled(entry.provider)) {
+                Some(ProviderBlock::Disabled)
+            } else if !cli.is_some_and(|cli| cli.is_installed(entry.provider)) {
+                Some(ProviderBlock::NotInstalled)
+            } else {
+                None
+            };
+            if reason.is_some() {
                 *slot = ProviderAvailability::Unavailable;
+                *block = reason;
             }
         }
     }
@@ -333,6 +378,7 @@ impl PilotProject {
         if let Some(run) = self.current.as_mut() {
             run.chat_id = Some(chat_id);
             run.provider = Some(provider);
+            run.waiting_reason = None;
         }
         self.dispatch(PilotEvent::AgentStarted(index), cx);
     }
@@ -368,6 +414,9 @@ impl PilotProject {
                 (FailureKind::UsageLimit, Some(until)) => ProviderAvailability::LimitedUntil(until),
                 _ => ProviderAvailability::Unavailable,
             };
+        }
+        if let Some(block) = run.blocks.get_mut(index) {
+            *block = Some(ProviderBlock::Failed(kind));
         }
         if let Some(provider) = run.provider {
             run.last_failure = Some((provider, kind));
@@ -582,9 +631,21 @@ impl PilotProject {
         self.retry_at = Some(now + delay.as_secs());
         // A new round: providers that failed get another chance, known limits stay.
         if let Some(run) = self.current.as_mut() {
-            for slot in &mut run.availability {
+            let names: Vec<&str> = run
+                .providers
+                .iter()
+                .map(|entry| entry.provider.display_name())
+                .collect();
+            run.waiting_reason = Some(StopReason::NoProvider(unavailable_providers(
+                &names,
+                &run.availability,
+                &run.blocks,
+                now,
+            )));
+            for (slot, block) in run.availability.iter_mut().zip(run.blocks.iter_mut()) {
                 if *slot == ProviderAvailability::Unavailable {
                     *slot = ProviderAvailability::Available;
+                    *block = None;
                 }
             }
             run.last_failure = None;
