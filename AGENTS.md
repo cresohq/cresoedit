@@ -153,7 +153,7 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 2. Read the code involved so the issue names the real files, the current behavior, and the constraints. Do not implement anything.
 3. One issue is one feature the user notices, with all its parts as acceptance criteria. Do not split by layer or step (protocol, backend, view, saving, publishing): every issue costs its own `check.sh` run, review, and merge, and every split adds a dependency and merge conflicts. Size is not a reason to split: an agent run takes minutes, not hours. Split only into separate features that each make sense to a user on their own, and write `Depends on #N` where the order matters.
 4. Fill in every section of the template and create the issue with `gh issue create --title … --body-file …`. Product decisions the user has not made go under **Open questions**; do not answer them yourself.
-5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`, plus a platform label when the work needs a specific OS (see above). Add `agent:ready` only when the user asks for it and **Open questions** says `None.`
+5. Add one type label: `bug`, `enhancement`, `performance`, or `documentation`, plus a platform label when the work needs a specific OS (see above). When the user asked for the issue and **Open questions** says `None.`, also add `agent:ready`, unless the user says not to. With open questions, or for out-of-scope issues you open yourself during a task, leave it off.
 6. Reply with the issue link and the open questions, if any.
 
 ### 7.2 Workflow per issue

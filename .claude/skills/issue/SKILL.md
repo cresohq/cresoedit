@@ -7,5 +7,5 @@ Write the issue exactly as described in `AGENTS.md` §7.1 ("Writing an issue"), 
 
 - Take the topic from the arguments, or from the conversation if there are none.
 - Do not implement anything.
-- Add `agent:ready` only if the user asked for it in this request and there are no open questions.
+- Add `agent:ready` when there are no open questions, unless the user said not to.
 - Finish with the issue link and any open questions for the user.
