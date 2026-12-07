@@ -34,7 +34,6 @@
   "scrolling_the_editor": {
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
@@ -43,7 +42,6 @@
   "scrolling_with_bracket_colors": {
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
@@ -60,7 +58,6 @@
   "scrolling_with_sticky_scroll": {
     "CresoWorkspace": 1,
     "PaneView": 50,
-    "SidebarView": 1,
     "editor_pane": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
