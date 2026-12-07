@@ -138,6 +138,19 @@ TOOLS_DIR="${WORK_DIR}/tools"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}" "${TOOLS_DIR}" "${OUT_DIR}"
 
+RELEASE_DATE="$(date -u ${SOURCE_DATE_EPOCH:+--date="@${SOURCE_DATE_EPOCH}"} +%Y-%m-%d)"
+
+# AppStream metadata for software centers, with this release's version and date filled in.
+METAINFO="${WORK_DIR}/${APP_ID}.metainfo.xml"
+sed -e "s/@VERSION@/${APP_VERSION}/g" -e "s/@DATE@/${RELEASE_DATE}/g" \
+    "${PACKAGING_DIR}/${APP_ID}.metainfo.xml" >"${METAINFO}"
+if command -v appstreamcli >/dev/null 2>&1; then
+    # --no-net: the screenshot URLs point at main, which a release branch may not have pushed yet.
+    appstreamcli validate --pedantic --no-net "${METAINFO}"
+else
+    echo "appstreamcli is not installed; skipping the AppStream metadata check." >&2
+fi
+
 if [ -z "${BINARY}" ]; then
     echo "==> Building release binary (${BIN_NAME})..."
     messages="${WORK_DIR}/cargo-messages.json"
@@ -222,8 +235,7 @@ assemble_prefix() {
 
     install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${prefix}/share/applications/${BIN_NAME}.desktop"
     cp -R "${ICONS_DIR}/." "${prefix}/share/icons/hicolor/"
-    sed -e "s/@VERSION@/${APP_VERSION}/" -e "s/@DATE@/${RELEASE_DATE}/" \
-        "${PACKAGING_DIR}/${APP_ID}.metainfo.xml" >"${prefix}/share/metainfo/${APP_ID}.metainfo.xml"
+    install -m 644 "${METAINFO}" "${prefix}/share/metainfo/${APP_ID}.metainfo.xml"
 
     # The GPL asks for its text next to every copy. espeak-ng's notice points at it too.
     install -m 644 "${PACKAGING_DIR}/copyright" "${docs}/copyright"
@@ -342,7 +354,6 @@ build_appimage() {
     write_checksum "${name}"
 }
 
-RELEASE_DATE="$(date -u ${SOURCE_DATE_EPOCH:+--date="@${SOURCE_DATE_EPOCH}"} +%Y-%m-%d)"
 GLIBC_VERSION="$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')"
 
 if wants tar.gz; then build_tarball; fi

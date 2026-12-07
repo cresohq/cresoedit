@@ -225,6 +225,8 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 
 > **Linux support is new, and Linux users are wanted.** CresoEdit is built and used every day on a Mac; the Linux version is tested on KDE Plasma, but not used daily. If you use it on Linux, your bug reports and feedback make the biggest difference: [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your distribution, desktop (GNOME, KDE, …), Wayland or X11, and keyboard. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
+<p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on KDE Plasma (Wayland) with a Rust file, the file tree, and the integrated terminal"></p>
+
 CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Releases that include Linux packages offer three downloads per architecture, each with a `.sha256` checksum file:
 
 | Package | Install |
