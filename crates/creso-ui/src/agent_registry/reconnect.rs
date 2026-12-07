@@ -8,6 +8,15 @@ use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 
+/// Shown instead of connecting a chat whose account profile no longer exists.
+pub(super) fn missing_profile_notice() -> String {
+    String::from(
+        "The account profile this chat used is gone. Pick an account in the account menu at \
+         the top of the chat to continue; the conversation so far will be sent with your next \
+         message.",
+    )
+}
+
 impl AgentRegistry {
     pub(super) fn record_connect_error(
         canonical_cwd: &Path,

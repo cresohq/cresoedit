@@ -1,7 +1,10 @@
 //! Persistent multi-account profile store and binary overrides (`agents.json`).
 //!
 //! Format version [`SCHEMA_VERSION`] is required. Corrupt or unsupported files are backed up and
-//! replaced with defaults.
+//! replaced with defaults. Entries of providers this build does not know are kept (see
+//! `foreign`).
+
+mod foreign;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -18,6 +21,19 @@ const AGENTS_CONFIG_FILE: &str = "agents.json";
 
 /// Current `agents.json` schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// Default provider for new installs and in place of a default this build does not know.
+const FALLBACK_DEFAULT_PROVIDER: ProviderId = ProviderId::Antigravity;
+
+/// Account profile a stored chat connects with (see [`AgentProfilesConfig::resolve_chat_profile`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatProfile<'a> {
+    /// Connect with this profile (`None`: the CLI's own default location).
+    Use(Option<&'a AccountProfile>),
+    /// The chat's isolated profile no longer exists. Connecting with another account would start
+    /// a different conversation, so the user has to pick one.
+    Missing,
+}
 
 /// Last-used agent choices scoped to a single workspace root.
 ///
@@ -73,6 +89,9 @@ pub struct AgentProfilesConfig {
     /// Per-workspace last-used model / config / approval overrides, keyed by canonical cwd.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub workspace_prefs: BTreeMap<String, WorkspaceAgentPrefs>,
+    /// Entries of providers unknown to this build, written back unchanged on save.
+    #[serde(skip)]
+    foreign: serde_json::Value,
 }
 
 const fn default_codex_network_access() -> bool {
@@ -87,12 +106,13 @@ impl Default for AgentProfilesConfig {
             profiles: Vec::new(),
             active_profiles: BTreeMap::new(),
             disabled_providers: BTreeSet::new(),
-            default_provider: ProviderId::Antigravity,
+            default_provider: FALLBACK_DEFAULT_PROVIDER,
             approval_mode: ApprovalMode::Ask,
             codex_network_access: default_codex_network_access(),
             preferred_models: BTreeMap::new(),
             preferred_config: BTreeMap::new(),
             workspace_prefs: BTreeMap::new(),
+            foreign: serde_json::Value::Null,
         };
         config.ensure_defaults();
         config
@@ -146,7 +166,10 @@ impl AgentProfilesConfig {
     }
 
     fn parse(raw: &str) -> Result<Self, AgentError> {
-        let config: Self = serde_json::from_str(raw)?;
+        let mut value: serde_json::Value = serde_json::from_str(raw)?;
+        let foreign = foreign::split(&mut value);
+        let mut config: Self = serde_json::from_value(value)?;
+        config.foreign = foreign;
         if config.schema_version != SCHEMA_VERSION {
             return Err(AgentError::UnsupportedSchema {
                 found: config.schema_version,
@@ -172,7 +195,14 @@ impl AgentProfilesConfig {
         }
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
-        let serialized = serde_json::to_string_pretty(&normalized)?;
+        let serialized = if self.foreign.is_null() {
+            serde_json::to_string_pretty(&normalized)?
+        } else {
+            let mut value = serde_json::to_value(&normalized)?;
+            let default_replaced = self.default_provider == FALLBACK_DEFAULT_PROVIDER;
+            foreign::merge(&mut value, &self.foreign, default_replaced);
+            serde_json::to_string_pretty(&value)?
+        };
         let temp_path = path.with_extension("json.tmp");
         fs::write(&temp_path, serialized)?;
         fs::rename(&temp_path, path)?;
@@ -266,6 +296,30 @@ impl AgentProfilesConfig {
     /// Finds a specific profile by ID.
     pub fn profile_by_id(&self, profile_id: &str) -> Option<&AccountProfile> {
         self.profiles.iter().find(|p| p.id == profile_id)
+    }
+
+    /// Resolves the profile a stored chat of `provider` connects with.
+    ///
+    /// A chat without a stored profile uses the active one. A stored profile that is gone is
+    /// [`ChatProfile::Missing`] for providers with isolated accounts; providers without them only
+    /// have one account, so they keep using the active profile.
+    pub fn resolve_chat_profile(
+        &self,
+        provider: ProviderId,
+        profile_id: Option<&str>,
+    ) -> ChatProfile<'_> {
+        let Some(profile_id) = profile_id else {
+            return ChatProfile::Use(self.active_profile(provider));
+        };
+        match self
+            .profiles
+            .iter()
+            .find(|p| p.provider == provider && p.id == profile_id)
+        {
+            Some(profile) => ChatProfile::Use(Some(profile)),
+            None if provider.supports_isolated_profiles() => ChatProfile::Missing,
+            None => ChatProfile::Use(self.active_profile(provider)),
+        }
     }
 
     /// Creates a new isolated multi-account profile for providers that support `CODEX_HOME` or

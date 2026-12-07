@@ -213,6 +213,16 @@ impl ProviderId {
         }
     }
 
+    /// Returns the provider whose stored identifier ([`Self::as_str`]) is exactly `key`.
+    ///
+    /// Unlike [`Self::parse`], this accepts no aliases: it mirrors what serde reads from saved
+    /// files, so `None` means the entry was written by a build that knows more providers.
+    pub fn from_stored_key(key: &str) -> Option<Self> {
+        ALL_PROVIDERS
+            .into_iter()
+            .find(|provider| provider.as_str() == key)
+    }
+
     /// Parses a config / UI provider id (`claude`, `codex`, …).
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
@@ -320,7 +330,13 @@ mod tests {
             assert_eq!(encoded, format!("\"{}\"", provider.as_str()));
             assert_eq!(serde_json::from_str::<ProviderId>(&encoded)?, provider);
             assert_eq!(ProviderId::parse(provider.as_str()), Some(provider));
+            assert_eq!(
+                ProviderId::from_stored_key(provider.as_str()),
+                Some(provider)
+            );
         }
+        assert_eq!(ProviderId::from_stored_key("claude-code"), None);
+        assert_eq!(ProviderId::from_stored_key("future-agent"), None);
         Ok(())
     }
 

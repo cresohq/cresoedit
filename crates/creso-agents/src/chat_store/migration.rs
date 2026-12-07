@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeSeed, Error as _, MapAccess, SeqAccess, Visitor};
 use tracing::warn;
 
+use super::foreign::{Entry, parse_entry};
 use super::{SCHEMA_VERSION, StoredChat, archive, workspace_hash};
 use crate::AgentError;
 
@@ -44,9 +45,16 @@ impl LegacyImport {
         index_path: &Path,
     ) -> Result<Vec<archive::ArchivedChat>, AgentError> {
         let legacy_path = store_dir.join(format!("{:016x}.archive.json", workspace_hash(cwd)));
+        let mut has_foreign = false;
         let had_split_archive = match File::open(&legacy_path) {
             Ok(file) => {
-                read_chats(file, false, |chat| self.stage(&chat, true))?;
+                read_chats(file, false, |entry| match entry {
+                    Entry::Known(chat) => self.stage(&chat, true),
+                    Entry::Foreign(_) => {
+                        has_foreign = true;
+                        Ok(())
+                    }
+                })?;
                 true
             }
             Err(err) if err.kind() == ErrorKind::NotFound => false,
@@ -54,9 +62,12 @@ impl LegacyImport {
         };
         let chats: Vec<_> = self.entries.into_values().collect();
         if had_split_archive || !chats.is_empty() {
-            archive::write_index(store_dir, index_path, &chats)?;
+            archive::write_index(store_dir, index_path, &chats, &[])?;
         }
-        if had_split_archive && let Err(err) = fs::remove_file(&legacy_path) {
+        if has_foreign {
+            // Keep the only copy of chats this build cannot import.
+            warn!(path = %legacy_path.display(), "Kept chat archive with chats of unknown providers");
+        } else if had_split_archive && let Err(err) = fs::remove_file(&legacy_path) {
             warn!(path = %legacy_path.display(), error = %err, "Failed to remove migrated chat archive");
         }
         Ok(chats)
@@ -66,7 +77,7 @@ impl LegacyImport {
 pub(super) fn read_chats(
     file: File,
     needs_counter: bool,
-    mut accept: impl FnMut(StoredChat) -> Result<(), AgentError>,
+    mut accept: impl FnMut(Entry<StoredChat>) -> Result<(), AgentError>,
 ) -> Result<u64, AgentError> {
     let mut callback_error = None;
     let mut reader = serde_json::Deserializer::from_reader(BufReader::new(file));
@@ -91,7 +102,7 @@ struct ChatFile<F> {
 
 impl<'de, F> DeserializeSeed<'de> for ChatFile<F>
 where
-    F: FnMut(StoredChat) -> Result<(), AgentError>,
+    F: FnMut(Entry<StoredChat>) -> Result<(), AgentError>,
 {
     type Value = u64;
 
@@ -102,7 +113,7 @@ where
 
 impl<'de, F> Visitor<'de> for ChatFile<F>
 where
-    F: FnMut(StoredChat) -> Result<(), AgentError>,
+    F: FnMut(Entry<StoredChat>) -> Result<(), AgentError>,
 {
     type Value = u64;
 
@@ -153,7 +164,7 @@ struct ChatList<F>(F);
 
 impl<'de, F> DeserializeSeed<'de> for ChatList<F>
 where
-    F: FnMut(StoredChat) -> Result<(), AgentError>,
+    F: FnMut(Entry<StoredChat>) -> Result<(), AgentError>,
 {
     type Value = ();
 
@@ -164,7 +175,7 @@ where
 
 impl<'de, F> Visitor<'de> for ChatList<F>
 where
-    F: FnMut(StoredChat) -> Result<(), AgentError>,
+    F: FnMut(Entry<StoredChat>) -> Result<(), AgentError>,
 {
     type Value = ();
 
@@ -173,8 +184,9 @@ where
     }
 
     fn visit_seq<S: SeqAccess<'de>>(mut self, mut seq: S) -> Result<(), S::Error> {
-        while let Some(chat) = seq.next_element()? {
-            (self.0)(chat).map_err(S::Error::custom)?;
+        while let Some(raw) = seq.next_element::<Box<serde_json::value::RawValue>>()? {
+            let entry = parse_entry(raw).map_err(S::Error::custom)?;
+            (self.0)(entry).map_err(S::Error::custom)?;
         }
         Ok(())
     }

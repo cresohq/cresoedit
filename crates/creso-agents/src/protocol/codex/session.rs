@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
-use tracing::debug;
+use tracing::warn;
 
 use super::mapping::{
     apply_codex_token_usage, map_notification, map_permission_request, name_field,
@@ -236,6 +236,9 @@ fn initialize_codex_session(
     let config_options = build_codex_config_options(&models, &selected_model, &selected_effort);
 
     let (thread_res, resumed_id) = open_or_resume_codex_thread(spec, rpc);
+    let resume_failed = codex_resume_id(spec)
+        .filter(|_| resumed_id.is_none())
+        .map(ToOwned::to_owned);
 
     let thread_val = match thread_res {
         Ok(val) => val,
@@ -269,6 +272,7 @@ fn initialize_codex_session(
         account_label,
         supports_images: true,
         supports_steering: true,
+        resume_failed,
     });
     let name = thread_val.get("thread").and_then(thread_name);
     if let Some(name) = name {
@@ -299,6 +303,14 @@ fn initialize_codex_session(
     Some(state)
 }
 
+/// Stored thread this session should continue, if any.
+fn codex_resume_id(spec: &SessionLaunchSpec) -> Option<&str> {
+    spec.resume_remote_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && *id != "default-thread")
+}
+
 fn open_or_resume_codex_thread(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
@@ -323,13 +335,7 @@ fn open_or_resume_codex_thread(
             );
         params.insert(String::from("developerInstructions"), json!(instructions));
     }
-    let resume_id = spec
-        .resume_remote_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty() && *id != "default-thread");
-
-    resume_id.map_or_else(
+    codex_resume_id(spec).map_or_else(
         || {
             let res = rpc.call("thread/start", &start_params, CODEX_INIT_TIMEOUT);
             (res, None)
@@ -345,7 +351,7 @@ fn open_or_resume_codex_thread(
             match rpc.call("thread/resume", &resume_params, CODEX_INIT_TIMEOUT) {
                 Ok(val) => (Ok(val), Some(existing_id.to_owned())),
                 Err(err) => {
-                    debug!(
+                    warn!(
                         thread_id = existing_id,
                         error = %err,
                         "Codex thread/resume failed; falling back to thread/start"

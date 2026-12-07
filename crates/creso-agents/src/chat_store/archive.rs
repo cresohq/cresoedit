@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use tracing::warn;
 
+use super::foreign::{Entry, WithForeign, parse_entry};
 use super::{StoredChat, WorkspaceChatStore, clamp_chat_title, fnv1a_64, write_json_atomic};
 use crate::{AgentError, ProviderId};
 
@@ -175,10 +177,22 @@ impl ArchivedChat {
 #[derive(Deserialize)]
 struct ArchiveIndex {
     schema_version: u32,
-    chats: Vec<ArchivedChat>,
+    chats: Vec<Box<RawValue>>,
+}
+
+/// Archive index entries, split into the ones this build knows and verbatim foreign ones.
+#[derive(Default)]
+struct IndexEntries {
+    known: Vec<ArchivedChat>,
+    /// Entries of providers unknown to this build. Their transcripts are never removed.
+    foreign: Vec<Box<RawValue>>,
 }
 
 pub(super) fn read_index(path: &Path) -> Result<Option<Vec<ArchivedChat>>, AgentError> {
+    Ok(read_index_entries(path)?.map(|entries| entries.known))
+}
+
+fn read_index_entries(path: &Path) -> Result<Option<IndexEntries>, AgentError> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
@@ -191,18 +205,26 @@ pub(super) fn read_index(path: &Path) -> Result<Option<Vec<ArchivedChat>>, Agent
             expected: INDEX_VERSION,
         });
     }
-    Ok(Some(index.chats))
+    let mut entries = IndexEntries::default();
+    for raw in index.chats {
+        match parse_entry(raw)? {
+            Entry::Known(chat) => entries.known.push(chat),
+            Entry::Foreign(raw) => entries.foreign.push(raw),
+        }
+    }
+    Ok(Some(entries))
 }
 
 pub(super) fn write_index(
     store_dir: &Path,
     path: &Path,
     chats: &[ArchivedChat],
+    foreign: &[Box<RawValue>],
 ) -> Result<(), AgentError> {
     #[derive(Serialize)]
     struct BorrowedIndex<'a> {
         schema_version: u32,
-        chats: &'a [ArchivedChat],
+        chats: WithForeign<'a, ArchivedChat>,
     }
 
     write_json_atomic(
@@ -210,7 +232,10 @@ pub(super) fn write_index(
         path,
         &BorrowedIndex {
             schema_version: INDEX_VERSION,
-            chats,
+            chats: WithForeign {
+                known: chats,
+                foreign,
+            },
         },
         true,
     )
@@ -243,7 +268,10 @@ pub(super) fn persist(
     write_active: impl FnOnce() -> Result<(), AgentError>,
 ) -> Result<(), AgentError> {
     let path = WorkspaceChatStore::archive_path_for(store_dir, cwd);
-    let previous = read_index(&path)?.unwrap_or_default();
+    let IndexEntries {
+        known: previous,
+        foreign,
+    } = read_index_entries(&path)?.unwrap_or_default();
     let directory = transcript_directory(store_dir, cwd);
 
     for chat in chats {
@@ -280,9 +308,9 @@ pub(super) fn persist(
     if indexed_changes {
         if has_removals {
             let interim: Vec<_> = previous_by_id.into_values().collect();
-            write_index(store_dir, &path, &interim)?;
+            write_index(store_dir, &path, &interim, &foreign)?;
         } else {
-            write_index(store_dir, &path, chats)?;
+            write_index(store_dir, &path, chats, &foreign)?;
         }
     }
     for chat in chats {
@@ -290,7 +318,7 @@ pub(super) fn persist(
     }
     write_active()?;
     if has_removals {
-        write_index(store_dir, &path, chats)?;
+        write_index(store_dir, &path, chats, &foreign)?;
     }
 
     let kept: HashSet<_> = chats.iter().map(|chat| chat.transcript).collect();

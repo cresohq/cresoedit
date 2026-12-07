@@ -7,8 +7,45 @@ use creso_agents::{
 use super::{AgentSessionState, PlanHandoff};
 
 impl AgentSessionState {
+    /// Whether the chat holds conversation worth handing to a new CLI session.
+    pub(super) fn has_handoff_history(&self) -> bool {
+        self.messages.iter().any(|message| {
+            matches!(
+                message.role,
+                ChatMessageRole::User | ChatMessageRole::Assistant
+            ) && !message.text.trim().is_empty()
+        })
+    }
+
+    /// Drops the current remote session, remembering it so it stays reachable.
+    pub(super) fn forget_remote_session(&mut self) {
+        if let Some(previous) = self.remote_session_id.take() {
+            self.previous_remote_session_id = Some(previous);
+        }
+    }
+
+    /// The CLI could not continue `previous_id` and started a fresh session instead: the chat
+    /// hands its conversation to the new session and says so.
+    pub(crate) fn note_failed_resume(&mut self, previous_id: String) {
+        self.previous_remote_session_id = Some(previous_id);
+        if !self.has_handoff_history() {
+            return;
+        }
+        self.needs_history_handoff = true;
+        self.push_message(
+            ChatMessageRole::System,
+            format!(
+                "{} could not continue the earlier conversation and started a new session. \
+                 The conversation so far will be sent with your next message.",
+                self.provider.display_name()
+            ),
+            Vec::new(),
+            false,
+        );
+    }
+
     pub(super) fn reset_for_fresh_session(&mut self) {
-        self.remote_session_id = None;
+        self.forget_remote_session();
         self.supports_images = None;
         self.supports_steering = false;
         self.requeue_pending_steers();
@@ -21,12 +58,7 @@ impl AgentSessionState {
         self.last_error = None;
         self.background.clear();
         self.autonomous_notice = None;
-        self.needs_history_handoff = self.messages.iter().any(|message| {
-            matches!(
-                message.role,
-                ChatMessageRole::User | ChatMessageRole::Assistant
-            ) && !message.text.trim().is_empty()
-        });
+        self.needs_history_handoff = self.has_handoff_history();
         if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {
             Arc::make_mut(last).is_streaming = false;
         }

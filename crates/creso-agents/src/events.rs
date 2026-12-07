@@ -30,6 +30,9 @@ pub enum AgentEvent {
         supports_images: bool,
         /// Whether the agent takes messages into a running turn ([`crate::AgentHub::steer_prompt`]).
         supports_steering: bool,
+        /// Stored session or thread the CLI could not continue. When set, `remote_session_id` is
+        /// a fresh session that does not know the earlier conversation.
+        resume_failed: Option<String>,
     },
     /// The agent answered a message steered into the running turn.
     SteerFinished {

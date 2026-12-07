@@ -1,6 +1,7 @@
 use std::path::PathBuf;
+use std::time::Instant;
 
-use creso_agents::ALL_PROVIDERS;
+use creso_agents::{ALL_PROVIDERS, AgentEvent, ApprovalMode};
 
 use super::*;
 
@@ -97,4 +98,113 @@ fn switching_requires_an_inactive_chat_and_empty_chats_need_no_handoff() {
     chat.adopt_switched_provider(2, ProviderId::Claude, None, None);
     assert!(!chat.needs_history_handoff);
     assert_eq!(chat.messages.len(), 0);
+}
+
+fn connected(resume_failed: Option<&str>) -> AgentEvent {
+    AgentEvent::Connected {
+        local_id: 1,
+        remote_session_id: String::from("new-thread"),
+        models: Vec::new(),
+        config_options: Vec::new(),
+        account_label: None,
+        supports_images: true,
+        supports_steering: true,
+        resume_failed: resume_failed.map(ToOwned::to_owned),
+    }
+}
+
+fn reduce(chat: &mut AgentSessionState, event: AgentEvent) {
+    crate::agent_panel::events::reduce_agent_event(
+        Some(chat),
+        event,
+        ApprovalMode::Ask,
+        None,
+        Instant::now(),
+    );
+}
+
+#[test]
+fn failed_resume_hands_the_conversation_to_the_new_session() {
+    let mut chat = session(ProviderId::Codex);
+    chat.remote_session_id = Some(String::from("old-thread"));
+    chat.push_message(
+        ChatMessageRole::User,
+        String::from("Earlier question"),
+        Vec::new(),
+        false,
+    );
+
+    reduce(&mut chat, connected(Some("old-thread")));
+    assert_eq!(chat.remote_session_id.as_deref(), Some("new-thread"));
+    assert_eq!(
+        chat.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
+    assert!(chat.needs_history_handoff);
+    let notice = chat
+        .messages
+        .last()
+        .map(|message| (message.role, message.text.clone()));
+    assert!(
+        notice.is_some_and(|(role, text)| role == ChatMessageRole::System
+            && text.starts_with("Codex could not continue the earlier conversation"))
+    );
+
+    let stored = chat.to_stored_chat(false);
+    assert_eq!(
+        stored.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
+    assert!(stored.needs_history_handoff);
+    let restored = AgentSessionState::from_stored(2, stored, false);
+    assert_eq!(
+        restored.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
+}
+
+#[test]
+fn resumed_or_empty_chats_need_no_handoff_or_notice() {
+    let mut resumed = session(ProviderId::Claude);
+    resumed.push_message(ChatMessageRole::User, String::from("Hi"), Vec::new(), false);
+    reduce(&mut resumed, connected(None));
+    assert!(!resumed.needs_history_handoff);
+    assert_eq!(resumed.previous_remote_session_id, None);
+    assert_eq!(resumed.messages.len(), 1);
+
+    let mut empty = session(ProviderId::Claude);
+    reduce(&mut empty, connected(Some("old-thread")));
+    assert!(!empty.needs_history_handoff);
+    assert_eq!(empty.messages.len(), 0);
+    assert_eq!(
+        empty.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
+}
+
+#[test]
+fn a_fresh_session_remembers_the_replaced_remote_session() {
+    let profile = AccountProfile {
+        id: String::from("codex-work"),
+        provider: ProviderId::Codex,
+        label: String::from("Work"),
+        account_hint: None,
+        config_dir: None,
+        is_default: false,
+    };
+    let mut chat = session(ProviderId::Codex);
+    chat.remote_session_id = Some(String::from("old-thread"));
+    chat.adopt_switched_account(2, &profile);
+    assert_eq!(chat.remote_session_id, None);
+    assert_eq!(
+        chat.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
+
+    // A second fresh start without a remote session keeps the remembered one.
+    chat.mark_account_switch_failed(&profile, "offline");
+    assert_eq!(
+        chat.previous_remote_session_id.as_deref(),
+        Some("old-thread")
+    );
 }

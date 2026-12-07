@@ -280,3 +280,172 @@ fn workspace_prefs_isolate_models_and_approval_per_cwd() -> Result<(), AgentErro
     );
     Ok(())
 }
+
+/// `agents.json` as written by a build that knows a provider (`future`) this build does not.
+const FILE_WITH_UNKNOWN_PROVIDER: &str = r#"{
+    "schema_version": 1,
+    "custom_binaries": { "future": "/opt/future/bin/future" },
+    "profiles": [
+        { "id": "codex-default", "provider": "codex", "label": "Default",
+          "account_hint": null, "config_dir": null, "is_default": true },
+        { "id": "codex-private", "provider": "codex", "label": "Private",
+          "account_hint": "me@example.com", "config_dir": "/tmp/codex-private", "is_default": false },
+        { "id": "future-default", "provider": "future", "label": "Default",
+          "account_hint": null, "config_dir": null, "is_default": true, "new_field": 7 }
+    ],
+    "active_profiles": { "codex": "codex-private", "future": "future-default" },
+    "disabled_providers": ["future"],
+    "default_provider": "future",
+    "approval_mode": "ask",
+    "preferred_models": { "codex": "gpt-5", "future": "future-1" },
+    "preferred_config": { "future": { "effort": "max" } },
+    "workspace_prefs": {
+        "/work": { "preferred_models": { "codex": "gpt-work", "future": "future-work" } }
+    }
+}"#;
+
+#[test]
+fn unknown_providers_do_not_reset_agents_json() -> Result<(), AgentError> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("agents.json");
+    std::fs::write(&path, FILE_WITH_UNKNOWN_PROVIDER)?;
+    let config = AgentProfilesConfig::load_from(&path);
+
+    let recovery_files = std::fs::read_dir(dir.path())?
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("agents-recovery")
+        })
+        .count();
+    assert_eq!(recovery_files, 0);
+    assert_eq!(
+        config
+            .active_profile(ProviderId::Codex)
+            .map(|p| p.id.as_str()),
+        Some("codex-private")
+    );
+    assert!(config.profile_by_id("future-default").is_none());
+    assert_eq!(config.default_provider, ProviderId::Antigravity);
+    assert_eq!(config.preferred_model(ProviderId::Codex), Some("gpt-5"));
+    assert_eq!(
+        config.preferred_model_for_workspace(Path::new("/work"), ProviderId::Codex),
+        Some("gpt-work")
+    );
+    Ok(())
+}
+
+#[test]
+fn unknown_provider_entries_round_trip_without_loss() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("agents.json");
+    std::fs::write(&path, FILE_WITH_UNKNOWN_PROVIDER)?;
+    let mut config = AgentProfilesConfig::load_from(&path);
+    config.set_preferred_model(ProviderId::Codex, "gpt-6");
+    config.save_to(&path)?;
+
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    let original: serde_json::Value = serde_json::from_str(FILE_WITH_UNKNOWN_PROVIDER)?;
+    for pointer in [
+        "/custom_binaries/future",
+        "/active_profiles/future",
+        "/default_provider",
+        "/preferred_models/future",
+        "/preferred_config/future",
+        "/workspace_prefs/~1work/preferred_models/future",
+    ] {
+        assert_eq!(
+            saved.pointer(pointer),
+            original.pointer(pointer),
+            "{pointer}"
+        );
+    }
+    let future_profile = original.pointer("/profiles/2");
+    let saved_profiles = saved
+        .get("profiles")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("profiles missing")?;
+    assert_eq!(
+        saved_profiles
+            .iter()
+            .filter(|p| Some(*p) == future_profile)
+            .count(),
+        1
+    );
+    assert_eq!(
+        saved.get("disabled_providers"),
+        Some(&serde_json::json!(["future"]))
+    );
+    assert_eq!(
+        saved.pointer("/preferred_models/codex"),
+        Some(&serde_json::json!("gpt-6"))
+    );
+    assert_eq!(
+        saved.pointer("/workspace_prefs/~1work/preferred_models/codex"),
+        Some(&serde_json::json!("gpt-work"))
+    );
+
+    // Saving again keeps them a second time round, without duplicates.
+    AgentProfilesConfig::load_from(&path).save_to(&path)?;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&path)?)?,
+        saved
+    );
+    Ok(())
+}
+
+#[test]
+fn a_default_provider_chosen_here_replaces_the_unknown_one()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("agents.json");
+    std::fs::write(&path, FILE_WITH_UNKNOWN_PROVIDER)?;
+    let mut config = AgentProfilesConfig::load_from(&path);
+    config.default_provider = ProviderId::Claude;
+    config.save_to(&path)?;
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    assert_eq!(
+        saved.get("default_provider"),
+        Some(&serde_json::json!("claude"))
+    );
+    Ok(())
+}
+
+#[test]
+fn chat_profile_resolution_reports_missing_profiles() {
+    let mut config = AgentProfilesConfig::default();
+    let private = AccountProfile {
+        id: String::from("codex-private"),
+        provider: ProviderId::Codex,
+        label: String::from("Private"),
+        account_hint: None,
+        config_dir: Some(PathBuf::from("/tmp/codex-private")),
+        is_default: false,
+    };
+    config.profiles.push(private.clone());
+
+    assert_eq!(
+        config.resolve_chat_profile(ProviderId::Codex, Some("codex-private")),
+        ChatProfile::Use(Some(&private))
+    );
+    assert_eq!(
+        config.resolve_chat_profile(ProviderId::Codex, Some("codex-gone")),
+        ChatProfile::Missing
+    );
+    // A profile of another provider never stands in for the chat's own.
+    assert_eq!(
+        config.resolve_chat_profile(ProviderId::Cursor, Some("codex-private")),
+        ChatProfile::Missing
+    );
+    assert_eq!(
+        config.resolve_chat_profile(ProviderId::Codex, None),
+        ChatProfile::Use(config.active_profile(ProviderId::Codex))
+    );
+    // Providers with a single account keep using it.
+    assert_eq!(
+        config.resolve_chat_profile(ProviderId::OpenCode, Some("opencode-gone")),
+        ChatProfile::Use(config.active_profile(ProviderId::OpenCode))
+    );
+}
