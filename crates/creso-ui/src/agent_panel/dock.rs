@@ -106,6 +106,8 @@ impl AgentPanelView {
         }
     }
 
+    /// Title and new-chat buttons on the left, actions on the right. In a narrow dock the
+    /// actions wrap onto their own line (still right-aligned) instead of covering the providers.
     fn render_dock_header(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -114,6 +116,7 @@ impl AgentPanelView {
         div()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .justify_between()
             .gap_1()
@@ -121,6 +124,7 @@ impl AgentPanelView {
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .gap_1p5()
                     .min_w_0()
@@ -149,7 +153,7 @@ impl AgentPanelView {
 
     fn render_new_agent_buttons(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
-        let mut row = div().flex().flex_row().items_center().gap_0p5();
+        let mut row = div().flex().flex_row().flex_wrap().items_center().gap_0p5();
 
         for provider in self.state.profiles.enabled_providers() {
             let installed = Self::is_cli_installed(provider, cx);
@@ -189,8 +193,20 @@ impl AgentPanelView {
         div()
             .flex()
             .flex_row()
+            .flex_shrink_0()
+            .ml_auto()
             .items_center()
             .gap_0p5()
+            .child(
+                Button::new("agent-dock-pilot-btn")
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Play).xsmall())
+                    .tooltip("Open Creso Pilot")
+                    .on_click(self.workspace_listener(|this, _, window, cx| {
+                        crate::workspace::pull_requests::open_pilot_view(this, window, cx);
+                    })),
+            )
             .child(
                 Button::new("agent-dock-archive-btn")
                     .xsmall()
