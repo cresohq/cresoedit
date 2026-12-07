@@ -11,6 +11,7 @@ pub(crate) mod remote;
 mod restore;
 mod retry;
 mod settings_render;
+mod thinking_menu;
 mod view;
 mod view_sections;
 mod view_settings;

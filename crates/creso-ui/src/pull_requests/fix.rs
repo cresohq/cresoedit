@@ -146,6 +146,7 @@ impl PullRequestsView {
                 provider,
                 profile_id: None,
                 model: None,
+                initial_config: None,
                 prompt,
                 title: format!("Fix and merge PR #{number}"),
                 full_auto: false,

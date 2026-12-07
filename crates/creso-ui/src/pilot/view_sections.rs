@@ -1,5 +1,7 @@
 //! Pilot view sections: current issue, queue, results, manual tests.
 
+use std::rc::Rc;
+
 use creso_pilot::{ManualTestOp, PilotProvider, PilotSettings, PilotState, QueueEntry, ResultKind};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -11,6 +13,7 @@ use gpui_kit::{
 
 use super::PilotProject;
 use super::actions::needs_attention;
+use super::thinking_menu::thinking_button;
 use super::view::PilotView;
 use crate::clock_format::format_unix_time;
 use crate::pull_requests::model::Tone;
@@ -22,14 +25,16 @@ const RETRY_TOOLTIP: &str =
     "Queue again, first in line: the agent continues its chat, finishes the issue, and reports";
 
 fn provider_label(entry: &PilotProvider) -> String {
-    entry
-        .model
-        .as_deref()
-        .filter(|m| !m.is_empty())
-        .map_or_else(
-            || entry.provider.display_name().to_owned(),
-            |model| format!("{} · {model}", entry.provider.display_name()),
-        )
+    let mut label = entry.provider.display_name().to_owned();
+    if let Some(model) = entry.model.as_deref().filter(|m| !m.is_empty()) {
+        label.push_str(" · ");
+        label.push_str(model);
+    }
+    if let Some(thinking) = entry.thinking.as_ref() {
+        label.push_str(" · ");
+        label.push_str(&thinking.value);
+    }
+    label
 }
 
 impl PilotView {
@@ -185,6 +190,36 @@ impl PilotView {
                     .then(|| badge("priority", Tone::Success, cx)),
             )
             .child(self.override_button(number, settings))
+            .child(self.issue_thinking_button(number, settings))
+    }
+
+    /// Per-issue thinking level; the levels shown are those of the provider tried first.
+    fn issue_thinking_button(&self, number: u64, settings: &PilotSettings) -> impl IntoElement {
+        let first = settings.providers_for(number).into_iter().next();
+        let pilot = self.pilot.downgrade();
+        thinking_button(
+            ("pilot-issue-thinking", number),
+            first.as_ref().map(|entry| entry.provider),
+            first.and_then(|entry| entry.model),
+            settings.issue_thinking.get(&number).cloned(),
+            "Thinking level for this issue (wins over the provider's level)",
+            false,
+            Rc::new(move |thinking, cx| {
+                let _ = pilot.update(cx, |pilot, cx| {
+                    pilot.update_settings(
+                        |s| match thinking {
+                            Some(level) => {
+                                s.issue_thinking.insert(number, level);
+                            }
+                            None => {
+                                s.issue_thinking.remove(&number);
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }),
+        )
     }
 
     /// Per-issue provider override chosen from the configured providers.

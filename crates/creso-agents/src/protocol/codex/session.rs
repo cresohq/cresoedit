@@ -17,6 +17,7 @@ use super::mapping::{
     parse_codex_account, parse_codex_models, parse_codex_rate_limits, parse_codex_threads,
     thread_name,
 };
+use super::models::codex_effort_option;
 use super::transport::{initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
 use crate::oneshot::pick_fast_oneshot_model;
@@ -652,26 +653,7 @@ fn build_codex_config_options(
                 .collect(),
         });
     }
-    options.push(ConfigOption {
-        id: String::from("reasoning_effort"),
-        category: Some(String::from("thought_level")),
-        label: String::from("Effort"),
-        current_value: selected_effort.to_owned(),
-        choices: vec![
-            ConfigOptionChoice {
-                value: String::from("low"),
-                label: String::from("Low"),
-            },
-            ConfigOptionChoice {
-                value: String::from("medium"),
-                label: String::from("Medium"),
-            },
-            ConfigOptionChoice {
-                value: String::from("high"),
-                label: String::from("High"),
-            },
-        ],
-    });
+    options.push(codex_effort_option(selected_effort));
     options
 }
 

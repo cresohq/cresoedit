@@ -1,15 +1,17 @@
 //! Runs the state machine's actions for one project.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use creso_pilot::{
     DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
-    PilotSettings, PromptContext, ProviderAvailability, ResultKind, chat_title, classify_failure,
-    expand_prompt, first_available, issue_branch_name, retry_delay, retry_prompt,
-    send_desktop_notification, takeover_prompt, worktree_path,
+    PilotProvider, PilotSettings, PromptContext, ProviderAvailability, ResultKind, chat_title,
+    classify_failure, config_with_thinking, expand_prompt, first_available, issue_branch_name,
+    retry_delay, retry_prompt, send_desktop_notification, takeover_prompt, worktree_path,
 };
 use gpui_kit::{App, Context};
 
+use super::models::ModelCatalog;
 use super::ops;
 use super::project::{CurrentRun, PilotProject, now_secs};
 use super::retry::RetryRequest;
@@ -204,12 +206,14 @@ impl PilotProject {
             return;
         };
         let prompt = self.agent_prompt(&settings);
+        let initial_config = self.run_config(run.issue.number, &entry, &settings, cx);
         let chat = UnattendedChat {
             project: &self.project,
             run_cwd: run.worktree.clone(),
             provider: entry.provider,
             profile_id: entry.profile_id.as_deref(),
             model: entry.model.clone(),
+            initial_config,
             prompt,
             title: chat_title(run.issue.number, &run.issue.title),
             full_auto: true,
@@ -228,6 +232,28 @@ impl PilotProject {
                 Self::defer_event(PilotEvent::ProviderFailed, cx);
             }
         }
+    }
+
+    /// Start config with the run's thinking level (issue → provider entry); `None` keeps the
+    /// workspace's preferred config. Uses only the cached CLI data.
+    fn run_config(
+        &self,
+        issue: u64,
+        entry: &PilotProvider,
+        settings: &PilotSettings,
+        cx: &App,
+    ) -> Option<BTreeMap<String, String>> {
+        let known = ModelCatalog::thought_options(entry.provider, entry.model.as_deref(), cx);
+        let thinking = settings.thinking_for(issue, entry, &known)?;
+        tracing::info!(
+            issue,
+            provider = %entry.provider,
+            option = %thinking.option,
+            value = %thinking.value,
+            "Creso Pilot runs with a thinking level"
+        );
+        let preferred = AgentRegistry::preferred_config(&self.project, entry.provider, cx);
+        Some(config_with_thinking(preferred, Some(&thinking), &known))
     }
 
     /// Marks providers that are disabled or not installed as unavailable for this round.

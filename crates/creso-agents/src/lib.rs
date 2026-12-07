@@ -45,7 +45,7 @@ pub use model::{
     ScheduledPromptQueue, ScheduledWakeup, SessionSummary, ToolCallInfo, ToolCallStatus,
     UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, collect_chat_edited_files,
 };
-pub use model_probe::probe_models;
+pub use model_probe::{ProbedModels, probe_models};
 pub use oneshot::{
     CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,
 };

@@ -1,5 +1,6 @@
 //! Fetching an ACP agent's model list without a chat: `initialize` + `session/new` in a
-//! throwaway folder, then the models (or the model option) from the reply.
+//! throwaway folder, then the models (or the model option) and the thinking options from the
+//! reply.
 
 use std::path::Path;
 use std::time::Duration;
@@ -12,12 +13,12 @@ use super::mapping::{
 use super::transport::{initialize, spawn};
 use crate::cli_manager::probe_cursor_models;
 use crate::protocol::jsonrpc::JsonRpcProcess;
-use crate::{AccountProfile, AgentError, ModelInfo, ProviderId};
+use crate::{AccountProfile, AgentError, ProbedModels, ProviderId};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Lists the models an ACP agent offers. `cwd` should be a scratch folder so the probe session
-/// does not show up in a project's history.
+/// Lists the models and thinking options an ACP agent offers. `cwd` should be a scratch folder
+/// so the probe session does not show up in a project's history.
 ///
 /// # Errors
 ///
@@ -27,11 +28,14 @@ pub(crate) fn probe_acp_models(
     binary: &Path,
     profile: Option<&AccountProfile>,
     cwd: &Path,
-) -> Result<Vec<ModelInfo>, AgentError> {
+) -> Result<ProbedModels, AgentError> {
     if provider == ProviderId::Cursor {
         let models = probe_cursor_models(binary, profile);
         if !models.is_empty() {
-            return Ok(models);
+            return Ok(ProbedModels {
+                models,
+                thought_options: Vec::new(),
+            });
         }
     }
     let (rpc, _rx) = spawn(provider, binary, cwd, profile, &[])?;
@@ -40,21 +44,27 @@ pub(crate) fn probe_acp_models(
     result
 }
 
-/// Asks a running ACP process for its models.
-pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<Vec<ModelInfo>, AgentError> {
+/// Asks a running ACP process for its models and thinking options.
+pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<ProbedModels, AgentError> {
     initialize(rpc, &json!({}), PROBE_TIMEOUT)?;
     let session = rpc.call(
         "session/new",
         &json!({ "cwd": cwd.display().to_string(), "mcpServers": [] }),
         PROBE_TIMEOUT,
     )?;
-    let models = parse_acp_models(&session);
+    let options = parse_acp_config_options(&session);
+    let mut models = parse_acp_models(&session);
     if models.is_empty() {
-        return Ok(extract_models_from_config_options(
-            &parse_acp_config_options(&session),
-        ));
+        models = extract_models_from_config_options(&options);
     }
-    Ok(models)
+    let thought_options = options
+        .into_iter()
+        .filter(|opt| !opt.is_model_option() && opt.is_thought_option())
+        .collect();
+    Ok(ProbedModels {
+        models,
+        thought_options,
+    })
 }
 
 #[cfg(all(test, unix))]
@@ -70,15 +80,28 @@ mod tests {
         let script = r#"IFS= read -r init || exit 1
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
 IFS= read -r new || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","models":{"currentModelId":"sonnet","availableModels":[{"modelId":"sonnet","name":"Sonnet"},{"modelId":"opus","name":"Opus"}]}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","models":{"currentModelId":"sonnet","availableModels":[{"modelId":"sonnet","name":"Sonnet"},{"modelId":"opus","name":"Opus"}]},"configOptions":[{"id":"effort","name":"Effort","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"}]}]}}'
 IFS= read -r rest"#;
         let dir = tempfile::tempdir()?;
         let (rpc, _incoming) =
             JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
         let models = probe_with(&rpc, dir.path());
         rpc.shutdown();
-        let ids: Vec<_> = models?.into_iter().map(|m| m.id).collect();
+        let probed = models?;
+        let ids: Vec<_> = probed.models.into_iter().map(|m| m.id).collect();
         assert_eq!(ids, ["sonnet", "opus"]);
+        let thought: Vec<_> = probed
+            .thought_options
+            .iter()
+            .map(|o| o.id.as_str())
+            .collect();
+        assert_eq!(thought, ["effort"]);
+        let values: Vec<_> = probed
+            .thought_options
+            .iter()
+            .flat_map(|o| o.choices.iter().map(|c| c.value.as_str()))
+            .collect();
+        assert_eq!(values, ["low", "high"]);
         Ok(())
     }
 }

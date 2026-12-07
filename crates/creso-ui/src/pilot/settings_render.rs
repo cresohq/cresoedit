@@ -1,6 +1,8 @@
 //! Layout of the Pilot settings: a width-limited column of sections, each row with a label and
 //! explanation on the left and its control on the right.
 
+use std::rc::Rc;
+
 use creso_agents::ALL_PROVIDERS;
 use creso_pilot::{FinishMode, PLACEHOLDERS, PilotProvider};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -16,6 +18,7 @@ use gpui_kit::{
 use super::PilotProject;
 use super::choices::ModelChoice;
 use super::models::ModelCatalog;
+use super::thinking_menu::thinking_button;
 use super::view::PilotView;
 use super::view_settings::{SettingsForm, block_reason};
 use crate::app_state::SharedAgentProfiles;
@@ -172,7 +175,8 @@ impl PilotView {
                             .flex_1()
                             .gap_1()
                             .child(Self::account_menu(index, entry, cx))
-                            .child(Self::model_menu(index, entry, cx)),
+                            .child(Self::model_menu(index, entry, cx))
+                            .child(Self::thinking_menu(index, entry, cx)),
                     )
                     .child(
                         Button::new(("pilot-provider-up", index))
@@ -569,6 +573,35 @@ impl PilotView {
                 }
                 menu
             })
+    }
+
+    /// Thinking level of one provider row: "Default" or a level its CLI reported.
+    fn thinking_menu(
+        index: usize,
+        entry: &PilotProvider,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let view = cx.weak_entity();
+        thinking_button(
+            ("pilot-provider-thinking", index),
+            Some(entry.provider),
+            entry.model.clone(),
+            entry.thinking.clone(),
+            "Thinking level for this provider's runs",
+            true,
+            Rc::new(move |thinking, cx| {
+                let _ = view.update(cx, |view, cx| {
+                    view.edit_draft(
+                        |form| {
+                            if let Some(entry) = form.draft.providers.get_mut(index) {
+                                entry.thinking = thinking;
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }),
+        )
     }
 }
 
