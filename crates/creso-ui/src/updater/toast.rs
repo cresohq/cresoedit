@@ -90,6 +90,11 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             format!("CresoEdit {version} is available as a .deb package."),
             vec![later, ("Download", UpdateAction::Install)],
         ),
+        (UpdatePhase::Available, Offer::PackageManager) => model(
+            "Update available",
+            format!("CresoEdit {version} is available. Update it with your package manager."),
+            vec![later, ("Release Notes", UpdateAction::OpenReleasePage)],
+        ),
         (UpdatePhase::Available, Offer::ReleasePage) => model(
             "Update available",
             format!("CresoEdit {version} is available on the release page."),

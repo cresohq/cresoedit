@@ -77,6 +77,11 @@ fn the_linux_offer_depends_on_the_package() -> Result<(), &'static str> {
         ),
         (Offer::Deb, "Download", UpdateAction::Install),
         (
+            Offer::PackageManager,
+            "Release Notes",
+            UpdateAction::OpenReleasePage,
+        ),
+        (
             Offer::ReleasePage,
             "Open Release Page",
             UpdateAction::OpenReleasePage,
@@ -124,5 +129,24 @@ fn a_manual_check_always_ends_with_an_answer() -> Result<(), &'static str> {
     let failure = toast_model(&failed, &replace).ok_or("no toast")?;
     assert_eq!(failure.title, "Update failed");
     assert_eq!(failure.detail, "Could not reach the update server");
+    Ok(())
+}
+
+#[test]
+fn a_distribution_package_is_sent_to_its_package_manager() -> Result<(), &'static str> {
+    let model =
+        toast_model(&UpdatePhase::Available, &facts(Offer::PackageManager)).ok_or("no toast")?;
+    assert_eq!(
+        model.detail,
+        "CresoEdit 2.3.0 is available. Update it with your package manager."
+    );
+    assert!(
+        model
+            .actions
+            .iter()
+            .all(|(_, action)| !matches!(action, UpdateAction::Install | UpdateAction::Restart)),
+        "{:?}",
+        model.actions
+    );
     Ok(())
 }

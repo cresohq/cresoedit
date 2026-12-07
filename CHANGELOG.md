@@ -59,6 +59,7 @@ new version heading.
 
 - GNOME Software, KDE Discover, and other software centers now show Linux screenshots of CresoEdit, links to help and contributing, and a link to the release notes of each version, instead of only the icon.
 - Mac keyboards work better with the macOS shortcut style. Settings → Keyboard Shortcuts and the onboarding explain what to do when Cmd acts like Alt, and the new **Capture desktop shortcuts** setting (off by default, Wayland) lets `Super+I`, `Super+P`, `Super+L`, `Super+V` and other combinations the desktop keeps for itself reach CresoEdit while its window is focused.
+- Installs from a distribution package, such as the AUR package `cresoedit-bin`, still check for updates once a day, but no longer try to replace their files: the notice says to update with your package manager and links to the release notes. **Check for Updates…** shows the same notice.
 
 ## 2.2.0
 
