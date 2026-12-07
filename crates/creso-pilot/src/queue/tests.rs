@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use creso_github::{IssueState, IssueSummary};
 use proptest::prelude::*;
 
-use super::{build_queue, parse_dependencies};
+use super::{Platform, build_queue, other_platform, parse_dependencies};
 
 fn issue(number: u64, created_at: &str, labels: &[&str], body: &str) -> IssueSummary {
     IssueSummary {
@@ -43,7 +43,7 @@ fn priority_first_then_oldest_then_number() {
         issue(9, "2026-01-05", &["priority"], ""),
         issue(3, "2026-01-01", &[], ""),
     ];
-    let order: Vec<u64> = build_queue(issues, &BTreeSet::new())
+    let order: Vec<u64> = build_queue(issues, &BTreeSet::new(), Some(Platform::MacOs))
         .iter()
         .map(|entry| entry.issue.number)
         .collect();
@@ -57,10 +57,71 @@ fn only_open_dependencies_block() {
         issue(6, "2026-01-02", &[], "Depends on #6"),
     ];
     let open = BTreeSet::from([2, 4, 6]);
-    let queue = build_queue(issues, &open);
+    let queue = build_queue(issues, &open, Some(Platform::MacOs));
     assert_eq!(queue.first().map(|e| e.waiting_on.clone()), Some(vec![2]));
     // A self-reference never blocks.
     assert!(queue.get(1).is_some_and(super::QueueEntry::is_ready));
+}
+
+#[test]
+fn issue_without_platform_label_runs_anywhere() {
+    let plain = issue(1, "", &["agent:ready", "platform:windows"], "");
+    assert_eq!(other_platform(&plain, Some(Platform::MacOs)), None);
+    assert_eq!(other_platform(&plain, Some(Platform::Linux)), None);
+    assert_eq!(other_platform(&plain, None), None);
+}
+
+#[test]
+fn own_platform_label_runs_here() {
+    let linux = issue(1, "", &["platform:linux"], "");
+    assert_eq!(other_platform(&linux, Some(Platform::Linux)), None);
+    // Labels match case-insensitively, like every other label.
+    let mac = issue(2, "", &["Platform:macOS"], "");
+    assert_eq!(other_platform(&mac, Some(Platform::MacOs)), None);
+}
+
+#[test]
+fn other_platform_label_is_skipped() {
+    let linux = issue(1, "", &["platform:linux"], "");
+    assert_eq!(
+        other_platform(&linux, Some(Platform::MacOs)),
+        Some(Platform::Linux)
+    );
+    let mac = issue(2, "", &["platform:macos"], "");
+    assert_eq!(
+        other_platform(&mac, Some(Platform::Linux)),
+        Some(Platform::MacOs)
+    );
+    assert_eq!(other_platform(&mac, None), Some(Platform::MacOs));
+}
+
+#[test]
+fn both_platform_labels_are_left_to_the_other_platform() {
+    let both = issue(1, "", &["platform:linux", "platform:macos"], "");
+    assert_eq!(
+        other_platform(&both, Some(Platform::MacOs)),
+        Some(Platform::Linux)
+    );
+    assert_eq!(
+        other_platform(&both, Some(Platform::Linux)),
+        Some(Platform::MacOs)
+    );
+}
+
+#[test]
+fn other_platform_issues_stay_queued_but_not_ready() {
+    let issues = vec![
+        issue(1, "2026-01-01", &["platform:linux"], ""),
+        issue(2, "2026-01-02", &["platform:macos"], ""),
+    ];
+    let queue = build_queue(issues, &BTreeSet::new(), Some(Platform::MacOs));
+    let state: Vec<(u64, Option<Platform>, bool)> = queue
+        .iter()
+        .map(|e| (e.issue.number, e.needs, e.is_ready()))
+        .collect();
+    assert_eq!(state, [(1, Some(Platform::Linux), false), (2, None, true)]);
+    assert_eq!(Platform::Linux.needs_label(), "Needs Linux");
+    assert_eq!(Platform::MacOs.needs_label(), "Needs macOS");
 }
 
 proptest! {
@@ -75,7 +136,7 @@ proptest! {
                 issue(*number, &format!("2026-01-{day:02}"), labels, "")
             })
             .collect();
-        let queue = build_queue(issues, &BTreeSet::new());
+        let queue = build_queue(issues, &BTreeSet::new(), Some(Platform::MacOs));
         prop_assert_eq!(queue.len(), specs.len());
         let first_plain = queue
             .iter()

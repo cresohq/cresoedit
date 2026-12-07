@@ -1,11 +1,11 @@
 use creso_github::{GhError, IssueState, IssueSummary};
 
 use super::{
-    ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue, queue_stop_reason,
-    unavailable_providers,
+    OtherPlatformIssue, ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue,
+    queue_stop_reason, unavailable_providers,
 };
 use crate::fallback::{FailureKind, ProviderAvailability};
-use crate::queue::QueueEntry;
+use crate::queue::{Platform, QueueEntry};
 use crate::settings::PilotSettings;
 
 fn entry(number: u64, waiting_on: &[u64]) -> QueueEntry {
@@ -20,6 +20,14 @@ fn entry(number: u64, waiting_on: &[u64]) -> QueueEntry {
             state: IssueState::Open,
         },
         waiting_on: waiting_on.to_vec(),
+        needs: None,
+    }
+}
+
+fn other_platform_entry(number: u64, needs: Platform) -> QueueEntry {
+    QueueEntry {
+        needs: Some(needs),
+        ..entry(number, &[])
     }
 }
 
@@ -91,6 +99,7 @@ fn all_waiting_lists_the_dependencies() {
                     on: vec![3, 4]
                 },
             ],
+            other_platform: Vec::new(),
         })
     );
     assert_eq!(
@@ -99,6 +108,64 @@ fn all_waiting_lists_the_dependencies() {
             "Nothing to start: 2 issues labeled agent:ready in o/r still wait on open issues \
              (#5 waits on #3; #7 waits on #3, #4)."
         )
+    );
+}
+
+#[test]
+fn only_other_platform_issues_name_the_platform() {
+    let queue = [
+        other_platform_entry(97, Platform::Linux),
+        other_platform_entry(98, Platform::Linux),
+    ];
+    let reason = queue_stop_reason(Ok(&queue), Some("o/r"), &PilotSettings::default());
+    assert_eq!(
+        reason,
+        Some(StopReason::AllWaiting {
+            label: String::from("agent:ready"),
+            repo: Some(String::from("o/r")),
+            waiting: Vec::new(),
+            other_platform: vec![
+                OtherPlatformIssue {
+                    issue: 97,
+                    needs: Platform::Linux
+                },
+                OtherPlatformIssue {
+                    issue: 98,
+                    needs: Platform::Linux
+                },
+            ],
+        })
+    );
+    assert_eq!(
+        reason.map(|r| r.to_string()).as_deref(),
+        Some(
+            "Nothing to start: 2 issues labeled agent:ready in o/r are for another platform \
+             (#97 needs Linux; #98 needs Linux)."
+        )
+    );
+}
+
+#[test]
+fn waiting_and_other_platform_issues_are_both_named() {
+    // An issue for another platform that also waits counts as another platform's issue.
+    let mut both = other_platform_entry(9, Platform::MacOs);
+    both.waiting_on = vec![3];
+    let queue = [entry(5, &[3]), both];
+    let text = queue_stop_reason(Ok(&queue), None, &PilotSettings::default())
+        .map_or_default(|r| r.to_string());
+    assert_eq!(
+        text,
+        "Nothing to start: 1 issue labeled agent:ready still waits on open issues (#5 waits on \
+         #3), and 1 is for another platform (#9 needs macOS)."
+    );
+}
+
+#[test]
+fn a_ready_issue_beside_other_platform_issues_starts() {
+    let queue = [other_platform_entry(9, Platform::Linux), entry(5, &[])];
+    assert_eq!(
+        queue_stop_reason(Ok(&queue), None, &PilotSettings::default()),
+        None
     );
 }
 

@@ -8,7 +8,7 @@ use std::fmt;
 use creso_github::GhError;
 
 use crate::fallback::{FailureKind, ProviderAvailability};
-use crate::queue::QueueEntry;
+use crate::queue::{Platform, QueueEntry};
 use crate::settings::PilotSettings;
 
 /// Most waiting issues named in one notice; the rest are counted.
@@ -66,6 +66,15 @@ pub struct WaitingIssue {
     pub on: Vec<u64>,
 }
 
+/// An issue labeled for another platform than this machine's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OtherPlatformIssue {
+    /// The issue.
+    pub issue: u64,
+    /// The platform it needs.
+    pub needs: Platform,
+}
+
 /// Why a provider could not be started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderBlock {
@@ -98,14 +107,16 @@ pub enum StopReason {
         /// `owner/name`, when known.
         repo: Option<String>,
     },
-    /// Every labeled issue waits on `Depends on #N`.
+    /// Every labeled issue waits on `Depends on #N` or is for another platform.
     AllWaiting {
         /// Pickup label in use.
         label: String,
         /// `owner/name`, when known.
         repo: Option<String>,
-        /// The held-back issues in queue order.
+        /// The issues held back by open dependencies, in queue order.
         waiting: Vec<WaitingIssue>,
+        /// The issues labeled for another platform, in queue order.
+        other_platform: Vec<OtherPlatformIssue>,
     },
     /// The queue could not be loaded.
     Failed(QueueLoadFailure),
@@ -133,15 +144,26 @@ pub fn queue_stop_reason(
     }
     let waiting = queue
         .iter()
+        .filter(|entry| entry.needs.is_none())
         .map(|entry| WaitingIssue {
             issue: entry.issue.number,
             on: entry.waiting_on.clone(),
+        })
+        .collect();
+    let other_platform = queue
+        .iter()
+        .filter_map(|entry| {
+            entry.needs.map(|needs| OtherPlatformIssue {
+                issue: entry.issue.number,
+                needs,
+            })
         })
         .collect();
     Some(StopReason::AllWaiting {
         label,
         repo,
         waiting,
+        other_platform,
     })
 }
 
@@ -189,25 +211,61 @@ fn issue_refs(numbers: &[u64]) -> String {
         .join(", ")
 }
 
-fn waiting_message(label: &str, repo: Option<&str>, waiting: &[WaitingIssue]) -> String {
-    let count = waiting.len();
-    let (noun, verb) = if count == 1 {
-        ("issue", "waits")
-    } else {
-        ("issues", "wait")
-    };
-    let mut parts: Vec<String> = waiting
-        .iter()
-        .take(MAX_WAITING_SHOWN)
-        .map(|w| format!("#{} waits on {}", w.issue, issue_refs(&w.on)))
-        .collect();
+/// Names the first [`MAX_WAITING_SHOWN`] items and counts the rest.
+fn shortened_list(items: impl ExactSizeIterator<Item = String>) -> String {
+    let count = items.len();
+    let mut parts: Vec<String> = items.take(MAX_WAITING_SHOWN).collect();
     if count > MAX_WAITING_SHOWN {
         parts.push(format!("{} more", count - MAX_WAITING_SHOWN));
     }
+    parts.join("; ")
+}
+
+fn waiting_message(
+    label: &str,
+    repo: Option<&str>,
+    waiting: &[WaitingIssue],
+    other_platform: &[OtherPlatformIssue],
+) -> String {
+    let waits = (!waiting.is_empty()).then(|| {
+        let verb = if waiting.len() == 1 { "waits" } else { "wait" };
+        let list = shortened_list(
+            waiting
+                .iter()
+                .map(|w| format!("#{} waits on {}", w.issue, issue_refs(&w.on))),
+        );
+        (
+            waiting.len(),
+            format!("still {verb} on open issues ({list})"),
+        )
+    });
+    let others = (!other_platform.is_empty()).then(|| {
+        let verb = if other_platform.len() == 1 {
+            "is"
+        } else {
+            "are"
+        };
+        let list = shortened_list(
+            other_platform
+                .iter()
+                .map(|o| format!("#{} needs {}", o.issue, o.needs.display_name())),
+        );
+        (
+            other_platform.len(),
+            format!("{verb} for another platform ({list})"),
+        )
+    });
+    let (first, second) = match (waits, others) {
+        (Some(first), second) => (first, second),
+        (None, Some(first)) => (first, None),
+        (None, None) => return String::from("Nothing to start."),
+    };
+    let (count, text) = first;
+    let noun = if count == 1 { "issue" } else { "issues" };
+    let rest = second.map_or_else(String::new, |(count, text)| format!(", and {count} {text}"));
     format!(
-        "Nothing to start: {count} {noun} labeled {label}{} still {verb} on open issues ({}).",
-        in_repo(repo),
-        parts.join("; ")
+        "Nothing to start: {count} {noun} labeled {label}{} {text}{rest}.",
+        in_repo(repo)
     )
 }
 
@@ -246,7 +304,13 @@ impl fmt::Display for StopReason {
                 label,
                 repo,
                 waiting,
-            } => f.write_str(&waiting_message(label, repo.as_deref(), waiting)),
+                other_platform,
+            } => f.write_str(&waiting_message(
+                label,
+                repo.as_deref(),
+                waiting,
+                other_platform,
+            )),
             Self::Failed(failure) => failure.fmt(f),
             Self::NoProvider(blocked) if blocked.is_empty() => {
                 f.write_str("No provider is available. Creso Pilot retries automatically.")

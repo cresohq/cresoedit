@@ -1,7 +1,7 @@
 //! Creso Pilot: works through a project's agent-ready GitHub issues one at a time.
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
-//! queue order and `Depends on #N` parsing, provider fallback and retry timing, the run state
+//! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, the run state
 //! machine, the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
 
@@ -36,13 +36,13 @@ pub use prompt::{
     DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, resume_prompt, retry_prompt,
     takeover_prompt,
 };
-pub use queue::{QueueEntry, build_queue, parse_dependencies};
+pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
 pub use retry::retryable_failures;
 pub use settings::{EnvVar, FinishMode, PilotProvider, PilotSettings, provider_block_reason};
 pub use stop_reason::{
-    ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue, queue_stop_reason,
-    unavailable_providers,
+    OtherPlatformIssue, ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue,
+    queue_stop_reason, unavailable_providers,
 };
 pub use store::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
 pub use thinking::{
