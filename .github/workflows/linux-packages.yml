@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/linux-build-deps
       - name: Install packaging tools
-        run: sudo apt-get install -y --no-install-recommends imagemagick desktop-file-utils
+        run: sudo apt-get install -y --no-install-recommends imagemagick desktop-file-utils appstream
       - name: Install Rust tooling
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo build

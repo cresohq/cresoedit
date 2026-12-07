@@ -23,6 +23,8 @@
   <url type="homepage">https://github.com/cresohq/cresoedit</url>
   <url type="bugtracker">https://github.com/cresohq/cresoedit/issues</url>
   <url type="vcs-browser">https://github.com/cresohq/cresoedit</url>
+  <url type="help">https://github.com/cresohq/cresoedit#readme</url>
+  <url type="contribute">https://github.com/cresohq/cresoedit/blob/main/CONTRIBUTING.md</url>
   <categories>
     <category>Development</category>
     <category>IDE</category>
@@ -31,8 +33,39 @@
   <provides>
     <binary>cresoedit</binary>
   </provides>
+  <branding>
+    <color type="primary" scheme_preference="light">#f5b35a</color>
+    <color type="primary" scheme_preference="dark">#232046</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The editor with a project, its file tree and the integrated terminal</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/cresohq/cresoedit/main/docs/media/linux/editor.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A coding agent chat next to the code</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/cresohq/cresoedit/main/docs/media/linux/agent-chat.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A side-by-side diff with the Git sidebar, ready to commit</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/cresohq/cresoedit/main/docs/media/linux/git.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Picking a color theme with a live preview</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/cresohq/cresoedit/main/docs/media/linux/themes.png</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="@VERSION@" date="@DATE@"/>
+    <release version="@VERSION@" date="@DATE@">
+      <description>
+        <p>See the release notes for what is new in CresoEdit @VERSION@.</p>
+      </description>
+      <url>https://github.com/cresohq/cresoedit/releases/tag/v@VERSION@</url>
+    </release>
   </releases>
 </component>
