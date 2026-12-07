@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Long status bar messages, such as a multi-line Git error, stay on one line inside the bar and end with "…" when they do not fit. They no longer spill over the bar or push the controls on the right out of the window; the message gives up its room before the Git branch, identity, and file path do. Hover it to read the full message.
 - An open Markdown preview now follows its file when the file changes without typing: when an agent or another program writes it, after a Git checkout, discard, or branch switch, after project search & replace, a local history restore, or an agent rewind. Before, the preview only updated while you typed and stayed stale otherwise. It keeps its scroll position.
 - Read along with an agent's background commands: in the chat's **Running in background** strip, a command Claude Code runs in the background has an **Open in terminal** button. It opens a terminal tab named after the command with its output so far and follows new output live. When the command ends, the tab says so and keeps the output. Opening it again focuses the same tab, and closing the tab does not stop the command. Codex and Cursor do not report background commands, so they have no button.
 - macOS: Open one link after another while holding ⌘. After a ⌘-click opens a link in the browser, the next link under the pointer gets the link highlight and opens on ⌘-click again, without releasing and pressing ⌘ first, also while the browser is in front.

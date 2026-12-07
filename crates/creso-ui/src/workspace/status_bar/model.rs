@@ -129,13 +129,54 @@ const fn wrap_label(configured: bool, effective: bool) -> &'static str {
     }
 }
 
+/// The one-line form of a status notice: its non-blank lines, trimmed and joined by a space, so
+/// line breaks in a message (for example a multi-line Git error) never make the bar taller.
+pub(super) fn one_line(message: &str) -> String {
+    let mut line = String::with_capacity(message.len());
+    for part in message
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+    {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(part);
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
+    use super::one_line;
+
     #[test]
     fn distinguishes_configured_and_automatic_wrap() {
         use super::wrap_label;
         assert_eq!(wrap_label(true, false), "Wrap: On");
         assert_eq!(wrap_label(false, true), "Wrap: Auto");
         assert_eq!(wrap_label(false, false), "Wrap: Off");
+    }
+
+    #[test]
+    fn keeps_a_single_line_message() {
+        assert_eq!(one_line("Saved."), "Saved.");
+        assert_eq!(one_line("  padded  "), "padded");
+        assert_eq!(one_line(""), "");
+    }
+
+    #[test]
+    fn joins_lines_and_drops_blank_ones() {
+        let git = "Push failed: error: failed to push some refs\n\nhint: Updates were rejected\r\n  hint: pull first \n";
+        assert_eq!(
+            one_line(git),
+            "Push failed: error: failed to push some refs hint: Updates were rejected hint: pull first"
+        );
+        assert_eq!(one_line("\n \r\n\t\n"), "");
+    }
+
+    #[test]
+    fn treats_a_lone_carriage_return_as_a_break() {
+        assert_eq!(one_line("first\rsecond"), "first second");
     }
 }
