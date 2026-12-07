@@ -54,6 +54,7 @@ fn shell_task(state: BackgroundTaskState) -> AgentEvent {
             description: "sleep 60".into(),
             can_stop: true,
             state,
+            output_file: None,
         },
     }
 }

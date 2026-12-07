@@ -24,6 +24,9 @@ impl TerminalTab {
 
     /// Label drawn in the tab strip (task tabs show their state and exit code).
     pub(super) fn display_label(&self) -> String {
+        if let Some(label) = self.follow_label() {
+            return label;
+        }
         match (&self.task, self.task_state()) {
             (Some(run), Some(state)) => task_tab_label(&run.name, &state),
             _ => self.label.clone(),

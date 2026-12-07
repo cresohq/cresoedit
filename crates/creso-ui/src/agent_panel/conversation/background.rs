@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use creso_agents::{BackgroundTask, BackgroundWork, ScheduledWakeup};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable,
+    ActiveTheme, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
@@ -15,6 +15,7 @@ use jiff::tz::TimeZone;
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_registry::AgentRegistry;
+use crate::terminal_panel::FollowedTask;
 
 impl AgentPanelView {
     /// Renders the strip, or `None` when the agent has no pending work.
@@ -72,7 +73,7 @@ impl AgentPanelView {
             strip = strip.child(background_row(
                 LucideIcon::Clock,
                 wakeup_label(wakeup, &TimeZone::system()),
-                None,
+                None::<Button>,
                 cx,
             ));
         }
@@ -102,15 +103,36 @@ impl AgentPanelView {
                     AgentRegistry::stop_background_task(&cwd, local_id, task_id.clone(), cx);
                 }))
         });
-        background_row(LucideIcon::Terminal, task_label(task), stop, cx)
+        let open = FollowedTask::from_task(session.state.local_id, task).map(|followed| {
+            Button::new(("agent-background-open", stable_id(&task.id)))
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(IconName::SquareTerminal).xsmall())
+                .tooltip("Open in terminal")
+                .accessibility_label("Open in terminal")
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
+                    let ended = AgentRegistry::follow_background_task(
+                        followed.key.local_id,
+                        &followed.key.task_id,
+                        cx,
+                    );
+                    this.open_background_output(followed.clone(), ended, window, cx);
+                }))
+        });
+        background_row(
+            LucideIcon::Terminal,
+            task_label(task),
+            open.into_iter().chain(stop),
+            cx,
+        )
     }
 }
 
-/// One icon + label row with an optional action button.
+/// One icon + label row with optional action buttons.
 fn background_row(
     icon: LucideIcon,
     label: String,
-    action: Option<Button>,
+    actions: impl IntoIterator<Item = Button>,
     cx: &Context<'_, AgentPanelView>,
 ) -> Div {
     let theme = cx.theme();
@@ -129,10 +151,7 @@ fn background_row(
                 .text_color(theme.foreground)
                 .child(label),
         );
-    match action {
-        Some(button) => row.child(button),
-        None => row,
-    }
+    row.children(actions)
 }
 
 /// Accent color of background work, distinct from Ready (muted) and Working (primary).

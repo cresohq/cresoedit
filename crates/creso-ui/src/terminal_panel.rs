@@ -2,7 +2,9 @@
 //!
 //! [`TerminalView`] presents bounded snapshots of the visible PTY viewport.
 
+mod background_follow;
 mod commands;
+mod follow_tabs;
 mod frames;
 mod grid;
 mod keymap;
@@ -13,6 +15,7 @@ mod urls;
 mod view;
 mod workspace_bridge;
 
+pub(crate) use background_follow::{BackgroundFollows, FollowEnd, FollowKey, FollowedTask};
 use commands::{TerminalCommand, terminal_command};
 use grid::{
     TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_canvas_width,
@@ -102,6 +105,8 @@ pub(crate) struct TerminalTab {
     task: Option<TaskRun>,
     /// Liveness last drawn in the tab strip, so the poller notices background tasks ending.
     shown_alive: bool,
+    /// The agent background command this read-only tab follows (`None` for other tabs).
+    follow: Option<follow_tabs::FollowState>,
 }
 
 /// Independent GPUI view entity owning the integrated multi-session bottom PTY terminal.
@@ -313,6 +318,7 @@ impl TerminalView {
             last_grid,
             task,
             shown_alive: true,
+            follow: None,
         });
         id
     }
@@ -477,8 +483,15 @@ impl TerminalView {
         resized
     }
 
+    /// The active tab's session when it takes keyboard input (not a read-only follow tab).
+    fn writable_session(&self) -> Option<Arc<TerminalSession>> {
+        self.active_tab()
+            .filter(|tab| !tab.is_read_only())
+            .map(|tab| Arc::clone(&tab.session))
+    }
+
     fn write_bytes_to_active(&mut self, bytes: &[u8]) {
-        let Some(session) = self.active_session().cloned() else {
+        let Some(session) = self.writable_session() else {
             return;
         };
         session.scroll_to_bottom();
@@ -537,7 +550,7 @@ impl TerminalView {
             Some(TerminalCommand::Paste) => {
                 if let Some(item) = cx.read_from_clipboard()
                     && let Some(text) = item.text()
-                    && let Some(session) = self.active_session().cloned()
+                    && let Some(session) = self.writable_session()
                 {
                     session.scroll_to_bottom();
                     if let Err(err) = session.write_str(&text) {
@@ -550,7 +563,7 @@ impl TerminalView {
                 return;
             }
             Some(TerminalCommand::Clear) => {
-                if let Some(session) = self.active_session().cloned() {
+                if let Some(session) = self.writable_session() {
                     session.clear();
                     self.clear_selection();
                     cx.notify();
@@ -572,6 +585,7 @@ impl TerminalView {
         ) {
             if let Some(tab) = self.active_tab()
                 && !tab.session.is_alive()
+                && !tab.is_read_only()
                 && bytes == b"\r"
             {
                 if let Some(run) = tab.task.clone() {

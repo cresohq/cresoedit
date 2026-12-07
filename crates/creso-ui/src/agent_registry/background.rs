@@ -3,13 +3,15 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use creso_agents::LocalSessionId;
+use async_channel::Receiver;
+use creso_agents::{AgentEvent, BackgroundTaskState, LocalSessionId};
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;
 use super::events::AUTO_PARK_AFTER_TURN_DELAY;
 use super::runtime::normalize_workspace_path;
+use crate::terminal_panel::{FollowEnd, FollowKey};
 
 impl AgentRegistry {
     /// The agent started a turn on its own: save the notice and run the working timer.
@@ -96,5 +98,56 @@ impl AgentRegistry {
             warn!(local_id, error = %err, "Could not stop agent background task");
         }
         Self::notify_workspace_windows(&normalize_workspace_path(cwd), cx);
+    }
+
+    /// Registers a terminal tab that follows background task `task_id` of `local_id`.
+    ///
+    /// The receiver gets the task's final state, or closes when the agent CLI is gone. `None`
+    /// when the task is no longer running.
+    pub(crate) fn follow_background_task(
+        local_id: LocalSessionId,
+        task_id: &str,
+        cx: &mut App,
+    ) -> Option<Receiver<BackgroundTaskState>> {
+        let running = cx.try_global::<Self>().is_some_and(|registry| {
+            registry
+                .workspaces
+                .values()
+                .filter_map(|runtime| runtime.session(local_id))
+                .any(|session| {
+                    session
+                        .background
+                        .tasks()
+                        .iter()
+                        .any(|task| task.id == task_id)
+                })
+        });
+        running.then(|| {
+            let key = FollowKey {
+                local_id,
+                task_id: task_id.to_owned(),
+            };
+            cx.update_global::<Self, _>(|registry, _| registry.background_follows.add(key))
+        })
+    }
+
+    /// Ends the follow tabs of work that `event` ends (a task, or the whole agent CLI).
+    pub(super) fn end_background_follows(event: &AgentEvent, cx: &mut App) {
+        let Some(end) = FollowEnd::from_event(event) else {
+            return;
+        };
+        if cx
+            .try_global::<Self>()
+            .is_some_and(|registry| registry.background_follows.waits_for(&end))
+        {
+            cx.update_global::<Self, _>(|registry, _| registry.background_follows.end(&end));
+        }
+    }
+
+    /// Closes the CLI of `local_id`. Its background commands end with it, and so do the
+    /// terminal tabs that follow them (closing sends no `Exited` event).
+    pub(super) fn close_hub_session(&mut self, local_id: LocalSessionId) {
+        self.hub.close_session(local_id);
+        self.background_follows.end_session(local_id);
     }
 }

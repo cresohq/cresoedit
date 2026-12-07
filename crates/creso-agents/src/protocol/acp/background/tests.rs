@@ -286,3 +286,135 @@ fn other_providers_get_plain_session_params() {
         json!({ "cwd": "/repo", "mcpServers": [], "sessionId": "abc" })
     );
 }
+
+fn spawn_shell(tracker: &mut AsyncTaskTracker, id: &str, extra: &Value) -> Option<BackgroundTask> {
+    let mut update = json!({
+        "sessionUpdate": "async_task_spawned",
+        "asyncTaskId": id,
+        "name": "npm run dev",
+        "taskType": "shell",
+        "description": "npm run dev",
+        "canStop": true
+    });
+    if let (Some(object), Some(extra)) = (update.as_object_mut(), extra.as_object()) {
+        object.extend(extra.clone());
+    }
+    match tracker.apply(&update) {
+        Some(AsyncTaskEvent::Task(task)) => Some(task),
+        _ => None,
+    }
+}
+
+fn bash_result(call_id: &str, text: &str) -> (Value, ToolCallInfo) {
+    let update = json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": call_id,
+        "status": "completed",
+        "_meta": { "claudeCode": { "toolName": "Bash" } },
+        "content": [{ "type": "content", "content": { "type": "text", "text": text } }]
+    });
+    let mut info = tool(call_id, ToolCallStatus::Completed);
+    info.summary = String::from("npm run dev");
+    (update, info)
+}
+
+const BASH_BACKGROUND_RESULT: &str = "Command running in background with ID: b1. Output is being written to: /tmp/claude-501/p/s/tasks/b1.output. You will be notified when it completes.";
+
+#[test]
+fn shell_task_takes_the_output_file_from_its_updates() {
+    let mut tracker = AsyncTaskTracker::default();
+    let task = spawn_shell(
+        &mut tracker,
+        "b1",
+        &json!({ "outputFilePath": "/tmp/tasks/b1.output" }),
+    );
+    assert_eq!(
+        task.as_ref().and_then(BackgroundTask::followable_output),
+        Some(std::path::Path::new("/tmp/tasks/b1.output"))
+    );
+
+    let task = spawn_shell(&mut tracker, "b2", &json!({}));
+    assert_eq!(task.and_then(|task| task.output_file), None);
+    let progress = tracker.apply(&json!({
+        "sessionUpdate": "async_task_progress",
+        "asyncTaskId": "b2",
+        "outputFilePath": "/tmp/tasks/b2.output"
+    }));
+    assert!(matches!(
+        progress,
+        Some(AsyncTaskEvent::Task(ref task))
+            if task.output_file.as_deref() == Some(std::path::Path::new("/tmp/tasks/b2.output"))
+    ));
+    // The same path again is nothing new.
+    let again = json!({
+        "sessionUpdate": "async_task_progress",
+        "asyncTaskId": "b2",
+        "outputFilePath": "/tmp/tasks/b2.output"
+    });
+    assert_eq!(tracker.apply(&again), None);
+}
+
+#[test]
+fn shell_task_takes_the_output_file_from_a_later_bash_result() {
+    let mut tracker = AsyncTaskTracker::default();
+    assert!(spawn_shell(&mut tracker, "b1", &json!({})).is_some());
+    let (update, info) = bash_result("toolu_1", BASH_BACKGROUND_RESULT);
+    let events = tracker.observe_tool_result(&update, &info);
+    assert!(matches!(
+        events.as_slice(),
+        [AsyncTaskEvent::Task(task)]
+            if task.output_file.as_deref()
+                == Some(std::path::Path::new("/tmp/claude-501/p/s/tasks/b1.output"))
+    ));
+    // A second result naming the same file changes nothing.
+    assert_eq!(tracker.observe_tool_result(&update, &info), []);
+}
+
+#[test]
+fn shell_task_takes_the_output_file_from_an_earlier_bash_result() {
+    let mut tracker = AsyncTaskTracker::default();
+    let (update, info) = bash_result("toolu_1", BASH_BACKGROUND_RESULT);
+    assert_eq!(tracker.observe_tool_result(&update, &info), []);
+    let task = spawn_shell(&mut tracker, "b1", &json!({}));
+    assert_eq!(
+        task.and_then(|task| task.output_file),
+        Some(PathBuf::from("/tmp/claude-501/p/s/tasks/b1.output"))
+    );
+}
+
+#[test]
+fn other_results_name_no_output_file() {
+    let mut tracker = AsyncTaskTracker::default();
+    assert!(spawn_shell(&mut tracker, "b1", &json!({})).is_some());
+    let (mut update, info) = bash_result("toolu_1", BASH_BACKGROUND_RESULT);
+    // Another tool that happens to print such a path.
+    if let Some(meta) = update.pointer_mut("/_meta/claudeCode/toolName") {
+        *meta = json!("Read");
+    }
+    assert_eq!(tracker.observe_tool_result(&update, &info), []);
+    // A running Bash call has no result yet.
+    let (update, _) = bash_result("toolu_2", BASH_BACKGROUND_RESULT);
+    let running = tool("toolu_2", ToolCallStatus::Running);
+    assert_eq!(tracker.observe_tool_result(&update, &running), []);
+    // An older Claude Code names no file.
+    let (update, info) = bash_result("toolu_3", "Command running in background with ID: b1");
+    assert_eq!(tracker.observe_tool_result(&update, &info), []);
+}
+
+#[test]
+fn unclaimed_output_files_keep_the_newest() {
+    let mut tracker = AsyncTaskTracker::default();
+    for index in 0..=MAX_UNCLAIMED_OUTPUTS {
+        let text = format!("Output is being written to: /tmp/tasks/old{index}.output.");
+        let (update, info) = bash_result("toolu_old", &text);
+        assert_eq!(tracker.observe_tool_result(&update, &info), []);
+    }
+    assert_eq!(tracker.unclaimed_outputs.len(), MAX_UNCLAIMED_OUTPUTS);
+    let (update, info) = bash_result("toolu_1", BASH_BACKGROUND_RESULT);
+    assert_eq!(tracker.observe_tool_result(&update, &info), []);
+    let task = spawn_shell(&mut tracker, "b1", &json!({}));
+    assert!(task.is_some_and(|task| task.output_file.is_some()));
+    // The very first one was dropped to make room.
+    let old = spawn_shell(&mut tracker, "old0", &json!({}));
+    assert_eq!(old.and_then(|task| task.output_file), None);
+}

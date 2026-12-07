@@ -95,7 +95,7 @@ impl AgentRegistry {
             return;
         }
         let cwd = cx.update_global::<Self, _>(|reg, _| {
-            reg.hub.close_session(local_id);
+            reg.close_hub_session(local_id);
             let cwd = reg.session_index.remove(&local_id);
             if let Some(ref path) = cwd
                 && let Some(rt) = reg.workspaces.get_mut(path)

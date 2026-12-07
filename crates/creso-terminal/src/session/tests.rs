@@ -229,3 +229,66 @@ fn terminate_stops_a_running_command_at_once() -> Result<(), Box<dyn std::error:
     );
     Ok(())
 }
+
+fn screen_text(session: &TerminalSession) -> String {
+    session
+        .snapshot()
+        .rows
+        .iter()
+        .map(crate::snapshot::TerminalRow::plain_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn wait_until(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if done() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    false
+}
+
+#[cfg(unix)]
+#[test]
+fn program_session_follows_a_file_and_hangs_up() -> Result<(), Box<dyn std::error::Error>> {
+    let file = std::env::temp_dir().join(format!("creso-follow-{}.output", std::process::id()));
+    std::fs::write(&file, "first line\n")?;
+    let result = follow_file(&file);
+    let _ = std::fs::remove_file(&file);
+    result
+}
+
+#[cfg(unix)]
+fn follow_file(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let args = [
+        std::ffi::OsString::from("-n"),
+        "+1".into(),
+        "-F".into(),
+        file.as_os_str().to_owned(),
+    ];
+    let session = match TerminalSession::spawn_program("tail", &args, 24, 80) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping live PTY follow test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(wait_until(|| screen_text(&session).contains("first line")));
+
+    let mut appended = std::fs::OpenOptions::new().append(true).open(file)?;
+    appended.write_all(b"second line\n")?;
+    assert!(wait_until(|| screen_text(&session).contains("second line")));
+
+    session.hang_up();
+    assert!(wait_until(|| !session.is_alive()));
+    assert_eq!(session.exit_status(), None);
+    session.append_output(b"\r\n[ended]\r\n");
+    let text = screen_text(&session);
+    assert!(text.contains("[ended]"), "{text}");
+    assert!(!text.contains("^C"), "{text}");
+    Ok(())
+}

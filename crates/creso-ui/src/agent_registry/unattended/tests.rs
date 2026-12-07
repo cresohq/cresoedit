@@ -37,6 +37,7 @@ fn running_task() -> BackgroundTask {
         description: "gh run watch".into(),
         can_stop: true,
         state: BackgroundTaskState::Running,
+        output_file: None,
     }
 }
 

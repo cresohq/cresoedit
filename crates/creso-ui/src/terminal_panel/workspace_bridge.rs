@@ -1,8 +1,10 @@
 //! Thin bridge connecting [`CresoWorkspace`] actions and layout state to [`TerminalView`].
 
+use async_channel::Receiver;
+use creso_agents::BackgroundTaskState;
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
 
-use super::{TerminalLayoutProps, TerminalView, TerminalViewEvent};
+use super::{FollowedTask, TerminalLayoutProps, TerminalView, TerminalViewEvent};
 use crate::actions::ToggleTerminal;
 use crate::workspace::CresoWorkspace;
 
@@ -88,6 +90,27 @@ impl CresoWorkspace {
             self.toggle_terminal(window, cx);
         }
         true
+    }
+
+    /// Opens (or focuses) the terminal tab that follows an agent's background command.
+    ///
+    /// `ended` yields the task's final state (`None` when it already ended).
+    pub(crate) fn open_background_output(
+        &mut self,
+        followed: FollowedTask,
+        ended: Option<Receiver<BackgroundTaskState>>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.agent_fullscreen_open {
+            self.toggle_agent_fullscreen(window, cx);
+        }
+        let props = self.terminal_layout_props();
+        self.terminal_open = true;
+        self.terminal.update(cx, |term, cx| {
+            term.follow_background_task(followed, ended, props, window, cx);
+        });
+        cx.notify();
     }
 
     fn handle_terminal_view_event(
