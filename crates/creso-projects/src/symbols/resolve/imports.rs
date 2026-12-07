@@ -248,7 +248,9 @@ fn resolve_relative_import_path(
             &["ts", "tsx", "js", "jsx", "mts", "mjs", "json"]
         }
         LanguageId::Php => &["php", "phtml"],
-        LanguageId::Css => &["css", "scss"],
+        LanguageId::Css => &["css", "pcss", "postcss", "scss", "sass", "less", "styl"],
+        LanguageId::Scss => &["scss", "sass", "css"],
+        LanguageId::Less => &["less", "css"],
         LanguageId::C | LanguageId::Cpp => &["h", "hpp", "c", "cpp"],
         _ => &[],
     };

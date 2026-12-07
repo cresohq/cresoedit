@@ -81,6 +81,14 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         ),
         ("make", "all: build\n\t@echo hello\n"),
         (
+            "less",
+            "@primary: #333;\n.card { .bordered(2px); color: @primary; }\n",
+        ),
+        (
+            "scss",
+            "$primary: #333;\n@mixin card($c) { color: $c; }\n.card { @include card($primary); }\n",
+        ),
+        (
             "cmake",
             "cmake_minimum_required(VERSION 3.20)\nproject(MyApp LANGUAGES C)\n",
         ),

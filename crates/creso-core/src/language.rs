@@ -41,8 +41,12 @@ pub enum LanguageId {
     ///
     /// Uses the XML grammar package for highlighting.
     Xliff,
-    /// CSS / SCSS (`.css`, `.scss`).
+    /// CSS, also for `PostCSS` files (`.css`, `.pcss`, `.postcss`).
     Css,
+    /// LESS (`.less`).
+    Less,
+    /// SCSS (`.scss`).
+    Scss,
     /// C source and headers.
     C,
     /// C++ source and headers.
@@ -94,6 +98,8 @@ pub const ALL_LANGUAGES: &[LanguageId] = &[
     LanguageId::Xml,
     LanguageId::Xliff,
     LanguageId::Css,
+    LanguageId::Less,
+    LanguageId::Scss,
     LanguageId::C,
     LanguageId::Cpp,
     LanguageId::CSharp,
@@ -152,7 +158,9 @@ impl LanguageId {
             "html" | "htm" | "svg" => Self::Html,
             "xml" => Self::Xml,
             "xlf" | "xliff" => Self::Xliff,
-            "css" | "scss" => Self::Css,
+            "css" | "pcss" | "postcss" => Self::Css,
+            "less" => Self::Less,
+            "scss" => Self::Scss,
             "c" | "h" => Self::C,
             "cc" | "cp" | "cpp" | "cxx" | "c++" | "hh" | "hpp" | "hxx" | "h++" | "ipp" | "tpp"
             | "ixx" | "cppm" => Self::Cpp,
@@ -193,7 +201,9 @@ impl LanguageId {
             "html" => Self::Html,
             "xml" => Self::Xml,
             "xliff" => Self::Xliff,
-            "css" | "scss" => Self::Css,
+            "css" | "postcss" => Self::Css,
+            "less" => Self::Less,
+            "scss" => Self::Scss,
             "c" => Self::C,
             "cpp" => Self::Cpp,
             "csharp" => Self::CSharp,
@@ -254,6 +264,8 @@ impl LanguageId {
             Self::Xml => "XML",
             Self::Xliff => "XLIFF",
             Self::Css => "CSS",
+            Self::Less => "LESS",
+            Self::Scss => "SCSS",
             Self::C => "C",
             Self::Cpp => "C++",
             Self::CSharp => "C#",
@@ -290,6 +302,8 @@ impl LanguageId {
             Self::Html => "html",
             Self::Xml | Self::Xliff => "xml",
             Self::Css => "css",
+            Self::Less => "less",
+            Self::Scss => "scss",
             Self::C => "c",
             Self::Cpp => "cpp",
             Self::CSharp => "csharp",
@@ -365,102 +379,4 @@ impl LanguageId {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::{ALL_LANGUAGES, LanguageId};
-
-    #[test]
-    fn detects_supported_file_types() {
-        let cases = [
-            ("src/main.rs", LanguageId::Rust),
-            ("app/index.ts", LanguageId::TypeScript),
-            ("app/App.tsx", LanguageId::Tsx),
-            ("scripts/build.mjs", LanguageId::JavaScript),
-            ("components/Card.jsx", LanguageId::Jsx),
-            ("public/index.php", LanguageId::Php),
-            ("views/home.phtml", LanguageId::Php),
-            ("scripts/analyze.py", LanguageId::Python),
-            ("cmd/app/main.go", LanguageId::Go),
-            ("scripts/build.sh", LanguageId::Shell),
-            ("scripts/build.bash", LanguageId::Shell),
-            (".bashrc", LanguageId::Shell),
-            ("migrations/001.SQL", LanguageId::Sql),
-            ("package.json", LanguageId::Json),
-            ("tsconfig.jsonc", LanguageId::Json),
-            ("Cargo.toml", LanguageId::Toml),
-            ("Cargo.lock", LanguageId::Toml),
-            ("composer.lock", LanguageId::Json),
-            (".github/workflows/ci.yml", LanguageId::Yaml),
-            ("README.md", LanguageId::Markdown),
-            ("index.html", LanguageId::Html),
-            ("styles/app.css", LanguageId::Css),
-            ("icons/logo.svg", LanguageId::Html),
-            ("pom.xml", LanguageId::Xml),
-            ("i18n/messages.xlf", LanguageId::Xliff),
-            ("locale/Messages.XLF", LanguageId::Xliff),
-            ("catalog.xliff", LanguageId::Xliff),
-            ("NOTES.TXT", LanguageId::PlainText),
-            ("Makefile", LanguageId::Make),
-            ("GNUmakefile", LanguageId::Make),
-            ("rules/common.mk", LanguageId::Make),
-            ("src/main.c", LanguageId::C),
-            ("include/common.h", LanguageId::C),
-            ("src/Main.C", LanguageId::Cpp),
-            ("include/fmt.hpp", LanguageId::Cpp),
-            ("src/main.ixx", LanguageId::Cpp),
-            ("src/Program.cs", LanguageId::CSharp),
-            ("src/Main.java", LanguageId::Java),
-            ("src/Main.kt", LanguageId::Kotlin),
-            ("build.gradle.kts", LanguageId::Kotlin),
-            ("Sources/App.swift", LanguageId::Swift),
-            ("app/main.rb", LanguageId::Ruby),
-            ("Gemfile", LanguageId::Ruby),
-            ("Rakefile", LanguageId::Ruby),
-            ("init.lua", LanguageId::Lua),
-            ("src/main.zig", LanguageId::Zig),
-            ("build.zig.zon", LanguageId::Zig),
-            ("container/Dockerfile", LanguageId::Dockerfile),
-            ("Dockerfile.dev", LanguageId::Dockerfile),
-            ("backend.dockerfile", LanguageId::Dockerfile),
-            ("Containerfile", LanguageId::Dockerfile),
-            ("infra/main.tf", LanguageId::Hcl),
-            ("infra/local.tfvars", LanguageId::Hcl),
-            ("infra/.terraform.lock.hcl", LanguageId::Hcl),
-            ("infra/main.tf.json", LanguageId::Json),
-            ("CMakeLists.txt", LanguageId::Cmake),
-            ("cmake/config.cmake", LanguageId::Cmake),
-        ];
-
-        for (path, expected) in cases {
-            assert_eq!(
-                LanguageId::from_path(Path::new(path)),
-                expected,
-                "path={path}"
-            );
-        }
-    }
-
-    #[test]
-    fn handles_uppercase_extensions() {
-        assert_eq!(
-            LanguageId::from_path(Path::new("INDEX.PHP")),
-            LanguageId::Php
-        );
-        assert_eq!(
-            LanguageId::from_path(Path::new("MAIN.RS")),
-            LanguageId::Rust
-        );
-    }
-
-    #[test]
-    fn cycling_languages_visits_all_and_wraps() {
-        let mut current = LanguageId::Rust;
-        for _ in 0..ALL_LANGUAGES.len() {
-            assert_ne!(current.display_name(), "");
-            assert_ne!(current.syntax_key(), "");
-            current = current.next();
-        }
-        assert_eq!(current, LanguageId::Rust);
-    }
-}
+mod tests;

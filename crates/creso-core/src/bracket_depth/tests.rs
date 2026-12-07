@@ -145,6 +145,19 @@ fn css_urls_are_not_line_comments() -> TestResult {
 }
 
 #[test]
+fn less_and_scss_skip_line_comments_but_count_interpolation() -> TestResult {
+    assert_eq!(
+        brackets_only(LanguageId::Scss, ".m-#{$i} { a: url(//x); } // (")?,
+        "{}{()}"
+    );
+    assert_eq!(
+        brackets_only(LanguageId::Less, ".@{n} { .mix(1); } // (")?,
+        "{}{()}"
+    );
+    Ok(())
+}
+
+#[test]
 fn lua_block_comments_take_precedence_over_line_comments() -> TestResult {
     assert_eq!(
         brackets_only(LanguageId::Lua, "--[[ (\n ]] t = {1} -- )")?,

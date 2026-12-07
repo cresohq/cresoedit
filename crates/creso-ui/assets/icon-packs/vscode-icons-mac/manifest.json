@@ -168,6 +168,7 @@
     "php": "file_type_php.svg",
     "phtml": "file_type_php.svg",
     "png": "file_type_image.svg",
+    "postcss": "file_type_postcss.svg",
     "prisma": "file_type_prisma.svg",
     "proto": "file_type_protobuf.svg",
     "ps1": "file_type_powershell.svg",

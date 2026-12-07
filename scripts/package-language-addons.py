@@ -32,6 +32,7 @@ PACKAGES = {
     "javascript": ("javascript-0.23.1", [("javascript", ".", "javascript")]),
     "json": ("json-0.24.8", [("json", ".", "json")]),
     "kotlin": ("kotlin-sg-0.4.0", [("kotlin", ".", None)]),
+    "less": ("less-1.0.0", [("less", ".", None)]),
     "lua": ("lua-0.4.1", [("lua", ".", None)]),
     "make": ("make-1.1.1", [("make", ".", None)]),
     "markdown": ("md-0.5.4", [
@@ -42,6 +43,7 @@ PACKAGES = {
     "python": ("python-0.23.6", [("python", ".", None)]),
     "ruby": ("ruby-0.23.1", [("ruby", ".", None)]),
     "rust": ("rust-0.24.2", [("rust", ".", "rust")]),
+    "scss": ("scss-1.0.0", [("scss", ".", None)]),
     "sql": ("sequel-0.3.13", [("sql", ".", None)]),
     "swift": ("swift-0.7.0", [("swift", ".", None)]),
     "toml": ("toml-ng-0.7.0", [("toml", ".", None)]),
@@ -54,6 +56,13 @@ PACKAGES = {
 }
 
 LOCAL_QUERIES = Path(__file__).resolve().parents[1] / "addons" / "queries"
+
+# Crates published without a license file: the upstream commit that added it, and its name.
+# Both grammars are MIT in their Cargo.toml at the pinned revision.
+LICENSE_SOURCES = {
+    "less": ("929704772ce83aea7ba63736871f866b706d9c75", "LICENSE.md"),
+    "scss": ("8f47fa8be72ac299cab4c6aa02668635f2dcd4be", "LICENSE"),
+}
 
 
 def source_license(source, repository, revision, filename="LICENSE"):
@@ -70,8 +79,11 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
     repository = tomllib.loads((source / "Cargo.toml").read_text())["package"]["repository"]
     revision = json.loads((source / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
     manifest = {"schema": 1, "id": ident, "version": version}
+    license_revision, license_name = LICENSE_SOURCES.get(
+        ident, (revision, "LICENSE.md" if ident == "lua" else "LICENSE")
+    )
     files = {
-        "LICENSE": source_license(source, repository, revision, "LICENSE.md" if ident == "lua" else "LICENSE"),
+        "LICENSE": source_license(source, repository, license_revision, license_name),
         "NOTICE": f"Tree-sitter grammar and queries: {repository} at {revision}\n".encode(),
     }
     if ident == "go":
@@ -91,8 +103,8 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
             source, "https://github.com/nvim-treesitter/nvim-treesitter", nvim_revision, "LICENSE"
         )
         files["NOTICE"] += f"Kotlin highlighting based on https://github.com/nvim-treesitter/nvim-treesitter at {nvim_revision}\n".encode()
-    if ident == "hcl":
-        files["NOTICE"] += b"HCL highlighting query from CresoEdit\n"
+    if ident in {"hcl", "less", "scss"}:
+        files["NOTICE"] += f"{ident.upper()} highlighting query from CresoEdit\n".encode()
     for key, subdirectory, query_dir in grammars:
         grammar_source = source / subdirectory
         wasm = tmp / f"{key}.wasm"
