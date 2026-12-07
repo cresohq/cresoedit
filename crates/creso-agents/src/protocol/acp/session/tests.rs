@@ -281,3 +281,12 @@ IFS= read -r next"#;
         result
     })
 }
+
+#[test]
+fn sends_markdown_only_prompts_unchanged() -> Result<(), Box<dyn std::error::Error>> {
+    for prompt in ["1.", "-", "#", "---", "```"] {
+        let content = acp_prompt_content(prompt, &[], false)?;
+        assert_eq!(content, vec![json!({ "type": "text", "text": prompt })]);
+    }
+    Ok(())
+}
