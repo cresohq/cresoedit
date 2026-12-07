@@ -163,23 +163,25 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 4. Run the full `./scripts/check.sh` until it ends with `CHECKS PASSED.`. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 5. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `check.sh` again.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers: what changed, new settings and their defaults, performance numbers (§3.3), risk, and the manual test section (§7.3).
-7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3) or hand over to the user.
+7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3).
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
 
 Never push to `main` directly in autonomous mode, and never sign, release, or publish builds (§6.1). Test builds are fine and expected (§7.3).
 
 ### 7.3 Merge or hand over
-**Merge it yourself** (`gh pr merge --squash --delete-branch`) only when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and you have no reason to think the change needs a person to try it.
+**Merge it yourself** (`gh pr merge --squash --delete-branch`) when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and your own test in the app (below) found nothing open. The user tests merged work on `main`, so a change that still needs a person to try it is merged too, not held back. Exception: Creso Pilot set to "Open a pull request" never merges (its prompt says so); in its "Merge into the base branch" mode CresoEdit merges for you.
 
-**Test it yourself first.** Before you hand anything over, build the app (§6.1), start it with a throwaway config, and walk through the steps a person would: drive it with the `run` skill or computer use, take screenshots, and compare against `main` where behavior should be unchanged. Fix what you find. Write in the PR which steps you checked yourself and how.
+**Test it yourself first.** Before you merge or hand anything over, build the app (§6.1), start it with a throwaway config, and walk through the steps a person would: drive it with the `run` skill or computer use, take screenshots, and compare against `main` where behavior should be unchanged. Fix what you find. Write in the PR which steps you checked yourself and how.
 
-**Hand over** only what you could not judge yourself (feel of typing and scrolling, IME, real hardware, other machines, a real update). Add the `needs-manual-test` label, do not merge, and write a **Manual test** section in the PR with only those remaining steps: numbered, what should happen, and what would show a regression. Always hand over (after your own test) for changes to:
+**Manual test notes.** For what you could not judge yourself (feel of typing and scrolling, IME, real hardware, other machines, a real update), write a **Manual test** section in the PR with only those remaining steps: numbered, what should happen, and what would show a regression, and add the `needs-manual-test` label to the PR (also when you merge it) so the user knows what to try on `main`. Always write one (after your own test) for changes to:
 - how the editor draws text, cursors, or selections, or how it handles keyboard, mouse, IME, or scrolling
 - window layout, focus, or keyboard shortcuts
 - migration or format changes of user data (config, sessions, chats, local history)
 - Git operations that write (commit, push, merge, rebase, discard)
 - the updater, Remote Companion pairing or auth, and agent CLI protocols
 - any value raised in `crates/creso-ui/perf-baseline.json` or `perf-baseline-linux.json` (explain why in the PR)
+
+**Hand over without merging** only when a gate above fails and you cannot fix it, or the issue says not to merge: add `needs-manual-test`, leave the PR open, and say why in the PR.
 
 If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
 
