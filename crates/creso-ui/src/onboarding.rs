@@ -9,6 +9,7 @@ use gpui_kit::{
 
 mod exit;
 mod shortcut_style;
+mod terminal_command;
 pub(crate) use exit::CloseRequest as OnboardingCloseRequest;
 pub(crate) use shortcut_style::style_after as shortcut_style_after;
 mod steps;
@@ -78,6 +79,7 @@ impl CresoWorkspace {
                 step: OnboardingStep::Welcome,
                 theme_scroll: ScrollHandle::new(),
                 focus_handle,
+                install_command: cfg!(target_os = "macos"),
             }
         })
     }
@@ -97,11 +99,15 @@ impl CresoWorkspace {
 
     pub(crate) fn advance_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ActiveModal::Onboarding {
-            step, focus_handle, ..
+            step,
+            focus_handle,
+            install_command,
+            ..
         }) = &self.modal.active
         else {
             return;
         };
+        let install_command = *install_command;
         match step.next() {
             Some(next) => {
                 let focus_handle = focus_handle.clone();
@@ -110,6 +116,7 @@ impl CresoWorkspace {
                     step: next,
                     theme_scroll: ScrollHandle::new(),
                     focus_handle,
+                    install_command,
                 });
                 cx.notify();
             }
@@ -129,6 +136,16 @@ impl CresoWorkspace {
             return;
         }
         let was_open = matches!(self.modal.active, Some(ActiveModal::Onboarding { .. }));
+        let install_command = matches!(
+            self.modal.active,
+            Some(ActiveModal::Onboarding {
+                install_command: true,
+                ..
+            })
+        );
+        if exit::installs_command(request, install_command) {
+            crate::shell_command::install(cx);
+        }
         self.config.onboarding_completed = true;
         if was_open {
             self.modal.active = None;
@@ -201,6 +218,7 @@ impl CresoWorkspace {
             step,
             theme_scroll,
             focus_handle,
+            install_command,
         }) = &self.modal.active
         else {
             return div().into_any_element();
@@ -218,7 +236,16 @@ impl CresoWorkspace {
                 .into_any_element(),
             OnboardingStep::Project => Self::render_onboarding_project(cx).into_any_element(),
             OnboardingStep::Agents => Self::render_onboarding_agents(cx).into_any_element(),
-            OnboardingStep::Features => Self::render_onboarding_features(cx).into_any_element(),
+            OnboardingStep::Features => div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(Self::render_onboarding_features(cx))
+                .children(
+                    cfg!(target_os = "macos")
+                        .then(|| terminal_command::render(*install_command, cx)),
+                )
+                .into_any_element(),
         };
 
         div()

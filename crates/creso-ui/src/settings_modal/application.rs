@@ -40,9 +40,64 @@ impl CresoWorkspace {
 
         settings_page([
             self.render_settings_updates_section(query, cx),
+            self.render_settings_terminal_command_section(query, cx),
             self.render_settings_config_share_section(query, cx),
             diagnostics.finish(cx.theme().muted_foreground),
         ])
+    }
+
+    /// macOS: installs or removes the `cresoedit` command (see [`crate::shell_command`]). The
+    /// buttons do nothing until clicked; the page reads no file to show a state.
+    fn render_settings_terminal_command_section(
+        &self,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
+        let mut section = SettingsSection::new(
+            "Terminal Command",
+            query,
+            &[
+                "cli",
+                "shell",
+                "path",
+                "cresoedit",
+                "terminal",
+                "command line",
+            ],
+        );
+        section.row(
+            "\"cresoedit\" command",
+            &["install", "uninstall", "usr local bin", "open from terminal"],
+            |label| {
+                let actions = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(Self::render_step_button(
+                        "settings-install-shell-command",
+                        "Install…",
+                        cx,
+                        |_, _, cx| crate::shell_command::install(cx),
+                    ))
+                    .child(Self::render_step_button(
+                        "settings-uninstall-shell-command",
+                        "Uninstall…",
+                        cx,
+                        |_, _, cx| crate::shell_command::uninstall(cx),
+                    ));
+                self.render_setting_row(
+                    label,
+                    "Open files and folders from the Terminal with \"cresoedit .\" or \"cresoedit <path>\". Installs into /usr/local/bin and asks for your password.",
+                    actions,
+                    cx,
+                )
+            },
+        );
+        section.finish(cx.theme().muted_foreground)
     }
 
     fn render_settings_config_share_section(

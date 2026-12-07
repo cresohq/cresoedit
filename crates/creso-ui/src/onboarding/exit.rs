@@ -30,6 +30,12 @@ impl CloseRequest {
     }
 }
 
+/// Whether closing the wizard with `request` installs the `cresoedit` command: only **Finish**
+/// with the checkbox on. **Skip** and Escape change nothing.
+pub(crate) const fn installs_command(request: CloseRequest, install_command: bool) -> bool {
+    install_command && matches!(request, CloseRequest::Finish)
+}
+
 /// Whether a start shows the wizard. `completed` is the saved setting, which only an ending
 /// request ([`CloseRequest::ends_onboarding`]) sets.
 pub(crate) const fn shows_on_start(completed: bool) -> bool {
@@ -38,7 +44,16 @@ pub(crate) const fn shows_on_start(completed: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CloseRequest, shows_on_start};
+    use super::{CloseRequest, installs_command, shows_on_start};
+
+    #[test]
+    fn only_finishing_with_the_checkbox_on_installs_the_command() {
+        assert!(installs_command(CloseRequest::Finish, true));
+        assert!(!installs_command(CloseRequest::Finish, false));
+        assert!(!installs_command(CloseRequest::Skip, true));
+        assert!(!installs_command(CloseRequest::Escape, true));
+        assert!(!installs_command(CloseRequest::Dismiss, true));
+    }
 
     #[test]
     fn only_finish_skip_and_escape_end_the_wizard() {
