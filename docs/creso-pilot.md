@@ -121,7 +121,7 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 | Setting | Default | Meaning |
 |---|---|---|
 | Providers | none | Order, agent, account, model, and thinking level (default: "Default thinking"). Play is disabled until there is one. |
-| Pickup label | `agent:ready` | Issues with this label are worked on. |
+| Pickup label | `agent:ready` | Issues with this label are worked on. Pick it from the repository's labels (with their open-issue counts) or type a new name. The label chip in the queue header opens the same picker. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |
 | Retry interval | 5 min | Wait when no provider is available. |

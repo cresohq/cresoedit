@@ -5,6 +5,8 @@ mod actions;
 mod archive;
 mod choices;
 mod indicator;
+mod label_choices;
+mod label_picker;
 mod models;
 mod ops;
 pub(crate) mod project;
