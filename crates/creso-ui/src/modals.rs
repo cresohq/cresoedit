@@ -89,6 +89,8 @@ pub(crate) enum ActiveModal {
         step: OnboardingStep,
         theme_scroll: ScrollHandle,
         focus_handle: FocusHandle,
+        /// macOS: install the `cresoedit` command when the wizard is finished. On by default.
+        install_command: bool,
     },
     /// Recorded versions of one file with a diff preview (Local History).
     LocalHistory(Box<crate::local_history::LocalHistoryModal>),
