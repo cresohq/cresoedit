@@ -2,14 +2,26 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_agents::{AgentEvent, ArchivedChat, LocalSessionId, SessionLaunchSpec, StoredChat};
+use creso_agents::{
+    AgentEvent, AgentRunState, ArchivedChat, ChatProfile, LocalSessionId, SessionLaunchSpec,
+    StoredChat,
+};
 use gpui_kit::{App, BorrowAppContext};
 
+use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
 use crate::app_state::SharedAgentProfiles;
 
 type RestoreCallback = Box<dyn FnOnce(Result<String, String>, &mut App)>;
+
+/// How an archived chat comes back.
+enum ArchiveReturn {
+    /// Waiting for its CLI to connect.
+    Connecting(AgentSessionState),
+    /// Restored without a CLI because it needs the user first (its account profile is gone).
+    Dormant(AgentSessionState),
+}
 
 pub(super) struct ArchiveConnection {
     entry: ArchivedChat,
@@ -71,7 +83,10 @@ impl AgentRegistry {
                 let result =
                     result.and_then(|stored| Self::connect_archived_chat(&cwd, &entry, stored, cx));
                 match result {
-                    Ok(session) => {
+                    Ok(ArchiveReturn::Dormant(session)) => {
+                        Self::restore_dormant_archive(&cwd, &entry, session, Box::new(done), cx);
+                    }
+                    Ok(ArchiveReturn::Connecting(session)) => {
                         cx.update_global::<Self, _>(|reg, _| {
                             reg.session_index.insert(session.local_id, cwd);
                             reg.archive_connections.insert(
@@ -98,7 +113,7 @@ impl AgentRegistry {
         entry: &ArchivedChat,
         stored: StoredChat,
         cx: &mut App,
-    ) -> Result<AgentSessionState, String> {
+    ) -> Result<ArchiveReturn, String> {
         let profiles = cx
             .try_global::<SharedAgentProfiles>()
             .map(|profiles| profiles.config.clone())
@@ -113,12 +128,21 @@ impl AgentRegistry {
         let provider = stored.provider;
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)
             .ok_or_else(|| format!("{} CLI is not installed yet.", provider.display_name()))?;
-        let profile = stored
-            .profile_id
-            .as_deref()
-            .and_then(|id| profiles.profile_by_id(id))
-            .or_else(|| profiles.active_profile(provider))
-            .cloned();
+        let ChatProfile::Use(profile) =
+            profiles.resolve_chat_profile(provider, stored.profile_id.as_deref())
+        else {
+            // Keep the chat's profile and session until the user picks another account.
+            let local_id = cx.update_global::<Self, _>(|reg, _| {
+                let id = reg.dormant_seq;
+                reg.dormant_seq = id.saturating_add(1);
+                id
+            });
+            let mut session = AgentSessionState::from_stored(local_id, stored, false);
+            session.last_error = Some(missing_profile_notice());
+            session.run_state = AgentRunState::Error;
+            return Ok(ArchiveReturn::Dormant(session));
+        };
+        let profile = profile.cloned();
         let spec = SessionLaunchSpec {
             provider,
             binary,
@@ -142,7 +166,28 @@ impl AgentRegistry {
             .map_err(|err| format!("Failed to resume archived chat: {err}"))?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
         session.apply_profile(profile.as_ref());
-        Ok(session)
+        Ok(ArchiveReturn::Connecting(session))
+    }
+
+    fn restore_dormant_archive(
+        cwd: &PathBuf,
+        entry: &ArchivedChat,
+        session: AgentSessionState,
+        done: RestoreCallback,
+        cx: &mut App,
+    ) {
+        let result = cx.update_global::<Self, _>(|reg, _| {
+            let Some(rt) = reg.workspaces.get_mut(cwd) else {
+                return Err(String::from("Archived chat is no longer available."));
+            };
+            if !rt.chat_store.restore(entry, session.to_stored_chat(false)) {
+                return Err(String::from("Archived chat is no longer available."));
+            }
+            reg.session_index.insert(session.local_id, cwd.clone());
+            rt.sessions.push(session);
+            Ok(entry.id.clone())
+        });
+        Self::finish_archive_restore(cwd, &entry.id, result, done, cx);
     }
 
     fn is_current_archive(&self, cwd: &Path, entry: &ArchivedChat) -> bool {

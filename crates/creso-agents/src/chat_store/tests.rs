@@ -1,3 +1,5 @@
+mod foreign;
+
 use super::*;
 use crate::ChatMessageRole;
 
@@ -9,6 +11,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         profile_label: String::from("Default"),
         account_label: None,
         remote_session_id: Some(String::from("remote-1")),
+        previous_remote_session_id: None,
         model_id: Some(String::from("gemini-3-pro")),
         title: title.to_owned(),
         title_locked: false,

@@ -5,8 +5,10 @@
 //! rewriting megabytes of unchanged archived conversations.
 //!
 //! Existing split and combined archives are migrated to independently readable transcripts.
+//! Chats of providers this build does not know are kept on disk unchanged (see `foreign`).
 
 mod archive;
+mod foreign;
 mod migration;
 #[cfg(test)]
 mod tests;
@@ -19,6 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tracing::warn;
+
+use foreign::ForeignChats;
 
 use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, ScheduledPrompt, UsageSnapshot};
 
@@ -55,6 +59,10 @@ pub struct StoredChat {
     pub account_label: Option<String>,
     /// Provider-assigned session or thread ID used when resuming the CLI process.
     pub remote_session_id: Option<String>,
+    /// Session or thread the chat used before a fresh one replaced it (failed resume, account
+    /// switch), so the earlier conversation stays reachable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_remote_session_id: Option<String>,
     /// Model ID active in this specific chat so resuming it keeps its own model.
     #[serde(default)]
     pub model_id: Option<String>,
@@ -121,6 +129,7 @@ impl StoredChat {
 #[derive(Debug, Clone, Default)]
 pub struct ChatStorePersistSnapshot {
     active_chats: Vec<StoredChat>,
+    foreign_chats: ForeignChats,
     last_chat_number: u64,
     archived_chats: Option<Vec<ArchivedChat>>,
     load_error: Option<String>,
@@ -152,7 +161,7 @@ impl ChatStorePersistSnapshot {
         #[derive(Serialize)]
         struct BorrowedActiveStore<'a> {
             schema_version: u32,
-            chats: &'a [StoredChat],
+            chats: foreign::WithForeign<'a, StoredChat>,
             last_chat_number: u64,
         }
 
@@ -164,7 +173,10 @@ impl ChatStorePersistSnapshot {
         let active_path = WorkspaceChatStore::store_path_for(store_dir, cwd);
         let active_payload = BorrowedActiveStore {
             schema_version: SCHEMA_VERSION,
-            chats: &self.active_chats,
+            chats: foreign::WithForeign {
+                known: &self.active_chats,
+                foreign: &self.foreign_chats,
+            },
             last_chat_number: self.last_chat_number,
         };
         let write_active = |sync| write_json_atomic(store_dir, &active_path, &active_payload, sync);
@@ -193,6 +205,9 @@ pub struct WorkspaceChatStore {
     pub chats: Vec<StoredChat>,
     /// Monotonic workspace-wide chat counter used for `#N` titles.
     last_chat_number: u64,
+    /// Active chats of providers unknown to this build, written back unchanged.
+    #[serde(skip)]
+    foreign_chats: ForeignChats,
     #[serde(skip)]
     archive: Vec<ArchivedChat>,
     #[serde(skip)]
@@ -208,6 +223,7 @@ impl PartialEq for WorkspaceChatStore {
         self.schema_version == other.schema_version
             && self.chats == other.chats
             && self.last_chat_number == other.last_chat_number
+            && foreign::same(&self.foreign_chats, &other.foreign_chats)
             && self.archive.len() == other.archive.len()
             && self
                 .archive
@@ -223,6 +239,7 @@ impl Default for WorkspaceChatStore {
             schema_version: SCHEMA_VERSION,
             chats: Vec::new(),
             last_chat_number: 0,
+            foreign_chats: ForeignChats::default(),
             archive: Vec::new(),
             archive_dirty: false,
             trim_legacy: false,
@@ -338,7 +355,15 @@ impl WorkspaceChatStore {
             Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
             Err(err) => return Err(err.into()),
         };
-        match migration::read_chats(file, true, |chat| {
+        let mut foreign_chats = Vec::new();
+        match migration::read_chats(file, true, |entry| {
+            let chat = match entry {
+                foreign::Entry::Known(chat) => chat,
+                foreign::Entry::Foreign(raw) => {
+                    foreign_chats.push(raw);
+                    return Ok(());
+                }
+            };
             if chat.archived {
                 self.trim_legacy = true;
                 if let Some(import) = &mut import {
@@ -349,7 +374,10 @@ impl WorkspaceChatStore {
             }
             Ok(())
         }) {
-            Ok(counter) => self.last_chat_number = counter,
+            Ok(counter) => {
+                self.last_chat_number = counter;
+                self.foreign_chats = Arc::new(foreign_chats);
+            }
             Err(AgentError::Json(err)) if !err.is_io() => {
                 if self.trim_legacy {
                     // This file may be the only copy of archived chats. Keep it available for
@@ -401,6 +429,7 @@ impl WorkspaceChatStore {
         self.trim_legacy = false;
         ChatStorePersistSnapshot {
             active_chats,
+            foreign_chats: Arc::clone(&self.foreign_chats),
             last_chat_number: self.last_chat_number,
             archived_chats,
             load_error: self.load_error.clone(),
@@ -412,6 +441,7 @@ impl WorkspaceChatStore {
     pub fn full_persist_snapshot(&self) -> ChatStorePersistSnapshot {
         ChatStorePersistSnapshot {
             active_chats: self.chats.clone(),
+            foreign_chats: Arc::clone(&self.foreign_chats),
             last_chat_number: self.last_chat_number,
             archived_chats: Some(self.archive.clone()),
             load_error: self.load_error.clone(),

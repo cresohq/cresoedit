@@ -39,6 +39,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) profile_label: String,
     pub(crate) account_label: Option<String>,
     pub(crate) remote_session_id: Option<String>,
+    /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
+    pub(crate) previous_remote_session_id: Option<String>,
     pub(crate) hub_connected: bool,
     pub(crate) title: String,
     /// User renamed this chat; ignore subsequent provider title updates.
@@ -151,6 +153,7 @@ impl AgentSessionState {
             profile_label: profile.map_or_else(|| String::from("Default"), |p| p.label.clone()),
             account_label: profile.and_then(|p| p.account_hint.clone()),
             remote_session_id: None,
+            previous_remote_session_id: None,
             hub_connected: true,
             title,
             title_locked: false,
@@ -213,6 +216,7 @@ impl AgentSessionState {
             profile_label: stored.profile_label,
             account_label: stored.account_label,
             remote_session_id,
+            previous_remote_session_id: stored.previous_remote_session_id,
             hub_connected,
             title: stored.title,
             title_locked: stored.title_locked,
@@ -290,14 +294,9 @@ impl AgentSessionState {
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
     pub(crate) fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
         self.apply_profile(Some(profile));
-        self.remote_session_id = None;
+        self.forget_remote_session();
         self.hub_connected = false;
-        self.needs_history_handoff = self.messages.iter().any(|message| {
-            matches!(
-                message.role,
-                ChatMessageRole::User | ChatMessageRole::Assistant
-            ) && !message.text.trim().is_empty()
-        });
+        self.needs_history_handoff = self.has_handoff_history();
         self.last_error = Some(format!(
             "Failed to reconnect under “{}”: {err}",
             profile.label
@@ -383,6 +382,7 @@ impl AgentSessionState {
             profile_label: self.profile_label.clone(),
             account_label: self.account_label.clone(),
             remote_session_id: self.remote_session_id.clone(),
+            previous_remote_session_id: self.previous_remote_session_id.clone(),
             model_id: self.selected_model.clone(),
             title: self.title.clone(),
             title_locked: self.title_locked,

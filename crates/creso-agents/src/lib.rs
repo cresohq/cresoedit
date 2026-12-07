@@ -50,7 +50,8 @@ pub use oneshot::{
     CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,
 };
 pub use profiles::{
-    AgentProfilesConfig, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION, WorkspaceAgentPrefs,
+    AgentProfilesConfig, ChatProfile, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION,
+    WorkspaceAgentPrefs,
 };
 pub use prompt_format::format_history_handoff;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};

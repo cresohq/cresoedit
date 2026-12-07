@@ -150,30 +150,40 @@ fn reduce_session_update(session: &mut AgentSessionState, event: AgentEvent) -> 
     effect
 }
 
+fn apply_connected(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
+    let AgentEvent::Connected {
+        remote_session_id,
+        models,
+        config_options,
+        account_label,
+        supports_images,
+        supports_steering,
+        resume_failed,
+        ..
+    } = event
+    else {
+        return Effect::None;
+    };
+    if let Some(previous) = resume_failed {
+        session.note_failed_resume(previous);
+    }
+    session.supports_images = Some(supports_images);
+    session.supports_steering = supports_steering;
+    session.remote_session_id = Some(remote_session_id);
+    session.models = models;
+    session.config_options = config_options;
+    session.sync_selected_model_from_options();
+    if account_label.is_some() {
+        session.account_label = account_label;
+    }
+    session.turn_started_at = None;
+    session.run_state = AgentRunState::Idle;
+    Effect::Connected
+}
+
 fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
     match event {
-        AgentEvent::Connected {
-            remote_session_id,
-            models,
-            config_options,
-            account_label,
-            supports_images,
-            supports_steering,
-            ..
-        } => {
-            session.supports_images = Some(supports_images);
-            session.supports_steering = supports_steering;
-            session.remote_session_id = Some(remote_session_id);
-            session.models = models;
-            session.config_options = config_options;
-            session.sync_selected_model_from_options();
-            if account_label.is_some() {
-                session.account_label = account_label;
-            }
-            session.turn_started_at = None;
-            session.run_state = AgentRunState::Idle;
-            Effect::Connected
-        }
+        event @ AgentEvent::Connected { .. } => apply_connected(session, event),
         AgentEvent::TitleUpdated {
             remote_session_id,
             title,

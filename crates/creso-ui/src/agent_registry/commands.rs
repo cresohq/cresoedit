@@ -8,14 +8,15 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use creso_agents::{
-    AgentRunState, ApprovalMode, ChatMessageRole, ContextAttachment, LocalSessionId, PlanDecision,
-    ProviderId, SessionLaunchSpec, clamp_chat_title, format_history_handoff,
+    AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment, LocalSessionId,
+    PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
+use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::app_state::SharedAgentProfiles;
@@ -181,11 +182,14 @@ impl AgentRegistry {
             return local_id;
         };
 
-        let profile = profile_id
-            .as_deref()
-            .and_then(|id| profiles.profile_by_id(id))
-            .or_else(|| profiles.active_profile(provider))
-            .cloned();
+        // Another account would start a different conversation; let the user pick one.
+        let ChatProfile::Use(profile) =
+            profiles.resolve_chat_profile(provider, profile_id.as_deref())
+        else {
+            Self::record_connect_error(&canonical_cwd, local_id, missing_profile_notice(), cx);
+            return local_id;
+        };
+        let profile = profile.cloned();
         let merged_config = if initial_config.is_empty() {
             profiles.preferred_config_for_workspace(&session_cwd, provider)
         } else {

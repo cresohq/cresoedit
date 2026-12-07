@@ -78,6 +78,7 @@ fn handshake_selects_model_and_only_accepts_titles_for_the_connected_thread() {
         account_label: None,
         supports_images: true,
         supports_steering: true,
+        resume_failed: None,
     };
     assert_eq!(event_session_id(&event), Some(SESSION_ID));
     assert!(matches!(apply(&mut session, event), Effect::Connected));

@@ -4,6 +4,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+#[cfg(unix)]
+mod resume;
+
 #[test]
 fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -93,6 +96,8 @@ for raw in sys.stdin:
         if params.get("configId") == "model":
             current_model = params.get("value", current_model)
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"configOptions": [{"id": "model", "category": "model", "name": "Model", "currentValue": current_model, "options": [{"value": "gemini-pro", "name": "Gemini Pro"}, {"value": "gemini-ultra", "name": "Gemini Ultra"}]}]}}), flush=True)
+    elif m == "session/load" and msg["params"]["sessionId"] == "gone":
+        print(json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": -32002, "message": "Session not found"}}), flush=True)
     elif m == "session/load":
         assert claude and msg["params"]["sessionId"] == "claude-existing"
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {}}), flush=True)
@@ -162,6 +167,8 @@ for raw in sys.stdin:
         assert instructions.startswith("Workspace instructions.\n\n")
         assert "Prefer apply_patch" in instructions
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"thread": {"id": "thr-1"}}}), flush=True)
+    elif m == "thread/resume":
+        print(json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": -32600, "message": "no rollout found"}}), flush=True)
     elif m == "thread/read":
         reply(rid, {"thread": {"id": "thr-1", "name": saved_name}})
     elif m == "thread/name/set":
@@ -580,9 +587,11 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
             Ok(AgentEvent::Connected {
                 remote_session_id,
                 supports_images,
+                resume_failed,
                 ..
             }) => {
                 assert_eq!(remote_session_id, "claude-existing");
+                assert_eq!(resume_failed, None);
                 assert!(supports_images);
                 hub.send_prompt(local_id, String::new(), vec![mock_clipboard_image()?])?;
             }

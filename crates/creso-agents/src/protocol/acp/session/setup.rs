@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::super::background::{acp_client_capabilities, acp_session_params};
 use super::super::commands::parse_available_commands;
@@ -120,6 +120,7 @@ pub(super) fn initialize_acp_session(
         account_label: spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
         supports_images,
         supports_steering,
+        resume_failed: failed_acp_resume(spec, loaded),
     });
     if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
@@ -264,18 +265,27 @@ fn apply_acp_initial_config(
     }
 }
 
+/// Stored session this connection should load, if any.
+fn acp_resume_id(spec: &SessionLaunchSpec) -> Option<&str> {
+    spec.resume_remote_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && *id != "default")
+}
+
+/// Stored session the agent could not load, so this connection runs a fresh one.
+fn failed_acp_resume(spec: &SessionLaunchSpec, loaded: bool) -> Option<String> {
+    acp_resume_id(spec)
+        .filter(|_| !loaded)
+        .map(ToOwned::to_owned)
+}
+
 fn open_or_resume_acp_session(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
 ) -> (Result<Value, AgentError>, Option<String>) {
     let cwd = spec.cwd.display().to_string();
-    let resume_id = spec
-        .resume_remote_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty() && *id != "default");
-
-    resume_id.map_or_else(
+    acp_resume_id(spec).map_or_else(
         || {
             let res = rpc.call(
                 "session/new",
@@ -291,7 +301,7 @@ fn open_or_resume_acp_session(
         ) {
             Ok(val) => (Ok(val), Some(existing_id.to_owned())),
             Err(load_err) => {
-                debug!(
+                warn!(
                     session_id = existing_id,
                     error = %load_err,
                     "ACP session/load failed; falling back to a fresh session/new"
