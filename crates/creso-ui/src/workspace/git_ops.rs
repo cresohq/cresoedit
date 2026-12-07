@@ -1,5 +1,6 @@
 //! Git mutations, serialized operation queue dispatch, and background status/fetch refresh.
 
+mod policy;
 mod refresh;
 
 use std::path::{Path, PathBuf};
@@ -9,6 +10,10 @@ use creso_git::{GitErrorCode, GitRepo, RepoSummary, StashEntry, StashOptions};
 use gpui_kit::{Context, Window};
 use tracing::{debug, warn};
 
+use self::policy::{
+    GIT_AUTO_REFRESH_TICK, GIT_FULL_FETCH_REFRESH, GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_VISIBLE,
+    git_auto_refresh_policy,
+};
 use super::CresoWorkspace;
 use super::git_queue::QueueDispatch;
 use super::git_submodules::collect_submodule_snapshots;
@@ -18,14 +23,6 @@ use crate::git_panel::{GitOperationStatus, SidebarTab};
 pub(crate) type GitQueuedJob =
     Box<dyn FnOnce(&mut CresoWorkspace, &mut Window, &mut Context<'_, CresoWorkspace>)>;
 
-const GIT_AUTO_REFRESH_TICK: Duration = Duration::from_secs(2);
-const GIT_STATUS_REFRESH_FOCUSED: Duration = Duration::from_secs(2);
-const GIT_STATUS_REFRESH_VISIBLE: Duration = Duration::from_secs(8);
-const GIT_FETCH_REFRESH_FOCUSED: Duration = Duration::from_secs(20);
-const GIT_FETCH_REFRESH_VISIBLE: Duration = Duration::from_secs(60);
-/// Infrequent `fetch --all` so the branch picker can show ahead/behind for non-current branches
-/// without the previous every-20s full-remote hammering.
-const GIT_FULL_FETCH_REFRESH: Duration = Duration::from_mins(5);
 const GIT_BACKGROUND_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const GIT_BACKGROUND_FULL_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -38,41 +35,12 @@ pub(crate) enum GitRemoteFetchScope {
     All,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct GitAutoRefreshPolicy {
-    status_interval: Duration,
-    fetch_interval: Option<Duration>,
-}
-
 fn log_automatic_fetch_failure(err: &creso_git::GitError) {
     if err.code() == GitErrorCode::CaseInsensitiveRefConflict {
         debug!(?err, "Automatic git fetch hit case-conflicting remote refs");
     } else {
         warn!(?err, "Automatic git fetch failed");
     }
-}
-
-fn git_auto_refresh_policy(
-    git_visible: bool,
-    git_focused: bool,
-    has_upstream: bool,
-) -> Option<GitAutoRefreshPolicy> {
-    if !git_visible {
-        return None;
-    }
-
-    Some(GitAutoRefreshPolicy {
-        status_interval: if git_focused {
-            GIT_STATUS_REFRESH_FOCUSED
-        } else {
-            GIT_STATUS_REFRESH_VISIBLE
-        },
-        fetch_interval: has_upstream.then_some(if git_focused {
-            GIT_FETCH_REFRESH_FOCUSED
-        } else {
-            GIT_FETCH_REFRESH_VISIBLE
-        }),
-    })
 }
 
 impl CresoWorkspace {
@@ -128,7 +96,8 @@ impl CresoWorkspace {
             let now = Instant::now();
             let mut last_status_refresh =
                 now.checked_sub(GIT_STATUS_REFRESH_VISIBLE).unwrap_or(now);
-            let mut last_fetch_refresh = now.checked_sub(GIT_FETCH_REFRESH_VISIBLE).unwrap_or(now);
+            // Eligible right away so the Sync button shows incoming commits soon after open.
+            let mut last_fetch_refresh = now.checked_sub(GIT_HIDDEN_REFRESH).unwrap_or(now);
             // Start eligible for a full fetch shortly after open so the branch list is not stuck
             // on a cold cache until the first 5-minute tick.
             let mut last_full_fetch_refresh =
@@ -159,8 +128,8 @@ impl CresoWorkspace {
                     // Focus gain triggers a fast local status refresh only; periodic network fetch
                     // runs strictly on `fetch_interval` when an upstream exists so clicking in the
                     // Git sidebar never stalls interactive actions on a network fetch.
-                    let should_full_fetch =
-                        last_full_fetch_refresh.elapsed() >= GIT_FULL_FETCH_REFRESH;
+                    let should_full_fetch = policy.full_fetch
+                        && last_full_fetch_refresh.elapsed() >= GIT_FULL_FETCH_REFRESH;
                     let should_upstream_fetch = !should_full_fetch
                         && policy
                             .fetch_interval
@@ -723,6 +692,3 @@ impl CresoWorkspace {
         .detach();
     }
 }
-
-#[cfg(test)]
-mod tests;
