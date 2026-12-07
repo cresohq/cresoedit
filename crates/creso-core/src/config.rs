@@ -242,6 +242,10 @@ pub struct AppConfig {
     /// Modifier key of CresoEdit's shortcuts on Linux (ignored on macOS).
     #[serde(default, skip_serializing_if = "ShortcutStyle::is_default")]
     pub shortcut_style: ShortcutStyle,
+    /// Linux, macOS shortcut style on Wayland: ask the compositor to send its own Super
+    /// shortcuts to a focused CresoEdit window. Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub capture_desktop_shortcuts: bool,
 }
 
 impl Default for AppConfig {
@@ -313,6 +317,7 @@ impl Default for AppConfig {
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,
             shortcut_style: ShortcutStyle::default(),
+            capture_desktop_shortcuts: false,
         }
     }
 }

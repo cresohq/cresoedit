@@ -6,6 +6,8 @@ mod display_connection;
 pub(crate) mod file_list;
 mod headless;
 mod keyboard;
+// CresoEdit patch: keyboard shortcuts inhibit.
+pub mod keyboard_shortcuts_inhibit;
 mod platform;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod power;

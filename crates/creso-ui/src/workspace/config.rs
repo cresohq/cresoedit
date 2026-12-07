@@ -45,9 +45,26 @@ impl CresoWorkspace {
         self.set_file_display(next, cx);
     }
 
-    /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app.
+    /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app,
+    /// together with the desktop shortcut capture that depends on the style.
     pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
         app_state::reapply_keybindings(&self.config, cx);
+        crate::desktop_shortcuts::apply(&self.config);
+    }
+
+    /// Turns "Capture desktop shortcuts" on or off (Linux, macOS shortcut style).
+    pub(crate) fn set_capture_desktop_shortcuts(
+        &mut self,
+        enabled: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.capture_desktop_shortcuts == enabled {
+            return;
+        }
+        self.config.capture_desktop_shortcuts = enabled;
+        crate::desktop_shortcuts::apply(&self.config);
+        self.persist_config_async(cx);
+        cx.notify();
     }
 
     /// Switches between Ctrl and Super-as-Cmd shortcuts (Linux only; macOS ignores the value).

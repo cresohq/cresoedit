@@ -237,6 +237,16 @@ The packages need glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedo
 
 On first start CresoEdit asks which **shortcut style** you want: the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd. Change it later under **Settings → Keyboard Shortcuts**. `cresoedit <file or folder>` opens the path in the running window.
 
+#### Mac keyboards and the macOS shortcut style
+
+With the macOS style, the Super key acts as Cmd. Mac keyboards that switch between Mac and Windows modes (for example Logitech multi-device keyboards) swap Cmd and Option in Windows mode: the key labeled Cmd sends Alt, so no Cmd shortcut works. Switch the keyboard to its macOS mode, or swap Alt and Super on the desktop:
+
+- **KDE Plasma:** System Settings → Keyboard → Key Bindings → "Alt and Win behavior" → "Alt is swapped with Win".
+- **GNOME:** Tweaks → Keyboard → Additional Layout Options → "Alt and Win behavior" → "Alt is swapped with Win".
+- **Elsewhere:** the XKB option `altwin:swap_alt_win`.
+
+Desktops bind many Super shortcuts themselves (KDE Plasma: `Super+I` System Settings, `Super+P` displays, `Super+E` Dolphin, `Super+L` lock, `Super+V` clipboard, …), and those win over CresoEdit's. Move them in the desktop's shortcut settings, or turn on **Capture desktop shortcuts** under **Settings → Keyboard Shortcuts** (shown with the macOS style, off by default): on Wayland, while a CresoEdit window is focused, the desktop sends it every key combination, `Super+Tab` included. Click another window to get the desktop shortcuts back (GNOME also restores them with `Super+Esc`). The setting needs Wayland and a compositor that supports it; under X11 it is disabled.
+
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer.
 
 

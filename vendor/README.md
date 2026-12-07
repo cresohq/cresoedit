@@ -63,7 +63,14 @@ The Linux platform layer of GPUI (Wayland and X11). Files that differ from the p
 | `src/linux/x11/client.rs` | `write_to_clipboard` calls `set_text_and_files` instead of `set_text`. |
 | `src/linux.rs` | Module registration. |
 
-**Why:** upstream reads only text and images from the clipboard. A file manager offers copied
+| `src/linux/keyboard_shortcuts_inhibit.rs` (new) | Public API, re-exported from the crate root: `set_enabled` (the application's switch, a thread-local flag) and `support` (`Available` / `Unsupported` / `NotWayland`). |
+| `src/linux/wayland/shortcuts_inhibit_state.rs` (new) | Pure rules for when to request and release inhibitors (requested when a surface gains focus while enabled and supported; released when the feature is turned off or the surface is destroyed, not on focus loss, so GNOME's permission prompt is not cancelled), with unit tests. |
+| `src/linux/wayland/shortcuts_inhibit.rs` (new) | Wayland glue for `zwp_keyboard_shortcuts_inhibit_manager_v1`: requests inhibitors for focused surfaces and destroys them; registers the live connection so `set_enabled` applies on the next idle turn of the event loop. |
+| `src/linux/wayland/client.rs` | Binds the inhibit manager, keeps a `ShortcutsInhibitor` in the client state, registers the connection in `attach`, and tells it about keyboard `Enter`/`Leave`. |
+| `src/linux/wayland/window.rs` | `WaylandWindow::drop` releases the window's inhibitor before destroying its `wl_surface`. |
+| `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_linux.rs` | Module registration and the `keyboard_shortcuts_inhibit` export. |
+
+**Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers copied
 files as a file list; under Wayland, Qt file managers (Dolphin) offer nothing else, so
 `cx.read_from_clipboard()` returned `None` and files could not be pasted into the Explorer or the
 agent composer. Upstream also writes only text, so files copied in the Explorer could not be
@@ -71,23 +78,34 @@ pasted in a file manager. The application cannot read or offer another clipboard
 because the Wayland selection belongs to GPUI's connection. Text and image reading and writing
 are unchanged for items without `ExternalPaths`; the primary selection is not touched.
 
+**Why (keyboard shortcuts inhibit):** with the macOS shortcut style, Super stands for Cmd, and
+desktops such as KDE Plasma bind many Super combinations globally, so `Super+I`, `Super+P`, … never
+reach the app. The protocol request has to be made on GPUI's own Wayland connection and surfaces.
+Nothing is bound to a surface while the application's switch is off. X11 is untouched.
+
 **Testing:** the crate cannot be resolved on its own (an optional upstream dependency conflicts),
 so run its tests through the workspace lockfile:
 
 ```bash
-cargo test --locked -p gpui-fast-linux --lib -- file_list
+cargo test --locked -p gpui-fast-linux --lib -- file_list shortcuts_inhibit
 ```
+
+`shortcuts_inhibit_state.rs` has no dependencies, so its tests also run on any OS with
+`rustc --edition 2024 --test vendor/gpui-fast-linux/src/linux/wayland/shortcuts_inhibit_state.rs`.
 
 By hand: copy files in Dolphin and in a GTK file manager and paste them into the Explorer, and
 copy files in the Explorer and paste them in both file managers, under Wayland and X11
-(`docs/linux-port.md`).
+(`docs/linux-port.md`). With the macOS shortcut style and **Capture desktop shortcuts** on, under
+KDE Plasma (Wayland): `Super+I`, `Super+P`, `Super+L` reach CresoEdit, and clicking another window
+gives them back to the desktop.
 
 **Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
 exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux
 is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (without `Cargo.lock`,
 `.cargo-ok`, `.cargo_vcs_info.json`), commit it unmodified, then re-apply the files above. If
 the new release reads `text/uri-list` from the clipboard itself, delete the directory, the
-`[patch.crates-io]` entry, the `exclude` entry and this section instead.
+`[patch.crates-io]` entry, the `exclude` entry and this section instead, unless it still lacks
+the keyboard shortcuts inhibit (then drop only the clipboard rows).
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 

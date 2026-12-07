@@ -5,6 +5,9 @@ mod cursor;
 mod display;
 mod popup;
 mod serial;
+// CresoEdit patch: keyboard shortcuts inhibit.
+pub(crate) mod shortcuts_inhibit;
+mod shortcuts_inhibit_state;
 pub(crate) mod window;
 
 /// Contains Types for configuring layer_shell surfaces.

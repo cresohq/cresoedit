@@ -116,6 +116,9 @@ struct LocalConfig<'a> {
     /// Depends on the machine (Linux only), so it is not shared.
     #[serde(skip_serializing_if = "ShortcutStyle::is_default")]
     shortcut_style: ShortcutStyle,
+    /// Depends on the desktop (Linux, Wayland only), so it is not shared.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    capture_desktop_shortcuts: bool,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -194,6 +197,7 @@ impl<'a> LocalConfig<'a> {
             remote: &config.remote,
             onboarding_completed: config.onboarding_completed,
             shortcut_style: config.shortcut_style,
+            capture_desktop_shortcuts: config.capture_desktop_shortcuts,
         }
     }
 }
