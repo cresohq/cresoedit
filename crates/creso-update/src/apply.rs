@@ -43,6 +43,7 @@ pub enum Installed {
 /// - `.tar.gz`: the folder with the binary (`lib/cresoedit`) is replaced, and the desktop entry
 ///   and icons beside it are refreshed. Other files in the same prefix are not touched.
 /// - `.deb`: the package is saved to `downloads` for the system's installer.
+/// - A distribution package: nothing is done; its package manager updates it.
 ///
 /// Nothing of the installation changes unless the download matches its checksum.
 ///
@@ -81,6 +82,8 @@ pub fn apply_update(
                 restart: payload.join(BINARY_NAME),
             })
         }
+        // Its files belong to the package manager; the release has no package for it anyway.
+        PackageKind::System => Err(UpdateError::NoPackage),
         PackageKind::Deb => {
             fs::create_dir_all(downloads)?;
             let file = downloads.join(&package.asset.name);

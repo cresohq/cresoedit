@@ -175,3 +175,33 @@ fn a_release_without_a_package_cannot_be_installed() -> TestResult {
     assert!(matches!(result, Err(UpdateError::NoPackage)));
     Ok(())
 }
+
+#[test]
+fn a_distribution_package_is_never_replaced() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let payload = dir.path().join("lib/cresoedit");
+    fs::create_dir_all(&payload)?;
+    write(&payload.join("cresoedit"), "old")?;
+    let update = AvailableUpdate {
+        version: semver::Version::new(2, 3, 0),
+        page_url: String::from("https://github.com/cresohq/cresoedit/releases/tag/v2.3.0"),
+        // Even a package would not be used: the address is never fetched.
+        package: Some(Package {
+            asset: crate::release::Asset {
+                name: String::from("cresoedit-2.3.0-linux-x86_64.tar.gz"),
+                url: String::from("https://invalid.example/package"),
+                size: 1,
+            },
+            checksum_url: String::from("https://invalid.example/package.sha256"),
+        }),
+    };
+    let installation = Installation {
+        kind: PackageKind::System,
+        target: payload.clone(),
+    };
+    let result = apply_update(&update, &installation, &dir.path().join("downloads"));
+    assert!(matches!(result, Err(UpdateError::NoPackage)));
+    assert_eq!(fs::read_to_string(payload.join("cresoedit"))?, "old");
+    assert!(!dir.path().join("downloads").exists());
+    Ok(())
+}

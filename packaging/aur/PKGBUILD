@@ -1,0 +1,48 @@
+# Template for the AUR package `cresoedit-bin`. It repackages the release `.tar.gz` and is
+# published to the AUR by hand (see docs/releasing.md, "Update the AUR package").
+# The marker `package-kind` says `system`: CresoEdit then tells about updates and leaves
+# installing them to pacman instead of replacing files under /opt itself.
+
+pkgname=cresoedit-bin
+_pkgname=cresoedit
+pkgver=2.2.0
+pkgrel=1
+pkgdesc='GPU-rendered code editor with coding agents side by side'
+arch=('x86_64' 'aarch64')
+url='https://github.com/cresohq/cresoedit'
+license=('GPL-3.0-or-later')
+# The same libraries the .deb depends on. The archive brings its own libxkbcommon.
+depends=('glibc' 'gcc-libs' 'alsa-lib' 'libxcb' 'wayland' 'vulkan-icd-loader')
+optdepends=('git: Git integration'
+            'github-cli: pull requests and issues')
+provides=('cresoedit')
+conflicts=('cresoedit')
+options=('!strip' '!debug')
+source_x86_64=("${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-x86_64.tar.gz")
+source_aarch64=("${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-aarch64.tar.gz")
+# Must match the release's `.tar.gz.sha256` files (`updpkgsums` computes the same values).
+sha256sums_x86_64=('e12ee7aca8eb093ff46b8a2ce8adc36cbb72b9af56349382186763486c917d93')
+sha256sums_aarch64=('81977a6fc826af83a4380ea52785979ea1747146f5c0641db02a59b253791363')
+
+package() {
+  local root="${srcdir}/${_pkgname}"
+  local opt="${pkgdir}/opt/${_pkgname}"
+
+  install -d "${opt}" "${pkgdir}/usr/bin"
+  cp -a "${root}/lib" "${opt}/"
+  ln -s "/opt/${_pkgname}/lib/${_pkgname}/${_pkgname}" "${pkgdir}/usr/bin/${_pkgname}"
+
+  # pacman owns these files: CresoEdit must not replace them on its own.
+  printf 'system\n' >"${opt}/lib/${_pkgname}/package-kind"
+
+  install -Dm644 "${root}/share/applications/${_pkgname}.desktop" \
+    "${pkgdir}/usr/share/applications/${_pkgname}.desktop"
+  install -d "${pkgdir}/usr/share/icons"
+  cp -a "${root}/share/icons/hicolor" "${pkgdir}/usr/share/icons/"
+  install -Dm644 -t "${pkgdir}/usr/share/metainfo" "${root}/share/metainfo/"*.metainfo.xml
+
+  install -d "${pkgdir}/usr/share/licenses/${pkgname}"
+  install -m644 "${root}/share/doc/${_pkgname}/LICENSE.txt" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -m644 "${root}/share/doc/${_pkgname}/copyright" "${pkgdir}/usr/share/licenses/${pkgname}/copyright"
+  cp -a "${root}/share/doc/${_pkgname}/Third-Party-Notices" "${pkgdir}/usr/share/licenses/${pkgname}/"
+}

@@ -95,6 +95,10 @@ To build locally instead, install `cargo-about` (see above), ImageMagick, and th
 
 Once the stable release is public, update `version` and `sha256` in the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb). Compute the checksum from the published `CresoEdit-vX.Y.Z-macOS-arm64.zip` with `shasum -a 256`. Publish the cask update, refresh the tap with `brew update`, and verify it with `brew audit --cask --strict cresohq/tap/cresoedit`.
 
-## Announce the release
+## Update the AUR package
+
+Once the stable release is public and its Linux packages are uploaded, update the AUR package `cresoedit-bin`. Its template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD); keep the copy in the AUR repository in step with it. In a clone of `ssh://aur@aur.archlinux.org/cresoedit-bin.git`, set `pkgver` to the new version and `pkgrel=1`, run `updpkgsums`, and check that the new `sha256sums_x86_64` and `sha256sums_aarch64` match the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files. Build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
+
+
 
 Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.

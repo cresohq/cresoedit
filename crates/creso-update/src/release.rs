@@ -113,8 +113,8 @@ pub struct AvailableUpdate {
     pub version: Version,
     /// Its web page.
     pub page_url: String,
-    /// The package for this installation. `None` when the release has none, or when no package
-    /// installed the running build: the user then gets the release page.
+    /// The package for this installation. `None` when the release has none, when no package
+    /// installed the running build, or when a distribution's package manager updates it.
     pub package: Option<Package>,
 }
 
@@ -142,7 +142,7 @@ pub fn available_update(
 
 /// The package of `kind` in `release`. It counts only together with its checksum file.
 fn package_for(release: &Release, kind: PackageKind, arch: Arch) -> Option<Package> {
-    let name = kind.asset_name(&release.version, arch);
+    let name = kind.asset_name(&release.version, arch)?;
     let asset = release.asset(&name)?.clone();
     let checksum = release.asset(&format!("{name}{CHECKSUM_SUFFIX}"))?;
     Some(Package {
