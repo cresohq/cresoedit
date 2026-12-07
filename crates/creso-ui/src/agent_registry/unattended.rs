@@ -5,7 +5,7 @@
 //! Remote Companion like any other chat, but its CLI runs in `run_cwd` (e.g. an issue worktree)
 //! with full-auto approvals and optional extra environment variables.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -60,6 +60,9 @@ pub(crate) struct UnattendedChat<'a> {
     pub(crate) profile_id: Option<&'a str>,
     /// Model (`None` = preferred model).
     pub(crate) model: Option<String>,
+    /// Start config such as the thinking level (`None` = the workspace's preferred config, see
+    /// [`AgentRegistry::preferred_config`]).
+    pub(crate) initial_config: Option<BTreeMap<String, String>>,
     /// First prompt.
     pub(crate) prompt: String,
     /// Chat title.
@@ -113,7 +116,9 @@ impl AgentRegistry {
             cwd: chat.run_cwd.clone(),
             resume_remote_id: None,
             initial_model: initial_model.clone(),
-            initial_config: profiles.preferred_config_for_workspace(&canonical_cwd, provider),
+            initial_config: chat.initial_config.unwrap_or_else(|| {
+                profiles.preferred_config_for_workspace(&canonical_cwd, provider)
+            }),
             approval_mode,
             codex_network_access: chat.full_auto || profiles.codex_network_access,
             oneshot_text: false,
@@ -154,6 +159,20 @@ impl AgentRegistry {
         Self::ensure_working_timer_running(cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         Ok(created)
+    }
+
+    /// The config new `provider` chats of `project` start with (model aside).
+    pub(crate) fn preferred_config(
+        project: &Path,
+        provider: ProviderId,
+        cx: &App,
+    ) -> BTreeMap<String, String> {
+        cx.try_global::<SharedAgentProfiles>()
+            .map_or_else(BTreeMap::new, |shared| {
+                shared
+                    .config
+                    .preferred_config_for_workspace(&normalize_workspace_path(project), provider)
+            })
     }
 
     /// Sends `prompt` to an existing `provider` chat of `project` and runs it unattended from

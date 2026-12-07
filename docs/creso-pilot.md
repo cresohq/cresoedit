@@ -104,13 +104,15 @@ A small indicator in the sidebar shows while the Pilot runs or is paused. Click 
 
 ### Providers and fallback
 
-The provider list is tried in order. Each entry has an account and a model:
+The provider list is tried in order. Each entry has an account, a model, and a thinking level:
 - **Account:** "Active account" follows the account selected for the provider under Settings → Agents; or pick a fixed profile.
 - **Model:** the menu lists what the provider's CLI reports, fetched automatically when the settings open.
+- **Thinking:** the thinking levels (reasoning effort) the provider's CLI reports for that model. "Default thinking" keeps the level you last used in this project's chats with that provider.
 
 - If a provider fails (usage limit, not signed in, crash, protocol error), the next provider continues **the same issue** in the same worktree. It is told what happened and to keep the work done so far.
 - If no provider is available, the Pilot waits and tries again after the retry interval (5 minutes by default). When a provider reported when its usage limit resets, the Pilot waits until then instead.
 - From the queue you can give a single issue a different provider or model (**Default order ▾** next to the issue). That provider is tried first for that issue.
+- Next to it, **Default thinking ▾** sets a thinking level for that one issue, alone or together with a provider. It wins over the provider's own level, for every provider that offers it, including on fallback and retry. Order: issue level → provider level → the project's last-used level.
 
 ### Settings
 
@@ -118,7 +120,7 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Providers | none | Order, agent, account, and model. Play is disabled until there is one. |
+| Providers | none | Order, agent, account, model, and thinking level (default: "Default thinking"). Play is disabled until there is one. |
 | Pickup label | `agent:ready` | Issues with this label are worked on. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |

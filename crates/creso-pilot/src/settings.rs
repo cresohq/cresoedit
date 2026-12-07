@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use creso_agents::ProviderId;
+use creso_agents::{ConfigOption, ProviderId};
 use serde::{Deserialize, Serialize};
+
+use crate::thinking::{PilotThinking, resolve_thinking};
 
 /// Default label of issues the Pilot picks up.
 pub const DEFAULT_PICKUP_LABEL: &str = "agent:ready";
@@ -42,6 +44,9 @@ pub struct PilotProvider {
     /// Model (`None` = the provider's default).
     #[serde(default)]
     pub model: Option<String>,
+    /// Thinking level (`None` = "Default": the workspace's preferred config).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<PilotThinking>,
 }
 
 impl PilotProvider {
@@ -51,6 +56,7 @@ impl PilotProvider {
             provider,
             profile_id: None,
             model: None,
+            thinking: None,
         }
     }
 }
@@ -123,6 +129,8 @@ pub struct PilotSettings {
     pub notifications: bool,
     /// Per-issue provider overrides chosen from the queue list.
     pub issue_overrides: BTreeMap<u64, PilotProvider>,
+    /// Per-issue thinking levels chosen from the queue list; win over the provider entry's level.
+    pub issue_thinking: BTreeMap<u64, PilotThinking>,
 }
 
 impl Default for PilotSettings {
@@ -137,6 +145,7 @@ impl Default for PilotSettings {
             full_auto_confirmed: false,
             notifications: true,
             issue_overrides: BTreeMap::new(),
+            issue_thinking: BTreeMap::new(),
         }
     }
 }
@@ -171,6 +180,21 @@ impl PilotSettings {
         out
     }
 
+    /// Thinking level for running `issue` with `entry`, whose CLI reported the `known` options:
+    /// the issue's level, else the entry's level (`None` = the workspace's preferred config).
+    pub fn thinking_for(
+        &self,
+        issue: u64,
+        entry: &PilotProvider,
+        known: &[ConfigOption],
+    ) -> Option<PilotThinking> {
+        resolve_thinking(
+            self.issue_thinking.get(&issue),
+            entry.thinking.as_ref(),
+            known,
+        )
+    }
+
     /// Environment for runs with `{project}` expanded; empty keys are skipped.
     #[expect(
         clippy::literal_string_with_formatting_args,
@@ -191,90 +215,4 @@ impl PilotSettings {
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_agents::ProviderId;
-
-    use super::{EnvVar, FinishMode, PilotProvider, PilotSettings};
-
-    #[test]
-    fn defaults_match_the_issue() {
-        let settings = PilotSettings::default();
-        assert_eq!(settings.pickup_label(), "agent:ready");
-        assert_eq!(settings.finish, FinishMode::OpenPr);
-        assert_eq!(settings.providers.len(), 0);
-        assert_eq!(settings.retry_secs(), 300);
-        assert!(settings.notifications);
-        assert!(!settings.full_auto_confirmed);
-    }
-
-    #[test]
-    fn override_goes_first_without_duplicates() {
-        let mut settings = PilotSettings {
-            providers: vec![
-                PilotProvider::new(ProviderId::Codex),
-                PilotProvider::new(ProviderId::Claude),
-            ],
-            ..PilotSettings::default()
-        };
-        settings
-            .issue_overrides
-            .insert(4, PilotProvider::new(ProviderId::Claude));
-        let order: Vec<_> = settings
-            .providers_for(4)
-            .iter()
-            .map(|p| p.provider)
-            .collect();
-        assert_eq!(order, [ProviderId::Claude, ProviderId::Codex]);
-        let plain: Vec<_> = settings
-            .providers_for(5)
-            .iter()
-            .map(|p| p.provider)
-            .collect();
-        assert_eq!(plain, [ProviderId::Codex, ProviderId::Claude]);
-    }
-
-    #[test]
-    fn env_expands_project_and_skips_empty_keys() {
-        let settings = PilotSettings {
-            env: vec![
-                EnvVar {
-                    key: String::from(" CARGO_TARGET_DIR "),
-                    value: String::from("{project}/target"),
-                },
-                EnvVar {
-                    key: String::new(),
-                    value: String::from("x"),
-                },
-            ],
-            ..PilotSettings::default()
-        };
-        assert_eq!(
-            settings.run_env("/p"),
-            [(String::from("CARGO_TARGET_DIR"), String::from("/p/target"))]
-        );
-    }
-
-    #[test]
-    fn env_lines_round_trip() {
-        let vars = EnvVar::parse_lines(
-            "# shared cache\nCARGO_TARGET_DIR = {project}/target\n\nbad line\n=x\nA=b=c",
-        );
-        assert_eq!(vars.len(), 2);
-        assert_eq!(vars.get(1).map(|v| v.value.as_str()), Some("b=c"));
-        assert_eq!(
-            EnvVar::format_lines(&vars),
-            "CARGO_TARGET_DIR={project}/target\nA=b=c"
-        );
-        assert_eq!(super::provider_block_reason(true, true), None);
-        assert!(super::provider_block_reason(false, true).is_some());
-        assert!(super::provider_block_reason(true, false).is_some());
-    }
-
-    #[test]
-    fn old_files_without_new_fields_load_with_defaults() -> Result<(), serde_json::Error> {
-        let settings: PilotSettings = serde_json::from_str(r#"{"finish":"merge_into_base"}"#)?;
-        assert_eq!(settings.finish, FinishMode::MergeIntoBase);
-        assert_eq!(settings.retry_minutes, 5);
-        Ok(())
-    }
-}
+mod tests;
