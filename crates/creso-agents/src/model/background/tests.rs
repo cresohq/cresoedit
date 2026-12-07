@@ -14,6 +14,7 @@ fn task(id: &str, state: BackgroundTaskState) -> BackgroundTask {
         description: String::from("sleep 60"),
         can_stop: true,
         state,
+        output_file: None,
     }
 }
 
@@ -143,4 +144,20 @@ fn cause_is_read_from_the_adapter_description() {
         AutonomousTurnCause::ScheduledWakeup.notice(),
         "Scheduled wake-up"
     );
+}
+
+#[test]
+fn only_shell_tasks_with_a_file_have_followable_output() {
+    let mut shell = task("b1", BackgroundTaskState::Running);
+    assert_eq!(shell.followable_output(), None);
+    shell.output_file = Some(std::path::PathBuf::from("/tmp/tasks/b1.output"));
+    assert_eq!(
+        shell.followable_output(),
+        Some(std::path::Path::new("/tmp/tasks/b1.output"))
+    );
+    let monitor = BackgroundTask {
+        kind: String::from("monitor"),
+        ..shell
+    };
+    assert_eq!(monitor.followable_output(), None);
 }

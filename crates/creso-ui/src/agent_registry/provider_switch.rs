@@ -49,7 +49,7 @@ impl AgentRegistry {
             let new_id = registry.dormant_seq;
             registry.dormant_seq = new_id.saturating_add(1);
             session.adopt_switched_provider(new_id, provider, profile, model);
-            registry.hub.close_session(local_id);
+            registry.close_hub_session(local_id);
             registry.session_index.remove(&local_id);
             registry
                 .session_index

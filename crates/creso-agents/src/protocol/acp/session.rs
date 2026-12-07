@@ -549,15 +549,19 @@ fn handle_acp_notification(
                 return;
             }
             if let Some(mut event) = map_session_update(local_id, remote_session_id, params) {
-                let wakeup = match &mut event {
-                    AgentEvent::ToolCallUpdated { tool_call, .. } => {
-                        state.wakeups.observe(update, tool_call, SystemTime::now())
-                    }
-                    _ => None,
+                let (wakeup, task_outputs) = match &mut event {
+                    AgentEvent::ToolCallUpdated { tool_call, .. } => (
+                        state.wakeups.observe(update, tool_call, SystemTime::now()),
+                        state.async_tasks.observe_tool_result(update, tool_call),
+                    ),
+                    _ => (None, Vec::new()),
                 };
                 let _ = event_tx.send_blocking(event);
                 if let Some(change) = wakeup {
                     let _ = event_tx.send_blocking(AgentEvent::WakeupChanged { local_id, change });
+                }
+                for task_event in task_outputs {
+                    forward_async_task_event(local_id, task_event, state, event_tx);
                 }
             }
             if let Some(usage_val) = session_usage_update(params)

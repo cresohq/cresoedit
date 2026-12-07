@@ -31,6 +31,7 @@ use gpui_kit::{App, BorrowAppContext, Global, Task, WeakEntity, WindowId};
 
 use crate::agent_panel::AgentPanelView;
 use crate::app_state::SharedAgentProfiles;
+use crate::terminal_panel::BackgroundFollows;
 
 pub(crate) use cli_cache::SharedCliState;
 #[cfg(test)]
@@ -60,6 +61,8 @@ pub(crate) struct AgentRegistry {
     pump_task: Option<Task<()>>,
     timer_task: Option<Task<()>>,
     desktop_panels: HashMap<u64, WeakEntity<AgentPanelView>>,
+    /// Terminal tabs that follow a background command, waiting for its end.
+    pub(super) background_follows: BackgroundFollows,
 }
 
 impl Global for AgentRegistry {}
@@ -103,6 +106,7 @@ impl AgentRegistry {
             pump_task: Some(pump_task),
             timer_task: None,
             desktop_panels: HashMap::new(),
+            background_follows: BackgroundFollows::default(),
         });
 
         Self::set_pinned_projects(pinned_projects, cx);
@@ -183,7 +187,7 @@ impl AgentRegistry {
         let canonical = normalize_workspace_path(cwd);
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {
-                reg.hub.close_session(local_id);
+                reg.close_hub_session(local_id);
             }
             match reg.hub.spawn_session(spec) {
                 Ok(live_id) => {
@@ -275,7 +279,7 @@ impl AgentRegistry {
                     .retain(|s| !(s.ephemeral && s.owner_window_id == Some(win_u64)));
             }
             for local_id in ephemeral_to_close {
-                reg.hub.close_session(local_id);
+                reg.close_hub_session(local_id);
                 reg.session_index.remove(&local_id);
             }
         });
@@ -597,7 +601,7 @@ impl AgentRegistry {
             }
             for s in &rt.sessions {
                 if s.hub_connected {
-                    reg.hub.close_session(s.local_id);
+                    reg.close_hub_session(s.local_id);
                 }
                 reg.session_index.remove(&s.local_id);
             }

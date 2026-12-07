@@ -162,10 +162,12 @@ impl TerminalView {
 
         let task_state = self.active_tab().and_then(super::TerminalTab::task_state);
         let task_running = task_state.as_ref().is_some_and(TaskTabState::is_running);
-        let status_hint = match (snapshot, &self.error, &task_state) {
-            (_, Some(_), _) => "Error".to_owned(),
-            (_, None, Some(state)) => state.status_hint(),
-            (Some(snap), None, None) if !snap.is_alive => {
+        let follow_hint = self.active_tab().and_then(super::TerminalTab::follow_hint);
+        let status_hint = match (snapshot, &self.error, &task_state, follow_hint) {
+            (_, Some(_), _, _) => "Error".to_owned(),
+            (_, None, Some(state), _) => state.status_hint(),
+            (_, None, None, Some(hint)) => hint,
+            (Some(snap), None, None, None) if !snap.is_alive => {
                 "Exited (press Enter to restart)".to_owned()
             }
             _ => String::new(),

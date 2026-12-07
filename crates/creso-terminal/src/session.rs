@@ -1,5 +1,6 @@
 //! Live native PTY terminal session backed by `portable-pty` and a background reader thread.
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -98,6 +99,26 @@ impl TerminalSession {
             cmd.env(key, value);
         }
         Self::spawn_with(cmd, cwd, rows, cols, true)
+    }
+
+    /// Runs `program` with `args` directly (not through the user's shell) inside a native PTY.
+    ///
+    /// Meant for helper programs such as a `tail` that follows a file. Unlike
+    /// [`Self::spawn_command`], no exit line is appended: the session simply ends when the
+    /// program closes the terminal. `program` is looked up on `PATH`.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::spawn`].
+    pub fn spawn_program<S: AsRef<OsStr>>(
+        program: &str,
+        args: &[S],
+        rows: u16,
+        cols: u16,
+    ) -> Result<Self, TerminalError> {
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        Self::spawn_with(cmd, None, rows, cols, false)
     }
 
     fn spawn_with(
@@ -334,6 +355,23 @@ impl TerminalSession {
         if let Err(err) = killed {
             debug!(error = %err, "PTY child already exited before terminate");
         }
+    }
+
+    /// Asks the program to end (`SIGHUP`) without typing `Ctrl+C` into its terminal.
+    pub fn hang_up(&self) {
+        if !self.is_alive() {
+            return;
+        }
+        let killed = lock_unpoisoned(&self.killer).kill();
+        if let Err(err) = killed {
+            debug!(error = %err, "PTY child already exited before hang-up");
+        }
+    }
+
+    /// Shows `bytes` in the terminal as if the program had printed them (for status lines).
+    pub fn append_output(&self, bytes: &[u8]) {
+        lock_unpoisoned(&self.emulator).process(bytes);
+        self.revision.fetch_add(1, Ordering::Release);
     }
 
     /// Returns the initial working directory of the session, if one was configured and existed.

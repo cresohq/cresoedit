@@ -4,6 +4,7 @@
 //! The agent CLI times and runs all of it. CresoEdit only tracks it so the chat can show it and
 //! keep the CLI process alive until the work is done.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// Claude Code clamps a `ScheduleWakeup` delay to this range (seconds).
@@ -69,6 +70,25 @@ pub struct BackgroundTask {
     pub can_stop: bool,
     /// Latest state.
     pub state: BackgroundTaskState,
+    /// File the agent CLI writes the task's output to, when it named one.
+    pub output_file: Option<PathBuf>,
+}
+
+impl BackgroundTask {
+    /// Task type of a background shell command.
+    pub const SHELL_KIND: &'static str = "shell";
+
+    /// Output file of a background shell command that can be followed while it runs.
+    ///
+    /// `None` for other task types (monitors, subagents) and for commands without a known file.
+    #[must_use]
+    pub fn followable_output(&self) -> Option<&Path> {
+        if self.kind == Self::SHELL_KIND {
+            self.output_file.as_deref()
+        } else {
+            None
+        }
+    }
 }
 
 /// A wake-up the agent scheduled for itself (`ScheduleWakeup`).

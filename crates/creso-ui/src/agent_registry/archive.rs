@@ -230,7 +230,7 @@ impl AgentRegistry {
                 Err(String::from("Archived chat is no longer available."))
             };
             if result.is_err() {
-                reg.hub.close_session(local_id);
+                reg.close_hub_session(local_id);
                 reg.session_index.remove(&local_id);
             }
             Some((entry.id, result, done))

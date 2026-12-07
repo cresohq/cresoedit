@@ -15,6 +15,7 @@ fn task(kind: &str, name: &str) -> BackgroundTask {
         description: name.to_owned(),
         can_stop: true,
         state: BackgroundTaskState::Running,
+        output_file: None,
     }
 }
 

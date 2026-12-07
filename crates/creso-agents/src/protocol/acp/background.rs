@@ -4,11 +4,15 @@
 //!   monitors, subagents, and the "turn" task that marks a turn Claude Code started on its own.
 //! - `ScheduleWakeup` tool calls: a wake-up the agent set for itself.
 
-use std::collections::HashMap;
+mod output;
+
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+use self::output::{OUTPUT_SUFFIX, output_file_field, task_output_paths};
 use super::mapping::acp_update_kind;
 use crate::{
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, ProviderId, ScheduledWakeup,
@@ -23,6 +27,12 @@ const AUTONOMOUS_TURN_TASK_TYPE: &str = "turn";
 
 /// Claude Code's tool that schedules a wake-up.
 const SCHEDULE_WAKEUP_TOOL: &str = "ScheduleWakeup";
+
+/// Claude Code's shell tool, whose result names the output file of a background command.
+const BASH_TOOL: &str = "Bash";
+
+/// Most output files kept for tasks that were not announced yet.
+const MAX_UNCLAIMED_OUTPUTS: usize = 32;
 
 /// Client capabilities sent in ACP `initialize`.
 ///
@@ -86,6 +96,8 @@ pub(super) enum AsyncTaskEvent {
 pub(super) struct AsyncTaskTracker {
     tasks: HashMap<String, BackgroundTask>,
     autonomous_turn: Option<String>,
+    /// Output files named in `Bash` results before their task was announced, oldest first.
+    unclaimed_outputs: VecDeque<(String, PathBuf)>,
 }
 
 impl AsyncTaskTracker {
@@ -101,7 +113,7 @@ impl AsyncTaskTracker {
             "async_task_progress" => self.progress(&id, update),
             "async_task_state_update" => {
                 let state = BackgroundTaskState::parse(&string_field(update, "state")?)?;
-                self.state_changed(&id, state)
+                self.state_changed(&id, state, update)
             }
             _ => None,
         }
@@ -121,6 +133,7 @@ impl AsyncTaskTracker {
                 &description,
             )));
         }
+        let unclaimed = self.take_unclaimed_output(&id);
         let task = BackgroundTask {
             id: id.clone(),
             name: string_field(update, "name").unwrap_or_else(|| description.clone()),
@@ -131,28 +144,40 @@ impl AsyncTaskTracker {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             state: BackgroundTaskState::Running,
+            output_file: output_file_field(update).or(unclaimed),
         };
         self.tasks.insert(id, task.clone());
         AsyncTaskEvent::Task(task)
     }
 
     fn progress(&mut self, id: &str, update: &Value) -> Option<AsyncTaskEvent> {
-        let description = string_field(update, "description")?;
+        let description = string_field(update, "description");
         if self.autonomous_turn.as_deref() == Some(id) {
-            return Some(AsyncTaskEvent::TurnStarted(
-                AutonomousTurnCause::from_description(Some(&description)),
-            ));
+            return description.map(|description| {
+                AsyncTaskEvent::TurnStarted(AutonomousTurnCause::from_description(Some(
+                    &description,
+                )))
+            });
         }
         let task = self.tasks.get_mut(id)?;
-        if task.description == description {
-            return None;
-        }
-        task.name.clone_from(&description);
-        task.description = description;
-        Some(AsyncTaskEvent::Task(task.clone()))
+        let output_changed = merge_output_file(task, update);
+        let renamed = match description {
+            Some(description) if task.description != description => {
+                task.name.clone_from(&description);
+                task.description = description;
+                true
+            }
+            _ => false,
+        };
+        (output_changed || renamed).then(|| AsyncTaskEvent::Task(task.clone()))
     }
 
-    fn state_changed(&mut self, id: &str, state: BackgroundTaskState) -> Option<AsyncTaskEvent> {
+    fn state_changed(
+        &mut self,
+        id: &str,
+        state: BackgroundTaskState,
+        update: &Value,
+    ) -> Option<AsyncTaskEvent> {
         if self.autonomous_turn.as_deref() == Some(id) {
             if !state.is_terminal() {
                 return None;
@@ -161,16 +186,82 @@ impl AsyncTaskTracker {
             return Some(AsyncTaskEvent::TurnEnded(state));
         }
         if state.is_terminal() {
+            self.take_unclaimed_output(id);
             let mut task = self.tasks.remove(id)?;
             task.state = state;
             return Some(AsyncTaskEvent::Task(task));
         }
         let task = self.tasks.get_mut(id)?;
-        if task.state == state {
+        let output_changed = merge_output_file(task, update);
+        if task.state == state && !output_changed {
             return None;
         }
         task.state = state;
         Some(AsyncTaskEvent::Task(task.clone()))
+    }
+
+    /// Reads the output files of background commands from a completed `Bash` result.
+    ///
+    /// Claude Code names the file there; older adapters do not put it on the task updates.
+    /// Returns the tasks that learned their output file.
+    pub(super) fn observe_tool_result(
+        &mut self,
+        update: &Value,
+        tool: &ToolCallInfo,
+    ) -> Vec<AsyncTaskEvent> {
+        if tool.status != ToolCallStatus::Completed
+            || tool_name(update).is_some_and(|name| name != BASH_TOOL)
+        {
+            return Vec::new();
+        }
+        // Most results name no output file: check without copying their text.
+        let mut mentions_output = false;
+        for_each_result_text(update, |piece| {
+            mentions_output |= piece.contains(OUTPUT_SUFFIX);
+        });
+        if !mentions_output {
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        for (task_id, path) in task_output_paths(&tool_result_text(update)) {
+            match self.tasks.get_mut(&task_id) {
+                Some(task) if task.output_file.is_none() => {
+                    task.output_file = Some(path);
+                    events.push(AsyncTaskEvent::Task(task.clone()));
+                }
+                Some(_) => {}
+                None => self.remember_unclaimed_output(task_id, path),
+            }
+        }
+        events
+    }
+
+    /// Keeps an output file until its task is announced; the oldest goes when full.
+    fn remember_unclaimed_output(&mut self, task_id: String, path: PathBuf) {
+        self.take_unclaimed_output(&task_id);
+        if self.unclaimed_outputs.len() >= MAX_UNCLAIMED_OUTPUTS {
+            self.unclaimed_outputs.pop_front();
+        }
+        self.unclaimed_outputs.push_back((task_id, path));
+    }
+
+    fn take_unclaimed_output(&mut self, task_id: &str) -> Option<PathBuf> {
+        let index = self
+            .unclaimed_outputs
+            .iter()
+            .position(|(id, _)| id == task_id)?;
+        self.unclaimed_outputs.remove(index).map(|(_, path)| path)
+    }
+}
+
+/// Takes the output file an update names, if it is new. Returns `true` when it changed.
+fn merge_output_file(task: &mut BackgroundTask, update: &Value) -> bool {
+    match output_file_field(update) {
+        Some(path) if task.output_file.as_ref() != Some(&path) => {
+            task.output_file = Some(path);
+            true
+        }
+        _ => false,
     }
 }
 
@@ -311,13 +402,19 @@ fn tool_name(update: &Value) -> Option<&str> {
 /// Text of a tool result from `rawOutput` or text `content` blocks.
 fn tool_result_text(update: &Value) -> String {
     let mut text = String::new();
+    for_each_result_text(update, |piece| text.push_str(piece));
+    text
+}
+
+/// Calls `visit` with each text piece of a tool result (`rawOutput` or text `content` blocks).
+fn for_each_result_text(update: &Value, mut visit: impl FnMut(&str)) {
     let mut push = |value: &Value| {
-        if let Some(s) = value.as_str() {
-            text.push_str(s);
-        } else if let Some(s) = value.get("text").and_then(Value::as_str) {
-            text.push_str(s);
-        } else if let Some(s) = value.pointer("/content/text").and_then(Value::as_str) {
-            text.push_str(s);
+        let piece = value
+            .as_str()
+            .or_else(|| value.get("text").and_then(Value::as_str))
+            .or_else(|| value.pointer("/content/text").and_then(Value::as_str));
+        if let Some(piece) = piece {
+            visit(piece);
         }
     };
     for key in ["rawOutput", "raw_output", "content"] {
@@ -327,7 +424,6 @@ fn tool_result_text(update: &Value) -> String {
             None => {}
         }
     }
-    text
 }
 
 fn string_field(value: &Value, key: &str) -> Option<String> {

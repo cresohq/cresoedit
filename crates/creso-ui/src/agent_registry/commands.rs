@@ -591,7 +591,7 @@ impl AgentRegistry {
             } else {
                 None
             };
-            reg.hub.close_session(local_id);
+            reg.close_hub_session(local_id);
             reg.session_index.remove(&local_id);
             if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
                 rt.sessions.retain(|s| s.local_id != local_id);
@@ -616,7 +616,7 @@ impl AgentRegistry {
                 }
             }
             for (path, local_id) in to_park {
-                reg.hub.close_session(local_id);
+                reg.close_hub_session(local_id);
                 if let Some(rt) = reg.workspaces.get_mut(&path)
                     && let Some(s) = rt.session_mut(local_id)
                 {

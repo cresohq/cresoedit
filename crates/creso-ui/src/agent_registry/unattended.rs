@@ -238,6 +238,7 @@ impl AgentRegistry {
             if needs_restart {
                 // Its CLI asks for approvals: the next prompt reconnects it in full-auto.
                 reg.hub.close_session(s.local_id);
+                reg.background_follows.end_session(s.local_id);
                 s.mark_parked();
             }
             s.full_auto = true;
