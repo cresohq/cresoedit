@@ -28,6 +28,7 @@ mod clock_format;
 mod color_preview;
 mod command_palette;
 mod completion;
+mod desktop_shortcuts;
 mod editor_urls;
 mod file_find;
 mod file_icon_view;

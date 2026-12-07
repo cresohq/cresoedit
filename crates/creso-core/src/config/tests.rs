@@ -95,6 +95,34 @@ fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result
 }
 
 #[test]
+fn capture_desktop_shortcuts_is_off_by_default_local_and_only_written_when_on()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let cfg = AppConfig::default();
+    assert!(!cfg.capture_desktop_shortcuts);
+    cfg.save_to(&path)?;
+    assert!(!fs::read_to_string(&path)?.contains("capture_desktop_shortcuts"));
+
+    let cfg = AppConfig {
+        capture_desktop_shortcuts: true,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    let text = fs::read_to_string(&path)?;
+    let dont_share = text
+        .find(crate::config_share::DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    let key = text
+        .find("capture_desktop_shortcuts = true")
+        .ok_or("missing key")?;
+    assert!(key > dont_share, "the setting depends on the desktop");
+    assert!(AppConfig::load(&path)?.capture_desktop_shortcuts);
+    Ok(())
+}
+
+#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

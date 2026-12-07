@@ -5,10 +5,11 @@ use creso_core::ShortcutStyle;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
-    div, px,
+    div, prelude::FluentBuilder as _, px,
 };
 
 use crate::actions::{KeyStyle, format_binding};
+use crate::desktop_shortcuts::{ONBOARDING_HINT, mac_keyboard_help_visible};
 use crate::workspace::CresoWorkspace;
 
 /// The styles in the order the step lists them; the first is the default.
@@ -47,7 +48,8 @@ pub(crate) fn style_after(current: ShortcutStyle, delta: isize) -> ShortcutStyle
     STYLES.get(index).copied().unwrap_or_default()
 }
 
-/// The step's content: one row per style, `current` selected.
+/// The step's content: one row per style, `current` selected, and the Mac keyboard hint under
+/// the macOS style.
 pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspace>) -> Div {
     let theme = cx.theme();
     let mut list = div().flex().flex_col().gap_2();
@@ -65,13 +67,21 @@ pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspac
                 .text_color(theme.foreground)
                 .child("Choose your shortcuts"),
         )
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme.muted_foreground)
-                .child("↑ ↓ or click to choose · change anytime later in Settings → Keybindings."),
-        )
+        .child(div().text_sm().text_color(theme.muted_foreground).child(
+            "↑ ↓ or click to choose · change anytime later in Settings → Keyboard Shortcuts.",
+        ))
         .child(list)
+        .when(
+            mac_keyboard_help_visible(cfg!(target_os = "macos"), current),
+            |step| {
+                step.child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(ONBOARDING_HINT),
+                )
+            },
+        )
 }
 
 fn style_row(

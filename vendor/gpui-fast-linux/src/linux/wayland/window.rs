@@ -821,6 +821,9 @@ impl Drop for WaylandWindow {
             viewport.destroy();
         }
 
+        // CresoEdit patch: keyboard shortcuts inhibit. The inhibitor refers to the surface.
+        client.release_shortcuts_inhibitor(&surface_id);
+
         // The wl_surface itself should always be destroyed last.
         state.surface.destroy();
 

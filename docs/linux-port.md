@@ -23,6 +23,15 @@ Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "maco
 | Packages | Desktop entry, icons rendered from `assets/branding/`, AppStream metadata, and one script for the three package formats. | `packaging/linux/`, `scripts/package-linux.sh`, `.github/workflows/linux-packages.yml` |
 | Checks | `./scripts/check.sh` runs on Linux. The render-count check compares with `crates/creso-ui/perf-baseline-linux.json`. CI runs the lint and test stages on `ubuntu-latest`. | `.github/workflows/ci.yml`, `scripts/perf-check.sh` |
 
+## Mac keyboards and the macOS shortcut style
+
+With the macOS shortcut style, Super stands for Cmd. Two things get in the way on a Mac keyboard:
+
+- **Cmd and Option swapped.** Keyboards with a Mac and a Windows mode (seen with a Logitech multi-device keyboard) send `KEY_LEFTALT` for the key labeled Cmd and `KEY_LEFTMETA` for Option in Windows mode (`libinput debug-events`), so no Cmd shortcut works. Switch the keyboard to its macOS mode, or swap Alt and Super: KDE Plasma under System Settings → Keyboard → Key Bindings → "Alt and Win behavior" → "Alt is swapped with Win", GNOME under Tweaks → Keyboard → Additional Layout Options, anywhere else with the XKB option `altwin:swap_alt_win`.
+- **Desktop shortcuts on Super.** KDE Plasma 6 binds many Super combinations globally (`Super+I` System Settings, `Super+P` display OSD, `Super+E` Dolphin, `Super+L` lock, `Super+V` clipboard, `Super++/-` zoom, `Super+W/D/G/T/Q/A`, `Super+1…9`, `Super+arrows`, `Super+.` emoji, `Super+R` recording). They never reach CresoEdit unless they are moved in the desktop settings or **Capture desktop shortcuts** is on.
+
+**Capture desktop shortcuts** (`capture_desktop_shortcuts` in `config.toml`, off by default) is shown under the Shortcut style row with the macOS style, next to a hint that sums up the above (also shown in the onboarding's shortcut step). It uses the Wayland protocol `zwp_keyboard_shortcuts_inhibit_manager_v1`: a window that gains keyboard focus requests an inhibitor, and the compositor applies it only while that window has the focus, so the desktop's shortcuts work again in any other window. The inhibitor is destroyed when the window closes, when the setting is turned off, or when the style changes to Linux. It is kept across focus changes because GNOME's permission prompt takes the focus, and destroying the inhibitor then would cancel the prompt. While it is active the compositor sends every key combination to CresoEdit, `Super+Tab` included; clicking another window gives the shortcuts back (GNOME also has `Super+Esc`). X11 has no equivalent short of grabbing the whole keyboard, so the row is disabled there with a note, and on compositors without the protocol with another one. The protocol needs a patch to GPUI's Linux backend (`vendor/gpui-fast-linux`, see `vendor/README.md`); the app side is `crates/creso-ui/src/desktop_shortcuts.rs` and `settings_modal/keybindings/capture_row.rs`.
+
 ## Known limits
 
 - **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) are built for macOS only. Installing one on Linux reports that it was built for another platform. Tracked in [#85](https://github.com/cresohq/cresoedit/issues/85). Language add-ons (WebAssembly) work.
@@ -44,6 +53,7 @@ Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under 
 | Window menu | Verified | All submenus, Settings, Check for Updates, Quit. |
 | Editor shortcuts (Ctrl style) | Verified | `Ctrl+S`, `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`, `Ctrl+A/C/X/V`, `Ctrl+F`, `Ctrl+T`, `Ctrl+,`, `Ctrl+B`, `Ctrl+J`, `Ctrl+Q`, each checked against the file on disk or a screenshot. |
 | Switching the shortcut style while the app runs | Verified (X11) | `Ctrl+Z` in a text field still undoes after the switch to Super. |
+| Capture desktop shortcuts | Not verified | Inhibit rules unit-tested (`shortcuts_inhibit_state` in `vendor/gpui-fast-linux`); `Super+I/P/L/V/E` on KDE Plasma 6 under Wayland still to try. |
 | Integrated terminal | Verified | Runs commands, `Ctrl+C` interrupts, mouse selection with `Ctrl+Shift+C`, `Ctrl+Shift+V`. |
 | `cresoedit <dir>` / `<files>`, second instance | Verified | Files open as tabs in the running window; the second process exits with 0 and brings a minimized window back. A folder leaves a window with loose tabs alone; a missing path is named in the status bar. |
 | Close through the title bar, quit, session restore | Verified | The next start restores the project and its tabs. |

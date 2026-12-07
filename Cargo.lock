@@ -1985,6 +1985,7 @@ dependencies = [
  "creso-speech",
  "creso-terminal",
  "creso-update",
+ "gpui-fast-linux",
  "gpui-kit",
  "image",
  "jiff",

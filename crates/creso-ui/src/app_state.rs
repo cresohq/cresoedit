@@ -110,6 +110,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
     let bound_shortcuts = bind_initial_keys(&config.keybindings, config.shortcut_style, cx);
+    crate::desktop_shortcuts::apply(&config);
 
     let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {
         if let Err(err) = cfg.save_default() {
@@ -170,7 +171,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     crate::updater::register(cx);
-
     crate::bug_report::register(cx);
     install_app_menus(cx);
     install_dock_menu(cx);

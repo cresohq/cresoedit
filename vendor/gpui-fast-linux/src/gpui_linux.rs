@@ -3,4 +3,5 @@
 mod fast;
 mod linux;
 
-pub use linux::{current_platform, linux_platform};
+// CresoEdit patch: keyboard shortcuts inhibit.
+pub use linux::{current_platform, keyboard_shortcuts_inhibit, linux_platform};
