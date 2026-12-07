@@ -13,6 +13,7 @@ use gpui_kit::component::input::InputEvent;
 
 use super::conversation::TimelineView;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
+use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
 use crate::workspace::CresoWorkspace;
@@ -48,6 +49,9 @@ pub(crate) struct AgentPanelView {
     /// conversation, it makes the panel render again for its elapsed and countdown labels without
     /// notifying the panel itself, which the cached timeline would rebuild for.
     pub(super) clock: Entity<ElapsedClock>,
+    /// The dock's chat tabs, cached apart from the panel in Compact view so a sideways scroll
+    /// renders only the strip.
+    pub(super) tab_strip: Entity<ChatTabStripView>,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
     _prompt_events: Subscription,
@@ -112,8 +116,9 @@ impl AgentPanelView {
         let dictation_waveform = cx.new(|_| DictationWaveformView::new(state.speech_state.clone()));
         let speech_ui_sub = Self::observe_speech_ui(&state.speech_state, cx);
         let panel = cx.weak_entity();
-        let timeline_view = cx.new(|_| TimelineView::new(panel));
+        let timeline_view = cx.new(|_| TimelineView::new(panel.clone()));
         let clock = cx.new(|_| ElapsedClock);
+        let tab_strip = cx.new(|_| ChatTabStripView::new(panel.clone()));
         Self {
             state,
             workspace,
@@ -123,6 +128,7 @@ impl AgentPanelView {
             dictation_waveform,
             timeline_view,
             clock,
+            tab_strip,
             stage_views: super::stage::StageViews::default(),
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,

@@ -16,6 +16,22 @@ pub(super) struct AgentPanelConfig {
     pub(super) twelve_hour_clock: bool,
     /// Chat title characters shown in chat tab tooltips.
     pub(super) tooltip_title_chars: usize,
+    pub(super) chat_tabs: ChatTabsLayout,
+}
+
+/// How the AI Agent Dock lays out its chat tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ChatTabsLayout {
+    /// All tabs, wrapped onto as many lines as they need.
+    Expanded,
+    /// One row that scrolls sideways.
+    Compact,
+}
+
+impl ChatTabsLayout {
+    pub(super) const fn is_compact(self) -> bool {
+        matches!(self, Self::Compact)
+    }
 }
 
 impl From<&AppConfig> for AgentPanelConfig {
@@ -30,6 +46,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             rail_collapsed: config.agent_rail_collapsed,
             twelve_hour_clock: crate::clock_format::is_12_hour(config.clock_format),
             tooltip_title_chars: config.agent_tooltip_title_chars,
+            chat_tabs: if config.agent_chat_tabs_compact {
+                ChatTabsLayout::Compact
+            } else {
+                ChatTabsLayout::Expanded
+            },
         }
     }
 }
@@ -50,5 +71,10 @@ mod tests {
         assert_ne!(next, initial);
         assert_eq!(next.dock_side, config.sidebar_position.opposite());
         assert_eq!(next.input_font_size, config.agent_input_font_size * 1.5);
+        config.agent_chat_tabs_compact = true;
+        assert_eq!(
+            AgentPanelConfig::from(&config).chat_tabs,
+            ChatTabsLayout::Compact
+        );
     }
 }

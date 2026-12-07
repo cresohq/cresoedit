@@ -155,7 +155,7 @@ fn background_row(
 }
 
 /// Accent color of background work, distinct from Ready (muted) and Working (primary).
-pub(in crate::agent_panel) fn background_accent(cx: &Context<'_, AgentPanelView>) -> Hsla {
+pub(in crate::agent_panel) fn background_accent(cx: &gpui_kit::App) -> Hsla {
     cx.theme().info
 }
 

@@ -123,6 +123,26 @@ fn capture_desktop_shortcuts_is_off_by_default_local_and_only_written_when_on()
 }
 
 #[test]
+fn compact_chat_tabs_default_off_and_round_trip_as_a_shared_preference()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(!AppConfig::load(&path)?.agent_chat_tabs_compact);
+
+    let cfg = AppConfig {
+        agent_chat_tabs_compact: true,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(AppConfig::load(&path)?.agent_chat_tabs_compact);
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(shareable.contains("agent_chat_tabs_compact = true"));
+    Ok(())
+}
+
+#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

@@ -10,12 +10,13 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
 use gpui_kit::{
-    Context, Div, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    App, Context, Div, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder as _, px,
     rems,
 };
 
 use crate::agent_panel::AgentSessionState;
+use crate::agent_panel::tab_strip::ChatTabStripView;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
@@ -245,30 +246,27 @@ impl AgentPanelView {
             )
     }
 
+    /// The chat tab strip under the header. Compact view is a fixed-height row, cached so a
+    /// sideways scroll renders only the strip; Expanded grows with its rows.
     fn render_dock_session_tabs(&self, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let mut strip = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
+        let strip = self.tab_strip.clone();
+        let container = div()
+            .flex_shrink_0()
             .pb_1p5()
             .border_b_1()
-            .border_color(theme.border);
-
-        for session in self.visible_agent_sessions(cx) {
-            strip = strip.child(self.render_agent_session_tab(session, false, cx));
+            .border_color(cx.theme().border);
+        if self.state.config.chat_tabs.is_compact() {
+            container.child(strip.cached(ChatTabStripView::compact_slot_style()))
+        } else {
+            container.child(strip)
         }
-
-        strip
     }
 
     pub(super) fn render_agent_session_tab(
         &self,
         session: &AgentSessionState,
         full_width: bool,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let local_id = session.local_id;
@@ -602,10 +600,7 @@ pub(crate) fn provider_icon(provider: ProviderId) -> Div {
 
 /// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
 /// works in the background gets the background accent instead of the muted Ready color.
-pub(crate) fn session_status_color(
-    session: &AgentSessionState,
-    cx: &Context<'_, AgentPanelView>,
-) -> gpui_kit::Hsla {
+pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> gpui_kit::Hsla {
     if session.has_background_work() {
         super::conversation::background_accent(cx)
     } else {
@@ -613,10 +608,7 @@ pub(crate) fn session_status_color(
     }
 }
 
-pub(crate) fn run_state_color(
-    state: AgentRunState,
-    cx: &Context<'_, AgentPanelView>,
-) -> gpui_kit::Hsla {
+pub(crate) fn run_state_color(state: AgentRunState, cx: &App) -> gpui_kit::Hsla {
     let theme = cx.theme();
     match state {
         AgentRunState::Idle => theme.muted_foreground,

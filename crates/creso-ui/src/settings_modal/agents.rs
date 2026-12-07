@@ -34,6 +34,13 @@ impl CresoWorkspace {
             |label| self.render_agent_tooltip_length_setting_row(label, cx),
         );
         section.row(
+            "Chat tabs",
+            &[
+                "tabs", "compact", "expanded", "one row", "scroll", "wrap", "dock",
+            ],
+            |label| self.render_agent_chat_tabs_setting_row(label, cx),
+        );
+        section.row(
             "Clock format",
             &["time", "12 hour", "24 hour", "am pm", "archive", "date"],
             |label| self.render_clock_format_setting_row(label, cx),
@@ -273,6 +280,42 @@ impl CresoWorkspace {
             label,
             "Characters of a chat title shown when hovering a chat tab",
             steps,
+            cx,
+        )
+    }
+
+    fn render_agent_chat_tabs_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let compact = self.config.agent_chat_tabs_compact;
+        let choices = [
+            (true, "settings-chat-tabs-compact", "Compact"),
+            (false, "settings-chat-tabs-expanded", "Expanded"),
+        ]
+        .into_iter()
+        .fold(
+            div().flex().flex_row().gap_1(),
+            |row, (choice, id, label)| {
+                row.child(Self::render_pill_choice(
+                    id,
+                    label,
+                    compact == choice,
+                    cx,
+                    move |this, _, cx| {
+                        if this.config.agent_chat_tabs_compact != choice {
+                            this.toggle_agent_chat_tabs_compact(cx);
+                            cx.notify();
+                        }
+                    },
+                ))
+            },
+        );
+        self.render_setting_row(
+            label,
+            "Compact keeps the Agent Dock's chat tabs on one row that scrolls sideways",
+            choices,
             cx,
         )
     }

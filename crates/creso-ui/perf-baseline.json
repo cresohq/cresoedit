@@ -29,6 +29,11 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },
+  "scrolling_the_chat_tabs": {
+    "AgentPanelView": 1,
+    "ChatTabStripView": 50,
+    "render_agent_conversation": 1
+  },
   "scrolling_the_editor": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,

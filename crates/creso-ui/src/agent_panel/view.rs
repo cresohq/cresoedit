@@ -361,6 +361,14 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Switches the dock's chat tabs between Compact and Expanded view and saves the choice.
+    ///
+    /// The panel is notified through the config sync; the workspace itself does not change.
+    pub(crate) fn toggle_agent_chat_tabs_compact(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.agent_chat_tabs_compact = !self.config.agent_chat_tabs_compact;
+        self.persist_config_async(cx);
+    }
+
     /// Opens `Settings → Agents` directly so users can install/update CLIs or manage accounts.
     pub(crate) fn open_agent_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.open_settings_modal(window, cx);

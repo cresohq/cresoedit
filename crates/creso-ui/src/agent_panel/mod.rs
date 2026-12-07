@@ -31,6 +31,7 @@ mod speech;
 pub(crate) mod stage;
 mod state;
 mod surface;
+mod tab_strip;
 mod view;
 
 use std::collections::{BTreeMap, HashMap};
