@@ -35,7 +35,7 @@ fn defaults_match_expected_layout_and_scale_values() {
     assert!((cfg.ui_scale - DEFAULT_UI_SCALE).abs() < f32::EPSILON);
     assert!((cfg.terminal_height - DEFAULT_TERMINAL_HEIGHT).abs() < f32::EPSILON);
     assert!(cfg.show_tab_icons);
-    assert!(!cfg.show_tab_close_button);
+    assert!(cfg.show_tab_close_button);
     assert!(!cfg.show_tab_bar_new_button);
     assert!(cfg.preview_tabs);
     assert!(!cfg.format_on_save);
@@ -222,6 +222,32 @@ fn indent_guides_default_on_and_round_trip() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn tab_close_button_defaults_on_and_keeps_an_explicit_off() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    // Configs without the key (fresh installs, older files) show the button.
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(AppConfig::load(&path)?.show_tab_close_button);
+
+    // An explicit choice to hide it survives loading.
+    fs::write(
+        &path,
+        format!("schema_version = {SCHEMA_VERSION}\nshow_tab_close_button = false\n"),
+    )?;
+    assert!(!AppConfig::load(&path)?.show_tab_close_button);
+
+    let cfg = AppConfig {
+        show_tab_close_button: false,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(fs::read_to_string(&path)?.contains("show_tab_close_button = false"));
+    assert!(!AppConfig::load(&path)?.show_tab_close_button);
+    Ok(())
+}
+
+#[test]
 fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
@@ -313,7 +339,7 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         ui_scale: 1.2,
         terminal_height: 300.0,
         show_tab_icons: false,
-        show_tab_close_button: true,
+        show_tab_close_button: false,
         show_tab_bar_new_button: true,
         preview_tabs: false,
         image_toolbar_position: ImageToolbarPosition::Bottom,
