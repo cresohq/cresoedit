@@ -8,7 +8,7 @@ use creso_agents::{
     ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan,
     RewindResult,
 };
-use creso_core::{CoreError, Document, DocumentId};
+use creso_core::{CoreError, Document, DocumentId, OpenEncoding};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
     AppContext, AsyncWindowContext, Context, Entity, Focusable, PromptLevel, WeakEntity, Window,
@@ -464,7 +464,7 @@ fn load_restored_documents(
             ws.tabs
                 .documents()
                 .iter()
-                .filter_map(|doc| Some((doc.id(), doc.path()?.to_path_buf())))
+                .filter_map(|doc| Some((doc.id(), doc.path()?.to_path_buf(), doc.encoding())))
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
@@ -472,13 +472,20 @@ fn load_restored_documents(
         #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
         async move {
             docs.into_iter()
-                .filter(|(_, path)| {
+                .filter(|(_, path, _)| {
                     restored.contains(path)
                         || path
                             .canonicalize()
                             .is_ok_and(|path| restored.contains(&path))
                 })
-                .map(|(id, path)| (id, path.clone(), Document::from_file(id, path)))
+                .map(|(id, path, encoding)| {
+                    let preferred = OpenEncoding::Prefer(encoding);
+                    (
+                        id,
+                        path.clone(),
+                        Document::from_file_with(id, path, preferred),
+                    )
+                })
                 .collect()
         },
     )

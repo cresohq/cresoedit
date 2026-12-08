@@ -33,7 +33,11 @@ impl GitRepo {
     /// # Errors
     ///
     /// Returns [`GitError`] if the path escapes the repo, writing fails, or staging fails.
-    pub fn write_and_stage(&self, rel_path: &str, content: &str) -> Result<(), GitError> {
+    pub fn write_and_stage(
+        &self,
+        rel_path: &str,
+        content: impl AsRef<[u8]>,
+    ) -> Result<(), GitError> {
         let full = self.resolve_inside_repo(rel_path)?;
         if let Some(parent) = full.parent() {
             fs::create_dir_all(parent)?;

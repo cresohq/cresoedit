@@ -14,7 +14,7 @@ pub(crate) enum DiskText {
     Missing,
     /// UTF-8 text within the size limit.
     Text(String),
-    /// Binary, too large, a directory, a link, or unreadable.
+    /// Binary, not UTF-8, too large, a directory, a link, or unreadable.
     Untrackable,
 }
 

@@ -11,6 +11,7 @@ pub mod config;
 mod config_share;
 pub mod document;
 pub mod editor_session;
+pub mod encoding;
 pub mod file_kind;
 pub mod file_uri;
 pub mod font;
@@ -62,6 +63,9 @@ pub use document::{
     rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
+pub use encoding::{
+    DecodeError, DecodedText, ENCODING_CHOICES, OpenEncoding, TextEncoding, UnrepresentableChar,
+};
 pub use file_kind::FileKind;
 pub use file_uri::file_uri_path;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
@@ -181,6 +185,12 @@ pub enum CoreError {
     /// Failed to parse configuration TOML.
     #[error("config parse error: {0}")]
     ConfigDeserialize(#[from] toml::de::Error),
+    /// A file's bytes could not be opened as text (binary, or invalid in the chosen encoding).
+    #[error("{0}")]
+    Decode(#[from] DecodeError),
+    /// The save encoding cannot represent a character of the text; nothing was written.
+    #[error("{0}")]
+    Unrepresentable(#[from] UnrepresentableChar),
     /// Persistent file uses an unsupported `schema_version`.
     #[error("unsupported schema_version {found} (expected {expected})")]
     UnsupportedSchema {

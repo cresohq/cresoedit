@@ -45,6 +45,7 @@ pub(crate) fn open_patch_diff(
                 commit_rev: Some(rev),
                 content_fingerprint: live_diff_content_fingerprint(patch),
                 hunks: Vec::new(),
+                encoding: creso_core::TextEncoding::Utf8,
                 state: Some(state),
                 image: None,
                 _subscription: None,

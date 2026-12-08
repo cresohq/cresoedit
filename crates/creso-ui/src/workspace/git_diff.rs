@@ -1,12 +1,14 @@
 //! Git diffs, conflict views, hunk apply, and editor gutter marks.
 
 mod gutter;
+mod live;
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use creso_git::{GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line};
+use creso_core::TextEncoding;
+use creso_git::{
+    GitError, GitErrorCode, GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line,
+};
 use gpui_kit::component::diff::{DiffEvent, DiffFile, DiffMode, DiffSide, DiffState};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
@@ -15,85 +17,19 @@ use super::git_image_diff::{
     image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,
 };
 use crate::git_panel::ActiveDiffView;
-
-/// Fingerprint of the patch or conflict text shown in the live diff pane.
-pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    content.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// Recomputed working-tree / index / conflict content for an open live diff.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LiveDiffRecompute {
-    /// Transient read/diff failure — keep the current pane.
-    Unavailable,
-    /// Path no longer differs (or conflict file disappeared).
-    Gone,
-    /// Fresh unified diff patch for staged/unstaged/untracked views.
-    Patch(String),
-    /// Fresh conflicted working-tree file text.
-    Conflict(String),
-    /// Fresh before/after raster image bytes.
-    Image(ImageDiffBytes),
-}
-
-/// How the open live diff should react to a recompute.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LiveDiffApply {
-    Keep,
-    Close,
-    Replace,
-}
-
-/// Decides whether a live (non-commit) diff pane should update after a recompute.
-pub(crate) fn live_diff_apply_decision(
-    current_fingerprint: u64,
-    source: &LiveDiffRecompute,
-) -> LiveDiffApply {
-    match source {
-        LiveDiffRecompute::Unavailable => LiveDiffApply::Keep,
-        LiveDiffRecompute::Gone => LiveDiffApply::Close,
-        LiveDiffRecompute::Patch(content) | LiveDiffRecompute::Conflict(content) => {
-            if live_diff_content_fingerprint(content) == current_fingerprint {
-                LiveDiffApply::Keep
-            } else {
-                LiveDiffApply::Replace
-            }
-        }
-        LiveDiffRecompute::Image(bytes) => {
-            if bytes.is_empty() || bytes.sides_equal() {
-                LiveDiffApply::Close
-            } else if image_diff_content_fingerprint(bytes) == current_fingerprint {
-                LiveDiffApply::Keep
-            } else {
-                LiveDiffApply::Replace
-            }
-        }
-    }
-}
-
-/// Identity of the live (non-commit) diff currently open in the center pane.
-#[derive(Debug, Clone, Copy)]
-struct LiveDiffTarget<'a> {
-    repo_root: &'a Path,
-    rel_path: &'a str,
-    staged: bool,
-    untracked: bool,
-    is_conflict: bool,
-}
-
-/// Whether an [`ActiveDiffView`] still refers to the same live pane target.
-fn same_live_diff_target(diff: &ActiveDiffView, target: LiveDiffTarget<'_>) -> bool {
-    diff.commit_rev.is_none()
-        && diff.repo_root == target.repo_root
-        && diff.rel_path == target.rel_path
-        && diff.staged == target.staged
-        && diff.untracked == target.untracked
-        && diff.is_conflict == target.is_conflict
-}
+pub(crate) use live::live_diff_content_fingerprint;
+use live::{
+    LiveDiffApply, LiveDiffRecompute, LiveDiffTarget, apply_hunk_in, decoded_diff,
+    live_diff_apply_decision, same_live_diff_target,
+};
 
 impl CresoWorkspace {
+    /// Encoding of the open tab for `path`, if the file is open.
+    pub(super) fn open_tab_encoding(&self, path: &Path) -> Option<TextEncoding> {
+        let id = self.tabs.document_id_for_path(path)?;
+        self.tabs.document(id).map(creso_core::Document::encoding)
+    }
+
     pub(crate) fn git_open_diff_async(
         &self,
         repo_root: PathBuf,
@@ -109,6 +45,7 @@ impl CresoWorkspace {
         let diff_mode = self.git.diff_mode;
         let rel_for_git = rel_path.clone();
         let open_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
+        let known = self.open_tab_encoding(&repo_root.join(&rel_path));
 
         cx.spawn_in(window, async move |this, cx| {
             if open_as_image {
@@ -132,6 +69,7 @@ impl CresoWorkspace {
                                 commit_rev: None,
                                 content_fingerprint: image_diff_content_fingerprint(&bytes),
                                 hunks: Vec::new(),
+                                encoding: TextEncoding::Utf8,
                                 state: None,
                                 image: Some(image),
                                 _subscription: None,
@@ -151,15 +89,15 @@ impl CresoWorkspace {
 
             let patch_result = cx
                 .background_executor()
-                .spawn(async move { repo.diff_file(&rel_for_git, staged, untracked) })
+                .spawn(async move { decoded_diff(&repo, &rel_for_git, staged, untracked, known) })
                 .await;
 
             let _ = this.update(cx, |ws, cx| match patch_result {
-                Ok(patch) if patch.trim().is_empty() => {
+                Ok((patch, _)) if patch.trim().is_empty() => {
                     ws.set_info(format!("No differences for {rel_path}"));
                     cx.notify();
                 }
-                Ok(patch) => match DiffFile::parse(&patch) {
+                Ok((patch, encoding)) => match DiffFile::parse(&patch) {
                     Ok(files) => {
                         let content_fingerprint = live_diff_content_fingerprint(&patch);
                         let hunks = GitRepo::parse_diff_hunks(&patch);
@@ -173,6 +111,7 @@ impl CresoWorkspace {
                             commit_rev: None,
                             content_fingerprint,
                             hunks,
+                            encoding,
                             state: Some(state),
                             image: None,
                             _subscription: None,
@@ -204,6 +143,7 @@ impl CresoWorkspace {
         };
         let diff_mode = self.git.diff_mode;
         let rel_for_read = rel_path.clone();
+        let known = self.open_tab_encoding(&repo_root.join(&rel_path));
 
         cx.spawn_in(window, async move |this, cx| {
             let read_result = cx
@@ -215,15 +155,17 @@ impl CresoWorkspace {
                     )]
                     async move {
                         let full = repo.root().join(&rel_for_read);
-                        std::fs::read_to_string(full).map_err(creso_git::GitError::from)
+                        std::fs::read(full)
+                            .map(|bytes| TextEncoding::decode_for_display(&bytes, known))
+                            .map_err(GitError::from)
                     },
                 )
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match read_result {
-                Ok(text) => match DiffFile::parse_conflicts(rel_path.clone(), &text) {
+                Ok(decoded) => match DiffFile::parse_conflicts(rel_path.clone(), &decoded.text) {
                     Ok(file) => {
-                        let content_fingerprint = live_diff_content_fingerprint(&text);
+                        let content_fingerprint = live_diff_content_fingerprint(&decoded.text);
                         let state =
                             cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
                         let subscription =
@@ -237,6 +179,7 @@ impl CresoWorkspace {
                             commit_rev: None,
                             content_fingerprint,
                             hunks: Vec::new(),
+                            encoding: decoded.encoding,
                             state: Some(state),
                             image: None,
                             _subscription: Some(subscription),
@@ -278,11 +221,12 @@ impl CresoWorkspace {
         let untracked = diff.untracked;
         let is_conflict = diff.is_conflict;
         let rel_for_git = rel_path.clone();
+        let known = self.open_tab_encoding(&repo_root.join(&rel_path));
 
         let refresh_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
 
         cx.spawn_in(window, async move |this, cx| {
-            let recomputed = cx
+            let (recomputed, encoding) = cx
                 .background_executor()
                 .spawn(
                     #[expect(
@@ -292,21 +236,32 @@ impl CresoWorkspace {
                     async move {
                         if is_conflict {
                             let full = repo.root().join(&rel_for_git);
-                            std::fs::read_to_string(full)
-                                .map_or(LiveDiffRecompute::Gone, LiveDiffRecompute::Conflict)
+                            std::fs::read(full).map_or(
+                                (LiveDiffRecompute::Gone, TextEncoding::Utf8),
+                                |bytes| {
+                                    let decoded = TextEncoding::decode_for_display(&bytes, known);
+                                    (LiveDiffRecompute::Conflict(decoded.text), decoded.encoding)
+                                },
+                            )
                         } else if refresh_as_image {
-                            match repo.image_diff_bytes(&rel_for_git, staged, untracked) {
-                                Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
-                                    LiveDiffRecompute::Gone
-                                }
-                                Ok(bytes) => LiveDiffRecompute::Image(bytes),
-                                Err(_) => LiveDiffRecompute::Unavailable,
-                            }
+                            let recompute =
+                                match repo.image_diff_bytes(&rel_for_git, staged, untracked) {
+                                    Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
+                                        LiveDiffRecompute::Gone
+                                    }
+                                    Ok(bytes) => LiveDiffRecompute::Image(bytes),
+                                    Err(_) => LiveDiffRecompute::Unavailable,
+                                };
+                            (recompute, TextEncoding::Utf8)
                         } else {
-                            match repo.diff_file(&rel_for_git, staged, untracked) {
-                                Ok(patch) if patch.trim().is_empty() => LiveDiffRecompute::Gone,
-                                Ok(patch) => LiveDiffRecompute::Patch(patch),
-                                Err(_) => LiveDiffRecompute::Unavailable,
+                            match decoded_diff(&repo, &rel_for_git, staged, untracked, known) {
+                                Ok((patch, encoding)) if patch.trim().is_empty() => {
+                                    (LiveDiffRecompute::Gone, encoding)
+                                }
+                                Ok((patch, encoding)) => {
+                                    (LiveDiffRecompute::Patch(patch), encoding)
+                                }
+                                Err(_) => (LiveDiffRecompute::Unavailable, TextEncoding::Utf8),
                             }
                         }
                     },
@@ -323,6 +278,7 @@ impl CresoWorkspace {
                         is_conflict,
                     },
                     &recomputed,
+                    encoding,
                     cx,
                 );
             });
@@ -334,6 +290,7 @@ impl CresoWorkspace {
         &mut self,
         target: LiveDiffTarget<'_>,
         recomputed: &LiveDiffRecompute,
+        encoding: TextEncoding,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(fingerprint) = self.git.active_diff.as_ref().and_then(|diff| {
@@ -351,10 +308,10 @@ impl CresoWorkspace {
             }
             LiveDiffApply::Replace => match recomputed {
                 LiveDiffRecompute::Patch(patch) => {
-                    self.replace_live_diff_patch(patch, cx);
+                    self.replace_live_diff_patch(patch, encoding, cx);
                 }
                 LiveDiffRecompute::Conflict(text) => {
-                    self.replace_live_conflict_text(target.rel_path, text, cx);
+                    self.replace_live_conflict_text(target.rel_path, text, encoding, cx);
                 }
                 LiveDiffRecompute::Image(bytes) => {
                     self.replace_live_image_diff(target.rel_path, bytes.clone(), cx);
@@ -364,7 +321,12 @@ impl CresoWorkspace {
         }
     }
 
-    fn replace_live_diff_patch(&mut self, patch: &str, cx: &mut Context<'_, Self>) {
+    fn replace_live_diff_patch(
+        &mut self,
+        patch: &str,
+        encoding: TextEncoding,
+        cx: &mut Context<'_, Self>,
+    ) {
         let fingerprint = live_diff_content_fingerprint(patch);
         let hunks = GitRepo::parse_diff_hunks(patch);
         match DiffFile::parse(patch) {
@@ -372,6 +334,7 @@ impl CresoWorkspace {
                 if let Some(diff) = &mut self.git.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = hunks;
+                    diff.encoding = encoding;
                     if let Some(state) = diff.state.clone() {
                         state.update(cx, |state, cx| state.set_files(files, cx));
                     }
@@ -389,6 +352,7 @@ impl CresoWorkspace {
         &mut self,
         rel_path: &str,
         text: &str,
+        encoding: TextEncoding,
         cx: &mut Context<'_, Self>,
     ) {
         let fingerprint = live_diff_content_fingerprint(text);
@@ -402,6 +366,7 @@ impl CresoWorkspace {
                 if let Some(diff) = &mut self.git.active_diff {
                     diff.content_fingerprint = fingerprint;
                     diff.hunks = Vec::new();
+                    diff.encoding = encoding;
                     if let Some(state) = diff.state.clone() {
                         state.update(cx, |state, cx| state.set_files(vec![file], cx));
                     }
@@ -414,6 +379,64 @@ impl CresoWorkspace {
                 cx.notify();
             }
         }
+    }
+
+    pub(super) fn subscribe_conflict_diff(
+        state: &Entity<DiffState>,
+        repo_root: PathBuf,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Subscription {
+        cx.subscribe_in(
+            state,
+            window,
+            move |this, state, event: &DiffEvent, window, cx| {
+                let DiffEvent::ConflictResolved(path, _) = event else {
+                    return;
+                };
+                let Some(text) = state.read(cx).resolved_text(path) else {
+                    return;
+                };
+                let rel_path = path.to_string();
+                let encoding = this
+                    .git
+                    .active_diff
+                    .as_ref()
+                    .map_or_else(TextEncoding::default, |diff| diff.encoding);
+                this.git_write_resolved_conflict_async(
+                    repo_root.clone(),
+                    rel_path,
+                    text,
+                    encoding,
+                    window,
+                    cx,
+                );
+            },
+        )
+    }
+    pub(crate) fn git_write_resolved_conflict_async(
+        &mut self,
+        repo_root: PathBuf,
+        rel_path: String,
+        content: String,
+        encoding: TextEncoding,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let msg = format!("Resolved conflict: {rel_path}");
+        self.run_git_file_operation(
+            repo_root,
+            msg,
+            move |repo| {
+                // Written back in the encoding the conflicted file was read in.
+                let bytes = encoding.encode_file(&content).map_err(|err| {
+                    GitError::custom("add", err.to_string(), GitErrorCode::Unknown)
+                })?;
+                repo.write_and_stage(&rel_path, bytes)
+            },
+            window,
+            cx,
+        );
     }
 
     fn replace_live_image_diff(
@@ -434,50 +457,6 @@ impl CresoWorkspace {
             self.set_error(format!("Could not decode image diff for {rel_path}"));
         }
         cx.notify();
-    }
-    pub(super) fn subscribe_conflict_diff(
-        state: &Entity<DiffState>,
-        repo_root: PathBuf,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Subscription {
-        cx.subscribe_in(
-            state,
-            window,
-            move |this, state, event: &DiffEvent, window, cx| {
-                let DiffEvent::ConflictResolved(path, _) = event else {
-                    return;
-                };
-                let Some(text) = state.read(cx).resolved_text(path) else {
-                    return;
-                };
-                let rel_path = path.to_string();
-                this.git_write_resolved_conflict_async(
-                    repo_root.clone(),
-                    rel_path,
-                    text,
-                    window,
-                    cx,
-                );
-            },
-        )
-    }
-    pub(crate) fn git_write_resolved_conflict_async(
-        &mut self,
-        repo_root: PathBuf,
-        rel_path: String,
-        content: String,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let msg = format!("Resolved conflict: {rel_path}");
-        self.run_git_file_operation(
-            repo_root,
-            msg,
-            move |repo| repo.write_and_stage(&rel_path, &content),
-            window,
-            cx,
-        );
     }
     pub(crate) fn git_checkout_ours_async(
         &mut self,
@@ -554,6 +533,7 @@ impl CresoWorkspace {
 
         let repo_root = diff.repo_root.clone();
         let rel_path = diff.rel_path.clone();
+        let encoding = diff.encoding;
         let mode = if discard {
             HunkApplyMode::Discard
         } else if unstage {
@@ -573,7 +553,7 @@ impl CresoWorkspace {
                 repo_root,
                 msg,
                 &paths,
-                move |repo| repo.apply_hunk(&rel_path, &hunk, mode),
+                move |repo| apply_hunk_in(&repo, &rel_path, &hunk, mode, encoding),
                 window,
                 cx,
             );
@@ -584,7 +564,7 @@ impl CresoWorkspace {
                 true,
                 false,
                 None,
-                move |repo| repo.apply_hunk(&rel_path, &hunk, mode),
+                move |repo| apply_hunk_in(&repo, &rel_path, &hunk, mode, encoding),
                 window,
                 cx,
             );
@@ -666,6 +646,7 @@ impl CresoWorkspace {
                             commit_rev: Some(rev),
                             content_fingerprint: live_diff_content_fingerprint(&patch),
                             hunks: Vec::new(),
+                            encoding: TextEncoding::Utf8,
                             state: Some(state),
                             image: None,
                             _subscription: None,
@@ -691,98 +672,5 @@ impl CresoWorkspace {
     fn present_active_diff(&mut self, view: ActiveDiffView) {
         self.agent_fullscreen_open = false;
         self.git.active_diff = Some(view);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use creso_git::ImageDiffBytes;
-
-    use super::super::git_image_diff::image_diff_content_fingerprint;
-    use super::{
-        LiveDiffApply, LiveDiffRecompute, live_diff_apply_decision, live_diff_content_fingerprint,
-    };
-
-    #[test]
-    fn fingerprint_changes_when_patch_content_changes() {
-        let first = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
-        let same = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
-        let second = live_diff_content_fingerprint("diff --git a/a b/a\n+two\n");
-        assert_eq!(first, same);
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
-        let patch = String::from("diff --git a/a b/a\n+one\n");
-        let fingerprint = live_diff_content_fingerprint(&patch);
-        assert_eq!(
-            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Unavailable),
-            LiveDiffApply::Keep
-        );
-        assert_eq!(
-            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Patch(patch.clone())),
-            LiveDiffApply::Keep
-        );
-        assert_eq!(
-            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Conflict(patch)),
-            LiveDiffApply::Keep
-        );
-    }
-
-    #[test]
-    fn live_diff_closes_when_gone_and_replaces_when_content_changes() {
-        let fingerprint = live_diff_content_fingerprint("old");
-        assert_eq!(
-            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Gone),
-            LiveDiffApply::Close
-        );
-        assert_eq!(
-            live_diff_apply_decision(
-                fingerprint,
-                &LiveDiffRecompute::Patch(String::from("new patch"))
-            ),
-            LiveDiffApply::Replace
-        );
-        assert_eq!(
-            live_diff_apply_decision(
-                fingerprint,
-                &LiveDiffRecompute::Conflict(String::from("new conflict text"))
-            ),
-            LiveDiffApply::Replace
-        );
-    }
-
-    #[test]
-    fn live_image_diff_keeps_closes_and_replaces() {
-        let bytes = ImageDiffBytes {
-            old: Some(vec![1, 2, 3]),
-            new: Some(vec![4, 5, 6]),
-        };
-        let fingerprint = image_diff_content_fingerprint(&bytes);
-        assert_eq!(
-            live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Image(bytes)),
-            LiveDiffApply::Keep
-        );
-        assert_eq!(
-            live_diff_apply_decision(
-                fingerprint,
-                &LiveDiffRecompute::Image(ImageDiffBytes {
-                    old: Some(vec![1, 2, 3]),
-                    new: Some(vec![7, 8, 9]),
-                })
-            ),
-            LiveDiffApply::Replace
-        );
-        assert_eq!(
-            live_diff_apply_decision(
-                fingerprint,
-                &LiveDiffRecompute::Image(ImageDiffBytes {
-                    old: Some(vec![1]),
-                    new: Some(vec![1]),
-                })
-            ),
-            LiveDiffApply::Close
-        );
     }
 }

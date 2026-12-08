@@ -271,19 +271,21 @@ impl CresoWorkspace {
         let current_rope = slot.state.read(cx).text().clone();
         let existing_head = slot.head_text.clone();
         let target_revision = slot.revision;
+        let encoding = doc.encoding();
 
         cx.spawn_in(window, async move |this, cx| {
             let doc_path_bg = doc_path.clone();
             let fetched = cx
                 .background_executor()
                 .spawn(async move {
-                    let head_text = repo.head_file_content(&rel_path).ok().flatten()?;
-                    if head_text.len() > MAX_BLAME_FILE_BYTES {
+                    let head_bytes = repo.head_file_bytes(&rel_path).ok().flatten()?;
+                    if head_bytes.len() > MAX_BLAME_FILE_BYTES {
                         return None;
                     }
+                    let head_text = encoding.decode_lossy(&head_bytes);
                     let head_blame = repo.blame_head_file(&rel_path).ok().flatten()?;
                     let shared_head: Arc<str> = match existing_head {
-                        Some(existing) if existing.as_ref() == head_text => existing,
+                        Some(existing) if *existing == *head_text => existing,
                         _ => Arc::<str>::from(head_text),
                     };
                     let current_text = current_rope.to_string();

@@ -9,6 +9,7 @@ mod editor;
 mod editor_commands;
 mod editor_sync;
 mod editorconfig;
+mod encoding_menu;
 mod keyboard;
 mod preferences;
 pub(crate) mod render_cx;

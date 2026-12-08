@@ -22,7 +22,7 @@ use tracing::warn;
 
 use crate::{
     ALL_LANGUAGES, CoreError, Document, DocumentId, DocumentTextSnapshot, LanguageId, LineEnding,
-    app_data_dir,
+    TextEncoding, app_data_dir,
 };
 
 /// Folder of the store inside [`app_data_dir`].
@@ -386,7 +386,9 @@ impl UnsavedStore {
                 base
             } else {
                 write_private(&text_path, |file| {
-                    buffer.text.write_encoded(LineEnding::Lf, file)
+                    buffer
+                        .text
+                        .write_encoded(LineEnding::Lf, TextEncoding::Utf8, file)
                 })?;
                 format!("{:016x}", buffer.base.fingerprint())
             };

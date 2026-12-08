@@ -50,18 +50,21 @@ impl CresoWorkspace {
         };
         let current_rope = slot.state.read(cx).text().clone();
         let target_revision = slot.revision;
+        let encoding = doc.encoding();
         let blame_head = slot.git_blame.as_ref().map(|b| Arc::clone(b.head_text()));
 
         cx.spawn_in(window, async move |this, cx| {
             let computed = cx
                 .background_executor()
                 .spawn(async move {
-                    let head = repo.head_file_content(&rel_path).ok().flatten()?;
-                    if head.len() > creso_core::MAX_GUTTER_DIFF_BYTES {
+                    let head_bytes = repo.head_file_bytes(&rel_path).ok().flatten()?;
+                    if head_bytes.len() > creso_core::MAX_GUTTER_DIFF_BYTES {
                         return None;
                     }
+                    // Decoded like the editor's text, so lines with non-ASCII text compare equal.
+                    let head = encoding.decode_lossy(&head_bytes);
                     let shared_head: Arc<str> = match blame_head {
-                        Some(existing) if existing.as_ref() == head => existing,
+                        Some(existing) if *existing == *head => existing,
                         _ => Arc::<str>::from(head),
                     };
                     let current = current_rope.to_string();

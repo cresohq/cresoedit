@@ -6,7 +6,7 @@ use std::process::Command;
 
 use crate::GitError;
 use crate::hunks::{
-    DiffHunk, HunkApplyMode, build_single_hunk_patch, ensure_hunk_body, parse_unified_hunks,
+    DiffHunk, HunkApplyMode, ensure_hunk_body, parse_unified_hunks, single_hunk_patch_header,
 };
 use crate::parser::build_untracked_unified_patch;
 use crate::types::ImageDiffBytes;
@@ -60,9 +60,27 @@ impl GitRepo {
         staged: bool,
         untracked: bool,
     ) -> Result<String, GitError> {
+        self.diff_file_with(rel_path, staged, untracked, |bytes| {
+            String::from_utf8_lossy(bytes).into_owned()
+        })
+    }
+
+    /// Like [`Self::diff_file`], but `decode` turns Git's raw diff output (or an untracked file's
+    /// raw content) into text, so files that are not UTF-8 show their own characters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if Git diff or file reading fails.
+    pub fn diff_file_with(
+        &self,
+        rel_path: &str,
+        staged: bool,
+        untracked: bool,
+        decode: impl FnOnce(&[u8]) -> String,
+    ) -> Result<String, GitError> {
         if untracked {
             let full = self.root.join(rel_path);
-            let content = fs::read_to_string(&full)?;
+            let content = decode(&fs::read(&full)?);
             return Ok(build_untracked_unified_patch(rel_path, &content));
         }
 
@@ -71,7 +89,7 @@ impl GitRepo {
         } else {
             self.run_git(&["diff", "--no-color", "--", rel_path])?
         };
-        Ok(String::from_utf8_lossy(&stdout).into_owned())
+        Ok(decode(&stdout))
     }
 
     /// Builds a truncated diff summary for AI commit-message generation.
@@ -146,8 +164,20 @@ impl GitRepo {
     /// Returns [`GitError::Io`] if invoking `git` fails.
     pub fn head_file_content(&self, rel_path: &str) -> Result<Option<String>, GitError> {
         Ok(self
-            .show_blob_bytes(&format!("HEAD:{rel_path}"))?
+            .head_file_bytes(rel_path)?
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    /// Reads the raw `HEAD` revision bytes of `rel_path`, for callers that decode them in the
+    /// file's own encoding.
+    ///
+    /// Returns `Ok(None)` if the file does not exist in `HEAD` (e.g., untracked or unborn repo).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError::Io`] if invoking `git` fails.
+    pub fn head_file_bytes(&self, rel_path: &str) -> Result<Option<Vec<u8>>, GitError> {
+        self.show_blob_bytes(&format!("HEAD:{rel_path}"))
     }
 
     /// Reads raw blob bytes for a Git object spec such as `HEAD:path` or `:path` (index).
@@ -307,14 +337,36 @@ impl GitRepo {
         hunk: &DiffHunk,
         mode: HunkApplyMode,
     ) -> Result<(), GitError> {
+        self.apply_hunk_encoded(rel_path, hunk, mode, |body| Ok(body.as_bytes().to_vec()))
+    }
+
+    /// Like [`Self::apply_hunk`], but `encode_body` turns the hunk's lines back into the file's
+    /// encoding (the hunk was decoded from it for display). Headers stay UTF-8.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if the hunk is empty, `encode_body` fails, or `git apply` rejects the
+    /// patch.
+    pub fn apply_hunk_encoded(
+        &self,
+        rel_path: &str,
+        hunk: &DiffHunk,
+        mode: HunkApplyMode,
+        encode_body: impl FnOnce(&str) -> std::io::Result<Vec<u8>>,
+    ) -> Result<(), GitError> {
         ensure_hunk_body(hunk)?;
-        let patch = build_single_hunk_patch(rel_path, hunk);
+        let mut patch = single_hunk_patch_header(rel_path, hunk).into_bytes();
+        patch.extend(encode_body(hunk.body.trim_end_matches('\n'))?);
+        patch.push(b'\n');
         let args: &[&str] = match mode {
             HunkApplyMode::Stage => &["apply", "--cached", "--whitespace=nowarn", "-"],
             HunkApplyMode::Unstage => &["apply", "-R", "--cached", "--whitespace=nowarn", "-"],
             HunkApplyMode::Discard => &["apply", "-R", "--whitespace=nowarn", "-"],
         };
-        self.run_git_stdin(args, patch.as_bytes())?;
+        self.run_git_stdin(args, &patch)?;
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

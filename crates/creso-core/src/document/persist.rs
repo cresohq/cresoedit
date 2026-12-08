@@ -10,6 +10,7 @@ use ropey::Rope;
 
 use super::LineEnding;
 use crate::CoreError;
+use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
 
 /// Cheap, `Send`-safe O(1) structurally shared snapshot of a [`super::Document`]'s rope buffer.
 ///
@@ -58,43 +59,99 @@ impl DocumentTextSnapshot {
         })
     }
 
-    /// Returns the on-disk byte length after encoding with `line_ending`.
+    /// Returns the on-disk byte length after encoding with `line_ending` and `encoding`
+    /// (including the byte order mark). O(1) except for UTF-16, which counts the characters
+    /// outside the Basic Multilingual Plane.
     #[must_use]
-    pub fn encoded_len(&self, line_ending: LineEnding) -> usize {
-        match line_ending {
-            LineEnding::Lf => self.len(),
-            LineEnding::Crlf => self.len().saturating_add(self.line_feed_count()),
-        }
+    pub fn encoded_len(&self, line_ending: LineEnding, encoding: TextEncoding) -> usize {
+        let added_crs = match line_ending {
+            LineEnding::Lf => 0,
+            LineEnding::Crlf => self.line_feed_count(),
+        };
+        let body = if encoding.is_utf8() {
+            self.len().saturating_add(added_crs)
+        } else {
+            let units = self.0.len_chars().saturating_add(added_crs);
+            if encoding.is_single_byte() {
+                units
+            } else {
+                // A four-byte UTF-8 sequence (lead byte 0xF0..) is a surrogate pair in UTF-16.
+                let astral = self
+                    .0
+                    .chunks()
+                    .map(|chunk| chunk.bytes().filter(|byte| *byte >= 0xF0).count())
+                    .sum::<usize>();
+                units.saturating_add(astral).saturating_mul(2)
+            }
+        };
+        body.saturating_add(encoding.bom().len())
     }
 
-    /// Streams the snapshot chunk by chunk into `writer`, encoding line endings on the fly so a
-    /// large document is never materialized as one contiguous string.
+    /// Streams the snapshot chunk by chunk into `writer`, encoding line endings and characters on
+    /// the fly so a large document is never materialized as one contiguous string.
     ///
     /// # Errors
     ///
-    /// Returns any error reported by `writer`.
+    /// Returns any error reported by `writer`, or an [`std::io::ErrorKind::InvalidData`] error
+    /// carrying an [`UnrepresentableChar`] when `encoding` cannot represent a character.
     pub fn write_encoded(
         &self,
         line_ending: LineEnding,
+        encoding: TextEncoding,
         writer: &mut impl Write,
     ) -> std::io::Result<()> {
+        writer.write_all(encoding.bom())?;
+        if encoding.is_utf8() {
+            for chunk in self.0.chunks() {
+                match line_ending {
+                    LineEnding::Lf => writer.write_all(chunk.as_bytes())?,
+                    LineEnding::Crlf => write_crlf_chunk(chunk, writer)?,
+                }
+            }
+            return Ok(());
+        }
+        let mut encoder = TextEncoder::new(encoding);
+        let mut buffer = Vec::new();
         for chunk in self.0.chunks() {
             match line_ending {
-                LineEnding::Lf => writer.write_all(chunk.as_bytes())?,
-                LineEnding::Crlf => write_crlf_chunk(chunk, writer)?,
+                LineEnding::Lf => encoder.write(chunk, &mut buffer, writer)?,
+                LineEnding::Crlf => {
+                    let mut lines = chunk.split('\n');
+                    if let Some(first) = lines.next() {
+                        encoder.write(first, &mut buffer, writer)?;
+                    }
+                    for line in lines {
+                        encoder.write("\r\n", &mut buffer, writer)?;
+                        encoder.write(line, &mut buffer, writer)?;
+                    }
+                }
             }
         }
         Ok(())
     }
 
-    /// Atomically writes the encoded snapshot to `path` (see [`atomic_write_with`]).
+    /// Atomically writes the encoded snapshot to `path` (see [`atomic_write_with`]). Nothing is
+    /// written when `encoding` cannot represent a character.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::DanglingSymlink`] if `path` is a symlink to a missing file, or
+    /// Returns [`CoreError::Unrepresentable`] naming the first character `encoding` cannot
+    /// represent, [`CoreError::DanglingSymlink`] if `path` is a symlink to a missing file, or
     /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
-    pub fn save_to(&self, path: &Path, line_ending: LineEnding) -> Result<(), CoreError> {
-        atomic_write_with(path, |file| self.write_encoded(line_ending, file))
+    pub fn save_to(
+        &self,
+        path: &Path,
+        line_ending: LineEnding,
+        encoding: TextEncoding,
+    ) -> Result<(), CoreError> {
+        atomic_write_with(path, |file| self.write_encoded(line_ending, encoding, file)).map_err(
+            |err| match &err {
+                CoreError::Io(io) => {
+                    UnrepresentableChar::from_io(io).map_or(err, CoreError::Unrepresentable)
+                }
+                _ => err,
+            },
+        )
     }
 }
 

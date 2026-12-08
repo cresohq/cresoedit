@@ -142,7 +142,22 @@ impl StatusBarView {
         }
 
         if items.encoding {
-            row = row.child(div().child("UTF-8"));
+            row = row.child(
+                div()
+                    .id("status-encoding")
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_surface).text_color(active_text))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        self.listener(|this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_encoding_menu(event.position, window, cx);
+                        }),
+                    )
+                    .child(model.encoding.label()),
+            );
         }
 
         if items.line_ending {

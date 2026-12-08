@@ -550,7 +550,8 @@ impl CresoWorkspace {
         let Some(doc) = self.tabs.document_mut(doc_id) else {
             return;
         };
-        doc.mark_saved_snapshot(snapshot, line_ending);
+        let encoding = doc.encoding();
+        doc.mark_saved_snapshot(snapshot, line_ending, encoding);
         let dirty = doc.is_dirty();
         let name = doc.display_name();
         if close_after && !dirty {

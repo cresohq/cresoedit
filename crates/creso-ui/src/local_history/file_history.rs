@@ -119,9 +119,20 @@ impl CresoWorkspace {
                         );
                         ws.load_local_history_preview(window, cx);
                     }
-                    Ok(_) => ws.set_info(format!(
-                        "No local history for {file_name} yet. Versions are recorded from now on whenever the file changes."
-                    )),
+                    Ok(_) => match ws
+                        .tabs
+                        .document_id_for_path(&path)
+                        .and_then(|id| ws.tabs.document(id))
+                        .map(creso_core::Document::encoding)
+                        .filter(|encoding| !encoding.is_utf8())
+                    {
+                        Some(encoding) => ws.set_info(format!(
+                            "Local history only records UTF-8 text files. {file_name} is {encoding}, so it has no versions."
+                        )),
+                        None => ws.set_info(format!(
+                            "No local history for {file_name} yet. Versions are recorded from now on whenever the file changes."
+                        )),
+                    },
                     Err(err) => ws.set_error(err.to_string()),
                 }
                 cx.notify();

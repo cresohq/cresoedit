@@ -7,7 +7,7 @@ pub(crate) use buffers::accept_open_doc_reload;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_core::{CoreError, Document, DocumentId};
+use creso_core::{CoreError, Document, DocumentId, OpenEncoding, TextEncoding};
 use creso_git::{GitError, GitRepo};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{
@@ -69,7 +69,7 @@ pub(super) enum DirtyBufferPolicy {
     SkipDirtyReload,
 }
 
-type OpenFiles = Vec<(DocumentId, PathBuf)>;
+type OpenFiles = Vec<(DocumentId, PathBuf, TextEncoding)>;
 type ReloadedFiles = Vec<(DocumentId, PathBuf, Result<Document, CoreError>)>;
 
 struct WorktreeWindow {
@@ -92,8 +92,8 @@ impl WorktreeWindow {
 fn load_worktree_files(files: OpenFiles) -> ReloadedFiles {
     files
         .into_iter()
-        .map(|(id, path)| {
-            let loaded = Document::from_file(id, path.clone());
+        .map(|(id, path, encoding)| {
+            let loaded = Document::from_file_with(id, path.clone(), OpenEncoding::Prefer(encoding));
             (id, path, loaded)
         })
         .collect()
@@ -445,7 +445,11 @@ impl CresoWorkspace {
                     }
                 }
             }
-            reload_files.push((id, path));
+            let encoding = self
+                .tabs
+                .document(id)
+                .map_or_else(TextEncoding::default, Document::encoding);
+            reload_files.push((id, path, encoding));
         }
         Ok(reload_files)
     }
@@ -551,6 +555,34 @@ impl CresoWorkspace {
         }
     }
 
+    /// Puts the document's new text (read from disk) into its editor without edit events.
+    pub(super) fn show_document_text_from_disk(
+        &mut self,
+        id: DocumentId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(text) = self.tabs.document(id).map(Document::text) else {
+            return;
+        };
+        if let Some(slot) = self.editors.get_mut(&id) {
+            // Drop HEAD snapshot before set_value so a Change handler cannot paint
+            // gutters against the previous branch.
+            // Replaced text without edit events: a snippet session cannot follow it.
+            slot.snippet_session.borrow_mut().end();
+            slot.head_text = None;
+            slot.revision = slot.revision.wrapping_add(1);
+            slot.synced_revision = slot.revision;
+            slot.state.update(cx, |editor, cx| {
+                set_editor_value_preserving_view(editor, &text, window, cx);
+            });
+        }
+        if let Some(slot) = self.editors.get(&id) {
+            slot.clear_git_marks(cx);
+        }
+        self.refresh_after_text_replaced(id, window, cx);
+    }
+
     pub(crate) fn reload_worktree_document(
         &mut self,
         id: DocumentId,
@@ -573,23 +605,7 @@ impl CresoWorkspace {
             Reload::Updated { text_changed } => {
                 self.git.worktree.stale_docs.remove(&id);
                 if text_changed {
-                    let text = doc.text();
-                    if let Some(slot) = self.editors.get_mut(&id) {
-                        // Drop HEAD snapshot before set_value so a Change handler cannot paint
-                        // gutters against the previous branch.
-                        // Replaced text without edit events: a snippet session cannot follow it.
-                        slot.snippet_session.borrow_mut().end();
-                        slot.head_text = None;
-                        slot.revision = slot.revision.wrapping_add(1);
-                        slot.synced_revision = slot.revision;
-                        slot.state.update(cx, |editor, cx| {
-                            set_editor_value_preserving_view(editor, &text, window, cx);
-                        });
-                    }
-                    if let Some(slot) = self.editors.get(&id) {
-                        slot.clear_git_marks(cx);
-                    }
-                    self.refresh_after_text_replaced(id, window, cx);
+                    self.show_document_text_from_disk(id, window, cx);
                 }
                 if drop_image_cache {
                     super::image_viewer::invalidate_path_image_cache(path, cx);

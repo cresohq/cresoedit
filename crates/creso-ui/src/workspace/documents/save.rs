@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use creso_core::{
     AppConfig, ConfigNotice, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
-    LoadedConfig, compute_minimal_edit,
+    LoadedConfig, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
 use gpui_kit::{
@@ -196,6 +196,20 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.persist_document_in(doc_id, target_path, close_after, None, window, cx);
+    }
+
+    /// Writes the document to `target_path` in `encoding` (Save with Encoding) or, for `None`,
+    /// in the encoding it was opened with. The tab takes the encoding once the write succeeded.
+    pub(in crate::workspace) fn persist_document_in(
+        &mut self,
+        doc_id: DocumentId,
+        target_path: PathBuf,
+        close_after: bool,
+        encoding: Option<TextEncoding>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
@@ -223,6 +237,7 @@ impl CresoWorkspace {
         };
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
+        let encoding = encoding.unwrap_or_else(|| doc.encoding());
         let path_for_io = target_path.clone();
         let config_path = AppConfig::default_config_path();
         self.saves.running.insert(doc_id);
@@ -236,7 +251,7 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
-                        snapshot.save_to(&path_for_io, line_ending)?;
+                        snapshot.save_to(&path_for_io, line_ending, encoding)?;
                         let saved_stamp = std::fs::metadata(&path_for_io)
                             .ok()
                             .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
@@ -255,7 +270,7 @@ impl CresoWorkspace {
                             doc_id,
                             &target_path,
                             snapshot,
-                            line_ending,
+                            (line_ending, encoding),
                             saved_stamp,
                             reloaded_cfg,
                             close_after,
@@ -279,14 +294,14 @@ impl CresoWorkspace {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "Completes an async atomic save with its computed snapshot, disk stamp, and optional reloaded config"
+        reason = "Completes an async atomic save with its computed snapshot, format, disk stamp, and optional reloaded config"
     )]
     fn complete_document_save(
         &mut self,
         doc_id: DocumentId,
         target_path: &std::path::Path,
         snapshot: DocumentTextSnapshot,
-        line_ending: creso_core::LineEnding,
+        (line_ending, encoding): (creso_core::LineEnding, TextEncoding),
         saved_stamp: Option<(u64, std::time::SystemTime)>,
         reloaded_cfg: Option<Result<LoadedConfig, ConfigNotice>>,
         close_after: bool,
@@ -315,13 +330,17 @@ impl CresoWorkspace {
             .and_then(|n| n.to_str())
             .map_or_else(|| target_path.display().to_string(), ToOwned::to_owned);
 
+        let encoding_changed = self
+            .tabs
+            .document(doc_id)
+            .is_some_and(|doc| doc.encoding() != encoding);
         let previous_language = self.tabs.document_mut(doc_id).and_then(|doc| {
             let path_changed = doc.path() != Some(target_path);
             let previous_language = doc.language();
             if path_changed {
                 doc.rebind_path(target_path.to_path_buf());
             }
-            doc.mark_saved_snapshot(snapshot, line_ending);
+            doc.mark_saved_snapshot(snapshot, line_ending, encoding);
             path_changed.then_some(previous_language)
         });
         let path_changed = previous_language.is_some();
@@ -374,6 +393,7 @@ impl CresoWorkspace {
             let redraw = marked_before != self.dirty_indicator_shown(doc_id)
                 || notice_before != self.status.notice
                 || path_changed
+                || encoding_changed
                 || config_reloaded
                 || stale_cleared
                 || close_prompt;
