@@ -1,0 +1,94 @@
+use axum::http::{HeaderMap, HeaderValue, header};
+
+use super::{normalize_origin, origin_allowed};
+
+fn headers(host: Option<&'static str>, origin: Option<&'static str>) -> HeaderMap {
+    let mut map = HeaderMap::new();
+    if let Some(host) = host {
+        map.insert(header::HOST, HeaderValue::from_static(host));
+    }
+    if let Some(origin) = origin {
+        map.insert(header::ORIGIN, HeaderValue::from_static(origin));
+    }
+    map
+}
+
+#[test]
+fn normalizes_scheme_case_default_ports_and_paths() {
+    assert_eq!(
+        normalize_origin("HTTPS://Creso.Example.com:443/remote/"),
+        Some(String::from("https://creso.example.com"))
+    );
+    assert_eq!(
+        normalize_origin("http://192.168.1.5:8787"),
+        Some(String::from("http://192.168.1.5:8787"))
+    );
+    assert_eq!(
+        normalize_origin("http://[::1]:80"),
+        Some(String::from("http://[::1]"))
+    );
+    assert_eq!(normalize_origin("null"), None);
+    assert_eq!(normalize_origin("file:///etc"), None);
+    assert_eq!(normalize_origin("https://"), None);
+}
+
+#[test]
+fn origin_matching_the_host_is_allowed() {
+    assert!(origin_allowed(
+        &headers(Some("192.168.1.5:8787"), Some("http://192.168.1.5:8787")),
+        None
+    ));
+    // Default ports may appear on one side only.
+    assert!(origin_allowed(
+        &headers(
+            Some("creso.example.com:443"),
+            Some("https://creso.example.com")
+        ),
+        None
+    ));
+    assert!(origin_allowed(
+        &headers(
+            Some("Creso.Example.com"),
+            Some("https://creso.example.com:443")
+        ),
+        None
+    ));
+}
+
+#[test]
+fn origin_matching_the_public_url_is_allowed() {
+    let public = normalize_origin("https://creso.example.com/");
+    assert!(origin_allowed(
+        &headers(Some("127.0.0.1:8787"), Some("https://creso.example.com")),
+        public.as_deref()
+    ));
+}
+
+#[test]
+fn mismatching_origin_is_rejected() {
+    let public = normalize_origin("https://creso.example.com");
+    // Another service on the same machine, other port.
+    assert!(!origin_allowed(
+        &headers(Some("192.168.1.5:8787"), Some("http://192.168.1.5:3000")),
+        public.as_deref()
+    ));
+    // Another host name.
+    assert!(!origin_allowed(
+        &headers(Some("192.168.1.5:8787"), Some("http://evil.example:8787")),
+        None
+    ));
+    assert!(!origin_allowed(
+        &headers(Some("localhost:8787"), Some("null")),
+        None
+    ));
+    assert!(!origin_allowed(
+        &headers(None, Some("http://localhost:8787")),
+        None
+    ));
+}
+
+#[test]
+fn missing_origin_is_allowed() {
+    assert!(origin_allowed(&headers(Some("localhost:8787"), None), None));
+    assert!(origin_allowed(&headers(None, None), None));
+}

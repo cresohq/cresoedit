@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use tracing::debug;
 
@@ -13,16 +13,50 @@ use crate::state::RemoteBridge;
 /// WebSocket keepalive ping interval.
 const WS_PING_INTERVAL: Duration = Duration::from_secs(25);
 
-/// Runs an authenticated bidirectional WebSocket session until close or error.
+/// Close code sent when the session's device was revoked or logged out. The PWA shows the
+/// pairing screen instead of reconnecting. Codes 4000–4999 are free for applications.
+pub(crate) const CLOSE_CODE_REVOKED: u16 = 4401;
+
+/// Counts the session in [`RemoteBridge::connected_clients`] for as long as it lives.
+struct ClientGuard<'a>(&'a RemoteBridge);
+
+impl<'a> ClientGuard<'a> {
+    fn new(bridge: &'a RemoteBridge) -> Self {
+        bridge.increment_clients();
+        Self(bridge)
+    }
+}
+
+impl Drop for ClientGuard<'_> {
+    fn drop(&mut self) {
+        self.0.decrement_clients();
+    }
+}
+
+const fn revoked_close() -> Message {
+    Message::Close(Some(CloseFrame {
+        code: CLOSE_CODE_REVOKED,
+        reason: Utf8Bytes::from_static("Device revoked"),
+    }))
+}
+
+/// Runs an authenticated bidirectional WebSocket session until close, error, or until the
+/// device is revoked.
 pub(crate) async fn run_ws_session(
     socket: WebSocket,
     bridge: RemoteBridge,
     device: AuthenticatedDevice,
 ) {
-    bridge.increment_clients();
+    let _client = ClientGuard::new(&bridge);
     debug!(device_id = %device.id, device_label = %device.label, "Remote WebSocket connected");
 
     let (mut ws_tx, mut ws_rx) = socket.split();
+    // Subscribed before the check below, so a revoke during the handshake cannot be missed.
+    let mut revoked_rx = bridge.subscribe_revocations();
+    if !bridge.is_device_paired(&device.id) {
+        let _ = ws_tx.send(revoked_close()).await;
+        return;
+    }
     let mut events_rx = bridge.subscribe_events();
     let mut ping_ticker = tokio::time::interval(WS_PING_INTERVAL);
 
@@ -30,12 +64,20 @@ pub(crate) async fn run_ws_session(
     if let Ok(text) = serde_json::to_string(&resync_event(&bridge))
         && ws_tx.send(Message::Text(text.into())).await.is_err()
     {
-        bridge.decrement_clients();
         return;
     }
 
     loop {
         tokio::select! {
+            // Checked first, so no event or command is handled once a revoke was announced.
+            biased;
+            changed = revoked_rx.changed() => {
+                if changed.is_err() || !bridge.is_device_paired(&device.id) {
+                    debug!(device_id = %device.id, "Closing Remote WebSocket of a revoked device");
+                    let _ = ws_tx.send(revoked_close()).await;
+                    break;
+                }
+            }
             _ = ping_ticker.tick() => {
                 if ws_tx.send(Message::Ping(Vec::new().into())).await.is_err() {
                     break;
@@ -78,7 +120,6 @@ pub(crate) async fn run_ws_session(
         }
     }
 
-    bridge.decrement_clients();
     debug!(device_id = %device.id, "Remote WebSocket disconnected");
 }
 

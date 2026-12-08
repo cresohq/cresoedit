@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
 use async_channel::{Receiver, Sender};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
@@ -36,6 +36,8 @@ struct RemoteBridgeInner {
     allow_approvals: AtomicBool,
     connected_clients: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
+    /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
+    revocations: watch::Sender<u64>,
     cmd_tx: Sender<RemoteCommand>,
     cmd_rx: Receiver<RemoteCommand>,
     host_name: String,
@@ -58,6 +60,7 @@ impl RemoteBridge {
                 allow_approvals: AtomicBool::new(allow_approvals),
                 connected_clients: AtomicUsize::new(0),
                 event_tx,
+                revocations: watch::Sender::new(0),
                 cmd_tx,
                 cmd_rx,
                 host_name,
@@ -384,19 +387,50 @@ impl RemoteBridge {
             .is_ok_and(|guard| !guard.list_devices().is_empty())
     }
 
-    /// Revokes a single paired device by ID.
+    /// Revokes a single paired device by ID and closes its open WebSocket sessions.
     pub fn revoke_device(&self, device_id: &str) -> bool {
-        self.inner
+        let removed = self
+            .inner
             .auth
             .write()
-            .is_ok_and(|mut guard| guard.revoke_device(device_id))
+            .is_ok_and(|mut guard| guard.revoke_device(device_id));
+        if removed {
+            self.notify_revoked();
+        }
+        removed
     }
 
-    /// Revokes all paired devices.
+    /// Revokes all paired devices and closes every open WebSocket session.
     pub fn revoke_all_devices(&self) {
-        if let Ok(mut guard) = self.inner.auth.write() {
-            guard.revoke_all();
+        let removed = self
+            .inner
+            .auth
+            .write()
+            .is_ok_and(|mut guard| guard.revoke_all());
+        if removed {
+            self.notify_revoked();
         }
+    }
+
+    /// Wakes every open WebSocket session so it checks whether its device is still paired.
+    /// Called after the auth lock was released, so the sessions see the new device list.
+    fn notify_revoked(&self) {
+        self.inner
+            .revocations
+            .send_modify(|revision| *revision = revision.wrapping_add(1));
+    }
+
+    /// Subscribes a WebSocket session to revoke notifications (see [`Self::is_device_paired`]).
+    pub(crate) fn subscribe_revocations(&self) -> watch::Receiver<u64> {
+        self.inner.revocations.subscribe()
+    }
+
+    /// Returns `true` while the device with this ID is still paired.
+    pub(crate) fn is_device_paired(&self, device_id: &str) -> bool {
+        self.inner
+            .auth
+            .read()
+            .is_ok_and(|guard| guard.has_device(device_id))
     }
 
     pub(crate) fn redeem_pairing(

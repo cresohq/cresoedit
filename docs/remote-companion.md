@@ -88,5 +88,6 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 - **Disabled by default:** No socket listens unless explicitly toggled on.
 - **Short-lived one-time pairing codes:** Pairing challenges expire after 2 minutes, are single-use, and are rate-limited per client IP.
 - **Hashed device tokens:** Paired devices receive a 256-bit random token stored in an `HttpOnly; SameSite=Strict` cookie (or `Authorization: Bearer` header for future native apps). CresoEdit stores only the SHA-256 hash in `remote-devices.json` (`0600` permissions) — never plaintext tokens, and tokens are never passed in URL query strings.
-- **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**.
+- **Per-device revocation:** Revoke individual devices or all devices anytime in **Settings → Remote**. A revoked device's open connection is closed at once and the phone shows the pairing screen. **Disconnect This Device** on the phone revokes that device, too.
+- **Origin check:** The WebSocket handshake is refused when the browser's `Origin` is neither the address the request was sent to nor the configured **Public URL**, so a page served by another service on the same machine cannot use the session cookie. Behind a reverse proxy that rewrites the `Host` header, set **Public URL**.
 - **Versioned API (`/api/v1`):** The REST + WebSocket backend is decoupled from the embedded PWA so native Android/iOS companion apps can target the same API in the future.

@@ -2,7 +2,9 @@
 
 mod chat_detail;
 mod new_chat;
+mod origin;
 mod queue;
+mod session;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -21,7 +23,7 @@ use tracing::{info, warn};
 
 use crate::RemoteError;
 use crate::assets::serve_asset;
-use crate::auth::{AuthenticatedDevice, PairFailure};
+use crate::auth::PairFailure;
 use crate::protocol::{
     API_VERSION, MeResponse, PairRequest, PairResponse, RemoteCommand, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
@@ -31,16 +33,12 @@ use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
+use origin::{normalize_origin, origin_allowed};
 use queue::{
     handle_edit_queued_prompt, handle_remove_scheduled_prompt, handle_send_queued_prompt_now,
     handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
-
-/// Cookie name used to store the paired device token in browser/PWA clients.
-const SESSION_COOKIE_NAME: &str = "creso_remote_token";
-
-/// One year in seconds for persistent paired-device cookies.
-const COOKIE_MAX_AGE_SECS: u64 = 31_536_000;
+use session::{authenticate, build_clear_cookie, build_session_cookie, is_https_request};
 
 /// Runtime parameters for starting the remote companion HTTP/WS server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +56,8 @@ pub struct RemoteServerConfig {
 struct AppRouterState {
     bridge: RemoteBridge,
     public_url_is_https: bool,
+    /// Configured public URL as `scheme://authority`, accepted as WebSocket `Origin`.
+    public_origin: Option<String>,
 }
 
 /// Handle to a running background remote companion server thread.
@@ -233,6 +233,7 @@ fn run_server_thread(
         let router = build_router(AppRouterState {
             bridge: bridge.clone(),
             public_url_is_https,
+            public_origin: config.public_url.as_deref().and_then(normalize_origin),
         });
 
         let server = axum::serve(
@@ -373,13 +374,14 @@ async fn handle_pair(
     }
 }
 
+/// Unpairs the calling device (its token stops working and its open sockets close) and deletes
+/// the session cookie.
 async fn handle_logout(State(state): State<Arc<AppRouterState>>, headers: HeaderMap) -> Response {
+    if let Some(device) = authenticate(&state.bridge, &headers) {
+        state.bridge.revoke_device(&device.id);
+    }
     let secure = is_https_request(&headers, state.public_url_is_https);
-    let clear_cookie = if secure {
-        format!("{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=0")
-    } else {
-        format!("{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
-    };
+    let clear_cookie = build_clear_cookie(secure);
     let mut resp = (StatusCode::OK, Json(json!({ "ok": true }))).into_response();
     if let Ok(val) = HeaderValue::from_str(&clear_cookie) {
         resp.headers_mut().insert(header::SET_COOKIE, val);
@@ -571,6 +573,10 @@ async fn handle_ws(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
+    if !origin_allowed(&headers, state.public_origin.as_deref()) {
+        warn!("Rejected Remote WebSocket handshake from a foreign Origin");
+        return forbidden_response("Origin not allowed");
+    }
     let Some(device) = authenticate(&state.bridge, &headers) else {
         return unauthorized_response();
     };
@@ -591,66 +597,6 @@ fn dispatch_command(bridge: &RemoteBridge, cmd: RemoteCommand) -> Response {
         )
             .into_response(),
     }
-}
-
-fn authenticate(bridge: &RemoteBridge, headers: &HeaderMap) -> Option<AuthenticatedDevice> {
-    let token = extract_bearer_token(headers).or_else(|| extract_cookie_token(headers))?;
-    bridge.verify_token(token)
-}
-
-fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
-    let raw = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
-    let stripped = raw.strip_prefix("Bearer ")?.trim();
-    if stripped.is_empty() {
-        None
-    } else {
-        Some(stripped)
-    }
-}
-
-fn extract_cookie_token(headers: &HeaderMap) -> Option<&str> {
-    for val in headers.get_all(header::COOKIE) {
-        let Ok(raw) = val.to_str() else {
-            continue;
-        };
-        for pair in raw.split(';') {
-            let trimmed = pair.trim();
-            if let Some(rest) = trimmed.strip_prefix(SESSION_COOKIE_NAME)
-                && let Some(token) = rest.strip_prefix('=')
-                && !token.is_empty()
-            {
-                return Some(token.trim());
-            }
-        }
-    }
-    None
-}
-
-fn build_session_cookie(token: &str, secure: bool) -> String {
-    if secure {
-        format!(
-            "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age={COOKIE_MAX_AGE_SECS}"
-        )
-    } else {
-        format!(
-            "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_MAX_AGE_SECS}"
-        )
-    }
-}
-
-fn is_https_request(headers: &HeaderMap, public_url_is_https: bool) -> bool {
-    if public_url_is_https {
-        return true;
-    }
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|proto| {
-            proto
-                .split(',')
-                .next()
-                .is_some_and(|first| first.trim().eq_ignore_ascii_case("https"))
-        })
 }
 
 fn resolve_client_ip(peer_ip: IpAddr, headers: &HeaderMap) -> IpAddr {
@@ -706,3 +652,6 @@ mod queue_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod ws_tests;

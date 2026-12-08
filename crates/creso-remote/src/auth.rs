@@ -292,6 +292,12 @@ impl AuthManager {
         Some(auth)
     }
 
+    /// Returns `true` while the device with this ID is still paired.
+    #[must_use]
+    pub fn has_device(&self, device_id: &str) -> bool {
+        self.devices.iter().any(|d| d.id == device_id)
+    }
+
     /// Revokes a single paired device by ID. Returns `true` if a device was removed.
     pub fn revoke_device(&mut self, device_id: &str) -> bool {
         let before = self.devices.len();
@@ -303,18 +309,21 @@ impl AuthManager {
         removed
     }
 
-    /// Revokes all paired devices and cancels any active pairing challenge.
-    pub fn revoke_all(&mut self) {
+    /// Revokes all paired devices and cancels any active pairing challenge. Returns `true` if a
+    /// device was removed.
+    pub fn revoke_all(&mut self) -> bool {
         self.active_pairing = None;
-        if !self.devices.is_empty() {
-            self.devices.clear();
-            if let Err(err) = self.save() {
-                warn!(
-                    ?err,
-                    "Failed to persist paired remote devices after revoke_all"
-                );
-            }
+        if self.devices.is_empty() {
+            return false;
         }
+        self.devices.clear();
+        if let Err(err) = self.save() {
+            warn!(
+                ?err,
+                "Failed to persist paired remote devices after revoke_all"
+            );
+        }
+        true
     }
 
     fn check_rate_limit(&mut self, ip: IpAddr) -> bool {
@@ -461,7 +470,9 @@ mod tests {
         assert_eq!(auth.label, "Pixel 9");
 
         // Revocation invalidates the token.
+        assert!(reloaded.has_device(&device.id));
         assert!(reloaded.revoke_device(&device.id));
+        assert!(!reloaded.has_device(&device.id));
         assert!(reloaded.verify_token(&token).is_none());
         Ok(())
     }

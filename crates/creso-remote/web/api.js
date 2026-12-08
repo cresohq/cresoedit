@@ -149,11 +149,14 @@ export const api = {
 const PROBE_TIMEOUT_MS = 4000;
 /** A connect attempt older than this is restarted when the page becomes visible again. */
 const STALE_CONNECT_MS = 5000;
+/** Close code the server sends when this device was revoked or logged out. */
+const REVOKED_CLOSE_CODE = 4401;
 
 export class RemoteSocket {
-  constructor({ onEvent, onStatus }) {
+  constructor({ onEvent, onStatus, onRevoked }) {
     this.onEvent = onEvent;
     this.onStatus = onStatus;
+    this.onRevoked = onRevoked;
     this.ws = null;
     this.closed = false;
     this.backoffMs = 1000;
@@ -220,6 +223,14 @@ export class RemoteSocket {
     this.openSocket();
   }
 
+  /** Stops reconnecting for good: the device must be paired again. */
+  revoked() {
+    this.closed = true;
+    this.clearTimers();
+    this.dropSocket();
+    this.onRevoked?.();
+  }
+
   clearTimers() {
     if (this.timer) {
       clearTimeout(this.timer);
@@ -252,9 +263,11 @@ export class RemoteSocket {
     const ws = new WebSocket(url);
     this.ws = ws;
     this.connectStartedAt = Date.now();
+    let opened = false;
 
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
+      opened = true;
       this.backoffMs = 1000;
       this.onStatus("online");
     });
@@ -274,14 +287,34 @@ export class RemoteSocket {
       }
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (event) => {
       if (this.closed || this.ws !== ws) return;
       this.ws = null;
       this.clearTimers();
+      if (event.code === REVOKED_CLOSE_CODE) {
+        this.revoked();
+        return;
+      }
       this.onStatus("reconnecting");
       const delay = this.backoffMs;
       this.backoffMs = Math.min(this.backoffMs * 1.6, 10000);
-      this.timer = setTimeout(() => this.openSocket(), delay);
+      const retry = () => {
+        // A visibility check may have connected again meanwhile.
+        if (this.closed || this.ws) return;
+        this.timer = setTimeout(() => this.openSocket(), delay);
+      };
+      if (opened) {
+        retry();
+        return;
+      }
+      // The browser hides why a handshake failed: ask the API whether this device still counts.
+      api.me().then(retry, (err) => {
+        if (err.status === 401) {
+          if (!this.closed) this.revoked();
+        } else {
+          retry();
+        }
+      });
     });
 
     ws.addEventListener("error", () => {
