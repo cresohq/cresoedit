@@ -1,7 +1,9 @@
 //! Persistent user settings (`config.toml`) stored in the platform config directory.
 //!
-//! Format version [`SCHEMA_VERSION`] is written on every save. There is no migration chain yet;
-//! an unsupported or corrupt file is backed up and replaced with defaults.
+//! Format version [`SCHEMA_VERSION`] is written on every save. There is no migration chain yet.
+//! An invalid value falls back to its default and keeps every other setting; a file that is not
+//! TOML or has an unsupported version is backed up and replaced with defaults. Both are reported
+//! as a [`ConfigNotice`].
 //!
 //! Saves use annotated TOML ([`AppConfig::render_toml`]): a contiguous `# share` block
 //! (nested prefs as inline tables) then a `# don't share` block for identities, paths,
@@ -14,10 +16,12 @@ use serde::{Deserialize, Serialize};
 
 mod keybindings;
 mod persistence;
+mod recovery;
 mod types;
 
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
+pub use recovery::{ConfigNotice, LoadedConfig};
 
 pub use types::{
     ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel, ShortcutStyle,

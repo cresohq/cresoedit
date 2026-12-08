@@ -38,6 +38,7 @@ mod image_tools;
 mod image_viewer;
 mod input_history;
 mod lifecycle;
+pub(crate) use lifecycle::StartupNotice;
 pub(crate) mod markdown_preview;
 mod modals;
 mod path_clipboard;
@@ -94,6 +95,8 @@ enum StatusLevel {
     Info,
     Error,
     Crash,
+    /// Part or all of `config.toml` was not used at launch; offers to open the file.
+    Config,
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.

@@ -234,7 +234,7 @@ impl CresoWorkspace {
         let restored_search = entry.search;
         let project_name = entry.name;
 
-        self.set_info(format!("Opening “{project_name}”…"));
+        self.set_routine_info(format!("Opening “{project_name}”…"));
         cx.notify();
 
         let scan_root = root_path.clone();
@@ -317,7 +317,7 @@ impl CresoWorkspace {
         self.modal.pending_delete.clear();
         self.git.active_diff = None;
         self.git.pending_discard = None;
-        self.set_info(format!("Opened “{project_name}”"));
+        self.set_routine_info(format!("Opened “{project_name}”"));
         self.update_explorer(cx);
         if respect_gitignore != self.config.explorer_respect_gitignore {
             self.refresh_explorer(None, cx);

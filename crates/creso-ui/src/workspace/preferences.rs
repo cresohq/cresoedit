@@ -317,7 +317,9 @@ impl CresoWorkspace {
         self.open_settings_file(window, cx);
     }
 
-    fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
+    /// Opens `config.toml` as the active tab, writing the current settings first when the file
+    /// does not exist yet.
+    pub(crate) fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
         let config_path = AppConfig::default_config_path();
         let snapshot = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {

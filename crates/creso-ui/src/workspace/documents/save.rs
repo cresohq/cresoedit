@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use creso_core::{
-    AppConfig, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
-    compute_minimal_edit,
+    AppConfig, ConfigNotice, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
+    LoadedConfig, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
 use gpui_kit::{
@@ -240,9 +240,8 @@ impl CresoWorkspace {
                         let saved_stamp = std::fs::metadata(&path_for_io)
                             .ok()
                             .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
-                        let reloaded_cfg = (path_for_io == config_path)
-                            .then(|| AppConfig::load(&path_for_io).ok())
-                            .flatten();
+                        let reloaded_cfg =
+                            (path_for_io == config_path).then(|| AppConfig::reload(&path_for_io));
                         Ok::<_, creso_core::CoreError>((snapshot, saved_stamp, reloaded_cfg))
                     },
                 )
@@ -288,7 +287,7 @@ impl CresoWorkspace {
         snapshot: DocumentTextSnapshot,
         line_ending: creso_core::LineEnding,
         saved_stamp: Option<(u64, std::time::SystemTime)>,
-        reloaded_cfg: Option<AppConfig>,
+        reloaded_cfg: Option<Result<LoadedConfig, ConfigNotice>>,
         close_after: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -330,10 +329,14 @@ impl CresoWorkspace {
             self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
         }
-        let config_reloaded = reloaded_cfg.is_some();
-        if let Some(cfg) = reloaded_cfg {
-            self.apply_config_live(cfg, window, cx);
-        }
+        let (config_reloaded, config_notice) = match reloaded_cfg {
+            Some(Ok(loaded)) => {
+                self.apply_config_live(loaded.config, window, cx);
+                (true, loaded.notice)
+            }
+            Some(Err(notice)) => (false, Some(notice)),
+            None => (false, None),
+        };
 
         info!(path = %target_path.display(), "Saved document");
         let note = self.take_save_format_note(doc_id);
@@ -341,6 +344,9 @@ impl CresoWorkspace {
             &display_name,
             note.as_ref(),
         ));
+        if let Some(notice) = config_notice {
+            self.set_error(notice.message());
+        }
         if self.git_repo_for_file_path(target_path).is_some() {
             self.refresh_git_async(window, cx);
         }

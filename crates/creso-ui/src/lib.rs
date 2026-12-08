@@ -88,12 +88,13 @@ pub enum UiError {
     WindowOpen(String),
 }
 
-/// Starts the GPUI application event loop and restores saved CresoEdit windows.
+/// Starts the GPUI application event loop with the settings `main` read and restores saved
+/// CresoEdit windows.
 ///
 /// # Errors
 ///
 /// Returns [`UiError`] if the application fails during initial setup.
-pub fn run() -> Result<(), UiError> {
+pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
     let metadata = AppMetadata::current();
     info!(
         app = metadata.name(),
@@ -118,7 +119,7 @@ pub fn run() -> Result<(), UiError> {
         gpui_kit::init(cx);
         ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
-        app_state::bootstrap(metadata, cx);
+        app_state::bootstrap(metadata, config, cx);
         if cfg!(target_os = "macos") {
             shell_command::register(cx);
         }
