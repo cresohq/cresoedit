@@ -27,10 +27,12 @@ gpui_kit::assets::icon_assets!(
         Package,
         Pencil,
         Puzzle,
+        Regex,
         Terminal,
         Trash,
         Volume2,
         WandSparkles,
+        WholeWord,
         X,
     ]
 );

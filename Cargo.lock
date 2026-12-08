@@ -1909,6 +1909,7 @@ dependencies = [
  "notify 8.2.2",
  "nucleo-matcher",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",

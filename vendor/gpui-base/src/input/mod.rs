@@ -153,7 +153,7 @@ pub use native::set_text_content_type;
 pub use native::{NativeMenu, NativeMenuItem};
 pub use rope_ext::{InputEdit, Point, RopeExt, RopeLines};
 pub use ropey::Rope;
-pub use search::{SearchMatcher, SearchSession};
+pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
 pub use visible_styles::VisibleStyleProvider;
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};

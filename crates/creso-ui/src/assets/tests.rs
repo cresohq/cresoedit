@@ -12,6 +12,8 @@ fn sidebar_cursor_icons_are_embedded() -> gpui_kit::Result<()> {
         "icons/file-plus.svg",
         "icons/folder-plus.svg",
         "icons/list-collapse.svg",
+        "icons/regex.svg",
+        "icons/whole-word.svg",
     ] {
         assert!(
             CresoAssets.load(path)?.is_some_and(|data| !data.is_empty()),

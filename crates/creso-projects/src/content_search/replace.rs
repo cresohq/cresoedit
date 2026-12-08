@@ -10,9 +10,10 @@ use creso_core::{CoreError, atomic_write};
 use globset::GlobSet;
 use ignore::{WalkBuilder, WalkState};
 
+use super::pattern::{SearchPattern, ascii_find_ignore_case};
 use super::{
-    MAX_SEARCH_FILE_BYTES, SearchFileFilters, SearchPathFilterError, ascii_find_ignore_case,
-    filters::compile_patterns, is_likely_binary,
+    MAX_SEARCH_FILE_BYTES, SearchFileFilters, SearchPathFilterError, filters::compile_patterns,
+    is_likely_binary,
 };
 use crate::skip::is_always_skipped_entry_name;
 
@@ -26,7 +27,16 @@ pub fn replace_all_in_text(
     replacement: &str,
     case_sensitive: bool,
 ) -> (String, usize) {
-    let query = query.trim();
+    replace_literal(text, query.trim(), replacement, case_sensitive)
+}
+
+/// [`replace_all_in_text`] without trimming `query`.
+pub(super) fn replace_literal(
+    text: &str,
+    query: &str,
+    replacement: &str,
+    case_sensitive: bool,
+) -> (String, usize) {
     if query.is_empty() {
         return (text.to_owned(), 0);
     }
@@ -128,7 +138,9 @@ impl fmt::Display for ReplaceFailureReason {
     }
 }
 
-/// Replaces every project-search match under `root`, skipping `skip_paths`.
+/// Replaces every match of `pattern` under `root`, skipping `skip_paths`.
+///
+/// Regex patterns expand capture groups in `replacement` (see [`SearchPattern::replace_all`]).
 ///
 /// Paths in `skip_paths` should be absolute (canonical when possible); open editor
 /// buffers are expected to be updated by the caller instead.
@@ -138,16 +150,14 @@ impl fmt::Display for ReplaceFailureReason {
 /// Returns the corresponding field error if an include or exclude glob cannot be compiled.
 pub fn replace_project_text<S: ::std::hash::BuildHasher>(
     root: &Path,
-    query: &str,
+    pattern: &SearchPattern,
     replacement: &str,
-    case_sensitive: bool,
     filters: SearchFileFilters<'_>,
     skip_paths: &HashSet<PathBuf, S>,
 ) -> Result<ProjectTextReplaceSummary, SearchPathFilterError> {
     let include = compile_patterns(filters.include).map_err(SearchPathFilterError::Include)?;
     let exclude = compile_patterns(filters.exclude).map_err(SearchPathFilterError::Exclude)?;
-    let trimmed = query.trim();
-    if trimmed.is_empty() || !root.is_dir() {
+    if pattern.is_empty() || !root.is_dir() {
         return Ok(ProjectTextReplaceSummary::default());
     }
 
@@ -160,9 +170,8 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
     let shared = Arc::new(ReplaceShared {
         root: Arc::new(root),
         include: Arc::new(include),
-        query: trimmed.to_owned(),
+        pattern: pattern.clone(),
         replacement: replacement.to_owned(),
-        case_sensitive,
         skip: Arc::new(skip),
         files_changed: AtomicUsize::new(0),
         replacements: AtomicUsize::new(0),
@@ -206,9 +215,8 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
 struct ReplaceShared {
     root: Arc<PathBuf>,
     include: Arc<GlobSet>,
-    query: String,
+    pattern: SearchPattern,
     replacement: String,
-    case_sensitive: bool,
     skip: Arc<HashSet<PathBuf>>,
     files_changed: AtomicUsize,
     replacements: AtomicUsize,
@@ -267,12 +275,7 @@ fn visit_replace_entry(
         return WalkState::Continue;
     };
 
-    let (replaced, count) = replace_all_in_text(
-        text,
-        &shared.query,
-        &shared.replacement,
-        shared.case_sensitive,
-    );
+    let (replaced, count) = shared.pattern.replace_all(text, &shared.replacement);
     if count == 0 || replaced == text {
         return WalkState::Continue;
     }

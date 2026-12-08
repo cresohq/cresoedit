@@ -1,6 +1,7 @@
 //! Sidebar panel for project-wide full-text search (`Cmd+Shift+F`).
 
 use creso_projects::TextSearchHit;
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState, MoveDown, MoveUp};
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
@@ -9,7 +10,10 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::actions::PROJECT_SEARCH_CONTEXT;
+use crate::actions::{
+    PROJECT_SEARCH_CONTEXT, SearchToggle, ToggleSearchMatchCase, ToggleSearchRegex,
+    ToggleSearchWholeWord,
+};
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
@@ -35,24 +39,7 @@ impl CresoWorkspace {
                 .into_any_element();
         }
 
-        let summary_text = match &self.search.results {
-            None if self.search.inputs.query.read(cx).value().trim().is_empty() => {
-                String::from("Enter a search term")
-            }
-            None => String::from("Searching…"),
-            Some(Err(error)) => error.clone(),
-            Some(Ok(result)) if self.search.inputs.in_progress => match result.hits.len() {
-                0 => String::from("Searching…"),
-                1 => String::from("Searching… (1 match so far)"),
-                count => format!("Searching… ({count} matches so far)"),
-            },
-            Some(Ok(result)) => match result.hits.len() {
-                count if result.truncated => format!("{count}+ matches (limit reached)"),
-                0 => String::from("No matches"),
-                1 => String::from("1 match"),
-                count => format!("{count} matches"),
-            },
-        };
+        let summary_text = self.search_summary_text(cx);
 
         let mut panel = div()
             .id("project-search-panel")
@@ -66,6 +53,15 @@ impl CresoWorkspace {
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 this.navigate_project_search_history(false, window, cx);
                 cx.stop_propagation();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSearchMatchCase, window, cx| {
+                this.toggle_project_search_option(SearchToggle::MatchCase, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSearchRegex, window, cx| {
+                this.toggle_project_search_option(SearchToggle::Regex, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSearchWholeWord, window, cx| {
+                this.toggle_project_search_option(SearchToggle::WholeWord, window, cx);
             }))
             .flex()
             .flex_col()
@@ -88,6 +84,17 @@ impl CresoWorkspace {
             )
             .child(Input::new(&self.search.inputs.query));
 
+        // An invalid regex is reported at the field, in place of a result summary.
+        let pattern_error = self.search.pattern_error.clone();
+        if let Some(error) = &pattern_error {
+            panel = panel.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.danger)
+                    .child(error.clone()),
+            );
+        }
+
         if self.search.prefs.replace_mode {
             panel = panel.child(self.render_search_replace_row(cx));
         }
@@ -103,7 +110,11 @@ impl CresoWorkspace {
                 &self.search.inputs.exclude,
                 cx,
             ))
-            .child(div().text_xs().text_color(muted_color).child(summary_text));
+            .children(
+                pattern_error
+                    .is_none()
+                    .then(|| div().text_xs().text_color(muted_color).child(summary_text)),
+            );
 
         if let Some(confirm) = self.render_project_replace_confirm(cx) {
             panel = panel.child(confirm);
@@ -115,6 +126,28 @@ impl CresoWorkspace {
         panel
             .child(self.render_search_hits_scroll(cx))
             .into_any_element()
+    }
+
+    /// The line under the filters: progress, the match count, or an invalid filter.
+    fn search_summary_text(&self, cx: &Context<'_, Self>) -> String {
+        match &self.search.results {
+            None if self.search.inputs.query.read(cx).value().trim().is_empty() => {
+                String::from("Enter a search term")
+            }
+            None => String::from("Searching…"),
+            Some(Err(error)) => error.clone(),
+            Some(Ok(result)) if self.search.inputs.in_progress => match result.hits.len() {
+                0 => String::from("Searching…"),
+                1 => String::from("Searching… (1 match so far)"),
+                count => format!("Searching… ({count} matches so far)"),
+            },
+            Some(Ok(result)) => match result.hits.len() {
+                count if result.truncated => format!("{count}+ matches (limit reached)"),
+                0 => String::from("No matches"),
+                1 => String::from("1 match"),
+                count => format!("{count} matches"),
+            },
+        }
     }
 
     fn render_search_options(&self, cx: &Context<'_, Self>) -> Div {
@@ -133,16 +166,38 @@ impl CresoWorkspace {
                         this.toggle_project_search_replace_mode(window, cx);
                     })),
             )
-            .child(
-                Button::new("search-case-toggle")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::CaseSensitive)
-                    .tooltip("Match case")
-                    .selected(self.search.prefs.case_sensitive)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_search_case_sensitivity(window, cx);
-                    })),
+            .children(
+                [
+                    (
+                        "search-case-toggle",
+                        LucideIcon::CaseSensitive,
+                        SearchToggle::MatchCase,
+                        self.search.prefs.options.case_sensitive,
+                    ),
+                    (
+                        "search-whole-word-toggle",
+                        LucideIcon::WholeWord,
+                        SearchToggle::WholeWord,
+                        self.search.prefs.options.whole_word,
+                    ),
+                    (
+                        "search-regex-toggle",
+                        LucideIcon::Regex,
+                        SearchToggle::Regex,
+                        self.search.prefs.options.regex,
+                    ),
+                ]
+                .map(|(id, icon, toggle, selected)| {
+                    Button::new(id)
+                        .ghost()
+                        .xsmall()
+                        .icon(icon)
+                        .tooltip(toggle.tooltip())
+                        .selected(selected)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.toggle_project_search_option(toggle, window, cx);
+                        }))
+                }),
             )
             .child(
                 Button::new("search-gitignore-toggle")
@@ -413,8 +468,7 @@ impl CresoWorkspace {
             .format_path(&hit.relative_path)
             .to_owned();
         let preview = hit.line_preview.clone();
-        let select_chars = u32::try_from(self.search.inputs.query.read(cx).value().chars().count())
-            .unwrap_or(u32::MAX);
+        let select_chars = u32::try_from(hit.match_chars).unwrap_or(u32::MAX);
 
         div()
             .id(("search-hit-row", index))

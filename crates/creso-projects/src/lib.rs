@@ -17,9 +17,10 @@ pub mod watcher;
 
 pub use content_search::{
     ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, SearchFileFilters,
-    SearchPathFilterError, TextSearchHit, TextSearchResult, replace_all_in_text,
-    replace_project_text, search_project_text, search_project_text_filtered,
-    search_project_text_with_filters, search_project_text_with_progress,
+    SearchOptions, SearchPathFilterError, SearchPattern, SearchPatternError, TextSearchHit,
+    TextSearchResult, replace_all_in_text, replace_project_text, search_project_text,
+    search_project_text_filtered, search_project_text_with_filters,
+    search_project_text_with_progress,
 };
 pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
 pub use error::ProjectError;

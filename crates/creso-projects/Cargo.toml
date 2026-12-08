@@ -17,6 +17,7 @@ ignore.workspace = true
 memchr.workspace = true
 notify.workspace = true
 nucleo-matcher.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

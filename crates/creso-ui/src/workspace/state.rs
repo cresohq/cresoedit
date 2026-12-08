@@ -108,6 +108,8 @@ pub(crate) struct SearchWorkspaceState {
     pub(super) _project_filter_sub: Subscription,
     pub(crate) prefs: search::ProjectSearchPrefs,
     pub(crate) results: Option<Result<TextSearchResult, String>>,
+    /// Why the query is not a valid regex, shown under the query field instead of results.
+    pub(crate) pattern_error: Option<String>,
     /// Index into the current Project Search hit list highlighted after a click.
     pub(crate) selected_hit: Option<usize>,
     /// Replacement text confirmation for Project Search → Replace All.

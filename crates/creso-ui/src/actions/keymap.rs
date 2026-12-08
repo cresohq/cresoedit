@@ -7,7 +7,7 @@ use creso_core::{KeyOverrides, ShortcutStyle};
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 use tracing::warn;
 
-use super::bindings::{plain_key_bindings, styled_key_bindings};
+use super::bindings::{plain_key_bindings, search_toggle_bindings, styled_key_bindings};
 use super::style::{KeyStyle, resolve_binding, same_binding, set_current};
 use super::{
     BoundShortcutKey, SHORTCUT_SPECS, ShortcutSpec, TERMINAL_CONTEXT, default_keys,
@@ -75,7 +75,10 @@ fn apply_shortcut_style(
     }
     let style = KeyStyle::current();
     let mut bindings = Vec::new();
-    for binding in styled_key_bindings(previous) {
+    for binding in styled_key_bindings(previous)
+        .into_iter()
+        .chain(search_toggle_bindings(previous))
+    {
         let key = resolve_binding(binding.key, previous);
         bindings.extend(load_binding(&key, Box::new(NoAction), binding.context, cx));
     }
@@ -252,6 +255,11 @@ fn apply_customizable_keybindings(
                 }
             }
         }
+    }
+    // Last, so they win over a customizable shortcut on the same key inside the search fields.
+    for binding in search_toggle_bindings(style) {
+        let key = resolve_binding(binding.key, style);
+        bindings.extend(load_binding(&key, binding.action, binding.context, cx));
     }
 
     cx.bind_keys(bindings);

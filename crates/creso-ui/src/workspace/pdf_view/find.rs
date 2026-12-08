@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::PdfView;
-use crate::actions::CloseFileFind;
+use crate::actions::{CloseFileFind, ToggleSearchMatchCase};
 use crate::file_find::{FindRow, render_find_row};
 
 /// The open find bar.
@@ -49,6 +49,15 @@ impl PdfView {
         cx.notify();
     }
 
+    /// Match case on or off, then search again.
+    fn toggle_match_case(&mut self, cx: &mut Context<'_, Self>) {
+        let query = self.search.query().to_owned();
+        let match_case = !self.search.match_case();
+        self.start_search_with(&query, match_case);
+        self.pump(cx);
+        cx.notify();
+    }
+
     pub(super) fn close_find(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.find = None;
         self.start_search_with("", false);
@@ -74,28 +83,32 @@ impl PdfView {
                 .on_action(cx.listener(|this, _: &CloseFileFind, window, cx| {
                     this.close_find(window, cx);
                 }))
-                .child(render_find_row(FindRow {
-                    id,
-                    query: find.query.clone(),
-                    match_case: self.search.match_case(),
-                    label: self.search.label(&order).into(),
-                    has_matches: self.search.visible_count(&order) > 0,
-                    leading: None,
-                    on_toggle_case: Box::new(cx.listener(|this, _, _, cx| {
-                        let query = this.search.query().to_owned();
-                        let match_case = !this.search.match_case();
-                        this.start_search_with(&query, match_case);
-                        this.pump(cx);
-                        cx.notify();
-                    })),
-                    on_previous: Box::new(
-                        cx.listener(|this, _, _, cx| this.step_search(false, cx)),
-                    ),
-                    on_next: Box::new(cx.listener(|this, _, _, cx| this.step_search(true, cx))),
-                    on_close: Box::new(
-                        cx.listener(|this, _, window, cx| this.close_find(window, cx)),
-                    ),
+                .on_action(cx.listener(|this, _: &ToggleSearchMatchCase, _, cx| {
+                    this.toggle_match_case(cx);
                 }))
+                .child(render_find_row(
+                    FindRow {
+                        id,
+                        query: find.query.clone(),
+                        match_case: self.search.match_case(),
+                        label: self.search.label(&order).into(),
+                        has_matches: self.search.visible_count(&order) > 0,
+                        leading: None,
+                        error: None,
+                        pattern_toggles: None,
+                        on_toggle_case: Box::new(cx.listener(|this, _, _, cx| {
+                            this.toggle_match_case(cx);
+                        })),
+                        on_previous: Box::new(
+                            cx.listener(|this, _, _, cx| this.step_search(false, cx)),
+                        ),
+                        on_next: Box::new(cx.listener(|this, _, _, cx| this.step_search(true, cx))),
+                        on_close: Box::new(
+                            cx.listener(|this, _, window, cx| this.close_find(window, cx)),
+                        ),
+                    },
+                    cx.theme().danger,
+                ))
                 .into_any_element(),
         )
     }

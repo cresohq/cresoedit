@@ -23,6 +23,7 @@ mod style;
 
 use gpui_kit::Keystroke;
 
+pub(crate) use self::bindings::SearchToggle;
 pub(crate) use self::defaults::default_keys;
 pub(crate) use self::key_list::{
     KeyEdit, edited_keys, effective_keys, effective_keys_in, override_for, primary_key,
@@ -139,6 +140,12 @@ gpui_kit::actions!(
         CloseFileFind,
         #[derive(Eq)]
         CycleFindField,
+        #[derive(Eq)]
+        ToggleSearchMatchCase,
+        #[derive(Eq)]
+        ToggleSearchRegex,
+        #[derive(Eq)]
+        ToggleSearchWholeWord,
         #[derive(Eq)]
         FormatDocument,
         #[derive(Eq)]

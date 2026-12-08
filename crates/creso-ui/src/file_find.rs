@@ -1,6 +1,11 @@
 //! In-file search controls backed by the editor's native search session.
+mod options;
+
+use std::borrow::Cow;
+
 use crate::workspace::render_cx::RenderCx;
 use creso_core::DocumentId;
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
@@ -13,8 +18,13 @@ use gpui_kit::{
 };
 use num_traits::ToPrimitive as _;
 
-use crate::actions::{CloseFileFind, CycleFindField};
+use crate::actions::{
+    CloseFileFind, CycleFindField, SearchToggle, ToggleSearchMatchCase, ToggleSearchRegex,
+    ToggleSearchWholeWord,
+};
 use crate::workspace::CresoWorkspace;
+use creso_projects::SearchPattern;
+use options::{FindOptions, expand_replacement};
 
 /// Large enough that gpui-base clamps surrounding padding to half the viewport,
 /// so search jumps land near the vertical center instead of the bottom edge.
@@ -23,19 +33,15 @@ const SEARCH_REVEAL_SURROUNDING_LINES: usize = 10_000;
 pub(crate) struct FileFind {
     query: Entity<InputState>,
     replacement: Entity<InputState>,
+    /// Regex and Whole word toggles of this find bar (Match case lives in the editor session).
+    options: FindOptions,
     _subscriptions: [Subscription; 2],
 }
 
 impl FileFind {
-    fn new(
-        doc_id: DocumentId,
-        editor: &Entity<EditorState>,
-        window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
-    ) -> Self {
+    fn new(doc_id: DocumentId, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace"));
-        let target = editor.clone();
         let query_events = cx.subscribe_in(
             &query,
             window,
@@ -43,9 +49,7 @@ impl FileFind {
                 match event {
                     InputEvent::Change => {
                         let query = input.read(cx).value();
-                        target.update(cx, |ed, cx| {
-                            ed.set_search_query(query, ed.search_session().case_insensitive, cx);
-                        });
+                        ws.apply_find_query(doc_id, &query, None, cx);
                     }
                     InputEvent::PressEnter { shift, .. } => {
                         ws.step_find_match(doc_id, !*shift, window, cx);
@@ -55,16 +59,13 @@ impl FileFind {
                 cx.notify();
             },
         );
-        let target = editor.clone();
         let replace_events = cx.subscribe_in(
             &replacement,
             window,
-            move |_, input, event: &InputEvent, window, cx| {
+            move |ws, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
                     let replacement = input.read(cx).value();
-                    target.update(cx, |ed, cx| {
-                        replace_and_advance(ed, &replacement, window, cx);
-                    });
+                    ws.replace_find_matches(doc_id, &replacement, false, window, cx);
                     cx.notify();
                 }
             },
@@ -72,6 +73,7 @@ impl FileFind {
         Self {
             query,
             replacement,
+            options: FindOptions::default(),
             _subscriptions: [query_events, replace_events],
         }
     }
@@ -152,9 +154,12 @@ fn previous_search_match_centered(
 }
 
 /// Skip any new matches inside the inserted text, including identical replacements.
+///
+/// With a regex `pattern`, `$1` / `${name}` in `replacement` insert the match's capture groups.
 fn replace_and_advance(
     ed: &mut EditorState,
     replacement: &str,
+    pattern: Option<&SearchPattern>,
     window: &mut Window,
     cx: &mut Context<'_, EditorState>,
 ) {
@@ -170,7 +175,15 @@ fn replace_and_advance(
     else {
         return;
     };
-    if ed.replace_current_search_match(replacement, window, cx) {
+    let replacement = pattern.map_or(Cow::Borrowed(replacement), |pattern| {
+        Cow::Owned(expand_replacement(
+            pattern,
+            ed.text(),
+            range.clone(),
+            replacement,
+        ))
+    });
+    if ed.replace_current_search_match(&replacement, window, cx) {
         ed.set_search_query(query, insensitive, cx);
         let matcher = &ed.search_session().matcher;
         let ranges = matcher.matched_ranges();
@@ -188,6 +201,86 @@ fn replace_and_advance(
 }
 
 impl CresoWorkspace {
+    /// Searches the editor for `query`, compiled with the find bar's Regex and Whole word
+    /// toggles. `case_insensitive` defaults to the editor's current case mode.
+    fn apply_find_query(
+        &mut self,
+        id: DocumentId,
+        query: &str,
+        case_insensitive: Option<bool>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get_mut(&id) else {
+            return;
+        };
+        let case_insensitive = case_insensitive
+            .unwrap_or_else(|| slot.state.read(cx).search_session().case_insensitive);
+        let matcher = slot
+            .find
+            .as_mut()
+            .and_then(|find| find.options.matcher(query, !case_insensitive));
+        let query = query.to_owned();
+        slot.state.update(cx, |ed, cx| {
+            ed.set_search_query_with_matcher(query, case_insensitive, matcher, cx);
+        });
+    }
+
+    /// Flips one of the find bar's toggles and searches again with it.
+    fn toggle_find_option(
+        &mut self,
+        id: DocumentId,
+        toggle: SearchToggle,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get_mut(&id) else {
+            return;
+        };
+        let session = slot.state.read(cx).search_session();
+        let query = session.query.clone();
+        let mut case_insensitive = session.case_insensitive;
+        match (toggle, slot.find.as_mut()) {
+            (SearchToggle::MatchCase, _) => case_insensitive = !case_insensitive,
+            (SearchToggle::Regex, Some(find)) => find.options.regex = !find.options.regex,
+            (SearchToggle::WholeWord, Some(find)) => {
+                find.options.whole_word = !find.options.whole_word;
+            }
+            (_, None) => return,
+        }
+        self.apply_find_query(id, &query, Some(case_insensitive), cx);
+        cx.notify();
+    }
+
+    /// Replaces the current match (and moves on) or every match, with the bar's options.
+    fn replace_find_matches(
+        &self,
+        id: DocumentId,
+        replacement: &str,
+        all: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(slot) = self.editors.get(&id) else {
+            return;
+        };
+        let pattern = slot
+            .find
+            .as_ref()
+            .and_then(|find| find.options.regex_pattern().cloned());
+        slot.state.update(cx, |ed, cx| match (&pattern, all) {
+            (_, false) => replace_and_advance(ed, replacement, pattern.as_ref(), window, cx),
+            (None, true) => {
+                ed.replace_all_search_matches(replacement, window, cx);
+            }
+            (Some(pattern), true) => {
+                ed.replace_all_search_matches_with(
+                    |text, range| Cow::Owned(expand_replacement(pattern, text, range, replacement)),
+                    window,
+                    cx,
+                );
+            }
+        });
+    }
+
     /// Selects the next (or previous) match. A step far away is a jump that Go Back returns from.
     fn step_find_match(
         &mut self,
@@ -222,7 +315,7 @@ impl CresoWorkspace {
         };
         let find = slot
             .find
-            .get_or_insert_with(|| FileFind::new(id, &slot.state, window, cx));
+            .get_or_insert_with(|| FileFind::new(id, window, cx));
         let selected = slot.state.read(cx).selected_text().to_string();
         let query = find.query.update(cx, |input, cx| {
             if !selected.is_empty() {
@@ -232,9 +325,7 @@ impl CresoWorkspace {
             input.select_all(window, cx);
             input.value()
         });
-        slot.state.update(cx, |ed, cx| {
-            ed.set_search_query(query, ed.search_session().case_insensitive, cx);
-        });
+        self.apply_find_query(id, &query, None, cx);
         cx.notify();
     }
 
@@ -267,7 +358,7 @@ impl CresoWorkspace {
 
         let mut panel = div()
             .id(("file-find", id.raw()))
-            .key_context("FileFind")
+            .key_context("FileFind TextFind")
             .flex()
             .flex_col()
             .flex_shrink_0()
@@ -277,6 +368,15 @@ impl CresoWorkspace {
             .on_click(|_, _, cx| cx.stop_propagation())
             .on_action(cx.listener(move |this, _: &CloseFileFind, window, cx| {
                 this.close_file_find(id, window, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &ToggleSearchMatchCase, _, cx| {
+                this.toggle_find_option(id, SearchToggle::MatchCase, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &ToggleSearchRegex, _, cx| {
+                this.toggle_find_option(id, SearchToggle::Regex, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &ToggleSearchWholeWord, _, cx| {
+                this.toggle_find_option(id, SearchToggle::WholeWord, cx);
             }))
             .on_action(cx.listener(move |this, _: &CycleFindField, window, cx| {
                 if let Some(find) = this.editors.get(&id).and_then(|s| s.find.as_ref()) {
@@ -304,21 +404,14 @@ impl CresoWorkspace {
                 ("replace-all", "Replace All", true),
             ] {
                 let input = find.replacement.clone();
-                let editor = slot.state.clone();
                 row = row.child(
                     Button::new((key, id.raw()))
                         .small()
                         .label(label)
                         .disabled(no_matches)
-                        .on_click(cx.listener(move |_, _, window, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             let replacement = input.read(cx).value();
-                            editor.update(cx, |ed, cx| {
-                                if all {
-                                    ed.replace_all_search_matches(&replacement, window, cx);
-                                } else {
-                                    replace_and_advance(ed, &replacement, window, cx);
-                                }
-                            });
+                            this.replace_find_matches(id, &replacement, all, window, cx);
                             input.update(cx, |input, cx| input.focus(window, cx));
                             cx.notify();
                         })),
@@ -336,7 +429,6 @@ impl CresoWorkspace {
         cx: &RenderCx<'_>,
     ) -> Div {
         let session = slot.state.read(cx).search_session();
-        let editor = slot.state.clone();
         let replace_toggle = Button::new(("replace-toggle", id.raw()))
             .ghost()
             .xsmall()
@@ -356,35 +448,42 @@ impl CresoWorkspace {
                 }
                 cx.notify();
             }));
-        render_find_row(FindRow {
-            id: id.raw(),
-            query: find.query.clone(),
-            match_case: !session.case_insensitive,
-            label: session.matcher.label().into(),
-            has_matches: !session.matcher.is_empty(),
-            leading: Some(replace_toggle.into_any_element()),
-            on_toggle_case: Box::new(cx.listener(move |_, _, _, cx| {
-                editor.update(cx, |ed, cx| {
-                    ed.set_search_query(
-                        ed.search_session().query.clone(),
-                        !ed.search_session().case_insensitive,
-                        cx,
-                    );
-                });
-                cx.notify();
-            })),
-            on_previous: Box::new(cx.listener(move |this, _, window, cx| {
-                this.step_find_match(id, false, window, cx);
-                cx.notify();
-            })),
-            on_next: Box::new(cx.listener(move |this, _, window, cx| {
-                this.step_find_match(id, true, window, cx);
-                cx.notify();
-            })),
-            on_close: Box::new(
-                cx.listener(move |this, _, window, cx| this.close_file_find(id, window, cx)),
-            ),
-        })
+        render_find_row(
+            FindRow {
+                id: id.raw(),
+                query: find.query.clone(),
+                match_case: !session.case_insensitive,
+                label: session.matcher.label().into(),
+                has_matches: !session.matcher.is_empty(),
+                leading: Some(replace_toggle.into_any_element()),
+                error: find.options.error().map(|error| error.to_owned().into()),
+                pattern_toggles: Some(PatternToggles {
+                    regex: find.options.regex,
+                    whole_word: find.options.whole_word,
+                    on_toggle_regex: Box::new(cx.listener(move |this, _, _, cx| {
+                        this.toggle_find_option(id, SearchToggle::Regex, cx);
+                    })),
+                    on_toggle_whole_word: Box::new(cx.listener(move |this, _, _, cx| {
+                        this.toggle_find_option(id, SearchToggle::WholeWord, cx);
+                    })),
+                }),
+                on_toggle_case: Box::new(cx.listener(move |this, _, _, cx| {
+                    this.toggle_find_option(id, SearchToggle::MatchCase, cx);
+                })),
+                on_previous: Box::new(cx.listener(move |this, _, window, cx| {
+                    this.step_find_match(id, false, window, cx);
+                    cx.notify();
+                })),
+                on_next: Box::new(cx.listener(move |this, _, window, cx| {
+                    this.step_find_match(id, true, window, cx);
+                    cx.notify();
+                })),
+                on_close: Box::new(
+                    cx.listener(move |this, _, window, cx| this.close_file_find(id, window, cx)),
+                ),
+            },
+            cx.theme().danger,
+        )
     }
 }
 
@@ -399,22 +498,57 @@ pub(crate) struct FindRow {
     pub(crate) has_matches: bool,
     /// A control before the query field (the Replace toggle in text tabs).
     pub(crate) leading: Option<AnyElement>,
+    /// Why the query cannot be searched (an invalid regex), shown under the field.
+    pub(crate) error: Option<SharedString>,
+    /// Regex and Whole word (text tabs only).
+    pub(crate) pattern_toggles: Option<PatternToggles>,
     pub(crate) on_toggle_case: ClickHandler,
     pub(crate) on_previous: ClickHandler,
     pub(crate) on_next: ClickHandler,
     pub(crate) on_close: ClickHandler,
 }
 
-/// Query field, Match Case, the result label, previous/next, and close.
-pub(crate) fn render_find_row(row: FindRow) -> Div {
-    let button = |key: &'static str, icon, tip| {
+/// The Regex and Whole word toggles of a find row.
+pub(crate) struct PatternToggles {
+    pub(crate) regex: bool,
+    pub(crate) whole_word: bool,
+    pub(crate) on_toggle_regex: ClickHandler,
+    pub(crate) on_toggle_whole_word: ClickHandler,
+}
+
+/// Query field, Match case (plus Regex and Whole word), the result label, previous/next, close,
+/// and an invalid query's error under the field.
+pub(crate) fn render_find_row(row: FindRow, error_color: gpui_kit::Hsla) -> Div {
+    let button = |key: &'static str, icon: LucideIcon, tip: SharedString| {
         Button::new((key, row.id))
             .ghost()
             .xsmall()
             .icon(icon)
             .tooltip(tip)
     };
-    div()
+    let (regex_toggle, whole_word_toggle) = row.pattern_toggles.map_or((None, None), |toggles| {
+        (
+            Some(
+                button(
+                    "regex",
+                    LucideIcon::Regex,
+                    SearchToggle::Regex.tooltip().into(),
+                )
+                .selected(toggles.regex)
+                .on_click(toggles.on_toggle_regex),
+            ),
+            Some(
+                button(
+                    "whole-word",
+                    LucideIcon::WholeWord,
+                    SearchToggle::WholeWord.tooltip().into(),
+                )
+                .selected(toggles.whole_word)
+                .on_click(toggles.on_toggle_whole_word),
+            ),
+        )
+    });
+    let controls = div()
         .flex()
         .items_center()
         .gap_1()
@@ -426,22 +560,38 @@ pub(crate) fn render_find_row(row: FindRow) -> Div {
                 .child(Input::new(&row.query).small()),
         )
         .child(
-            button("match-case", IconName::CaseSensitive, "Match case")
-                .selected(row.match_case)
-                .on_click(row.on_toggle_case),
+            button(
+                "match-case",
+                LucideIcon::CaseSensitive,
+                SearchToggle::MatchCase.tooltip().into(),
+            )
+            .selected(row.match_case)
+            .on_click(row.on_toggle_case),
         )
+        .children(whole_word_toggle)
+        .children(regex_toggle)
         .child(div().text_xs().child(row.label))
         .child(
-            button("find-prev", IconName::ChevronLeft, "Previous match")
-                .disabled(!row.has_matches)
-                .on_click(row.on_previous),
+            button(
+                "find-prev",
+                LucideIcon::ChevronLeft,
+                "Previous match".into(),
+            )
+            .disabled(!row.has_matches)
+            .on_click(row.on_previous),
         )
         .child(
-            button("find-next", IconName::ChevronRight, "Next match")
+            button("find-next", LucideIcon::ChevronRight, "Next match".into())
                 .disabled(!row.has_matches)
                 .on_click(row.on_next),
         )
-        .child(button("find-close", IconName::Close, "Close (Esc)").on_click(row.on_close))
+        .child(
+            button("find-close", LucideIcon::Close, "Close (Esc)".into()).on_click(row.on_close),
+        );
+    div().flex().flex_col().gap_0p5().child(controls).children(
+        row.error
+            .map(|error| div().text_xs().text_color(error_color).child(error)),
+    )
 }
 
 /// End caret for a Project Search match selection starting at `start`.
