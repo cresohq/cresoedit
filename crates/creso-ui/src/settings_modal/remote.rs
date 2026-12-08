@@ -1,21 +1,26 @@
 //! Settings → Remote tab: toggleable mobile companion server, LAN/reverse-proxy configuration,
 //! native GPUI QR-code pairing, and paired-device revocation.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+mod devices;
+mod pairing;
+mod qr;
+mod status;
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
-use creso_remote::{PairedDeviceInfo, QrMatrix, RemoteServerStatus};
 use gpui_kit::component::{
     ActiveTheme, Sizable,
-    button::{Button, ButtonVariants},
+    button::Button,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
 use gpui_kit::{
-    AppContext, Bounds, ClipboardItem, Context, Div, Entity, IntoElement, ParentElement, Styled,
-    Subscription, Window, canvas, div, fill, point, px, rems, rgb, size,
+    AppContext, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription, Window,
+    div, rems,
 };
 
+use self::devices::render_remote_devices_card;
+use self::pairing::render_remote_pairing_card;
+use self::status::render_remote_status_banner;
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
 use crate::remote_bridge::RemoteService;
@@ -24,19 +29,6 @@ use crate::workspace::CresoWorkspace;
 /// GitHub setup guide for Remote Companion (LAN, nginx HTTPS PWA install, Tailscale Serve).
 const REMOTE_GUIDE_URL: &str =
     "https://github.com/cresohq/cresoedit/blob/main/docs/remote-companion.md";
-
-/// Standard ISO/IEC 18004 QR quiet zone width in modules on every side.
-const QR_QUIET_MODULES: usize = 4;
-
-/// Target rendered QR card side length in logical pixels (including quiet zone).
-const QR_TARGET_SIDE_PX: f32 = 216.0;
-
-/// Horizontal run of consecutive dark QR modules inside one row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DarkQrRun {
-    start_x: usize,
-    len: usize,
-}
 
 impl CresoWorkspace {
     pub(crate) fn build_remote_settings_inputs(
@@ -114,7 +106,7 @@ impl CresoWorkspace {
             },
         );
         if server.query().is_empty() {
-            server.child(self.render_remote_status_banner(&status, cx));
+            server.child(render_remote_status_banner(&status, cx));
         }
         let mut pairing = SettingsSection::new(
             "Pair a Phone or Browser",
@@ -124,7 +116,7 @@ impl CresoWorkspace {
         pairing.row(
             "Connect a mobile device",
             &["qr code", "pair", "phone"],
-            |_| self.render_remote_pairing_card(&status, cx),
+            |_| render_remote_pairing_card(&status, cx),
         );
 
         let devices = RemoteService::list_devices(cx);
@@ -134,7 +126,7 @@ impl CresoWorkspace {
             &["devices", "revoke", "token", "security"],
         );
         paired.row("Paired devices", &["revoke", "disconnect"], |_| {
-            self.render_remote_devices_card(&devices, cx)
+            render_remote_devices_card(&devices, cx)
         });
 
         settings_page([
@@ -227,152 +219,6 @@ impl CresoWorkspace {
             },
         );
         network.finish(muted)
-    }
-
-    fn render_remote_status_banner(
-        &self,
-        status: &RemoteServerStatus,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let _ = self;
-        match status {
-            RemoteServerStatus::Stopped => div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_2p5()
-                .py_1p5()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .child(
-                    div()
-                        .w(px(8.0))
-                        .h(px(8.0))
-                        .rounded_full()
-                        .bg(theme.muted_foreground),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("Server stopped — no open ports or background threads."),
-                ),
-            RemoteServerStatus::Running {
-                bound_addr,
-                access_url,
-                connected_clients,
-            } => Self::render_running_status_banner(bound_addr, access_url, *connected_clients, cx),
-            RemoteServerStatus::Failed(err) => div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .px_2p5()
-                .py_1p5()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .min_w(px(0.0))
-                        .child(
-                            div()
-                                .w(px(8.0))
-                                .h(px(8.0))
-                                .rounded_full()
-                                .flex_shrink_0()
-                                .bg(rgb(0x00ef_4444)),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(0x00ef_4444))
-                                .child(format!("Failed to start: {err}")),
-                        ),
-                )
-                .child(
-                    Button::new("settings-remote-retry")
-                        .small()
-                        .label("Retry")
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            RemoteService::restart(cx);
-                        })),
-                ),
-        }
-    }
-
-    fn render_running_status_banner(
-        bound_addr: &str,
-        access_url: &str,
-        connected_clients: usize,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let url_copy = access_url.to_owned();
-        let clients_label = if connected_clients == 1 {
-            String::from("1 connected")
-        } else {
-            format!("{connected_clients} connected")
-        };
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .px_2p5()
-            .py_1p5()
-            .rounded_md()
-            .bg(theme.sidebar)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .min_w(px(0.0))
-                    .child(
-                        div()
-                            .w(px(8.0))
-                            .h(px(8.0))
-                            .rounded_full()
-                            .bg(rgb(0x0022_c55e)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.foreground)
-                                    .child(format!("Running on {bound_addr} · {clients_label}")),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(format!("URL: {access_url}")),
-                            ),
-                    ),
-            )
-            .child(
-                Button::new("settings-remote-copy-url")
-                    .small()
-                    .label("Copy URL")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(url_copy.clone()));
-                        this.set_info("Copied remote URL to clipboard.");
-                        cx.notify();
-                    })),
-            )
     }
 
     fn render_remote_bind_mode_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
@@ -473,254 +319,6 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_remote_pairing_card(
-        &self,
-        status: &RemoteServerStatus,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let _ = self;
-        if !matches!(status, RemoteServerStatus::Running { .. }) {
-            return div()
-                .px_2p5()
-                .py_2()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child("Enable Remote Companion above to generate a pairing QR code.");
-        }
-
-        let Some((pairing, pairing_url, qr)) = RemoteService::active_pairing_display(cx) else {
-            return Self::render_idle_pairing_prompt(cx);
-        };
-
-        Self::render_active_pairing_qr(&pairing, pairing_url, &qr, cx)
-    }
-
-    fn render_idle_pairing_prompt(cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_3()
-            .py_2p5()
-            .rounded_md()
-            .bg(theme.sidebar)
-            .border_1()
-            .border_color(theme.primary)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme.foreground)
-                            .child("Pair a Phone or Mobile Browser"),
-                    )
-                    .child(div().text_xs().text_color(theme.muted_foreground).child(
-                        "Generates a one-time QR code & 12-character code (valid 2 minutes).",
-                    )),
-            )
-            .child(
-                Button::new("settings-remote-start-pair")
-                    .primary()
-                    .small()
-                    .label("Pair Device")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Err(err) = RemoteService::start_pairing(cx) {
-                            this.set_error(err);
-                        }
-                        cx.notify();
-                    })),
-            )
-    }
-
-    fn render_active_pairing_qr(
-        pairing: &creso_remote::ActivePairing,
-        pairing_url: String,
-        qr: &QrMatrix,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let remaining = pairing.remaining_secs();
-        let code_copy = pairing.code.clone();
-        let url_copy = pairing_url.clone();
-
-        div()
-            .flex()
-            .flex_row()
-            .items_start()
-            .gap_3()
-            .px_2p5()
-            .py_2p5()
-            .rounded_md()
-            .bg(theme.sidebar)
-            .child(render_qr_matrix(qr))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.foreground)
-                            .child("Scan with your phone camera"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(format!(
-                                "One-time code: {}  (expires in {remaining}s)",
-                                pairing.code
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(pairing_url),
-                    )
-                    .child(Self::render_pairing_action_buttons(url_copy, code_copy, cx)),
-            )
-    }
-
-    fn render_pairing_action_buttons(
-        url_copy: String,
-        code_copy: String,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .gap_1p5()
-            .pt_1()
-            .child(
-                Button::new("settings-remote-copy-pair-url")
-                    .small()
-                    .label("Copy Link")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(url_copy.clone()));
-                        this.set_info("Copied pairing link.");
-                        cx.notify();
-                    })),
-            )
-            .child(
-                Button::new("settings-remote-copy-pair-code")
-                    .small()
-                    .label("Copy Code")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(code_copy.clone()));
-                        this.set_info("Copied pairing code.");
-                        cx.notify();
-                    })),
-            )
-            .child(
-                Button::new("settings-remote-cancel-pair")
-                    .small()
-                    .label("Cancel")
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        RemoteService::cancel_pairing(cx);
-                    })),
-            )
-    }
-
-    fn render_remote_devices_card(
-        &self,
-        devices: &[PairedDeviceInfo],
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let _ = self;
-        if devices.is_empty() {
-            return div()
-                .px_2p5()
-                .py_2()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child("No devices paired yet.");
-        }
-
-        let now_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let mut container = div().flex().flex_col().gap_1p5();
-        for device in devices {
-            let id_for_btn = device.id.clone();
-            let btn_id = format!("settings-remote-revoke-{}", device.id);
-            let meta_line =
-                format_device_activity(device.created_at_secs, device.last_seen_at_secs, now_secs);
-            container = container.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .px_2p5()
-                    .py_1p5()
-                    .rounded_md()
-                    .bg(theme.sidebar)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.foreground)
-                                    .child(device.label.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(meta_line),
-                            ),
-                    )
-                    .child(
-                        Button::new(btn_id)
-                            .small()
-                            .label("Revoke")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                RemoteService::revoke_device(&id_for_btn, cx);
-                                this.set_info("Revoked remote device.");
-                                cx.notify();
-                            })),
-                    ),
-            );
-        }
-
-        if devices.len() > 1 {
-            container = container.child(
-                div().flex().justify_end().pt_0p5().child(
-                    Button::new("settings-remote-revoke-all")
-                        .small()
-                        .label("Revoke All Devices")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            RemoteService::revoke_all_devices(cx);
-                            this.set_info("Revoked all remote devices.");
-                            cx.notify();
-                        })),
-                ),
-            );
-        }
-        container
-    }
-
     pub(crate) fn toggle_remote_enabled(
         &mut self,
         _window: &mut Window,
@@ -776,122 +374,17 @@ impl CresoWorkspace {
             }
         }
 
-        let trimmed_url = raw_url.trim().trim_end_matches('/').to_owned();
-        if !trimmed_url.is_empty()
-            && !trimmed_url.starts_with("http://")
-            && !trimmed_url.starts_with("https://")
-        {
-            self.set_error("Public URL must start with http:// or https:// (or be empty).");
-            cx.notify();
-            return;
+        match normalize_public_url(&raw_url) {
+            Ok(url) => self.config.remote.public_url = url,
+            Err(err) => {
+                self.set_error(err);
+                cx.notify();
+                return;
+            }
         }
-        self.config.remote.public_url = trimmed_url;
         self.persist_config_async(cx);
         self.set_info("Saved Remote Companion settings.");
         cx.notify();
-    }
-}
-
-fn qr_layout_metrics(qr_size: usize) -> (f32, f32) {
-    let total_modules = qr_size.saturating_add(QR_QUIET_MODULES.saturating_mul(2));
-    let total_units = f32::from(u16::try_from(total_modules).unwrap_or(u16::MAX)).max(1.0);
-    // Exact integer module size avoids subpixel misalignment across rows.
-    let module_px = (QR_TARGET_SIDE_PX / total_units).floor().clamp(3.0, 6.0);
-    let side_px = module_px * total_units;
-    (module_px, side_px)
-}
-
-fn render_qr_matrix(qr: &QrMatrix) -> Div {
-    let (module_px, side_px) = qr_layout_metrics(qr.size);
-    let rows: Vec<Vec<DarkQrRun>> = qr
-        .modules
-        .iter()
-        .map(|row| compress_dark_qr_runs(row))
-        .collect();
-
-    div()
-        .w(px(side_px))
-        .h(px(side_px))
-        .flex_shrink_0()
-        .rounded_sm()
-        .overflow_hidden()
-        .bg(rgb(0x00ff_ffff))
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, (), window, _| {
-                    window.paint_quad(fill(bounds, rgb(0x00ff_ffff)));
-                    for (y, runs) in rows.iter().enumerate() {
-                        let y_units = f32::from(
-                            u16::try_from(y.saturating_add(QR_QUIET_MODULES)).unwrap_or(u16::MAX),
-                        );
-                        let top = bounds.origin.y + px(y_units * module_px);
-                        for run in runs {
-                            let x_units = f32::from(
-                                u16::try_from(run.start_x.saturating_add(QR_QUIET_MODULES))
-                                    .unwrap_or(u16::MAX),
-                            );
-                            let len_units = f32::from(u16::try_from(run.len).unwrap_or(u16::MAX));
-                            let quad = Bounds::new(
-                                point(bounds.origin.x + px(x_units * module_px), top),
-                                size(px(len_units * module_px), px(module_px)),
-                            );
-                            window.paint_quad(fill(quad, rgb(0x0000_0000)));
-                        }
-                    }
-                },
-            )
-            .w(px(side_px))
-            .h(px(side_px)),
-        )
-}
-
-fn compress_dark_qr_runs(row: &[bool]) -> Vec<DarkQrRun> {
-    let mut runs: Vec<DarkQrRun> = Vec::new();
-    let mut x = 0_usize;
-    while x < row.len() {
-        if row.get(x).copied() == Some(true) {
-            let start_x = x;
-            while row.get(x).copied() == Some(true) {
-                x = x.saturating_add(1);
-            }
-            runs.push(DarkQrRun {
-                start_x,
-                len: x.saturating_sub(start_x),
-            });
-        } else {
-            x = x.saturating_add(1);
-        }
-    }
-    runs
-}
-
-fn format_device_activity(created_at_secs: u64, last_seen_secs: u64, now_secs: u64) -> String {
-    let last_active = format_relative_age(last_seen_secs, now_secs);
-    let added = format_relative_age(created_at_secs, now_secs);
-    format!("Last active {last_active} · Added {added}")
-}
-
-fn format_relative_age(ts_secs: u64, now_secs: u64) -> String {
-    if ts_secs == 0 {
-        return String::from("unknown");
-    }
-    let delta = now_secs.saturating_sub(ts_secs);
-    if delta < 45 {
-        String::from("just now")
-    } else if delta < 3_600 {
-        let mins = (delta / 60).max(1);
-        format!("{mins}m ago")
-    } else if delta < 86_400 {
-        let hours = delta / 3_600;
-        format!("{hours}h ago")
-    } else {
-        let days = delta / 86_400;
-        if days == 1 {
-            String::from("1 day ago")
-        } else {
-            format!("{days} days ago")
-        }
     }
 }
 
@@ -906,6 +399,16 @@ fn parse_remote_port(raw: &str) -> Result<u16, String> {
         ));
     }
     Ok(parsed)
+}
+
+/// Trims whitespace and trailing slashes from the public URL; it must be empty or use HTTP(S).
+fn normalize_public_url(raw: &str) -> Result<String, &'static str> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        Ok(trimmed.to_owned())
+    } else {
+        Err("Public URL must start with http:// or https:// (or be empty).")
+    }
 }
 
 #[cfg(test)]
