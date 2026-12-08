@@ -3,8 +3,11 @@
 //! - `async_task_*` session updates (AIR `asyncTasks` capability): background shell commands,
 //!   monitors, subagents, and the "turn" task that marks a turn Claude Code started on its own.
 //! - `ScheduleWakeup` tool calls: a wake-up the agent set for itself.
+//!
+//! Other agents' background shell commands are read from their own tool calls ([`shells`]).
 
 mod output;
+mod shells;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -13,6 +16,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 
 use self::output::{OUTPUT_SUFFIX, output_file_field, task_output_paths};
+pub(super) use self::shells::ShellTaskTracker;
 use super::mapping::acp_update_kind;
 use crate::{
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, ProviderId, ScheduledWakeup,

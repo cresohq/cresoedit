@@ -5,7 +5,8 @@
 //!   background: `… Output is being written to: /tmp/…/tasks/<task id>.output. …`. Older
 //!   adapters only pass that text on, so the path is read from there.
 //!
-//! Codex and Cursor report no background shell tasks, so they have no output source.
+//! Codex streams its output instead; CresoEdit writes that to a file (`protocol/codex/background.rs`).
+//! Copilot and Qwen Code name no output file, and Cursor reports no background commands at all.
 
 use std::path::PathBuf;
 

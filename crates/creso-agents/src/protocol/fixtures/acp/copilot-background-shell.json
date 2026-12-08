@@ -1,0 +1,134 @@
+[
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_lFo0H4AjcxiBhamq5Yz2ZeUx",
+    "title": "sleep 20; echo bg-done",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "command": "sleep 20; echo bg-done",
+      "description": "Start background sleep command",
+      "mode": "async",
+      "detach": true,
+      "initial_wait": 30
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_lFo0H4AjcxiBhamq5Yz2ZeUx",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "<command started in detached background with shellId: 0>"
+        }
+      }
+    ],
+    "rawOutput": {
+      "content": "<command started in detached background with shellId: 0>",
+      "detailedContent": "<command started in detached background with shellId: 0>",
+      "structuredContent": {
+        "shellId": "0"
+      }
+    }
+  },
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_p2NFRK9IUwgJTLtk5BO89sTN",
+    "title": "echo fg-done",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "command": "echo fg-done",
+      "description": "Run foreground echo command",
+      "mode": "sync",
+      "initial_wait": 30
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_p2NFRK9IUwgJTLtk5BO89sTN",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "fg-done\n"
+        }
+      }
+    ]
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_p2NFRK9IUwgJTLtk5BO89sTN",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "fg-done\n<shellId: 1 completed with exit code 0>"
+        }
+      }
+    ],
+    "rawOutput": {
+      "content": "fg-done\n<shellId: 1 completed with exit code 0>",
+      "detailedContent": "fg-done\n<shellId: 1 completed with exit code 0>",
+      "contents": [
+        {
+          "type": "shell_exit",
+          "shellId": "1",
+          "exitCode": 0,
+          "cwd": "/tmp/project",
+          "outputPreview": "fg-done\n"
+        }
+      ],
+      "structuredContent": {
+        "shellId": "1"
+      }
+    }
+  },
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "1901a275-469f-456d-9569-72bc4580a433",
+    "title": "Reading shell output",
+    "kind": "read",
+    "status": "pending",
+    "rawInput": {
+      "shellId": "0",
+      "delay": 0
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "1901a275-469f-456d-9569-72bc4580a433",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "Output:\nbg-done\n<detached command with shellId: 0 completed with exit code 0>"
+        }
+      }
+    ],
+    "rawOutput": {
+      "content": "Output:\nbg-done\n<detached command with shellId: 0 completed with exit code 0>",
+      "detailedContent": "Output:\nbg-done\n<detached command with shellId: 0 completed with exit code 0>",
+      "contents": [
+        {
+          "type": "shell_exit",
+          "shellId": "0",
+          "exitCode": 0,
+          "cwd": "/tmp/project",
+          "outputPreview": "bg-done"
+        }
+      ],
+      "structuredContent": {
+        "shellId": "0"
+      }
+    }
+  }
+]

@@ -1,0 +1,67 @@
+[
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_jPGenA3gqcjFNgaX2fEcGcVG",
+    "title": "sleep 120; echo late",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "command": "sleep 120; echo late",
+      "description": "Start delayed echo in detached shell",
+      "mode": "async",
+      "detach": true
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_jPGenA3gqcjFNgaX2fEcGcVG",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "<command started in detached background with shellId: 0>"
+        }
+      }
+    ],
+    "rawOutput": {
+      "content": "<command started in detached background with shellId: 0>",
+      "detailedContent": "<command started in detached background with shellId: 0>",
+      "structuredContent": {
+        "shellId": "0"
+      }
+    }
+  },
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_WRQUXpQD3Fv29sQGfl8K89X1",
+    "title": "Stopping shell session",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "shellId": "0"
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_WRQUXpQD3Fv29sQGfl8K89X1",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": {
+          "type": "text",
+          "text": "<command with id: 0 stopped>"
+        }
+      }
+    ],
+    "rawOutput": {
+      "content": "<command with id: 0 stopped>",
+      "detailedContent": "<command with id: 0 stopped>",
+      "structuredContent": {
+        "shellId": "0"
+      }
+    }
+  }
+]

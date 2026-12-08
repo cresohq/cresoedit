@@ -3,6 +3,7 @@
 //! Speaks natively to the official Codex app-server protocol (`initialize`, `model/list`,
 //! `thread/*`, `turn/*`, `account/read`, `account/rateLimits/read`, and bidirectional approvals).
 
+mod background;
 mod mapping;
 mod models;
 mod session;

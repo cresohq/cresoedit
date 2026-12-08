@@ -1,0 +1,52 @@
+[
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-0\nfc_c46ceac5-0316-4d58-bd96-30002278df21_0",
+    "title": "`sleep 20; echo bg-done`",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "command": "sleep 20; echo bg-done"
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-0\nfc_c46ceac5-0316-4d58-bd96-30002278df21_0",
+    "status": "in_progress"
+  },
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-1\nfc_c46ceac5-0316-4d58-bd96-30002278df21_1",
+    "title": "`echo fg-done`",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+      "command": "echo fg-done"
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-1\nfc_c46ceac5-0316-4d58-bd96-30002278df21_1",
+    "status": "in_progress"
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-0\nfc_c46ceac5-0316-4d58-bd96-30002278df21_0",
+    "status": "completed",
+    "rawOutput": {
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call-869316c1-fe9e-49e3-a0a2-d093a453d989-1\nfc_c46ceac5-0316-4d58-bd96-30002278df21_1",
+    "status": "completed",
+    "rawOutput": {
+      "exitCode": 0,
+      "stdout": "fg-done\n",
+      "stderr": ""
+    }
+  }
+]
