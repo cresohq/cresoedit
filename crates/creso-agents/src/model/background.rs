@@ -90,6 +90,25 @@ impl BackgroundTask {
             None
         }
     }
+
+    /// `Shell · sleep 60`: the task type, then what runs. Shown on the desktop and the phone.
+    #[must_use]
+    pub fn label(&self) -> String {
+        let kind = match self.kind.as_str() {
+            "shell" => "Shell",
+            "monitor" => "Monitor",
+            "workflow" => "Workflow",
+            "agent" | "subagent" => "Subagent",
+            _ => "Background task",
+        };
+        let name = [self.name.trim(), self.description.trim()]
+            .into_iter()
+            .find(|text| !text.is_empty());
+        match name {
+            Some(name) if name != kind => format!("{kind} · {name}"),
+            _ => kind.to_owned(),
+        }
+    }
 }
 
 /// A wake-up the agent scheduled for itself (`ScheduleWakeup`).

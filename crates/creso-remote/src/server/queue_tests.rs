@@ -64,6 +64,8 @@ fn seed_chat(
             message_count: 0,
             updated_at_secs: 0,
             last_error: None,
+            background_task_count: 0,
+            background_wakeup: None,
         },
         messages: Vec::new(),
         models: Vec::new(),
@@ -76,6 +78,7 @@ fn seed_chat(
         connecting_prompt_id: None,
         offers_steering: can_steer,
         can_steer,
+        background_tasks: Vec::new(),
         usage: UsageSnapshot::default(),
     };
     bridge.sync_workspaces(BTreeMap::from([(

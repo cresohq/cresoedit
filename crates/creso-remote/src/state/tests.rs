@@ -87,6 +87,8 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
             message_count: 1,
             updated_at_secs: 10,
             last_error: None,
+            background_task_count: 0,
+            background_wakeup: None,
         },
         messages: vec![Arc::clone(&shared_msg)],
         models: Vec::new(),
@@ -99,6 +101,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         connecting_prompt_id: None,
         offers_steering: false,
         can_steer: false,
+        background_tasks: Vec::new(),
         usage: UsageSnapshot::default(),
     };
     let identical = base.clone();
@@ -127,4 +130,18 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         ..offers.clone()
     };
     assert!(!super::chat_details_equal(&offers, &steerable));
+
+    let background = ChatDetailDto {
+        background_tasks: vec![crate::BackgroundTaskDto {
+            id: String::from("t1"),
+            name: String::from("sleep 60"),
+            kind: String::from("shell"),
+            description: String::from("sleep 60"),
+            label: String::from("Shell · sleep 60"),
+            can_stop: true,
+            state: crate::BackgroundTaskStateDto::Running,
+        }],
+        ..base.clone()
+    };
+    assert!(!super::chat_details_equal(&base, &background));
 }

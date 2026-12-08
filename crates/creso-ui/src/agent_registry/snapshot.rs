@@ -6,15 +6,16 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ArchivedChat, CliStatus, ProviderId,
-    WorkspaceChatStore, resolve_binary,
+    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ArchivedChat, BackgroundWork, CliStatus,
+    ProviderId, WorkspaceChatStore, resolve_binary,
 };
 use creso_remote::{
-    ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto, ProfileOptionDto, ProviderOptionDto,
-    QueuedPromptDto, RemoteRunState, ScheduledPromptDto, WorkspaceOverviewDto, WorkspaceSnapshot,
-    git_dirty_count, git_overview_from_summary,
+    ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
+    ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState, ScheduledPromptDto,
+    WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count, git_overview_from_summary,
 };
 
 use super::runtime::WorkspaceAgentRuntime;
@@ -330,6 +331,30 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.usage.context_used_tokens.hash(hasher);
     session.usage.context_window_tokens.hash(hasher);
     session.usage.total_tokens().hash(hasher);
+    hash_background_remote_state(&session.background, hasher);
+}
+
+/// Hashes what the companion shows of background work: a task starting, changing, or ending, or
+/// the wake-up changing or expiring. A task's output never reaches the hash.
+fn hash_background_remote_state(work: &BackgroundWork, hasher: &mut DefaultHasher) {
+    if work.is_empty() {
+        0_u8.hash(hasher);
+        return;
+    }
+    1_u8.hash(hasher);
+    work.tasks().len().hash(hasher);
+    for task in work.tasks() {
+        task.id.hash(hasher);
+        std::mem::discriminant(&task.state).hash(hasher);
+        task.can_stop.hash(hasher);
+        task.kind.hash(hasher);
+        task.name.hash(hasher);
+        task.description.hash(hasher);
+    }
+    if let Some(wakeup) = work.wakeup(SystemTime::now()) {
+        wakeup.at.hash(hasher);
+        wakeup.reason.hash(hasher);
+    }
 }
 
 /// Hashes a bounded trailing slice so streaming fingerprint checks stay O(1) even for megabyte
@@ -402,6 +427,7 @@ fn session_to_chat_detail(
     st: &AgentSessionState,
     updated_at_secs: u64,
 ) -> ChatDetailDto {
+    let background_tasks = BackgroundTaskDto::from_work(&st.background);
     let summary = ChatSummaryDto {
         chat_id: st.chat_id.clone(),
         workspace_id: workspace_id.to_owned(),
@@ -417,6 +443,8 @@ fn session_to_chat_detail(
         message_count: st.messages.len(),
         updated_at_secs,
         last_error: st.last_error.clone(),
+        background_task_count: background_tasks.len(),
+        background_wakeup: BackgroundWakeupDto::from_work(&st.background, SystemTime::now()),
     };
 
     ChatDetailDto {
@@ -432,6 +460,7 @@ fn session_to_chat_detail(
         connecting_prompt_id: st.connecting_prompt().map(|prompt| prompt.id),
         offers_steering: st.offers_steering(),
         can_steer: st.can_steer(),
+        background_tasks,
         usage: st.usage.clone(),
     }
 }
@@ -452,6 +481,8 @@ fn archived_chat_snapshot(workspace_id: &str, stored: &ArchivedChat) -> Archived
         message_count: stored.message_count,
         updated_at_secs: stored.updated_at_secs,
         last_error: None,
+        background_task_count: 0,
+        background_wakeup: None,
     };
 
     ArchivedChatSnapshot {
@@ -483,6 +514,9 @@ pub(crate) fn workspace_display_name(path: &Path) -> String {
         .filter(|name| !name.is_empty())
         .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
 }
+
+#[cfg(test)]
+mod background_tests;
 
 #[cfg(test)]
 mod connecting_prompt_tests;

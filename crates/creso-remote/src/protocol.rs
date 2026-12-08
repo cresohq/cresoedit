@@ -2,6 +2,7 @@
 //! native companion apps.
 
 mod archive;
+mod background;
 mod new_chat;
 mod queue;
 
@@ -16,6 +17,9 @@ use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
+pub use background::{
+    BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto, StopBackgroundTaskRequest,
+};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
 };
@@ -182,6 +186,20 @@ pub struct ChatSummaryDto {
     pub updated_at_secs: u64,
     /// Last error string if `run_state == Error`.
     pub last_error: Option<String>,
+    /// Number of background tasks the agent still runs (`0` when none or for older hosts).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub background_task_count: usize,
+    /// Wake-up the agent scheduled for itself, while it is pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_wakeup: Option<BackgroundWakeupDto>,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes the field by reference"
+)]
+const fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 /// Full detail payload for a single chat (active or archived).
@@ -216,6 +234,9 @@ pub struct ChatDetailDto {
     /// Whether a steer can go out right now (not while an approval or "Send now" is pending).
     #[serde(default)]
     pub can_steer: bool,
+    /// Background tasks the agent still runs, in the order they started.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub background_tasks: Vec<BackgroundTaskDto>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }
@@ -542,6 +563,15 @@ pub enum RemoteCommand {
         chat_id: String,
         /// Stable scheduled prompt ID.
         prompt_id: u64,
+    },
+    /// Ask the chat's agent to stop one of its background tasks.
+    StopBackgroundTask {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Agent-assigned task ID.
+        task_id: String,
     },
     /// Cancel the active turn in the target chat.
     CancelTurn {

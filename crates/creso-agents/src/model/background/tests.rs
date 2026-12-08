@@ -161,3 +161,21 @@ fn only_shell_tasks_with_a_file_have_followable_output() {
     };
     assert_eq!(monitor.followable_output(), None);
 }
+
+#[test]
+fn label_names_type_and_command() {
+    let labelled = |kind: &str, name: &str| BackgroundTask {
+        kind: kind.to_owned(),
+        name: name.to_owned(),
+        description: name.to_owned(),
+        ..task("t1", BackgroundTaskState::Running)
+    };
+    assert_eq!(labelled("shell", "sleep 60").label(), "Shell · sleep 60");
+    assert_eq!(labelled("monitor", "").label(), "Monitor");
+    assert_eq!(
+        labelled("task", "Background task").label(),
+        "Background task"
+    );
+    assert_eq!(labelled("workflow", "deploy").label(), "Workflow · deploy");
+    assert_eq!(labelled("subagent", "review").label(), "Subagent · review");
+}

@@ -57,6 +57,7 @@ pub(super) async fn handle_chat_detail(
             connecting_prompt_id: None,
             offers_steering: false,
             can_steer: false,
+            background_tasks: Vec::new(),
         })
         .into_response(),
         error => {

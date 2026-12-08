@@ -1,5 +1,6 @@
 //! Axum HTTP + WebSocket server for the CresoEdit remote companion.
 
+mod background;
 mod chat_detail;
 mod new_chat;
 mod origin;
@@ -31,6 +32,7 @@ use crate::protocol::{
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
+use background::handle_stop_background_task;
 use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed};
@@ -296,6 +298,10 @@ fn build_router(state: AppRouterState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/cancel",
             post(handle_cancel_turn),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/background/stop",
+            post(handle_stop_background_task),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/permission",

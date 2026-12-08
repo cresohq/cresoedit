@@ -26,6 +26,7 @@ new version heading.
 ### Remote Companion
 
 - Finished agent replies in the Remote Companion chat have a **Read aloud** button: tap it to hear the reply with your phone's own voice (code blocks, paths, and links are skipped, like on the desktop), and tap **Stop** to end it. Only one reply plays at a time, and CresoEdit sends nothing anywhere for it.
+- The Remote Companion shows when an agent is still busy in the background. In the chat, a strip above the message box lists the running background commands, monitors, and subagents (**Running in background (N)**) and the time of a scheduled wake-up, like the desktop, and **Stop** ends a task the agent can stop. In the chat list, a small badge with the task count marks such a chat without opening it. A project without an open window also stays in the companion while its agent works in the background.
 
 ## 2.4.0
 

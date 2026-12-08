@@ -448,7 +448,7 @@ impl AgentRegistry {
             if !rt.is_window_open() && !rt.root_dir_exists {
                 continue;
             }
-            if !rt.is_window_open() && !rt.pinned_for_remote && !rt.has_active_work() {
+            if !rt.is_window_open() && !rt.shows_without_window() {
                 continue;
             }
             hash_workspace_remote_state(
@@ -489,7 +489,7 @@ impl AgentRegistry {
                 if !rt.is_window_open() && !rt.root_dir_exists {
                     continue;
                 }
-                if !rt.is_window_open() && !rt.pinned_for_remote && !rt.has_active_work() {
+                if !rt.is_window_open() && !rt.shows_without_window() {
                     continue;
                 }
                 let live_git = open_window_git.get(path).map(std::sync::Arc::as_ref);

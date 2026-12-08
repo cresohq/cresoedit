@@ -1,4 +1,5 @@
 import { api, RemoteSocket } from "/api.js";
+import { buildBackgroundBadge, fillBackgroundSlot } from "/background.js";
 import {
   isModelOption,
   isThoughtOption,
@@ -903,6 +904,8 @@ function renderChatList(container, chats, isArchive) {
       meta.append(el("span", "chip", chat.selected_model));
     }
     meta.append(el("span", "", `${chat.message_count} msg`));
+    const background = isArchive ? null : buildBackgroundBadge(chat);
+    if (background) meta.append(background);
 
     card.append(top, meta);
     if (chat.last_error) {
@@ -1135,6 +1138,12 @@ function renderChatInto(container, showBackButton) {
   fillApprovalSlot(approvalContainer, workspaceId, chatId, detail);
   container.append(approvalContainer);
 
+  // Background tasks and wake-up of the agent (empty when there are none)
+  const backgroundSlot = el("div");
+  backgroundSlot.id = "chat-background-slot";
+  if (!isArchived) fillBackgroundSlot(backgroundSlot, detail, backgroundActions());
+  container.append(backgroundSlot);
+
   // Scheduled + Queued Prompt Strips
   const scheduledSlot = el("div");
   scheduledSlot.id = "chat-scheduled-slot";
@@ -1179,6 +1188,11 @@ function renderChatTimelineOnly() {
 
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
+
+  const backgroundSlot = document.getElementById("chat-background-slot");
+  if (backgroundSlot && !detail.summary.archived) {
+    fillBackgroundSlot(backgroundSlot, detail, backgroundActions());
+  }
 
   const scheduledSlot = document.getElementById("chat-scheduled-slot");
   if (scheduledSlot) fillScheduledSlot(scheduledSlot, detail);
@@ -1945,6 +1959,26 @@ function refreshQueueSlot(chat) {
   if (scheduledSlot) fillScheduledSlot(scheduledSlot, chat.detail);
   const slot = document.getElementById("chat-queue-slot");
   if (slot) fillQueueSlot(slot, chat.detail);
+}
+
+/** Stop and refresh actions of the background strip for the open chat. */
+function backgroundActions() {
+  const chat = state.openChat;
+  const refresh = () => {
+    const slot = document.getElementById("chat-background-slot");
+    if (slot && state.openChat === chat) fillBackgroundSlot(slot, chat.detail, actions);
+  };
+  const stop = async (taskId) => {
+    try {
+      await api.stopBackgroundTask(chat.workspaceId, chat.chatId, taskId);
+      return true;
+    } catch (err) {
+      showToast(err.message, "error");
+      return false;
+    }
+  };
+  const actions = { refresh, stop };
+  return actions;
 }
 
 async function sendScheduledPromptFromChat(chat, promptId) {
