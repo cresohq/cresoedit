@@ -1,14 +1,31 @@
+//! The Git diff preview in the center pane: header row and diff or image body.
+//!
+//! In the header the title takes only the space the buttons leave and truncates. Actions that do
+//! not fit (see [`DiffHeaderMeasure`]) move into a `…` menu before the close button, which always
+//! stays. A canvas measures the header while it paints and asks for one more render only when
+//! the measured width changes which actions fit.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
+use super::diff_header::{
+    CLOSE_LABEL, DiffHeaderAction, DiffHeaderKind, DiffHeaderMeasure, DiffScope,
+    OVERFLOW_BUTTON_REMS, TEXT_REMS, header_actions,
+};
 use super::{ActiveDiffView, ActiveImageDiff};
 use crate::workspace::CresoWorkspace;
 use gpui_kit::component::{
-    ActiveTheme,
+    ActiveTheme, Sizable as _,
+    button::{Button, ButtonVariants as _},
     diff::{Diff, DiffMode},
+    menu::{DropdownMenu as _, PopupMenuItem},
+    tooltip::Tooltip,
 };
 use gpui_kit::{
-    Context, Div, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    StatefulInteractiveElement, Styled, StyledImage, Window, div, img, px, relative,
+    Anchor, App, Bounds, Context, Div, Image, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage,
+    TextRun, Window, black, canvas, div, img, px, relative, rems,
 };
 
 impl CresoWorkspace {
@@ -17,7 +34,7 @@ impl CresoWorkspace {
         label: &'static str,
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
         cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         let theme = cx.theme();
         let button_surface = theme.secondary;
         let button_hover = theme.secondary_hover;
@@ -25,6 +42,9 @@ impl CresoWorkspace {
 
         div()
             .id(id)
+            .debug_selector(|| id.into())
+            .flex_shrink_0()
+            .whitespace_nowrap()
             .px_2()
             .py_0p5()
             .rounded_sm()
@@ -39,143 +59,162 @@ impl CresoWorkspace {
             .child(label)
     }
 
-    fn render_diff_header_actions(
-        diff: &ActiveDiffView,
-        mode_label: Option<&'static str>,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let repo_root_stage = diff.repo_root.clone();
-        let repo_root_branch = diff.repo_root.clone();
-        let repo_root_open = diff.repo_root.clone();
-        let rel_for_open = diff.rel_path.clone();
-        let rel_for_stage = diff.rel_path.clone();
-        let is_staged = diff.staged;
-        let is_conflict = diff.is_conflict;
-        let is_commit = diff.commit_rev.is_some();
-        let is_image = diff.image.is_some();
-        let can_hunk =
-            !is_conflict && !is_commit && !is_image && !diff.untracked && !diff.hunks.is_empty();
-
-        let mut actions = div().flex().flex_row().items_center().gap_1p5();
-
-        if let Some(mode_label) = mode_label {
-            actions = actions.child(Self::diff_header_button(
-                "diff-toggle-mode",
-                mode_label,
-                |this, _, cx| this.toggle_diff_mode(cx),
-                cx,
-            ));
-        }
-
-        if can_hunk {
-            let hunk_label = if is_staged {
-                "Unstage Hunk"
-            } else {
-                "Stage Hunk"
-            };
-            actions = actions.child(Self::diff_header_button(
-                "diff-hunk-apply",
-                hunk_label,
-                move |this, window, cx| {
-                    this.git_apply_selected_hunk_async(is_staged, false, window, cx);
-                },
-                cx,
-            ));
-            if !is_staged {
-                actions = actions.child(Self::diff_header_button(
-                    "diff-hunk-discard",
-                    "Discard Hunk",
-                    |this, window, cx| {
-                        this.git_apply_selected_hunk_async(false, true, window, cx);
-                    },
-                    cx,
-                ));
+    /// Runs a header action on the diff that is open.
+    fn run_diff_header_action(
+        &mut self,
+        action: DiffHeaderAction,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(diff) = &self.git.active_diff else {
+            return;
+        };
+        let repo_root = diff.repo_root.clone();
+        let rel_path = diff.rel_path.clone();
+        let commit_rev = diff.commit_rev.clone();
+        match action {
+            DiffHeaderAction::ToggleMode { .. } => self.toggle_diff_mode(cx),
+            DiffHeaderAction::ApplyHunk { staged } => {
+                self.git_apply_selected_hunk_async(staged, false, window, cx);
+            }
+            DiffHeaderAction::DiscardHunk => {
+                self.git_apply_selected_hunk_async(false, true, window, cx);
+            }
+            DiffHeaderAction::StageFile { staged: true } => {
+                self.git_unstage_file_async(repo_root, rel_path, window, cx);
+            }
+            DiffHeaderAction::StageFile { staged: false } => {
+                self.git_stage_file_async(repo_root, rel_path, window, cx);
+            }
+            DiffHeaderAction::BranchFrom => {
+                if let Some(rev) = commit_rev {
+                    self.open_create_branch(repo_root, Some(rev), window, cx);
+                }
+            }
+            DiffHeaderAction::OpenInEditor => {
+                self.open_git_file_in_editor(&repo_root, &rel_path, window, cx);
             }
         }
-
-        if !is_conflict && !is_commit {
-            actions = actions.child(Self::diff_header_button(
-                "diff-stage-toggle",
-                if is_staged { "Unstage" } else { "Stage" },
-                move |this, window, cx| {
-                    if is_staged {
-                        this.git_unstage_file_async(
-                            repo_root_stage.clone(),
-                            rel_for_stage.clone(),
-                            window,
-                            cx,
-                        );
-                    } else {
-                        this.git_stage_file_async(
-                            repo_root_stage.clone(),
-                            rel_for_stage.clone(),
-                            window,
-                            cx,
-                        );
-                    }
-                },
-                cx,
-            ));
-        }
-
-        if let Some(rev) = diff.commit_rev.clone() {
-            actions = actions.child(Self::diff_header_button(
-                "diff-commit-branch-from",
-                "Branch from…",
-                move |this, window, cx| {
-                    this.open_create_branch(
-                        repo_root_branch.clone(),
-                        Some(rev.clone()),
-                        window,
-                        cx,
-                    );
-                },
-                cx,
-            ));
-        }
-
-        actions
-            .child(Self::diff_header_button(
-                "diff-open-in-editor",
-                "Open in Editor",
-                move |this, window, cx| {
-                    this.open_git_file_in_editor(&repo_root_open, &rel_for_open, window, cx);
-                },
-                cx,
-            ))
-            .child(Self::diff_header_button(
-                "diff-close-btn",
-                "×",
-                Self::close_diff_view,
-                cx,
-            ))
     }
 
-    pub(crate) fn render_diff_pane(diff: &ActiveDiffView, cx: &Context<'_, Self>) -> Div {
+    /// The `…` button listing the actions that did not fit.
+    fn render_diff_overflow_menu(
+        hidden: Vec<DiffHeaderAction>,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let workspace = cx.weak_entity();
+        Button::new("diff-header-more")
+            .debug_selector(|| "diff-header-more".into())
+            .xsmall()
+            .secondary()
+            .label("…")
+            .tooltip("More actions")
+            .w(rems(OVERFLOW_BUTTON_REMS))
+            .flex_shrink_0()
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
+                for &action in &hidden {
+                    let workspace = workspace.clone();
+                    menu = menu.item(PopupMenuItem::new(action.label()).on_click(
+                        move |_, window, cx| {
+                            let _ = workspace.update(cx, |this, cx| {
+                                this.run_diff_header_action(action, window, cx);
+                            });
+                        },
+                    ));
+                }
+                menu
+            })
+    }
+
+    fn render_diff_header(
+        diff: &ActiveDiffView,
+        measure: &Rc<RefCell<DiffHeaderMeasure>>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let header_surface = theme.sidebar;
         let border_color = theme.border;
         let heading_text = theme.foreground;
         let muted_text = theme.muted_foreground;
 
-        let mode_label = diff
-            .state
-            .as_ref()
-            .map(|state| match state.read(cx).mode() {
-                DiffMode::Split => "View: Split",
-                _ => "View: Unified",
-            });
-        let scope_label = if diff.commit_rev.is_some() {
-            "Commit"
-        } else if diff.is_conflict {
-            "Conflict"
-        } else if diff.staged {
-            "Staged"
-        } else if diff.untracked {
-            "Untracked"
-        } else {
-            "Unstaged"
+        let scope = DiffScope::of(diff);
+        let kind = DiffHeaderKind {
+            scope,
+            split: diff
+                .state
+                .as_ref()
+                .map(|state| matches!(state.read(cx).mode(), DiffMode::Split)),
+            image: diff.image.is_some(),
+            has_hunks: !diff.hunks.is_empty(),
         };
+        let actions = header_actions(kind);
+        let inline = measure.borrow().inline_count(&actions);
+        let (shown, hidden) = actions
+            .split_at_checked(inline)
+            .unwrap_or((actions.as_slice(), &[]));
+
+        let mut buttons = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .min_w(px(0.0))
+            .overflow_hidden();
+        for &action in shown {
+            buttons = buttons.child(Self::diff_header_button(
+                action.id(),
+                action.label(),
+                move |this, window, cx| this.run_diff_header_action(action, window, cx),
+                cx,
+            ));
+        }
+        if !hidden.is_empty() {
+            buttons = buttons.child(Self::render_diff_overflow_menu(hidden.to_vec(), cx));
+        }
+        let close =
+            Self::diff_header_button("diff-close-btn", CLOSE_LABEL, Self::close_diff_view, cx)
+                .ml_1p5();
+
+        div()
+            .debug_selector(|| "diff-header".into())
+            .relative()
+            .flex()
+            .flex_row()
+            .items_center()
+            .flex_shrink_0()
+            .h(px(36.0))
+            .px_3()
+            .bg(header_surface)
+            .border_b_1()
+            .border_color(border_color)
+            .child(Self::render_diff_title(
+                diff,
+                scope,
+                heading_text,
+                muted_text,
+            ))
+            .child(buttons)
+            .child(close)
+            .child(
+                canvas(
+                    measure_diff_header(measure.clone(), actions, inline),
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+    }
+
+    /// `Diff: <path>` and the scope label, truncated to the space the buttons leave. The full
+    /// path is in the tooltip.
+    fn render_diff_title(
+        diff: &ActiveDiffView,
+        scope: DiffScope,
+        heading_text: gpui_kit::Hsla,
+        muted_text: gpui_kit::Hsla,
+    ) -> impl IntoElement {
         let title_prefix = if diff.image.is_some() {
             "Image"
         } else if diff.commit_rev.is_some() {
@@ -185,33 +224,45 @@ impl CresoWorkspace {
         } else {
             "Diff"
         };
+        let path = SharedString::from(diff.rel_path.clone());
 
-        let header = div()
+        div()
+            .id("diff-header-title")
+            .debug_selector(|| "diff-header-title".into())
             .flex()
             .flex_row()
             .items_center()
-            .justify_between()
-            .h(px(36.0))
-            .px_3()
-            .bg(header_surface)
-            .border_b_1()
-            .border_color(border_color)
+            .gap_2()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden()
+            .mr_2()
+            .tooltip(move |window, cx| Tooltip::new(path.clone()).build(window, cx))
             .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(heading_text)
-                            .child(format!("{title_prefix}: {}", diff.rel_path)),
-                    )
-                    .child(div().text_xs().text_color(muted_text).child(scope_label)),
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_xs()
+                    .text_color(heading_text)
+                    .child(format!("{title_prefix}: {}", diff.rel_path)),
             )
-            .child(Self::render_diff_header_actions(diff, mode_label, cx));
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .child(scope.label()),
+            )
+    }
 
+    pub(crate) fn render_diff_pane(
+        diff: &ActiveDiffView,
+        header_measure: &Rc<RefCell<DiffHeaderMeasure>>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let muted_text = cx.theme().muted_foreground;
+        let header = Self::render_diff_header(diff, header_measure, cx);
         let body = match (&diff.image, &diff.state) {
             (Some(image), _) => Self::render_image_diff_body(image, cx),
             (None, Some(state)) => div().flex_1().min_h(px(0.0)).size_full().child(
@@ -328,5 +379,39 @@ impl CresoWorkspace {
                             .max_h(relative(1.0)),
                     ),
             )
+    }
+}
+
+/// Measures the painted header and renders the workspace again when the width changes how many
+/// of `actions` fit (`shown` is how many this render showed inline).
+fn measure_diff_header(
+    measure: Rc<RefCell<DiffHeaderMeasure>>,
+    actions: Vec<DiffHeaderAction>,
+    shown: usize,
+) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static {
+    move |bounds, window, _| {
+        let Ok(mut measure) = measure.try_borrow_mut() else {
+            return;
+        };
+        let rem = f32::from(window.rem_size());
+        let font = window.text_style().font();
+        let font_size = px(rem * TEXT_REMS);
+        let text_system = window.text_system().clone();
+        measure.update(f32::from(bounds.size.width), rem, |label| {
+            let run = TextRun {
+                len: label.len(),
+                font: font.clone(),
+                color: black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let line =
+                text_system.shape_line(SharedString::new_static(label), font_size, &[run], None);
+            f32::from(line.width())
+        });
+        if measure.inline_count(&actions) != shown {
+            window.request_animation_frame();
+        }
     }
 }
