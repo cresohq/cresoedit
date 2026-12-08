@@ -22,7 +22,12 @@ members = [
     "extensions/pdf-viewer",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
-exclude = ["vendor/gpui-base", "vendor/gpui-fast-linux"]
+exclude = [
+    "vendor/gpui-base",
+    "vendor/gpui-component",
+    "vendor/gpui-fast",
+    "vendor/gpui-fast-linux",
+]
 
 [workspace.package]
 version = "2.4.0"
@@ -143,4 +148,6 @@ strip = "symbols"
 # Local performance patches to upstream crates. See vendor/README.md for what changed and why.
 [patch.crates-io]
 gpui-base = { path = "vendor/gpui-base" }
+gpui-component = { path = "vendor/gpui-component" }
+gpui-fast = { path = "vendor/gpui-fast" }
 gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
