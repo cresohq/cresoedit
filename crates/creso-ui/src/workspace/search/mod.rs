@@ -1,9 +1,10 @@
 //! Project-wide search inputs and async search execution.
 
 mod history;
+mod replace_all;
 mod replace_report;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,14 +12,18 @@ use std::time::Duration;
 
 use creso_core::DocumentId;
 use creso_projects::{
-    ProjectSearchSession, SearchFileFilters, TextSearchHit, TextSearchResult, replace_all_in_text,
-    replace_project_text, search_project_text_with_progress,
+    ProjectSearchSession, SearchFileFilters, TextSearchHit, TextSearchResult, replace_project_text,
+    search_project_text_with_progress,
 };
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use tracing::warn;
 
 use self::history::{ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry};
+use self::replace_all::{
+    OpenBufferOutcome, OpenBufferReplaceResult, OpenBufferSnapshot, ProjectReplaceRequest,
+    replace_in_snapshots,
+};
 pub(crate) use self::replace_report::ReplaceFailures;
 use self::replace_report::replace_outcome_message;
 use super::git_worktree::set_editor_value_preserving_view;
@@ -75,23 +80,6 @@ struct ProjectSearchRequest {
     respect_gitignore: bool,
     include: String,
     exclude: String,
-}
-
-struct ProjectReplaceRequest {
-    root: PathBuf,
-    query: String,
-    replacement: String,
-    case_sensitive: bool,
-    respect_gitignore: bool,
-    include: String,
-    exclude: String,
-}
-
-#[derive(Default)]
-struct OpenBufferReplaceResult {
-    skip_paths: HashSet<PathBuf>,
-    files_changed: usize,
-    replacements: usize,
 }
 
 impl CresoWorkspace {
@@ -336,7 +324,7 @@ impl CresoWorkspace {
 
     pub(crate) fn confirm_project_replace_all(
         &mut self,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(replacement) = self.search.pending_replace.take() else {
@@ -349,15 +337,29 @@ impl CresoWorkspace {
             return;
         };
 
-        let open = self.apply_replace_to_open_buffers(&request, window, cx);
+        let snapshots = self.snapshot_open_text_buffers(cx);
         self.search.inputs.replace_in_progress = true;
         self.search.replace_failures = None;
-        let root = request.root.clone();
         cx.notify();
 
-        let open_files_changed = open.files_changed;
-        let open_replacements = open.replacements;
         cx.spawn_in(window, async move |this, cx| {
+            let (request, outcomes) = cx
+                .background_executor()
+                .spawn(async move {
+                    let outcomes = replace_in_snapshots(&request, snapshots);
+                    (request, outcomes)
+                })
+                .await;
+
+            let Ok(open) = this.update_in(cx, |ws, window, cx| {
+                ws.apply_replace_to_open_buffers(&request, outcomes, window, cx)
+            }) else {
+                return;
+            };
+
+            let root = request.root.clone();
+            let open_files_changed = open.files_changed;
+            let open_replacements = open.replacements;
             let disk = cx
                 .background_executor()
                 .spawn(async move {
@@ -435,26 +437,70 @@ impl CresoWorkspace {
         })
     }
 
+    /// Open, editable tabs backed by a file, with their editor.
+    fn open_text_buffers(&self) -> Vec<(DocumentId, PathBuf)> {
+        self.tabs
+            .documents()
+            .iter()
+            .filter(|doc| doc.can_edit_text() && self.editors.contains_key(&doc.id()))
+            .filter_map(|doc| Some((doc.id(), PathBuf::from(doc.path()?))))
+            .collect()
+    }
+
+    /// Editor revision of `doc_id`, or `None` while an edit is still waiting to be synced.
+    fn settled_revision(&self, doc_id: DocumentId) -> Option<u64> {
+        self.editors
+            .get(&doc_id)
+            .filter(|slot| !slot.pending_change.is_pending())
+            .map(|slot| slot.revision)
+    }
+
+    /// O(1) snapshots of every open tab's text (the rope is shared, not copied).
+    fn snapshot_open_text_buffers(&self, cx: &Context<'_, Self>) -> Vec<OpenBufferSnapshot> {
+        self.open_text_buffers()
+            .into_iter()
+            .filter_map(|(doc_id, _)| {
+                let slot = self.editors.get(&doc_id)?;
+                Some(OpenBufferSnapshot {
+                    doc_id,
+                    text: slot.state.read(cx).text().clone(),
+                    revision: self.settled_revision(doc_id),
+                })
+            })
+            .collect()
+    }
+
+    /// Applies the background pass to the tabs open now. A tab edited or opened while the pass
+    /// ran is replaced from its current text here instead, so no match is lost.
     fn apply_replace_to_open_buffers(
         &mut self,
         request: &ProjectReplaceRequest,
+        mut outcomes: HashMap<DocumentId, OpenBufferOutcome>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> OpenBufferReplaceResult {
         let mut result = OpenBufferReplaceResult::default();
         let mut clean_to_save = Vec::new();
 
-        for (doc_id, path, text, was_dirty) in self.collect_open_text_buffers(cx) {
+        for (doc_id, path) in self.open_text_buffers() {
             result.skip_paths.insert(path);
-            let (replaced, count) = replace_all_in_text(
-                &text,
-                &request.query,
-                &request.replacement,
-                request.case_sensitive,
-            );
-            if count == 0 || replaced == text {
+            let revision = self.settled_revision(doc_id);
+            let replaced = match outcomes.remove(&doc_id) {
+                Some(outcome) if revision.is_some() && outcome.revision == revision => {
+                    outcome.replaced
+                }
+                _ => self
+                    .editors
+                    .get(&doc_id)
+                    .and_then(|slot| request.replace_in(&slot.state.read(cx).value())),
+            };
+            let Some((replaced, count)) = replaced else {
                 continue;
-            }
+            };
+            let was_dirty = self
+                .tabs
+                .document(doc_id)
+                .is_some_and(creso_core::Document::is_dirty);
             result.replacements += count;
             result.files_changed += 1;
             if let Some(slot) = self.editors.get_mut(&doc_id) {
@@ -479,27 +525,6 @@ impl CresoWorkspace {
             self.save_document(doc_id, false, window, cx);
         }
         result
-    }
-
-    fn collect_open_text_buffers(
-        &self,
-        cx: &Context<'_, Self>,
-    ) -> Vec<(DocumentId, PathBuf, String, bool)> {
-        let mut buffers = Vec::new();
-        for doc in self.tabs.documents() {
-            if !doc.can_edit_text() {
-                continue;
-            }
-            let Some(path) = doc.path().map(PathBuf::from) else {
-                continue;
-            };
-            let Some(slot) = self.editors.get(&doc.id()) else {
-                continue;
-            };
-            let text = slot.state.read(cx).value().to_string();
-            buffers.push((doc.id(), path, text, doc.is_dirty()));
-        }
-        buffers
     }
 
     fn schedule_project_search(&mut self, window: &Window, cx: &Context<'_, Self>) {

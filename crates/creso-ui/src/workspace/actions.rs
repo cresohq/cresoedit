@@ -175,43 +175,13 @@ impl CresoWorkspace {
         else {
             return;
         };
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-
-        slot.state.update(cx, |editor, cx| {
-            let old_text = editor.value().to_string();
-            let sel = editor.selected_range();
-            let reversed = editor.is_selection_reversed();
-            let (sel_start, sel_end) = if reversed {
-                (sel.end, sel.start)
-            } else {
-                (sel.start, sel.end)
-            };
-
-            let Some(updated) =
-                creso_core::toggle_line_comment(&old_text, sel_start, sel_end, language)
-            else {
-                return;
-            };
-
-            let new_reversed = updated.selection_start > updated.selection_end;
-            let (lo, hi) = if new_reversed {
-                (updated.selection_end, updated.selection_start)
-            } else {
-                (updated.selection_start, updated.selection_end)
-            };
-            Self::apply_line_edit_preserving_scroll(
-                editor,
-                &old_text,
-                &updated.text,
-                lo..hi,
-                new_reversed,
-                window,
-                cx,
-            );
-        });
-        cx.notify();
+        self.run_line_command(
+            |text, anchor, head| {
+                creso_core::toggle_line_comment_in_rope(text, anchor, head, language)
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn on_workspace_undo(

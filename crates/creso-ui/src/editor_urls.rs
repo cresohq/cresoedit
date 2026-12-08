@@ -333,17 +333,17 @@ pub(crate) fn url_decorations_from_ranges(
         .collect()
 }
 
-/// Builds underline decorations for detected URLs in `text` (bounded for large buffers).
+/// Byte ranges of the URLs in `text` (bounded for large buffers). Meant for the background
+/// executor; turn them into decorations with [`url_decorations_from_ranges`].
 #[must_use]
-pub(crate) fn url_text_decorations(text: &str, cx: &App) -> Vec<TextDecoration> {
+pub(crate) fn url_ranges(text: &str) -> Vec<Range<usize>> {
     if text.len() > MAX_URL_SCAN_BYTES {
         return Vec::new();
     }
-    let ranges = find_urls_capped(text, MAX_URL_DECORATIONS)
+    find_urls_capped(text, MAX_URL_DECORATIONS)
         .into_iter()
         .map(|url| url.range)
-        .collect();
-    url_decorations_from_ranges(ranges, cx)
+        .collect()
 }
 
 /// While Cmd/Ctrl is held, turns the pointer into a hand over each URL range.

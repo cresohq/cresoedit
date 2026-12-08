@@ -22,6 +22,9 @@ const SANDBOX_ENV: &str = "CRESO_PERF_SANDBOX";
 /// Lines in `src/long.rs`, enough to scroll for every scenario step.
 const LONG_FILE_LINES: usize = 2_000;
 
+/// Lines in `src/large.rs`: about 2.3 MB, over the large-file limits.
+const LARGE_FILE_LINES: usize = 40_000;
+
 /// A booted workspace window that records renders.
 pub(super) struct Harness {
     pub(super) window: AnyWindowHandle,
@@ -36,6 +39,8 @@ pub(super) enum OpenFile {
     Main,
     /// A long Rust file for scrolling.
     Long,
+    /// A multi-megabyte Rust file, over the large-file limits (written only for this case).
+    Large,
     /// Both files, with the short one active (a split needs a second tab).
     MainAndLong,
     /// A PDF (shown by a fake document; no extension is installed in the sandbox).
@@ -80,6 +85,11 @@ impl Harness {
         let files = match open {
             OpenFile::Main => vec![main],
             OpenFile::Long => vec![long],
+            OpenFile::Large => {
+                let large = project.join("src/large.rs");
+                write(&large, &numbered_functions(LARGE_FILE_LINES));
+                vec![large]
+            }
             OpenFile::MainAndLong => vec![main, long],
             OpenFile::Pdf => vec![project.join("paper.pdf")],
         };
@@ -331,7 +341,7 @@ fn write_project(project: &Path) -> PathBuf {
     let src = project.join("src");
     std::fs::create_dir_all(&src).unwrap_or_else(|err| panic!("{}: {err}", src.display()));
     write(&src.join("main.rs"), MAIN_RS);
-    write(&src.join("long.rs"), &long_source());
+    write(&src.join("long.rs"), &numbered_functions(LONG_FILE_LINES));
     write(&project.join("README.md"), "# Perf fixture\n");
     write(
         &project.join("paper.pdf"),
@@ -400,9 +410,10 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
 }
 
-fn long_source() -> String {
+/// `lines` one-line Rust functions, `item_0` to `item_{lines - 1}`.
+fn numbered_functions(lines: usize) -> String {
     let mut text = String::new();
-    for line in 0..LONG_FILE_LINES {
+    for line in 0..lines {
         let _ = writeln!(
             text,
             "pub fn item_{line}(value: u32) -> u32 {{ value + {line} }}"

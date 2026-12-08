@@ -1,5 +1,6 @@
 //! Background Git gutter marker computation and decoration updates for open editors.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::{Document, DocumentId};
@@ -103,30 +104,20 @@ impl CresoWorkspace {
         marks: Vec<creso_git::GutterMark>,
         cx: &mut Context<'_, Self>,
     ) {
-        let theme = cx.theme();
-        let added_color = theme.success;
-        let modified_color = theme.info;
-        let deleted_color = theme.danger;
-
-        let mut minimap_marks = Vec::with_capacity(marks.len());
-        let decorations: Vec<GutterDecoration> = marks
+        let minimap_marks: Vec<(GutterChangeKind, Range<usize>)> = marks
             .into_iter()
-            .map(|mark| {
-                let color = match mark.kind {
-                    GutterChangeKind::Added => added_color,
-                    GutterChangeKind::Modified => modified_color,
-                    GutterChangeKind::Deleted => deleted_color,
-                };
-                minimap_marks.push((mark.kind, mark.byte_range.clone()));
-                GutterDecoration::new(mark.byte_range).with_color(color)
-            })
+            .map(|mark| (mark.kind, mark.byte_range))
             .collect();
-
-        slot.git_gutter.set(decorations, cx);
+        slot.git_gutter
+            .set(gutter_decorations(&minimap_marks, cx), cx);
         slot.minimap.set_git_marks(minimap_marks);
     }
 
-    pub(in crate::workspace) fn recompute_editor_gutter_in_memory(
+    /// Repaints the Git gutter in the current theme's colors.
+    ///
+    /// Reuses the marks of the last diff (kept by the minimap), so a theme change neither copies
+    /// the buffer nor diffs it again; the next edit's background analysis refreshes the marks.
+    pub(in crate::workspace) fn recolor_editor_gutter(
         &self,
         doc_id: DocumentId,
         cx: &mut Context<'_, Self>,
@@ -144,10 +135,28 @@ impl CresoWorkspace {
             slot.clear_git_marks(cx);
             return;
         }
-        let current_text = slot.state.read(cx).value().to_string();
-        let marks = compute_gutter_marks(head_text, &current_text);
-        Self::apply_editor_gutter_marks(slot, marks, cx);
+        let marks = slot.minimap.git_marks();
+        slot.git_gutter.set(gutter_decorations(&marks, cx), cx);
     }
+}
+
+/// Gutter decorations for Git change marks, in the current theme's colors.
+fn gutter_decorations(
+    marks: &[(GutterChangeKind, Range<usize>)],
+    cx: &gpui_kit::App,
+) -> Vec<GutterDecoration> {
+    let theme = cx.theme();
+    marks
+        .iter()
+        .map(|(kind, range)| {
+            let color = match kind {
+                GutterChangeKind::Added => theme.success,
+                GutterChangeKind::Modified => theme.info,
+                GutterChangeKind::Deleted => theme.danger,
+            };
+            GutterDecoration::new(range.clone()).with_color(color)
+        })
+        .collect()
 }
 
 impl EditorSlot {

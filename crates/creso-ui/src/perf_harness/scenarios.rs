@@ -10,6 +10,9 @@
 mod chat_tabs;
 mod config_notice;
 mod focus;
+// Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
+#[cfg(not(target_os = "linux"))]
+mod line_commands;
 mod pilot_manual_tests;
 mod settings_file;
 mod shortcuts;
