@@ -9,17 +9,41 @@
 //! Rows read the panel instead of updating it: an update while the window draws counts as a
 //! write, and a row that wrote what other rows read would make them all render again.
 
+mod markdown_rows;
+mod scroll_guard;
+
+use std::cell::RefCell;
+use std::ops::Range;
+use std::rc::Rc;
+
 use crate::agent_panel::AgentPanelView;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    AnyElement, App, Context, FocusHandle, FollowMode, InteractiveElement, IntoElement,
+    AnyElement, App, Context, Entity, FocusHandle, FollowMode, InteractiveElement, IntoElement,
     ListAlignment, ListOffset, ListState, ParentElement, Render, StyleRefinement, Styled,
     WeakEntity, Window, div, list, px,
 };
 
+use self::markdown_rows::{RowMessage, TimelineMarkdown};
+use self::scroll_guard::ScrollGuard;
 use crate::agent_panel::AgentSessionRef;
+pub(in crate::agent_panel) use markdown_rows::{HeldStates, MarkdownPart};
 
-pub(in crate::agent_panel) struct Timeline(ListState);
+/// How many rows above a drawn row get their Markdown prepared, so a long body's background
+/// parse has landed before the row scrolls into view.
+const PREPARED_ROWS_ABOVE: usize = 3;
+
+/// The chat's virtual list, and what keeps the heights it scrolls by final: the held Markdown
+/// states of long bodies (`markdown_rows`) and the wheel guard for rows still parsing
+/// (`scroll_guard`).
+pub(in crate::agent_panel) struct Timeline(ListState, RowMeasurement);
+
+/// Shared by the timeline, its list's readiness check, and the rows it renders.
+#[derive(Clone, Default)]
+struct RowMeasurement {
+    markdown: Rc<RefCell<TimelineMarkdown>>,
+    guard: ScrollGuard,
+}
 
 /// Renders the active chat's timeline apart from the rest of the agent panel.
 pub(in crate::agent_panel) struct TimelineView {
@@ -67,9 +91,26 @@ impl Render for TimelineView {
 
 impl Timeline {
     pub(in crate::agent_panel) fn new() -> Self {
-        let timeline = Self(ListState::new(0, ListAlignment::Top, px(160.0)));
+        let list = ListState::new(0, ListAlignment::Top, px(160.0));
+        let rows = RowMeasurement::default();
+        list.set_item_measurement_readiness({
+            let rows = rows.clone();
+            move |index, cx| {
+                let ready = rows.markdown.borrow().row_ready(index, cx);
+                if !ready {
+                    rows.guard.note_unready();
+                }
+                ready
+            }
+        });
+        let timeline = Self(list, rows);
         timeline.pin_to_bottom();
         timeline
+    }
+
+    /// The held Markdown states of the message `msg_id`, for drawing its row.
+    pub(in crate::agent_panel) fn markdown_states(&self, msg_id: u64) -> HeldStates {
+        self.1.markdown.borrow().states(msg_id)
     }
 
     pub(in crate::agent_panel) fn pin_to_bottom(&self) {
@@ -78,6 +119,9 @@ impl Timeline {
 
     pub(in crate::agent_panel) fn sync_message_count(&self, count: usize) {
         let old_count = self.0.item_count();
+        if count < old_count {
+            self.1.markdown.borrow_mut().truncate(count);
+        }
         if old_count != count {
             self.0.splice(
                 old_count.min(count)..old_count,
@@ -139,13 +183,19 @@ impl AgentPanelView {
                 .into_any_element();
         }
 
+        let list_state = session.ui.timeline.0.clone();
+        let markdown = session.ui.timeline.1.markdown.clone();
         timeline
+            .relative()
             .child(
-                list(session.ui.timeline.0.clone(), move |index, _, cx| {
+                list(list_state.clone(), move |index, _, cx| {
                     render_span!("timeline_row");
-                    panel
-                        .upgrade()
-                        .and_then(|panel| Self::render_timeline_row(&panel, local_id, index, cx))
+                    let Some(panel) = panel.upgrade() else {
+                        return div().into_any_element();
+                    };
+                    let prepared = index.saturating_sub(PREPARED_ROWS_ABOVE)..index + 1;
+                    Self::prepare_markdown_rows(&panel, local_id, prepared, &markdown, cx);
+                    Self::render_timeline_row(&panel, local_id, index, cx)
                         .unwrap_or_else(|| div().into_any_element())
                 })
                 .flex_1()
@@ -153,7 +203,39 @@ impl AgentPanelView {
                 .py_1()
                 .pr_1(),
             )
+            // After the list, so it sees the list's layout of this frame.
+            .child(session.ui.timeline.1.guard.element(list_state))
             .into_any_element()
+    }
+
+    /// Brings the held Markdown states of `rows` up to date with their messages before they are
+    /// drawn (or, above the drawn row, before they scroll in). Rows whose message did not change
+    /// are skipped after a cheap comparison.
+    fn prepare_markdown_rows(
+        panel: &Entity<Self>,
+        local_id: creso_agents::LocalSessionId,
+        rows: Range<usize>,
+        markdown: &RefCell<TimelineMarkdown>,
+        cx: &mut App,
+    ) {
+        let updates = {
+            let this = panel.read(cx);
+            let Some(session) = this.agent_session_ref(local_id, cx) else {
+                return;
+            };
+            markdown.borrow().updates(rows, |row| {
+                let msg = session.state.messages.get(row)?;
+                Some(RowMessage {
+                    msg,
+                    thinking_expanded: session.ui.expanded_thoughts.contains(&msg.id),
+                    editing: (session.ui.rewind_edit.as_ref())
+                        .is_some_and(|edit| edit.id == msg.id),
+                })
+            })
+        };
+        if !updates.is_empty() {
+            markdown.borrow_mut().apply(updates, cx);
+        }
     }
 
     fn render_timeline_row(
@@ -179,6 +261,9 @@ impl AgentPanelView {
         Some(div().id(id).pb_3().child(row).into_any_element())
     }
 }
+
+#[cfg(test)]
+mod scroll_tests;
 
 #[cfg(test)]
 mod tests {

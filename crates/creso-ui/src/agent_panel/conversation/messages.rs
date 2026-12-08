@@ -1,6 +1,7 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
 use super::markdown::linkify_markdown_urls;
+use super::timeline::MarkdownPart;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
@@ -8,7 +9,7 @@ use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
-use crate::selectable_markdown::selectable_markdown_view;
+use crate::selectable_markdown::{selectable_markdown_state_view, selectable_markdown_view};
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -16,9 +17,10 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::Textarea,
+    text::TextViewState,
 };
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WeakEntity, div, px,
 };
 
@@ -31,6 +33,7 @@ impl AgentPanelView {
     ) -> Div {
         let msg_id = msg.id;
         let is_user = msg.role == ChatMessageRole::User;
+        let held = session.ui.timeline.markdown_states(msg_id);
 
         let mut card = if is_user {
             Self::user_message_card(cx)
@@ -46,7 +49,7 @@ impl AgentPanelView {
         card = card.children(Self::render_message_header_chips(header_chips, cx));
 
         if !msg.thinking.is_empty() {
-            card = card.child(self.render_thinking_block(session, msg, cx));
+            card = card.child(self.render_thinking_block(session, msg, &held, cx));
         }
 
         if !msg.tool_calls.is_empty() {
@@ -68,7 +71,7 @@ impl AgentPanelView {
         {
             card = card.child(self.render_sent_prompt_edit(session, msg, cx));
         } else if !body_blocks.is_empty() {
-            card = self.append_message_body_card(card, session, msg, is_user, body_blocks, cx);
+            card = self.append_message_body_card(card, session, msg, body_blocks, &held, cx);
         }
 
         card
@@ -119,7 +122,7 @@ impl AgentPanelView {
             .child(Self::message_header("You", true, actions, cx))
             .children(Self::render_message_header_chips(header_chips, cx));
         if !body_blocks.is_empty() {
-            let mut body = self.render_message_body(local_id, id, true, body_blocks, cx);
+            let mut body = self.render_message_body(local_id, id, true, body_blocks, &[], cx);
             if user_message_is_collapsible(&prompt.text) {
                 body = body
                     .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -169,15 +172,16 @@ impl AgentPanelView {
         mut card: Div,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
-        is_user: bool,
         body_blocks: Vec<MessageBlock<'_>>,
+        held: &[(MarkdownPart, Entity<TextViewState>)],
         cx: &App,
     ) -> Div {
         let local_id = session.state.local_id;
         let msg_id = msg.id;
+        let is_user = msg.role == ChatMessageRole::User;
         let collapsible = is_user && user_message_is_collapsible(&msg.text);
         let expanded = session.ui.expanded_user_messages.contains(&msg_id);
-        let mut body = self.render_message_body(local_id, msg_id, is_user, body_blocks, cx);
+        let mut body = self.render_message_body(local_id, msg_id, is_user, body_blocks, held, cx);
         if collapsible && !expanded {
             body = body
                 .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -269,6 +273,7 @@ impl AgentPanelView {
         msg_id: u64,
         is_user: bool,
         body_blocks: Vec<MessageBlock<'_>>,
+        held: &[(MarkdownPart, Entity<TextViewState>)],
         cx: &App,
     ) -> Div {
         let theme = cx.theme();
@@ -278,10 +283,13 @@ impl AgentPanelView {
             && let Some(MessageBlock::Markdown(md)) = body_blocks.first()
         {
             let key = (local_id << 20) ^ msg_id;
-            return div()
-                .text_xs()
-                .text_color(fg)
-                .child(markdown_block(key, md, is_user, &ws));
+            return div().text_xs().text_color(fg).child(markdown_block(
+                key,
+                md,
+                is_user,
+                &ws,
+                held_state(held, 0),
+            ));
         }
 
         let chip_bg = theme.background.opacity(0.7);
@@ -290,7 +298,8 @@ impl AgentPanelView {
             match block {
                 MessageBlock::Markdown(md) => {
                     let md_key = (local_id << 20) ^ (msg_id << 8) ^ (block_idx as u64);
-                    body = body.child(markdown_block(md_key, md, is_user, &ws));
+                    let state = held_state(held, block_idx);
+                    body = body.child(markdown_block(md_key, md, is_user, &ws, state));
                 }
                 MessageBlock::InlineLine(parts) => {
                     let mut row = div()
@@ -505,6 +514,7 @@ impl AgentPanelView {
         &self,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
+        held: &[(MarkdownPart, Entity<TextViewState>)],
         cx: &App,
     ) -> Div {
         let theme = cx.theme();
@@ -544,6 +554,17 @@ impl AgentPanelView {
         );
 
         if expanded {
+            let ws = &self.workspace;
+            let thinking = held
+                .iter()
+                .find(|(part, _)| *part == MarkdownPart::Thinking)
+                .map_or_else(
+                    || {
+                        let id = ("agent-thought-md", (local_id << 20) ^ msg_id);
+                        selectable_markdown_view(id, msg.thinking.clone(), ws)
+                    },
+                    |(_, state)| selectable_markdown_state_view(state, ws),
+                );
             box_div = box_div.child(
                 div()
                     .pl_3()
@@ -551,11 +572,7 @@ impl AgentPanelView {
                     .border_color(theme.border)
                     .text_xs()
                     .text_color(muted)
-                    .child(selectable_markdown_view(
-                        ("agent-thought-md", (local_id << 20) ^ msg_id),
-                        msg.thinking.clone(),
-                        &self.workspace.clone(),
-                    )),
+                    .child(thinking),
             );
         }
         box_div
@@ -569,10 +586,24 @@ fn markdown_block(
     md: &str,
     is_user: bool,
     ws: &WeakEntity<CresoWorkspace>,
+    held: Option<&Entity<TextViewState>>,
 ) -> AnyElement {
+    if let Some(state) = held {
+        return selectable_markdown_state_view(state, ws).into_any_element();
+    }
     if is_user && user_body_display(md) == UserBodyDisplay::Raw {
         return div().min_w_0().child(md.to_owned()).into_any_element();
     }
     selectable_markdown_view(("agent-msg-md", key), linkify_markdown_urls(md), ws)
         .into_any_element()
+}
+
+/// The state the timeline holds for body block `index`, if it holds one (long bodies).
+fn held_state(
+    held: &[(MarkdownPart, Entity<TextViewState>)],
+    index: usize,
+) -> Option<&Entity<TextViewState>> {
+    held.iter()
+        .find(|(part, _)| *part == MarkdownPart::Body(index))
+        .map(|(_, state)| state)
 }
