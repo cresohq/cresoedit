@@ -178,21 +178,29 @@ fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), B
 
     for id in [id_a, empty_untitled, id_b, filled_untitled] {
         if let Some(doc) = tabs.close_by_id(id) {
-            tabs.record_closed_tab(&doc);
+            tabs.record_closed_tab(&doc, None);
         }
     }
     // Re-recording the same file deduplicates and moves it to the top.
     let OpenOutcome::Opened(id_a2) = tabs.open_file(a.clone())? else {
         return Err("expected Opened for a.php retry".into());
     };
+    let view = crate::FileView {
+        path: a.clone(),
+        line: 12,
+        column: 3,
+        scroll_top: 240,
+        ..crate::FileView::default()
+    };
     if let Some(doc) = tabs.close_by_id(id_a2) {
-        tabs.record_closed_tab(&doc);
+        tabs.record_closed_tab(&doc, Some(view.clone()));
     }
 
     // Empty untitled was ignored; a.php was deduplicated to the top.
     assert_eq!(tabs.closed_tab_count(), 3);
     let top = tabs.pop_closed_tab().ok_or("missing top entry")?;
     assert_eq!(top.path.as_deref(), Some(a.as_path()));
+    assert_eq!(top.view, Some(view));
     let second = tabs.pop_closed_tab().ok_or("missing second entry")?;
     assert_eq!(second.path, None);
     assert_eq!(second.content.as_deref(), Some("<?php echo 1;"));

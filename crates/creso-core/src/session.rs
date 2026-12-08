@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::{CoreError, atomic_write};
+use crate::{CoreError, EditorSession, atomic_write};
 
 /// Default filename inside the CresoEdit config directory.
 const SESSION_FILE_NAME: &str = "session.toml";
@@ -106,6 +106,12 @@ pub struct WindowSession {
     pub active_file: Option<PathBuf>,
     /// Window placement and presentation mode.
     pub geometry: Option<WindowGeometry>,
+    /// Split panes and each open file's caret and scroll position.
+    #[serde(
+        deserialize_with = "crate::editor_session::deserialize_lenient",
+        skip_serializing_if = "EditorSession::is_empty"
+    )]
+    pub editor: EditorSession,
 }
 
 impl WindowSession {
@@ -121,6 +127,31 @@ impl WindowSession {
         {
             self.active_file = None;
         }
+    }
+
+    /// Whether replacing this snapshot with `next` changes what is saved. Without `with_views`,
+    /// `next` carries no file positions and they are not compared, so caret moves and scrolling
+    /// alone never cause a write.
+    pub fn differs_from(&self, next: &Self, with_views: bool) -> bool {
+        if with_views {
+            return self != next;
+        }
+        self.project_path != next.project_path
+            || self.open_files != next.open_files
+            || self.active_file != next.active_file
+            || self.geometry != next.geometry
+            || !self.editor.same_layout(&next.editor)
+    }
+
+    /// Replaces this snapshot with `next`, keeping the current positions of the files still
+    /// open unless `with_views`.
+    pub fn replace_with(&mut self, mut next: Self, with_views: bool) {
+        if !with_views {
+            let mut files = std::mem::take(&mut self.editor.files);
+            files.retain(|view| next.open_files.contains(&view.path));
+            next.editor.files = files;
+        }
+        *self = next;
     }
 }
 

@@ -15,6 +15,7 @@ mod focus;
 mod line_commands;
 mod navigation;
 mod pilot_manual_tests;
+mod session_restore;
 mod settings_file;
 mod shortcuts;
 

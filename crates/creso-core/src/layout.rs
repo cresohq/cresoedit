@@ -2,6 +2,7 @@
 
 use crate::DocumentId;
 
+mod saved;
 mod tree;
 
 use tree::{

@@ -231,7 +231,7 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
                     project_path: project,
                     active_file: files.last().cloned(),
                     open_files: files,
-                    geometry: None,
+                    ..WindowSession::default()
                 };
                 if let Err(err) = app_state::open_editor_window(Some(session), true, cx) {
                     warn!(?err, "Cannot open a window for a launch");

@@ -29,7 +29,7 @@ pub use skip::{
     is_always_skipped_dir_name, is_always_skipped_entry_name, is_atomic_save_temp_name,
     path_has_always_skipped_component,
 };
-pub use store::{ProjectEntry, ProjectSearchSession, ProjectStore};
+pub use store::{ProjectEntry, ProjectSearchSession, ProjectSession, ProjectStore};
 pub use symbols::{
     CursorToken, DefinitionTarget, SymbolDef, SymbolIndex, SymbolKind, active_symbols_at_line,
     extract_file_symbols, is_symbol_indexable_language,

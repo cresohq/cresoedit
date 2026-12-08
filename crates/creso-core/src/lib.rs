@@ -10,6 +10,7 @@ pub mod completion;
 pub mod config;
 mod config_share;
 pub mod document;
+pub mod editor_session;
 pub mod file_kind;
 pub mod file_uri;
 pub mod font;
@@ -59,6 +60,7 @@ pub use document::{
     Document, DocumentId, DocumentTextSnapshot, LineEnding, atomic_write, atomic_write_with,
     rope_contains_cr,
 };
+pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use file_kind::FileKind;
 pub use file_uri::file_uri_path;
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};

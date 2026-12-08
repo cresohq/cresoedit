@@ -8,8 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use creso_core::Rope;
-use creso_core::{Document, DocumentId, LanguageId};
+use creso_core::{Document, DocumentId, LanguageId, Rope};
 use creso_git::{FileBlame, GutterMark, compute_gutter_marks};
 use gpui_kit::component::input::{
     EditorState, GutterDecorationCollection, InputEditsEvent, InputEvent, TextDecorationCollection,
@@ -74,6 +73,8 @@ pub(crate) struct EditorSlot {
     pub(super) completion_dismiss: crate::completion::CompletionDismissGuard,
     /// Placeholder session after a snippet was inserted (shared with the completion hook).
     pub(crate) snippet_session: crate::snippets::SnippetSessionHandle,
+    /// Restored scroll offset the editor applies at its first layout (see `session::editor_state`).
+    pub(crate) restored_scroll_top: Option<u32>,
     _subscription: Subscription,
     _edits_subscription: Subscription,
     _selection_observe: Subscription,
@@ -188,6 +189,7 @@ impl CresoWorkspace {
                 soft_wrap: std::cell::Cell::new(soft_wrap),
                 completion_dismiss: dismiss_guard,
                 snippet_session,
+                restored_scroll_top: None,
                 _subscription: subscription,
                 _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,

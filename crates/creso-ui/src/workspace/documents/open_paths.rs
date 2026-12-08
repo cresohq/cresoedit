@@ -1,22 +1,27 @@
 //! Opens files from disk as tabs of the focused pane.
 
-use std::path::PathBuf;
-
 use gpui_kit::{Context, Window};
 use tracing::error;
 
 use crate::launch::new_files;
 use crate::workspace::CresoWorkspace;
+use crate::workspace::session::{RestoredTabs, editor_state};
 
-/// Opens `paths` as tabs of the focused pane; `active_file` comes to the front. A file that a
-/// launch asked for but that does not exist yet opens as an empty tab (see [`new_files`]).
+/// Opens the `restore` files as tabs of the focused pane; its active file comes to the front. A
+/// saved split layout puts them back into their panes, and saved positions move each editor's
+/// caret and scroll. A file that a launch asked for but that does not exist yet opens as an
+/// empty tab (see [`new_files`]).
 pub(super) fn open_paths(
-    paths: Vec<PathBuf>,
-    active_file: Option<PathBuf>,
+    restore: RestoredTabs,
     restore_agent_focus: bool,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
 ) {
+    let RestoredTabs {
+        files: paths,
+        active: active_file,
+        editor,
+    } = restore;
     let new = new_files::among(&paths, cx);
     cx.spawn_in(window, async move |this, cx| {
         let (loaded_docs, new) = cx
@@ -53,12 +58,18 @@ pub(super) fn open_paths(
                 }
             }
             new_files::forget(&new, cx);
-            if let Some(doc_id) = active_doc_id {
+            editor_state::apply_file_views(ws, &editor, cx);
+            if !editor_state::restore_split_layout(ws, &editor, window, cx)
+                && let Some(doc_id) = active_doc_id
+            {
                 ws.activate_open_tab(doc_id, window, cx);
             }
-            ws.pending_restore_files.clear();
-            ws.pending_restore_active = None;
+            ws.pending_restore.clear();
             ws.modal.pending_close = None;
+            if !editor.is_empty() {
+                // The tabs above were saved one by one before their panes and positions came back.
+                ws.save_active_project_session(cx);
+            }
             if restore_agent_focus {
                 ws.focus_agent_prompt_if_visible(window, cx);
             }

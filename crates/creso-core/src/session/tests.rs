@@ -160,6 +160,7 @@ fn multi_window_session_round_trips_preserving_order_and_geometry() -> Result<()
                     mode: WindowMode::Windowed,
                     display_uuid: Some(String::from("display-1")),
                 }),
+                ..WindowSession::default()
             },
             WindowSession {
                 project_path: Some(PathBuf::from("/tmp/project-beta")),
@@ -173,12 +174,14 @@ fn multi_window_session_round_trips_preserving_order_and_geometry() -> Result<()
                     mode: WindowMode::Fullscreen,
                     display_uuid: Some(String::from("display-2")),
                 }),
+                ..WindowSession::default()
             },
             WindowSession {
                 project_path: None,
                 open_files: vec![PathBuf::from("/tmp/scratch.md")],
                 active_file: Some(PathBuf::from("/tmp/scratch.md")),
                 geometry: None,
+                ..WindowSession::default()
             },
         ],
         ..AppSession::default()
