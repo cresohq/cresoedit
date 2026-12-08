@@ -6,6 +6,8 @@ use std::sync::Once;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 use crate::SpeechError;
+use crate::segments::{Segment, speech_text};
+use crate::silence::is_silent;
 
 static WHISPER_LOGS: Once = Once::new();
 
@@ -55,7 +57,8 @@ pub fn transcribe_i16(
         whisper_rs::install_logging_hooks();
     });
 
-    if samples.is_empty() {
+    // Silent takes skip the model: Whisper would only hallucinate "you" there.
+    if is_silent(samples) {
         return Ok(String::new());
     }
 
@@ -91,25 +94,19 @@ pub fn transcribe_i16(
         .full(params, &audio)
         .map_err(|err| SpeechError::Transcribe(err.to_string()))?;
 
-    let n = state.full_n_segments();
-    let mut out = String::new();
-    for index in 0..n {
-        let Some(segment) = state.get_segment(index) else {
-            continue;
-        };
-        let text = segment
-            .to_str_lossy()
-            .map_err(|err| SpeechError::Transcribe(err.to_string()))?;
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(trimmed);
-    }
-    Ok(out)
+    let segments = (0..state.full_n_segments())
+        .filter_map(|index| state.get_segment(index))
+        .map(|segment| {
+            let text = segment
+                .to_str_lossy()
+                .map_err(|err| SpeechError::Transcribe(err.to_string()))?;
+            Ok(Segment {
+                text: text.into_owned(),
+                no_speech_prob: segment.no_speech_probability(),
+            })
+        })
+        .collect::<Result<Vec<_>, SpeechError>>()?;
+    Ok(speech_text(&segments))
 }
 
 fn num_threads() -> i32 {
