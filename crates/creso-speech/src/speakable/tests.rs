@@ -188,3 +188,15 @@ fn multibyte_text_is_capped_on_a_char_boundary() {
     assert!(spoken.len() <= MAX_SPEAK_CHARS + 1);
     assert!(spoken.ends_with('.'));
 }
+
+/// Cases shared with the Remote Companion port (`crates/creso-remote/web/speakable.js`),
+/// so phone and desktop read the same words.
+#[test]
+fn shared_cases_match_the_companion_port() -> Result<(), serde_json::Error> {
+    let cases: Vec<(String, String)> = serde_json::from_str(include_str!("cases.json"))?;
+    assert!(cases.len() > 40);
+    for (input, expected) in cases {
+        assert_eq!(speak(&input), expected, "input: {input:?}");
+    }
+    Ok(())
+}
