@@ -224,6 +224,22 @@ fn scrollback_views_history_and_hides_cursor() {
 }
 
 #[test]
+fn snapshot_reports_output_including_lines_only_in_scrollback() {
+    let mut emu = TerminalEmulator::new(2, 20, 50);
+    let empty = emu.snapshot(true, 1);
+    assert_eq!(empty.scrollback_len, 0);
+    assert!(!empty.has_output());
+
+    // The text scrolls out of the viewport, leaving two blank visible rows.
+    emu.process(b"text\r\n\r\n\r\n");
+    let scrolled_out = emu.snapshot(true, 2);
+    assert_eq!(row_text(&scrolled_out, 0), "");
+    assert_eq!(row_text(&scrolled_out, 1), "");
+    assert!(scrolled_out.scrollback_len > 0);
+    assert!(scrolled_out.has_output());
+}
+
+#[test]
 fn wide_unicode_characters_render_without_duplicate_continuation_cells() {
     let mut emu = TerminalEmulator::new(3, 20, 50);
     emu.process("A日本B🚀C".as_bytes());

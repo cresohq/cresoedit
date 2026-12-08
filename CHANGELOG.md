@@ -21,6 +21,7 @@ new version heading.
 - Agent Dock: when the chat tabs in the **Compact** row do not fit, arrow buttons at both ends of the row page through the hidden tabs, so you can reach them without a trackpad or a sideways scroll wheel. An arrow is greyed out once there are no more tabs on its side, and the arrows disappear when every tab fits.
 - AI Workspace: select several active chats in the chat sidebar with Shift-click (a range) or `Cmd`-click (`Ctrl`-click on Linux, one chat at a time) and archive them all with the archive button of any selected chat. The info line says how many chats were archived. A plain click still opens a chat, and the archive button of a chat outside the selection archives only that chat.
 - Dictation no longer inserts "you" (or "Thank you.", "Untertitel …" and similar phrases) when you start and stop it without saying anything: a silent take leaves the composer unchanged, and stopping it is instant because the speech model does not run. Short words like "yes" or "ja" are still transcribed.
+- A terminal tab that reads along with an agent's background command (a `●` tab) now says "No output yet. The command is still running." while the command has not printed anything, instead of showing an empty area. The hint goes away with the first output.
 
 ### Remote Companion
 

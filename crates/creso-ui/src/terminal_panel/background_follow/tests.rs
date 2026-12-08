@@ -160,3 +160,11 @@ fn closing_an_agent_ends_its_tabs() {
     follows.end_session(3);
     assert_eq!(follows.waiters.len(), 1);
 }
+
+#[test]
+fn no_output_hint_only_while_the_task_runs_without_output() {
+    assert_eq!(no_output_hint(true, false), Some(NO_OUTPUT_HINT));
+    assert_eq!(no_output_hint(true, true), None);
+    assert_eq!(no_output_hint(false, false), None);
+    assert_eq!(no_output_hint(false, true), None);
+}
