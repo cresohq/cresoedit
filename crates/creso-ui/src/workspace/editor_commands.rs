@@ -435,9 +435,11 @@ impl CresoWorkspace {
                 *current = reopened;
                 self.git.worktree.stale_docs.remove(&doc_id);
                 if text_changed {
+                    // Also refreshes the gutter marks.
                     self.show_document_text_from_disk(doc_id, window, cx);
+                } else {
+                    self.refresh_editor_gutter_async(doc_id, window, cx);
                 }
-                self.refresh_editor_gutter_async(doc_id, window, cx);
                 self.note_unsaved_change(doc_id, cx);
                 self.update_window_title(window, cx);
                 self.set_info(format!("Reopened {name} as {actual}."));

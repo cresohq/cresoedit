@@ -506,48 +506,22 @@ impl CresoWorkspace {
         }
     }
 
-    /// Refreshes underline decorations for every detected URL in the buffer.
-    ///
-    /// Takes an O(1) snapshot of the text and scans it on the background executor; the result
-    /// is dropped when the buffer changed in the meantime (its edit schedules a new scan).
-    fn refresh_editor_url_links(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-        let text = slot.state.read(cx).text().clone();
-        if text.len() > creso_core::MAX_URL_SCAN_BYTES {
-            slot.url_links.clear(cx);
-            return;
-        }
-        let target_revision = slot.revision;
-        cx.spawn(async move |this, cx| {
-            let ranges = cx
-                .background_executor()
-                .spawn(async move { crate::editor_urls::url_ranges(&text.to_string()) })
-                .await;
-            let _ = this.update(cx, |ws, cx| {
-                let Some(slot) = ws.editors.get(&doc_id) else {
-                    return;
-                };
-                if slot.revision == target_revision {
-                    let decorations = crate::editor_urls::url_decorations_from_ranges(ranges, cx);
-                    slot.url_links.set(decorations, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
     /// Refreshes everything derived from a document's text after it was replaced without edit
-    /// events (disk reload, project replace): URL links, bracket colors, color swatches, and every
-    /// open Markdown preview of it.
+    /// events (disk reload, project replace): symbols, URL links, inline blame, Git gutter marks,
+    /// bracket colors, color swatches, and every open Markdown preview of it.
     pub(super) fn refresh_after_text_replaced(
         &mut self,
         id: DocumentId,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.refresh_editor_url_links(id, cx);
+        // No edit events fired: remap the cached `HEAD` blame, symbols, and links onto the new
+        // text, and recompute the gutter marks against `HEAD`, or they keep describing the old text.
+        if let Some(slot) = self.editors.get(&id) {
+            let text = slot.state.read(cx).text().clone();
+            self.schedule_editor_analysis(id, text, std::time::Duration::ZERO, window, cx);
+        }
+        self.refresh_editor_gutter_async(id, window, cx);
         self.reset_bracket_colors(id, cx);
         self.refresh_color_previews(id, window, cx);
         if self.sync_markdown_previews_for_source(id, cx) {

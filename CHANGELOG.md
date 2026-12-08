@@ -12,6 +12,7 @@ new version heading.
 ### Git
 
 - The Git diff preview stays usable in a narrow tab or split: the close button (`×`) is always visible, the file title and scope label shorten with an ellipsis (hover the title for the full path), and header actions that no longer fit move into a `…` menu next to the close button. Wide panes look as before.
+- Inline blame now follows changes made on disk while a file is open, by an agent, another editor, a formatter, or `git checkout -- file`: after the reload, changed and new lines show **You, Uncommitted changes** instead of the commit that last touched the line, and unchanged lines keep their commit. The gutter's change marks are redrawn for the new text too, instead of disappearing until the next commit.
 
 ### Performance
 
