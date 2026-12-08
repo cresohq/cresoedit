@@ -50,6 +50,11 @@ impl Minimap {
         state.git_generation = state.git_generation.wrapping_add(1);
     }
 
+    /// The Git changes last recorded with [`Self::set_git_marks`].
+    pub(crate) fn git_marks(&self) -> Rc<[(GutterChangeKind, Range<usize>)]> {
+        Rc::clone(&self.0.borrow().git_marks)
+    }
+
     /// Whether the file turned out to be in large-file mode, where the minimap is hidden.
     pub(crate) fn is_large_file(&self) -> bool {
         self.0.borrow().large

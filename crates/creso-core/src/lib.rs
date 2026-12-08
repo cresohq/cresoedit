@@ -29,6 +29,7 @@ pub mod remote_settings;
 pub mod theme;
 pub use font::resolve_mono_font;
 pub mod line_ops;
+pub mod line_range;
 pub mod local_history_settings;
 pub mod session;
 pub mod snippets;
@@ -78,6 +79,10 @@ pub use layout::{
 pub use line_ops::{
     CutLineResult, MoveDirection, MoveLinesResult, TextEdit, compute_minimal_edit, copy_line,
     cut_line, duplicate_lines, move_lines,
+};
+pub use line_range::{
+    LineRangeEdit, cut_line_in_rope, duplicate_lines_in_rope, move_lines_in_rope,
+    toggle_line_comment_in_rope,
 };
 pub use local_history_settings::{LocalHistorySettings, format_disk_size};
 pub use paths::{

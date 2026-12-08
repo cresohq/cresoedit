@@ -114,7 +114,7 @@ impl CresoWorkspace {
         self.sync_all_editor_sticky_scroll(cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
-            self.recompute_editor_gutter_in_memory(id, cx);
+            self.recolor_editor_gutter(id, cx);
         }
         if color_exts_changed {
             self.refresh_all_color_previews(window, cx);
@@ -220,7 +220,7 @@ impl CresoWorkspace {
             ThemeCatalog::apply_scheme_and_font(&scheme_config, &self.config, window, cx);
         }
         for id in self.editors.keys().copied() {
-            self.recompute_editor_gutter_in_memory(id, cx);
+            self.recolor_editor_gutter(id, cx);
         }
         self.refresh_bracket_palette(cx);
         cx.notify();

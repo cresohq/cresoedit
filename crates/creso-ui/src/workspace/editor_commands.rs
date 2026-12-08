@@ -3,28 +3,68 @@ use super::CresoWorkspace;
 use crate::app_state;
 use creso_core::sticky_scroll::{MAX_STICKY_SCROLL_LINES, MIN_STICKY_SCROLL_LINES};
 use creso_core::{
-    DocumentId, MoveDirection, compute_minimal_edit, cut_line, duplicate_lines, move_lines,
+    DocumentId, LineRangeEdit, MoveDirection, Rope, cut_line_in_rope, duplicate_lines_in_rope,
+    move_lines_in_rope,
 };
-use gpui_kit::component::{ActiveTheme, input::EditorState};
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Window};
 
 /// Change per click of the minimap width stepper, in logical pixels.
 const MINIMAP_WIDTH_STEP: f32 = 10.0;
 
 impl CresoWorkspace {
-    pub(super) fn apply_line_edit_preserving_scroll(
+    /// Applies a line command's edit as one undo step and restores its selection.
+    ///
+    /// Only the touched lines are replaced, so the scroll position stays where it was.
+    pub(super) fn apply_line_range_edit(
         editor: &mut EditorState,
-        old_text: &str,
-        new_text: &str,
-        selection: std::ops::Range<usize>,
-        reversed: bool,
+        edit: &LineRangeEdit,
         window: &mut Window,
         cx: &mut Context<'_, EditorState>,
     ) {
-        if let Some(edit) = compute_minimal_edit(old_text, new_text) {
-            editor.replace_text_in_range(Some(edit.utf16_range), &edit.replacement, window, cx);
+        if !edit.is_noop() {
+            let text = editor.text();
+            let range_utf16 = text.offset_to_offset_utf16(edit.byte_range.start)
+                ..text.offset_to_offset_utf16(edit.byte_range.end);
+            editor.replace_text_in_range(Some(range_utf16), &edit.replacement, window, cx);
         }
-        editor.set_selected_range_with_direction(selection, reversed, cx);
+        let reversed = edit.selection_start > edit.selection_end;
+        let range = if reversed {
+            edit.selection_end..edit.selection_start
+        } else {
+            edit.selection_start..edit.selection_end
+        };
+        editor.set_selected_range_with_direction(range, reversed, cx);
+    }
+
+    /// Runs a line command on the focused editor's selection (anchor, head) and applies its edit.
+    pub(super) fn run_line_command(
+        &self,
+        command: impl FnOnce(&Rope, usize, usize) -> Option<LineRangeEdit>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc_id) = self.active_focused_doc_id() else {
+            return;
+        };
+        let Some(slot) = self.editors.get(&doc_id) else {
+            return;
+        };
+
+        slot.state.update(cx, |editor, cx| {
+            let sel = editor.selected_range();
+            let (anchor, head) = if editor.is_selection_reversed() {
+                (sel.end, sel.start)
+            } else {
+                (sel.start, sel.end)
+            };
+            if let Some(edit) = command(editor.text(), anchor, head) {
+                Self::apply_line_range_edit(editor, &edit, window, cx);
+            }
+        });
+        // No workspace notify: the editor redraws its pane, and the change sync notifies the
+        // workspace when what it shows changes (the unsaved marker).
     }
 
     pub(super) fn move_active_editor_lines(
@@ -33,44 +73,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(doc_id) = self.active_focused_doc_id() else {
-            return;
-        };
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-
-        slot.state.update(cx, |editor, cx| {
-            let old_text = editor.value().to_string();
-            let sel = editor.selected_range();
-            let reversed = editor.is_selection_reversed();
-            let (sel_start, sel_end) = if reversed {
-                (sel.end, sel.start)
-            } else {
-                (sel.start, sel.end)
-            };
-
-            let Some(moved) = move_lines(&old_text, sel_start, sel_end, direction) else {
-                return;
-            };
-
-            let new_reversed = moved.selection_start > moved.selection_end;
-            let (lo, hi) = if new_reversed {
-                (moved.selection_end, moved.selection_start)
-            } else {
-                (moved.selection_start, moved.selection_end)
-            };
-            Self::apply_line_edit_preserving_scroll(
-                editor,
-                &old_text,
-                &moved.text,
-                lo..hi,
-                new_reversed,
-                window,
-                cx,
-            );
-        });
-        cx.notify();
+        self.run_line_command(
+            |text, anchor, head| move_lines_in_rope(text, anchor, head, direction),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn duplicate_active_editor_lines(
@@ -79,41 +86,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(doc_id) = self.active_focused_doc_id() else {
-            return;
-        };
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-
-        slot.state.update(cx, |editor, cx| {
-            let old_text = editor.value().to_string();
-            let sel = editor.selected_range();
-            let reversed = editor.is_selection_reversed();
-            let (sel_start, sel_end) = if reversed {
-                (sel.end, sel.start)
-            } else {
-                (sel.start, sel.end)
-            };
-
-            let dup = duplicate_lines(&old_text, sel_start, sel_end, direction);
-            let new_reversed = dup.selection_start > dup.selection_end;
-            let (lo, hi) = if new_reversed {
-                (dup.selection_end, dup.selection_start)
-            } else {
-                (dup.selection_start, dup.selection_end)
-            };
-            Self::apply_line_edit_preserving_scroll(
-                editor,
-                &old_text,
-                &dup.text,
-                lo..hi,
-                new_reversed,
-                window,
-                cx,
-            );
-        });
-        cx.notify();
+        self.run_line_command(
+            |text, anchor, head| duplicate_lines_in_rope(text, anchor, head, direction),
+            window,
+            cx,
+        );
     }
 
     /// Intercepts `Cut` (`Cmd+X` / Edit → Cut) during the capture phase on code editors.
@@ -137,19 +114,10 @@ impl CresoWorkspace {
         }
 
         let cut_text = slot.state.update(cx, |editor, cx| {
-            let old_text = editor.value().to_string();
             let cursor = editor.selected_range().start;
-            let result = cut_line(&old_text, cursor)?;
-            Self::apply_line_edit_preserving_scroll(
-                editor,
-                &old_text,
-                &result.text,
-                result.cursor..result.cursor,
-                false,
-                window,
-                cx,
-            );
-            Some(result.cut_text)
+            let (edit, cut_text) = cut_line_in_rope(editor.text(), cursor)?;
+            Self::apply_line_range_edit(editor, &edit, window, cx);
+            Some(cut_text)
         });
         if let Some(copied) = cut_text {
             cx.write_to_clipboard(ClipboardItem::new_string(copied));

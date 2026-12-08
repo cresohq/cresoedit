@@ -536,20 +536,6 @@ impl CresoWorkspace {
         })
     }
 
-    /// Refreshes underline decorations for every detected URL in the buffer.
-    pub(crate) fn refresh_editor_url_links(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        let Some(slot) = self.editors.get(&doc_id) else {
-            return;
-        };
-        if slot.state.read(cx).text().len() > creso_core::MAX_URL_SCAN_BYTES {
-            slot.url_links.clear(cx);
-            return;
-        }
-        let text = slot.state.read(cx).value().to_string();
-        let decorations = crate::editor_urls::url_text_decorations(&text, cx);
-        slot.url_links.set(decorations, cx);
-    }
-
     /// Hitboxes that switch to a pointing-hand cursor over URLs while Cmd/Ctrl is held.
     pub(crate) fn render_url_link_cursors(
         &self,
