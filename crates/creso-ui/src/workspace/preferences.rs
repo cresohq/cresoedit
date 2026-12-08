@@ -290,6 +290,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_symbol_completions(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.config.symbol_navigation {
+            self.set_info("Project symbols in completions need Symbol search & Go to Definition");
+            cx.notify();
+            return;
+        }
+        self.config.symbol_completions = !self.config.symbol_completions;
+        self.persist_config_async(cx);
+        self.set_info(if self.config.symbol_completions {
+            "Project symbols in completions: On"
+        } else {
+            "Project symbols in completions: Off"
+        });
+        cx.notify();
+    }
+
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
         self.config.confirm_delete = !self.config.confirm_delete;
         if !self.config.confirm_delete {
