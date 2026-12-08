@@ -80,6 +80,12 @@ export const api = {
       { method: "POST" },
     );
   },
+  steerQueuedPrompt(workspaceId, chatId, promptId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(promptId)}/steer`,
+      { method: "POST" },
+    );
+  },
   editQueuedPrompt(workspaceId, chatId, promptId, originalText, text) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(promptId)}`,

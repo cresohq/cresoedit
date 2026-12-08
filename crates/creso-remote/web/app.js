@@ -1724,8 +1724,22 @@ function fillQueueSlot(container, detail) {
   const planBlocked = Boolean(detail.pending_plan && state.me?.allow_approvals === false);
   const runState = detail.summary.run_state;
   const action = runState === "connecting" ? "Send Next" : isBusyState(runState) ? "Stop & Send" : "Send Now";
-  const sending = chat.sendingQueuedPrompt != null || queue.some((item) => item.sending);
-  const key = JSON.stringify([items, chat.sendingQueuedPrompt, sending, planBlocked, action]);
+  const sending = chat.sendingQueuedPrompt != null
+    || chat.steeringQueuedPrompt != null
+    || queue.some((item) => item.sending);
+  // Steer shows and is enabled exactly when the desktop would show and enable it.
+  const offersSteering = Boolean(detail.offers_steering);
+  const canSteer = Boolean(detail.can_steer);
+  const key = JSON.stringify([
+    items,
+    chat.sendingQueuedPrompt,
+    chat.steeringQueuedPrompt,
+    sending,
+    planBlocked,
+    action,
+    offersSteering,
+    canSteer,
+  ]);
   if (queueRenderKeys.get(container) === key) return;
   queueRenderKeys.set(container, key);
 
@@ -1741,11 +1755,23 @@ function fillQueueSlot(container, detail) {
     row.append(el("div", "queue-preview", preview));
     if (item.id != null) {
       const sendingItem = item.sending || chat.sendingQueuedPrompt === item.id;
+      const steeringItem = chat.steeringQueuedPrompt === item.id;
       const edit = el("button", "btn btn-sm btn-secondary queue-action", "Edit");
       edit.type = "button";
-      edit.disabled = sendingItem;
+      edit.disabled = sendingItem || steeringItem;
       edit.setAttribute("aria-label", `Edit queued message ${index + 1}`);
       edit.addEventListener("click", () => openQueuedPromptEditor(chat, item));
+      row.append(edit);
+
+      if (offersSteering) {
+        const steerLabel = steeringItem ? "Steering…" : "Steer";
+        const steer = el("button", "btn btn-sm btn-secondary queue-action", steerLabel);
+        steer.type = "button";
+        steer.disabled = !canSteer || sending || planBlocked;
+        steer.setAttribute("aria-label", `${steerLabel} queued message ${index + 1} into the running turn`);
+        steer.addEventListener("click", () => steerQueuedPromptFromChat(chat, item.id));
+        row.append(steer);
+      }
 
       const label = sendingItem ? "Sending…" : action;
       const send = el("button", "btn btn-sm btn-secondary queue-action", label);
@@ -1753,7 +1779,7 @@ function fillQueueSlot(container, detail) {
       send.disabled = sending || planBlocked;
       send.setAttribute("aria-label", `${label} queued message ${index + 1}`);
       send.addEventListener("click", () => sendQueuedPromptFromChat(chat, item.id));
-      row.append(edit, send);
+      row.append(send);
     }
     strip.append(row);
   }
@@ -1857,8 +1883,22 @@ async function removeScheduledPromptFromChat(chat, promptId) {
   }
 }
 
+async function steerQueuedPromptFromChat(chat, promptId) {
+  if (state.openChat !== chat || chat.sendingQueuedPrompt != null || chat.steeringQueuedPrompt != null) return;
+  chat.steeringQueuedPrompt = promptId;
+  refreshQueueSlot(chat);
+  try {
+    await api.steerQueuedPrompt(chat.workspaceId, chat.chatId, promptId);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    chat.steeringQueuedPrompt = null;
+    refreshQueueSlot(chat);
+  }
+}
+
 async function sendQueuedPromptFromChat(chat, promptId) {
-  if (state.openChat !== chat || chat.sendingQueuedPrompt != null) return;
+  if (state.openChat !== chat || chat.sendingQueuedPrompt != null || chat.steeringQueuedPrompt != null) return;
   chat.sendingQueuedPrompt = promptId;
   refreshQueueSlot(chat);
   try {

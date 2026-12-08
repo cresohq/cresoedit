@@ -210,6 +210,12 @@ pub struct ChatDetailDto {
     /// Queue item to preview in the timeline while the agent connects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connecting_prompt_id: Option<u64>,
+    /// Whether the chat's CLI can take queued messages into the running turn now (Steer shows).
+    #[serde(default)]
+    pub offers_steering: bool,
+    /// Whether a steer can go out right now (not while an approval or "Send now" is pending).
+    #[serde(default)]
+    pub can_steer: bool,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }
@@ -562,6 +568,15 @@ pub enum RemoteCommand {
         prompt_id: u64,
         /// Whether the device may dismiss a pending plan to send the prompt.
         allow_plan_rejection: bool,
+    },
+    /// Steers a selected queued prompt into the running turn without stopping it.
+    SteerQueuedPrompt {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable queued prompt ID.
+        prompt_id: u64,
     },
     /// Edits one waiting prompt and reports the result to the companion.
     EditQueuedPrompt {

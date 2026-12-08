@@ -547,6 +547,8 @@ fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
         && left.queue_items == right.queue_items
         && left.scheduled_items == right.scheduled_items
         && left.connecting_prompt_id == right.connecting_prompt_id
+        && left.offers_steering == right.offers_steering
+        && left.can_steer == right.can_steer
         && left.usage == right.usage
         && left.messages.len() == right.messages.len()
         && left

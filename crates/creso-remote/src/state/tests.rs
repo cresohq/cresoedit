@@ -97,6 +97,8 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         queue_items: Vec::new(),
         scheduled_items: Vec::new(),
         connecting_prompt_id: None,
+        offers_steering: false,
+        can_steer: false,
         usage: UsageSnapshot::default(),
     };
     let identical = base.clone();
@@ -114,4 +116,15 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         ..base.clone()
     };
     assert!(!super::chat_details_equal(&base, &connecting));
+
+    let offers = ChatDetailDto {
+        offers_steering: true,
+        ..base.clone()
+    };
+    assert!(!super::chat_details_equal(&base, &offers));
+    let steerable = ChatDetailDto {
+        can_steer: true,
+        ..offers.clone()
+    };
+    assert!(!super::chat_details_equal(&offers, &steerable));
 }

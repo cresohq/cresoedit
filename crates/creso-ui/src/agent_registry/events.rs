@@ -558,6 +558,18 @@ impl AgentRegistry {
         item_id: u64,
         cx: &mut App,
     ) -> bool {
+        Self::window_editing_queue_item(canonical_cwd, chat_id, item_id, true, cx)
+    }
+
+    /// Whether a desktop window is editing queue item `item_id` of `chat_id`. With
+    /// `resume_queue`, the edit resumes the queue once it is saved or discarded.
+    pub(super) fn window_editing_queue_item(
+        canonical_cwd: &Path,
+        chat_id: &str,
+        item_id: u64,
+        resume_queue: bool,
+        cx: &mut App,
+    ) -> bool {
         if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
             return false;
         }
@@ -576,7 +588,7 @@ impl AgentRegistry {
             .filter(|w| attached.contains(&w.window_id.as_u64()))
             .map(|w| (w.handle, w.workspace.clone()))
             .collect();
-        let mut paused = false;
+        let mut editing = false;
         for (handle, weak_ws) in targets {
             let chat_id = chat_id.to_owned();
             let hit = handle
@@ -588,7 +600,7 @@ impl AgentRegistry {
                                     && let Some(edit) =
                                         ui.queue_edit.as_mut().filter(|edit| edit.id == item_id)
                                 {
-                                    edit.resume_queue = true;
+                                    edit.resume_queue |= resume_queue;
                                     return true;
                                 }
                                 false
@@ -597,9 +609,9 @@ impl AgentRegistry {
                     })
                 })
                 .unwrap_or(false);
-            paused |= hit;
+            editing |= hit;
         }
-        paused
+        editing
     }
 }
 

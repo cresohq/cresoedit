@@ -16,11 +16,29 @@ fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, 
         QueuedPromptDto::from_queue(queue, sending),
         Vec::new(),
         has_plan,
+        false,
+    );
+}
+
+/// Seeds a chat whose CLI supports steering; `can_steer` is the host's verdict.
+fn seed_steerable(
+    bridge: &RemoteBridge,
+    queue: &PromptQueue,
+    sending: Option<u64>,
+    has_plan: bool,
+    can_steer: bool,
+) {
+    seed_chat(
+        bridge,
+        QueuedPromptDto::from_queue(queue, sending),
+        Vec::new(),
+        has_plan,
+        can_steer,
     );
 }
 
 fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
-    seed_chat(bridge, Vec::new(), scheduled, false);
+    seed_chat(bridge, Vec::new(), scheduled, false, false);
 }
 
 fn seed_chat(
@@ -28,6 +46,7 @@ fn seed_chat(
     queue_items: Vec<QueuedPromptDto>,
     scheduled_items: Vec<ScheduledPromptDto>,
     has_plan: bool,
+    can_steer: bool,
 ) {
     let chat = ChatDetailDto {
         summary: ChatSummaryDto {
@@ -55,6 +74,8 @@ fn seed_chat(
         queue_items,
         scheduled_items,
         connecting_prompt_id: None,
+        offers_steering: can_steer,
+        can_steer,
         usage: UsageSnapshot::default(),
     };
     bridge.sync_workspaces(BTreeMap::from([(
@@ -134,6 +155,86 @@ fn sends_the_selected_queued_prompt_and_rejects_unavailable_actions()
             http_request(addr, &send_request(first, auth))
                 .await?
                 .starts_with("HTTP/1.1 403")
+        );
+        assert!(bridge.command_receiver().is_empty());
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}
+
+fn steer_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    format!(
+        "POST /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id}/steer HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+#[test]
+fn steers_the_selected_queued_prompt_only_when_the_host_allows_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    let mut queue = PromptQueue::default();
+    let first = queue.enqueue(String::from("Same text"), Vec::new());
+    let selected = queue.enqueue(String::from("Same text"), Vec::new());
+    seed_steerable(&bridge, &queue, None, false, true);
+    let handle = RemoteServerHandle::start(
+        &RemoteServerConfig {
+            bind_addr: String::from("127.0.0.1"),
+            port: 0,
+            public_url: None,
+        },
+        bridge.clone(),
+    )?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        let status = |response: String| response.get(..12).map(str::to_owned);
+        assert_eq!(
+            status(http_request(addr, &steer_request(selected, None)).await?),
+            Some(String::from("HTTP/1.1 401"))
+        );
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let auth = Some(token.as_str());
+        assert_eq!(
+            status(http_request(addr, &steer_request(selected + 1, auth)).await?),
+            Some(String::from("HTTP/1.1 404"))
+        );
+        assert_eq!(
+            status(http_request(addr, &steer_request(selected, auth)).await?),
+            Some(String::from("HTTP/1.1 202"))
+        );
+        assert_eq!(
+            bridge.command_receiver().try_recv()?,
+            RemoteCommand::SteerQueuedPrompt {
+                workspace_id: String::from("ws-1"),
+                chat_id: String::from("chat-1"),
+                prompt_id: selected,
+            }
+        );
+
+        // The host says no (approval pending, "Send now" pending, rewinding, …).
+        seed_steerable(&bridge, &queue, None, false, false);
+        assert_eq!(
+            status(http_request(addr, &steer_request(first, auth)).await?),
+            Some(String::from("HTTP/1.1 409"))
+        );
+        // Another queued message is on its way out.
+        seed_steerable(&bridge, &queue, Some(selected), false, true);
+        assert_eq!(
+            status(http_request(addr, &steer_request(first, auth)).await?),
+            Some(String::from("HTTP/1.1 409"))
+        );
+        // A steer is a prompt: with a pending plan it follows the approval setting.
+        seed_steerable(&bridge, &queue, None, true, true);
+        assert_eq!(
+            status(http_request(addr, &steer_request(first, auth)).await?),
+            Some(String::from("HTTP/1.1 403"))
         );
         assert!(bridge.command_receiver().is_empty());
         Ok::<(), Box<dyn std::error::Error>>(())
