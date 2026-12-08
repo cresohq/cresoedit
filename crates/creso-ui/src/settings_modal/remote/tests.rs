@@ -1,6 +1,6 @@
-use super::{
-    DarkQrRun, compress_dark_qr_runs, format_device_activity, parse_remote_port, qr_layout_metrics,
-};
+use super::devices::format_device_activity;
+use super::qr::{DarkQrRun, compress_dark_qr_runs, qr_layout_metrics};
+use super::{normalize_public_url, parse_remote_port};
 
 #[test]
 fn device_activity_formats_relative_timestamps() {
@@ -40,4 +40,19 @@ fn remote_port_validation_rejects_privileged_and_non_numeric() {
     assert_eq!(parse_remote_port("4789"), Ok(4789));
     assert!(parse_remote_port("80").is_err());
     assert!(parse_remote_port("abc").is_err());
+}
+
+#[test]
+fn public_url_is_trimmed_and_must_use_http() {
+    assert_eq!(normalize_public_url("  "), Ok(String::new()));
+    assert_eq!(
+        normalize_public_url(" https://creso.example.com/// "),
+        Ok(String::from("https://creso.example.com"))
+    );
+    assert_eq!(
+        normalize_public_url("http://10.0.0.2:4789"),
+        Ok(String::from("http://10.0.0.2:4789"))
+    );
+    assert!(normalize_public_url("creso.example.com").is_err());
+    assert!(normalize_public_url("ftp://creso.example.com").is_err());
 }
