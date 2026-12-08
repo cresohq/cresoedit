@@ -3114,8 +3114,10 @@ impl Interactivity {
                             && (event.button == MouseButton::Left || has_aux_click_listeners)
                             && hitbox.is_hovered(window)
                         {
+                            // CresoEdit patch: no `window.refresh()`. Nothing painted reads the
+                            // pending press (the hover listener resyncs on release, below), and
+                            // a refreshed frame redraws every retained view in the window.
                             *pending_mouse_down.borrow_mut() = Some(event.clone());
-                            window.refresh();
                         }
                     }
                 });
@@ -3241,9 +3243,9 @@ impl Interactivity {
                         // propagation.
                         DispatchPhase::Capture => {
                             let mut pending_mouse_down = pending_mouse_down.borrow_mut();
+                            // CresoEdit patch: no `window.refresh()` here either (see the press).
                             if pending_mouse_down.is_some() && hitbox.is_hovered(window) {
                                 captured_mouse_down = pending_mouse_down.take();
-                                window.refresh();
                             } else if pending_mouse_down.is_some() {
                                 // Clear the pending mouse down event (without firing click handlers)
                                 // if the hitbox is not being hovered.
@@ -3251,7 +3253,6 @@ impl Interactivity {
                                 // immediately after being clicked.
                                 // See https://github.com/zed-industries/zed/issues/24600 for more details
                                 pending_mouse_down.take();
-                                window.refresh();
                             }
                         }
                         // Fire click handlers during the bubble phase.
@@ -3309,6 +3310,7 @@ impl Interactivity {
                     }
                 };
                 let hover_listener_mode = self.hover_listener_mode;
+                let has_mouse_down_on_release = has_mouse_down.clone();
 
                 if has_mouse_down.borrow().is_none()
                     && !crate::fast::layers::hover_freeze::holds_listeners(window)
@@ -3330,6 +3332,23 @@ impl Interactivity {
                         if phase == DispatchPhase::Bubble {
                             let is_hovered = has_mouse_down.borrow().is_none()
                                 && !cx.has_active_drag()
+                                && hover_listener_mode.is_hovered(&hitbox, window);
+                            update_hover(is_hovered, window, cx);
+                        }
+                    }
+                });
+
+                // CresoEdit patch: a release no longer redraws the window, so tell the
+                // listener here what that frame's paint told it: hover changes while the
+                // press was held. Registered after the click listeners' capture handler,
+                // which clears the press first.
+                window.on_mouse_event({
+                    let update_hover = update_hover.clone();
+                    let has_mouse_down = has_mouse_down_on_release;
+                    let hitbox = hitbox.clone();
+                    move |_: &MouseUpEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Capture && has_mouse_down.borrow().is_none() {
+                            let is_hovered = !cx.has_active_drag()
                                 && hover_listener_mode.is_hovered(&hitbox, window);
                             update_hover(is_hovered, window, cx);
                         }
@@ -3397,13 +3416,18 @@ impl Interactivity {
                 .clicked_state
                 .get_or_insert_with(Default::default)
                 .clone();
+            // CresoEdit patch: the pressed state only shows through an active style, so a
+            // press redraws just the view of an element that has one (like a hover style
+            // does), not every retained view in the window through `window.refresh()`.
+            let redraw_active = ActiveRedraw::new(self, window);
 
             {
                 let active_state = active_state.clone();
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _cx| {
+                let redraw_active = redraw_active.clone();
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && active_state.borrow().is_clicked() {
                         *active_state.borrow_mut() = ElementClickedState::default();
-                        window.refresh();
+                        ActiveRedraw::redraw(&redraw_active, window, cx);
                     }
                 });
             }
@@ -3414,7 +3438,7 @@ impl Interactivity {
                     .as_ref()
                     .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
                 let hitbox = hitbox.clone();
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, _cx| {
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && !window.default_prevented() {
                         let group_hovered = active_group_hitbox
                             .is_some_and(|group_hitbox_id| group_hitbox_id.is_hovered(window));
@@ -3424,7 +3448,7 @@ impl Interactivity {
                                 group: group_hovered,
                                 element: element_hovered,
                             };
-                            window.refresh();
+                            ActiveRedraw::redraw(&redraw_active, window, cx);
                         }
                     }
                 });
@@ -3826,6 +3850,33 @@ pub struct ElementHoverState {
 
     /// True if this element is hovered, false otherwise
     pub element: bool,
+}
+
+/// CresoEdit patch: what a change of an element's pressed state redraws. `None` for an
+/// element without an active style, whose look does not depend on it.
+#[derive(Clone)]
+struct ActiveRedraw(Option<Rc<(EntityId, SmallVec<[GlobalElementId; 2]>)>>);
+
+impl ActiveRedraw {
+    fn new(interactivity: &Interactivity, window: &Window) -> Self {
+        let styled = interactivity.active_style.is_some()
+            || interactivity.group_active_style.as_ref().is_some();
+        Self(styled.then(|| {
+            Rc::new((
+                window.current_view(),
+                crate::fast::retained::enclosing_retained_subtrees(window),
+            ))
+        }))
+    }
+
+    /// Redraws the element's view and the retained subtrees around it.
+    fn redraw(this: &Self, window: &mut Window, cx: &mut App) {
+        if let Some(target) = this.0.as_ref() {
+            let (view, subtrees) = &**target;
+            crate::fast::retained::invalidate_retained_subtrees(window, subtrees);
+            cx.notify(*view);
+        }
+    }
 }
 
 pub(crate) enum ActiveTooltip {

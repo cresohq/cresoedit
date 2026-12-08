@@ -54,6 +54,57 @@ needed hand-resolving only the import, relayout, module and state-field hunks.
 `default_rope`), approved on 2026-12-08 including the cell-grid check (`28d3d36`), which is
 applied here too. Once a release contains it, only `default_rope` remains local.
 
+## `gpui-fast` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
+
+GPUI with the retained (`gpui-fast`) renderer. Files that differ from the published crate:
+
+| File | Change |
+|---|---|
+| `src/elements/div.rs` (`paint_mouse_listeners`) | A press and its release no longer call `window.refresh()`. The pending press of an element with click or drag listeners is not painted, so it redraws nothing; a hover listener is told on release whether the pointer is still over it (what the refreshed frame's paint used to tell it). The pressed state (`clicked_state`) redraws only the element's own view and the retained subtrees around it (`ActiveRedraw`, the same invalidation a hover style uses), and only when the element has an `active` or `group_active` style. |
+
+**Why:** a frame drawn after `window.refresh()` bypasses every retained view, so each press and
+each release anywhere in the window rendered every view once (#155). Any element with an id
+registered the pressed-state handlers, so even a click on a plain element inside one did.
+
+**Testing:** the crate's own suite needs files from its upstream repository and does not build
+here. The patch is covered by `crates/creso-ui/src/vendor_patch_tests.rs` and the
+`paging_the_chat_tabs` / `clicking_beside_the_chat_tab_arrow` render-count scenarios:
+
+```bash
+cargo test --locked -p creso-ui --lib vendor_patch_tests
+./scripts/perf-check.sh
+```
+
+By hand: buttons show their pressed look while held; clicks, double clicks, drags (tabs, files),
+text selection, menus, and tooltips work as before.
+
+**Upgrading:** `gpui-kit`, `gpui-base`, and `gpui-component` depend on `gpui-fast`; the vendored copy
+must have exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast is not
+used" otherwise). Copy the new release over `vendor/gpui-fast` (without `Cargo.lock`, `.cargo-ok`,
+`.cargo_vcs_info.json`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
+If the new release no longer refreshes the window on presses, delete the directory, the
+`[patch.crates-io]` entry, the `exclude` entry and this section instead.
+
+## `gpui-component` 0.12.0 (`longbridge/gpui-kit`, Apache-2.0)
+
+Files that differ from the published crate:
+
+| File | Change |
+|---|---|
+| `src/root.rs` (`press_tooltip_trigger`, `tooltip_press_listener`) | A press on an element with a managed tooltip (every `Button` with `.tooltip(…)`) records the pressed trigger without notifying `WindowState`. The listener that ends the press when the pointer leaves the trigger is always mounted and reads the pressed trigger itself, so neither the press nor its end re-renders anything. |
+
+**Why:** the notify re-rendered every view that reads the window state (views with an editor or
+an input, the Agent Dock, the editor panes) on every press of such a button (#155).
+
+**Testing:** as for `gpui-fast` above; `vendor_patch_tests` also checks that a press keeps the
+tooltip dismissed until the pointer leaves, and that a press on a button its click removed ends
+when the pointer moves away.
+
+**Upgrading:** `gpui-component`, `gpui-kit` and the vendored `gpui-base` must have the same version
+(see the checklist below). Copy the new release over `vendor/gpui-component`, commit it
+unmodified, then re-apply the hunks marked `CresoEdit patch`, or drop the patch when upstream no
+longer notifies on a tooltip press.
+
 ## `gpui-fast-linux` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
 The Linux platform layer of GPUI (Wayland and X11). Files that differ from the published crate:
@@ -124,7 +175,8 @@ the keyboard shortcuts inhibit (then drop only the clipboard rows).
 3. **Bump the versions together.** `gpui-kit`, `gpui-component` and the vendored `gpui-base`
    must have the same version. Otherwise Cargo ignores the patch with only a
    `patch ... was not used` warning, and long-line scrolling silently becomes slow again.
-   `./scripts/check.sh` fails in that case ("vendor/gpui-base is not used").
+   `./scripts/check.sh` fails in that case ("vendor/gpui-base is not used"). Re-vendor
+   `vendor/gpui-component` and `vendor/gpui-fast` in the same upgrade (see their sections).
 4. **Keep `ropey` identical.** `creso-core` pins `ropey = "=2.0.0-beta.1"` because documents
    share the editor's rope type (O(1) sync, one copy of the text in memory). If the new
    `gpui-base` uses another `ropey`, update the root `Cargo.toml` pin to exactly that version.
