@@ -8,6 +8,7 @@
 // `agent_panel::tab_strip::perf_support`.
 #[cfg(not(target_os = "linux"))]
 mod chat_tabs;
+mod config_notice;
 mod focus;
 mod pilot_manual_tests;
 mod settings_file;

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use creso_core::{LogLevel, WindowSession};
+use creso_core::{ConfigNotice, LogLevel, WindowSession};
 use gpui_kit::{Context, Subscription, Window};
 
 use super::focus_fallback::{self, FocusTarget};
@@ -10,16 +10,53 @@ use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 use crate::launch::new_files;
 
+/// A notice the first workspace window shows after launch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StartupNotice {
+    /// Part or all of `config.toml` was not used.
+    Config(ConfigNotice),
+    /// The previous launch crashed.
+    Crash,
+}
+
+impl StartupNotice {
+    /// The notice to show. Both are rare; settings that changed under the user win because
+    /// they are what the user notices first.
+    pub(crate) fn pick(config: Option<ConfigNotice>, crash: Option<String>) -> Option<Self> {
+        if let Some(notice) = &config {
+            tracing::warn!("config.toml was not read in full: {}", notice.message());
+        }
+        config
+            .map(Self::Config)
+            .or_else(|| crash.map(|_| Self::Crash))
+    }
+}
+
 impl StatusNotice {
-    pub(super) fn crash() -> Self {
-        Self {
-            level: StatusLevel::Crash,
-            message: String::from("CresoEdit recovered from a crash."),
+    pub(super) fn startup(notice: StartupNotice) -> Self {
+        match notice {
+            StartupNotice::Config(notice) => Self {
+                level: StatusLevel::Config,
+                message: notice.message(),
+            },
+            StartupNotice::Crash => Self {
+                level: StatusLevel::Crash,
+                message: String::from("CresoEdit recovered from a crash."),
+            },
         }
     }
 }
 
 impl CresoWorkspace {
+    /// The status bar notice and whether it offers to open `config.toml`.
+    #[cfg(test)]
+    pub(crate) fn status_notice(&self) -> Option<(&str, bool)> {
+        self.status
+            .notice
+            .as_ref()
+            .map(|notice| (notice.message.as_str(), notice.level == StatusLevel::Config))
+    }
+
     pub(super) fn register_window_lifecycle_hooks(
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -169,6 +206,18 @@ impl CresoWorkspace {
             level: StatusLevel::Info,
             message: message.into(),
         });
+    }
+
+    /// Like [`Self::set_info`] for messages the user did not ask for (a restored project), which
+    /// must not hide a launch notice about `config.toml` or a crash before it was seen.
+    pub(crate) fn set_routine_info(&mut self, message: impl Into<String>) {
+        let launch_notice =
+            self.status.notice.as_ref().is_some_and(|notice| {
+                matches!(notice.level, StatusLevel::Config | StatusLevel::Crash)
+            });
+        if !launch_notice {
+            self.set_info(message);
+        }
     }
 
     pub(crate) fn set_error(&mut self, message: impl Into<String>) {

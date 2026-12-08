@@ -497,7 +497,7 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
         })
     ));
 
-    let recovered = AppConfig::load_or_default(&path);
+    let recovered = AppConfig::load_or_default(&path).config;
     assert_eq!(recovered, AppConfig::default());
     let backups = fs::read_dir(dir.path())?
         .filter_map(Result::ok)

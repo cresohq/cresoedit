@@ -263,7 +263,7 @@ impl StatusBarView {
         }
 
         if let Some(notice) = &model.notice {
-            left = left.child(render_notice(notice, cx));
+            left = left.child(self.render_notice(notice, cx));
         }
 
         div()
@@ -394,43 +394,62 @@ impl StatusBarView {
     }
 }
 
-/// The notice on one line, ending in "…" when it does not fit, with the full message (all lines)
-/// in a tooltip. It only takes the room the rest of the bar leaves (`flex_1` starts from zero), so
-/// it shrinks before anything else; a crash link stays right next to the text.
-fn render_notice(notice: &StatusNotice, cx: &Context<'_, StatusBarView>) -> Div {
-    let theme = cx.theme();
-    let color = match notice.level {
-        StatusLevel::Info => theme.muted_foreground,
-        StatusLevel::Error | StatusLevel::Crash => theme.danger,
-    };
-    let full = SharedString::from(notice.message.clone());
-    let row = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .flex_1()
-        .min_w_0()
-        .child(
-            div()
-                .id("status-notice")
-                .min_w_0()
-                .truncate()
-                .text_color(color)
-                .tooltip(move |window, cx| {
-                    Tooltip::new(full.clone())
-                        .max_w(rems(32.))
-                        .build(window, cx)
-                })
-                .child(one_line(&notice.message)),
-        );
-    if notice.level == StatusLevel::Crash {
-        row.child(
-            div()
-                .flex_shrink_0()
-                .child(crate::bug_report::crash_link(theme.foreground, cx)),
-        )
-    } else {
-        row
+impl StatusBarView {
+    /// The notice on one line, ending in "…" when it does not fit, with the full message (all
+    /// lines) in a tooltip. It only takes the room the rest of the bar leaves (`flex_1` starts
+    /// from zero), so it shrinks before anything else; a crash or `config.toml` link stays right
+    /// next to the text.
+    fn render_notice(&self, notice: &StatusNotice, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let color = match notice.level {
+            StatusLevel::Info => theme.muted_foreground,
+            StatusLevel::Error | StatusLevel::Crash | StatusLevel::Config => theme.danger,
+        };
+        let full = SharedString::from(notice.message.clone());
+        let row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .id("status-notice")
+                    .min_w_0()
+                    .truncate()
+                    .text_color(color)
+                    .tooltip(move |window, cx| {
+                        Tooltip::new(full.clone())
+                            .max_w(rems(32.))
+                            .build(window, cx)
+                    })
+                    .child(one_line(&notice.message)),
+            );
+        match notice.level {
+            StatusLevel::Crash => row.child(
+                div()
+                    .flex_shrink_0()
+                    .child(crate::bug_report::crash_link(theme.foreground, cx)),
+            ),
+            StatusLevel::Config => {
+                let hover = theme.secondary_hover;
+                row.child(
+                    div()
+                        .id("open-config-file")
+                        .flex_shrink_0()
+                        .px_1p5()
+                        .rounded_sm()
+                        .text_color(theme.foreground)
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(hover))
+                        .on_click(self.listener(|this, _, window, cx| {
+                            this.open_settings_file(window, cx);
+                        }))
+                        .child("Open config.toml"),
+                )
+            }
+            StatusLevel::Info | StatusLevel::Error => row,
+        }
     }
 }

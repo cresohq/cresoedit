@@ -102,6 +102,42 @@ active_file = "/tmp/three.txt"
 }
 
 #[test]
+fn fields_from_a_newer_version_are_ignored_and_the_rest_restores() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    fs::write(
+        &path,
+        r#"
+schema_version = 1
+focused_window = 0
+
+[[windows]]
+project_path = "/tmp/project"
+open_files = ["/tmp/project/main.rs"]
+split_layout = { kind = "columns" }
+[windows.geometry]
+x = 10
+y = 20
+width = 900
+height = 700
+mode = "maximized"
+scale = 1.5
+"#,
+    )?;
+    let session = AppSession::load(&path)?;
+    let window = session.windows.first().ok_or("missing window")?;
+    assert_eq!(
+        window.project_path.as_deref(),
+        Some(std::path::Path::new("/tmp/project"))
+    );
+    assert_eq!(window.open_files, [PathBuf::from("/tmp/project/main.rs")]);
+    let geometry = window.geometry.as_ref().ok_or("missing geometry")?;
+    assert_eq!(geometry.mode, WindowMode::Maximized);
+    assert!((geometry.width - 900.0).abs() < f32::EPSILON);
+    Ok(())
+}
+
+#[test]
 fn multi_window_session_round_trips_preserving_order_and_geometry() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("session.toml");

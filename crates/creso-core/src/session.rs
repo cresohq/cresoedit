@@ -3,8 +3,9 @@
 //! Captures every open editor window's project folder, open files, active tab, and screen geometry
 //! so quitting CresoEdit (`⌘Q`) and relaunching restores all windows exactly as the user left them.
 //!
-//! Format version [`SCHEMA_VERSION`] is required. Corrupt or unsupported files are discarded (with
-//! a backup on the next successful save).
+//! Format version [`SCHEMA_VERSION`] is required. Fields written by a newer version are ignored,
+//! so the rest of the session still restores. Corrupt or unsupported files are discarded (with a
+//! backup on the next successful save).
 
 use std::collections::HashSet;
 use std::fs;
@@ -48,7 +49,6 @@ pub enum WindowMode {
 
 /// Saved window bounds and target display identity in logical pixels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WindowGeometry {
     /// Horizontal origin relative to the window's display in logical pixels.
     pub x: f32,
@@ -96,7 +96,7 @@ impl WindowGeometry {
 
 /// Persisted state for a single editor window.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct WindowSession {
     /// Canonical root folder of the project open in this window, if any.
     pub project_path: Option<PathBuf>,
@@ -126,7 +126,6 @@ impl WindowSession {
 
 /// Persisted multi-window application session (`session.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AppSession {
     /// Format version. Must equal [`SCHEMA_VERSION`].
     pub schema_version: u32,

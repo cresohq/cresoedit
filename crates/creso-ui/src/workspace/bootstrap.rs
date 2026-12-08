@@ -95,7 +95,7 @@ impl CresoWorkspace {
         let agent_panel = Self::create_agent_panel(&config, &mut window_subscriptions, window, cx);
         let (agent_option_picker_input, agent_option_picker_sub) =
             Self::new_agent_option_picker_input(window, cx);
-        let crash_notice = app_state::take_crash_notice(cx);
+        let startup_notice = app_state::take_startup_notice(cx);
         let git_commit_input = Self::create_git_commit_input(window, cx);
         let search = Self::create_search_state(window, cx);
         let focus_handle = Self::schedule_startup_tasks(window, cx);
@@ -130,7 +130,7 @@ impl CresoWorkspace {
             terminal_open: false,
             terminal,
             status: super::status_bar::WorkspaceStatus::new(
-                crash_notice.map(|_| StatusNotice::crash()),
+                startup_notice.map(StatusNotice::startup),
                 title_bar,
                 cx,
             ),

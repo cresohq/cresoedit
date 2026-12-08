@@ -27,8 +27,7 @@ fn resolve_env_filter(config_level: LogLevel) -> EnvFilter {
     EnvFilter::new(config_level.default_env_filter())
 }
 
-fn init_logging() -> Option<WorkerGuard> {
-    let config_level = AppConfig::load_default_or_default().log_level;
+fn init_logging(config_level: LogLevel) -> Option<WorkerGuard> {
     let filter = resolve_env_filter(config_level);
 
     let stdout_layer = tracing_subscriber::fmt::layer()
@@ -88,8 +87,10 @@ fn install_panic_hook() {
 }
 
 fn main() -> Result<()> {
-    let _log_guard = init_logging();
+    // Read once: the log level comes from it, and the UI starts with it.
+    let loaded = AppConfig::load_default_or_default();
+    let _log_guard = init_logging(loaded.config.log_level);
     install_panic_hook();
-    creso_ui::run()?;
+    creso_ui::run(loaded)?;
     Ok(())
 }

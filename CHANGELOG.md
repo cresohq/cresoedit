@@ -34,6 +34,12 @@ new version heading.
 
 - Saving a file keeps its permissions: an executable script stays executable after `Cmd+S`, autosave, Save & Close, or Format on save, and Project Search → Replace All keeps them too. A file opened through a symlink is now saved into the link's target and the symlink stays a symlink, instead of being replaced by a regular file. Saving through a symlink whose target is missing shows an error and changes nothing.
 
+### Settings
+
+- A typo or an unknown value in `config.toml` (a hand edit, or a value written by a newer CresoEdit) now only resets that one setting instead of all of them: your theme, shortcuts, Git profiles, and Remote settings stay, and the setup wizard does not show again. After launch the status bar names the ignored settings with an **Open config.toml** link. A file that is not valid TOML or has an unsupported `schema_version` still starts with default settings, but the status bar now says so and names the backup copy. Saving `config.toml` in the editor with an invalid value shows the same message, and a file that is not valid TOML says that it was not applied instead of silently keeping the old settings.
+- The "CresoEdit recovered from a crash." notice with its **Report a Crash…** link now stays in the status bar after launch instead of being replaced at once by "Opened …" when the last project is restored.
+- A `session.toml` written by a newer CresoEdit now restores the windows, projects, and tabs this version understands instead of starting with no windows restored.
+
 ## 2.3.0
 
 ### Creso Pilot

@@ -60,6 +60,19 @@ impl Harness {
         configure: impl FnOnce(&mut AppConfig),
         cx: &TestAppContext,
     ) -> Self {
+        Self::boot_with_config_text(scenario, open, configure, "", cx)
+    }
+
+    /// Like [`Self::boot_with`], with `extra` put in front of the saved `config.toml` as written
+    /// (so its keys stay top-level), for values the typed config cannot hold (an unknown
+    /// variant, a wrong type). Keys of `extra` must be ones the saved file leaves out.
+    pub(super) fn boot_with_config_text(
+        scenario: &str,
+        open: OpenFile,
+        configure: impl FnOnce(&mut AppConfig),
+        extra: &str,
+        cx: &TestAppContext,
+    ) -> Self {
         let home = sandbox_home();
         let project = write_project(&home.join("projects").join(scenario));
         let main = project.join("src/main.rs");
@@ -71,6 +84,9 @@ impl Harness {
             OpenFile::Pdf => vec![project.join("paper.pdf")],
         };
         write_user_files(&project, &files, configure);
+        if !extra.is_empty() {
+            prepend_to_config(extra);
+        }
 
         let counter = RenderCounter::default();
         let subscriber =
@@ -79,7 +95,11 @@ impl Harness {
             gpui_kit::init(cx);
             crate::ui_scale::init(cx);
             gpui_kit::component::set_locale("en");
-            crate::app_state::bootstrap(AppMetadata::current(), cx);
+            crate::app_state::bootstrap(
+                AppMetadata::current(),
+                creso_core::AppConfig::load_default_or_default(),
+                cx,
+            );
         });
         cx.run_until_parked();
         let window = match cx.windows().as_slice() {
@@ -350,6 +370,14 @@ fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&m
     session
         .save_default()
         .unwrap_or_else(|err| panic!("session: {err}"));
+}
+
+fn prepend_to_config(extra: &str) {
+    let path = AppConfig::default_config_path();
+    #[expect(clippy::disallowed_methods, reason = "test setup in the sandbox HOME")]
+    let written = std::fs::read_to_string(&path)
+        .and_then(|saved| std::fs::write(&path, format!("{extra}\n{saved}")));
+    written.unwrap_or_else(|err| panic!("config: {err}"));
 }
 
 fn git(project: &Path, args: &[&str]) {

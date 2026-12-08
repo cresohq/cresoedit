@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::AgentProfilesConfig;
 use creso_core::{
-    AppConfig, AppMetadata, AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH,
+    AppConfig, AppMetadata, AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, LoadedConfig,
     MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WindowGeometry, WindowMode, WindowSession,
 };
 use creso_projects::{ProjectEntry, ProjectError, ProjectStore};
@@ -26,7 +26,7 @@ use crate::actions::{
 use crate::language_addons::LanguageAddons;
 use crate::menu::{install_app_menus, install_dock_menu};
 use crate::theme::{CustomThemeSet, ThemeCatalog, watch_themes_app};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, StartupNotice};
 
 /// Pixel cascade offset applied when opening an additional window on top of an existing one.
 const WINDOW_CASCADE_OFFSET_PX: f32 = 28.0;
@@ -53,8 +53,8 @@ pub(crate) struct AppState {
     pub(crate) git_worktree_root: Option<PathBuf>,
     pub(crate) last_closed_snapshot: Option<WindowSession>,
     pub(crate) quitting: bool,
-    /// Crash notice from a previous launch; consumed by the first workspace window.
-    pending_crash_notice: Option<String>,
+    /// Launch notice (unused `config.toml`, crash); consumed by the first workspace window.
+    pending_notice: Option<StartupNotice>,
     config_writer: async_channel::Sender<AppConfig>,
     project_writer: async_channel::Sender<ProjectStore>,
     session_writer: async_channel::Sender<AppSession>,
@@ -100,13 +100,13 @@ where
 
 /// Initializes global application state, native menus, Dock menu, lifecycle hooks, and restores
 /// all previously open editor windows.
-pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
-    let config = AppConfig::load_default_or_default();
+pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut App) {
+    let config = loaded.config;
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
     #[cfg(target_os = "macos")]
     let has_previous_session = !saved_session.windows.is_empty();
-    let pending_crash_notice = creso_core::take_pending_crash_notice();
+    let notice = StartupNotice::pick(loaded.notice, creso_core::take_pending_crash_notice());
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
     let bound_shortcuts = bind_initial_keys(&config.keybindings, config.shortcut_style, cx);
@@ -154,7 +154,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, cx: &mut App) {
         git_worktree_root: None,
         last_closed_snapshot: initial_last_closed,
         quitting: false,
-        pending_crash_notice,
+        pending_notice: notice,
         config_writer,
         project_writer,
         session_writer,
@@ -841,12 +841,12 @@ pub(crate) fn reapply_keybindings(config: &AppConfig, cx: &mut App) {
     });
 }
 
-/// Takes the pending crash notice (if any) so only the first workspace window shows it.
-pub(crate) fn take_crash_notice(cx: &mut App) -> Option<String> {
+/// Takes the pending launch notice (if any) so only the first workspace window shows it.
+pub(crate) fn take_startup_notice(cx: &mut App) -> Option<StartupNotice> {
     if !cx.has_global::<AppState>() {
         return None;
     }
-    cx.update_global::<AppState, _>(|state, _| state.pending_crash_notice.take())
+    cx.update_global::<AppState, _>(|state, _| state.pending_notice.take())
 }
 
 /// Replaces user-loaded custom themes in the shared [`ThemeCatalog`] and refreshes all windows.
