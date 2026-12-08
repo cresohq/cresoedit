@@ -18,6 +18,8 @@ pub(super) struct SidebarChrome {
     /// Width in pixels at the window's interface zoom.
     pub(super) width: f32,
     pub(super) git_changes: usize,
+    /// Whether the switcher has an Outline button ("Outline in sidebar").
+    pub(super) outline: bool,
     /// One switcher button per extension that contributes a sidebar panel.
     pub(super) extensions: Vec<ExtensionButton>,
 }
@@ -38,6 +40,7 @@ impl SidebarChrome {
             ws.config.sidebar_position,
             ws.config.sidebar_width * ws.config.ui_scale,
             ws.total_git_changes(),
+            ws.config.outline_sidebar,
             ws.extensions.panel_extensions(),
             ws.extensions.active_id(),
         )
@@ -48,6 +51,7 @@ impl SidebarChrome {
         position: SidebarPosition,
         width: f32,
         git_changes: usize,
+        outline: bool,
         extensions: impl Iterator<Item = &'a Extension>,
         active_extension: Option<&str>,
     ) -> Self {
@@ -65,6 +69,7 @@ impl SidebarChrome {
             position,
             width,
             git_changes,
+            outline,
             extensions,
         }
     }
@@ -91,6 +96,7 @@ mod tests {
             SidebarPosition::Left,
             240.0,
             git_changes,
+            true,
             std::iter::empty(),
             None,
         )
@@ -113,5 +119,8 @@ mod tests {
         assert_eq!(chrome(SidebarTab::Git, 2), chrome(SidebarTab::Git, 2));
         assert_ne!(chrome(SidebarTab::Git, 2), chrome(SidebarTab::Files, 2));
         assert_ne!(chrome(SidebarTab::Git, 2), chrome(SidebarTab::Git, 3));
+        let mut without_outline = chrome(SidebarTab::Git, 2);
+        without_outline.outline = false;
+        assert_ne!(chrome(SidebarTab::Git, 2), without_outline);
     }
 }

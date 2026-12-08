@@ -143,6 +143,8 @@ pub struct AppConfig {
     pub sticky_scroll: bool,
     /// Most lines sticky scroll pins at once (1–10).
     pub sticky_scroll_max_lines: usize,
+    /// Whether the sidebar offers the Outline tab (the active file's symbols).
+    pub outline_sidebar: bool,
     /// Whether a project's `.editorconfig` sets indentation per file and the line endings,
     /// final newline, and trailing whitespace on save.
     pub editorconfig: bool,
@@ -305,6 +307,7 @@ impl Default for AppConfig {
             bracket_pair_colors: false,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
+            outline_sidebar: true,
             editorconfig: true,
             snippets: true,
             confirm_delete: true,

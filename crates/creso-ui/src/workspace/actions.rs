@@ -4,6 +4,7 @@ use creso_core::{Document, LanguageId, MoveDirection};
 use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::{
     Context, Div, ExternalPaths, Focusable as _, InteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _,
 };
 
 use super::CresoWorkspace;
@@ -104,7 +105,11 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_focus_project_search))
             .on_action(cx.listener(Self::on_toggle_project_manager))
             .on_action(cx.listener(Self::on_toggle_git_panel))
-            .on_action(cx.listener(Self::on_toggle_outline_panel))
+            // Unregistered while the Outline is turned off, so the shortcut does nothing and
+            // the menu entry is disabled.
+            .when(self.config.outline_sidebar, |root| {
+                root.on_action(cx.listener(Self::on_toggle_outline_panel))
+            })
             .on_action(cx.listener(Self::on_open_branch_switcher))
             .on_action(cx.listener(|this, _: &RefreshExplorer, window, cx| {
                 this.refresh_active_project(window, cx);

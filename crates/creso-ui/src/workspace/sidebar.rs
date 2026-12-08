@@ -82,8 +82,12 @@ impl CresoWorkspace {
 
     // --- Outline tab ---
 
-    /// Shows the Outline tab. The editor keeps keyboard focus.
+    /// Shows the Outline tab. The editor keeps keyboard focus. Does nothing while the
+    /// "Outline in sidebar" setting is off.
     pub(crate) fn open_outline_panel(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.config.outline_sidebar {
+            return;
+        }
         self.config.sidebar_visible = true;
         self.sidebar_tab = SidebarTab::Outline;
         cx.notify();
@@ -101,6 +105,25 @@ impl CresoWorkspace {
         } else {
             self.open_outline_panel(window, cx);
         }
+    }
+
+    /// Turns the sidebar's Outline tab on or off ("Outline in sidebar").
+    pub(crate) fn set_outline_sidebar(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        self.config.outline_sidebar = enabled;
+        self.apply_outline_sidebar_setting();
+        self.persist_config_async(cx);
+        self.set_info(if enabled {
+            "Outline in sidebar: On"
+        } else {
+            "Outline in sidebar: Off"
+        });
+        cx.notify();
+    }
+
+    /// Leaves the Outline for Files when the setting is off, also when another window or an
+    /// edited `config.toml` turned it off.
+    pub(in crate::workspace) const fn apply_outline_sidebar_setting(&mut self) {
+        self.sidebar_tab = self.sidebar_tab.available(self.config.outline_sidebar);
     }
 
     /// What the Outline shows for the active tab. Cheap: shares the editor's cached symbols.

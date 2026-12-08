@@ -72,6 +72,17 @@ pub(crate) enum SidebarTab {
     Extension,
 }
 
+impl SidebarTab {
+    /// The tab to show instead of `self`: Files when `self` is the Outline and the
+    /// "Outline in sidebar" setting is off, otherwise `self`.
+    pub(crate) const fn available(self, outline_sidebar: bool) -> Self {
+        match self {
+            Self::Outline if !outline_sidebar => Self::Files,
+            tab => tab,
+        }
+    }
+}
+
 /// Before/after raster images shown instead of a textual unified diff.
 #[derive(Clone)]
 pub(crate) struct ActiveImageDiff {
@@ -578,6 +589,32 @@ impl GitPanelCx<'_> {
                 panel
             }
             GitPanelSection::History => panel.child(self.render_git_history(view, multi_repo, cx)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SidebarTab;
+
+    #[test]
+    fn a_turned_off_outline_falls_back_to_files() {
+        assert_eq!(SidebarTab::Outline.available(false), SidebarTab::Files);
+        assert_eq!(SidebarTab::Outline.available(true), SidebarTab::Outline);
+    }
+
+    #[test]
+    fn other_tabs_stay_whatever_the_outline_setting() {
+        for tab in [
+            SidebarTab::Files,
+            SidebarTab::Search,
+            SidebarTab::Projects,
+            SidebarTab::Git,
+            SidebarTab::Extensions,
+            SidebarTab::Extension,
+        ] {
+            assert_eq!(tab.available(false), tab);
+            assert_eq!(tab.available(true), tab);
         }
     }
 }

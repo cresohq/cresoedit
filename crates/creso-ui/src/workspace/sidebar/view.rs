@@ -12,7 +12,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    StyleRefinement, Styled, Subscription, WeakEntity, Window, div, px,
+    StyleRefinement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 
 use creso_core::SidebarPosition;
@@ -200,15 +201,17 @@ impl SidebarView {
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.open_git_panel(window, cx))),
             )
-            .child(
-                button(
-                    "sidebar-tab-outline".into(),
-                    file_icon("sidebar/outline.svg"),
-                    "Outline".into(),
-                    tab == SidebarTab::Outline,
+            .when(chrome.outline, |row| {
+                row.child(
+                    button(
+                        "sidebar-tab-outline".into(),
+                        file_icon("sidebar/outline.svg"),
+                        "Outline".into(),
+                        tab == SidebarTab::Outline,
+                    )
+                    .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
                 )
-                .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
-            )
+            })
             .child(
                 button(
                     "sidebar-extensions".into(),
