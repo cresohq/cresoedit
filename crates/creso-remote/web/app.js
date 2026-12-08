@@ -51,6 +51,7 @@ const toastRoot = document.getElementById("toast-root");
 const sheetRoot = document.getElementById("sheet-root");
 const socket = new RemoteSocket({
   onEvent: handleServerEvent,
+  onRevoked: handleUnauthorized,
   onStatus: (status) => {
     state.connStatus = status;
     updateConnDot();
@@ -837,8 +838,9 @@ function openAppMenuSheet() {
       confirmLabel: "Disconnect",
       confirmClass: "btn-danger",
       onConfirm: async () => {
-        await api.logout().catch(() => {});
+        // Closed first: the server also closes it as revoked, which is no error here.
         socket.close();
+        await api.logout().catch(() => {});
         state.authed = false;
         state.openChat = null;
         render();
