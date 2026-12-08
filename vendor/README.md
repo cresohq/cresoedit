@@ -12,8 +12,8 @@ Files that differ from the published crate:
 
 | File | Change |
 |---|---|
-| `src/input/editor/display_map/cell_index.rs` (new) | Per-line column ↔ byte ↔ x index and per-font verified monospace cell widths. |
-| `src/input/base/long_lines.rs` (new) | Per-editor cache of cell indexes for long visible lines (reused across frames and edits by content), plus the shaped-window calculation. |
+| `src/input/editor/display_map/cell_index.rs` (new) | Per-line column ↔ byte ↔ x index, per-font verified monospace cell widths, and `glyphs_on_grid` (a shaped window must sit exactly on the cell grid). |
+| `src/input/base/long_lines.rs` (new) | Per-editor cache of cell indexes for long visible lines (reused across frames and edits by content, capped at 8 MB of line text), the shaped-window calculation, and `check_window`: a window shaped with bold, italic, or fallback faces that leave the cell grid sends its line back to full shaping. |
 | `src/input/editor/display_map/inline_line.rs` | `InputLine::windowed`: a row whose visible window is shaped while the rest stays measured on the cell grid (`InlineFragment::cells`). |
 | `src/input/base/element.rs` | `layout_lines` shapes long monospace lines only around the visible x range; prepaint relayouts in the same frame when caret-follow scrolls past the window; the longest line is measured from its cell index instead of being shaped. |
 | `src/input/editor/display_map/text_wrapper.rs` | Whitespace indicators of a windowed row only cover its shaped window. |
@@ -51,7 +51,8 @@ needed hand-resolving only the import, relayout, module and state-field hunks.
 
 **Upstream:** the windowing change is proposed as
 [longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
-`default_rope`). Once a release contains it, only `default_rope` remains local.
+`default_rope`), approved on 2026-12-08 including the cell-grid check (`28d3d36`), which is
+applied here too. Once a release contains it, only `default_rope` remains local.
 
 ## `gpui-fast-linux` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
