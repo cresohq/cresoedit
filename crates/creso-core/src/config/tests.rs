@@ -6,12 +6,12 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{
-    AppConfig, ClockFormat, DEFAULT_AGENT_TOOLTIP_TITLE_CHARS, DEFAULT_FONT_SIZE,
-    DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, ImageToolbarPosition,
-    MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT,
-    MAX_UI_SCALE, MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH,
-    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine,
-    StatusBarItems, UI_SCALE_STEP,
+    AppConfig, ClockFormat, DEFAULT_AGENT_DOCK_WIDTH, DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
+    DEFAULT_FONT_SIZE, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE,
+    ImageToolbarPosition, MAX_AGENT_DOCK_WIDTH, MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE,
+    MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH,
+    MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT,
+    MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 use crate::{CoreError, LanguageId};
 
@@ -261,6 +261,34 @@ fn indent_guides_default_on_and_round_trip() -> Result<(), Box<dyn Error>> {
     // Configs written before the setting existed keep the guides on.
     fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
     assert!(AppConfig::load(&path)?.indent_guides);
+    Ok(())
+}
+
+#[test]
+fn agent_dock_width_keeps_saved_widths_and_clamps_to_its_limits() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    // A dock dragged to the former maximum (720) loads unchanged.
+    fs::write(
+        &path,
+        format!("schema_version = {SCHEMA_VERSION}\nagent_dock_width = 720.0\n"),
+    )?;
+    assert!((AppConfig::load(&path)?.agent_dock_width - 720.0).abs() < f32::EPSILON);
+
+    // Wider saved values stop at the maximum, narrower ones at the minimum.
+    fs::write(
+        &path,
+        format!("schema_version = {SCHEMA_VERSION}\nagent_dock_width = 5000.0\n"),
+    )?;
+    let loaded = AppConfig::load(&path)?.agent_dock_width;
+    assert!((loaded - MAX_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
+
+    let mut cfg = AppConfig::default();
+    assert!((cfg.set_agent_dock_width(750.0) - 750.0).abs() < f32::EPSILON);
+    assert!((cfg.set_agent_dock_width(5000.0) - MAX_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_agent_dock_width(10.0) - MIN_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
+    assert!((cfg.set_agent_dock_width(f32::NAN) - DEFAULT_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
     Ok(())
 }
 
