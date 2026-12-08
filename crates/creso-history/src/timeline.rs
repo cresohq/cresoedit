@@ -115,8 +115,7 @@ impl HistoryStore {
             let state = self.lock()?;
             self.key_or_error(&state, path)?
         };
-        let current = match read_text(&checked_path(&self.root, &key)?, self.limits.max_file_bytes)
-        {
+        let current = match read_text(&checked_path(&self.root, &key)?, self.max_file_bytes()) {
             DiskText::Missing => None,
             DiskText::Text(text) => Some(text),
             DiskText::Untrackable => {
@@ -148,7 +147,7 @@ impl HistoryStore {
         };
         let full = checked_path(&self.root, &key)?;
         check_protected(&full, protected)?;
-        let current = read_text(&full, self.limits.max_file_bytes);
+        let current = read_text(&full, self.max_file_bytes());
         if current.matches(target.as_deref()) {
             return Ok(full);
         }

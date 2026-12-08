@@ -574,6 +574,7 @@ impl CresoWorkspace {
     ) {
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
+        self.explorer.history_recording = None;
         self.explorer.external_open_probe.reset();
         self.explorer.canonical_paths.clear();
         self.explorer.editorconfig.forget_files();
@@ -590,8 +591,8 @@ impl CresoWorkspace {
             }
         };
 
-        crate::local_history::start_recording(root_path, watcher.change_feed(), cx);
         self.explorer.watcher = Some(watcher);
+        self.sync_local_history_recording(false, cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             // Survives ticks skipped while Git is busy so external edits are never dropped.
             let mut pending_external = false;

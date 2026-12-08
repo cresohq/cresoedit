@@ -197,6 +197,7 @@ impl CresoWorkspace {
         self.detach_workspace_agents(cx);
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
+        self.explorer.history_recording = None;
         self.terminal.update(cx, |term, _| term.shutdown());
         self.terminal_open = false;
     }

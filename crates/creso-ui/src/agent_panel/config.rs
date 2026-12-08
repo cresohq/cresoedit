@@ -17,6 +17,15 @@ pub(super) struct AgentPanelConfig {
     /// Chat title characters shown in chat tab tooltips.
     pub(super) tooltip_title_chars: usize,
     pub(super) chat_tabs: ChatTabsLayout,
+    pub(super) undo_changes: UndoChanges,
+}
+
+/// Whether **Undo changes** on an agent message can work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UndoChanges {
+    Available,
+    /// Local History is turned off, so nothing is recorded to undo.
+    HistoryOff,
 }
 
 /// How the AI Agent Dock lays out its chat tabs.
@@ -51,6 +60,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 ChatTabsLayout::Expanded
             },
+            undo_changes: if config.local_history.enabled {
+                UndoChanges::Available
+            } else {
+                UndoChanges::HistoryOff
+            },
         }
     }
 }
@@ -75,6 +89,11 @@ mod tests {
         assert_eq!(
             AgentPanelConfig::from(&config).chat_tabs,
             ChatTabsLayout::Compact
+        );
+        config.local_history.enabled = false;
+        assert_eq!(
+            AgentPanelConfig::from(&config).undo_changes,
+            UndoChanges::HistoryOff
         );
     }
 }

@@ -1,0 +1,149 @@
+//! Changing the limits of a running store, clearing stored history, and measuring its size.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::sync::{Arc, PoisonError};
+use std::time::Duration;
+
+use super::{HistoryLimits, HistoryStore, LOG_FILE, State, apply_record};
+use crate::compact;
+use crate::error::HistoryError;
+use crate::log;
+
+/// Objects this young may belong to a change being recorded right now (stored before its version
+/// is logged), so a compaction of a running store leaves them for the next one.
+const IN_FLIGHT_GRACE: Duration = Duration::from_mins(1);
+
+impl HistoryStore {
+    /// Uses `limits` from now on. A loaded store compacts right away when they changed; a store
+    /// that is not loaded yet compacts on its first use, because the last compaction remembers
+    /// the limits it ran with. Returns whether the limits changed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the compacted log cannot be written.
+    pub fn apply_limits(&self, limits: HistoryLimits) -> Result<bool, HistoryError> {
+        {
+            let mut current = self.limits.lock().unwrap_or_else(PoisonError::into_inner);
+            if *current == limits {
+                return Ok(false);
+            }
+            *current = limits;
+        }
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.loaded {
+            self.compact_loaded(&mut state, limits)?;
+        }
+        Ok(true)
+    }
+
+    /// Compacts the log of a loaded store, keeping the content this session still compares
+    /// against so later versions never point at deleted objects.
+    fn compact_loaded(&self, state: &mut State, limits: HistoryLimits) -> Result<(), HistoryError> {
+        let path = self.dir.join(LOG_FILE);
+        let records = log::load(&path)?;
+        let keep = compact::Keep {
+            objects: state
+                .known
+                .values()
+                .filter_map(|known| known.blob.as_deref())
+                .collect(),
+            younger_than: IN_FLIGHT_GRACE,
+        };
+        let Some(kept) = compact::run_if_due(&self.dir, &self.blobs, &records, limits, &keep)
+        else {
+            return Ok(());
+        };
+        state.log = None;
+        log::rewrite(&path, &kept)?;
+        state.files.clear();
+        state.turns.clear();
+        for record in kept {
+            apply_record(state, record);
+        }
+        state.log = Some(log::open_append(&path)?);
+        Ok(())
+    }
+
+    /// Deletes everything stored for this project. Recording continues afterwards; the next
+    /// operation starts a fresh history.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the history directory cannot be deleted.
+    pub fn clear(&self) -> Result<(), HistoryError> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.log = None;
+        remove_path(&self.dir)?;
+        state.files.clear();
+        state.turns.clear();
+        state.known.clear();
+        state.loaded = false;
+        Ok(())
+    }
+
+    /// Bytes this project's history takes on disk.
+    pub fn disk_usage(&self) -> u64 {
+        dir_size(&self.dir)
+    }
+}
+
+/// Deletes the history of every project below `data_root`. `open` are the stores in use, which
+/// are cleared through their own handle so they keep working.
+///
+/// # Errors
+///
+/// Returns an error when a history directory cannot be deleted.
+pub fn clear_all(data_root: &Path, open: &[Arc<HistoryStore>]) -> Result<(), HistoryError> {
+    let open_dirs: HashSet<&Path> = open.iter().map(|store| store.dir.as_path()).collect();
+    match fs::read_dir(data_root) {
+        Ok(entries) => {
+            for entry in entries {
+                let path = entry?.path();
+                if !open_dirs.contains(path.as_path()) {
+                    remove_path(&path)?;
+                }
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    for store in open {
+        store.clear()?;
+    }
+    Ok(())
+}
+
+/// Bytes the history of every project below `data_root` takes on disk.
+pub fn total_disk_usage(data_root: &Path) -> u64 {
+    dir_size(data_root)
+}
+
+fn remove_path(path: &Path) -> io::Result<()> {
+    let result = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(err) => Err(err),
+    };
+    match result {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+/// Total size of the files below `path`, without following symbolic links.
+fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(meta) if meta.is_dir() => dir_size(&entry.path()),
+            Ok(meta) => meta.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}

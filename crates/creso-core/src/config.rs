@@ -230,6 +230,8 @@ pub struct AppConfig {
     /// Git behavior preferences (sync, pull, push, smart commit, status-bar sync).
     #[serde(default)]
     pub git: crate::GitSettings,
+    /// Local History: recording on or off, and how long and how much each project keeps.
+    pub local_history: crate::LocalHistorySettings,
     /// Whether file lists (Git changes, Project Search) show full relative paths or names only.
     #[serde(alias = "git_file_display")]
     pub file_display: FileDisplay,
@@ -323,6 +325,7 @@ impl Default for AppConfig {
             git_profile_bindings: BTreeMap::new(),
             git_panel_workspaces: BTreeMap::new(),
             git: crate::GitSettings::default(),
+            local_history: crate::LocalHistorySettings::default(),
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
@@ -388,6 +391,7 @@ impl AppConfig {
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.remote.sanitize();
+        self.local_history.clamp_values();
     }
 
     /// Whether Format on save stays quiet about `tool` missing ("Don't show again").

@@ -388,13 +388,20 @@ impl AgentPanelView {
                 .rev()
                 .find(|message| message.role == ChatMessageRole::User)
                 .is_some_and(|message| message.id == msg_id);
+        let history_on =
+            self.state.config.undo_changes == crate::agent_panel::config::UndoChanges::Available;
+        let label = if history_on {
+            "Undo this message's file changes"
+        } else {
+            "Undo changes is unavailable: Local History is turned off"
+        };
         Button::new(("undo-turn-files", (local_id << 20) ^ msg_id))
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Undo).xsmall())
-            .tooltip("Undo this message's file changes")
-            .accessibility_label("Undo this message's file changes")
-            .disabled(running)
+            .tooltip(label)
+            .accessibility_label(label)
+            .disabled(running || !history_on)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 this.undo_agent_turn_changes(local_id, msg_id, window, cx);
             }))

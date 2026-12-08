@@ -28,4 +28,4 @@ pub use merge::{MergeConflict, merge3};
 pub use model::{Owner, TimelineEntry, TurnRef, VersionSource};
 pub use patch::unified_patch;
 pub use revert::{RevertConflict, RevertOutcome, RevertPlan};
-pub use store::{HistoryLimits, HistoryStore};
+pub use store::{HistoryLimits, HistoryStore, clear_all, total_disk_usage};

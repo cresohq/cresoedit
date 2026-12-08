@@ -16,12 +16,17 @@ impl CresoWorkspace {
     /// Previews and, after confirmation, undoes the file changes of the turn started by the user
     /// prompt `prompt_id`. The conversation itself is left unchanged.
     pub(crate) fn undo_agent_turn_changes(
-        &self,
+        &mut self,
         local_id: LocalSessionId,
         prompt_id: u64,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if !self.config.local_history.enabled {
+            self.set_info(super::TURNED_OFF_NOTICE);
+            cx.notify();
+            return;
+        }
         let Some(chat_id) = self
             .agent_session(local_id, cx)
             .map(|session| session.chat_id.clone())

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
@@ -71,8 +72,9 @@ impl BlobStore {
             .map_or(0, |meta| meta.len())
     }
 
-    /// Deletes every object not in `keep`. Returns the number of removed objects.
-    pub(crate) fn retain(&self, keep: &HashSet<&str>) -> io::Result<usize> {
+    /// Deletes every object not in `keep` that is at least `min_age` old. Returns the number of
+    /// removed objects.
+    pub(crate) fn retain(&self, keep: &HashSet<&str>, min_age: Duration) -> io::Result<usize> {
         let mut removed = 0;
         let Ok(prefixes) = fs::read_dir(&self.objects) else {
             return Ok(0);
@@ -84,7 +86,7 @@ impl BlobStore {
             };
             for object in objects.flatten() {
                 let id = format!("{prefix_name}{}", object.file_name().to_string_lossy());
-                if !keep.contains(id.as_str()) {
+                if !keep.contains(id.as_str()) && is_older_than(&object, min_age) {
                     fs::remove_file(object.path())?;
                     removed += 1;
                 }
@@ -96,10 +98,22 @@ impl BlobStore {
     }
 }
 
+/// Whether `entry` was written at least `min_age` ago (always true for a zero `min_age`).
+fn is_older_than(entry: &fs::DirEntry, min_age: Duration) -> bool {
+    min_age.is_zero()
+        || entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= min_age)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
     use std::io;
+    use std::time::Duration;
 
     use super::BlobStore;
 
@@ -114,7 +128,9 @@ mod tests {
         assert_eq!(blobs.get(&second)?, "");
         assert!(blobs.stored_size(&first) > 0);
 
-        assert_eq!(blobs.retain(&HashSet::from([first.as_str()]))?, 1);
+        let keep = HashSet::from([first.as_str()]);
+        assert_eq!(blobs.retain(&keep, Duration::from_hours(1))?, 0, "too new");
+        assert_eq!(blobs.retain(&keep, Duration::ZERO)?, 1);
         assert!(blobs.get(&second).is_err());
         assert_eq!(blobs.get(&first)?, "hello\n");
         assert!(blobs.get("../../etc/passwd").is_err());

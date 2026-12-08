@@ -151,7 +151,7 @@ impl HistoryStore {
         }
         let full = checked_path(&self.root, key).map_err(|err| err.to_string())?;
         check_protected(&full, protected).map_err(|err| err.to_string())?;
-        let current = read_text(&full, self.limits.max_file_bytes);
+        let current = read_text(&full, self.max_file_bytes());
         let mut restored = match &current {
             DiskText::Missing => None,
             DiskText::Text(text) => Some(text.clone()),
@@ -203,7 +203,7 @@ impl HistoryStore {
     ) -> Result<PathBuf, String> {
         let full = checked_path(&self.root, &file.key).map_err(|err| err.to_string())?;
         check_protected(&full, protected).map_err(|err| err.to_string())?;
-        if read_text(&full, self.limits.max_file_bytes) != file.current {
+        if read_text(&full, self.max_file_bytes()) != file.current {
             return Err(String::from("File changed after the preview"));
         }
         write_content(&full, file.restored.as_deref()).map_err(|err| err.to_string())?;

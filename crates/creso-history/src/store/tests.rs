@@ -258,3 +258,83 @@ fn unknown_turns_and_foreign_paths_are_harmless() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn changed_limits_compact_a_loaded_store_at_once() -> TestResult {
+    let p = Project::new()?;
+    p.store.start_session()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.write("a.txt", "two\n", 2_000)?;
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 2);
+
+    let defaults = HistoryLimits::default();
+    assert!(!p.store.apply_limits(defaults)?);
+    let tiny = HistoryLimits {
+        max_total_bytes: 0,
+        ..defaults
+    };
+    assert!(p.store.apply_limits(tiny)?);
+    assert_eq!(p.store.limits(), tiny);
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 0);
+
+    // Recording keeps working on the rewritten log.
+    p.write("a.txt", "three\n", 3_000)?;
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn limits_changed_while_closed_apply_on_the_next_load() -> TestResult {
+    let p = Project::new()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.write("a.txt", "two\n", 2_000)?;
+    let tiny = HistoryLimits {
+        max_total_bytes: 0,
+        ..HistoryLimits::default()
+    };
+    let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
+    assert!(reopened.apply_limits(tiny)?);
+    assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn clearing_deletes_the_history_and_recording_continues() -> TestResult {
+    let p = Project::new()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.write("a.txt", "two\n", 2_000)?;
+    assert!(p.store.disk_usage() > 0);
+
+    p.store.clear()?;
+    assert_eq!(p.store.disk_usage(), 0);
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 0);
+
+    p.write("a.txt", "three\n", 3_000)?;
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn clear_all_removes_every_project_and_keeps_open_stores_usable() -> TestResult {
+    let p = Project::new()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    let other_root = tempfile::tempdir()?;
+    let other = HistoryStore::new(
+        other_root.path(),
+        p.data_dir.path(),
+        HistoryLimits::default(),
+    );
+    fs::write(other_root.path().join("b.txt"), "b\n")?;
+    other.record_changes(&[(other_root.path().join("b.txt"), ms(1_000))])?;
+    let total = crate::total_disk_usage(p.data_dir.path());
+    assert!(total > p.store.disk_usage());
+
+    let open = std::sync::Arc::new(p.store);
+    crate::clear_all(p.data_dir.path(), &[std::sync::Arc::clone(&open)])?;
+    assert_eq!(crate::total_disk_usage(p.data_dir.path()), 0);
+
+    fs::write(p.root.join("a.txt"), "two\n")?;
+    open.record_changes(&[(p.root.join("a.txt"), ms(2_000))])?;
+    assert_eq!(open.timeline(&p.root.join("a.txt"), 10)?.len(), 1);
+    Ok(())
+}

@@ -56,13 +56,30 @@ impl FeedBatch {
 }
 
 /// Shared between the watcher thread and one consumer. Idle polls only read an atomic flag.
+///
+/// Events are only collected while a consumer is listening ([`ChangeFeed::set_listening`]), so a
+/// feed nobody reads costs one atomic load per watcher event.
 #[derive(Debug, Default)]
 pub struct ChangeFeed {
+    listening: AtomicBool,
     pending: AtomicBool,
     batch: Mutex<FeedBatch>,
 }
 
 impl ChangeFeed {
+    /// Starts or stops collecting events. Stopping drops what was collected.
+    pub fn set_listening(&self, listening: bool) {
+        self.listening.store(listening, Ordering::Release);
+        if !listening {
+            self.pending.store(false, Ordering::Release);
+            *self.batch.lock().unwrap_or_else(PoisonError::into_inner) = FeedBatch::default();
+        }
+    }
+
+    fn is_listening(&self) -> bool {
+        self.listening.load(Ordering::Acquire)
+    }
+
     /// Takes the accumulated changes, or `None` without locking when nothing happened.
     pub fn take(&self) -> Option<FeedBatch> {
         if !self.pending.swap(false, Ordering::AcqRel) {
@@ -73,6 +90,9 @@ impl ChangeFeed {
     }
 
     pub(super) fn record(&self, event: &Event, now: SystemTime) {
+        if !self.is_listening() {
+            return;
+        }
         if !matches!(
             event.kind,
             EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
@@ -87,6 +107,9 @@ impl ChangeFeed {
     }
 
     pub(super) fn overflow(&self) {
+        if !self.is_listening() {
+            return;
+        }
         self.batch
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -108,6 +131,7 @@ mod tests {
     #[test]
     fn keeps_the_latest_event_time_and_skips_internal_paths() {
         let feed = ChangeFeed::default();
+        feed.set_listening(true);
         assert_eq!(feed.take(), None);
         let start = SystemTime::UNIX_EPOCH;
         let later = start + Duration::from_secs(1);
@@ -132,6 +156,7 @@ mod tests {
     #[test]
     fn rescans_and_overflows_are_reported() {
         let feed = ChangeFeed::default();
+        feed.set_listening(true);
         let rescan = Event::new(EventKind::Create(CreateKind::Any))
             .add_path(PathBuf::from("/p/a.rs"))
             .set_flag(Flag::Rescan);
@@ -139,5 +164,19 @@ mod tests {
         assert!(feed.take().is_some_and(|batch| batch.overflowed()));
         feed.overflow();
         assert!(feed.take().is_some_and(|batch| batch.overflowed()));
+    }
+
+    #[test]
+    fn collects_nothing_while_nobody_listens() {
+        let feed = ChangeFeed::default();
+        let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/p/a"));
+        feed.record(&event, SystemTime::UNIX_EPOCH);
+        feed.overflow();
+        assert_eq!(feed.take(), None);
+
+        feed.set_listening(true);
+        feed.record(&event, SystemTime::UNIX_EPOCH);
+        feed.set_listening(false);
+        assert_eq!(feed.take(), None, "stopping drops collected events");
     }
 }

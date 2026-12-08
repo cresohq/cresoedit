@@ -15,8 +15,8 @@ use toml::Value;
 
 use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
-    LogLevel, RemoteAccessConfig, ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
-    WorkspaceGitPanelState,
+    LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle, SidebarPosition,
+    SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
     config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
     icon_pack::FolderIconStyle,
     prompt_skills::PromptSkills,
@@ -88,6 +88,7 @@ struct ShareableConfig<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     speech_locale: Option<&'a str>,
     git: &'a GitSettings,
+    local_history: LocalHistorySettings,
     file_display: FileDisplay,
     auto_check_updates: bool,
     commit_message_agent: &'a str,
@@ -178,6 +179,7 @@ impl<'a> ShareableConfig<'a> {
             tts_model: config.tts_model.as_str(),
             speech_locale: config.speech_locale.as_deref(),
             git: &config.git,
+            local_history: config.local_history,
             file_display: config.file_display,
             auto_check_updates: config.auto_check_updates,
             commit_message_agent: config.commit_message_agent.as_str(),

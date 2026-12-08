@@ -29,6 +29,7 @@ pub mod remote_settings;
 pub mod theme;
 pub use font::resolve_mono_font;
 pub mod line_ops;
+pub mod local_history_settings;
 pub mod session;
 pub mod snippets;
 pub mod sticky_scroll;
@@ -78,6 +79,7 @@ pub use line_ops::{
     CutLineResult, MoveDirection, MoveLinesResult, TextEdit, compute_minimal_edit, copy_line,
     cut_line, duplicate_lines, move_lines,
 };
+pub use local_history_settings::{LocalHistorySettings, format_disk_size};
 pub use paths::{
     app_data_dir, app_state_dir, app_support_dir, crash_last_path, crash_pending_path,
     downloads_dir, ensure_logs_dir, logs_dir, runtime_dir, take_pending_crash_notice,
