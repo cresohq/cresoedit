@@ -60,6 +60,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) skills: SkillSettings,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
+    /// Disk space of Local History, measured while its section is shown.
+    pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 

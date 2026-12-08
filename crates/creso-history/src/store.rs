@@ -74,7 +74,7 @@ pub(crate) struct State {
 pub struct HistoryStore {
     pub(crate) root: PathBuf,
     dir: PathBuf,
-    pub(crate) limits: HistoryLimits,
+    limits: Mutex<HistoryLimits>,
     pub(crate) blobs: BlobStore,
     state: Mutex<State>,
 }
@@ -89,7 +89,7 @@ impl HistoryStore {
             root: root.to_path_buf(),
             blobs: BlobStore::new(&dir),
             dir,
-            limits,
+            limits: Mutex::new(limits),
             state: Mutex::new(State::default()),
         }
     }
@@ -97,6 +97,15 @@ impl HistoryStore {
     /// Project root this history belongs to.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Limits in effect now (see [`Self::apply_limits`]).
+    pub fn limits(&self) -> HistoryLimits {
+        *self.limits.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn max_file_bytes(&self) -> u64 {
+        self.limits().max_file_bytes
     }
 
     pub(crate) fn lock(&self) -> Result<MutexGuard<'_, State>, HistoryError> {
@@ -115,7 +124,14 @@ impl HistoryStore {
         );
         let path = self.dir.join(LOG_FILE);
         let mut records = log::load(&path)?;
-        if let Some(kept) = compact::run_if_due(&self.dir, &self.blobs, &records, self.limits) {
+        let limits = self.limits();
+        if let Some(kept) = compact::run_if_due(
+            &self.dir,
+            &self.blobs,
+            &records,
+            limits,
+            &compact::Keep::default(),
+        ) {
             log::rewrite(&path, &kept)?;
             records = kept;
         }
@@ -163,7 +179,7 @@ impl HistoryStore {
                 .filter(|key| !is_untracked_key(key))
                 .take(MAX_SEED_FILES)
             {
-                let text = read_text(&self.root.join(key), self.limits.max_file_bytes);
+                let text = read_text(&self.root.join(key), self.max_file_bytes());
                 if let Some(blob) = self.store_content(&text)? {
                     seeded.push((key.to_owned(), blob));
                 }
@@ -225,7 +241,7 @@ impl HistoryStore {
         }
         let mut observed = Vec::with_capacity(keys.len());
         for key in keys {
-            let text = read_text(&self.root.join(&key), self.limits.max_file_bytes);
+            let text = read_text(&self.root.join(&key), self.max_file_bytes());
             observed.push((key, self.store_content(&text)?));
         }
         // Earlier content of files this session has not seen yet (read from Git, off the lock).
@@ -240,7 +256,7 @@ impl HistoryStore {
         let mut earlier = HashMap::new();
         if let Some(baseline) = &baseline {
             for key in unknown {
-                if let Some(text) = baseline.content(&key, self.limits.max_file_bytes)
+                if let Some(text) = baseline.content(&key, self.max_file_bytes())
                     && let Some(blob) = self.store_content(&text)?
                 {
                     earlier.insert(key, blob);
@@ -303,7 +319,7 @@ impl HistoryStore {
         };
         let mut captured = Vec::new();
         for key in capture {
-            let text = read_text(&self.root.join(&key), self.limits.max_file_bytes);
+            let text = read_text(&self.root.join(&key), self.max_file_bytes());
             if let Some(blob) = self.store_content(&text)? {
                 captured.push((key, blob));
             }
@@ -518,5 +534,7 @@ pub(crate) fn apply_record(state: &mut State, record: Record) {
     }
 }
 
+mod maintenance;
+pub use maintenance::{clear_all, total_disk_usage};
 #[cfg(test)]
 mod tests;

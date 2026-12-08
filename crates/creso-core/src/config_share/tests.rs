@@ -132,3 +132,22 @@ fn empty_bindings_still_serialize_under_share() -> Result<(), Box<dyn Error>> {
     assert!(shareable.contains("keybindings = {"));
     Ok(())
 }
+
+#[test]
+fn local_history_settings_are_shared_and_round_trip() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig::default();
+    cfg.local_history.enabled = false;
+    cfg.local_history.keep_days = 30;
+    cfg.local_history.max_size_mb = 1024;
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(
+        shareable.contains("local_history = {"),
+        "local_history must be in the share block: {shareable}"
+    );
+    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert_eq!(loaded.local_history, cfg.local_history);
+    let partial: AppConfig = toml::from_str("local_history = { enabled = false }")?;
+    assert!(!partial.local_history.enabled);
+    assert_eq!(partial.local_history.keep_days, 14);
+    Ok(())
+}

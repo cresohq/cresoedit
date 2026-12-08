@@ -73,6 +73,9 @@ impl TurnActivity {
 
     /// Writes the activity to the history of the project at the canonical `cwd`.
     pub(crate) fn record(self, cwd: &Path, cx: &mut App) {
+        if !LocalHistory::enabled(cx) {
+            return;
+        }
         let store = LocalHistory::store(cwd, cx);
         cx.background_executor()
             .spawn(async move {

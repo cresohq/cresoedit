@@ -73,7 +73,9 @@ impl CresoWorkspace {
                 .separator()
                 .menu("Rename", Box::new(SidebarRenameSelected));
             if !self.explorer_path_is_dir(path) {
-                menu = menu.menu("Local History…", Box::new(ShowLocalHistory));
+                let (label, disabled) =
+                    crate::local_history::menu_entry(self.config.local_history.enabled);
+                menu = menu.menu_with_disabled(label, disabled, Box::new(ShowLocalHistory));
             }
         }
         menu = menu

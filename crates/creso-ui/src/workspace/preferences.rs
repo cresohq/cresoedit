@@ -201,8 +201,14 @@ impl CresoWorkspace {
         let search_sub = cx.subscribe_in(
             &search_input,
             window,
-            |_this, _, event: &InputEvent, _window, cx| {
+            |this, input, event: &InputEvent, _window, cx| {
                 if matches!(event, InputEvent::Change) {
+                    let query = input.read(cx).value();
+                    if !query.trim().is_empty()
+                        && crate::local_history::local_history_section_visible(&query)
+                    {
+                        crate::local_history::measure_usage(this, cx);
+                    }
                     cx.notify();
                 }
             },
@@ -223,6 +229,7 @@ impl CresoWorkspace {
             remote_public_url_input,
             skills: SkillSettings::default(),
             recording_shortcut: None,
+            local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             _subscriptions: subs,
         })));
         cx.notify();
@@ -244,8 +251,10 @@ impl CresoWorkspace {
         if let Some(search) = search {
             search.update(cx, |input, cx| input.set_value("", window, cx));
         }
-        if category == SettingsCategory::Tasks {
-            crate::tasks::reload_project_tasks(self, cx);
+        match category {
+            SettingsCategory::Tasks => crate::tasks::reload_project_tasks(self, cx),
+            SettingsCategory::Files => crate::local_history::measure_usage(self, cx),
+            _ => {}
         }
         cx.notify();
     }
@@ -438,11 +447,13 @@ impl CresoWorkspace {
         self.set_path_copy_targets(path.map_or_else(Vec::new, |p| vec![p.to_path_buf()]));
         let mut menu = NativeMenu::new();
         if path.is_some() {
+            let (history_label, history_off) =
+                crate::local_history::menu_entry(self.config.local_history.enabled);
             menu = menu
                 .menu("Copy Path", Box::new(CopyAbsolutePath))
                 .menu("Copy Relative Path", Box::new(CopyRelativePath))
                 .separator()
-                .menu("Local History…", Box::new(ShowLocalHistory))
+                .menu_with_disabled(history_label, history_off, Box::new(ShowLocalHistory))
                 .separator();
         }
         menu.menu_with_check(

@@ -1,8 +1,14 @@
+use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
+use crate::local_history::{
+    self, ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE,
+};
+use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use creso_core::FileDisplay;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_files(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
@@ -56,7 +62,8 @@ impl CresoWorkspace {
             |label| self.render_file_display_row(label, cx),
         );
 
-        settings_page([actions.finish(muted), labels.finish(muted)])
+        let history = self.render_local_history_section(query, cx);
+        settings_page([actions.finish(muted), labels.finish(muted), history])
     }
 
     fn render_file_display_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
@@ -84,5 +91,150 @@ impl CresoWorkspace {
                 )),
             cx,
         )
+    }
+}
+
+/// Row label and search words at `index` of [`ROWS`].
+fn row(index: usize) -> (&'static str, &'static [&'static str]) {
+    ROWS.get(index).copied().unwrap_or(("", &[]))
+}
+
+impl CresoWorkspace {
+    fn render_local_history_section(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        let muted = cx.theme().muted_foreground;
+        let settings = self.config.local_history;
+        let mut section = SettingsSection::new(SECTION_TITLE, query, SECTION_KEYWORDS);
+        let (label, keywords) = row(0);
+        section.row(label, keywords, |label| {
+            self.render_setting_row(
+                label,
+                "Record every file change so you can restore earlier versions and undo the changes of an agent message",
+                Self::render_pill_choice(
+                    "settings-local-history",
+                    if settings.enabled { "On" } else { "Off" },
+                    settings.enabled,
+                    cx,
+                    move |this, _, cx| local_history::set_enabled(this, !settings.enabled, cx),
+                ),
+                cx,
+            )
+        });
+        let (label, keywords) = row(1);
+        section.row(label, keywords, |label| {
+            self.render_setting_row(
+                label,
+                "Older versions are deleted",
+                Self::render_stepper(
+                    (
+                        "settings-local-history-keep-dec",
+                        "settings-local-history-keep-inc",
+                    ),
+                    settings.keep_label(),
+                    cx,
+                    local_history::step_keep,
+                ),
+                cx,
+            )
+        });
+        let (label, keywords) = row(2);
+        section.row(label, keywords, |label| {
+            self.render_setting_row(
+                label,
+                "Beyond this size the oldest versions of the project are deleted",
+                Self::render_stepper(
+                    (
+                        "settings-local-history-size-dec",
+                        "settings-local-history-size-inc",
+                    ),
+                    settings.max_size_label(),
+                    cx,
+                    local_history::step_max_size,
+                ),
+                cx,
+            )
+        });
+        let (label, keywords) = row(3);
+        section.row(label, keywords, |label| {
+            self.render_setting_row(
+                label,
+                self.local_history_usage().summary(),
+                self.render_clear_buttons(cx),
+                cx,
+            )
+        });
+        section.finish(muted)
+    }
+
+    fn local_history_usage(&self) -> LocalHistoryUsage {
+        match &self.modal.active {
+            Some(ActiveModal::Settings(settings)) => {
+                let settings: &SettingsModalState = settings;
+                settings.local_history_usage
+            }
+            _ => LocalHistoryUsage::Unknown,
+        }
+    }
+
+    fn render_clear_buttons(&self, cx: &Context<'_, Self>) -> Div {
+        let has_project = self.explorer.root_path().is_some();
+        div()
+            .flex()
+            .flex_row()
+            .gap_1()
+            .child(
+                Button::new("settings-local-history-clear-project")
+                    .small()
+                    .label("Clear for this project")
+                    .disabled(!has_project)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        local_history::clear(this, ClearScope::Project, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("settings-local-history-clear-all")
+                    .small()
+                    .danger()
+                    .label("Clear all")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        local_history::clear(this, ClearScope::All, window, cx);
+                    })),
+            )
+    }
+
+    /// `−` value `+` control; `step` receives whether to go up.
+    fn render_stepper(
+        ids: (&'static str, &'static str),
+        value: String,
+        cx: &Context<'_, Self>,
+        step: fn(&mut Self, bool, &mut Context<'_, Self>),
+    ) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                ids.0,
+                "−",
+                cx,
+                move |this, _, cx| {
+                    step(this, false, cx);
+                },
+            ))
+            .child(
+                div()
+                    .w(rems(4.0))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .child(value),
+            )
+            .child(Self::render_step_button(
+                ids.1,
+                "+",
+                cx,
+                move |this, _, cx| {
+                    step(this, true, cx);
+                },
+            ))
     }
 }

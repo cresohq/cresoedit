@@ -20,6 +20,7 @@ use crate::theme::ThemeCatalog;
 impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
         self.sync_agent_panel_config(cx);
+        crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
     }
 
@@ -101,6 +102,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         next.preserve_window_layout(&self.config);
         self.config = next;
+        self.sync_local_history_recording(true, cx);
         self.release_minimaps_when_off(cx);
         self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window, cx);
@@ -151,6 +153,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
         self.config = next;
+        self.sync_local_history_recording(true, cx);
         if auto_check_changed {
             crate::updater::set_auto_check(self.config.auto_check_updates, cx);
         }
@@ -182,6 +185,24 @@ impl CresoWorkspace {
             self.refresh_explorer_ignore_rules(cx);
         }
         self.persist_config_async(cx);
+    }
+
+    /// Starts or stops recording this window's project into Local History to match the setting.
+    /// `resume` re-reads the project first, for recording turned on while it was open.
+    pub(crate) fn sync_local_history_recording(&mut self, resume: bool, cx: &Context<'_, Self>) {
+        if !self.config.local_history.enabled {
+            self.explorer.history_recording = None;
+            return;
+        }
+        if self.explorer.history_recording.is_some() {
+            return;
+        }
+        let (Some(root), Some(watcher)) = (self.explorer.root_path(), &self.explorer.watcher)
+        else {
+            return;
+        };
+        let task = crate::local_history::start_recording(root, watcher.change_feed(), resume, cx);
+        self.explorer.history_recording = Some(task);
     }
 
     pub(crate) fn active_theme_id(&self) -> &str {

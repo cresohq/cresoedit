@@ -71,6 +71,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if !self.config.local_history.enabled {
+            self.set_info(super::TURNED_OFF_NOTICE);
+            cx.notify();
+            return;
+        }
         let Some(root) = self
             .explorer
             .tree
