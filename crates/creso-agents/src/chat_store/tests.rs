@@ -563,3 +563,34 @@ fn the_open_time_survives_a_reload_and_defaults_to_zero() -> Result<(), Box<dyn 
     assert_eq!(legacy.opened_at_ms, 0);
     Ok(())
 }
+
+#[test]
+fn archived_chats_load_only_their_search_text() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let store_dir = root.path().join("store");
+    let project = root.path().join("proj");
+    fs::create_dir_all(&project)?;
+
+    let mut store = WorkspaceChatStore::load_from(&store_dir, &project);
+    store.upsert(sample_chat("agy-1", "Fix parser", &project, false));
+    assert!(store.archive("agy-1"));
+    let pending = store
+        .archived_chat("agy-1")
+        .ok_or("missing archive")?
+        .clone();
+    // Readable before the transcript is written.
+    let expected = vec![SearchMessage {
+        role: ChatMessageRole::User,
+        text: String::from("Hello"),
+    }];
+    assert_eq!(
+        pending.load_search_text_from(&store_dir, &project)?,
+        expected
+    );
+    store.save_to(&store_dir, &project)?;
+
+    let reloaded = WorkspaceChatStore::load_from(&store_dir, &project);
+    let entry = reloaded.archived_chat("agy-1").ok_or("missing archive")?;
+    assert_eq!(entry.load_search_text_from(&store_dir, &project)?, expected);
+    Ok(())
+}

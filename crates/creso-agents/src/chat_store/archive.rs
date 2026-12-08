@@ -15,7 +15,7 @@ use tracing::warn;
 
 use super::foreign::{Entry, WithForeign, parse_entry};
 use super::{StoredChat, WorkspaceChatStore, clamp_chat_title, fnv1a_64, write_json_atomic};
-use crate::{AgentError, ProviderId};
+use crate::{AgentError, ChatMessageRole, ProviderId};
 
 const INDEX_VERSION: u32 = 1;
 static TRANSCRIPT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -156,6 +156,57 @@ impl ArchivedChat {
         Ok(chat)
     }
 
+    /// Reads only the role and text of this chat's messages, for searching it, from the default
+    /// workspace storage directory. Run on a background worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the transcript cannot be read or does not match the entry.
+    pub fn load_search_text_for_workspace(
+        &self,
+        cwd: &Path,
+    ) -> Result<Vec<SearchMessage>, AgentError> {
+        self.load_search_text_from(&WorkspaceChatStore::default_store_dir(), cwd)
+    }
+
+    /// Reads only the role and text of this chat's messages from a specific storage directory.
+    /// Tool calls, thinking, and attachments are skipped while parsing. Run on a background
+    /// worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the transcript cannot be read or does not match the entry.
+    pub fn load_search_text_from(
+        &self,
+        store_dir: &Path,
+        cwd: &Path,
+    ) -> Result<Vec<SearchMessage>, AgentError> {
+        let transcript = if let Some(chat) = self.pending_chat()? {
+            SearchTranscript {
+                id: chat.id.clone(),
+                messages: chat
+                    .messages
+                    .iter()
+                    .map(|message| SearchMessage {
+                        role: message.role,
+                        text: message.text.clone(),
+                    })
+                    .collect(),
+            }
+        } else {
+            let directory = transcript_directory(store_dir, cwd);
+            let reader = BufReader::new(File::open(self.transcript.path(&directory))?);
+            serde_json::from_reader(reader)?
+        };
+        if transcript.id != self.id || transcript.messages.len() != self.message_count {
+            return Err(AgentError::Protocol(format!(
+                "Archive transcript does not match chat {}",
+                self.id
+            )));
+        }
+        Ok(transcript.messages)
+    }
+
     fn pending_chat(&self) -> Result<Option<Arc<StoredChat>>, AgentError> {
         self.pending.as_ref().map_or(Ok(None), |pending| {
             pending
@@ -172,6 +223,23 @@ impl ArchivedChat {
             *chat = None;
         }
     }
+}
+
+/// The searchable part of a saved message: who wrote it and its text.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SearchMessage {
+    /// Author of the message.
+    pub role: ChatMessageRole,
+    /// Main text of the message.
+    #[serde(default)]
+    pub text: String,
+}
+
+/// A transcript read for searching; serde skips every other field.
+#[derive(Deserialize)]
+struct SearchTranscript {
+    id: String,
+    messages: Vec<SearchMessage>,
 }
 
 #[derive(Deserialize)]

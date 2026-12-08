@@ -194,6 +194,16 @@ impl AgentPanelView {
         if let Some(feature) = self.render_feature_stage() {
             return div().flex().flex_1().min_w(px(0.0)).h_full().child(feature);
         }
+        if let Some(preview) = &self.archive_preview {
+            return div()
+                .flex()
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .px_6()
+                .py_3()
+                .child(self.render_archive_preview(preview, cx));
+        }
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
@@ -257,7 +267,7 @@ impl CresoWorkspace {
         msg_id: u64,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some((chat_id, text)) = self.agent_session(local_id, cx).and_then(|s| {
+        let Some((chat_id, text)) = self.agent_session_or_preview(local_id, cx).and_then(|s| {
             s.message_text(msg_id)
                 .map(|t| (s.chat_id.clone(), t.to_owned()))
         }) else {

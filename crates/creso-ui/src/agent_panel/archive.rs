@@ -14,6 +14,24 @@ use crate::agent_registry::StoreLoadState;
 use crate::clock_format::day_and_time_label as archived_at_label;
 
 impl AgentPanelView {
+    /// The dock's archive drawer: the chat search field above the archive, or its results.
+    pub(super) fn render_archive_drawer(&self, cx: &Context<'_, Self>) -> Div {
+        let body = if self.chat_search_active {
+            self.render_chat_search_results()
+        } else {
+            self.render_workspace_archive_list("dock", cx)
+                .into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .gap_2()
+            .child(self.render_chat_search_field())
+            .child(body)
+    }
+
     /// Renders the archive list with provider filters and actions for each chat.
     pub(crate) fn render_workspace_archive_list(
         &self,

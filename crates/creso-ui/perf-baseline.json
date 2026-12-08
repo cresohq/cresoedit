@@ -90,6 +90,19 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },
+  "typing_a_chat_search": {
+    "AgentPanelView": 2,
+    "ChatSearchView": 4,
+    "CresoWorkspace": 1,
+    "FilesView": 1,
+    "SidebarView": 1,
+    "TimelineView": 1,
+    "render_active_modal": 1,
+    "render_agent_conversation": 2,
+    "render_file_tree_section": 1,
+    "status_bar": 1,
+    "timeline_row": 4
+  },
   "typing_a_file_mention": {
     "AgentPanelView": 6,
     "ChatTabStripView": 1,

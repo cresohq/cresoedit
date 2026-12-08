@@ -1,0 +1,102 @@
+use creso_agents::ChatMessageRole;
+
+use super::*;
+
+fn message(id: u64, role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
+    Arc::new(ChatMessage {
+        id,
+        role,
+        text: text.to_owned(),
+        thinking: String::from("needle in thinking"),
+        tool_calls: Vec::new(),
+        context_chips: Vec::new(),
+        checkpoint: None,
+        plan: None,
+        is_streaming: false,
+    })
+}
+
+fn source(chat_id: &str, title: &str, texts: &[&str]) -> ActiveChatSource {
+    ActiveChatSource {
+        chat_id: chat_id.to_owned(),
+        title: title.to_owned(),
+        provider: ProviderId::Codex,
+        updated_at_secs: 7,
+        messages: (0_u64..)
+            .zip(texts)
+            .map(|(id, text)| message(id, ChatMessageRole::Assistant, text))
+            .collect(),
+    }
+}
+
+#[test]
+fn lists_matching_active_chats_in_order() -> Result<(), String> {
+    let query = ChatSearchQuery::parse("needle").ok_or("no query")?;
+    let sources = [
+        source("a", "#1", &["hay", "a needle here"]),
+        source("b", "#2", &["only hay"]),
+        source("c", "Needle title", &["hay"]),
+    ];
+    let hits = search_active(&query, &sources);
+    let found: Vec<_> = hits
+        .iter()
+        .map(|hit| (hit.chat_id.as_str(), hit.found.message_index, hit.archived))
+        .collect();
+    assert_eq!(found, [("a", Some(1), false), ("c", None, false)]);
+    Ok(())
+}
+
+#[test]
+fn thinking_is_not_searched() -> Result<(), String> {
+    let query = ChatSearchQuery::parse("thinking").ok_or("no query")?;
+    assert_eq!(search_active(&query, &[source("a", "#1", &["hay"])]), []);
+    Ok(())
+}
+
+fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
+    let mut store = creso_agents::WorkspaceChatStore::default();
+    for (index, title) in titles.iter().enumerate() {
+        store.upsert(creso_agents::StoredChat {
+            id: format!("chat-{index}"),
+            provider: ProviderId::Codex,
+            profile_id: None,
+            profile_label: String::new(),
+            account_label: None,
+            remote_session_id: None,
+            previous_remote_session_id: None,
+            model_id: None,
+            title: (*title).to_owned(),
+            title_locked: false,
+            cwd: std::path::PathBuf::from("/tmp"),
+            messages: vec![message(1, ChatMessageRole::User, "hay")],
+            usage: creso_agents::UsageSnapshot::default(),
+            archived: true,
+            needs_history_handoff: false,
+            queue: creso_agents::StoredPromptQueue::default(),
+            updated_at_secs: 0,
+            opened_at_ms: 0,
+        });
+    }
+    store.archived_chats().to_vec()
+}
+
+#[test]
+fn archived_chats_are_searched_by_text_and_by_title_when_unreadable() -> Result<(), String> {
+    let query = ChatSearchQuery::parse("needle").ok_or("no query")?;
+    let entries = archive(&["#1", "Needle notes", "#3"]);
+    let hits = search_archived(&query, &entries, |entry| match entry.title.as_str() {
+        "#1" => Ok(vec![SearchMessage {
+            role: ChatMessageRole::User,
+            text: String::from("find the needle"),
+        }]),
+        "#3" => Ok(Vec::new()),
+        _ => Err(AgentError::Protocol(String::from("unreadable"))),
+    });
+    let mut found: Vec<_> = hits
+        .iter()
+        .map(|hit| (hit.title.as_str(), hit.found.message_index, hit.archived))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(found, [("#1", Some(0), true), ("Needle notes", None, true)]);
+    Ok(())
+}

@@ -274,7 +274,7 @@ impl AgentPanelView {
             )
             .child(active_rows);
 
-        div()
+        let rail = div()
             .flex()
             .flex_col()
             .flex_shrink_0()
@@ -286,33 +286,36 @@ impl AgentPanelView {
             .p_2p5()
             .gap_3()
             .child(self.render_stage_switcher(cx).flex_shrink_0())
-            .child(active_list)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_grow(1.0)
-                    .flex_shrink(1.0)
-                    .flex_basis(rems(ARCHIVE_BASIS_REMS))
-                    .min_h(px(0.0))
-                    .gap_1p5()
-                    .pt_2()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(muted)
-                            .child(Icon::new(LucideIcon::Inbox).xsmall())
-                            .child(format!("ARCHIVE ({archived_count})")),
-                    )
-                    .child(self.render_workspace_archive_list("full", cx)),
-            )
+            .child(self.render_chat_search_field());
+        if self.chat_search_active {
+            return rail.child(self.render_chat_search_results());
+        }
+        rail.child(active_list).child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .flex_basis(rems(ARCHIVE_BASIS_REMS))
+                .min_h(px(0.0))
+                .gap_1p5()
+                .pt_2()
+                .border_t_1()
+                .border_color(theme.border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .text_xs()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(muted)
+                        .child(Icon::new(LucideIcon::Inbox).xsmall())
+                        .child(format!("ARCHIVE ({archived_count})")),
+                )
+                .child(self.render_workspace_archive_list("full", cx)),
+        )
     }
 }
 
