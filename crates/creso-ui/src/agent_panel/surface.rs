@@ -13,6 +13,7 @@ use gpui_kit::component::input::InputEvent;
 
 use super::conversation::TimelineView;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
+use super::file_picker::FileMenuView;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
@@ -54,6 +55,8 @@ pub(crate) struct AgentPanelView {
     /// The dock's chat tabs, cached apart from the panel in Compact view so a sideways scroll
     /// renders only the strip.
     pub(super) tab_strip: Entity<ChatTabStripView>,
+    /// The composer's `@` menu; it notifies only itself while its query changes.
+    pub(super) file_menu: Entity<FileMenuView>,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
     _prompt_events: Subscription,
@@ -79,7 +82,7 @@ impl AgentPanelView {
     fn new(
         state: AgentPanelState,
         workspace: WeakEntity<CresoWorkspace>,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let prompt_events = cx.subscribe_in(
@@ -121,6 +124,15 @@ impl AgentPanelView {
         let timeline_view = cx.new(|_| TimelineView::new(panel.clone()));
         let clock = cx.new(|_| ElapsedClock);
         let tab_strip = cx.new(|_| ChatTabStripView::new(panel.clone()));
+        let file_menu = cx.new(|cx| {
+            FileMenuView::new(
+                &state.prompt_input,
+                panel.clone(),
+                workspace.clone(),
+                window,
+                cx,
+            )
+        });
         Self {
             state,
             workspace,
@@ -132,6 +144,7 @@ impl AgentPanelView {
             timeline_view,
             clock,
             tab_strip,
+            file_menu,
             stage_views: super::stage::StageViews::default(),
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
@@ -308,7 +321,11 @@ impl CresoWorkspace {
         let next = (&self.config).into();
         self.agent_panel.update(cx, |panel, cx| {
             if panel.state.config != next {
+                let close_menus = !next.file_mentions.opens_menu();
                 panel.state.config = next;
+                if close_menus {
+                    panel.close_file_menus(cx);
+                }
                 cx.notify();
             }
         });

@@ -46,6 +46,13 @@ impl CresoWorkspace {
             |label| self.render_clock_format_setting_row(label, cx),
         );
         section.row(
+            "File menu on @",
+            &[
+                "mention", "attach", "files", "folders", "at sign", "composer",
+            ],
+            |label| self.render_agent_file_mentions_setting_row(label, cx),
+        );
+        section.row(
             "Planned messages",
             &["schedule", "send later", "clock", "planned"],
             |label| self.render_planned_messages_setting_row(label, cx),
@@ -77,6 +84,34 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Schedule agent prompts for a later time (on by default)",
+            switch,
+            cx,
+        )
+    }
+
+    fn render_agent_file_mentions_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let switch = Switch::new("settings-agent-file-mentions")
+            .small()
+            .checked(self.config.agent_file_mentions)
+            .accessibility_label(String::from("File menu on @"))
+            .tooltip("Typing @ in the agent composer lists project files and folders to attach.")
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.config.agent_file_mentions = *enabled;
+                this.persist_config_async(cx);
+                this.set_info(if *enabled {
+                    "File menu on @: On"
+                } else {
+                    "File menu on @: Off"
+                });
+                cx.notify();
+            }));
+        self.render_setting_row(
+            label,
+            "Attach project files and folders by typing @ (on by default)",
             switch,
             cx,
         )

@@ -339,6 +339,14 @@ impl TabManager {
         self.closed_history.pop()
     }
 
+    /// Paths of recently closed file tabs, most recently closed first.
+    pub fn recently_closed_paths(&self) -> impl Iterator<Item = &Path> {
+        self.closed_history
+            .iter()
+            .rev()
+            .filter_map(|entry| entry.path.as_deref())
+    }
+
     /// Returns how many recently closed tabs can be reopened.
     pub const fn closed_tab_count(&self) -> usize {
         self.closed_history.len()
