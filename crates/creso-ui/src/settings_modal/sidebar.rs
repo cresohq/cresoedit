@@ -20,6 +20,11 @@ impl CresoWorkspace {
         section.row("Sidebar width", &["reset width"], |label| {
             self.render_sidebar_width_row(label, cx)
         });
+        section.row(
+            "Animate file drags",
+            &["drag", "animation", "motion", "files"],
+            |label| self.render_animate_file_drags_row(label, cx),
+        );
         section.finish(cx.theme().muted_foreground)
     }
 
@@ -46,6 +51,26 @@ impl CresoWorkspace {
                     cx,
                     |this, _, cx| this.set_sidebar_position(SidebarPosition::Right, cx),
                 )),
+            cx,
+        )
+    }
+
+    fn render_animate_file_drags_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let animate = self.config.explorer_animate_drags;
+        self.render_setting_row(
+            label,
+            "Slide dragged Explorer files from their rows into the stack under the cursor",
+            Self::render_pill_choice(
+                "settings-explorer-animate-drags",
+                if animate { "On" } else { "Off" },
+                animate,
+                cx,
+                |this, _, cx| {
+                    this.config.explorer_animate_drags = !this.config.explorer_animate_drags;
+                    this.persist_config_async(cx);
+                    cx.notify();
+                },
+            ),
             cx,
         )
     }

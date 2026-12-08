@@ -23,6 +23,8 @@ pub(crate) struct ExplorerModel {
     /// The project root and its visible rows; `None` before a folder is opened.
     pub(super) project: Option<ExplorerProject>,
     pub(super) show_ignored: bool,
+    /// Whether dragged entries slide from their rows into the card stack.
+    pub(super) animate_drags: bool,
     pub(super) selected: HashSet<PathBuf>,
     pub(super) focused: Option<PathBuf>,
     /// The open editor's file, as the Explorer names it.
@@ -67,6 +69,7 @@ impl PartialEq for ExplorerModel {
         };
         same_project
             && self.show_ignored == other.show_ignored
+            && self.animate_drags == other.animate_drags
             && self.selected == other.selected
             && self.focused == other.focused
             && self.active == other.active
@@ -92,6 +95,7 @@ impl ExplorerModel {
         Self {
             project,
             show_ignored: !ws.config.explorer_respect_gitignore,
+            animate_drags: ws.config.explorer_animate_drags,
             selected: explorer.selected_tree_paths.clone(),
             focused: explorer.focused_tree_path.clone(),
             active,

@@ -61,6 +61,7 @@ struct ShareableConfig<'a> {
     snippets: bool,
     confirm_delete: bool,
     explorer_respect_gitignore: bool,
+    explorer_animate_drags: bool,
     /// First key per action; older versions read only this (see `config::keybindings`).
     keybindings: BTreeMap<&'a str, &'a str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -160,6 +161,7 @@ impl<'a> ShareableConfig<'a> {
             snippets: config.snippets,
             confirm_delete: config.confirm_delete,
             explorer_respect_gitignore: config.explorer_respect_gitignore,
+            explorer_animate_drags: config.explorer_animate_drags,
             keybindings,
             extra_keybindings,
             find_mode: config.find_mode,

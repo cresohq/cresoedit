@@ -28,7 +28,6 @@ use pane_view::{shown_in_earlier_pane, top_left_pane};
 #[derive(Debug, Clone)]
 pub(crate) struct DraggedSidebarFiles {
     pub(crate) paths: Vec<PathBuf>,
-    pub(crate) label: String,
 }
 
 /// Drag payload emitted when dragging an open tab from any pane's tab bar.

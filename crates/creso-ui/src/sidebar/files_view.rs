@@ -20,22 +20,26 @@ mod prompt_rows;
 
 use prompt_rows::icon_slot;
 
+use super::drag_stack_view::{DragStart, SidebarDragStackView};
 use super::explorer_model::{ExplorerModel, TreeRowState};
 use super::indent::TREE_ROW_HEIGHT_REMS;
 use crate::actions::{SIDEBAR_TREE_CONTEXT, SidebarPasteFiles};
-use crate::split_view::{DragBadgeView, DraggedSidebarFiles};
+use crate::split_view::DraggedSidebarFiles;
 use crate::workspace::sidebar::sidebar_drop_destination;
 use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
 
 pub(crate) struct FilesView {
     workspace: WeakEntity<CresoWorkspace>,
+    /// This view, read when a drag starts to build its card stack.
+    this: WeakEntity<Self>,
     model: Option<ExplorerModel>,
 }
 
 impl FilesView {
-    pub(crate) const fn new(workspace: WeakEntity<CresoWorkspace>) -> Self {
+    pub(crate) const fn new(workspace: WeakEntity<CresoWorkspace>, this: WeakEntity<Self>) -> Self {
         Self {
             workspace,
+            this,
             model: None,
         }
     }
@@ -493,11 +497,6 @@ impl FilesView {
         let path = row.path.clone();
         let is_dir = row.is_dir;
         let drag_paths = model.drag_paths(&path, state.selected);
-        let drag_label = if drag_paths.len() > 1 {
-            format!("{} items", drag_paths.len())
-        } else {
-            row.name.clone()
-        };
 
         let path_for_context = path.clone();
         let path_for_click = path.clone();
@@ -556,12 +555,25 @@ impl FilesView {
         item = self.attach_row_drops(item, &path, is_dir, drop_bg);
 
         if !drag_paths.is_empty() {
-            let payload = DraggedSidebarFiles {
-                paths: drag_paths,
-                label: drag_label,
-            };
-            item = item.on_drag(payload, |drag, _, _, cx| {
-                cx.new(|_| DragBadgeView::new(drag.label.clone()))
+            let payload = DraggedSidebarFiles { paths: drag_paths };
+            let this = self.this.clone();
+            item = item.on_drag(payload, move |drag, cursor_offset, window, cx| {
+                let start = DragStart {
+                    paths: &drag.paths,
+                    grabbed: &path,
+                    grabbed_row: index,
+                    cursor_offset,
+                };
+                let stack = this
+                    .upgrade()
+                    .and_then(|view| {
+                        view.read(cx)
+                            .model
+                            .as_ref()
+                            .map(|model| SidebarDragStackView::new(model, &start, window))
+                    })
+                    .unwrap_or_else(|| SidebarDragStackView::without_model(&start));
+                cx.new(|_| stack)
             });
         }
 
