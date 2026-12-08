@@ -2,6 +2,7 @@ mod commands;
 mod policy;
 mod rewind;
 mod steering;
+mod terminals;
 mod title;
 
 use std::collections::HashMap;
@@ -12,13 +13,14 @@ use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::warn;
 
+use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
     apply_codex_token_usage, map_notification, map_permission_request, name_field,
     parse_codex_account, parse_codex_models, parse_codex_rate_limits, parse_codex_threads,
     thread_name,
 };
 use super::models::codex_effort_option;
-use super::transport::{initialize_codex_rpc, spawn};
+use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
@@ -52,6 +54,7 @@ struct CodexSessionState {
     title_requested: bool,
     stderr_tail: Vec<String>,
     commands: commands::CodexCommands,
+    terminals: BackgroundTerminals,
 }
 
 /// Runs a complete Codex App-Server session lifecycle on a dedicated background thread.
@@ -105,6 +108,8 @@ pub(crate) fn run_codex_session(
                 ) {
                     continue;
                 }
+                let (thread_id, open) = (&state.thread_id, &mut state.terminals);
+                terminals::observe(local_id, &rpc, thread_id, &method, &params, open, event_tx);
                 if let Some(turn_id) = state.active_turn_id.as_deref()
                     && let Some(checkpoint) = state.turn_edits.observe(
                         &method,
@@ -200,7 +205,8 @@ fn initialize_codex_session(
     rpc: &JsonRpcProcess,
     event_tx: &Sender<AgentEvent>,
 ) -> Option<CodexSessionState> {
-    if let Err(err) = initialize_codex_rpc(rpc, CODEX_INIT_TIMEOUT) {
+    // The experimental API lists and stops background terminals.
+    if let Err(err) = initialize_codex_client(rpc, CODEX_INIT_TIMEOUT, true) {
         let _ = event_tx.send_blocking(AgentEvent::Error {
             local_id,
             message: format!("Codex initialize failed: {err}"),
@@ -296,6 +302,7 @@ fn initialize_codex_session(
         title_requested: name.is_some(),
         stderr_tail: Vec::new(),
         commands: commands::CodexCommands::default(),
+        terminals: BackgroundTerminals::new(output_dir_for(local_id)),
     };
     if !spec.oneshot_text {
         state
@@ -476,8 +483,11 @@ fn handle_codex_command(
                 }
             }
         }
-        // Codex reports no background tasks to stop.
-        SessionCommand::RespondPlan { .. } | SessionCommand::StopBackgroundTask { .. } => {}
+        SessionCommand::RespondPlan { .. } => {}
+        SessionCommand::StopBackgroundTask { task_id } => {
+            let (thread_id, open) = (&state.thread_id, &mut state.terminals);
+            terminals::stop(local_id, rpc, thread_id, &task_id, open, event_tx);
+        }
         SessionCommand::SetCodexNetworkAccess(enabled) => {
             state.network_access = enabled;
         }

@@ -1,0 +1,160 @@
+[
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "commandExecution",
+        "id": "exec-706ee2f8-a49f-4ba2-b6ab-f5053f207444",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc 'sleep 20; echo bg-done'",
+        "cwd": "/tmp/project",
+        "processId": "94510",
+        "source": "unifiedExecStartup",
+        "status": "inProgress",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "sleep 20; echo bg-done"
+          }
+        ],
+        "aggregatedOutput": null,
+        "exitCode": null,
+        "durationMs": null,
+        "startedAtMs": 1796690731164,
+        "completedAtMs": null
+      },
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turnId": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+      "startedAtMs": 1796690731164
+    }
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "commandExecution",
+        "id": "exec-3bc5fc5f-77d5-449e-ba40-1d1517d0a1df",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc 'echo fg-done'",
+        "cwd": "/tmp/project",
+        "processId": "45272",
+        "source": "unifiedExecStartup",
+        "status": "inProgress",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "echo fg-done"
+          }
+        ],
+        "aggregatedOutput": null,
+        "exitCode": null,
+        "durationMs": null,
+        "startedAtMs": 1796690732899,
+        "completedAtMs": null
+      },
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turnId": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+      "startedAtMs": 1796690732899
+    }
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "commandExecution",
+        "id": "exec-3bc5fc5f-77d5-449e-ba40-1d1517d0a1df",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc 'echo fg-done'",
+        "cwd": "/tmp/project",
+        "processId": "45272",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "echo fg-done"
+          }
+        ],
+        "aggregatedOutput": "fg-done\n",
+        "exitCode": 0,
+        "durationMs": 0,
+        "startedAtMs": 1796690732899,
+        "completedAtMs": 1796690732899
+      },
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turnId": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+      "contentTokenCount": null,
+      "completedAtMs": 1796690732899
+    }
+  },
+  {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turn": {
+        "id": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+        "status": "completed"
+      }
+    }
+  },
+  {
+    "response": "thread/backgroundTerminals/list",
+    "result": {
+      "data": [
+        {
+          "itemId": "exec-706ee2f8-a49f-4ba2-b6ab-f5053f207444",
+          "processId": "94510",
+          "command": "sleep 20; echo bg-done",
+          "cwd": "/tmp/project",
+          "osPid": null,
+          "cpuPercent": null,
+          "rssKb": null
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "method": "item/commandExecution/outputDelta",
+    "params": {
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turnId": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+      "itemId": "exec-706ee2f8-a49f-4ba2-b6ab-f5053f207444",
+      "delta": "bg-done\n"
+    }
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "commandExecution",
+        "id": "exec-706ee2f8-a49f-4ba2-b6ab-f5053f207444",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc 'sleep 20; echo bg-done'",
+        "cwd": "/tmp/project",
+        "processId": "94510",
+        "source": "unifiedExecStartup",
+        "status": "completed",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "sleep 20; echo bg-done"
+          }
+        ],
+        "aggregatedOutput": "bg-done\n",
+        "exitCode": 0,
+        "durationMs": 19877,
+        "startedAtMs": 1796690731164,
+        "completedAtMs": 1796690751043
+      },
+      "threadId": "01a2531c-cc9e-7fb3-9484-3f9314d852fa",
+      "turnId": "01a2531c-d12d-7430-acaf-4f8ee2aae849",
+      "contentTokenCount": null,
+      "completedAtMs": 1796690751043
+    }
+  }
+]

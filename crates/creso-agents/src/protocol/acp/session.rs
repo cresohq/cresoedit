@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use tracing::{debug, warn};
 
 use super::background::{
-    ASYNC_TASK_STOP_METHOD, AsyncTaskEvent, AsyncTaskTracker, WakeupTracker, autonomous_stop_reason,
+    ASYNC_TASK_STOP_METHOD, AsyncTaskEvent, AsyncTaskTracker, ShellTaskTracker, WakeupTracker,
+    autonomous_stop_reason,
 };
 use super::mapping::{
     apply_acp_usage, cursor_create_plan_result, cursor_todos_event, extract_usage_payload,
@@ -45,6 +46,8 @@ struct AcpEventLoopState {
     async_tasks: AsyncTaskTracker,
     /// Open `ScheduleWakeup` tool calls.
     wakeups: WakeupTracker,
+    /// Background shell commands reported on tool calls (Copilot, Qwen Code).
+    shell_tasks: ShellTaskTracker,
     /// Async task stop request IDs and the task each one stops.
     task_stops: HashMap<u64, String>,
     /// `_session/steering` request IDs and the queue ID of the message each one carries.
@@ -104,7 +107,10 @@ fn run_acp_event_loop(
     mux_rx: &Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let mut state = AcpEventLoopState::default();
+    let mut state = AcpEventLoopState {
+        shell_tasks: ShellTaskTracker::for_provider(spec.provider),
+        ..AcpEventLoopState::default()
+    };
     let mut stderr_tail: Vec<String> = Vec::new();
 
     while let Ok(item) = mux_rx.recv_blocking() {
@@ -563,6 +569,10 @@ fn handle_acp_notification(
                 for task_event in task_outputs {
                     forward_async_task_event(local_id, task_event, state, event_tx);
                 }
+            }
+            for task in state.shell_tasks.observe(update) {
+                let _ =
+                    event_tx.send_blocking(AgentEvent::BackgroundTaskUpdated { local_id, task });
             }
             if let Some(usage_val) = session_usage_update(params)
                 && let Ok(mut guard) = state.usage.lock()

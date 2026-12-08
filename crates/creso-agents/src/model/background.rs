@@ -70,7 +70,8 @@ pub struct BackgroundTask {
     pub can_stop: bool,
     /// Latest state.
     pub state: BackgroundTaskState,
-    /// File the agent CLI writes the task's output to, when it named one.
+    /// File with the task's output, when there is one: written by the agent CLI, or by CresoEdit
+    /// for an agent that streams the output instead (Codex).
     pub output_file: Option<PathBuf>,
 }
 

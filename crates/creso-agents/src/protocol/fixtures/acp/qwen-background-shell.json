@@ -1,0 +1,67 @@
+[
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_bg_1",
+    "status": "pending",
+    "title": "npm run dev",
+    "content": [],
+    "locations": [],
+    "kind": "execute",
+    "rawInput": {
+      "command": "npm run dev",
+      "is_background": true,
+      "description": "Start the dev server"
+    },
+    "_meta": { "toolName": "run_shell_command", "provenance": "builtin" }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_bg_1",
+    "status": "completed",
+    "content": [
+      {
+        "type": "content",
+        "content": { "type": "text", "text": "Background shell bg_1a2b3c4d started (pid 4242)." }
+      }
+    ],
+    "rawOutput": "Background shell bg_1a2b3c4d started (pid 4242).",
+    "_meta": { "toolName": "run_shell_command", "provenance": "builtin" }
+  },
+  {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "call_fg_2",
+    "status": "pending",
+    "title": "echo fg-done",
+    "content": [],
+    "locations": [],
+    "kind": "execute",
+    "rawInput": { "command": "echo fg-done", "is_background": false },
+    "_meta": { "toolName": "run_shell_command", "provenance": "builtin" }
+  },
+  {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "call_fg_2",
+    "status": "completed",
+    "content": [
+      { "type": "content", "content": { "type": "text", "text": "fg-done" } }
+    ],
+    "rawOutput": "fg-done",
+    "_meta": { "toolName": "run_shell_command", "provenance": "builtin" }
+  },
+  {
+    "sessionUpdate": "agent_message_chunk",
+    "content": { "type": "text", "text": "Background shell bg_1a2b3c4d completed." },
+    "_meta": {
+      "source": "background_task_completed",
+      "qwenDiscreteMessage": true,
+      "backgroundTask": {
+        "taskId": "bg_1a2b3c4d",
+        "sourceTurnId": "turn-1",
+        "status": "completed",
+        "kind": "shell",
+        "toolUseId": "call_bg_1",
+        "commandLabel": "Start the dev server"
+      }
+    }
+  }
+]
