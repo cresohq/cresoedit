@@ -131,6 +131,9 @@ fn resync_event(bridge: &RemoteBridge) -> ServerEvent {
 }
 
 /// Handles one client command and returns the event to send back to that client, if any.
+///
+/// Anything the socket does not know, including the commands that only exist as REST routes,
+/// is answered with [`ServerEvent::CommandError`]; the session stays open.
 fn handle_ws_command(bridge: &RemoteBridge, raw_text: &str) -> Option<ServerEvent> {
     let cmd: ClientWsCommand = match serde_json::from_str(raw_text) {
         Ok(c) => c,
@@ -140,157 +143,37 @@ fn handle_ws_command(bridge: &RemoteBridge, raw_text: &str) -> Option<ServerEven
             });
         }
     };
-    if cmd == ClientWsCommand::Ping {
+    let Some(remote_cmd) = convert_ws_command(cmd) else {
         return Some(ServerEvent::Pong);
-    }
-
-    let remote_cmd = match convert_ws_command(cmd, bridge.allow_approvals()) {
-        Ok(c) => c,
-        Err(message) => return Some(ServerEvent::CommandError { message }),
     };
-
-    if let Err(message) = bridge.send_command(remote_cmd) {
-        return Some(ServerEvent::CommandError { message });
-    }
-    None
-}
-
-fn require_approvals(allow_approvals: bool) -> Result<(), String> {
-    if allow_approvals {
-        Ok(())
-    } else {
-        Err(String::from(
-            "Remote approvals are disabled in CresoEdit settings",
-        ))
+    match bridge.send_command(remote_cmd) {
+        Ok(()) => None,
+        Err(message) => Some(ServerEvent::CommandError { message }),
     }
 }
 
-const fn pilot_command(workspace_id: String, action: crate::pilot::PilotControl) -> RemoteCommand {
-    RemoteCommand::PilotControl {
-        workspace_id,
-        action,
-    }
-}
-
-fn create_chat_command(cmd: ClientWsCommand) -> Result<RemoteCommand, String> {
-    let ClientWsCommand::CreateChat {
-        workspace_id,
-        provider,
-        profile_id,
-        model_id,
-        initial_prompt,
-        thinking,
-    } = cmd
-    else {
-        return Err(String::from("Not a create-chat command"));
-    };
-    Ok(RemoteCommand::CreateChat {
-        workspace_id,
-        provider,
-        profile_id,
-        model_id,
-        initial_prompt,
-        thinking,
-    })
-}
-
-fn convert_ws_command(
-    cmd: ClientWsCommand,
-    allow_approvals: bool,
-) -> Result<RemoteCommand, String> {
+/// Maps a socket command to the command CresoEdit runs; `None` for [`ClientWsCommand::Ping`],
+/// which the socket answers itself with [`ServerEvent::Pong`].
+fn convert_ws_command(cmd: ClientWsCommand) -> Option<RemoteCommand> {
     match cmd {
-        ClientWsCommand::Ping => Err(String::from("Ping is answered by the socket")),
-        ClientWsCommand::SendPrompt {
-            workspace_id,
-            chat_id,
-            prompt,
-        } => {
-            if prompt.trim().is_empty() {
-                return Err(String::from("Prompt cannot be empty"));
-            }
-            Ok(RemoteCommand::SendPrompt {
-                workspace_id,
-                chat_id,
-                prompt,
-            })
-        }
-        ClientWsCommand::CancelTurn {
-            workspace_id,
-            chat_id,
-        } => Ok(RemoteCommand::CancelTurn {
-            workspace_id,
-            chat_id,
-        }),
-        ClientWsCommand::RespondPermission {
-            workspace_id,
-            chat_id,
-            request_id,
-            option_id,
-        } => {
-            require_approvals(allow_approvals)?;
-            Ok(RemoteCommand::RespondPermission {
-                workspace_id,
-                chat_id,
-                request_id,
-                option_id,
-            })
-        }
-        ClientWsCommand::RespondPlan {
-            workspace_id,
-            chat_id,
-            request_id,
-            accepted,
-            reason,
-        } => {
-            require_approvals(allow_approvals)?;
-            Ok(RemoteCommand::RespondPlan {
-                workspace_id,
-                chat_id,
-                request_id,
-                accepted,
-                reason,
-            })
-        }
-        ClientWsCommand::SetConfigOption {
-            workspace_id,
-            chat_id,
-            option_id,
-            value,
-        } => Ok(RemoteCommand::SetConfigOption {
-            workspace_id,
-            chat_id,
-            option_id,
-            value,
-        }),
-        create @ ClientWsCommand::CreateChat { .. } => create_chat_command(create),
-        ClientWsCommand::RestoreArchivedChat {
-            workspace_id,
-            chat_id,
-        } => Ok(RemoteCommand::RestoreArchivedChat {
-            workspace_id,
-            chat_id,
-            reply: None,
-        }),
-        ClientWsCommand::ArchiveChat {
-            workspace_id,
-            chat_id,
-        } => Ok(RemoteCommand::ArchiveChat {
-            workspace_id,
-            chat_id,
-        }),
-        ClientWsCommand::PilotControl {
-            workspace_id: id,
-            action,
-        } => Ok(pilot_command(id, action)),
+        ClientWsCommand::Ping => None,
         ClientWsCommand::RefreshGit { workspace_id } => {
-            Ok(RemoteCommand::RefreshGit { workspace_id })
+            Some(RemoteCommand::RefreshGit { workspace_id })
         }
+        ClientWsCommand::PilotControl {
+            workspace_id,
+            action,
+        } => Some(RemoteCommand::PilotControl {
+            workspace_id,
+            action,
+        }),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::protocol::ServerEvent;
+    use crate::pilot::PilotControl;
+    use crate::protocol::{RemoteCommand, ServerEvent};
     use crate::state::RemoteBridge;
 
     use super::{handle_ws_command, resync_event};
@@ -335,6 +218,46 @@ mod tests {
         let (_dir, bridge) = bridge()?;
         let reply = handle_ws_command(&bridge, "not json");
         assert!(matches!(reply, Some(ServerEvent::CommandError { .. })));
+        Ok(())
+    }
+
+    #[test]
+    fn rest_only_commands_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
+        let (_dir, bridge) = bridge()?;
+        let commands = bridge.command_receiver();
+        for raw in [
+            r#"{"type":"send_prompt","workspace_id":"w","chat_id":"c","prompt":"hi"}"#,
+            r#"{"type":"respond_permission","workspace_id":"w","chat_id":"c","request_id":"r","option_id":"o"}"#,
+            r#"{"type":"archive_chat","workspace_id":"w","chat_id":"c"}"#,
+        ] {
+            let reply = handle_ws_command(&bridge, raw);
+            assert!(
+                matches!(reply, Some(ServerEvent::CommandError { .. })),
+                "{raw}"
+            );
+        }
+        assert!(commands.try_recv().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn socket_commands_reach_cresoedit() -> Result<(), Box<dyn std::error::Error>> {
+        let (_dir, bridge) = bridge()?;
+        let commands = bridge.command_receiver();
+        let git = handle_ws_command(&bridge, r#"{"type":"refresh_git","workspace_id":"w"}"#);
+        assert!(git.is_none());
+        let workspace_id = String::from("w");
+        assert_eq!(
+            commands.try_recv()?,
+            RemoteCommand::RefreshGit { workspace_id }
+        );
+        let raw = r#"{"type":"pilot_control","workspace_id":"w","action":"pause"}"#;
+        assert!(handle_ws_command(&bridge, raw).is_none());
+        let expected = RemoteCommand::PilotControl {
+            workspace_id: String::from("w"),
+            action: PilotControl::Pause,
+        };
+        assert_eq!(commands.try_recv()?, expected);
         Ok(())
     }
 }

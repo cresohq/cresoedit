@@ -479,8 +479,8 @@ async fn handle_respond_permission(
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
     }
-    if !state.bridge.allow_approvals() {
-        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    if let Some(resp) = approvals_denied(&state.bridge) {
+        return resp;
     }
     dispatch_command(
         &state.bridge,
@@ -502,8 +502,8 @@ async fn handle_respond_plan(
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
     }
-    if !state.bridge.allow_approvals() {
-        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    if let Some(resp) = approvals_denied(&state.bridge) {
+        return resp;
     }
     dispatch_command(
         &state.bridge,
@@ -637,6 +637,14 @@ fn unauthorized_response() -> Response {
         Json(json!({ "error": "Authentication required" })),
     )
         .into_response()
+}
+
+/// The one check for "Allow approvals from remote devices": every route that answers a
+/// permission or plan prompt, or would reject a pending plan, asks here first. Returns the
+/// `403` to send when the setting is off.
+fn approvals_denied(bridge: &RemoteBridge) -> Option<Response> {
+    (!bridge.allow_approvals())
+        .then(|| forbidden_response("Remote approvals are disabled in CresoEdit settings"))
 }
 
 fn forbidden_response(msg: &str) -> Response {

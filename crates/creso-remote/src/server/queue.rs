@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use super::{
-    AppRouterState, authenticate, dispatch_command, forbidden_response, not_found_response,
+    AppRouterState, approvals_denied, authenticate, dispatch_command, not_found_response,
     unauthorized_response,
 };
 use crate::protocol::{
@@ -78,9 +78,12 @@ pub(super) async fn handle_send_queued_prompt_now(
     if detail.summary.archived || !detail.queue_items.iter().any(|item| item.id == prompt_id) {
         return not_found_response("Message is no longer queued");
     }
-    let allow_plan_rejection = state.bridge.allow_approvals();
-    if detail.summary.has_pending_plan && !allow_plan_rejection {
-        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    let denied = approvals_denied(&state.bridge);
+    let allow_plan_rejection = denied.is_none();
+    if detail.summary.has_pending_plan
+        && let Some(resp) = denied
+    {
+        return resp;
     }
     if detail.queue_items.iter().any(|item| item.sending) {
         return (
@@ -115,8 +118,10 @@ pub(super) async fn handle_steer_queued_prompt(
         return not_found_response("Message is no longer queued");
     }
     // A steer is a prompt, so it follows the same approval rule as "Send now".
-    if detail.summary.has_pending_plan && !state.bridge.allow_approvals() {
-        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    if detail.summary.has_pending_plan
+        && let Some(resp) = approvals_denied(&state.bridge)
+    {
+        return resp;
     }
     if !detail.can_steer || detail.queue_items.iter().any(|item| item.sending) {
         return (

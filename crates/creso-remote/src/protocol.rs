@@ -446,92 +446,15 @@ pub enum ServerEvent {
 }
 
 /// Commands sent from a WebSocket client to the server.
+///
+/// Only what the web app sends over the socket lives here. Everything else (prompts, approvals,
+/// runtime options, creating and archiving chats) is a REST route under `/api/v1`, so each
+/// command is implemented and secured once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientWsCommand {
     /// Liveness probe; answered with [`ServerEvent::Pong`].
     Ping,
-    /// Send a prompt to an active chat.
-    SendPrompt {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Target chat ID.
-        chat_id: String,
-        /// Prompt text.
-        prompt: String,
-    },
-    /// Cancel the running turn in an active chat.
-    CancelTurn {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Target chat ID.
-        chat_id: String,
-    },
-    /// Answer a pending permission prompt.
-    RespondPermission {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Target chat ID.
-        chat_id: String,
-        /// Correlation request ID.
-        request_id: String,
-        /// Chosen option ID.
-        option_id: String,
-    },
-    /// Answer a pending plan prompt.
-    RespondPlan {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Target chat ID.
-        chat_id: String,
-        /// Correlation request ID.
-        request_id: String,
-        /// Whether accepted.
-        accepted: bool,
-        /// Optional rejection reason.
-        reason: Option<String>,
-    },
-    /// Update a chat runtime option (model, reasoning effort, mode).
-    SetConfigOption {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Target chat ID.
-        chat_id: String,
-        /// Option identifier.
-        option_id: String,
-        /// Selected value.
-        value: String,
-    },
-    /// Create a new chat in the specified workspace.
-    CreateChat {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Provider to start.
-        provider: ProviderId,
-        /// Optional profile ID.
-        profile_id: Option<String>,
-        /// Optional model ID.
-        model_id: Option<String>,
-        /// Optional initial prompt.
-        initial_prompt: Option<String>,
-        /// Optional starting thinking level.
-        #[serde(default)]
-        thinking: Option<PilotThinking>,
-    },
-    /// Restore an archived chat to active sessions.
-    RestoreArchivedChat {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Archived chat ID.
-        chat_id: String,
-    },
-    /// Archive an active chat.
-    ArchiveChat {
-        /// Target workspace ID.
-        workspace_id: String,
-        /// Active chat ID.
-        chat_id: String,
-    },
     /// Request an immediate Git status refresh for a workspace.
     RefreshGit {
         /// Target workspace ID.
