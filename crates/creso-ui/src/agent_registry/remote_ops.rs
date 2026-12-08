@@ -11,6 +11,7 @@ use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;
+use super::chat_start::ChatStart;
 use super::runtime::normalize_workspace_path;
 use crate::app_state::AppState;
 
@@ -102,30 +103,22 @@ impl AgentRegistry {
                 option_id,
                 value,
                 ..
-            } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let live_id = Self::ensure_session_connected(cwd, local_id, cx);
-                    let _ = Self::set_config_option(cwd, live_id, option_id, value, cx);
-                }
-            }
+            } => Self::handle_remote_set_option(cwd, &chat_id, option_id, value, cx),
             RemoteCommand::CreateChat {
                 provider,
                 profile_id,
                 model_id,
                 initial_prompt,
+                thinking,
                 ..
-            } => match Self::create_chat(
-                cwd,
-                provider,
-                profile_id.as_deref(),
-                model_id,
-                initial_prompt.as_deref(),
-                None,
-                cx,
-            ) {
-                Ok(created) => Self::select_chat_in_attached_windows(cwd, &created.chat_id, cx),
-                Err(err) => warn!(%err, cwd = %cwd.display(), "Remote create_chat failed"),
-            },
+            } => {
+                let start = ChatStart {
+                    model: model_id,
+                    thinking,
+                };
+                let prompt = initial_prompt.as_deref();
+                Self::create_remote_chat(cwd, provider, profile_id.as_deref(), start, prompt, cx);
+            }
             RemoteCommand::RestoreArchivedChat { chat_id, reply, .. } => {
                 Self::restore_remote_archive(cwd, &chat_id, reply, cx);
             }
@@ -134,6 +127,9 @@ impl AgentRegistry {
                     let _ = Self::archive_session(cwd, local_id, cx);
                 }
             }
+            RemoteCommand::ListProviderModels {
+                provider, reply, ..
+            } => Self::reply_provider_models(cwd, provider, reply, cx),
             RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
             RemoteCommand::PilotControl { action, .. } => {
                 crate::pilot::remote::handle_control(cwd, action, cx);
@@ -357,7 +353,7 @@ impl AgentRegistry {
         .detach();
     }
 
-    fn find_local_id_by_chat_id(
+    pub(super) fn find_local_id_by_chat_id(
         canonical_cwd: &Path,
         chat_id: &str,
         cx: &App,
@@ -478,6 +474,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RespondPlan { workspace_id, .. }
         | RemoteCommand::SetConfigOption { workspace_id, .. }
         | RemoteCommand::CreateChat { workspace_id, .. }
+        | RemoteCommand::ListProviderModels { workspace_id, .. }
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }

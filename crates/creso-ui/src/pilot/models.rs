@@ -28,6 +28,16 @@ pub(crate) struct ModelCatalog {
 
 impl Global for ModelCatalog {}
 
+/// Callbacks waiting for a provider's list to finish loading. Kept apart from [`ModelCatalog`]
+/// so registering one does not rebuild the views that read the catalog.
+#[derive(Default)]
+struct CatalogWaiters(Vec<Waiter>);
+
+/// A callback for a provider's list.
+type Waiter = (ProviderId, Box<dyn FnOnce(&mut App)>);
+
+impl Global for CatalogWaiters {}
+
 /// What a model menu shows.
 pub(crate) struct ModelMenu {
     pub(crate) choices: Vec<ModelChoice>,
@@ -74,13 +84,50 @@ impl ModelCatalog {
         .detach();
     }
 
+    /// Fetches `provider`'s models if needed and runs `done` once the list is ready, failed, or
+    /// could not be fetched (right away when nothing is loading).
+    pub(crate) fn when_settled(
+        provider: ProviderId,
+        cx: &mut App,
+        done: impl FnOnce(&mut App) + 'static,
+    ) {
+        Self::ensure(provider, cx);
+        if !Self::is_loading(provider, cx) {
+            done(cx);
+            return;
+        }
+        if !cx.has_global::<CatalogWaiters>() {
+            cx.set_global(CatalogWaiters::default());
+        }
+        cx.update_global::<CatalogWaiters, _>(|waiters, _| {
+            waiters.0.push((provider, Box::new(done)));
+        });
+    }
+
     fn set(provider: ProviderId, state: ModelFetch, cx: &mut App) {
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
         }
+        let settled = !matches!(state, ModelFetch::Loading);
         cx.update_global::<Self, _>(|catalog, _| {
             catalog.by_provider.insert(provider, state);
         });
+        let waiting = cx
+            .try_global::<CatalogWaiters>()
+            .is_some_and(|waiters| waiters.0.iter().any(|(p, _)| *p == provider));
+        if !settled || !waiting {
+            return;
+        }
+        let ready = cx.update_global::<CatalogWaiters, _>(|waiters, _| {
+            let (ready, rest) = std::mem::take(&mut waiters.0)
+                .into_iter()
+                .partition::<Vec<_>, _>(|(p, _)| *p == provider);
+            waiters.0 = rest;
+            ready
+        });
+        for (_, done) in ready {
+            done(cx);
+        }
     }
 
     /// Fetched models plus those open chats of `provider` reported (read when a menu opens).

@@ -15,11 +15,13 @@ use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;
+use super::chat_start::{ChatStart, start_config};
 use super::cli_cache::SharedCliState;
 use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::app_state::SharedAgentProfiles;
+use crate::pilot::ModelCatalog;
 
 /// Synthetic follow-up after the user accepts a Cursor plan.
 pub(super) const PLAN_CONTINUE_PROMPT: &str = "The plan was approved. Continue executing it now toward completing the user's original request.";
@@ -31,13 +33,13 @@ pub(crate) struct CreatedChat {
 }
 
 impl AgentRegistry {
-    /// Creates a new chat session in `cwd` (optionally replacing an unused active tab title and
-    /// enqueuing an `initial_prompt`).
+    /// Creates a new chat session in `cwd` with the `start` model and thinking level (optionally
+    /// replacing an unused active tab title and enqueuing an `initial_prompt`).
     pub(crate) fn create_chat(
         cwd: &Path,
         provider: ProviderId,
         profile_id: Option<&str>,
-        model_id: Option<String>,
+        start: ChatStart,
         initial_prompt: Option<&str>,
         reuse_title: Option<String>,
         cx: &mut App,
@@ -64,12 +66,16 @@ impl AgentRegistry {
             .and_then(|id| profiles.profile_by_id(id))
             .or_else(|| profiles.active_profile(provider))
             .cloned();
-        let initial_model = model_id.filter(|m| !m.trim().is_empty()).or_else(|| {
+        let initial_model = start.model.filter(|m| !m.trim().is_empty()).or_else(|| {
             profiles
                 .preferred_model_for_workspace(&canonical_cwd, provider)
                 .map(ToOwned::to_owned)
         });
-        let initial_config = profiles.preferred_config_for_workspace(&canonical_cwd, provider);
+        let mut initial_config = profiles.preferred_config_for_workspace(&canonical_cwd, provider);
+        if let Some(thinking) = &start.thinking {
+            let known = ModelCatalog::thought_options(provider, initial_model.as_deref(), cx);
+            initial_config = start_config(initial_config, Some(thinking), &known);
+        }
         let approval_mode = profiles.approval_mode_for_workspace(&canonical_cwd);
         let spec = SessionLaunchSpec {
             provider,
@@ -464,30 +470,16 @@ impl AgentRegistry {
                 (is_model, is_thought, provider, session_cwd)
             });
 
-        if let Some(provider) = provider
-            && cx.has_global::<SharedAgentProfiles>()
-        {
-            let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
-            if is_model {
-                updated_cfg.set_preferred_model_for_workspace(
-                    &session_cwd,
-                    provider,
-                    value.clone(),
-                );
-                cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-                    shared.persist(updated_cfg);
-                });
-            } else if is_thought {
-                updated_cfg.set_preferred_config_for_workspace(
-                    &session_cwd,
-                    provider,
-                    option_id.clone(),
-                    value.clone(),
-                );
-                cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-                    shared.persist(updated_cfg);
-                });
-            }
+        if let Some(provider) = provider {
+            let kind = (is_model, is_thought);
+            Self::remember_provider_preference(
+                &session_cwd,
+                provider,
+                kind,
+                &option_id,
+                &value,
+                cx,
+            );
         }
 
         let res = cx.update_global::<Self, _>(|reg, cx| {
@@ -499,6 +491,35 @@ impl AgentRegistry {
         });
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
+    }
+
+    /// Persists a model (`kind.0`) or thinking level (`kind.1`) choice as the workspace's
+    /// preferred value for `provider`, so future new chats there inherit it.
+    pub(super) fn remember_provider_preference(
+        session_cwd: &Path,
+        provider: ProviderId,
+        (is_model, is_thought): (bool, bool),
+        option_id: &str,
+        value: &str,
+        cx: &mut App,
+    ) {
+        if !(is_model || is_thought) || !cx.has_global::<SharedAgentProfiles>() {
+            return;
+        }
+        let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
+        if is_model {
+            updated_cfg.set_preferred_model_for_workspace(session_cwd, provider, value.to_owned());
+        } else {
+            updated_cfg.set_preferred_config_for_workspace(
+                session_cwd,
+                provider,
+                option_id.to_owned(),
+                value.to_owned(),
+            );
+        }
+        cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
+            shared.persist(updated_cfg);
+        });
     }
 
     /// Renames a live chat session and updates `chat_store`.

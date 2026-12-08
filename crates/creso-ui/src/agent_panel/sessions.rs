@@ -11,7 +11,7 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat};
-use crate::agent_registry::{AgentRegistry, normalize_workspace_path};
+use crate::agent_registry::{AgentRegistry, ChatStart, normalize_workspace_path};
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
@@ -169,7 +169,15 @@ impl CresoWorkspace {
         });
         let cwd = self.bound_agent_cwd(cx);
 
-        match AgentRegistry::create_chat(&cwd, provider, None, None, None, reuse_title, cx) {
+        match AgentRegistry::create_chat(
+            &cwd,
+            provider,
+            None,
+            ChatStart::default(),
+            None,
+            reuse_title,
+            cx,
+        ) {
             Ok(created) => {
                 self.update_agent_state(cx, |agents| {
                     agents.ui_for_chat_mut(&created.chat_id);

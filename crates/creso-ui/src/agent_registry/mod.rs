@@ -7,6 +7,7 @@
 
 mod archive;
 mod background;
+mod chat_start;
 pub(crate) mod cli_cache;
 pub(crate) mod commands;
 mod desktop;
@@ -16,6 +17,7 @@ pub(crate) mod open_order;
 pub(crate) mod persistence;
 mod provider_switch;
 mod reconnect;
+mod remote_models;
 pub(crate) mod remote_ops;
 pub(crate) mod runtime;
 mod scheduled;
@@ -34,6 +36,7 @@ use crate::agent_panel::AgentPanelView;
 use crate::app_state::SharedAgentProfiles;
 use crate::terminal_panel::BackgroundFollows;
 
+pub(crate) use chat_start::ChatStart;
 pub(crate) use cli_cache::SharedCliState;
 #[cfg(test)]
 pub(crate) use events::sanitize_ai_commit_message;

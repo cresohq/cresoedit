@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
 pub(crate) use indicator::PilotIndicator;
+pub(crate) use models::ModelCatalog;
 pub(crate) use project::PilotProject;
 pub(crate) use restore::chat_cwd_restore;
 pub(crate) use settings_render::docs_button;

@@ -6,7 +6,7 @@ use creso_github::{GhCli, ReviewAction, agent_review_body, review_prompt};
 use gpui_kit::{App, Context, Window};
 
 use super::view::PullRequestsView;
-use crate::agent_registry::{AgentRegistry, TurnEnd};
+use crate::agent_registry::{AgentRegistry, ChatStart, TurnEnd};
 
 /// The first prompt of the review chat. Codex runs its native `/review` with the PR as
 /// instructions; other providers get the built-in review prompt.
@@ -45,7 +45,7 @@ impl PullRequestsView {
             &self.project,
             provider,
             None,
-            None,
+            ChatStart::default(),
             Some(&prompt),
             Some(title),
             cx,

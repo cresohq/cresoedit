@@ -1,6 +1,7 @@
 //! Axum HTTP + WebSocket server for the CresoEdit remote companion.
 
 mod chat_detail;
+mod new_chat;
 mod queue;
 
 use std::net::{IpAddr, SocketAddr};
@@ -22,14 +23,14 @@ use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::auth::{AuthenticatedDevice, PairFailure};
 use crate::protocol::{
-    API_VERSION, CreateChatRequest, MeResponse, PairRequest, PairResponse, RemoteCommand,
-    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SendPromptRequest,
-    SetConfigOptionRequest,
+    API_VERSION, MeResponse, PairRequest, PairResponse, RemoteCommand, RemoteServerStatus,
+    RespondPermissionRequest, RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use chat_detail::{handle_chat_detail, handle_restore_chat};
+use new_chat::{handle_create_chat, handle_provider_models};
 use queue::{
     handle_edit_queued_prompt, handle_remove_scheduled_prompt, handle_send_queued_prompt_now,
     handle_send_scheduled_prompt_now,
@@ -312,6 +313,10 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_archive_chat),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
+            get(handle_provider_models),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/git",
             get(handle_workspace_git),
         )
@@ -414,27 +419,6 @@ async fn handle_workspace_chats(
         return not_found_response("Workspace not found");
     };
     Json(payload).into_response()
-}
-
-async fn handle_create_chat(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path(workspace_id): Path<String>,
-    Json(req): Json<CreateChatRequest>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::CreateChat {
-            workspace_id,
-            provider: req.provider,
-            profile_id: req.profile_id,
-            model_id: req.model_id,
-            initial_prompt: req.initial_prompt,
-        },
-    )
 }
 
 async fn handle_send_prompt(

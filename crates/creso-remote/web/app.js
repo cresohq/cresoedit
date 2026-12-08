@@ -1,4 +1,15 @@
 import { api, RemoteSocket } from "/api.js";
+import {
+  isModelOption,
+  isThoughtOption,
+  loadChoice,
+  pickModel,
+  pickProfile,
+  pickProvider,
+  pickThinking,
+  saveChoice,
+  thinkingLevels,
+} from "/chat_choice.js";
 import { renderMarkdown } from "/markdown.js";
 import { renderPilotTab } from "/pilot.js";
 
@@ -1990,71 +2001,113 @@ function openOptionsSheet(workspaceId, chatId, detail) {
   sheet.append(header);
 
   const options = detail.config_options || [];
-  let renderedModelOption = false;
+  let hasModel = false;
+  let hasThinking = false;
 
   for (const opt of options) {
-    const isModel = opt.id === "model" || opt.category === "model";
-    if (isModel) renderedModelOption = true;
     const choices = opt.choices || opt.options || [];
     if (choices.length === 0) continue;
+    if (isModelOption(opt)) hasModel = true;
+    if (isThoughtOption(opt)) hasThinking = true;
 
     const optLabel = opt.label || opt.name || opt.id;
-    const label = el("label", "field-label", optLabel);
-    const sel = document.createElement("select");
-    sel.className = "select-input";
-    for (const choice of choices) {
-      const o = document.createElement("option");
-      o.value = choice.value;
-      o.textContent = choice.label || choice.name || choice.value;
-      o.selected = choice.value === opt.current_value;
-      sel.append(o);
-    }
-    sel.addEventListener("change", async () => {
-      try {
-        await api.setConfigOption(workspaceId, chatId, opt.id, sel.value);
-        showToast(`Updated ${optLabel}`, "turn_completed");
-      } catch (err) {
-        showToast(err.message, "error");
-      }
-    });
-    label.append(wrapSelect(sel));
-    sheet.append(label);
-  }
-
-  if (!renderedModelOption && detail.models && detail.models.length > 0) {
-    const label = el("label", "field-label", "Model");
-    const sel = document.createElement("select");
-    sel.className = "select-input";
-    for (const m of detail.models) {
-      const o = document.createElement("option");
-      o.value = m.id;
-      o.textContent = m.display_name || m.name || m.id;
-      o.selected = m.id === detail.summary.selected_model;
-      sel.append(o);
-    }
-    sel.addEventListener("change", async () => {
-      try {
-        await api.setConfigOption(workspaceId, chatId, "model", sel.value);
-        showToast("Model updated", "turn_completed");
-      } catch (err) {
-        showToast(err.message, "error");
-      }
-    });
-    label.append(wrapSelect(sel));
-    sheet.append(label);
-  }
-
-  if (options.length === 0 && (!detail.models || detail.models.length === 0)) {
-    sheet.append(
-      el(
-        "div",
-        "empty-state",
-        "Connect or send a message first so the provider reports available models and options.",
-      ),
+    const sel = buildSelect(
+      choices.map((choice) => ({
+        value: choice.value,
+        label: choice.label || choice.name || choice.value,
+      })),
+      opt.current_value,
     );
+    sel.addEventListener("change", () => setChatOption(workspaceId, chatId, opt.id, sel.value, optLabel));
+    sheet.append(selectField(optLabel, sel));
+  }
+
+  if (!hasModel && detail.models && detail.models.length > 0) {
+    hasModel = true;
+    const sel = buildSelect(
+      detail.models.map((m) => ({ value: m.id, label: m.display_name || m.name || m.id })),
+      detail.summary.selected_model,
+    );
+    sel.addEventListener("change", () => setChatOption(workspaceId, chatId, "model", sel.value, "Model"));
+    sheet.append(selectField("Model", sel));
+  }
+
+  // A chat that has not connected yet reports nothing (or only a level picked here before):
+  // offer the host's known lists instead. A connected chat without levels has none to offer.
+  const reported = options.some((opt) => !isThoughtOption(opt)) || detail.models?.length > 0;
+  const dormant = !reported && ["idle", "error"].includes(detail.summary.run_state);
+  const needThinking = !hasThinking && dormant;
+  if (!hasModel || needThinking) {
+    const slot = el("div", "sheet-fields");
+    slot.append(el("div", "empty-state", "Loading models…"));
+    sheet.append(slot);
+    fillCatalogOptions(slot, workspaceId, chatId, detail, !hasModel, needThinking);
   }
 
   showSheet(sheet);
+}
+
+async function setChatOption(workspaceId, chatId, optionId, value, label) {
+  try {
+    await api.setConfigOption(workspaceId, chatId, optionId, value);
+    showToast(`Updated ${label}`, "turn_completed");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+/** Model and thinking dropdowns from the host's model list for a chat that reports none. */
+async function fillCatalogOptions(slot, workspaceId, chatId, detail, needModel, needThinking) {
+  let catalog;
+  try {
+    catalog = await api.providerModels(workspaceId, detail.summary.provider);
+  } catch (err) {
+    if (slot.isConnected) {
+      slot.replaceChildren(el("div", "empty-state", `Could not load the models: ${err.message}`));
+    }
+    return;
+  }
+  if (!slot.isConnected) return;
+  slot.replaceChildren();
+
+  let model = detail.summary.selected_model || "";
+  if (needModel && catalog.models.length > 0) {
+    const entries = catalog.models.map((m) => ({ value: m.id, label: m.label }));
+    if (model && !entries.some((e) => e.value === model)) {
+      entries.unshift({ value: model, label: model });
+    }
+    if (!model) entries.unshift({ value: "", label: "Default", disabled: true });
+    const sel = buildSelect(entries, model);
+    sel.addEventListener("change", () => {
+      model = sel.value;
+      setChatOption(workspaceId, chatId, "model", model, "Model");
+      renderThinking();
+    });
+    slot.append(selectField("Model", sel));
+  }
+
+  const thinkingField = el("div", "sheet-fields");
+  slot.append(thinkingField);
+  const renderThinking = () => {
+    thinkingField.replaceChildren();
+    const levels = needThinking ? thinkingLevels(catalog, model) : [];
+    thinkingField.hidden = levels.length === 0;
+    if (levels.length === 0) return;
+    const current = pickThinking(levels, null, catalog.preferred_thinking);
+    const entries = levels.map((level, idx) => ({ value: String(idx), label: level.label }));
+    if (current < 0) entries.unshift({ value: "", label: "Default", disabled: true });
+    const sel = buildSelect(entries, current < 0 ? "" : String(current));
+    sel.addEventListener("change", () => {
+      const level = levels[Number(sel.value)];
+      if (level) setChatOption(workspaceId, chatId, level.option, level.value, "Thinking");
+    });
+    thinkingField.append(selectField("Thinking", sel));
+  };
+  renderThinking();
+
+  if (slot.closest(".sheet")?.querySelector("select") == null) {
+    slot.replaceChildren(el("div", "empty-state", "The provider reported no models or options."));
+  }
 }
 
 async function openNewChatSheet(workspaceId) {
@@ -2084,27 +2137,18 @@ async function openNewChatSheet(workspaceId) {
     return;
   }
 
-  const provLabel = el("label", "field-label", "Provider");
-  const provSelect = document.createElement("select");
-  provSelect.className = "select-input";
-  for (const p of installedProviders) {
-    const o = document.createElement("option");
-    o.value = p.provider;
-    o.textContent = p.display_name;
-    provSelect.append(o);
-  }
-  provLabel.append(wrapSelect(provSelect));
-
-  const profLabel = el("label", "field-label", "Account Profile");
-  const profSelect = document.createElement("select");
-  profSelect.className = "select-input";
-  profLabel.append(wrapSelect(profSelect));
-
-  const modelLabel = el("label", "field-label", "Model (optional)");
-  const modelInput = document.createElement("input");
-  modelInput.className = "text-input";
-  modelInput.type = "text";
-  modelLabel.append(modelInput);
+  const saved = loadChoice(workspaceId);
+  const provSelect = buildSelect(
+    installedProviders.map((p) => ({ value: p.provider, label: p.display_name })),
+    pickProvider(installedProviders, saved),
+  );
+  const profSelect = buildSelect([], "");
+  const modelSelect = buildSelect([], "");
+  const modelLabel = selectField("Model", modelSelect);
+  const modelHint = el("span", "field-hint", "Loading models…");
+  modelLabel.append(modelHint);
+  const thinkingSelect = buildSelect([], "");
+  const thinkingLabel = selectField("Thinking", thinkingSelect);
 
   const promptLabel = el("label", "field-label", "First message (optional)");
   const promptInput = document.createElement("textarea");
@@ -2113,19 +2157,80 @@ async function openNewChatSheet(workspaceId) {
   promptInput.placeholder = "What should the agent work on?";
   promptLabel.append(promptInput);
 
-  const syncProviderFields = () => {
-    const selected = installedProviders.find((p) => p.provider === provSelect.value);
-    profSelect.replaceChildren();
-    for (const prof of selected?.profiles || [{ id: null, label: "Default" }]) {
-      const o = document.createElement("option");
-      o.value = prof.id || "";
-      o.textContent = prof.label;
-      profSelect.append(o);
+  // Lists of the selected provider (`null` until the host answered) and its thinking levels.
+  let catalog = null;
+  let levels = [];
+  let touched = false;
+  let request = 0;
+
+  const syncThinking = (wanted) => {
+    // "Default" starts the desktop's preferred model, so offer that model's levels.
+    levels = thinkingLevels(catalog, modelSelect.value || catalog?.preferred_model || "");
+    const pick = pickThinking(levels, wanted, catalog?.preferred_thinking);
+    fillSelect(
+      thinkingSelect,
+      [{ value: "", label: "Default" }, ...levels.map((l, idx) => ({ value: String(idx), label: l.label }))],
+      pick < 0 ? "" : String(pick),
+    );
+    thinkingLabel.hidden = levels.length === 0;
+  };
+
+  const syncModels = (wanted) => {
+    const provider = installedProviders.find((p) => p.provider === provSelect.value);
+    const preferred = catalog ? catalog.preferred_model : provider?.default_model;
+    const models = catalog && catalog.models.length > 0 ? catalog.models : null;
+    const entries = [{ value: "", label: "Default" }];
+    for (const m of models || (preferred ? [{ id: preferred, label: preferred }] : [])) {
+      entries.push({ value: m.id, label: m.label });
     }
-    modelInput.value = selected?.default_model || "";
-    modelInput.placeholder = selected?.default_model || "Provider default";
+    fillSelect(modelSelect, entries, pickModel(models, wanted, preferred || null));
+    syncThinking(wanted);
+  };
+
+  /** What the sheet shows now, in the shape that is remembered. */
+  const currentChoice = () => {
+    const level = levels[Number(thinkingSelect.value)];
+    return {
+      model_id: modelSelect.value || null,
+      thinking: thinkingSelect.value && level ? { option: level.option, value: level.value } : null,
+    };
+  };
+
+  const syncProviderFields = async () => {
+    const provider = provSelect.value;
+    const remembered = saved.byProvider?.[provider];
+    const profiles = installedProviders.find((p) => p.provider === provider)?.profiles || [];
+    const profileList = profiles.length > 0 ? profiles : [{ id: null, label: "Default" }];
+    fillSelect(
+      profSelect,
+      profileList.map((prof) => ({ value: prof.id || "", label: prof.label })),
+      pickProfile(profileList, remembered),
+    );
+    catalog = null;
+    touched = false;
+    syncModels(remembered);
+    modelHint.hidden = false;
+    const mine = ++request;
+    let loaded = null;
+    try {
+      loaded = await api.providerModels(workspaceId, provider);
+    } catch {
+      // Unavailable: the sheet keeps working with the provider default.
+    }
+    if (mine !== request || !sheet.isConnected) return;
+    modelHint.hidden = true;
+    if (!loaded) return;
+    catalog = loaded;
+    syncModels(touched ? currentChoice() : remembered);
   };
   provSelect.addEventListener("change", syncProviderFields);
+  modelSelect.addEventListener("change", () => {
+    touched = true;
+    syncThinking(currentChoice());
+  });
+  thinkingSelect.addEventListener("change", () => {
+    touched = true;
+  });
   syncProviderFields();
 
   const submit = el("button", "btn btn-primary", "Start Chat");
@@ -2134,14 +2239,22 @@ async function openNewChatSheet(workspaceId) {
   sheet.addEventListener("submit", async (e) => {
     e.preventDefault();
     submit.disabled = true;
+    const provider = provSelect.value;
+    const choice = currentChoice();
     try {
       state.pendingOpenNewChatWs = workspaceId;
       await api.createChat(workspaceId, {
-        provider: provSelect.value,
+        provider,
         profile_id: profSelect.value || null,
-        model_id: modelInput.value.trim() || null,
+        model_id: choice.model_id,
+        thinking: choice.thinking,
         initial_prompt: promptInput.value.trim() || null,
       });
+      // Remember only what could be picked: an unknown list keeps the earlier model/level.
+      const picked = { profile_id: profSelect.value || null };
+      if (catalog?.models.length > 0 || touched) picked.model_id = choice.model_id;
+      if (levels.length > 0) picked.thinking = choice.thinking;
+      saveChoice(workspaceId, provider, picked);
       closeSheet();
       showToast("Starting new chat…", "turn_completed");
     } catch (err) {
@@ -2151,8 +2264,41 @@ async function openNewChatSheet(workspaceId) {
     }
   });
 
-  sheet.append(provLabel, profLabel, modelLabel, promptLabel, submit);
+  sheet.append(
+    selectField("Provider", provSelect),
+    selectField("Account Profile", profSelect),
+    modelLabel,
+    thinkingLabel,
+    promptLabel,
+    submit,
+  );
   showSheet(sheet);
+}
+
+function buildSelect(entries, selected) {
+  const sel = document.createElement("select");
+  sel.className = "select-input";
+  fillSelect(sel, entries, selected);
+  return sel;
+}
+
+/** Replaces the options of `sel` with `entries` (`{ value, label, disabled? }`). */
+function fillSelect(sel, entries, selected) {
+  sel.replaceChildren();
+  for (const entry of entries) {
+    const o = document.createElement("option");
+    o.value = entry.value;
+    o.textContent = entry.label;
+    o.disabled = Boolean(entry.disabled);
+    o.selected = entry.value === selected;
+    sel.append(o);
+  }
+}
+
+function selectField(text, sel) {
+  const label = el("label", "field-label", text);
+  label.append(wrapSelect(sel));
+  return label;
 }
 
 function showSheet(sheetEl) {

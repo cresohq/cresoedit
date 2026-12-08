@@ -22,6 +22,11 @@ new version heading.
 - AI Workspace: select several active chats in the chat sidebar with Shift-click (a range) or `Cmd`-click (`Ctrl`-click on Linux, one chat at a time) and archive them all with the archive button of any selected chat. The info line says how many chats were archived. A plain click still opens a chat, and the archive button of a chat outside the selection archives only that chat.
 - Dictation no longer inserts "you" (or "Thank you.", "Untertitel …" and similar phrases) when you start and stop it without saying anything: a silent take leaves the composer unchanged, and stopping it is instant because the speech model does not run. Short words like "yes" or "ja" are still transcribed.
 
+### Remote Companion
+
+- **New Agent Chat** on the phone now has a **Model** dropdown with the provider's models instead of a text field, and a **Thinking** dropdown with the levels the provider offers for that model (hidden when it offers none). The chosen level is used when the chat starts. The sheet remembers the provider, profile, model, and thinking level of the last chat you started from that device in the project and preselects them next time; switching the provider brings back what you last used with it, or the desktop's preferred model and level. A remembered choice that no longer exists falls back to the default without a message.
+- **Model & Options** in a chat now always offers the model and thinking level, also before the chat has connected: the choice is used as soon as the chat connects, instead of asking you to connect or send a message first.
+
 ## 2.3.0
 
 ### Creso Pilot

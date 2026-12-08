@@ -2,6 +2,7 @@
 //! native companion apps.
 
 mod archive;
+mod new_chat;
 mod queue;
 
 use std::path::{Path, PathBuf};
@@ -11,9 +12,13 @@ use creso_agents::{
     AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, ProviderId,
     UsageSnapshot,
 };
+use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
+pub use new_chat::{
+    CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
+};
 pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
     ScheduledPromptDto,
@@ -323,19 +328,6 @@ pub struct WorkspaceChatsResponse {
     pub pilot: Option<crate::pilot::PilotStatusDto>,
 }
 
-/// Request payload for `POST /api/v1/workspaces/{id}/chats`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CreateChatRequest {
-    /// Provider to launch.
-    pub provider: ProviderId,
-    /// Optional profile ID (`None` uses default/active profile).
-    pub profile_id: Option<String>,
-    /// Optional initial model ID.
-    pub model_id: Option<String>,
-    /// Optional initial prompt to send immediately after opening.
-    pub initial_prompt: Option<String>,
-}
-
 /// Request payload for sending a prompt via REST or WebSocket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendPromptRequest {
@@ -516,6 +508,9 @@ pub enum ClientWsCommand {
         model_id: Option<String>,
         /// Optional initial prompt.
         initial_prompt: Option<String>,
+        /// Optional starting thinking level.
+        #[serde(default)]
+        thinking: Option<PilotThinking>,
     },
     /// Restore an archived chat to active sessions.
     RestoreArchivedChat {
@@ -653,6 +648,17 @@ pub enum RemoteCommand {
         model_id: Option<String>,
         /// Optional initial prompt.
         initial_prompt: Option<String>,
+        /// Optional starting thinking level.
+        thinking: Option<PilotThinking>,
+    },
+    /// Report the provider's models and thinking levels (fetched on first use).
+    ListProviderModels {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Provider whose lists are wanted.
+        provider: ProviderId,
+        /// Pending HTTP response.
+        reply: ProviderModelsReply,
     },
     /// Restore an archived chat in the target workspace.
     RestoreArchivedChat {
