@@ -28,6 +28,9 @@ fn linux_ctrl_defaults(id: &str) -> Option<&'static [&'static str]> {
         // Browser-style tab cycling instead of Ctrl+Alt+arrows (GNOME workspaces).
         "next_tab" => &["ctrl-tab", "ctrl-pagedown"],
         "prev_tab" => &["ctrl-shift-tab", "ctrl-pageup"],
+        // Ctrl+- is Zoom Out here; Alt+arrows are the history keys of Linux browsers and editors.
+        "go_back" => &["alt-left"],
+        "go_forward" => &["alt-right"],
         _ => return None,
     })
 }

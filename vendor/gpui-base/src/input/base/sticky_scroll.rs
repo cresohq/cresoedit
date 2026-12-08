@@ -156,6 +156,15 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.sticky_hits.len()
     }
 
+    /// CresoEdit patch: the buffer line of the pinned line at `position`, as
+    /// painted in the last frame. A press there moves the caret to that line.
+    pub fn sticky_line_at(&self, position: Point<Pixels>) -> Option<usize> {
+        self.sticky_hits
+            .iter()
+            .find(|hit| hit.bounds.contains(&position))
+            .map(|hit| hit.line)
+    }
+
     /// Handles a press on a pinned line: the caret moves to it, and it is
     /// scrolled to just below the pins that stay above it.
     pub(crate) fn click_sticky_line(

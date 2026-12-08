@@ -41,7 +41,8 @@ impl CresoWorkspace {
         self.open_file_at_location_selecting(path, line_number, column, 0, window, cx);
     }
 
-    /// Opens `path` at the 1-based line/column and selects `select_chars` characters.
+    /// Opens `path` at the 1-based line/column and selects `select_chars` characters. A jump:
+    /// Go Back returns to where the caret was before.
     pub(crate) fn open_file_at_location_selecting(
         &mut self,
         path: PathBuf,
@@ -51,6 +52,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
+        crate::workspace::navigation::record_jump_origin(self, cx);
         let line = u32::try_from(line_number.saturating_sub(1)).unwrap_or(0);
         let column = u32::try_from(column.saturating_sub(1)).unwrap_or(0);
         self.preview_file(

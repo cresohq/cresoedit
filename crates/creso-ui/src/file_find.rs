@@ -28,6 +28,7 @@ pub(crate) struct FileFind {
 
 impl FileFind {
     fn new(
+        doc_id: DocumentId,
         editor: &Entity<EditorState>,
         window: &mut Window,
         cx: &mut Context<'_, CresoWorkspace>,
@@ -38,7 +39,7 @@ impl FileFind {
         let query_events = cx.subscribe_in(
             &query,
             window,
-            move |_, input, event: &InputEvent, window, cx| {
+            move |ws, input, event: &InputEvent, window, cx| {
                 match event {
                     InputEvent::Change => {
                         let query = input.read(cx).value();
@@ -47,13 +48,7 @@ impl FileFind {
                         });
                     }
                     InputEvent::PressEnter { shift, .. } => {
-                        target.update(cx, |ed, cx| {
-                            if *shift {
-                                previous_search_match_centered(ed, window, cx);
-                            } else {
-                                next_search_match_centered(ed, window, cx);
-                            }
-                        });
+                        ws.step_find_match(doc_id, !*shift, window, cx);
                     }
                     _ => return,
                 }
@@ -193,6 +188,29 @@ fn replace_and_advance(
 }
 
 impl CresoWorkspace {
+    /// Selects the next (or previous) match. A step far away is a jump that Go Back returns from.
+    fn step_find_match(
+        &mut self,
+        id: DocumentId,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        crate::workspace::navigation::step_recording_far_jump(
+            self,
+            id,
+            window,
+            cx,
+            |ed, window, cx| {
+                if forward {
+                    next_search_match_centered(ed, window, cx);
+                } else {
+                    previous_search_match_centered(ed, window, cx);
+                }
+            },
+        );
+    }
+
     pub(crate) fn open_file_find(
         &mut self,
         id: DocumentId,
@@ -204,7 +222,7 @@ impl CresoWorkspace {
         };
         let find = slot
             .find
-            .get_or_insert_with(|| FileFind::new(&slot.state, window, cx));
+            .get_or_insert_with(|| FileFind::new(id, &slot.state, window, cx));
         let selected = slot.state.read(cx).selected_text().to_string();
         let query = find.query.update(cx, |input, cx| {
             if !selected.is_empty() {
@@ -319,8 +337,6 @@ impl CresoWorkspace {
     ) -> Div {
         let session = slot.state.read(cx).search_session();
         let editor = slot.state.clone();
-        let previous = editor.clone();
-        let next = editor.clone();
         let replace_toggle = Button::new(("replace-toggle", id.raw()))
             .ghost()
             .xsmall()
@@ -357,16 +373,12 @@ impl CresoWorkspace {
                 });
                 cx.notify();
             })),
-            on_previous: Box::new(cx.listener(move |_, _, window, cx| {
-                previous.update(cx, |ed, cx| {
-                    previous_search_match_centered(ed, window, cx);
-                });
+            on_previous: Box::new(cx.listener(move |this, _, window, cx| {
+                this.step_find_match(id, false, window, cx);
                 cx.notify();
             })),
-            on_next: Box::new(cx.listener(move |_, _, window, cx| {
-                next.update(cx, |ed, cx| {
-                    next_search_match_centered(ed, window, cx);
-                });
+            on_next: Box::new(cx.listener(move |this, _, window, cx| {
+                this.step_find_match(id, true, window, cx);
                 cx.notify();
             })),
             on_close: Box::new(

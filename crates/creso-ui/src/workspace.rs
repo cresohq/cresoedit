@@ -41,6 +41,7 @@ mod lifecycle;
 pub(crate) use lifecycle::StartupNotice;
 pub(crate) mod markdown_preview;
 mod modals;
+pub(crate) mod navigation;
 mod path_clipboard;
 pub(crate) mod pdf_view;
 mod project;

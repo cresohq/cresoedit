@@ -38,12 +38,14 @@ impl CresoWorkspace {
                     return;
                 }
                 match target {
-                    Some(LinkedPath::Editor(path)) => match position {
-                        Some((line, column)) => {
+                    Some(LinkedPath::Editor(path)) => {
+                        if let Some((line, column)) = position {
                             ws.open_file_at_location(path, line, column, window, cx);
+                        } else {
+                            crate::workspace::navigation::record_jump_origin(ws, cx);
+                            ws.preview_file(path, true, None, window, cx);
                         }
-                        None => ws.preview_file(path, true, None, window, cx),
-                    },
+                    }
                     Some(LinkedPath::FileManager(path)) => cx.reveal_path(&path),
                     None => {
                         ws.set_error(format!("Could not find linked path: {}", path.display()));

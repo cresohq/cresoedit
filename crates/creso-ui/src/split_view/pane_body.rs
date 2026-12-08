@@ -1,5 +1,5 @@
-use crate::workspace::CresoWorkspace;
 use crate::workspace::render_cx::RenderCx;
+use crate::workspace::{CresoWorkspace, navigation};
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
@@ -151,10 +151,11 @@ impl CresoWorkspace {
                                 },
                             ))
                             .capture_any_mouse_down(cx.listener(
-                                move |this, event: &MouseDownEvent, _, _| {
+                                move |this, event: &MouseDownEvent, window, cx| {
                                     if event.button == MouseButton::Left && !event.modifiers.alt {
                                         this.finish_occurrence_selection(doc_id);
                                     }
+                                    navigation::note_editor_click(this, doc_id, event, window, cx);
                                 },
                             ))
                             .child(

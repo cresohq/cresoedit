@@ -118,6 +118,10 @@ gpui_kit::actions!(
         #[derive(Eq)]
         QuickOpen,
         #[derive(Eq)]
+        GoBack,
+        #[derive(Eq)]
+        GoForward,
+        #[derive(Eq)]
         FocusProjectSearch,
         #[derive(Eq)]
         ToggleProjectManager,

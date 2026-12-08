@@ -158,6 +158,16 @@ const COMMANDS: &[PaletteCommand] = &[
         keywords: "undo restore file recently closed",
         execute: CresoWorkspace::reopen_closed_tab,
     },
+    PaletteCommand {
+        label: "Navigation: Go Back",
+        keywords: "history previous location jump return",
+        execute: crate::workspace::navigation::go_back,
+    },
+    PaletteCommand {
+        label: "Navigation: Go Forward",
+        keywords: "history next location jump",
+        execute: crate::workspace::navigation::go_forward,
+    },
 ];
 
 /// Commands that only exist on macOS.
@@ -249,6 +259,9 @@ mod tests {
             (">configure snippets", "Snippets: Configure Snippets"),
             (">code folding", "Editor: Fold"),
             (">unfold all", "Editor: Unfold All"),
+            (">go back", "Navigation: Go Back"),
+            (">forward", "Navigation: Go Forward"),
+            (">previous location", "Navigation: Go Back"),
         ] {
             let first_match = matching_commands(query)
                 .and_then(|mut commands| commands.next())
