@@ -1,5 +1,8 @@
 //! Word-level rules: what inside one Markdown line can be spoken.
 
+use super::terms::{code_span_text, digit_groups, is_path, pronounce, speak_path, speak_version};
+use crate::tts_models::VoiceLanguage;
+
 /// Characters stripped from the front of a word before it is classified.
 const LEADING_NOISE: &[char] = &[
     '"', '\'', '(', '[', '{', '<', '*', '_', '~', '„', '“', '‘', '«', '‹', '¿', '¡',
@@ -14,15 +17,50 @@ const CLAUSE_PUNCTUATION: &[char] = &['.', ',', ';', ':', '!', '?'];
 const SPOKEN_SYMBOLS: &[&str] = &["&", "%", "+", "€", "$", "§"];
 /// Longest word a voice is asked to read (longer runs are identifiers or noise).
 const MAX_WORD_CHARS: usize = 40;
+/// Stands in for inline code and links that were left out, so the words around
+/// them can be tidied up (a Unicode private-use character never typed in prose).
+const LEFT_OUT: char = '\u{E000}';
+/// Conjunctions that are dropped together with a left-out word next to them, so
+/// `I changed foo_bar and Cargo.toml` does not read as `I changed and …`.
+const CONJUNCTIONS: &[&str] = &["and", "or", "nor", "und", "oder", "sowie"];
+
+/// What became of one word of the line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Read aloud.
+    Spoken,
+    /// Content that is not read (code, URL, identifier): grammar around it is tidied.
+    LeftOut,
+    /// Symbols and emoji with nothing to read.
+    Noise,
+}
+
+/// One word of the line: what is read, the clause mark after it, and its kind.
+#[derive(Debug)]
+struct Piece {
+    text: String,
+    mark: Option<char>,
+    kind: Kind,
+}
 
 /// Turns one line of Markdown prose into speakable words.
-pub(super) fn speak_line(line: &str) -> String {
+pub(super) fn speak_line(line: &str, language: VoiceLanguage) -> String {
     let without_code = strip_inline_code(line);
     let without_links = strip_links(&without_code);
     let without_tags = strip_html_tags(&without_links);
+    let mut pieces: Vec<Piece> = without_tags
+        .split_whitespace()
+        .map(|word| speak_word(word, language))
+        .collect();
+    drop_orphaned_conjunctions(&mut pieces);
     let mut out = String::with_capacity(without_tags.len());
-    for word in without_tags.split_whitespace() {
-        let spoken = speak_word(word);
+    for piece in pieces {
+        let mut spoken = if piece.kind == Kind::Spoken {
+            piece.text
+        } else {
+            String::new()
+        };
+        spoken.extend(piece.mark);
         if !spoken.is_empty() {
             if !out.is_empty() {
                 out.push(' ');
@@ -33,7 +71,41 @@ pub(super) fn speak_line(line: &str) -> String {
     out
 }
 
-/// Keeps a code span only when it is a single plain word (`cargo`, `Settings`).
+/// Leaves out a conjunction that would join a left-out word: `A, foo_bar and B`
+/// → `A, B`, `foo_bar or baz_qux` → nothing.
+fn drop_orphaned_conjunctions(pieces: &mut [Piece]) {
+    let kinds: Vec<(Kind, bool)> = pieces.iter().map(|p| (p.kind, p.mark.is_some())).collect();
+    let is_open_gap = |index: Option<usize>| {
+        index
+            .and_then(|i| kinds.get(i))
+            .is_some_and(|&(kind, marked)| kind == Kind::LeftOut && !marked)
+    };
+    // Neighbours skip noise without punctuation (emoji between words).
+    let skips = |i: &usize| kinds.get(*i).is_some_and(|&(k, m)| k == Kind::Noise && !m);
+    for index in 0..pieces.len() {
+        let Some(piece) = pieces.get(index) else {
+            continue;
+        };
+        let is_conjunction = piece.kind == Kind::Spoken
+            && CONJUNCTIONS
+                .iter()
+                .any(|word| word.eq_ignore_ascii_case(&piece.text));
+        if !is_conjunction {
+            continue;
+        }
+        let before = (0..index).rev().find(|i| !skips(i));
+        let after = (index + 1..kinds.len()).find(|i| !skips(i));
+        let gap_after = piece.mark.is_none() && is_open_gap(after);
+        if (is_open_gap(before) || gap_after)
+            && let Some(piece) = pieces.get_mut(index)
+        {
+            piece.kind = Kind::LeftOut;
+        }
+    }
+}
+
+/// Keeps a code span when it is a short term, number, or file name
+/// (`cargo`, `42`, `Cargo.toml`); longer code is left out.
 fn strip_inline_code(line: &str) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::with_capacity(line.len());
@@ -57,12 +129,12 @@ fn strip_inline_code(line: &str) -> String {
             .unwrap_or_default()
             .iter()
             .collect();
-        let content = content.trim();
         out.push(' ');
-        if is_plain_word(content) {
-            out.push_str(content);
-            out.push(' ');
+        match code_span_text(&content) {
+            Some(text) => out.push_str(text),
+            None => out.push(LEFT_OUT),
         }
+        out.push(' ');
         i = close + ticks;
     }
     out
@@ -87,15 +159,6 @@ fn find_tick_run(chars: &[char], from: usize, ticks: usize) -> Option<usize> {
         j += len.max(1);
     }
     None
-}
-
-/// A word a voice can read as it is: letters (and inner hyphens), not too long.
-fn is_plain_word(word: &str) -> bool {
-    let count = word.chars().count();
-    (1..=24).contains(&count)
-        && word.chars().all(|c| c.is_alphabetic() || c == '-')
-        && word.chars().next().is_some_and(char::is_alphabetic)
-        && !is_identifier(word)
 }
 
 /// `[label](url)` keeps the label, `![alt](url)` and `[^note]` go, `<https://…>` goes.
@@ -156,11 +219,16 @@ fn strip_html_tags(line: &str) -> String {
         {
             let inner: String = chars.get(i + 1..end).unwrap_or_default().iter().collect();
             let tag = inner.trim_start_matches('/');
-            if tag.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !inner.contains(' ')
-                || tag.contains("://")
-                || tag.starts_with("www.")
+            let is_autolink = tag.contains("://") || tag.starts_with("www.");
+            if is_autolink
+                || tag.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                    && !inner.contains(' ')
             {
                 out.push(' ');
+                if is_autolink {
+                    out.push(LEFT_OUT);
+                    out.push(' ');
+                }
                 i = end + 1;
                 continue;
             }
@@ -172,15 +240,11 @@ fn strip_html_tags(line: &str) -> String {
 }
 
 /// Speaks one whitespace-separated word, or drops it (keeping clause punctuation).
-fn speak_word(word: &str) -> String {
+fn speak_word(word: &str, language: VoiceLanguage) -> Piece {
     let trimmed_front = word.trim_start_matches(LEADING_NOISE);
-    let (core, punctuation) = split_trailing(trimmed_front);
-    let spoken = speak_core(core);
-    let mut out = spoken;
-    if let Some(mark) = punctuation {
-        out.push(mark);
-    }
-    out
+    let (core, mark) = split_trailing(trimmed_front);
+    let (text, kind) = speak_core(core, language);
+    Piece { text, mark, kind }
 }
 
 /// Splits `word` into its core and the clause punctuation it ends with.
@@ -206,14 +270,30 @@ fn split_trailing(word: &str) -> (&str, Option<char>) {
     (core, mark)
 }
 
-fn speak_core(core: &str) -> String {
+fn speak_core(core: &str, language: VoiceLanguage) -> (String, Kind) {
+    let left_out = || (String::new(), Kind::LeftOut);
     // German optional endings: `Datei(en)`, `Test(s)` → the base word.
     let core = optional_ending_base(core).unwrap_or(core);
-    if core.is_empty() || is_url(core) || is_path(core) || is_identifier(core) || is_hash(core) {
-        return String::new();
+    if core.is_empty() {
+        return (String::new(), Kind::Noise);
+    }
+    if core.contains(LEFT_OUT) || is_url(core) {
+        return left_out();
     }
     if matches!(core, "—" | "–" | "-" | "->" | "=>" | "→") {
-        return String::from(",");
+        return (String::from(","), Kind::Spoken);
+    }
+    if let Some(version) = speak_version(core, language) {
+        return (version, Kind::Spoken);
+    }
+    if is_path(core) && core.chars().any(char::is_alphanumeric) {
+        return speak_path(core, language).map_or_else(left_out, |s| (s, Kind::Spoken));
+    }
+    if let Some(number) = digit_groups(core) {
+        return (number, Kind::Spoken);
+    }
+    if is_identifier(core) || is_hash(core) {
+        return left_out();
     }
     let cleaned: String = core
         .chars()
@@ -224,13 +304,20 @@ fn speak_core(core: &str) -> String {
         })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('#').trim();
+    if !cleaned.chars().any(char::is_alphanumeric) {
+        if SPOKEN_SYMBOLS.contains(&cleaned) {
+            return (cleaned.to_owned(), Kind::Spoken);
+        }
+        return (String::new(), Kind::Noise);
+    }
     if cleaned.chars().count() > MAX_WORD_CHARS {
-        return String::new();
+        return left_out();
     }
-    if !cleaned.chars().any(char::is_alphanumeric) && !SPOKEN_SYMBOLS.contains(&cleaned) {
-        return String::new();
-    }
-    cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
+    let words: Vec<String> = cleaned
+        .split_whitespace()
+        .map(|word| pronounce(word, language))
+        .collect();
+    (words.join(" "), Kind::Spoken)
 }
 
 /// `Datei(en` (the closing `)` is already trimmed) → `Datei`.
@@ -251,36 +338,6 @@ fn is_url(core: &str) -> bool {
     ]
     .iter()
     .any(|prefix| lower.starts_with(prefix))
-}
-
-/// File paths (`src/main.rs`, `~/.config`, `C:\x`) and file names (`Cargo.toml`).
-fn is_path(core: &str) -> bool {
-    let separators = core.chars().filter(|&c| c == '/' || c == '\\').count();
-    if separators > 0 {
-        if core.starts_with(['/', '~', '.', '\\']) || separators >= 2 {
-            return true;
-        }
-        // `and/or`, `24/7`, `km/h` are words and numbers, `src/main.rs` is a path.
-        return core
-            .split(['/', '\\'])
-            .any(|segment| segment.contains(['.', '_']));
-    }
-    has_file_extension(core)
-}
-
-/// `name.ext` with a short lowercase extension; `z.B.`, `e.g.`, and `2.3` are not file names.
-fn has_file_extension(core: &str) -> bool {
-    let Some((name, ext)) = core.rsplit_once('.') else {
-        return false;
-    };
-    let ext_len = ext.chars().count();
-    (1..=5).contains(&ext_len)
-        && ext
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && ext.chars().any(|c| c.is_ascii_lowercase())
-        && name.chars().count() >= 2
-        && name.chars().any(char::is_alphabetic)
 }
 
 /// Code identifiers: `snake_case`, `a::b`, calls, generics, and `camelCaseWithHumps`.
