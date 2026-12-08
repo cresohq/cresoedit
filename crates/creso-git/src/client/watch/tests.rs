@@ -100,7 +100,6 @@ fn describes_durations_in_words() {
 mod processes {
     use std::error::Error;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::thread;
@@ -127,9 +126,11 @@ mod processes {
             let pid = pid_file.display();
             // Written atomically so readers never see an empty file.
             let header = format!("echo $$ > \"{pid}.tmp\" && mv \"{pid}.tmp\" \"{pid}\"");
-            fs::write(&script, format!("#!/bin/sh\n{header}\n{script_body}\n"))?;
-            fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
-            let script_arg = format!("'{}'", script.display());
+            fs::write(&script, format!("{header}\n{script_body}\n"))?;
+            // Run through `/bin/sh` instead of executing the file: macOS scans
+            // every new executable on its first exec, one at a time, which can
+            // take longer than the tests' timeouts when they run in parallel.
+            let script_arg = format!("/bin/sh '{}'", script.display());
             for args in [
                 vec!["init", "-b", "main"],
                 vec!["remote", "add", "origin", "ssh://fake.invalid/repo.git"],
