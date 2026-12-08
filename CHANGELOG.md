@@ -29,6 +29,10 @@ new version heading.
 - **Model & Options** in a chat now always offers the model and thinking level, also before the chat has connected: the choice is used as soon as the chat connects, instead of asking you to connect or send a message first.
 - Steer a queued message into the agent's running turn from the phone: while the agent works, each queued message has a **Steer** button next to Edit and **Stop & Send**, like on the desktop. The agent picks the message up at its next step without stopping, and it shows in the conversation where it was taken. If the turn ends first, the message goes back to the top of the queue. The button only shows for CLIs that support steering and is greyed out while the agent waits for an approval or another message is being sent.
 
+### Editor
+
+- Saving a file keeps its permissions: an executable script stays executable after `Cmd+S`, autosave, Save & Close, or Format on save, and Project Search → Replace All keeps them too. A file opened through a symlink is now saved into the link's target and the symlink stays a symlink, instead of being replaced by a regular file. Saving through a symlink whose target is missing shows an error and changes nothing.
+
 ## 2.3.0
 
 ### Creso Pilot

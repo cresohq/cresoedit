@@ -152,6 +152,14 @@ pub enum CoreError {
     /// An underlying I/O operation failed.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    /// A save went through a symlink whose target does not exist; nothing was written.
+    #[error("{} is a symlink to a file that does not exist", link.display())]
+    DanglingSymlink {
+        /// The symlink the save was aimed at.
+        link: std::path::PathBuf,
+        /// Why the link could not be resolved.
+        source: std::io::Error,
+    },
     /// Failed to serialize configuration TOML.
     #[error("config serialization error: {0}")]
     ConfigSerialize(#[from] toml::ser::Error),

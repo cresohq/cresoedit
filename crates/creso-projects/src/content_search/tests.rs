@@ -309,3 +309,33 @@ fn replace_project_text_writes_matches_and_skips_paths() -> Result<(), Box<dyn E
     assert_eq!(fs::read_to_string(&skip)?, "hello open\n");
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn replace_project_text_keeps_permissions_and_symlinks() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let dir = tempdir()?;
+    let root = dir.path();
+    let script = root.join("run.sh");
+    fs::write(&script, "echo hello\n")?;
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
+    let link = root.join("run-link.sh");
+    symlink("run.sh", &link)?;
+
+    let summary = replace_project_text(
+        root,
+        "hello",
+        "hi",
+        true,
+        SearchFileFilters::default(),
+        &HashSet::<std::path::PathBuf>::new(),
+    )?;
+
+    assert_eq!(summary.files_changed, 1);
+    assert_eq!(fs::read_to_string(&script)?, "echo hi\n");
+    assert_eq!(fs::metadata(&script)?.permissions().mode() & 0o7777, 0o755);
+    assert!(fs::symlink_metadata(&link)?.file_type().is_symlink());
+    assert_eq!(fs::read_link(&link)?, Path::new("run.sh"));
+    Ok(())
+}
