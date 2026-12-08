@@ -166,6 +166,26 @@ fn compact_chat_tabs_default_off_and_round_trip_as_a_shared_preference()
 }
 
 #[test]
+fn outline_sidebar_defaults_on_and_round_trips_as_a_shared_preference() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(AppConfig::load(&path)?.outline_sidebar);
+
+    let cfg = AppConfig {
+        outline_sidebar: false,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(!AppConfig::load(&path)?.outline_sidebar);
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(shareable.contains("outline_sidebar = false"));
+    Ok(())
+}
+
+#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");

@@ -102,6 +102,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         next.preserve_window_layout(&self.config);
         self.config = next;
+        self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
         self.release_minimaps_when_off(cx);
         self.sync_agent_panel_config(cx);
@@ -153,6 +154,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
         self.config = next;
+        self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
         if auto_check_changed {
             crate::updater::set_auto_check(self.config.auto_check_updates, cx);

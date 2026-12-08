@@ -161,7 +161,7 @@ impl CresoWorkspace {
             let matching: Vec<(usize, &ShortcutSpec)> = SHORTCUT_SPECS
                 .iter()
                 .enumerate()
-                .filter(|(_, spec)| spec.category == category)
+                .filter(|(_, spec)| spec.category == category && spec.is_available(&self.config))
                 .filter(|(_, spec)| {
                     query.is_empty()
                         || shortcut_matches(

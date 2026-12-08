@@ -1,5 +1,6 @@
 //! Ordered catalog of user-configurable keyboard shortcuts (Settings → Keybindings).
 
+use creso_core::AppConfig;
 use gpui_kit::Action;
 // The component binds these but does not re-export them from `component::input`.
 use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
@@ -31,6 +32,13 @@ pub(crate) struct ShortcutSpec {
     pub(crate) default_keys: &'static [&'static str],
     pub(crate) contexts: &'static [Option<&'static str>],
     pub(crate) build_action: fn() -> Box<dyn Action>,
+}
+
+impl ShortcutSpec {
+    /// Whether the action exists with `config`: Settings → Keyboard Shortcuts lists only these.
+    pub(crate) fn is_available(&self, config: &AppConfig) -> bool {
+        self.id != "toggle_outline_panel" || config.outline_sidebar
+    }
 }
 
 const CTX_GLOBAL: &[Option<&str>] = &[None];
@@ -579,3 +587,25 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(SidebarPasteFiles),
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::SHORTCUT_SPECS;
+    use creso_core::AppConfig;
+
+    #[test]
+    fn only_the_outline_shortcut_depends_on_the_outline_setting() {
+        let on = AppConfig::default();
+        let off = AppConfig {
+            outline_sidebar: false,
+            ..AppConfig::default()
+        };
+        assert!(SHORTCUT_SPECS.iter().all(|spec| spec.is_available(&on)));
+        let hidden: Vec<_> = SHORTCUT_SPECS
+            .iter()
+            .filter(|spec| !spec.is_available(&off))
+            .map(|spec| spec.id)
+            .collect();
+        assert_eq!(hidden, ["toggle_outline_panel"]);
+    }
+}

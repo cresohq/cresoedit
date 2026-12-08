@@ -406,6 +406,27 @@ impl CresoWorkspace {
                 )
             },
         );
+        text.row(
+            "Outline in sidebar",
+            &["outline", "sidebar", "symbols", "structure", "tab"],
+            |label| {
+                let enabled = self.config.outline_sidebar;
+                self.render_setting_row(
+                    label,
+                    shortcut_text(
+                        "Offer the Outline tab with the active file's symbols in the sidebar ({toggle_outline_panel})",
+                    ),
+                    Self::render_pill_choice(
+                        "settings-outline-sidebar",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        move |this, _, cx| this.set_outline_sidebar(!enabled, cx),
+                    ),
+                    cx,
+                )
+            },
+        );
     }
 
     fn render_image_toolbar_position_row(

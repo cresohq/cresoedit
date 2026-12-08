@@ -1,5 +1,6 @@
 //! Workspace commands available in Quick Open after typing `>`.
 
+use creso_core::AppConfig;
 use gpui_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
@@ -43,11 +44,6 @@ const COMMANDS: &[PaletteCommand] = &[
         label: "Git: Show Sidebar",
         keywords: "source control scm panel",
         execute: CresoWorkspace::open_git_panel,
-    },
-    PaletteCommand {
-        label: "Outline: Show Sidebar",
-        keywords: "symbols structure functions classes",
-        execute: CresoWorkspace::open_outline_panel,
     },
     PaletteCommand {
         label: "Search: Find in Project",
@@ -180,6 +176,13 @@ const COMMANDS: &[PaletteCommand] = &[
     },
 ];
 
+/// Commands offered only while the sidebar has its Outline tab ("Outline in sidebar").
+const OUTLINE_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: "Outline: Show Sidebar",
+    keywords: "symbols structure functions classes",
+    execute: CresoWorkspace::open_outline_panel,
+}];
+
 /// Commands that only exist on macOS.
 const MACOS_COMMANDS: &[PaletteCommand] = &[
     PaletteCommand {
@@ -194,14 +197,19 @@ const MACOS_COMMANDS: &[PaletteCommand] = &[
     },
 ];
 
-/// The commands of this platform.
-fn all_commands() -> impl Iterator<Item = &'static PaletteCommand> {
+/// The commands of this platform that `config` turns on.
+fn all_commands(config: &AppConfig) -> impl Iterator<Item = &'static PaletteCommand> {
+    let outline: &[PaletteCommand] = if config.outline_sidebar {
+        OUTLINE_COMMANDS
+    } else {
+        &[]
+    };
     let platform: &[PaletteCommand] = if cfg!(target_os = "macos") {
         MACOS_COMMANDS
     } else {
         &[]
     };
-    COMMANDS.iter().chain(platform)
+    COMMANDS.iter().chain(outline).chain(platform)
 }
 
 impl PaletteCommand {
@@ -218,9 +226,10 @@ impl PaletteCommand {
 
 pub(crate) fn matching_commands(
     query: &str,
+    config: &AppConfig,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
     let filter = query.trim_start().strip_prefix('>')?.to_ascii_lowercase();
-    Some(all_commands().filter(move |command| {
+    Some(all_commands(config).filter(move |command| {
         let label = command.label.to_ascii_lowercase();
         filter
             .split_whitespace()
@@ -229,93 +238,4 @@ pub(crate) fn matching_commands(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{COMMANDS, all_commands, matching_commands};
-
-    #[test]
-    fn prefix_distinguishes_commands_from_file_queries() {
-        assert!(matching_commands("").is_none());
-        assert!(matching_commands("settings").is_none());
-        assert!(matching_commands("src/a>b.rs").is_none());
-        assert_eq!(
-            matching_commands(" > ").map(Iterator::count),
-            Some(all_commands().count())
-        );
-        assert_eq!(matching_commands(">unknown").map(Iterator::count), Some(0));
-    }
-
-    #[test]
-    fn navigation_commands_match_names_and_aliases() {
-        for (query, first_label) in [
-            (">SETTINGS", "Settings: Open"),
-            (">Skills", "Skills: Open Settings"),
-            (">saved prompts", "Skills: Open Settings"),
-            (">project", "Projects: Show Sidebar"),
-            (">git", "Git: Show Sidebar"),
-            (">search", "Search: Find in Project"),
-            (">control source", "Git: Show Sidebar"),
-            ("> search file", "Search: Find in File"),
-            (">git branch", "Git: Switch Branch"),
-            (">git blame", "Git: Toggle Inline Blame"),
-            (">theme", "Theme: Choose Color"),
-            (">terminal", "Terminal: Toggle"),
-            (">terminal find", "Terminal: Find"),
-            (">scrollback", "Terminal: Find"),
-            (">collapse folders", "Files: Collapse All Folders"),
-            (">whitespace", "Editor: Toggle Show Whitespace"),
-            (">invisibles", "Editor: Toggle Show Whitespace"),
-            (">occurrences", "Editor: Select All Occurrences"),
-            (">multi cursor", "Editor: Select All Occurrences"),
-            (">run task", "Tasks: Run Task"),
-            (">tasks", "Tasks: Run Task"),
-            (">configure snippets", "Snippets: Configure Snippets"),
-            (">code folding", "Editor: Fold"),
-            (">unfold all", "Editor: Unfold All"),
-            (">go back", "Navigation: Go Back"),
-            (">forward", "Navigation: Go Forward"),
-            (">previous location", "Navigation: Go Back"),
-        ] {
-            let first_match = matching_commands(query)
-                .and_then(|mut commands| commands.next())
-                .map(|command| command.label);
-            assert_eq!(first_match, Some(first_label), "query: {query}");
-        }
-    }
-
-    #[test]
-    fn the_shell_command_entries_exist_only_on_macos() {
-        let first = matching_commands(">install cli")
-            .and_then(|mut commands| commands.next())
-            .map(|command| command.label);
-        let expected =
-            cfg!(target_os = "macos").then_some("Shell Command: Install \"cresoedit\" Command");
-        assert_eq!(first, expected);
-    }
-
-    #[test]
-    fn git_commands_share_git_prefix() {
-        let git_labels: Vec<_> = COMMANDS
-            .iter()
-            .filter(|command| {
-                command.label.to_ascii_lowercase().contains("git")
-                    || command.keywords.contains("scm")
-                    || command.keywords.contains("checkout")
-            })
-            .map(|command| command.label)
-            .collect();
-        assert_eq!(
-            git_labels,
-            [
-                "Git: Show Sidebar",
-                "Git: Switch Branch",
-                "Git: Toggle Inline Blame",
-            ]
-        );
-        for label in git_labels {
-            assert!(
-                label.starts_with("Git:"),
-                "Git-related command must start with 'Git:': {label}"
-            );
-        }
-    }
-}
+mod tests;

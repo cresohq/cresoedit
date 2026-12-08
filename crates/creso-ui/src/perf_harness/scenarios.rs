@@ -20,6 +20,7 @@ mod focus;
 #[cfg(not(target_os = "linux"))]
 mod line_commands;
 mod navigation;
+mod outline_setting;
 mod pilot_manual_tests;
 mod session_restore;
 mod settings_file;

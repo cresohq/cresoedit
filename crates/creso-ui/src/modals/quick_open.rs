@@ -63,7 +63,7 @@ impl CresoWorkspace {
     /// the previously focused tab first (and the currently active tab at the end) so `Cmd+T` →
     /// `Enter` switches tabs immediately.
     pub(crate) fn quick_open_items(&self, query: &str) -> Vec<QuickOpenItem> {
-        if let Some(commands) = matching_commands(query) {
+        if let Some(commands) = matching_commands(query, &self.config) {
             return commands
                 .map(QuickOpenItem::Command)
                 .chain(self.matching_addon_commands(query).into_iter().map(
