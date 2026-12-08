@@ -6,10 +6,11 @@ use gpui_kit::base::text::CodeBlock;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
-    text::TextView,
+    text::{TextView, TextViewState},
 };
 use gpui_kit::{
-    App, ClipboardItem, Div, InteractiveElement as _, ParentElement, Styled, WeakEntity, div, px,
+    App, ClipboardItem, Div, Entity, InteractiveElement as _, ParentElement, Styled, WeakEntity,
+    div, px,
 };
 
 use crate::agent_panel::open_agent_markdown_link;
@@ -25,10 +26,21 @@ pub(crate) fn selectable_markdown_view(
     markdown: impl Into<gpui_kit::SharedString>,
     ws: &WeakEntity<CresoWorkspace>,
 ) -> TextView {
+    with_markdown_actions(TextView::markdown(id, markdown), ws)
+}
+
+/// [`selectable_markdown_view`] of a state its owner keeps (and sets the text of) itself.
+pub(crate) fn selectable_markdown_state_view(
+    state: &Entity<TextViewState>,
+    ws: &WeakEntity<CresoWorkspace>,
+) -> TextView {
+    with_markdown_actions(TextView::new(state), ws)
+}
+
+fn with_markdown_actions(view: TextView, ws: &WeakEntity<CresoWorkspace>) -> TextView {
     let ws_links = ws.clone();
     let ws_copy = ws.clone();
-    TextView::markdown(id, markdown)
-        .selectable(true)
+    view.selectable(true)
         .on_link_click(move |url, _, window, cx| {
             open_agent_markdown_link(&ws_links, url.as_ref(), window, cx);
         })
