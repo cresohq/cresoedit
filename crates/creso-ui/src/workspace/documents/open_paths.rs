@@ -1,19 +1,105 @@
-//! Opens files from disk as tabs of the focused pane.
+//! Opens files from disk as tabs of the focused pane, together with the unsaved tabs backed up
+//! for the project that opens.
 
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use creso_core::{CoreError, Document, DocumentId, RestoredBuffer, RestoredDocument};
 use gpui_kit::{Context, Window};
 use tracing::error;
 
 use crate::launch::new_files;
+use crate::unsaved_backups::{Adopted, UnsavedBackups};
 use crate::workspace::CresoWorkspace;
 use crate::workspace::session::{RestoredTabs, editor_state};
+
+/// A tab to open: a file from disk, or an unsaved buffer from a backup.
+struct OpenItem {
+    /// The file, or `None` for an untitled tab.
+    path: Option<PathBuf>,
+    result: Result<Document, CoreError>,
+    /// For a buffer from a backup: whether its file changed on disk since.
+    restored: Option<bool>,
+}
+
+/// Puts the `restored` buffers into the `loaded` files: a backup of a file that opens anyway
+/// replaces its disk version in place; other unsaved buffers open after the files. Buffers
+/// that turned out equal to their file are dropped unless the file opens anyway.
+fn merge_restored(
+    loaded: Vec<(PathBuf, Result<Document, CoreError>)>,
+    restored: Vec<RestoredDocument>,
+) -> Vec<OpenItem> {
+    let mut items: Vec<OpenItem> = loaded
+        .into_iter()
+        .map(|(path, result)| OpenItem {
+            path: Some(path),
+            result,
+            restored: None,
+        })
+        .collect();
+    for buffer in restored {
+        let path = buffer.document.path().map(PathBuf::from);
+        let open = path.as_ref().and_then(|path| {
+            items
+                .iter_mut()
+                .find(|item| item.path.as_ref() == Some(path))
+        });
+        if let Some(item) = open {
+            item.result = Ok(buffer.document);
+            item.restored = Some(buffer.changed_on_disk);
+        } else if buffer.document.is_dirty() {
+            items.push(OpenItem {
+                path,
+                result: Ok(buffer.document),
+                restored: Some(buffer.changed_on_disk),
+            });
+        }
+    }
+    items
+}
+
+/// Loads the `paths` and the backed-up `buffers`. Blocking: background executor only.
+fn load_items(
+    paths: Vec<PathBuf>,
+    new: &HashSet<PathBuf>,
+    buffers: Vec<RestoredBuffer>,
+) -> Vec<OpenItem> {
+    let loaded = paths
+        .into_iter()
+        .map(|path| {
+            let res = new_files::load(path.clone(), new);
+            (path, res)
+        })
+        .collect();
+    let restored = buffers
+        .into_iter()
+        .map(|buffer| buffer.into_document(DocumentId::new(0)))
+        .collect();
+    merge_restored(loaded, restored)
+}
+
+/// Status message after unsaved tabs came back, or `None` when none did.
+fn restored_message(restored: usize, changed_on_disk: usize) -> Option<String> {
+    let tabs = match restored {
+        0 => return None,
+        1 => String::from("Restored 1 unsaved tab."),
+        count => format!("Restored {count} unsaved tabs."),
+    };
+    Some(match changed_on_disk {
+        0 => tabs,
+        1 => format!("{tabs} 1 file changed on disk: use Save As to keep your edits."),
+        count => format!("{tabs} {count} files changed on disk: use Save As to keep your edits."),
+    })
+}
 
 /// Opens the `restore` files as tabs of the focused pane; its active file comes to the front. A
 /// saved split layout puts them back into their panes, and saved positions move each editor's
 /// caret and scroll. A file that a launch asked for but that does not exist yet opens as an
-/// empty tab (see [`new_files`]).
-pub(super) fn open_paths(
+/// empty tab (see [`new_files`]). With `unsaved`, the backed-up unsaved tabs open too.
+pub(in crate::workspace) fn open_paths(
     restore: RestoredTabs,
     restore_agent_focus: bool,
+    unsaved: Option<async_channel::Receiver<Adopted>>,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
 ) {
@@ -22,40 +108,64 @@ pub(super) fn open_paths(
         active: active_file,
         editor,
     } = restore;
+    let backups_only = paths.is_empty() && unsaved.is_some();
+    let releaser = unsaved.as_ref().and_then(|_| UnsavedBackups::releaser(cx));
     let new = new_files::among(&paths, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let (loaded_docs, new) = cx
+        let adopted = match unsaved {
+            Some(answer) => answer.recv().await.unwrap_or_default(),
+            None => Adopted::default(),
+        };
+        let Adopted { slots, buffers } = adopted;
+        let (items, new) = cx
             .background_executor()
-            .spawn(async move {
-                let loaded = paths
-                    .into_iter()
-                    .map(|path| {
-                        let res = new_files::load(path.clone(), &new);
-                        (path, res)
-                    })
-                    .collect::<Vec<_>>();
-                (loaded, new)
-            })
+            .spawn(async move { (load_items(paths, &new, buffers), new) })
             .await;
+        if backups_only && items.is_empty() && slots.is_empty() {
+            return;
+        }
 
-        let _ = this.update_in(cx, |ws, window, cx| {
+        let adopted_slots = slots.clone();
+        let opened = this.update_in(cx, |ws, window, cx| {
             let mut active_doc_id = None;
-            for (path, result) in loaded_docs {
-                match result {
+            let (mut restored, mut changed_on_disk) = (0, 0);
+            for item in items {
+                match item.result {
                     Ok(doc) => {
                         let is_target_active = active_file
                             .as_deref()
-                            .is_some_and(|target| target == path.as_path());
-                        let id = ws.register_doc_in_focused_pane(doc, true, false, window, cx);
+                            .is_some_and(|target| item.path.as_deref() == Some(target));
+                        let id = match item.restored {
+                            Some(changed) => {
+                                let placed = place_restored(ws, doc, window, cx);
+                                if let Some(id) = placed.filter(|_| changed) {
+                                    ws.git.worktree.stale_docs.insert(id);
+                                    changed_on_disk += 1;
+                                }
+                                restored += usize::from(placed.is_some());
+                                placed.or_else(|| {
+                                    let path = item.path.as_deref()?;
+                                    ws.tabs.document_id_for_path(path)
+                                })
+                            }
+                            None => {
+                                Some(ws.register_doc_in_focused_pane(doc, true, false, window, cx))
+                            }
+                        };
                         if is_target_active {
-                            active_doc_id = Some(id);
+                            active_doc_id = id;
                         }
                     }
                     Err(err) => {
+                        let path = item.path.unwrap_or_default();
                         error!(?path, ?err, "Failed to load file");
                         ws.set_error(format!("Could not open {}: {err}", path.display()));
                     }
                 }
+            }
+            ws.adopt_unsaved_slots(slots, cx);
+            if let Some(message) = restored_message(restored, changed_on_disk) {
+                ws.set_routine_info(message);
             }
             new_files::forget(&new, cx);
             editor_state::apply_file_views(ws, &editor, cx);
@@ -76,6 +186,43 @@ pub(super) fn open_paths(
             ws.update_window_title(window, cx);
             cx.notify();
         });
+        if opened.is_err()
+            && let Some(releaser) = releaser
+        {
+            // The window closed first: the backups wait for the next window of the project.
+            releaser.release(adopted_slots);
+        }
     })
     .detach();
 }
+
+/// Opens a buffer from a backup as a tab and returns it. A backup of a file that is already
+/// open replaces the tab's text when the tab has no edits of its own; a tab with edits keeps
+/// them (they are newer) and `None` is returned.
+fn place_restored(
+    ws: &mut CresoWorkspace,
+    doc: Document,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> Option<DocumentId> {
+    let path = doc.path().map(PathBuf::from);
+    let open = path
+        .as_deref()
+        .and_then(|path| ws.tabs.document_id_for_path(path));
+    let id = match (open, path) {
+        (Some(open), Some(path)) => {
+            let clean = ws.tabs.document(open).is_some_and(|tab| !tab.is_dirty());
+            if !clean || !doc.is_dirty() {
+                return None;
+            }
+            ws.reload_worktree_document(open, &path, Ok(doc), window, cx);
+            open
+        }
+        _ => ws.register_doc_in_focused_pane(doc, true, false, window, cx),
+    };
+    ws.note_unsaved_change(id, cx);
+    Some(id)
+}
+
+#[cfg(test)]
+mod tests;

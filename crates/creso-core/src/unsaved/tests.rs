@@ -1,0 +1,273 @@
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use super::{BufferBackup, MAX_SLOT_AGE, SlotId, SlotSummary, UnsavedStore};
+use crate::{Document, DocumentId, DocumentTextSnapshot, LanguageId, LineEnding};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn untitled(name: &str, language: LanguageId, text: &str) -> Document {
+    let mut doc = Document::new_untitled_named(DocumentId::new(1), name, language);
+    doc.sync_content(text);
+    doc
+}
+
+fn edited_file(path: &Path, text: &str) -> Result<Document, Box<dyn Error>> {
+    let mut doc = Document::from_file(DocumentId::new(2), path.to_path_buf())?;
+    doc.sync_content(text);
+    Ok(doc)
+}
+
+fn store(dir: &Path) -> UnsavedStore {
+    UnsavedStore::new(dir.join("unsaved"))
+}
+
+#[test]
+fn round_trips_untitled_tabs_and_edited_files() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let project = dir.path().join("project");
+    fs::create_dir(&project)?;
+    let file = project.join("main.rs");
+    fs::write(&file, "fn main() {}\n")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+
+    let mut edited = edited_file(&file, "fn main() { run(); }\n")?;
+    edited.set_line_ending(LineEnding::Crlf);
+    let buffers = [
+        BufferBackup::of(
+            &untitled("Untitled-1", LanguageId::Json, "{}"),
+            "d1".into(),
+            true,
+        ),
+        BufferBackup::of(
+            &untitled("Untitled-3", LanguageId::PlainText, "notes"),
+            "d3".into(),
+            true,
+        ),
+        BufferBackup::of(&edited, "d2".into(), true),
+    ];
+    store.write_slot(&slot, Some(&project), &buffers)?;
+
+    let slots = store.scan(MAX_SLOT_AGE, SystemTime::now())?;
+    assert_eq!(
+        slots,
+        vec![SlotSummary {
+            id: slot.clone(),
+            project: Some(project),
+        }]
+    );
+    let restored = store.read_slot(&slot)?;
+    let names: Vec<_> = restored.iter().map(|b| b.untitled_name.as_str()).collect();
+    assert_eq!(names, ["Untitled-1", "Untitled-3", ""]);
+    let texts: Vec<_> = restored.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(texts, ["{}", "notes", "fn main() { run(); }\n"]);
+
+    let mut docs = restored
+        .into_iter()
+        .map(|buffer| buffer.into_document(DocumentId::new(9)));
+    let first = docs.next().ok_or("missing untitled tab")?;
+    assert_eq!(first.document.display_name(), "Untitled-1");
+    assert_eq!(first.document.language(), LanguageId::Json);
+    assert!(first.document.is_dirty());
+    assert!(!first.changed_on_disk);
+    let _second = docs.next().ok_or("missing second untitled tab")?;
+    let file_doc = docs.next().ok_or("missing edited file")?;
+    assert_eq!(file_doc.document.path(), Some(file.as_path()));
+    assert_eq!(file_doc.document.text(), "fn main() { run(); }\n");
+    assert_eq!(file_doc.document.line_ending(), LineEnding::Crlf);
+    assert!(file_doc.document.is_dirty(), "restored edits stay unsaved");
+    assert!(!file_doc.changed_on_disk);
+    Ok(())
+}
+
+#[test]
+fn file_changed_on_disk_is_reported_and_keeps_the_unsaved_text() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("notes.md");
+    fs::write(&file, "one\n")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let backup = BufferBackup::of(&edited_file(&file, "one\nmine\n")?, "d1".into(), true);
+    store.write_slot(&slot, None, &[backup])?;
+
+    fs::write(&file, "theirs\n")?;
+    let buffer = store.read_slot(&slot)?.pop().ok_or("missing buffer")?;
+    let restored = buffer.into_document(DocumentId::new(1));
+    assert!(restored.changed_on_disk);
+    assert_eq!(restored.document.text(), "one\nmine\n");
+    assert!(restored.document.is_dirty());
+    Ok(())
+}
+
+#[test]
+fn a_file_that_never_existed_restores_as_unsaved_new_file() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("new.txt");
+    let mut doc = Document::new_at_path(DocumentId::new(1), file.clone());
+    doc.sync_content("draft");
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+
+    let buffer = store.read_slot(&slot)?.pop().ok_or("missing buffer")?;
+    let restored = buffer.into_document(DocumentId::new(1));
+    assert!(!restored.changed_on_disk);
+    assert_eq!(restored.document.path(), Some(file.as_path()));
+    assert_eq!(restored.document.text(), "draft");
+    assert!(restored.document.is_dirty());
+    Ok(())
+}
+
+#[test]
+fn unchanged_texts_are_kept_and_closed_buffers_removed() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let a = untitled("Untitled-1", LanguageId::PlainText, "a");
+    let b = untitled("Untitled-2", LanguageId::PlainText, "b");
+    store.write_slot(
+        &slot,
+        None,
+        &[
+            BufferBackup::of(&a, "d1".into(), true),
+            BufferBackup::of(&b, "d2".into(), true),
+        ],
+    )?;
+    let slot_dir = store.root().join(slot.as_str());
+    // Marked unchanged: the file in the slot is the backup, whatever the snapshot says.
+    let mut stale = BufferBackup::of(&a, "d1".into(), false);
+    stale.text = DocumentTextSnapshot::from_normalized("not written");
+    store.write_slot(&slot, None, &[stale])?;
+
+    assert_eq!(fs::read_to_string(slot_dir.join("d1.txt"))?, "a");
+    assert!(
+        !slot_dir.join("d2.txt").exists(),
+        "closed buffer's text is removed"
+    );
+    let restored = store.read_slot(&slot)?;
+    assert_eq!(restored.len(), 1);
+    assert!(restored.iter().all(|b| b.base_fingerprint.is_some()));
+    Ok(())
+}
+
+#[test]
+fn writing_no_buffers_removes_the_slot() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "a");
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+    store.write_slot(&slot, None, &[])?;
+    assert!(!store.root().join(slot.as_str()).exists());
+    assert_eq!(store.scan(MAX_SLOT_AGE, SystemTime::now())?, Vec::new());
+    store.remove_slot(&slot)?;
+    Ok(())
+}
+
+#[test]
+fn scan_reads_nothing_without_a_store_and_removes_old_slots() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    assert_eq!(store.scan(MAX_SLOT_AGE, SystemTime::now())?, Vec::new());
+
+    let slot = SlotId::generate();
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "a");
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+    fs::create_dir_all(store.root().join("not-a-slot"))?;
+    assert_eq!(store.scan(MAX_SLOT_AGE, SystemTime::now())?.len(), 1);
+
+    let later = SystemTime::now() + MAX_SLOT_AGE + Duration::from_secs(60);
+    assert_eq!(store.scan(MAX_SLOT_AGE, later)?, Vec::new());
+    assert!(!store.root().join(slot.as_str()).exists());
+    assert!(
+        store.root().join("not-a-slot").exists(),
+        "foreign folders stay"
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_keys_and_slot_names_are_rejected() -> TestResult {
+    assert!(SlotId::parse("../etc").is_none());
+    assert!(SlotId::parse("sABC").is_none());
+    assert!(SlotId::parse("").is_none());
+    let generated = SlotId::generate();
+    assert_eq!(SlotId::parse(generated.as_str()), Some(generated));
+    assert_ne!(SlotId::generate(), SlotId::generate());
+
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "a");
+    store.write_slot(
+        &slot,
+        None,
+        &[
+            BufferBackup::of(&doc, "../escape".into(), true),
+            BufferBackup::of(&doc, "d1".into(), true),
+            BufferBackup::of(&doc, "d1".into(), true),
+        ],
+    )?;
+    assert_eq!(store.read_slot(&slot)?.len(), 1);
+    assert!(!dir.path().join("escape.txt").exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn backups_are_readable_by_the_user_only() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "secret");
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+    let slot_dir = store.root().join(slot.as_str());
+    let mode = |path: &Path| fs::metadata(path).map(|meta| meta.permissions().mode() & 0o777);
+    assert_eq!(mode(store.root())?, 0o700);
+    assert_eq!(mode(&slot_dir)?, 0o700);
+    assert_eq!(mode(&slot_dir.join("d1.txt"))?, 0o600);
+    assert_eq!(mode(&slot_dir.join("tabs.toml"))?, 0o600);
+    Ok(())
+}
+
+#[test]
+fn fingerprints_are_stable_and_ignore_rope_chunking() {
+    assert_eq!(
+        DocumentTextSnapshot::from_normalized("a").fingerprint(),
+        0xaf63_dc4c_8601_ec8c
+    );
+    let long = "line of text\n".repeat(10_000);
+    let mut edited = Document::new_untitled_named(DocumentId::new(1), "x", LanguageId::PlainText);
+    edited.sync_content(&format!("{long}tail"));
+    edited.sync_content(&format!("{long}tail"));
+    assert_eq!(
+        edited.text_snapshot().fingerprint(),
+        DocumentTextSnapshot::from_normalized(&format!("{long}tail")).fingerprint()
+    );
+    assert_ne!(
+        DocumentTextSnapshot::from_normalized("a").fingerprint(),
+        DocumentTextSnapshot::from_normalized("b").fingerprint()
+    );
+}
+
+#[test]
+fn a_file_known_to_have_changed_on_disk_stays_reported() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("notes.md");
+    fs::write(&file, "theirs\n")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    // Restored once already: the base is the file's new text, but the edits predate it.
+    let mut backup = BufferBackup::of(&edited_file(&file, "mine\n")?, "d1".into(), true);
+    backup.changed_on_disk = true;
+    store.write_slot(&slot, None, &[backup])?;
+
+    let buffer = store.read_slot(&slot)?.pop().ok_or("missing buffer")?;
+    assert!(buffer.into_document(DocumentId::new(1)).changed_on_disk);
+    Ok(())
+}

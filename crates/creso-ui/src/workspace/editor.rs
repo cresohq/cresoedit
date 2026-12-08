@@ -343,7 +343,7 @@ impl CresoWorkspace {
         self.refresh_selection_occurrences(doc_id, cx);
         let had_swatches = self.has_color_previews(doc_id);
         self.rescan_color_previews(doc_id, window, cx);
-        self.schedule_autosave(doc_id, window, cx);
+        self.autosave_or_back_up(doc_id, window, cx);
         // The title (and session snapshot) only depend on the dirty marker, not on the text.
         if was_dirty != is_dirty {
             self.update_window_title(window, cx);

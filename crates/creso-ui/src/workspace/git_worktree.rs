@@ -128,7 +128,7 @@ impl CresoWorkspace {
         self.tabs
             .documents()
             .iter()
-            .filter(|doc| protected_buffer(doc, &self.saving_docs))
+            .filter(|doc| protected_buffer(doc, &self.saves.running))
             .filter_map(|doc| doc.path().map(Path::to_path_buf))
             .collect()
     }
@@ -402,7 +402,7 @@ impl CresoWorkspace {
         {
             return Err("Wait for the current Git operation to finish.".to_owned());
         }
-        if !self.saving_docs.is_empty() {
+        if !self.saves.running.is_empty() {
             return Err("Wait for pending saves to finish, then try again.".to_owned());
         }
         let candidates: Vec<_> = self
@@ -420,7 +420,7 @@ impl CresoWorkspace {
             if let Some(doc) = self
                 .tabs
                 .document(id)
-                .filter(|doc| protected_buffer(doc, &self.saving_docs))
+                .filter(|doc| protected_buffer(doc, &self.saves.running))
             {
                 match dirty_policy {
                     DirtyBufferPolicy::BlockDirty => {
@@ -588,12 +588,14 @@ impl CresoWorkspace {
                 if let Some(view) = self.pdf_view(id).filter(|_| is_pdf) {
                     view.update(cx, super::pdf_view::PdfView::reload_from_disk);
                 }
+                self.note_unsaved_change(id, cx);
             }
             Reload::Close => {
                 self.force_close_tab(id, window, cx);
             }
             Reload::Preserve => {
                 self.git.worktree.stale_docs.insert(id);
+                self.note_unsaved_change(id, cx);
             }
         }
     }

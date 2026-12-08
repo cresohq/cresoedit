@@ -86,7 +86,7 @@ impl CresoWorkspace {
         // Documents that cannot be saved right now get the regular save and its message.
         let plain = self.extensions.has_document(doc_id)
             || self.markdown_previews.contains_key(&doc_id)
-            || self.saving_docs.contains(&doc_id);
+            || self.saves.running.contains(&doc_id);
         let (Some(transforms), Some(editor), false) = (transforms, editor, plain) else {
             self.save_document(doc_id, close_after, window, cx);
             return;
@@ -177,7 +177,7 @@ impl CresoWorkspace {
                     ws.save_pdf(doc_id, target, close_after, cx);
                     return;
                 }
-                if ws.extensions.has_document(doc_id) && ws.saving_docs.contains(&doc_id) {
+                if ws.extensions.has_document(doc_id) && ws.saves.running.contains(&doc_id) {
                     ws.set_error("Wait for the current save to finish");
                     cx.notify();
                     return;
@@ -199,7 +199,7 @@ impl CresoWorkspace {
         let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
-        if self.saving_docs.contains(&doc_id) {
+        if self.saves.running.contains(&doc_id) {
             self.set_error("Wait for the current save to finish.");
             cx.notify();
             return;
@@ -225,7 +225,7 @@ impl CresoWorkspace {
         let line_ending = doc.line_ending();
         let path_for_io = target_path.clone();
         let config_path = AppConfig::default_config_path();
-        self.saving_docs.insert(doc_id);
+        self.saves.running.insert(doc_id);
 
         cx.spawn_in(window, async move |this, cx| {
             let io_result = cx
@@ -248,7 +248,7 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.saving_docs.remove(&doc_id);
+                ws.saves.running.remove(&doc_id);
                 match io_result {
                     Ok((snapshot, saved_stamp, reloaded_cfg)) => {
                         ws.complete_document_save(
@@ -264,10 +264,11 @@ impl CresoWorkspace {
                         );
                     }
                     Err(err) => {
-                        ws.resave_needed.remove(&doc_id);
+                        ws.saves.resave_needed.remove(&doc_id);
                         ws.take_save_format_note(doc_id);
                         error!(path = %target_path.display(), ?err, "Atomic save failed");
                         ws.set_error(format!("Save failed: {err}"));
+                        ws.note_unsaved_change(doc_id, cx);
                         cx.notify();
                     }
                 }
@@ -351,12 +352,14 @@ impl CresoWorkspace {
             self.refresh_git_async(window, cx);
         }
 
-        self.resave_needed.remove(&doc_id);
+        self.saves.resave_needed.remove(&doc_id);
         let has_newer_edits = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
         if has_newer_edits && self.config.autosave && !close_after {
             self.save_document(doc_id, false, window, cx);
+            self.note_unsaved_change(doc_id, cx);
             return;
         }
+        self.note_unsaved_change(doc_id, cx);
 
         if close_after && !has_newer_edits {
             self.force_close_tab(doc_id, window, cx);

@@ -493,8 +493,8 @@ impl CresoWorkspace {
             return;
         };
         source.close_after_save |= close_after;
-        if !self.saving_docs.insert(doc_id) {
-            self.resave_needed.insert(doc_id);
+        if !self.saves.running.insert(doc_id) {
+            self.saves.resave_needed.insert(doc_id);
             return;
         }
         let snapshot = doc.text_snapshot();
@@ -532,8 +532,8 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.saving_docs.remove(&doc_id);
-        let resave = self.resave_needed.remove(&doc_id);
+        self.saves.running.remove(&doc_id);
+        let resave = self.saves.resave_needed.remove(&doc_id);
         let Some(source) = self.extensions.documents.get_mut(&doc_id) else {
             return;
         };

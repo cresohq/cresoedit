@@ -49,6 +49,15 @@ impl DocumentTextSnapshot {
         self.0.len_lines(ropey::LineType::LF).saturating_sub(1)
     }
 
+    /// Returns a stable 64-bit FNV-1a hash of the text, the same in every build and on every
+    /// platform. O(n): call it on a background thread.
+    #[must_use]
+    pub fn fingerprint(&self) -> u64 {
+        self.0.chunks().fold(FNV_OFFSET_BASIS, |hash, chunk| {
+            fnv1a(hash, chunk.as_bytes())
+        })
+    }
+
     /// Returns the on-disk byte length after encoding with `line_ending`.
     #[must_use]
     pub fn encoded_len(&self, line_ending: LineEnding) -> usize {
@@ -87,6 +96,18 @@ impl DocumentTextSnapshot {
     pub fn save_to(&self, path: &Path, line_ending: LineEnding) -> Result<(), CoreError> {
         atomic_write_with(path, |file| self.write_encoded(line_ending, file))
     }
+}
+
+/// FNV-1a 64-bit offset basis.
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+/// FNV-1a 64-bit prime.
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// Folds `bytes` into the FNV-1a hash `hash`.
+fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(hash, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME)
+    })
 }
 
 fn write_crlf_chunk(chunk: &str, writer: &mut impl Write) -> std::io::Result<()> {

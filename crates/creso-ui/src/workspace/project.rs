@@ -149,13 +149,13 @@ impl CresoWorkspace {
     ///
     /// Does not rewrite the project session — the caller restores the target project's
     /// tabs next, and open/close paths persist from there.
-    fn unload_workspace_editor_tabs(&mut self) {
+    pub(super) fn unload_workspace_editor_tabs(&mut self) {
         let open_ids: Vec<_> = self.tabs.documents().iter().map(Document::id).collect();
         for doc_id in open_ids {
             self.extensions.forget_document(doc_id);
             self.git.worktree.stale_docs.remove(&doc_id);
-            self.saving_docs.remove(&doc_id);
-            self.resave_needed.remove(&doc_id);
+            self.saves.running.remove(&doc_id);
+            self.saves.resave_needed.remove(&doc_id);
         }
         self.modal.pending_close = None;
         self.tab_bar = TabBarUiState::default();
@@ -166,21 +166,6 @@ impl CresoWorkspace {
         self.markdown_previews.clear();
         self.tabs.clear();
         self.layout = SplitTree::new();
-    }
-
-    fn restore_workspace_editor_tabs(
-        &mut self,
-        restore: RestoredTabs,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        self.unload_workspace_editor_tabs();
-        if restore.is_empty() {
-            self.pending_restore.clear();
-            self.reveal_active_document_in_sidebar(cx);
-            return;
-        }
-        self.open_paths_with_active_async(restore, true, window, cx);
     }
 
     /// Opens or switches to a project folder, indexing it off the UI thread and discovering Git.
@@ -341,7 +326,7 @@ impl CresoWorkspace {
         self.discover_and_refresh_git(root_path, window, cx);
         self.sync_workspace_chat_store(window, cx);
         if replace_editor_tabs {
-            self.restore_workspace_editor_tabs(existing_tabs, window, cx);
+            self.restore_workspace_editor_tabs(root_path, existing_tabs, window, cx);
         } else {
             self.pending_restore.clear();
             self.reveal_active_document_in_sidebar(cx);

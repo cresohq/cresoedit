@@ -37,6 +37,7 @@ pub mod session;
 pub mod snippets;
 pub mod sticky_scroll;
 pub mod tabs;
+pub mod unsaved;
 pub mod urls;
 
 pub use bracket_depth::{BracketDepthCache, BracketToken};
@@ -103,6 +104,9 @@ pub use session::{
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
 pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};
+pub use unsaved::{
+    BufferBackup, MAX_SLOT_AGE, RestoredBuffer, RestoredDocument, SlotId, SlotSummary, UnsavedStore,
+};
 pub use urls::{DetectedUrl, find_urls, find_urls_capped, url_at_offset, url_at_offset_in_line};
 
 use thiserror::Error;

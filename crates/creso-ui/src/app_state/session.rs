@@ -105,6 +105,7 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
             let geometry = capture_window_geometry(window, cx);
             let ws_state = weak_ws.upgrade().map(|entity| {
                 entity.update(cx, |ws, cx| {
+                    ws.back_up_unsaved(true, cx);
                     // Detach window-local resources; global AgentRegistry is already shut down above.
                     ws.shutdown_runtime_resources(cx);
                 });
@@ -159,6 +160,8 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         window_count = session_snapshot.windows.len(),
         "Saving CresoEdit session before quit"
     );
+    // Also covers a window that closed right before (the last window on Linux).
+    let backups_flushed = crate::unsaved_backups::UnsavedBackups::flushed(cx);
 
     background.spawn(async move {
         if !session_snapshot.windows.is_empty()
@@ -172,6 +175,8 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         if let Err(err) = config_snapshot.save_default() {
             warn!(?err, "Failed to save config.toml on quit");
         }
+        // Last: the quit gets little time, and the backups were mostly written before.
+        let _ = backups_flushed.recv().await;
     })
 }
 

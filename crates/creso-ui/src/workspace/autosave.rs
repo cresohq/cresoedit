@@ -1,11 +1,29 @@
-//! Autosave eligibility and Workspace hooks for disk-backed and extension documents.
+//! Keeping edits safe: autosave eligibility and Workspace hooks for disk-backed and extension
+//! documents, and the backups of unsaved tabs (see [`super::unsaved`]).
 
-use creso_core::{Document, DocumentId};
-use gpui_kit::{Context, Window};
+use std::collections::HashSet;
+use std::path::Path;
+
+use creso_core::{BufferBackup, Document, DocumentId, SlotId};
+use gpui_kit::{App, Context, Window};
 
 use crate::actions::ToggleAutosave;
+use crate::unsaved_backups::UnsavedBackups;
 
 use super::CresoWorkspace;
+use super::documents::open_paths::open_paths;
+use super::session::RestoredTabs;
+use super::unsaved::BACKUP_DELAY;
+use super::unsaved::plan::{TabContent, backup_due, needs_backup, plan_backup};
+
+/// Documents whose save is still writing to disk, and those edited meanwhile.
+#[derive(Debug, Default)]
+pub(super) struct SaveState {
+    /// Documents with a save writing to disk.
+    pub(super) running: HashSet<DocumentId>,
+    /// Documents edited while their save ran: Instant autosave saves them again afterwards.
+    pub(super) resave_needed: HashSet<DocumentId>,
+}
 
 /// Whether instant autosave can persist this document without a save dialog.
 ///
@@ -53,7 +71,19 @@ impl CresoWorkspace {
         format!("{}{dot}", doc.display_name())
     }
 
-    pub(super) fn schedule_autosave(
+    /// After an edit: saves the buffer with Instant autosave, or schedules its backup when
+    /// nothing is about to save it.
+    pub(super) fn autosave_or_back_up(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.schedule_autosave(doc_id, window, cx);
+        self.note_unsaved_change(doc_id, cx);
+    }
+
+    fn schedule_autosave(
         &mut self,
         doc_id: DocumentId,
         window: &Window,
@@ -71,9 +101,9 @@ impl CresoWorkspace {
         }
 
         // Instant autosave: persist immediately on every edit, coalescing concurrent writes
-        // through `saving_docs` / `resave_needed` so no keystrokes are ever dropped or raced.
-        if self.saving_docs.contains(&doc_id) {
-            self.resave_needed.insert(doc_id);
+        // through `saves` so no keystrokes are ever dropped or raced.
+        if self.saves.running.contains(&doc_id) {
+            self.saves.resave_needed.insert(doc_id);
         } else {
             self.save_document(doc_id, false, window, cx);
         }
@@ -100,6 +130,205 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.toggle_autosave(cx);
+    }
+
+    fn tab_content(&self, doc: &Document) -> TabContent {
+        if self.markdown_previews.contains_key(&doc.id()) {
+            TabContent::Preview
+        } else if self.extensions.has_document(doc.id()) {
+            TabContent::Extension
+        } else if doc.can_edit_text() {
+            TabContent::Text
+        } else {
+            TabContent::Viewer
+        }
+    }
+
+    fn buffer_needs_backup(&self, doc: &Document) -> bool {
+        needs_backup(doc.is_dirty(), self.tab_content(doc))
+    }
+
+    /// Call after the text or saved state of `doc_id` changed: schedules a backup when one is
+    /// due. Costs two set lookups when not.
+    pub(super) fn note_unsaved_change(&mut self, doc_id: DocumentId, cx: &Context<'_, Self>) {
+        let needs = self
+            .tabs
+            .document(doc_id)
+            .is_some_and(|doc| self.buffer_needs_backup(doc));
+        let backed_up = self.unsaved.written.contains(&doc_id);
+        if backed_up {
+            self.unsaved.changed.insert(doc_id);
+        }
+        if backup_due(needs, self.saves.running.contains(&doc_id), backed_up) {
+            self.schedule_unsaved_backup(cx);
+        }
+    }
+
+    /// Call after the tab of `doc_id` closed: its backup goes with the next write.
+    pub(super) fn forget_unsaved(&mut self, doc_id: DocumentId, cx: &Context<'_, Self>) {
+        self.unsaved.changed.remove(&doc_id);
+        if self.unsaved.written.contains(&doc_id) {
+            self.schedule_unsaved_backup(cx);
+        }
+    }
+
+    fn schedule_unsaved_backup(&mut self, cx: &Context<'_, Self>) {
+        if self.unsaved.timer.is_some() {
+            return;
+        }
+        self.unsaved.timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BACKUP_DELAY).await;
+            let _ = this.update(cx, |ws, cx| {
+                ws.unsaved.timer = None;
+                ws.back_up_unsaved(false, cx);
+            });
+        }));
+    }
+
+    /// Takes every editor's latest text into its document, also edits whose change event has
+    /// not arrived yet, and marks backed-up buffers that changed this way.
+    fn sync_editors_for_backup(&mut self, cx: &App) {
+        let pending: Vec<DocumentId> = self
+            .editors
+            .iter()
+            .filter(|(_, slot)| {
+                slot.synced_revision != slot.revision || slot.pending_change.is_pending()
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in pending {
+            self.sync_editor_to_document(id, cx);
+            if self.unsaved.written.contains(&id) {
+                self.unsaved.changed.insert(id);
+            }
+        }
+    }
+
+    /// Hands the unsaved buffers that changed to the backup writer. With `final_flush` (window
+    /// close, quit) every editor's latest text is taken first.
+    pub(crate) fn back_up_unsaved(&mut self, final_flush: bool, cx: &App) {
+        if final_flush {
+            self.unsaved.timer = None;
+            self.sync_editors_for_backup(cx);
+        }
+        let needs: Vec<DocumentId> = self
+            .tabs
+            .documents()
+            .iter()
+            .filter(|doc| self.buffer_needs_backup(doc))
+            .map(Document::id)
+            .collect();
+        let tracker = &self.unsaved;
+        let Some(planned) = plan_backup(
+            needs,
+            &tracker.written,
+            &tracker.changed,
+            !tracker.adopted.is_empty(),
+        ) else {
+            return;
+        };
+        let buffers: Vec<BufferBackup> = planned
+            .iter()
+            .filter_map(|buffer| {
+                let doc = self.tabs.document(buffer.id)?;
+                let mut backup = BufferBackup::of(doc, buffer.key.clone(), buffer.text_changed);
+                backup.changed_on_disk = self.git.worktree.stale_docs.contains(&buffer.id);
+                Some(backup)
+            })
+            .collect();
+        let tracker = &mut self.unsaved;
+        let slot = tracker.slot.get_or_insert_with(SlotId::generate).clone();
+        tracker.written = planned.iter().map(|buffer| buffer.id).collect();
+        tracker.changed.clear();
+        let remove = std::mem::take(&mut tracker.adopted);
+        UnsavedBackups::sync(slot, tracker.project.clone(), buffers, remove, cx);
+    }
+
+    /// Backs up the unsaved tabs a last time and lets other windows adopt them (the window
+    /// closes or leaves its project).
+    pub(crate) fn release_unsaved(&mut self, cx: &App) {
+        self.back_up_unsaved(true, cx);
+        let tracker = &mut self.unsaved;
+        tracker.timer = None;
+        tracker.written.clear();
+        tracker.changed.clear();
+        if let Some(slot) = tracker.slot.take() {
+            UnsavedBackups::release(slot, cx);
+        }
+    }
+
+    /// Leaves the current project for `root` before its tabs are replaced. The unsaved tabs of
+    /// a project stay backed up for when it opens again; those of a window without a project
+    /// are returned to move into the new project.
+    pub(super) fn leave_unsaved_scope(&mut self, root: &Path, cx: &App) -> Vec<Document> {
+        let carried = if self.unsaved.project.is_some() {
+            self.release_unsaved(cx);
+            Vec::new()
+        } else {
+            // Bring the slot up to date (closed or saved tabs leave it), then move it along.
+            // The buffers get new ids, so every text is written again.
+            self.back_up_unsaved(true, cx);
+            self.unsaved.written.clear();
+            self.unsaved.changed.clear();
+            self.tabs
+                .documents()
+                .iter()
+                .filter(|doc| self.buffer_needs_backup(doc))
+                .cloned()
+                .collect()
+        };
+        self.unsaved.project = Some(root.to_path_buf());
+        carried
+    }
+
+    /// Opens the buffers [`Self::leave_unsaved_scope`] carried over as tabs again.
+    pub(super) fn reopen_carried_buffers(
+        &mut self,
+        carried: Vec<Document>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        for doc in carried {
+            let id = self.register_doc_in_focused_pane(doc, false, false, window, cx);
+            self.note_unsaved_change(id, cx);
+        }
+    }
+
+    /// Takes over the adopted `slots`: they are removed with the next backup, which now holds
+    /// their buffers.
+    pub(super) fn adopt_unsaved_slots(&mut self, slots: Vec<SlotId>, cx: &Context<'_, Self>) {
+        if slots.is_empty() {
+            return;
+        }
+        self.unsaved.adopted.extend(slots);
+        self.schedule_unsaved_backup(cx);
+    }
+
+    /// Whether a save of this window is still writing to disk.
+    pub(crate) fn has_running_saves(&self) -> bool {
+        !self.saves.running.is_empty()
+    }
+
+    /// Replaces the tabs with the project `root`'s: its saved `restore` tabs and the unsaved tabs
+    /// backed up for it. Unsaved tabs of the previous project stay backed up for it; those of a
+    /// window without a project move into `root`.
+    pub(super) fn restore_workspace_editor_tabs(
+        &mut self,
+        root: &Path,
+        restore: RestoredTabs,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let carried = self.leave_unsaved_scope(root, cx);
+        self.unload_workspace_editor_tabs();
+        self.reopen_carried_buffers(carried, window, cx);
+        let unsaved = UnsavedBackups::adopt(Some(root.to_path_buf()), cx);
+        let focus_agent = !restore.is_empty();
+        if restore.is_empty() {
+            self.pending_restore.clear();
+            self.reveal_active_document_in_sidebar(cx);
+        }
+        open_paths(restore, focus_agent, unsaved, window, cx);
     }
 }
 

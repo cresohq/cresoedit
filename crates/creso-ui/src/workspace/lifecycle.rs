@@ -10,7 +10,9 @@ use super::focus_fallback::{self, FocusTarget};
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 use crate::launch::new_files;
+use crate::unsaved_backups::UnsavedBackups;
 
+use super::documents::open_paths::open_paths;
 use super::session::RestoredTabs;
 
 /// Drops the files of `restore` that cannot open (any more). Background executor only.
@@ -171,7 +173,13 @@ impl CresoWorkspace {
                 });
             })
             .detach();
-        } else if !restored.is_empty() {
+        } else {
+            // A window without a project brings back the unsaved tabs of closed windows without
+            // one (a project's come back when it opens).
+            let unsaved = UnsavedBackups::adopt(None, cx);
+            if restored.is_empty() && unsaved.is_none() {
+                return (restored_project, restored);
+            }
             let mut restore = restored.clone();
             cx.spawn_in(window, async move |this, cx| {
                 let restore = cx
@@ -181,11 +189,12 @@ impl CresoWorkspace {
                         restore
                     })
                     .await;
-                if restore.is_empty() {
+                if restore.is_empty() && unsaved.is_none() {
                     return;
                 }
-                let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.open_paths_with_active_async(restore, true, window, cx);
+                let focus_agent = !restore.is_empty();
+                let _ = this.update_in(cx, |_, window, cx| {
+                    open_paths(restore, focus_agent, unsaved, window, cx);
                 });
             })
             .detach();
@@ -195,6 +204,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.release_unsaved(cx);
         self.shutdown_runtime_resources(cx);
         self.save_active_project_session(cx);
         let snapshot = self.snapshot_window_session(window, cx);
