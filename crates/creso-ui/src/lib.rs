@@ -74,6 +74,8 @@ mod ui_scale;
 mod unsaved_backups;
 mod updater;
 mod user_error;
+#[cfg(test)]
+mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
 mod workspace;

@@ -1,9 +1,9 @@
 //! Scrolling the agent chat lists: the dock's Compact tab row renders only the strip (#115), and
 //! the fullscreen sidebar's active chats scroll without any render (#118).
 //!
-//! Paging the tab row with its arrows notifies only the strip too, but each mouse press and
-//! release redraws the whole window (GPUI's window mouse handling does that for a press anywhere
-//! in the dock), so `paging_the_chat_tabs` counts two renders of every view per click.
+//! Paging the tab row with its arrows renders only the strip too (#155): the press draws the
+//! arrow's pressed style, and the release its click. A click where nothing listens for the mouse
+//! renders no view at all.
 
 use gpui_kit::{
     Bounds, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
@@ -70,6 +70,31 @@ fn paging_the_chat_tabs(cx: &mut TestAppContext) {
         "the arrow did not scroll the chat tabs: {counts:?}"
     );
     check("paging_the_chat_tabs", &counts);
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn clicking_beside_the_chat_tab_arrow(cx: &mut TestAppContext) {
+    let harness = boot_with_chats("clicking_beside_the_chat_tab_arrow", cx);
+    let (_, start) = chat_tab_row(&harness, cx);
+    let mut window_cx = VisualTestContext::from_window(harness.window, cx);
+    window_cx.update(|window, _| window.refresh());
+    window_cx.run_until_parked();
+    let arrow = window_cx.debug_bounds("dock-session-tabs-forward");
+    assert!(arrow.is_some(), "the chat tab row shows no right arrow");
+    let arrow = arrow.unwrap_or_default();
+    // The arrow's slot is as tall as the row; the small button sits in its middle.
+    let beside = point(arrow.center().x, arrow.top() + px(1.0));
+
+    let counts = harness.measure(cx, |cx, window| {
+        let mut window_cx = VisualTestContext::from_window(window, cx);
+        for _ in 0..CLICKS {
+            window_cx.simulate_click(beside, Modifiers::default());
+        }
+    });
+    let (_, end) = chat_tab_row(&harness, cx);
+    assert_eq!(end, start, "the click hit the arrow: {counts:?}");
+    check("clicking_beside_the_chat_tab_arrow", &counts);
 }
 
 /// Boots the dock in Compact view with more chats than fit into its tab row.

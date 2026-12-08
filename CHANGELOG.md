@@ -9,6 +9,10 @@ new version heading.
 
 - Background commands of Codex, GitHub Copilot, and Qwen Code now show in the chat's **Running in background** strip, like those of Claude Code, and the agent stays open until they end. A Codex command keeps its **Open in terminal** button and can be stopped from the strip. Copilot and Qwen Code do not share the output or take a stop request, so their commands only show while they run. Cursor and OpenCode still show nothing: their CLIs do not report when a background command ends (Cursor does not report starting one either).
 
+### Performance
+
+- Clicking no longer redraws the whole window. A press and release on a button, a chat tab, or an empty spot in the Agent Dock now only redraws what shows the click (the pressed button and whatever the click changes), so clicks stay light in large windows with the editor, Explorer, and agent chat open side by side.
+
 ### Remote Companion
 
 - Finished agent replies in the Remote Companion chat have a **Read aloud** button: tap it to hear the reply with your phone's own voice (code blocks, paths, and links are skipped, like on the desktop), and tap **Stop** to end it. Only one reply plays at a time, and CresoEdit sends nothing anywhere for it.

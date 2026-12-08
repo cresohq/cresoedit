@@ -1,4 +1,5 @@
 {
+  "clicking_beside_the_chat_tab_arrow": {},
   "moving_lines_in_a_large_file": {
     "CresoWorkspace": 1,
     "PaneView": 51,
@@ -31,19 +32,7 @@
     "status_bar": 1
   },
   "paging_the_chat_tabs": {
-    "AgentPanelView": 6,
-    "ChatTabStripView": 6,
-    "CresoWorkspace": 6,
-    "FilesView": 6,
-    "PaneView": 6,
-    "SidebarView": 6,
-    "TimelineView": 6,
-    "editor_pane": 6,
-    "render_active_modal": 6,
-    "render_agent_conversation": 6,
-    "render_file_tree_section": 6,
-    "render_split_editor_tree": 6,
-    "status_bar": 6
+    "ChatTabStripView": 6
   },
   "scrolling_a_pdf": {
     "AgentPanelView": 1,
