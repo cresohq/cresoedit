@@ -134,6 +134,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::toggle_terminal,
     },
     PaletteCommand {
+        label: "Terminal: Find",
+        keywords: "search scrollback output",
+        execute: CresoWorkspace::find_in_terminal,
+    },
+    PaletteCommand {
         label: "Editor: Toggle Minimap",
         keywords: "overview scroll map",
         execute: |workspace, _, cx| workspace.toggle_minimap(cx),
@@ -249,6 +254,8 @@ mod tests {
             (">git blame", "Git: Toggle Inline Blame"),
             (">theme", "Theme: Choose Color"),
             (">terminal", "Terminal: Toggle"),
+            (">terminal find", "Terminal: Find"),
+            (">scrollback", "Terminal: Find"),
             (">collapse folders", "Files: Collapse All Folders"),
             (">whitespace", "Editor: Toggle Show Whitespace"),
             (">invisibles", "Editor: Toggle Show Whitespace"),

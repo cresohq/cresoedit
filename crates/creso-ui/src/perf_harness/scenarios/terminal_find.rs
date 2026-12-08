@@ -1,0 +1,130 @@
+//! Find in the terminal (#138) in a real workspace window: the shortcut opens the bar on the
+//! focused terminal, typing counts the matches in the scrollback, Enter scrolls to one, and Esc
+//! gives the focus back to the terminal.
+//!
+//! These press the keys and check the result; they do not count renders, so they have no
+//! baseline entry.
+
+use std::time::Duration;
+
+use gpui_kit::TestAppContext;
+
+use super::super::fixture::{Harness, OpenFile};
+use crate::actions::ToggleTerminal;
+
+/// Lets the real shell run, then the panel's poller and searches catch up.
+fn settle(cx: &TestAppContext) {
+    std::thread::sleep(Duration::from_millis(20));
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+}
+
+/// Waits (up to a few seconds) until `done` holds for the terminal panel.
+fn wait_for(
+    harness: &Harness,
+    cx: &TestAppContext,
+    what: &str,
+    done: impl Fn(&crate::terminal_panel::TerminalView) -> bool,
+) {
+    let check = || harness.read_workspace(cx, |workspace, cx| done(workspace.terminal.read(cx)));
+    for _ in 0..250 {
+        settle(cx);
+        if check() {
+            return;
+        }
+    }
+    let (label, text) = harness.read_workspace(cx, |workspace, cx| {
+        let terminal = workspace.terminal.read(cx);
+        (terminal.find_label(), terminal.visible_text())
+    });
+    assert!(
+        check(),
+        "timed out waiting for {what}: label {label:?}, visible text:\n{text}"
+    );
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
+    let harness = Harness::boot("terminal_find", OpenFile::Main, cx);
+    cx.dispatch_action(harness.window, ToggleTerminal);
+    settle(cx);
+    let focused = harness.read_window(cx, |workspace, window, cx| {
+        workspace.terminal.read(cx).is_focused(window)
+    });
+    assert!(focused, "the terminal did not take the focus");
+
+    // Enough output to push the first match far up into the scrollback.
+    cx.simulate_input(
+        harness.window,
+        "printf 'needle top\\n'; seq 1 300; printf 'NEEDLE bottom\\n'\n",
+    );
+    wait_for(&harness, cx, "the command's output", |terminal| {
+        terminal.visible_text().contains("NEEDLE bottom")
+    });
+
+    cx.simulate_keystrokes(harness.window, "secondary-f");
+    settle(cx);
+    let (label, field_focused) = harness.read_window(cx, |workspace, window, cx| {
+        let terminal = workspace.terminal.read(cx);
+        (terminal.find_label(), terminal.find_has_focus(window, cx))
+    });
+    assert_eq!(
+        label.as_deref(),
+        Some(""),
+        "the shortcut did not open the bar"
+    );
+    assert!(field_focused, "the find field did not take the focus");
+
+    // The typed command line also says "needle" twice, so count after the output only.
+    cx.simulate_input(harness.window, "bottom");
+    wait_for(&harness, cx, "the match count", |terminal| {
+        terminal
+            .find_label()
+            .is_some_and(|label| label.ends_with("of 2"))
+    });
+
+    // The Find in Terminal key inside the bar selects the query, so typing replaces it.
+    cx.simulate_keystrokes(harness.window, "secondary-f");
+    settle(cx);
+    cx.simulate_input(harness.window, "needle top");
+    wait_for(&harness, cx, "the top match", |terminal| {
+        terminal
+            .find_label()
+            .is_some_and(|label| label.contains("of"))
+    });
+    // Step to the match in the scrollback: the panel scrolls up to show it.
+    let mut scrolled = false;
+    for _ in 0..3 {
+        cx.simulate_keystrokes(harness.window, "enter");
+        settle(cx);
+        settle(cx);
+        scrolled = harness.read_workspace(cx, |workspace, cx| {
+            let terminal = workspace.terminal.read(cx);
+            terminal.scroll_offset() > 0 && terminal.visible_text().contains("needle top")
+        });
+        if scrolled {
+            break;
+        }
+    }
+    assert!(
+        scrolled,
+        "Enter did not scroll the match in the scrollback into view"
+    );
+
+    let field_focused = harness.read_window(cx, |workspace, window, cx| {
+        workspace.terminal.read(cx).find_has_focus(window, cx)
+    });
+    assert!(
+        field_focused,
+        "the find field lost the focus while stepping"
+    );
+    cx.simulate_keystrokes(harness.window, "escape");
+    settle(cx);
+    let (label, focused) = harness.read_window(cx, |workspace, window, cx| {
+        let terminal = workspace.terminal.read(cx);
+        (terminal.find_label(), terminal.is_focused(window))
+    });
+    assert_eq!(label, None, "Esc did not close the bar");
+    assert!(focused, "Esc did not give the focus back to the terminal");
+}

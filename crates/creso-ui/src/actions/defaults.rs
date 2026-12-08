@@ -31,6 +31,8 @@ fn linux_ctrl_defaults(id: &str) -> Option<&'static [&'static str]> {
         // Ctrl+- is Zoom Out here; Alt+arrows are the history keys of Linux browsers and editors.
         "go_back" => &["alt-left"],
         "go_forward" => &["alt-right"],
+        // Ctrl+F belongs to the shell; Ctrl+Shift+F is Find in Linux terminals.
+        "find_in_terminal" => &["ctrl-shift-f"],
         _ => return None,
     })
 }

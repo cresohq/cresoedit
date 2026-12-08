@@ -95,6 +95,14 @@ impl TerminalView {
                         }
                     }
                 }
+                // Only an open find bar with a query asks for this (see `find_refresh_due`).
+                if matches!(
+                    this.read_with(cx, |view, _| view.find_refresh_due()),
+                    Ok(true)
+                ) && this.update(cx, |view, cx| view.refresh_find(cx)).is_err()
+                {
+                    break;
+                }
                 cx.background_executor().timer(FRAME_INTERVAL).await;
             }
         }));

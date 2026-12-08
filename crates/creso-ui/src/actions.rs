@@ -99,6 +99,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         RunTask,
         #[derive(Eq)]
+        FindInTerminal,
+        #[derive(Eq)]
         ToggleFullscreen,
         #[derive(Eq)]
         MinimizeWindow,
@@ -278,6 +280,8 @@ pub(crate) const EDITOR_CONTEXT: &str = "Input";
 pub(crate) const AGENT_COMPOSER_CONTEXT: &str = "AgentComposer";
 /// Key context string attached to the interactive PTY terminal canvas.
 pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
+/// Key context of the terminal panel's find bar (next to the `FileFind` context of every find bar).
+pub(crate) const TERMINAL_FIND_CONTEXT: &str = "TerminalFind";
 
 /// Tracked `(keystroke, context)` pair registered by customizable shortcut rules so changing a
 /// binding can cleanly disable the previous keystroke via [`NoAction`](gpui_kit::NoAction).

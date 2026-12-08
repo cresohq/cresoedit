@@ -104,7 +104,11 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("open_creso_pilot", "secondary-alt-p"),
     ("go_back", "ctrl--"),
     ("go_forward", "ctrl-shift--"),
+    ("find_in_terminal", "secondary-f"),
 ];
+
+/// Actions added since whose one default differs under the Linux Ctrl style.
+const NEW_CTRL_DEFAULTS: &[(&str, &str)] = &[("find_in_terminal", "ctrl-shift-f")];
 
 /// The keys `id` had under `style` before key lists, resolved.
 fn keys_before(id: &str, style: KeyStyle) -> Option<Vec<String>> {
@@ -115,7 +119,7 @@ fn keys_before(id: &str, style: KeyStyle) -> Option<Vec<String>> {
             .map(|(_, key)| *key)
     };
     let ctrl = (style == KeyStyle::LinuxCtrl)
-        .then(|| lookup(SINGLE_CTRL_DEFAULTS))
+        .then(|| lookup(SINGLE_CTRL_DEFAULTS).or_else(|| lookup(NEW_CTRL_DEFAULTS)))
         .flatten();
     let first = ctrl
         .or_else(|| lookup(SINGLE_DEFAULTS))

@@ -16,6 +16,7 @@ use crate::command::{CommandSpec, TerminalExit, is_login_shell, shell_command_ar
 use crate::emulator::{MIN_COLS, MIN_ROWS, TerminalEmulator};
 use crate::error::TerminalError;
 use crate::paste::encode_paste;
+use crate::search::TerminalText;
 use crate::snapshot::TerminalSnapshot;
 
 /// Default number of scrollback lines retained by a live terminal session.
@@ -308,6 +309,24 @@ impl TerminalSession {
             emulator.set_scrollback(0);
             self.revision.fetch_add(1, Ordering::Release);
         }
+    }
+
+    /// Scrolls the viewport to `offset` lines above the live bottom (clamped to the history).
+    pub fn scroll_to(&self, offset: usize) {
+        let mut emulator = lock_unpoisoned(&self.emulator);
+        let current = emulator.scrollback();
+        emulator.set_scrollback(offset);
+        if emulator.scrollback() != current {
+            self.revision.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    /// Captures the plain text of the scrollback and the viewport for Find.
+    ///
+    /// Locks the emulator while reading every row, so call it off the UI thread.
+    pub fn text(&self) -> TerminalText {
+        let revision = self.revision();
+        lock_unpoisoned(&self.emulator).text(revision)
     }
 
     /// Clears the terminal screen and sends `Ctrl+L` (`0x0c`) to prompt the shell to redraw.
