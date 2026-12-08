@@ -32,6 +32,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         needs_history_handoff: false,
         queue: StoredPromptQueue::default(),
         updated_at_secs: 0,
+        opened_at_ms: 0,
     }
 }
 
@@ -529,4 +530,36 @@ fn linux_stores_chats_in_the_data_directory() {
         assert!(store_dir.starts_with(&data));
         assert!(!store_dir.starts_with(&config));
     }
+}
+
+#[test]
+fn the_open_time_survives_a_reload_and_defaults_to_zero() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = tempfile::tempdir()?;
+    let store_dir = root.path().join("store");
+    let project = root.path().join("proj");
+    fs::create_dir_all(&project)?;
+    let mut store = WorkspaceChatStore::load_from(&store_dir, &project);
+    store.upsert(StoredChat {
+        opened_at_ms: 1_700_000_000_123,
+        ..sample_chat("agy-1", "Opened", &project, false)
+    });
+    store.save_to(&store_dir, &project)?;
+    let reloaded = WorkspaceChatStore::load_from(&store_dir, &project);
+    assert_eq!(
+        reloaded
+            .active_chats()
+            .first()
+            .map(|chat| chat.opened_at_ms),
+        Some(1_700_000_000_123)
+    );
+
+    // Chats saved before the open time was recorded load with 0.
+    let mut legacy = serde_json::to_value(sample_chat("agy-2", "Legacy", &project, false))?;
+    if let Some(fields) = legacy.as_object_mut() {
+        fields.remove("opened_at_ms");
+    }
+    let legacy: StoredChat = serde_json::from_value(legacy)?;
+    assert_eq!(legacy.opened_at_ms, 0);
+    Ok(())
 }

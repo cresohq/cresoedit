@@ -172,10 +172,12 @@ impl AgentRegistry {
     fn restore_dormant_archive(
         cwd: &PathBuf,
         entry: &ArchivedChat,
-        session: AgentSessionState,
+        mut session: AgentSessionState,
         done: RestoreCallback,
         cx: &mut App,
     ) {
+        // A restored chat counts as opened when it joins the list, so the sidebar lists it first.
+        session.opened_at_ms = super::open_order::now_epoch_ms();
         let result = cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(cwd) else {
                 return Err(String::from("Archived chat is no longer available."));
@@ -216,9 +218,10 @@ impl AgentRegistry {
         let finished = cx.update_global::<Self, _>(|reg, _| {
             let ArchiveConnection {
                 entry,
-                session,
+                mut session,
                 done,
             } = reg.archive_connections.remove(&local_id)?;
+            session.opened_at_ms = super::open_order::now_epoch_ms();
             let result = if let Some(err) = failure {
                 Err(err)
             } else if let Some(rt) = reg.workspaces.get_mut(cwd)

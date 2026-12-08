@@ -12,6 +12,7 @@ pub(crate) mod commands;
 mod desktop;
 mod ephemeral;
 pub(crate) mod events;
+pub(crate) mod open_order;
 pub(crate) mod persistence;
 mod provider_switch;
 mod reconnect;

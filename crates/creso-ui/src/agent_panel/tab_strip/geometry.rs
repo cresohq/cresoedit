@@ -38,6 +38,51 @@ pub(super) fn reveal_offset(
     }
 }
 
+/// The direction a scroll button moves the row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ScrollStep {
+    /// Towards the first tab (the left button).
+    Back,
+    /// Towards the last tab (the right button).
+    Forward,
+}
+
+/// The scroll offset after a click on a scroll button: one page of tabs in `step`'s direction.
+///
+/// `tabs` holds each tab's `(start, width)` from the start of the unscrolled row. A tab counts as
+/// cut off when it reaches into the `inset` along an edge, where the edge fade covers it. Forward
+/// brings the first tab cut off at the right edge to the left edge, Back the last tab cut off at
+/// the left edge to the right edge, each `inset` away from that edge.
+/// When that would not move the row (a tab wider than the viewport), it moves one viewport
+/// instead. The result stays within `[-max_offset, 0]`.
+pub(super) fn step_offset(
+    tabs: &[(f32, f32)],
+    viewport_width: f32,
+    offset: f32,
+    max_offset: f32,
+    step: ScrollStep,
+    inset: f32,
+) -> f32 {
+    let visible_start = -offset;
+    let visible_end = visible_start + viewport_width;
+    let target = match step {
+        ScrollStep::Forward => tabs
+            .iter()
+            .find(|(start, width)| start + width > visible_end - inset + EPSILON)
+            .map(|(start, _)| inset - start)
+            .filter(|target| *target < offset - EPSILON)
+            .unwrap_or(offset - viewport_width),
+        ScrollStep::Back => tabs
+            .iter()
+            .rev()
+            .find(|(start, _)| *start < visible_start + inset - EPSILON)
+            .map(|(start, width)| viewport_width - inset - (start + width))
+            .filter(|target| *target > offset + EPSILON)
+            .unwrap_or(offset + viewport_width),
+    };
+    target.clamp(-max_offset.max(0.0), 0.0)
+}
+
 /// Which edges of a horizontally scrolled row hide tabs.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct EdgeFades {
@@ -55,64 +100,4 @@ impl EdgeFades {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_row_overflows_only_past_its_width() {
-        assert!(!row_overflows(&[], 4.0, 0.0));
-        assert!(!row_overflows(&[100.0, 100.0], 4.0, 204.0));
-        assert!(!row_overflows(&[100.0, 100.0], 4.0, 203.7));
-        assert!(row_overflows(&[100.0, 100.0], 4.0, 203.0));
-        assert!(row_overflows(&[100.0, 100.0, 100.0], 4.0, 300.0));
-    }
-
-    #[test]
-    fn a_visible_tab_keeps_the_offset() {
-        assert_eq!(reveal_offset(0.0, 100.0, 300.0, 0.0), 0.0);
-        assert_eq!(reveal_offset(250.0, 100.0, 300.0, -60.0), -60.0);
-    }
-
-    #[test]
-    fn a_tab_past_the_right_edge_scrolls_just_far_enough() {
-        // Tab spans 400..500, viewport 300 wide: its end lands on the right edge.
-        assert_eq!(reveal_offset(400.0, 100.0, 300.0, 0.0), -200.0);
-    }
-
-    #[test]
-    fn a_tab_past_the_left_edge_scrolls_back_to_its_start() {
-        assert_eq!(reveal_offset(104.0, 100.0, 300.0, -350.0), -104.0);
-        assert_eq!(reveal_offset(0.0, 100.0, 300.0, -350.0), 0.0);
-    }
-
-    #[test]
-    fn a_tab_wider_than_the_viewport_aligns_to_its_start() {
-        assert_eq!(reveal_offset(200.0, 400.0, 300.0, 0.0), -200.0);
-    }
-
-    #[test]
-    fn fades_mark_the_edges_that_hide_tabs() {
-        assert_eq!(EdgeFades::new(0.0, 0.0), EdgeFades::default());
-        assert_eq!(
-            EdgeFades::new(0.0, 200.0),
-            EdgeFades {
-                left: false,
-                right: true
-            }
-        );
-        assert_eq!(
-            EdgeFades::new(-100.0, 200.0),
-            EdgeFades {
-                left: true,
-                right: true
-            }
-        );
-        assert_eq!(
-            EdgeFades::new(-200.0, 200.0),
-            EdgeFades {
-                left: true,
-                right: false
-            }
-        );
-    }
-}
+mod tests;

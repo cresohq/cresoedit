@@ -329,3 +329,36 @@ fn planned_messages_survive_a_restart_and_restart_the_timer() {
     assert!(restored.is_some_and(|s| s.scheduled_prompts.next_send_at() == Some(send_at)));
     assert!(rt.needs_registry_timer());
 }
+
+#[test]
+fn loading_numbers_chats_saved_without_an_open_time() {
+    let cwd = PathBuf::from("/nonexistent/creso-open-order");
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, true);
+    let mut store = WorkspaceChatStore::default();
+    for chat_id in ["recent", "stale"] {
+        let mut chat = make_session(1, chat_id, &cwd).to_stored_chat(false);
+        chat.opened_at_ms = 0;
+        store.chats.push(chat);
+    }
+
+    let mut next_id = 0;
+    let changed = rt.hydrate_from_store(store, || {
+        next_id += 1;
+        next_id
+    });
+
+    assert!(changed, "the new open times must be saved");
+    let sessions: Vec<_> = rt
+        .sessions
+        .iter()
+        .map(|session| (session.chat_id.as_str(), session.opened_at_ms))
+        .collect();
+    assert_eq!(sessions, [("stale", 1), ("recent", 2)]);
+    let saved: Vec<_> = rt
+        .chat_store
+        .chats
+        .iter()
+        .map(|chat| (chat.id.as_str(), chat.opened_at_ms))
+        .collect();
+    assert_eq!(saved, [("recent", 2), ("stale", 1)]);
+}

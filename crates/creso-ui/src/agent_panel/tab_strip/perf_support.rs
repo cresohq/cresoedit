@@ -1,4 +1,4 @@
-//! Hooks for the render-count scenarios of the chat tab strip (`perf_harness`).
+//! Hooks for the render-count scenarios of the agent chat lists (`perf_harness`).
 
 use creso_agents::AgentRunState;
 use gpui_kit::{App, BorrowAppContext as _, Bounds, Context, Pixels};
@@ -54,5 +54,10 @@ impl AgentPanelView {
     pub(crate) fn chat_tab_row_for_perf(&self, cx: &App) -> (Bounds<Pixels>, Pixels) {
         let strip = self.tab_strip.read(cx);
         (strip.scroll.bounds(), strip.scroll.offset().x)
+    }
+
+    /// How far the fullscreen sidebar's active chat list is scrolled down.
+    pub(crate) fn sidebar_chats_offset_for_perf(&self) -> Pixels {
+        self.rail_scroll.offset_for_perf()
     }
 }

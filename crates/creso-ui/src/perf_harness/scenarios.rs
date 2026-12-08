@@ -3,7 +3,7 @@
 //! Scenario names are keys in the baseline files; renaming one needs a baseline update on
 //! macOS and on Linux.
 
-// `perf-baseline-linux.json` has no counts for this scenario yet: record them on Linux with
+// `perf-baseline-linux.json` has no counts for these scenarios yet: record them on Linux with
 // `./scripts/perf-check.sh --update`, then drop this `cfg` and the one on
 // `agent_panel::tab_strip::perf_support`.
 #[cfg(not(target_os = "linux"))]
