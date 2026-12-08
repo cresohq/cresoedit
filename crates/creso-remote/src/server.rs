@@ -33,7 +33,7 @@ use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use queue::{
     handle_edit_queued_prompt, handle_remove_scheduled_prompt, handle_send_queued_prompt_now,
-    handle_send_scheduled_prompt_now,
+    handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
 
 /// Cookie name used to store the paired device token in browser/PWA clients.
@@ -279,6 +279,10 @@ fn build_router(state: AppRouterState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}/send",
             post(handle_send_queued_prompt_now),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}/steer",
+            post(handle_steer_queued_prompt),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/scheduled/{prompt_id}/send",

@@ -67,6 +67,9 @@ impl AgentRegistry {
                 allow_plan_rejection,
                 cx,
             ),
+            RemoteCommand::SteerQueuedPrompt {
+                chat_id, prompt_id, ..
+            } => Self::steer_remote_queued_prompt(cwd, &chat_id, prompt_id, cx),
             RemoteCommand::SendScheduledPromptNow {
                 chat_id, prompt_id, ..
             } => Self::send_remote_scheduled_prompt_now(cwd, &chat_id, prompt_id, cx),
@@ -187,6 +190,23 @@ impl AgentRegistry {
                 Self::send_queued_prompt_now(cwd, local_id, prompt_id, allow_plan_rejection, cx)
         {
             warn!(%err, local_id, "Remote send of queued prompt failed");
+        }
+    }
+
+    fn steer_remote_queued_prompt(cwd: &Path, chat_id: &str, prompt_id: u64, cx: &mut App) {
+        let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
+            return;
+        };
+        // Leave a message alone while the desktop edits it, so the edit is not lost.
+        if Self::window_editing_queue_item(cwd, chat_id, prompt_id, false, cx) {
+            warn!(
+                local_id,
+                prompt_id, "Remote steer skipped: the message is being edited"
+            );
+            return;
+        }
+        if let Err(err) = Self::steer_queued_prompt(cwd, local_id, prompt_id, cx) {
+            warn!(%err, local_id, "Remote steer of queued prompt failed");
         }
     }
 
@@ -466,6 +486,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
     match cmd {
         RemoteCommand::SendPrompt { workspace_id, .. }
         | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
+        | RemoteCommand::SteerQueuedPrompt { workspace_id, .. }
         | RemoteCommand::EditQueuedPrompt { workspace_id, .. }
         | RemoteCommand::SendScheduledPromptNow { workspace_id, .. }
         | RemoteCommand::RemoveScheduledPrompt { workspace_id, .. }
@@ -507,6 +528,16 @@ fn apply_queued_edit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steer_commands_are_routed_to_their_workspace() {
+        let cmd = RemoteCommand::SteerQueuedPrompt {
+            workspace_id: String::from("ws-1"),
+            chat_id: String::from("chat-1"),
+            prompt_id: 7,
+        };
+        assert_eq!(remote_command_workspace_id(&cmd), "ws-1");
+    }
 
     #[test]
     fn queued_edits_are_targeted_and_reject_stale_changes() {

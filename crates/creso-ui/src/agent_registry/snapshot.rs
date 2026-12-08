@@ -260,6 +260,8 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.hub_connected.hash(hasher);
     session.last_error.hash(hasher);
     session.send_now.hash(hasher);
+    session.offers_steering().hash(hasher);
+    session.can_steer().hash(hasher);
     session.messages.len().hash(hasher);
     let last_idx = session.messages.len().saturating_sub(1);
     for (idx, msg) in session.messages.iter().enumerate() {
@@ -428,6 +430,8 @@ fn session_to_chat_detail(
         queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
         scheduled_items: ScheduledPromptDto::from_queue(&st.scheduled_prompts),
         connecting_prompt_id: st.connecting_prompt().map(|prompt| prompt.id),
+        offers_steering: st.offers_steering(),
+        can_steer: st.can_steer(),
         usage: st.usage.clone(),
     }
 }
@@ -482,6 +486,9 @@ pub(crate) fn workspace_display_name(path: &Path) -> String {
 
 #[cfg(test)]
 mod connecting_prompt_tests;
+
+#[cfg(test)]
+mod steering_tests;
 
 #[cfg(test)]
 mod tests;

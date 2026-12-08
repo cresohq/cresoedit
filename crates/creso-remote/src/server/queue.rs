@@ -100,6 +100,41 @@ pub(super) async fn handle_send_queued_prompt_now(
     )
 }
 
+pub(super) async fn handle_steer_queued_prompt(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
+        return not_found_response("Chat not found");
+    };
+    if detail.summary.archived || !detail.queue_items.iter().any(|item| item.id == prompt_id) {
+        return not_found_response("Message is no longer queued");
+    }
+    // A steer is a prompt, so it follows the same approval rule as "Send now".
+    if detail.summary.has_pending_plan && !state.bridge.allow_approvals() {
+        return forbidden_response("Remote approvals are disabled in CresoEdit settings");
+    }
+    if !detail.can_steer || detail.queue_items.iter().any(|item| item.sending) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "The agent can't take this message right now" })),
+        )
+            .into_response();
+    }
+    dispatch_command(
+        &state.bridge,
+        RemoteCommand::SteerQueuedPrompt {
+            workspace_id,
+            chat_id,
+            prompt_id,
+        },
+    )
+}
+
 pub(super) async fn handle_send_scheduled_prompt_now(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,

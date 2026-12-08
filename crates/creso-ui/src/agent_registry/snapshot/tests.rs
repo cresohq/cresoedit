@@ -34,6 +34,8 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         queue_items: Vec::new(),
         scheduled_items: Vec::new(),
         connecting_prompt_id: None,
+        offers_steering: false,
+        can_steer: false,
         usage: UsageSnapshot::default(),
     }
 }
