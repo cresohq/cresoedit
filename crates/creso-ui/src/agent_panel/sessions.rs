@@ -34,6 +34,8 @@ impl CresoWorkspace {
         };
         self.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id.clone()));
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+        self.agent_panel
+            .update(cx, super::AgentPanelView::close_archive_preview);
         // Leave the PR / Pilot view of the fullscreen workspace so the chat is visible.
         self.agent_panel
             .update(cx, super::AgentPanelView::show_chat_stage);
@@ -77,11 +79,15 @@ impl CresoWorkspace {
             }
         }
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+        self.agent_panel
+            .update(cx, super::AgentPanelView::close_archive_preview);
         self.update_agent_state(cx, |agents| agents.active_chat_id = None);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
         AgentRegistry::attach_window(&cwd, self.window_id, self.agent_panel.downgrade(), cx);
         self.ensure_agent_ui_entries(cx);
+        let search = self.agent_panel.read(cx).chat_search.clone();
+        search.update(cx, super::chat_search::ChatSearchView::refresh);
     }
 
     /// Persists a live session into the global workspace chat store.
@@ -183,8 +189,10 @@ impl CresoWorkspace {
                     agents.ui_for_chat_mut(&created.chat_id);
                 });
                 self.update_agent_state(cx, |agents| agents.active_chat_id = Some(created.chat_id));
-                self.agent_panel
-                    .update(cx, super::AgentPanelView::show_chat_stage);
+                self.agent_panel.update(cx, |panel, cx| {
+                    panel.close_archive_preview(cx);
+                    panel.show_chat_stage(cx);
+                });
                 self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
                 if !self.agent_fullscreen_open && !self.config.agent_dock_visible {
                     self.config.agent_dock_visible = true;
@@ -486,6 +494,8 @@ impl CresoWorkspace {
                 self.update_agent_state(cx, |agents| {
                     agents.active_chat_id = Some(restored_chat_id);
                 });
+                self.agent_panel
+                    .update(cx, super::AgentPanelView::close_archive_preview);
                 self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
                 if !self.agent_fullscreen_open && !self.config.agent_dock_visible {
                     self.config.agent_dock_visible = true;

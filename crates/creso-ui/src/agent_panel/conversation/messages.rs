@@ -367,6 +367,7 @@ impl AgentPanelView {
                 );
         }
         if is_user
+            && !session.state.is_read_only()
             && !session.state.can_rewind(msg)
             && crate::local_history::turn_edited_files(&session.state.messages, msg_id)
         {

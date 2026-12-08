@@ -415,6 +415,10 @@ impl AgentRegistry {
                     ws.update(cx, |this, cx| {
                         this.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id));
                         this.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
+                        this.agent_panel.update(
+                            cx,
+                            crate::agent_panel::AgentPanelView::close_archive_preview,
+                        );
                         cx.notify();
                     });
                 }

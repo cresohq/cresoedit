@@ -13,8 +13,8 @@ use crate::agent_panel::AgentPanelView;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     AnyElement, App, Context, FocusHandle, FollowMode, InteractiveElement, IntoElement,
-    ListAlignment, ListState, ParentElement, Render, StyleRefinement, Styled, WeakEntity, Window,
-    div, list, px,
+    ListAlignment, ListOffset, ListState, ParentElement, Render, StyleRefinement, Styled,
+    WeakEntity, Window, div, list, px,
 };
 
 use crate::agent_panel::AgentSessionRef;
@@ -48,7 +48,7 @@ impl Render for TimelineView {
         };
         let cx: &App = cx;
         let this = panel.read(cx);
-        this.active_agent_session_id(cx)
+        this.timeline_session_id(cx)
             .and_then(|id| this.agent_session_ref(id, cx))
             .map_or_else(
                 || div().into_any_element(),
@@ -84,6 +84,21 @@ impl Timeline {
                 count.saturating_sub(old_count),
             );
         }
+    }
+
+    /// Scrolls to the message at `index` of a chat with `count` messages and stops following
+    /// new content until the user scrolls back to the bottom.
+    pub(in crate::agent_panel) fn reveal_message(&self, index: usize, count: usize) {
+        self.sync_message_count(count);
+        self.0.scroll_to(ListOffset {
+            item_ix: index,
+            offset_in_item: px(0.0),
+        });
+    }
+
+    #[cfg(test)]
+    pub(in crate::agent_panel) fn is_following_tail(&self) -> bool {
+        self.0.is_following_tail()
     }
 
     pub(in crate::agent_panel) fn set_edit_focus(&self, index: usize, focus: Option<FocusHandle>) {
@@ -168,7 +183,6 @@ impl AgentPanelView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::ListOffset;
 
     #[test]
     fn appending_rows_preserves_scrollback_and_rewind_removes_the_tail() {

@@ -11,6 +11,8 @@ use gpui_kit::{
 
 use gpui_kit::component::input::InputEvent;
 
+use super::archive_preview::ArchivePreview;
+use super::chat_search::{ChatSearchFieldView, ChatSearchView, SearchActiveChanged};
 use super::conversation::TimelineView;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
 use super::file_picker::FileMenuView;
@@ -59,6 +61,18 @@ pub(crate) struct AgentPanelView {
     pub(super) file_menu: Entity<FileMenuView>,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
+    /// Search results across the project's chats (see [`super::chat_search`]).
+    pub(super) chat_search: Entity<ChatSearchView>,
+    pub(super) chat_search_field: Entity<ChatSearchFieldView>,
+    /// The search field holds a query, so its results replace the chat list.
+    pub(super) chat_search_active: bool,
+    /// Notified instead of the panel when `chat_search_active` changes; see [`ElapsedClock`].
+    pub(super) chat_search_marker: Entity<ElapsedClock>,
+    /// An archived chat shown read-only in place of the active chat.
+    pub(super) archive_preview: Option<ArchivePreview>,
+    /// Bumped when a preview is requested or closed, so a load that finishes late is dropped.
+    pub(super) archive_preview_request: u64,
+    _chat_search_events: Subscription,
     _prompt_events: Subscription,
     _prompt_changes: Subscription,
     speech_ui_sub: Subscription,
@@ -133,6 +147,18 @@ impl AgentPanelView {
                 cx,
             )
         });
+        let chat_search =
+            cx.new(|cx| ChatSearchView::new(panel.clone(), workspace.clone(), window, cx));
+        let chat_search_field = chat_search.read(cx).field();
+        let chat_search_events = cx.subscribe(
+            &chat_search,
+            |panel, _, SearchActiveChanged(active): &SearchActiveChanged, cx| {
+                panel.chat_search_active = *active;
+                // The marker sits next to the field: the panel renders again and swaps the chat
+                // list, while the cached timeline, which reads the panel, is reused.
+                panel.chat_search_marker.update(cx, |_, cx| cx.notify());
+            },
+        );
         Self {
             state,
             workspace,
@@ -146,6 +172,13 @@ impl AgentPanelView {
             tab_strip,
             file_menu,
             stage_views: super::stage::StageViews::default(),
+            chat_search,
+            chat_search_field,
+            chat_search_active: false,
+            chat_search_marker: cx.new(|_| ElapsedClock),
+            archive_preview: None,
+            archive_preview_request: 0,
+            _chat_search_events: chat_search_events,
             _prompt_events: prompt_events,
             _prompt_changes: prompt_changes,
             speech_ui_sub,
@@ -270,6 +303,14 @@ impl AgentPanelView {
         })
     }
 
+    /// The chat the timeline shows: an open archive preview, else the active chat.
+    pub(super) fn timeline_session_id(&self, cx: &App) -> Option<LocalSessionId> {
+        self.archive_preview
+            .as_ref()
+            .map(|preview| preview.session.local_id)
+            .or_else(|| self.active_agent_session_id(cx))
+    }
+
     pub(super) fn active_agent_session_id(&self, cx: &App) -> Option<LocalSessionId> {
         let chat_id = self.state.active_chat_id.as_deref()?;
         self.runtime(cx)?
@@ -283,7 +324,10 @@ impl AgentPanelView {
         local_id: LocalSessionId,
         cx: &'a App,
     ) -> Option<AgentSessionRef<'a>> {
-        let state = self.runtime(cx)?.session(local_id)?;
+        let state = match &self.archive_preview {
+            Some(preview) if preview.session.local_id == local_id => &preview.session,
+            _ => self.runtime(cx)?.session(local_id)?,
+        };
         let ui = self.state.ui_by_chat.get(&state.chat_id)?;
         Some(AgentSessionRef { state, ui })
     }

@@ -90,7 +90,10 @@ impl AgentPanelView {
         }
 
         if self.state.show_archive_drawer {
-            return container.child(self.render_workspace_archive_list("dock", cx));
+            return container.child(self.render_archive_drawer(cx));
+        }
+        if let Some(preview) = &self.archive_preview {
+            return container.child(self.render_archive_preview(preview, cx));
         }
 
         if !self.any_enabled_cli_installed(cx) && visible_sessions.is_empty() {

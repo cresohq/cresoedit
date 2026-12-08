@@ -8,6 +8,8 @@
 
 mod archive;
 mod archive_clear;
+mod archive_preview;
+mod chat_search;
 mod cli;
 mod cli_toast;
 mod command_menu;
@@ -51,6 +53,10 @@ use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_work
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
+#[cfg(test)]
+pub(crate) use archive_preview::open_chat_search_hit;
+#[cfg(test)]
+pub(crate) use chat_search::ChatSearchTarget;
 pub(crate) use conversation::{linkify_markdown_urls, open_agent_markdown_link};
 pub(crate) use dock::provider_icon;
 pub(crate) use events::{
@@ -294,8 +300,19 @@ impl CresoWorkspace {
         cx: &mut App,
         update: impl FnOnce(&mut SessionViewUi) -> R,
     ) -> Option<R> {
-        let chat_id = self.agent_session(local_id, cx)?.chat_id.clone();
+        let chat_id = self.agent_session_or_preview(local_id, cx)?.chat_id.clone();
         Some(self.update_agent_state(cx, |agents| update(agents.ui_for_chat_mut(&chat_id))))
+    }
+
+    /// Like [`Self::agent_session`], but also finds an open archive preview. Only for actions
+    /// that read a message or change how it is shown.
+    pub(crate) fn agent_session_or_preview<'a>(
+        &self,
+        local_id: LocalSessionId,
+        cx: &'a App,
+    ) -> Option<&'a AgentSessionState> {
+        self.agent_session(local_id, cx)
+            .or_else(|| self.agent_panel.read(cx).preview_session(local_id))
     }
 
     pub(crate) fn ensure_agent_ui_entries(&self, cx: &mut App) {

@@ -471,9 +471,15 @@ impl AgentSessionState {
             && self.remote_session_id.is_some()
     }
 
+    /// An archived chat shown for reading: it offers no actions that change the chat.
+    pub(crate) const fn is_read_only(&self) -> bool {
+        self.local_id == super::archive_preview::ARCHIVE_PREVIEW_ID
+    }
+
     /// True when a user message in this Codex session has a valid checkpoint for rewinding.
     pub(crate) fn can_rewind(&self, message: &ChatMessage) -> bool {
-        self.provider == ProviderId::Codex
+        !self.is_read_only()
+            && self.provider == ProviderId::Codex
             && message.role == ChatMessageRole::User
             && self.remote_session_id.as_deref().is_some_and(|thread| {
                 message

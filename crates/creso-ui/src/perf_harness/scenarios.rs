@@ -6,6 +6,9 @@
 // `perf-baseline-linux.json` has no counts for these scenarios yet: record them on Linux with
 // `./scripts/perf-check.sh --update`, then drop this `cfg` and the one on
 // `agent_panel::tab_strip::perf_support`.
+// Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
+#[cfg(not(target_os = "linux"))]
+mod chat_search;
 #[cfg(not(target_os = "linux"))]
 mod chat_tabs;
 mod config_notice;

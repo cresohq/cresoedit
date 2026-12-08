@@ -26,7 +26,7 @@ use foreign::ForeignChats;
 
 use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, ScheduledPrompt, UsageSnapshot};
 
-pub use archive::ArchivedChat;
+pub use archive::{ArchivedChat, SearchMessage};
 
 /// Current workspace chat-store schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;

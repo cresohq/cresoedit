@@ -2,6 +2,7 @@
 //!
 //! Integrates Antigravity, Claude Code, Codex, and Cursor behind a unified async event model.
 
+pub mod chat_search;
 pub mod chat_store;
 pub mod cli_manager;
 pub mod error;
@@ -20,10 +21,11 @@ mod test_support;
 
 pub use chat_store::{
     ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS,
-    SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, StoredChat, StoredPromptQueue, WorkspaceChatStore,
-    clamp_chat_title,
+    SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, SearchMessage, StoredChat, StoredPromptQueue,
+    WorkspaceChatStore, clamp_chat_title,
 };
 
+pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
     detect_all_clis, detect_cli, enriched_path_env, infer_install_method, probe_account_hint,
     probe_cursor_models, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
