@@ -69,7 +69,7 @@ impl SearchPatternError {
 enum Matcher {
     Literal {
         query: String,
-        finder: memmem::Finder<'static>,
+        finder: Box<memmem::Finder<'static>>,
         case_sensitive: bool,
     },
     Regex(Regex),
@@ -100,7 +100,7 @@ impl SearchPattern {
         } else {
             Matcher::Literal {
                 query: query.to_owned(),
-                finder: memmem::Finder::new(query.as_bytes()).into_owned(),
+                finder: Box::new(memmem::Finder::new(query.as_bytes()).into_owned()),
                 case_sensitive: options.case_sensitive,
             }
         };
@@ -127,7 +127,7 @@ impl SearchPattern {
         Self {
             matcher: Matcher::Literal {
                 query: query.to_owned(),
-                finder: memmem::Finder::new(query.as_bytes()).into_owned(),
+                finder: Box::new(memmem::Finder::new(query.as_bytes()).into_owned()),
                 case_sensitive,
             },
             whole_word: false,
