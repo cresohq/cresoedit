@@ -180,7 +180,7 @@ impl GitPanelCx<'_> {
                             .child(self.render_git_more_actions_menu(view)),
                     ),
             )
-            .children(Self::render_git_remote_notice(view, cx))
+            .children(self.render_git_remote_notice(view, cx))
     }
 
     fn render_git_more_actions_menu(&self, view: &GitRepoModel) -> impl IntoElement {
@@ -209,17 +209,27 @@ impl GitPanelCx<'_> {
             })
     }
 
-    fn render_git_remote_notice(view: &GitRepoModel, cx: &App) -> Option<Div> {
+    fn render_git_remote_notice(&self, view: &GitRepoModel, cx: &App) -> Option<Div> {
         let theme = cx.theme();
         let (message, is_error) = match &view.operation_status {
             Some(
                 GitOperationStatus::Queued(message) | GitOperationStatus::Running { message, .. },
             ) => ((*message).to_owned(), false),
+            Some(GitOperationStatus::Cancelled) => (String::from("Cancelled"), false),
             Some(GitOperationStatus::Finished(Err(error))) => (error.clone(), true),
             Some(GitOperationStatus::Finished(Ok(_))) | None => return None,
         };
+        let cancellable = view
+            .operation_status
+            .as_ref()
+            .is_some_and(GitOperationStatus::is_remote_running);
+        let root = view.root();
         Some(
             div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
                 .text_xs()
                 .text_color(if is_error {
                     theme.danger
@@ -229,10 +239,25 @@ impl GitPanelCx<'_> {
                 .child(
                     div()
                         .id(("git-remote-notice", view.ui_slot))
+                        .flex_1()
+                        .min_w(px(0.0))
                         .max_h(px(72.0))
                         .overflow_y_scroll()
                         .child(message),
-                ),
+                )
+                .when(cancellable, |row| {
+                    row.child(
+                        Button::new(("git-remote-cancel", view.ui_slot))
+                            .xsmall()
+                            .ghost()
+                            .compact()
+                            .label("Cancel")
+                            .tooltip("Stop this Git operation")
+                            .on_click(self.listener(move |this, _, _, cx| {
+                                this.cancel_git_remote_operation(&root, cx);
+                            })),
+                    )
+                }),
         )
     }
 }

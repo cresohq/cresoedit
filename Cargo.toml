@@ -69,6 +69,7 @@ async-channel = "2"
 similar = "2"
 toml = "0.8"
 thiserror = "2"
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 anyhow = "1"
 tracing = "0.1"
 tracing-appender = "0.2"

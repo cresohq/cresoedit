@@ -70,7 +70,7 @@ impl GitRepo {
         {
             args.push(remote);
         }
-        self.run_git(&args)?;
+        self.run_git_network(&args)?;
         Ok(())
     }
 
@@ -90,9 +90,11 @@ impl GitRepo {
     /// Returns [`GitError`] if `git pull` fails.
     pub fn pull_with(&self, mode: PullMode) -> Result<String, GitError> {
         let stdout = match mode {
-            PullMode::Merge => self.run_git(&["pull", "--no-rebase", "--ff", "--no-edit"])?,
-            PullMode::FfOnly => self.run_git(&["pull", "--ff-only"])?,
-            PullMode::Rebase => self.run_git(&["pull", "--rebase"])?,
+            PullMode::Merge => {
+                self.run_git_network(&["pull", "--no-rebase", "--ff", "--no-edit"])?
+            }
+            PullMode::FfOnly => self.run_git_network(&["pull", "--ff-only"])?,
+            PullMode::Rebase => self.run_git_network(&["pull", "--rebase"])?,
         };
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
@@ -143,7 +145,7 @@ impl GitRepo {
             }
         }
 
-        let stdout = self.run_git(&args)?;
+        let stdout = self.run_git_network(&args)?;
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
@@ -348,7 +350,7 @@ impl GitRepo {
             }
         }
 
-        let stdout = self.run_git(&args)?;
+        let stdout = self.run_git_network(&args)?;
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
@@ -362,7 +364,7 @@ impl GitRepo {
             Some(name) if !name.trim().is_empty() => name.to_owned(),
             _ => self.default_publish_remote()?,
         };
-        let stdout = self.run_git(&["push", "-u", &remote_name, "HEAD"])?;
+        let stdout = self.run_git_network(&["push", "-u", &remote_name, "HEAD"])?;
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 

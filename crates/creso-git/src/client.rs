@@ -10,18 +10,21 @@ mod stash;
 mod status;
 mod submodules;
 mod sync;
+mod watch;
 mod worktree;
 mod worktrees;
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tracing::{debug, warn};
 
 use crate::GitError;
+
+pub use watch::{GitCancelToken, NETWORK_STALL_TIMEOUT, NETWORK_TOTAL_TIMEOUT};
 
 /// Maximum retry attempts for transient Git lock failures (`index.lock`, `cannot lock ref`).
 ///
@@ -32,6 +35,10 @@ const MAX_LOCK_RETRIES: u64 = 10;
 #[derive(Debug, Clone)]
 pub struct GitRepo {
     root: PathBuf,
+    /// Cancels network operations (fetch, pull, push, sync, publish) started through this handle.
+    cancel: Option<GitCancelToken>,
+    /// How long a network operation may run without printing anything before it is stopped.
+    stall_timeout: Duration,
 }
 
 impl GitRepo {
@@ -58,7 +65,29 @@ impl GitRepo {
         }
         let root_path = PathBuf::from(raw);
         let canonical = root_path.canonicalize().unwrap_or(root_path);
-        Ok(Self { root: canonical })
+        Ok(Self {
+            root: canonical,
+            cancel: None,
+            stall_timeout: NETWORK_STALL_TIMEOUT,
+        })
+    }
+
+    /// Returns a handle whose network operations stop as soon as `token` is cancelled.
+    ///
+    /// Local operations (status, commit, stage, checkout, …) ignore the token.
+    #[must_use]
+    pub fn with_cancel_token(mut self, token: GitCancelToken) -> Self {
+        self.cancel = Some(token);
+        self
+    }
+
+    /// Overrides how long a network operation may go without output before it is stopped.
+    ///
+    /// Defaults to [`NETWORK_STALL_TIMEOUT`].
+    #[must_use]
+    pub const fn with_stall_timeout(mut self, timeout: Duration) -> Self {
+        self.stall_timeout = timeout;
+        self
     }
 
     /// Returns the canonical root directory of the repository.
@@ -79,10 +108,19 @@ impl GitRepo {
 
     /// Runs a Git command inside `self.root` with automatic backoff retries on transient lock errors.
     fn run_git(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
+        self.retry_on_lock(args, || self.run_git_once(args))
+    }
+
+    /// Retries `run` with backoff while it fails on a transient Git lock error.
+    fn retry_on_lock(
+        &self,
+        args: &[&str],
+        mut run: impl FnMut() -> Result<Vec<u8>, GitError>,
+    ) -> Result<Vec<u8>, GitError> {
         let mut attempt: u64 = 0;
         loop {
             attempt += 1;
-            match self.run_git_once(args) {
+            match run() {
                 Ok(stdout) => return Ok(stdout),
                 Err(err) if attempt <= MAX_LOCK_RETRIES && err.is_retryable_lock() => {
                     let delay =
@@ -102,19 +140,24 @@ impl GitRepo {
         }
     }
 
-    /// Runs a single Git invocation inside `self.root` without retries.
-    fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
-        debug!(repo = %self.root.display(), ?args, "Executing git");
+    /// Builds a `git` command for `self.root` that never waits on a terminal or an editor.
+    fn base_command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new("git");
         // Keep machine-readable tracking messages stable and never block waiting on a terminal.
-        let output = Command::new("git")
+        command
             .arg("-C")
             .arg(&self.root)
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_EDITOR", "true")
-            .stdin(Stdio::null())
-            .args(args)
-            .output()?;
+            .args(args);
+        command
+    }
+
+    /// Runs a single Git invocation inside `self.root` without retries.
+    fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
+        debug!(repo = %self.root.display(), ?args, "Executing git");
+        let output = self.base_command(args).stdin(Stdio::null()).output()?;
 
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -125,95 +168,11 @@ impl GitRepo {
         Ok(output.stdout)
     }
 
-    /// Runs a Git command with a hard wall-clock timeout, killing the child process if it stalls.
-    ///
-    /// Used by periodic background fetches so an unreachable remote can never stall user Git
-    /// actions indefinitely.
-    fn run_git_with_timeout(&self, args: &[&str], timeout: Duration) -> Result<Vec<u8>, GitError> {
-        debug!(
-            repo = %self.root.display(),
-            ?args,
-            timeout_ms = timeout.as_millis(),
-            "Executing git (with timeout)"
-        );
-        let mut child = Command::new("git")
-            .arg("-C")
-            .arg(&self.root)
-            .env("LC_ALL", "C")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_EDITOR", "true")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .args(args)
-            .spawn()?;
-
-        let stdout_handle = child.stdout.take().map(|mut pipe| {
-            thread::spawn(move || {
-                let mut buf = Vec::new();
-                let _ = pipe.read_to_end(&mut buf);
-                buf
-            })
-        });
-        let stderr_handle = child.stderr.take().map(|mut pipe| {
-            thread::spawn(move || {
-                let mut buf = Vec::new();
-                let _ = pipe.read_to_end(&mut buf);
-                buf
-            })
-        });
-
-        let deadline = Instant::now() + timeout;
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if Instant::now() >= deadline {
-                warn!(
-                    repo = %self.root.display(),
-                    ?args,
-                    timeout_ms = timeout.as_millis(),
-                    "Git command timed out; killing child process"
-                );
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = stdout_handle.map(thread::JoinHandle::join);
-                let _ = stderr_handle.map(thread::JoinHandle::join);
-                return Err(GitError::command_failed(
-                    args,
-                    String::new(),
-                    format!("git command timed out after {}s", timeout.as_secs()),
-                ));
-            }
-            thread::sleep(Duration::from_millis(25));
-        };
-
-        let stdout = stdout_handle
-            .and_then(|h| h.join().ok())
-            .unwrap_or_default();
-        let stderr = stderr_handle
-            .and_then(|h| h.join().ok())
-            .unwrap_or_default();
-
-        if !status.success() {
-            let stdout_str = String::from_utf8_lossy(&stdout).trim().to_owned();
-            let stderr_str = String::from_utf8_lossy(&stderr).trim().to_owned();
-            return Err(GitError::command_failed(args, stdout_str, stderr_str));
-        }
-
-        Ok(stdout)
-    }
-
     /// Runs a Git command with `stdin` piped as the process standard input.
     fn run_git_stdin(&self, args: &[&str], stdin: &[u8]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git (stdin)");
-        let mut child = Command::new("git")
-            .arg("-C")
-            .arg(&self.root)
-            .env("LC_ALL", "C")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_EDITOR", "true")
-            .args(args)
+        let mut child = self
+            .base_command(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

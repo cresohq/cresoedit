@@ -11,7 +11,7 @@ pub mod parser;
 pub mod types;
 
 pub use blame::{BlameCommit, FileBlame, LineBlame, parse_blame_porcelain};
-pub use client::GitRepo;
+pub use client::{GitCancelToken, GitRepo, NETWORK_STALL_TIMEOUT, NETWORK_TOTAL_TIMEOUT};
 pub use error::{GitError, GitErrorCode, classify_git_error};
 pub use hunks::{
     DiffHunk, HunkApplyMode, build_single_hunk_patch, find_hunk_for_line, parse_unified_hunks,

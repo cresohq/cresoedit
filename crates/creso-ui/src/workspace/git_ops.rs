@@ -83,6 +83,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.git.remote_cancel = None;
         self.clear_queued_git_statuses();
         match self.git.queue.finish_active() {
             QueueDispatch::RunUser(job) => job(self, window, cx),
@@ -681,7 +682,7 @@ impl CresoWorkspace {
                         repo_root,
                         "Dropping stash…",
                         format!("Dropped stash@{{{}}}", entry.index),
-                        false,
+                        None,
                         move |repo| repo.stash_drop_confirmed(&entry),
                         window,
                         cx,

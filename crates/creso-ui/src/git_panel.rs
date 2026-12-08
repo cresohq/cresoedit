@@ -213,6 +213,8 @@ pub(crate) enum GitOperationStatus {
         is_remote: bool,
     },
     Finished(Result<String, String>),
+    /// The user cancelled a network operation and its `git` process was stopped.
+    Cancelled,
 }
 
 impl GitOperationStatus {
@@ -255,7 +257,7 @@ impl GitOperationStatus {
     pub(crate) const fn is_active_or_error(&self) -> bool {
         matches!(
             self,
-            Self::Queued(_) | Self::Running { .. } | Self::Finished(Err(_))
+            Self::Queued(_) | Self::Running { .. } | Self::Finished(Err(_)) | Self::Cancelled
         )
     }
 }

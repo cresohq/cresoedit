@@ -332,6 +332,20 @@ impl StatusBarView {
                         this.trigger_git_sync(root_repo_root.clone(), None, false, window, cx);
                     })),
             );
+            if git.syncing {
+                let cancel_root = git.root.clone();
+                row = row.child(
+                    Button::new("status-git-sync-cancel")
+                        .xsmall()
+                        .ghost()
+                        .compact()
+                        .label("✕")
+                        .tooltip("Cancel")
+                        .on_click(self.listener(move |this, _, _, cx| {
+                            this.cancel_git_remote_operation(&cancel_root, cx);
+                        })),
+                );
+            }
         }
 
         let change_count = git.changes;

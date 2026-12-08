@@ -33,6 +33,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) worktree: git_worktree::GitWorktreeState,
     pub(crate) queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
     pub(crate) operation_status: Option<GitOperationStatus>,
+    /// Cancels the running network operation (push, pull, fetch, sync, publish), if any.
+    pub(crate) remote_cancel: Option<creso_git::GitCancelToken>,
     pub(crate) identity: Option<GitIdentity>,
     /// Shared with the Git panel's pushed model, which compares it by pointer.
     pub(crate) history: std::sync::Arc<Vec<CommitNode>>,
@@ -66,6 +68,7 @@ impl GitWorkspaceState {
             worktree: git_worktree::GitWorktreeState::default(),
             queue: git_queue::GitOpQueue::default(),
             operation_status: None,
+            remote_cancel: None,
             identity: None,
             history: std::sync::Arc::default(),
             stashes: std::sync::Arc::default(),
@@ -85,6 +88,14 @@ impl GitWorkspaceState {
         }
     }
 
+    /// Stops a running network operation (its result is discarded) so no `git` process outlives
+    /// the project or window it was started for.
+    fn cancel_remote_operation(&mut self) {
+        if let Some(token) = self.remote_cancel.take() {
+            token.cancel();
+        }
+    }
+
     /// Forgets the repository's status, history and pending operations before discovery.
     pub(super) fn clear_repository(&mut self) {
         self.summary = None;
@@ -95,9 +106,16 @@ impl GitWorkspaceState {
         self.collapse = GitPanelCollapseState::default();
         self.queue.clear();
         self.operation_status = None;
+        self.cancel_remote_operation();
         self.identity = None;
         self.history = std::sync::Arc::default();
         self.stashes = std::sync::Arc::default();
+    }
+}
+
+impl Drop for GitWorkspaceState {
+    fn drop(&mut self) {
+        self.cancel_remote_operation();
     }
 }
 

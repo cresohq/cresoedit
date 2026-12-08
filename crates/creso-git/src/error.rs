@@ -52,6 +52,10 @@ pub enum GitErrorCode {
     CaseInsensitiveRefConflict,
     /// Commit aborted because the message was empty.
     EmptyCommitMessage,
+    /// The user cancelled a network operation and its `git` process was stopped.
+    Cancelled,
+    /// A network operation printed nothing for too long and its `git` process was stopped.
+    NetworkTimeout,
     /// Any other Git failure.
     Unknown,
 }
@@ -309,6 +313,12 @@ impl GitError {
             | Self::OutsideRepository(_)
             | Self::Io(_) => GitErrorCode::Unknown,
         }
+    }
+
+    /// Returns `true` when the user cancelled the operation.
+    #[must_use]
+    pub const fn is_cancelled(&self) -> bool {
+        matches!(self.code(), GitErrorCode::Cancelled)
     }
 
     /// Returns `true` when this error is a transient Git lock failure.
