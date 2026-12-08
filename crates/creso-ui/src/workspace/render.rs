@@ -259,7 +259,7 @@ impl CresoWorkspace {
                 Box::new(ToggleStatusBarZoom),
             )
             .menu_with_check(
-                "Encoding (UTF-8)",
+                "Encoding",
                 items.encoding,
                 Box::new(ToggleStatusBarEncoding),
             )
@@ -444,6 +444,8 @@ impl CresoWorkspace {
             this.toggle_preview_tabs(cx);
         }))
         .on_action(cx.listener(Self::on_open_markdown_preview))
+        .on_action(cx.listener(Self::on_reopen_with_encoding))
+        .on_action(cx.listener(Self::on_save_with_encoding))
     }
 }
 

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use creso_core::{FileDisplay, LineEnding, StatusBarItems};
+use creso_core::{FileDisplay, LineEnding, StatusBarItems, TextEncoding};
 use gpui_kit::App;
 
 use super::super::{CresoWorkspace, StatusNotice};
@@ -56,6 +56,7 @@ pub(super) struct StatusBarModel {
     pub zoom_label: Option<String>,
     pub language: &'static str,
     pub line_ending: LineEnding,
+    pub encoding: TextEncoding,
     pub agent_badge: AgentStatusBadge,
     pub agent_visible: bool,
 }
@@ -115,6 +116,7 @@ impl StatusBarModel {
                 }
             }),
             line_ending: doc.map_or(LineEnding::Lf, creso_core::Document::line_ending),
+            encoding: doc.map_or_else(TextEncoding::default, creso_core::Document::encoding),
             agent_badge: ws.status.badge,
             agent_visible: config.agent_dock_visible || ws.agent_fullscreen_open,
         }

@@ -107,6 +107,9 @@ pub(crate) struct ActiveDiffView {
     pub(crate) content_fingerprint: u64,
     /// Parsed unified-diff hunks for stage/unstage/discard (empty for conflicts/commits/images).
     pub(crate) hunks: Vec<DiffHunk>,
+    /// Encoding the file's text was decoded in; staged hunks and resolved conflicts are encoded
+    /// back in it.
+    pub(crate) encoding: creso_core::TextEncoding,
     /// Text / conflict diff state. Absent when [`Self::image`] is set.
     pub(crate) state: Option<Entity<DiffState>>,
     /// Raster image comparison pane (added / modified / deleted).

@@ -9,7 +9,7 @@ fn file(path: &str, text: &str) -> (PathBuf, Result<Document, CoreError>) {
     doc.sync_content(text);
     let saved = doc.text_snapshot();
     let line_ending = doc.line_ending();
-    doc.mark_saved_snapshot(saved, line_ending);
+    doc.mark_saved_snapshot(saved, line_ending, doc.encoding());
     (PathBuf::from(path), Ok(doc))
 }
 

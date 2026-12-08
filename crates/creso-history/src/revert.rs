@@ -155,7 +155,11 @@ impl HistoryStore {
         let mut restored = match &current {
             DiskText::Missing => None,
             DiskText::Text(text) => Some(text.clone()),
-            DiskText::Untrackable => return Err(String::from("File is binary or too large")),
+            DiskText::Untrackable => {
+                return Err(String::from(
+                    "Local history only records UTF-8 text files; this file is binary, too large, or in another encoding",
+                ));
+            }
         };
         for (first, last) in runs.into_iter().rev() {
             let before_index = first

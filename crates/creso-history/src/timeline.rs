@@ -120,7 +120,7 @@ impl HistoryStore {
             DiskText::Text(text) => Some(text),
             DiskText::Untrackable => {
                 return Err(HistoryError::UnsafePath(String::from(
-                    "The current file is binary or too large to compare",
+                    "The current file is binary, too large, or not UTF-8 text, so it cannot be compared",
                 )));
             }
         };

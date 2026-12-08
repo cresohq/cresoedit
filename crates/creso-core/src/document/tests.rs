@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use tempfile::tempdir;
 
 use super::{Document, DocumentId, DocumentTextSnapshot, LineEnding};
-use crate::{FileKind, LanguageId};
+use crate::{FileKind, LanguageId, TextEncoding};
 
 #[test]
 fn dirty_state_clears_when_reverted_to_saved_content() {
@@ -184,21 +184,30 @@ fn line_ending_changes_remain_dirty_after_syncing_text() -> Result<(), Box<dyn E
 }
 
 #[test]
-fn utf8_bom_and_unicode_survive_save_and_invalid_utf8_is_refused() -> Result<(), Box<dyn Error>> {
+fn utf8_bom_unicode_and_former_invalid_utf8_survive_save() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("note.txt");
     let unicode = "\u{feff}e\u{301}🦀\r\n";
     fs::write(&path, unicode)?;
     let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
+    assert_eq!(doc.encoding(), TextEncoding::Utf8Bom);
+    assert_eq!(doc.text(), "e\u{301}🦀\n");
     doc.save()?;
     assert_eq!(fs::read(&path)?, unicode.as_bytes());
 
-    for bytes in [&b"prefix\xf0\x9f"[..], &b"\xff\xfet\x00"[..]] {
+    let cases = [
+        (
+            &b"prefix\xf0\x9f"[..],
+            TextEncoding::Windows1252,
+            "prefixðŸ",
+        ),
+        (&b"\xff\xfet\x00"[..], TextEncoding::Utf16Le, "t"),
+    ];
+    for (bytes, encoding, text) in cases {
         fs::write(&path, bytes)?;
-        let result = Document::from_file(doc.id(), path.clone());
-        assert!(
-            matches!(result, Err(crate::CoreError::Io(error)) if error.kind() == std::io::ErrorKind::InvalidData)
-        );
+        let mut doc = Document::from_file(doc.id(), path.clone())?;
+        assert_eq!((doc.encoding(), doc.text().as_str()), (encoding, text));
+        doc.save()?;
         assert_eq!(fs::read(&path)?, bytes);
     }
     Ok(())
@@ -227,6 +236,7 @@ fn asynchronous_save_tracks_the_written_revision_and_its_line_endings() {
     doc.mark_saved_snapshot(
         DocumentTextSnapshot::from_normalized("old\n"),
         LineEnding::Lf,
+        TextEncoding::Utf8,
     );
     assert_eq!(doc.byte_size(), 4);
     assert_eq!(doc.text(), "new\n");
@@ -239,7 +249,9 @@ fn asynchronous_save_tracks_the_written_revision_and_its_line_endings() {
 
 proptest! {
     #[test]
-    fn lf_documents_round_trip_losslessly(content in "[^\r]{0,512}") {
+    // A leading U+FEFF becomes the byte order mark, and text full of null bytes can read as
+    // UTF-16, so the generators leave both out.
+    fn lf_documents_round_trip_losslessly(content in "[^\r\u{0}\u{feff}]{0,512}") {
         let dir = tempdir().map_err(|e| TestCaseError::fail(e.to_string()))?;
         let path = dir.path().join("roundtrip.rs");
 
@@ -255,7 +267,7 @@ proptest! {
 
     #[test]
     fn crlf_documents_round_trip_losslessly(
-        lines in prop::collection::vec("[^\r\n]{0,64}", 1..16),
+        lines in prop::collection::vec("[^\r\n\u{0}\u{feff}]{0,64}", 1..16),
         final_newline in any::<bool>(),
     ) {
         let dir = tempdir()?;
@@ -280,7 +292,11 @@ proptest! {
     ) {
         let mut doc = Document::new_untitled(DocumentId::new(10), 1, LanguageId::PlainText);
         let saved = history.get(history.len() / 2).ok_or_else(|| TestCaseError::fail("missing revision"))?;
-        doc.mark_saved_snapshot(DocumentTextSnapshot::from_normalized(saved), LineEnding::Lf);
+        doc.mark_saved_snapshot(
+            DocumentTextSnapshot::from_normalized(saved),
+            LineEnding::Lf,
+            TextEncoding::Utf8,
+        );
         for text in history.iter().chain(history.iter().rev()).chain(&history) {
             doc.sync_content(text);
             prop_assert_eq!(&doc.text(), text);
@@ -346,7 +362,7 @@ fn async_save_snapshot_reports_the_encoded_disk_size() {
     let mut doc =
         Document::new_scratch(DocumentId::new(9), "w.txt", LanguageId::PlainText, "a\nb\n");
     let snapshot = doc.text_snapshot();
-    doc.mark_saved_snapshot(snapshot, LineEnding::Crlf);
+    doc.mark_saved_snapshot(snapshot, LineEnding::Crlf, TextEncoding::Utf8);
     assert_eq!(doc.byte_size(), 6);
 }
 
@@ -397,5 +413,73 @@ fn from_file_opens_pdf_by_path_and_tracks_viewer_edits() -> Result<(), Box<dyn E
     text.set_viewer_dirty(true);
     assert!(!text.is_dirty(), "text documents keep their computed state");
     assert!(Document::from_file(DocumentId::new(8), dir.path().to_owned()).is_err());
+    Ok(())
+}
+
+#[test]
+fn non_utf8_files_open_and_save_back_byte_for_byte() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let cases: [(&str, &[u8], TextEncoding, &str); 4] = [
+        (
+            "latin.php",
+            b"<?php echo 'Gr\xFC\xDFe';\r\n",
+            TextEncoding::Windows1252,
+            "<?php echo 'Grüße';\n",
+        ),
+        (
+            "bom.txt",
+            b"\xEF\xBB\xBFhi\n",
+            TextEncoding::Utf8Bom,
+            "hi\n",
+        ),
+        (
+            "wide.txt",
+            b"\xFF\xFEa\0\r\0\n\0",
+            TextEncoding::Utf16Le,
+            "a\n",
+        ),
+        ("plain.txt", b"x", TextEncoding::Utf8, "x"),
+    ];
+    for (name, bytes, encoding, text) in cases {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes)?;
+        let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
+        assert_eq!(doc.encoding(), encoding, "{name}");
+        assert_eq!(doc.text(), text, "{name}");
+        assert_eq!(doc.byte_size(), u64::try_from(bytes.len())?);
+        doc.save()?;
+        assert_eq!(fs::read(&path)?, bytes, "{name}");
+        assert_eq!(doc.byte_size(), u64::try_from(bytes.len())?, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn binary_files_do_not_open_as_text() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("data.bin");
+    fs::write(&path, b"\x00\x01\x02\xFF\xFE\x00")?;
+    let result = Document::from_file(DocumentId::new(1), path);
+    assert!(matches!(
+        result,
+        Err(crate::CoreError::Decode(crate::DecodeError::Binary))
+    ));
+    Ok(())
+}
+
+#[test]
+fn reopening_and_saving_with_an_encoding_switch_it() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("euro.txt");
+    fs::write(&path, b"\xA4 5\n")?;
+    let exact = crate::OpenEncoding::Exact(TextEncoding::Iso8859_15);
+    let mut doc = Document::from_file_with(DocumentId::new(1), path.clone(), exact)?;
+    assert_eq!(doc.text(), "€ 5\n");
+    let snapshot = doc.text_snapshot();
+    snapshot.save_to(&path, doc.line_ending(), TextEncoding::Utf8)?;
+    doc.mark_saved_snapshot(snapshot, doc.line_ending(), TextEncoding::Utf8);
+    assert_eq!(doc.encoding(), TextEncoding::Utf8);
+    assert!(!doc.is_dirty());
+    assert_eq!(fs::read(&path)?, "€ 5\n".as_bytes());
     Ok(())
 }

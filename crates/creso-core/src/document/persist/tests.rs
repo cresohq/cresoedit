@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use tempfile::tempdir;
 
 use super::{DocumentTextSnapshot, atomic_write_with, write_crlf_chunk};
-use crate::{CoreError, LineEnding};
+use crate::{CoreError, LineEnding, TextEncoding, UnrepresentableChar};
 
 /// Names of leftover `.creso-tmp-` siblings in `dir`.
 fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
@@ -51,7 +51,11 @@ fn failed_write_leaves_the_original_and_no_temp_file() -> Result<(), Box<dyn Err
 fn snapshot_save_writes_encoded_text() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("crlf.txt");
-    DocumentTextSnapshot::from_normalized("a\nb\n").save_to(&path, LineEnding::Crlf)?;
+    DocumentTextSnapshot::from_normalized("a\nb\n").save_to(
+        &path,
+        LineEnding::Crlf,
+        TextEncoding::Utf8,
+    )?;
     assert_eq!(fs::read(&path)?, b"a\r\nb\r\n");
     assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
     Ok(())
@@ -67,7 +71,9 @@ mod unix {
     use tempfile::tempdir;
 
     use super::temp_siblings;
-    use crate::{CoreError, DocumentTextSnapshot, LineEnding, atomic_write, atomic_write_with};
+    use crate::{
+        CoreError, DocumentTextSnapshot, LineEnding, TextEncoding, atomic_write, atomic_write_with,
+    };
 
     fn mode(path: &Path) -> Result<u32, Box<dyn Error>> {
         Ok(fs::metadata(path)?.permissions().mode() & 0o7777)
@@ -83,8 +89,11 @@ mod unix {
         fs::write(&secret, "a")?;
         fs::set_permissions(&secret, Permissions::from_mode(0o600))?;
 
-        DocumentTextSnapshot::from_normalized("#!/bin/sh\necho hi\n")
-            .save_to(&script, LineEnding::Lf)?;
+        DocumentTextSnapshot::from_normalized("#!/bin/sh\necho hi\n").save_to(
+            &script,
+            LineEnding::Lf,
+            TextEncoding::Utf8,
+        )?;
         atomic_write(&secret, b"b")?;
 
         assert_eq!(mode(&script)?, 0o755);
@@ -173,10 +182,61 @@ proptest! {
         let snapshot = DocumentTextSnapshot::from_normalized(&text);
         for ending in [LineEnding::Lf, LineEnding::Crlf] {
             let mut out = Vec::new();
-            snapshot.write_encoded(ending, &mut out)?;
+            snapshot.write_encoded(ending, TextEncoding::Utf8, &mut out)?;
             let expected = ending.encode(&text);
-            prop_assert_eq!(out.len(), snapshot.encoded_len(ending));
+            prop_assert_eq!(out.len(), snapshot.encoded_len(ending, TextEncoding::Utf8));
             prop_assert_eq!(String::from_utf8(out).ok(), Some(expected));
         }
     }
+
+    #[test]
+    fn streamed_encoding_matches_whole_file_encoding(text in "[^\r]{0,1024}") {
+        let snapshot = DocumentTextSnapshot::from_normalized(&text);
+        for encoding in crate::ENCODING_CHOICES {
+            for ending in [LineEnding::Lf, LineEnding::Crlf] {
+                let mut out = Vec::new();
+                let streamed = snapshot.write_encoded(ending, encoding, &mut out);
+                match encoding.encode_file(&ending.encode(&text)) {
+                    Ok(expected) => {
+                        prop_assert!(streamed.is_ok());
+                        prop_assert_eq!(out.len(), snapshot.encoded_len(ending, encoding));
+                        prop_assert_eq!(out, expected);
+                    }
+                    Err(expected) => {
+                        let found = streamed.as_ref().err().and_then(UnrepresentableChar::from_io);
+                        prop_assert_eq!(found, Some(expected));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unrepresentable_character_stops_the_save_and_keeps_the_file() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("latin1.txt");
+    fs::write(&path, b"caf\xE9\n")?;
+    let result = DocumentTextSnapshot::from_normalized("café\n5 €\n").save_to(
+        &path,
+        LineEnding::Lf,
+        TextEncoding::Iso8859_1,
+    );
+    assert!(matches!(
+        result,
+        Err(CoreError::Unrepresentable(UnrepresentableChar {
+            ch: '€',
+            line: 2,
+            ..
+        }))
+    ));
+    assert_eq!(fs::read(&path)?, b"caf\xE9\n");
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    DocumentTextSnapshot::from_normalized("café\n").save_to(
+        &path,
+        LineEnding::Crlf,
+        TextEncoding::Utf16Le,
+    )?;
+    assert_eq!(fs::read(&path)?, b"\xFF\xFEc\0a\0f\0\xE9\0\r\0\n\0");
+    Ok(())
 }

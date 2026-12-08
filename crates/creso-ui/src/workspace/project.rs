@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_core::{Document, DocumentId, SplitTree};
+use creso_core::{Document, DocumentId, OpenEncoding, SplitTree};
 use creso_projects::{
     ChangedPaths, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError,
     ProjectSearchSession, ProjectSession, ProjectWatcher, read_explorer_directory,
@@ -509,6 +509,11 @@ impl CresoWorkspace {
         if open_files.is_empty() {
             return;
         }
+        // A reload keeps the encoding each tab was read in unless the bytes clearly changed it.
+        let open_files: Vec<_> = open_files
+            .into_iter()
+            .filter_map(|(id, path)| Some((id, path, self.tabs.document(id)?.encoding())))
+            .collect();
 
         let epoch = self.git.worktree.reload_epoch;
         let recent_saves = self.explorer.recent_save_stamps.clone();
@@ -523,7 +528,7 @@ impl CresoWorkspace {
                     async move {
                         open_files
                             .into_iter()
-                            .filter_map(|(id, path)| {
+                            .filter_map(|(id, path, encoding)| {
                                 if let Some(&saved_stamp) = recent_saves.get(&path)
                                     && let Ok(meta) = std::fs::metadata(&path)
                                     && let Ok(modified) = meta.modified()
@@ -531,7 +536,11 @@ impl CresoWorkspace {
                                 {
                                     return None;
                                 }
-                                let loaded = Document::from_file(id, path.clone());
+                                let loaded = Document::from_file_with(
+                                    id,
+                                    path.clone(),
+                                    OpenEncoding::Prefer(encoding),
+                                );
                                 Some((id, path, loaded))
                             })
                             .collect::<Vec<_>>()

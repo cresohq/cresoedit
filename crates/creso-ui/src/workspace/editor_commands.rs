@@ -1,14 +1,19 @@
+use std::path::{Path, PathBuf};
+
 use super::CresoWorkspace;
+use super::encoding_menu::{ReopenWithEncoding, SaveWithEncoding, encoding_menu};
 
 use crate::app_state;
 use creso_core::sticky_scroll::{MAX_STICKY_SCROLL_LINES, MIN_STICKY_SCROLL_LINES};
 use creso_core::{
-    DocumentId, LineRangeEdit, MoveDirection, Rope, cut_line_in_rope, duplicate_lines_in_rope,
-    move_lines_in_rope,
+    CoreError, Document, DocumentId, LineRangeEdit, MoveDirection, OpenEncoding, Rope,
+    TextEncoding, cut_line_in_rope, duplicate_lines_in_rope, move_lines_in_rope,
 };
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Window};
+use gpui_kit::{
+    ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, PromptLevel, Window,
+};
 
 /// Change per click of the minimap width stepper, in logical pixels.
 const MINIMAP_WIDTH_STEP: f32 = 10.0;
@@ -336,6 +341,144 @@ impl CresoWorkspace {
         self.sync_all_editor_sticky_scroll(cx);
         self.persist_config_async(cx);
         self.set_info(format!("Sticky scroll max lines: {lines}"));
+        cx.notify();
+    }
+
+    /// Opens the menu of the status bar's encoding item for the active text tab.
+    pub(super) fn open_encoding_menu(
+        &self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(doc) = self
+            .active_focused_document()
+            .filter(|doc| doc.can_edit_text())
+        else {
+            return;
+        };
+        encoding_menu(doc.id(), doc.encoding(), doc.path().is_some()).show(position, window, cx);
+    }
+
+    pub(super) fn on_reopen_with_encoding(
+        &mut self,
+        action: &ReopenWithEncoding,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let ReopenWithEncoding { doc_id, encoding } = *action;
+        if self.saves.running.contains(&doc_id) {
+            self.set_error("Wait for the current save to finish.");
+            cx.notify();
+            return;
+        }
+        self.sync_editor_to_document(doc_id, cx);
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        let Some(path) = doc.path().map(Path::to_path_buf) else {
+            return;
+        };
+        let answer = doc.is_dirty().then(|| {
+            let title = format!("Reopen {} with {encoding}?", doc.display_name());
+            window.prompt(
+                PromptLevel::Warning,
+                &title,
+                Some("The unsaved changes in this tab are discarded."),
+                &["Cancel", "Reopen"],
+                cx,
+            )
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(answer) = answer
+                && !matches!(answer.await, Ok(1))
+            {
+                return;
+            }
+            let read_path = path.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    Document::from_file_with(doc_id, read_path, OpenEncoding::Exact(encoding))
+                })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.apply_reopened_document(doc_id, &path, encoding, loaded, window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn apply_reopened_document(
+        &mut self,
+        doc_id: DocumentId,
+        path: &Path,
+        encoding: TextEncoding,
+        loaded: Result<Document, CoreError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(current) = self.tabs.document_mut(doc_id) else {
+            return;
+        };
+        if current.path() != Some(path) {
+            return;
+        }
+        let name = current.display_name();
+        match loaded {
+            Ok(mut reopened) => {
+                reopened.set_language(current.language());
+                // Says "with BOM" or not as the file has it, whichever UTF-8 or UTF-16 was chosen.
+                let actual = reopened.encoding();
+                let text_changed = current.rope() != reopened.rope();
+                *current = reopened;
+                self.git.worktree.stale_docs.remove(&doc_id);
+                if text_changed {
+                    self.show_document_text_from_disk(doc_id, window, cx);
+                }
+                self.refresh_editor_gutter_async(doc_id, window, cx);
+                self.note_unsaved_change(doc_id, cx);
+                self.update_window_title(window, cx);
+                self.set_info(format!("Reopened {name} as {actual}."));
+            }
+            Err(err) => self.set_error(format!("Could not reopen {name} as {encoding}: {err}")),
+        }
+    }
+
+    pub(super) fn on_save_with_encoding(
+        &mut self,
+        action: &SaveWithEncoding,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let SaveWithEncoding { doc_id, encoding } = *action;
+        let plain_text = self
+            .tabs
+            .document(doc_id)
+            .is_some_and(Document::can_edit_text)
+            && !self.extensions.has_document(doc_id)
+            && !self.markdown_previews.contains_key(&doc_id);
+        if !plain_text {
+            self.set_error("This tab cannot be saved in another encoding.");
+            cx.notify();
+            return;
+        }
+        self.sync_editor_to_document(doc_id, cx);
+        let path = self
+            .tabs
+            .document(doc_id)
+            .and_then(Document::path)
+            .map(PathBuf::from);
+        if let Some(path) = path {
+            self.persist_document_in(doc_id, path, false, Some(encoding), window, cx);
+            return;
+        }
+        // An untitled tab has nothing on disk yet: its first save uses the encoding.
+        if let Some(doc) = self.tabs.document_mut(doc_id) {
+            doc.set_encoding(encoding);
+        }
+        self.prompt_save_as(doc_id, false, window, cx);
         cx.notify();
     }
 }

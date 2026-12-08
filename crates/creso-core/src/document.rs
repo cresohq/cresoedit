@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use ropey::{LineType, Rope};
 
+use crate::encoding::{OpenEncoding, TextEncoding};
 use crate::image_size::{PixelSize, read_pixel_size};
 use crate::{CoreError, FileKind, LanguageId};
 
@@ -99,10 +100,13 @@ pub struct Document {
     language: LanguageId,
     kind: FileKind,
     line_ending: LineEnding,
+    /// Encoding the file was read in and is saved in.
+    encoding: TextEncoding,
     rope: Rope,
     /// Text of the last saved (or loaded) revision. Shares its chunks with `rope` until edited.
     saved: Rope,
     saved_line_ending: LineEnding,
+    saved_encoding: TextEncoding,
     dirty: bool,
     byte_size: u64,
     pixel_size: Option<PixelSize>,
@@ -127,9 +131,11 @@ impl Document {
             language,
             kind,
             line_ending,
+            encoding: TextEncoding::Utf8,
             saved: rope.clone(),
             rope,
             saved_line_ending: line_ending,
+            saved_encoding: TextEncoding::Utf8,
             dirty: false,
             byte_size,
             pixel_size: None,
@@ -188,29 +194,50 @@ impl Document {
     }
 
     /// Loads a file from disk into a [`Document`], choosing text or image preview by extension.
+    /// The encoding of a text file is detected from its bytes.
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::Io`] if reading the file fails (including non-UTF-8 text content).
+    /// Returns [`CoreError::Io`] if reading the file fails, or [`CoreError::Decode`] if the file
+    /// looks binary.
     pub fn from_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        Self::from_file_with(id, path, OpenEncoding::Detect)
+    }
+
+    /// Loads a file like [`Self::from_file`], choosing the encoding of a text file as `encoding`
+    /// says (a reload keeps the encoding the tab had; Reopen with Encoding forces one).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::Io`] if reading the file fails, or [`CoreError::Decode`] if the file
+    /// looks binary or is invalid in the exact encoding.
+    pub fn from_file_with(
+        id: DocumentId,
+        path: PathBuf,
+        encoding: OpenEncoding,
+    ) -> Result<Self, CoreError> {
         match FileKind::from_path(&path) {
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Text => {}
         }
 
-        let raw = fs::read_to_string(&path)?;
+        let bytes = fs::read(&path)?;
+        let byte_size = u64::try_from(bytes.len()).unwrap_or(0);
+        let decoded = encoding.decode(bytes)?;
         let language = LanguageId::from_path(&path);
-        let byte_size = u64::try_from(raw.len()).unwrap_or(0);
-        Ok(Self::text_document(
+        let mut doc = Self::text_document(
             id,
             Some(path),
             String::new(),
             language,
             FileKind::Text,
-            &raw,
+            &decoded.text,
             byte_size,
-        ))
+        );
+        doc.encoding = decoded.encoding;
+        doc.saved_encoding = decoded.encoding;
+        Ok(doc)
     }
 
     /// Opens an image file for preview.
@@ -372,6 +399,20 @@ impl Document {
         self.line_ending
     }
 
+    /// Returns the encoding the file was read in and is saved in.
+    pub const fn encoding(&self) -> TextEncoding {
+        self.encoding
+    }
+
+    /// Sets the encoding the next save writes; marks the document dirty if it differs from the
+    /// file on disk.
+    pub fn set_encoding(&mut self, encoding: TextEncoding) {
+        if self.encoding != encoding {
+            self.encoding = encoding;
+            self.refresh_dirty();
+        }
+    }
+
     /// Toggles between LF and CRLF line endings and marks the document dirty if changed.
     pub fn toggle_line_ending(&mut self) {
         self.line_ending = match self.line_ending {
@@ -499,7 +540,7 @@ impl Document {
             return Err(CoreError::UnsavedPath);
         }
         self.text_snapshot()
-            .save_to(&target_path, self.line_ending)?;
+            .save_to(&target_path, self.line_ending, self.encoding)?;
         self.mark_saved_at(target_path);
         Ok(())
     }
@@ -507,13 +548,21 @@ impl Document {
     /// Updates in-memory metadata after bytes have already been persisted asynchronously.
     pub fn mark_saved_at(&mut self, target_path: PathBuf) {
         self.rebind_path(target_path);
-        self.mark_saved_snapshot(self.text_snapshot(), self.line_ending);
+        self.mark_saved_snapshot(self.text_snapshot(), self.line_ending, self.encoding);
     }
 
-    /// Records the snapshot and line endings written by a completed save.
+    /// Records the snapshot, line endings, and encoding written by a completed save.
     /// Newer buffer changes remain dirty.
-    pub fn mark_saved_snapshot(&mut self, snapshot: DocumentTextSnapshot, line_ending: LineEnding) {
-        self.byte_size = u64::try_from(snapshot.encoded_len(line_ending)).unwrap_or(self.byte_size);
+    pub fn mark_saved_snapshot(
+        &mut self,
+        snapshot: DocumentTextSnapshot,
+        line_ending: LineEnding,
+        encoding: TextEncoding,
+    ) {
+        self.byte_size =
+            u64::try_from(snapshot.encoded_len(line_ending, encoding)).unwrap_or(self.byte_size);
+        self.encoding = encoding;
+        self.saved_encoding = encoding;
         self.saved = snapshot.0;
         self.saved_line_ending = line_ending;
         self.refresh_dirty();
@@ -523,6 +572,7 @@ impl Document {
     /// only equal-length buffers need a chunk-wise comparison.
     fn refresh_dirty(&mut self) {
         self.dirty = self.line_ending != self.saved_line_ending
+            || self.encoding != self.saved_encoding
             || self.rope.len() != self.saved.len()
             || self.rope != self.saved;
     }

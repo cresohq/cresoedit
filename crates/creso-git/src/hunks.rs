@@ -111,9 +111,14 @@ pub fn parse_unified_hunks(patch: &str) -> Vec<DiffHunk> {
 /// Builds a minimal unified patch containing only `hunk` for `rel_path`.
 pub fn build_single_hunk_patch(rel_path: &str, hunk: &DiffHunk) -> String {
     let body = hunk.body.trim_end_matches('\n');
+    format!("{}{body}\n", single_hunk_patch_header(rel_path, hunk))
+}
+
+/// The file headers and `@@` line of [`build_single_hunk_patch`], up to the hunk's body.
+pub(crate) fn single_hunk_patch_header(rel_path: &str, hunk: &DiffHunk) -> String {
     format!(
-        "diff --git a/{rel_path} b/{rel_path}\n--- a/{rel_path}\n+++ b/{rel_path}\n{}\n{}\n",
-        hunk.header, body
+        "diff --git a/{rel_path} b/{rel_path}\n--- a/{rel_path}\n+++ b/{rel_path}\n{}\n",
+        hunk.header
     )
 }
 
