@@ -634,6 +634,12 @@ button {
   align-self: flex-end;
 }
 
+.msg-actions {
+  display: flex;
+  gap: 8px;
+  align-self: flex-end;
+}
+
 .back-btn {
   display: inline-flex;
   align-items: center;

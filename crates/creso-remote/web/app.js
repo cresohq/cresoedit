@@ -1323,11 +1323,19 @@ function buildConnectingPrompt(item) {
     if (userMessageIsCollapsible(item.text)) bubble.classList.add("collapsed");
     message.append(bubble);
   }
+  const removing = isRemovingQueuedPrompt(chat, item.id);
+  const actions = el("div", "msg-actions");
   const edit = el("button", "btn btn-sm btn-secondary queue-action", "Edit");
   edit.type = "button";
-  edit.disabled = item.sending;
+  edit.disabled = item.sending || removing;
   edit.addEventListener("click", () => openQueuedPromptEditor(chat, item));
-  message.append(edit);
+  const remove = el("button", "btn btn-sm btn-secondary queue-action", removing ? "Removing…" : "Remove");
+  remove.type = "button";
+  remove.disabled = item.sending || removing;
+  remove.setAttribute("aria-label", "Remove unsent message");
+  remove.addEventListener("click", () => removeQueuedPromptFromChat(chat, item.id));
+  actions.append(edit, remove);
+  message.append(actions);
   return message;
 }
 
@@ -1736,6 +1744,7 @@ function fillQueueSlot(container, detail) {
     items,
     chat.sendingQueuedPrompt,
     chat.steeringQueuedPrompt,
+    [...(chat.removingQueuedPrompts || [])],
     sending,
     planBlocked,
     action,
@@ -1758,9 +1767,10 @@ function fillQueueSlot(container, detail) {
     if (item.id != null) {
       const sendingItem = item.sending || chat.sendingQueuedPrompt === item.id;
       const steeringItem = chat.steeringQueuedPrompt === item.id;
+      const removingItem = isRemovingQueuedPrompt(chat, item.id);
       const edit = el("button", "btn btn-sm btn-secondary queue-action", "Edit");
       edit.type = "button";
-      edit.disabled = sendingItem || steeringItem;
+      edit.disabled = sendingItem || steeringItem || removingItem;
       edit.setAttribute("aria-label", `Edit queued message ${index + 1}`);
       edit.addEventListener("click", () => openQueuedPromptEditor(chat, item));
       row.append(edit);
@@ -1769,7 +1779,7 @@ function fillQueueSlot(container, detail) {
         const steerLabel = steeringItem ? "Steering…" : "Steer";
         const steer = el("button", "btn btn-sm btn-secondary queue-action", steerLabel);
         steer.type = "button";
-        steer.disabled = !canSteer || sending || planBlocked;
+        steer.disabled = !canSteer || sending || planBlocked || removingItem;
         steer.setAttribute("aria-label", `${steerLabel} queued message ${index + 1} into the running turn`);
         steer.addEventListener("click", () => steerQueuedPromptFromChat(chat, item.id));
         row.append(steer);
@@ -1778,10 +1788,17 @@ function fillQueueSlot(container, detail) {
       const label = sendingItem ? "Sending…" : action;
       const send = el("button", "btn btn-sm btn-secondary queue-action", label);
       send.type = "button";
-      send.disabled = sending || planBlocked;
+      send.disabled = sending || planBlocked || removingItem;
       send.setAttribute("aria-label", `${label} queued message ${index + 1}`);
       send.addEventListener("click", () => sendQueuedPromptFromChat(chat, item.id));
       row.append(send);
+
+      const remove = el("button", "btn btn-sm btn-secondary queue-action", removingItem ? "Removing…" : "Remove");
+      remove.type = "button";
+      remove.disabled = sendingItem || steeringItem || removingItem;
+      remove.setAttribute("aria-label", `Remove queued message ${index + 1}`);
+      remove.addEventListener("click", () => removeQueuedPromptFromChat(chat, item.id));
+      row.append(remove);
     }
     strip.append(row);
   }
@@ -1883,6 +1900,44 @@ async function removeScheduledPromptFromChat(chat, promptId) {
     chat.busyScheduledPrompt = null;
     refreshQueueSlot(chat);
   }
+}
+
+function isRemovingQueuedPrompt(chat, promptId) {
+  return Boolean(chat.removingQueuedPrompts?.has(promptId));
+}
+
+async function removeQueuedPromptFromChat(chat, promptId) {
+  if (state.openChat !== chat || isRemovingQueuedPrompt(chat, promptId)) return;
+  chat.removingQueuedPrompts ??= new Set();
+  chat.removingQueuedPrompts.add(promptId);
+  const wasConnecting = chat.detail.connecting_prompt_id === promptId;
+  refreshQueueActions(chat, wasConnecting);
+  try {
+    await api.removeQueuedPrompt(chat.workspaceId, chat.chatId, promptId);
+    dropQueuedPromptLocally(chat.detail, promptId);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    chat.removingQueuedPrompts.delete(promptId);
+    refreshQueueActions(chat, wasConnecting || chat.detail.connecting_prompt_id === promptId);
+  }
+}
+
+// Hides a removed message until the next chat update confirms it. `queued_prompts` mirrors
+// `queue_items` and must shrink with it, or its text-only fallback rows would show instead.
+function dropQueuedPromptLocally(detail, promptId) {
+  const index = detail.queue_items?.findIndex((item) => item.id === promptId) ?? -1;
+  if (index < 0) return;
+  detail.queue_items.splice(index, 1);
+  detail.queued_prompts?.splice(index, 1);
+  if (detail.connecting_prompt_id === promptId) detail.connecting_prompt_id = null;
+}
+
+// The "Connecting to agent…" prompt lives in the timeline, the rest of the queue in its strip.
+function refreshQueueActions(chat, inTimeline) {
+  if (state.openChat !== chat) return;
+  if (inTimeline) renderChatTimelineOnly();
+  else refreshQueueSlot(chat);
 }
 
 async function steerQueuedPromptFromChat(chat, promptId) {

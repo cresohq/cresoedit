@@ -403,3 +403,80 @@ fn sends_and_removes_scheduled_prompts() -> Result<(), Box<dyn std::error::Error
     handle.stop();
     Ok(())
 }
+
+fn remove_request(prompt_id: u64, token: Option<&str>) -> String {
+    let auth = token.map_or_else(String::new, |token| {
+        format!("Authorization: Bearer {token}\r\n")
+    });
+    format!(
+        "DELETE /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+#[test]
+fn removing_a_queued_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    let handle = RemoteServerHandle::start(
+        &RemoteServerConfig {
+            bind_addr: String::from("127.0.0.1"),
+            port: 0,
+            public_url: None,
+        },
+        bridge.clone(),
+    )?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        assert!(
+            http_request(addr, &remove_request(4, None))
+                .await?
+                .starts_with("HTTP/1.1 401")
+        );
+        assert!(bridge.command_receiver().is_empty());
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        for (result, status, body) in [
+            (Ok(()), "200", r#"{"ok":true}"#),
+            (
+                Err(QueuedPromptEditError::Missing),
+                "404",
+                "This message has already left the queue.",
+            ),
+            (
+                Err(QueuedPromptEditError::Sending),
+                "409",
+                "This message is already being sent.",
+            ),
+        ] {
+            let request = remove_request(4, Some(&token));
+            let receiver = bridge.command_receiver();
+            let host = async {
+                let RemoteCommand::RemoveQueuedPrompt {
+                    workspace_id,
+                    chat_id,
+                    prompt_id,
+                    reply,
+                } = tokio::time::timeout(Duration::from_secs(2), receiver.recv()).await??
+                else {
+                    return Err("Expected a queued removal command".into());
+                };
+                assert_eq!(
+                    (workspace_id.as_str(), chat_id.as_str(), prompt_id),
+                    ("ws-1", "chat-1", 4)
+                );
+                reply.respond_with(|| result);
+                Ok::<(), Box<dyn std::error::Error>>(())
+            };
+            let (response, handled) = tokio::join!(http_request(addr, &request), host);
+            handled?;
+            let response = response?;
+            assert!(response.starts_with(&format!("HTTP/1.1 {status}")));
+            assert!(response.contains(body), "{response}");
+        }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}

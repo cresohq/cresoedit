@@ -72,7 +72,7 @@ pub struct EditQueuedPromptRequest {
     pub text: String,
 }
 
-/// Reasons a queued edit can be rejected by the host.
+/// Reasons a queued edit or removal can be rejected by the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueuedPromptEditError {
     /// The chat or its queued message is gone.
@@ -85,7 +85,7 @@ pub enum QueuedPromptEditError {
     Empty,
 }
 
-/// A pending HTTP edit response carried with the corresponding desktop command.
+/// A pending HTTP response for a queued edit or removal, carried with the desktop command.
 #[derive(Debug, Clone)]
 pub struct QueuedPromptEditReply(async_channel::Sender<Result<(), QueuedPromptEditError>>);
 
@@ -98,7 +98,7 @@ impl QueuedPromptEditReply {
         (Self(sender), receiver)
     }
 
-    /// Applies an edit and returns its result to the waiting client, if still connected.
+    /// Applies the change and returns its result to the waiting client, if still connected.
     pub fn respond_with(self, apply: impl FnOnce() -> Result<(), QueuedPromptEditError>) {
         if !self.0.is_closed() {
             let _ = self.0.try_send(apply());

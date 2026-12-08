@@ -1,6 +1,7 @@
 //! GPUI-independent agent session state and transitions.
 
 mod dormant_choice;
+mod queue;
 mod session_switch;
 mod steering;
 

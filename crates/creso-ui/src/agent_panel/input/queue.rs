@@ -47,7 +47,9 @@ pub(crate) fn queue_action(
 }
 
 impl SessionViewUi {
-    fn discard_queue_edit(&mut self, id: u64) -> bool {
+    /// Closes the queue editor if it edits `id`. Returns whether the editor had paused the
+    /// queue, so the caller resumes it.
+    pub(crate) fn discard_queue_edit(&mut self, id: u64) -> bool {
         self.queue_edit
             .take_if(|edit| edit.id == id)
             .is_some_and(|edit| edit.resume_queue)
@@ -164,10 +166,7 @@ impl CresoWorkspace {
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            s.prompt_queue.remove(id);
-            if s.send_now == Some(id) {
-                s.send_now = None;
-            }
+            s.remove_queued_prompt(id);
         });
         let resume = self
             .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))

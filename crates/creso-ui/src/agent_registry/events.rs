@@ -15,7 +15,8 @@ use super::AgentRegistry;
 use super::desktop::DesktopUpdateBatch;
 use super::ephemeral::{EphemeralFailure, EphemeralResult};
 use crate::agent_panel::{
-    Effect, QueueAction, TurnOutcome, event_session_id, queue_action, reduce_agent_event,
+    Effect, QueueAction, SessionViewUi, TurnOutcome, event_session_id, queue_action,
+    reduce_agent_event,
 };
 use crate::app_state::{AppState, SharedAgentProfiles};
 use crate::local_history::{TurnActivity, edit_claim};
@@ -576,6 +577,23 @@ impl AgentRegistry {
         resume_queue: bool,
         cx: &mut App,
     ) -> bool {
+        Self::update_chat_ui_in_windows(canonical_cwd, chat_id, cx, |ui| {
+            if let Some(edit) = ui.queue_edit.as_mut().filter(|edit| edit.id == item_id) {
+                edit.resume_queue |= resume_queue;
+                return true;
+            }
+            false
+        })
+    }
+
+    /// Runs `f` on the panel state of `chat_id` in every attached desktop window. Returns
+    /// whether `f` returned `true` for any window.
+    pub(super) fn update_chat_ui_in_windows(
+        canonical_cwd: &Path,
+        chat_id: &str,
+        cx: &mut App,
+        mut f: impl FnMut(&mut SessionViewUi) -> bool,
+    ) -> bool {
         if !cx.has_global::<AppState>() || !cx.has_global::<Self>() {
             return false;
         }
@@ -594,30 +612,22 @@ impl AgentRegistry {
             .filter(|w| attached.contains(&w.window_id.as_u64()))
             .map(|w| (w.handle, w.workspace.clone()))
             .collect();
-        let mut editing = false;
+        let mut any = false;
         for (handle, weak_ws) in targets {
-            let chat_id = chat_id.to_owned();
             let hit = handle
                 .update(cx, |_, _, cx| {
                     weak_ws.upgrade().is_some_and(|ws| {
                         ws.update(cx, |this, cx| {
                             this.update_agent_state(cx, |agents| {
-                                if let Some(ui) = agents.ui_by_chat.get_mut(&chat_id)
-                                    && let Some(edit) =
-                                        ui.queue_edit.as_mut().filter(|edit| edit.id == item_id)
-                                {
-                                    edit.resume_queue |= resume_queue;
-                                    return true;
-                                }
-                                false
+                                agents.ui_by_chat.get_mut(chat_id).is_some_and(&mut f)
                             })
                         })
                     })
                 })
                 .unwrap_or(false);
-            editing |= hit;
+            any |= hit;
         }
-        editing
+        any
     }
 }
 
