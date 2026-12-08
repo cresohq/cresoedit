@@ -13,6 +13,7 @@ use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use super::desktop::DesktopUpdateBatch;
+use super::ephemeral::{EphemeralFailure, EphemeralResult};
 use crate::agent_panel::{
     Effect, QueueAction, TurnOutcome, event_session_id, queue_action, reduce_agent_event,
 };
@@ -200,7 +201,7 @@ impl AgentRegistry {
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
-                    format!("Commit message agent failed: {message}"),
+                    EphemeralFailure::Error(message),
                     cx,
                 );
                 Self::evict_if_unused(canonical_cwd, cx);
@@ -222,7 +223,7 @@ impl AgentRegistry {
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
-                    String::from("Commit message agent exited before finishing."),
+                    EphemeralFailure::Exited,
                     cx,
                 );
                 Self::evict_if_unused(canonical_cwd, cx);
@@ -329,25 +330,30 @@ impl AgentRegistry {
                     .messages
                     .iter()
                     .rfind(|m| m.role == ChatMessageRole::Assistant)
-                    .map(|m| sanitize_ai_commit_message(&m.text));
-                (s.owner_window_id, text)
+                    .map(|m| m.text.clone())
+                    .filter(|text| !text.trim().is_empty());
+                let result = match (text, s.last_error.clone()) {
+                    (None, Some(error)) => Err(EphemeralFailure::Error(error)),
+                    (text, _) => Ok(text),
+                };
+                (s.owner_window_id, result)
             });
 
-        let Some((owner_window_id, text)) = info else {
+        let Some((owner_window_id, result)) = info else {
             return;
         };
 
         Self::discard_ephemeral_session(local_id, cx);
 
         if let Some(win_id) = owner_window_id {
-            Self::notify_window_commit_result(win_id, local_id, Ok(text), cx);
+            Self::notify_window_commit_result(win_id, local_id, result, cx);
         }
     }
 
     fn deliver_ephemeral_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
-        error_msg: String,
+        failure: EphemeralFailure,
         cx: &mut App,
     ) {
         let owner_window_id = cx
@@ -362,13 +368,13 @@ impl AgentRegistry {
             return;
         };
         Self::discard_ephemeral_session(local_id, cx);
-        Self::notify_window_commit_result(win_id, local_id, Err(error_msg), cx);
+        Self::notify_window_commit_result(win_id, local_id, Err(failure), cx);
     }
 
     fn notify_window_commit_result(
         owner_window_id: u64,
         local_id: LocalSessionId,
-        result: Result<Option<String>, String>,
+        result: EphemeralResult,
         cx: &mut App,
     ) {
         if !cx.has_global::<AppState>() {
@@ -386,7 +392,7 @@ impl AgentRegistry {
         let _ = handle.update(cx, |_, _, cx| {
             if let Some(ws) = weak_ws.upgrade() {
                 ws.update(cx, |this, cx| {
-                    this.handle_ephemeral_commit_result(local_id, result, cx);
+                    this.handle_ephemeral_result(local_id, result, cx);
                 });
             }
         });

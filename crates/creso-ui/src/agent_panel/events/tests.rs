@@ -480,6 +480,45 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
 }
 
 #[test]
+fn hidden_oneshot_sessions_refuse_every_tool_even_in_full_auto() {
+    let mut session = session();
+    session.ephemeral = true;
+    let option = |id: &str, kind| PermissionOption {
+        option_id: id.into(),
+        label: id.into(),
+        kind,
+    };
+    let request = PermissionRequest {
+        request_id: "request".into(),
+        title: "Run command".into(),
+        detail: String::new(),
+        tool_name: None,
+        command: Some(String::from("rm -rf target")),
+        file_path: None,
+        crosses_sandbox_boundary: false,
+        options: vec![
+            option("always", PermissionOptionKind::AllowAlways),
+            option("never", PermissionOptionKind::RejectAlways),
+            option("no", PermissionOptionKind::RejectOnce),
+        ],
+    };
+    let effect = reduce_agent_event(
+        Some(&mut session),
+        AgentEvent::PermissionRequested {
+            local_id: SESSION_ID,
+            request,
+        },
+        ApprovalMode::AutoApprove,
+        None,
+        Instant::now(),
+    );
+    assert!(
+        matches!(effect, Effect::Approve { request_id, option_id } if request_id == "request" && option_id == "no")
+    );
+    assert!(session.pending_permission.is_none());
+}
+
+#[test]
 fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
     let mut session = session();
     apply(

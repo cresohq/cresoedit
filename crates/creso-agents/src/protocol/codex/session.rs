@@ -20,7 +20,7 @@ use super::mapping::{
 use super::models::codex_effort_option;
 use super::transport::{initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
-use crate::oneshot::pick_fast_oneshot_model;
+use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::{
@@ -216,7 +216,8 @@ fn initialize_codex_session(
         .ok()
         .map_or_default(|v| parse_codex_models(&v));
     let selected_model = if spec.oneshot_text {
-        pick_fast_oneshot_model(ProviderId::Codex, &models).unwrap_or_default()
+        oneshot_model_choice(ProviderId::Codex, spec.initial_model.as_deref(), &models)
+            .unwrap_or_default()
     } else {
         spec.initial_model
             .as_deref()

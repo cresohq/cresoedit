@@ -261,7 +261,7 @@ fn wakeup_delay_falls_back_to_the_clamped_request() {
 
 #[test]
 fn claude_sessions_append_the_wakeup_fallback_instruction() {
-    let new = acp_session_params(ProviderId::Claude, "/repo", None);
+    let new = acp_session_params(ProviderId::Claude, "/repo", None, false);
     assert_eq!(
         new,
         json!({
@@ -270,7 +270,7 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
             "_meta": { "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } },
         })
     );
-    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"));
+    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false);
     assert_eq!(load.get("sessionId"), Some(&json!("abc")));
     assert_eq!(
         load.pointer("/_meta/systemPrompt/append"),
@@ -279,8 +279,21 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
 }
 
 #[test]
+fn oneshot_claude_sessions_disable_the_built_in_tools() {
+    let params = acp_session_params(ProviderId::Claude, "/repo", None, true);
+    assert_eq!(
+        params.pointer("/_meta/disableBuiltInTools"),
+        Some(&json!(true))
+    );
+    assert_eq!(
+        params.pointer("/_meta/systemPrompt/append"),
+        Some(&json!(WAKEUP_FALLBACK_INSTRUCTION))
+    );
+}
+
+#[test]
 fn other_providers_get_plain_session_params() {
-    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"));
+    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"), true);
     assert_eq!(
         params,
         json!({ "cwd": "/repo", "mcpServers": [], "sessionId": "abc" })

@@ -18,7 +18,7 @@ use super::super::transport::{initialize, spawn};
 use super::AcpSession;
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
-use crate::oneshot::pick_fast_oneshot_model;
+use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::{
     AccountProfile, AgentCommand, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice,
@@ -91,7 +91,7 @@ pub(super) fn initialize_acp_session(
     let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
     let oneshot_model = spec
         .oneshot_text
-        .then(|| pick_fast_oneshot_model(spec.provider, &models))
+        .then(|| oneshot_model_choice(spec.provider, spec.initial_model.as_deref(), &models))
         .flatten();
     if let Some(initial_model) = oneshot_model.as_deref().or_else(|| {
         spec.initial_model
@@ -289,14 +289,14 @@ fn open_or_resume_acp_session(
         || {
             let res = rpc.call(
                 "session/new",
-                &acp_session_params(spec.provider, &cwd, None),
+                &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
                 RPC_INIT_TIMEOUT,
             );
             (res, None)
         },
         |existing_id| match rpc.call(
             "session/load",
-            &acp_session_params(spec.provider, &cwd, Some(existing_id)),
+            &acp_session_params(spec.provider, &cwd, Some(existing_id), spec.oneshot_text),
             RPC_INIT_TIMEOUT,
         ) {
             Ok(val) => (Ok(val), Some(existing_id.to_owned())),
@@ -308,7 +308,7 @@ fn open_or_resume_acp_session(
                 );
                 let fresh = rpc.call(
                     "session/new",
-                    &acp_session_params(spec.provider, &cwd, None),
+                    &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
                     RPC_INIT_TIMEOUT,
                 );
                 (fresh, None)

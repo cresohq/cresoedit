@@ -1,4 +1,4 @@
-//! Hidden one-shot sessions (AI commit message) owned by one window.
+//! Hidden one-shot sessions (AI commit message, inline edit) owned by one window.
 
 use std::path::Path;
 
@@ -14,16 +14,43 @@ use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::app_state::SharedAgentProfiles;
 
+/// What one hidden oneshot session asks for.
+pub(crate) struct EphemeralRequest {
+    pub(crate) provider: ProviderId,
+    /// Model to use; `None` picks the provider's small fast model.
+    pub(crate) model: Option<String>,
+    /// Session title, for logs and debugging only (the session is never shown).
+    pub(crate) title: &'static str,
+    pub(crate) prompt: String,
+}
+
+/// Why a hidden oneshot session ended without an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EphemeralFailure {
+    /// The agent reported an error (not signed in, usage limit, failed start, …).
+    Error(String),
+    /// The CLI exited before the turn finished.
+    Exited,
+}
+
+/// The result of a hidden oneshot session: the agent's last reply (raw), or why it failed.
+pub(crate) type EphemeralResult = Result<Option<String>, EphemeralFailure>;
+
 impl AgentRegistry {
-    /// Spawns a dock-hidden ephemeral session (e.g. AI commit message generation) owned by
+    /// Spawns a dock-hidden ephemeral session (AI commit message, inline edit) owned by
     /// `owner_window`.
     pub(crate) fn spawn_ephemeral_session(
         cwd: &Path,
         owner_window: WindowId,
-        provider: ProviderId,
-        prompt: String,
+        request: EphemeralRequest,
         cx: &mut App,
     ) -> Result<LocalSessionId, String> {
+        let EphemeralRequest {
+            provider,
+            model,
+            title,
+            prompt,
+        } = request;
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
             return Err(String::from("Agent registry unavailable."));
         }
@@ -50,7 +77,7 @@ impl AgentRegistry {
             profile: profile.clone(),
             cwd: canonical_cwd.clone(),
             resume_remote_id: None,
-            initial_model: None,
+            initial_model: model,
             initial_config,
             approval_mode: ApprovalMode::AutoApprove,
             codex_network_access: false,
@@ -74,7 +101,7 @@ impl AgentRegistry {
                 provider,
                 profile.as_ref(),
                 None,
-                String::from("Commit message"),
+                String::from(title),
             );
             state.ephemeral = true;
             state.owner_window_id = Some(owner_window.as_u64());

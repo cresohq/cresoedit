@@ -249,6 +249,14 @@ pub struct AppConfig {
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
     pub commit_message_agent: String,
+    /// Preferred agent provider id for Edit with Agent (inline edits of the selection).
+    ///
+    /// Empty means auto-pick, like [`Self::commit_message_agent`].
+    pub inline_edit_agent: String,
+    /// Model id for Edit with Agent, used only with an explicit [`Self::inline_edit_agent`].
+    ///
+    /// Empty means the provider's small fast model.
+    pub inline_edit_model: String,
     /// Reusable text snippets for the agent composer.
     #[serde(skip_serializing_if = "crate::prompt_skills::PromptSkills::is_empty")]
     pub prompt_skills: crate::prompt_skills::PromptSkills,
@@ -338,6 +346,8 @@ impl Default for AppConfig {
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             commit_message_agent: String::new(),
+            inline_edit_agent: String::new(),
+            inline_edit_model: String::new(),
             prompt_skills: crate::prompt_skills::PromptSkills::default(),
             log_level: LogLevel::default(),
             remote: crate::RemoteAccessConfig::default(),

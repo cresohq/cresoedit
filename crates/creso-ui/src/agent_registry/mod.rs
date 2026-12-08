@@ -38,7 +38,7 @@ use crate::terminal_panel::BackgroundFollows;
 
 pub(crate) use chat_start::ChatStart;
 pub(crate) use cli_cache::SharedCliState;
-#[cfg(test)]
+pub(crate) use ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 pub(crate) use events::sanitize_ai_commit_message;
 pub(crate) use persistence::ChatPersistenceTracker;
 pub(crate) use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};

@@ -1,0 +1,150 @@
+//! Settings → Agents controls for background tasks: the agent pills of the Commit message agent
+//! and the Inline edit agent, and the Inline edit model menu.
+
+use creso_agents::{ALL_PROVIDERS, ProviderId};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
+use gpui_kit::{
+    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, rems,
+};
+
+use crate::agent_panel::provider_icon;
+use crate::pilot::ModelCatalog;
+use crate::workspace::CresoWorkspace;
+
+/// Stores the picked provider (`None` = Auto) in the config.
+pub(super) type SelectAgent =
+    fn(&mut CresoWorkspace, Option<ProviderId>, &mut Context<'_, CresoWorkspace>);
+
+/// "Auto" plus one pill per installed and enabled provider; `current` is the stored id.
+pub(super) fn agent_pills(
+    ws: &CresoWorkspace,
+    id: &'static str,
+    current: &str,
+    select: SelectAgent,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let theme = cx.theme();
+    let active_surface = theme.primary;
+    let active_text = theme.primary_foreground;
+    let idle_surface = theme.secondary;
+    let idle_text = theme.secondary_foreground;
+    let hover_surface = theme.secondary_hover;
+    // Match Auto text pills and icon pills to one shared size.
+    let pill_min_h = rems(1.875);
+    let pill_min_w = rems(2.5);
+    let pill = |element_id, active: bool| {
+        div()
+            .id(element_id)
+            .flex()
+            .items_center()
+            .justify_center()
+            .px_2p5()
+            .min_h(pill_min_h)
+            .min_w(pill_min_w)
+            .rounded_sm()
+            .cursor_pointer()
+            .bg(if active { active_surface } else { idle_surface })
+            .hover(move |s| {
+                s.bg(if active {
+                    active_surface
+                } else {
+                    hover_surface
+                })
+            })
+    };
+
+    let auto_active = current.is_empty();
+    let mut pills = div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap_1()
+        .items_center()
+        .child(
+            pill((id, usize::MAX), auto_active)
+                .text_xs()
+                .text_color(if auto_active { active_text } else { idle_text })
+                .on_click(cx.listener(move |this, _, _, cx| select(this, None, cx)))
+                .child("Auto"),
+        );
+    for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
+        if !ws.agent_state(cx).profiles.is_provider_enabled(provider)
+            || !ws.is_cli_installed(provider, cx)
+        {
+            continue;
+        }
+        let tooltip = provider.display_name();
+        pills = pills.child(
+            pill((id, index), current == provider.as_str())
+                .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| select(this, Some(provider), cx)))
+                .child(provider_icon(provider)),
+        );
+    }
+    pills
+}
+
+/// The Inline edit model menu: the provider's small fast model, or a model its CLI reports.
+/// Disabled while the Inline edit agent is Auto, as models belong to one provider.
+pub(super) fn inline_edit_model_menu(
+    ws: &CresoWorkspace,
+    cx: &Context<'_, CresoWorkspace>,
+) -> AnyElement {
+    let current = ws.config.inline_edit_model.clone();
+    let label = if current.is_empty() {
+        String::from("Small fast model")
+    } else {
+        current.clone()
+    };
+    let button = Button::new("settings-inline-edit-model")
+        .xsmall()
+        .outline()
+        .label(format!("{label} ▾"));
+    let Some(provider) = ProviderId::parse(&ws.config.inline_edit_agent) else {
+        return button.disabled(true).into_any_element();
+    };
+    let workspace = cx.weak_entity();
+    button
+        .dropdown_menu(move |mut menu, _, cx| {
+            ModelCatalog::ensure(provider, cx);
+            let known = ModelCatalog::menu(provider, cx);
+            let mut choices: Vec<(String, String)> =
+                vec![(String::new(), String::from("Small fast model"))];
+            choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
+            // Keep a saved model selectable even when the CLI did not report it.
+            if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
+                choices.push((current.clone(), current.clone()));
+            }
+            let only_default = choices.len() == 1;
+            for (id, text) in choices {
+                let checked = id == current;
+                let workspace = workspace.clone();
+                menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
+                    move |_, _, cx| {
+                        let id = id.clone();
+                        let _ = workspace.update(cx, |ws, cx| {
+                            ws.config.inline_edit_model = id;
+                            ws.persist_config_async(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+            if only_default {
+                let note = if known.loading {
+                    String::from("Loading models…")
+                } else if let Some(err) = known.error {
+                    format!("Could not load models: {err}")
+                } else {
+                    format!("{} reported no models", provider.display_name())
+                };
+                menu = menu.item(PopupMenuItem::new(note).disabled(true));
+            }
+            menu
+        })
+        .into_any_element()
+}

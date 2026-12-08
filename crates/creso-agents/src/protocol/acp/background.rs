@@ -59,11 +59,14 @@ pub(super) const WAKEUP_FALLBACK_INSTRUCTION: &str = "If you schedule a wake-up 
 ///
 /// For Claude they append [`WAKEUP_FALLBACK_INSTRUCTION`] to the system prompt through the
 /// adapter's `_meta.systemPrompt` extension; a loaded session gets it again, as the adapter
-/// starts a new Claude Code process for it.
+/// starts a new Claude Code process for it. A `oneshot` Claude session (commit message, inline
+/// edit) also turns off Claude Code's built-in tools (`_meta.disableBuiltInTools`), so it can
+/// neither write files nor run commands.
 pub(super) fn acp_session_params(
     provider: ProviderId,
     cwd: &str,
     session_id: Option<&str>,
+    oneshot: bool,
 ) -> Value {
     let mut params = json!({ "cwd": cwd, "mcpServers": [] });
     if let Some(object) = params.as_object_mut() {
@@ -71,10 +74,11 @@ pub(super) fn acp_session_params(
             object.insert(String::from("sessionId"), json!(id));
         }
         if provider == ProviderId::Claude {
-            object.insert(
-                String::from("_meta"),
-                json!({ "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } }),
-            );
+            let mut meta = json!({ "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } });
+            if oneshot && let Some(meta) = meta.as_object_mut() {
+                meta.insert(String::from("disableBuiltInTools"), json!(true));
+            }
+            object.insert(String::from("_meta"), meta);
         }
     }
     params

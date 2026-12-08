@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use creso_agents::{LocalSessionId, ProviderId, clamp_chat_title};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
+use gpui_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat};
-use crate::agent_registry::{AgentRegistry, ChatStart, normalize_workspace_path};
+use crate::agent_registry::{AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path};
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
@@ -101,11 +101,19 @@ impl CresoWorkspace {
     }
 
     /// Resolves which installed+enabled provider should generate commit messages.
-    pub(crate) fn resolve_commit_message_provider(
+    pub(crate) fn resolve_commit_message_provider(&self, cx: &App) -> Option<ProviderId> {
+        self.resolve_oneshot_provider(&self.config.commit_message_agent, cx)
+    }
+
+    /// Resolves the installed+enabled provider for a background task whose setting holds the
+    /// provider id `configured`: that provider, else the only installed one, else the Agents
+    /// default, else the first installed one.
+    pub(crate) fn resolve_oneshot_provider(
         &self,
-        cx: &Context<'_, Self>,
+        configured: &str,
+        cx: &App,
     ) -> Option<ProviderId> {
-        let configured = ProviderId::parse(&self.config.commit_message_agent).filter(|provider| {
+        let configured = ProviderId::parse(configured).filter(|provider| {
             self.agent_state(cx).profiles.is_provider_enabled(*provider)
                 && self.is_cli_installed(*provider, cx)
         });
@@ -129,21 +137,14 @@ impl CresoWorkspace {
         installed.first().copied()
     }
 
-    /// Spawns a dock-hidden session for background tasks (AI commit message).
+    /// Spawns a dock-hidden session for background tasks (AI commit message, inline edit).
     pub(crate) fn spawn_ephemeral_agent_session(
-        &mut self,
-        provider: ProviderId,
-        prompt: String,
+        &self,
+        request: EphemeralRequest,
         cx: &mut Context<'_, Self>,
-    ) -> Option<LocalSessionId> {
+    ) -> Result<LocalSessionId, String> {
         let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::spawn_ephemeral_session(&cwd, self.window_id, provider, prompt, cx) {
-            Ok(local_id) => Some(local_id),
-            Err(err) => {
-                self.set_error(err);
-                None
-            }
-        }
+        AgentRegistry::spawn_ephemeral_session(&cwd, self.window_id, request, cx)
     }
 
     /// Spawns a fresh concurrent agent session for `provider` scoped to this workspace.

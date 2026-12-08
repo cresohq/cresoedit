@@ -9,10 +9,10 @@ use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
 
 use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    FocusProjectSearch, FormatDocument, GoBack, GoForward, MinimizeWindow, MoveLineDown,
-    MoveLineUp, NewTab, NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow,
-    OpenSettings, QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs,
-    SelectAllOccurrences, SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen,
+    EditWithAgent, FocusProjectSearch, FormatDocument, GoBack, GoForward, MinimizeWindow,
+    MoveLineDown, MoveLineUp, NewTab, NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder,
+    OpenFolderInNewWindow, OpenSettings, QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile,
+    SaveFileAs, SelectAllOccurrences, SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen,
     ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
     ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
     ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
@@ -89,33 +89,7 @@ fn app_menus() -> Vec<Menu> {
             MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
             MenuItem::action("Close Window", CloseWindow),
         ]),
-        Menu::new("Edit").items(vec![
-            MenuItem::os_action("Undo", Undo, OsAction::Undo),
-            MenuItem::os_action("Redo", Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action("Cut", Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-            MenuItem::separator(),
-            MenuItem::action("Select Next Occurrence", SelectNextOccurrence),
-            MenuItem::action("Select All Occurrences", SelectAllOccurrences),
-            MenuItem::action("Add Cursor Above", AddCursorAbove),
-            MenuItem::action("Add Cursor Below", AddCursorBelow),
-            MenuItem::separator(),
-            MenuItem::action("Move Line Up", MoveLineUp),
-            MenuItem::action("Move Line Down", MoveLineDown),
-            MenuItem::action("Duplicate Line Up", DuplicateLineUp),
-            MenuItem::action("Duplicate Line Down", DuplicateLineDown),
-            MenuItem::action("Toggle Line Comment", ToggleLineComment),
-            MenuItem::action("Format Document", FormatDocument),
-            MenuItem::separator(),
-            MenuItem::action("Find in File…", Search),
-            MenuItem::action("Find in Project…", FocusProjectSearch),
-            MenuItem::separator(),
-            MenuItem::action("Go Back", GoBack),
-            MenuItem::action("Go Forward", GoForward),
-        ]),
+        edit_menu(),
         Menu::new("View").items(vec![
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
             MenuItem::action("Switch Sidebar Side", ToggleSidebarPosition),
@@ -158,6 +132,38 @@ pub(crate) fn install_dock_menu(cx: &App) {
         MenuItem::action("New Window", NewWindow),
         MenuItem::action("Open Project Folder…", OpenFolderInNewWindow),
     ]);
+}
+
+/// The Edit menu: undo, clipboard, multi-cursor, line, and search commands.
+fn edit_menu() -> Menu {
+    Menu::new("Edit").items(vec![
+        MenuItem::os_action("Undo", Undo, OsAction::Undo),
+        MenuItem::os_action("Redo", Redo, OsAction::Redo),
+        MenuItem::separator(),
+        MenuItem::os_action("Cut", Cut, OsAction::Cut),
+        MenuItem::os_action("Copy", Copy, OsAction::Copy),
+        MenuItem::os_action("Paste", Paste, OsAction::Paste),
+        MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        MenuItem::separator(),
+        MenuItem::action("Select Next Occurrence", SelectNextOccurrence),
+        MenuItem::action("Select All Occurrences", SelectAllOccurrences),
+        MenuItem::action("Add Cursor Above", AddCursorAbove),
+        MenuItem::action("Add Cursor Below", AddCursorBelow),
+        MenuItem::separator(),
+        MenuItem::action("Move Line Up", MoveLineUp),
+        MenuItem::action("Move Line Down", MoveLineDown),
+        MenuItem::action("Duplicate Line Up", DuplicateLineUp),
+        MenuItem::action("Duplicate Line Down", DuplicateLineDown),
+        MenuItem::action("Toggle Line Comment", ToggleLineComment),
+        MenuItem::action("Format Document", FormatDocument),
+        MenuItem::action("Edit with Agent…", EditWithAgent),
+        MenuItem::separator(),
+        MenuItem::action("Find in File…", Search),
+        MenuItem::action("Find in Project…", FocusProjectSearch),
+        MenuItem::separator(),
+        MenuItem::action("Go Back", GoBack),
+        MenuItem::action("Go Forward", GoForward),
+    ])
 }
 
 #[cfg(test)]

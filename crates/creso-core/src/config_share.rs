@@ -95,6 +95,8 @@ struct ShareableConfig<'a> {
     file_display: FileDisplay,
     auto_check_updates: bool,
     commit_message_agent: &'a str,
+    inline_edit_agent: &'a str,
+    inline_edit_model: &'a str,
     #[serde(skip_serializing_if = "PromptSkills::is_empty")]
     prompt_skills: &'a PromptSkills,
     log_level: LogLevel,
@@ -188,6 +190,8 @@ impl<'a> ShareableConfig<'a> {
             file_display: config.file_display,
             auto_check_updates: config.auto_check_updates,
             commit_message_agent: config.commit_message_agent.as_str(),
+            inline_edit_agent: config.inline_edit_agent.as_str(),
+            inline_edit_model: config.inline_edit_model.as_str(),
             prompt_skills: &config.prompt_skills,
             log_level: config.log_level,
         }

@@ -384,6 +384,8 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         git: crate::GitSettings::default(),
         auto_check_updates: false,
         commit_message_agent: String::from("claude"),
+        inline_edit_agent: String::from("codex"),
+        inline_edit_model: String::from("gpt-5.6-luna"),
         ..AppConfig::default()
     };
     cfg.save_to(&path)?;

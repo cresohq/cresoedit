@@ -1,26 +1,32 @@
-//! Window-side handlers for approval actions and ephemeral AI commit message results.
+//! Window-side handlers for approval actions and ephemeral (commit message, inline edit) results.
 
 use creso_agents::LocalSessionId;
 use gpui_kit::Context;
 
-use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::{
+    AgentRegistry, EphemeralFailure, EphemeralResult, sanitize_ai_commit_message,
+};
 use crate::git_panel::AiCommitGenState;
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
-    /// Receives the completed or failed result of a window-owned ephemeral commit message turn.
-    pub(crate) fn handle_ephemeral_commit_result(
+    /// Receives the completed or failed result of a window-owned ephemeral turn: an inline edit
+    /// or an AI commit message.
+    pub(crate) fn handle_ephemeral_result(
         &mut self,
         local_id: LocalSessionId,
-        result: Result<Option<String>, String>,
+        result: EphemeralResult,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(result) = crate::inline_edit::handle_result(self, local_id, result, cx) else {
+            return;
+        };
         if self.git.ai_commit_gen.session_id() != Some(local_id) {
             return;
         }
         self.git.ai_commit_gen = AiCommitGenState::Idle;
         let target_repo = self.git.ai_commit_gen_repo.take();
-        match result {
+        match result.map(|text| text.map(|text| sanitize_ai_commit_message(&text))) {
             Ok(Some(message)) if !message.is_empty() => {
                 self.git.pending_ai_commit_text = Some((target_repo, message));
                 self.set_info("AI commit message ready");
@@ -28,8 +34,11 @@ impl CresoWorkspace {
             Ok(_) => {
                 self.set_error("Agent returned an empty commit message.");
             }
-            Err(err) => {
-                self.set_error(err);
+            Err(EphemeralFailure::Error(err)) => {
+                self.set_error(format!("Commit message agent failed: {err}"));
+            }
+            Err(EphemeralFailure::Exited) => {
+                self.set_error("Commit message agent exited before finishing.");
             }
         }
         cx.notify();

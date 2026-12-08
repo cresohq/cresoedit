@@ -89,6 +89,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::select_all_occurrences,
     },
     PaletteCommand {
+        label: "Editor: Edit with Agent",
+        keywords: "ai inline edit selection rewrite refactor prompt instruction",
+        execute: crate::inline_edit::open,
+    },
+    PaletteCommand {
         label: "Editor: Fold",
         keywords: "collapse region block code folding",
         execute: fold_commands::fold_at_cursor,
