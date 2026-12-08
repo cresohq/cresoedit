@@ -153,6 +153,9 @@ pub struct AppConfig {
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
     /// When `false`, ignored files stay visible in the tree.
     pub explorer_respect_gitignore: bool,
+    /// Whether entries dragged in the Explorer slide from their rows into the card stack under
+    /// the cursor (`false` shows the stack at once).
+    pub explorer_animate_drags: bool,
     /// User-customized keyboard shortcuts (`action_id -> keys`, e.g. `quick_open = ["cmd-p"]`).
     /// An empty list unbinds the action; omitted entries use the defaults. Stored as a string
     /// per action plus `extra_keybindings` (see [`KeyOverrides`]).
@@ -306,6 +309,7 @@ impl Default for AppConfig {
             snippets: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
+            explorer_animate_drags: true,
             keybindings: BTreeMap::new(),
             find_mode: FindMode::default(),
             autosave: true,

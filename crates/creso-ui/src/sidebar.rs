@@ -3,6 +3,8 @@
 //! model, and the Outline is [`OutlineView`], drawn from a pushed [`OutlineSource`]; the
 //! other tabs still render through the workspace.
 
+mod drag_stack;
+mod drag_stack_view;
 mod explorer_model;
 mod files_view;
 mod indent;

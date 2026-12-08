@@ -49,7 +49,7 @@ impl SidebarView {
         let body = cx.new(|_| SidebarBodyView {
             workspace: workspace.clone(),
         });
-        let files = cx.new(|_| FilesView::new(workspace.clone()));
+        let files = cx.new(|cx| FilesView::new(workspace.clone(), cx.weak_entity()));
         let git = cx.new(|_| GitPanelView::new(workspace.clone()));
         let outline = cx.new(|_| OutlineView::new(workspace.clone()));
         cx.new(|_| Self {

@@ -287,6 +287,22 @@ fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn explorer_animate_drags_round_trips_and_defaults_on() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+
+    let mut cfg = AppConfig::default();
+    assert!(cfg.explorer_animate_drags);
+    cfg.explorer_animate_drags = false;
+    cfg.save_to(&path)?;
+    assert!(!AppConfig::load(&path)?.explorer_animate_drags);
+
+    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
+    assert!(AppConfig::load(&path)?.explorer_animate_drags);
+    Ok(())
+}
+
+#[test]
 fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
     let mut cfg = AppConfig::default();
     assert!(!cfg.soft_wrap);
