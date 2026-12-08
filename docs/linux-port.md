@@ -1,8 +1,8 @@
 # CresoEdit on Linux
 
-Status: **Implemented, not released yet.** The workspace builds, passes its tests, and runs under Wayland and X11. Packages (AppImage, `.deb`, `.tar.gz`) are built by a script and a workflow but have not been published; see [Releasing](releasing.md#linux-packages).
+Status: **Released.** Linux packages (AppImage, `.deb`, `.tar.gz`, each for x86_64 and aarch64) ship with every release since 2.2.0. They are built by a script and a workflow; see [Releasing](releasing.md#linux-packages). The workspace builds, passes its tests, and runs under Wayland and X11.
 
-Last checked against the code: **2026-12-06** (issue [#84](https://github.com/cresohq/cresoedit/issues/84)).
+Last checked against the code: **2026-12-08** (issue [#143](https://github.com/cresohq/cresoedit/issues/143)).
 
 Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "macos")` instead of `#[cfg]`, so both branches are type-checked on either system. Nothing below changes how CresoEdit behaves on macOS.
 
@@ -19,7 +19,7 @@ Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "maco
 | External terminal | "Open in external terminal" tries `$TERMINAL`, then `xdg-terminal-exec` / `x-terminal-emulator`, the terminal of the running desktop, and the other known terminal emulators. | `crates/creso-ui/src/workspace/external_terminal/linux.rs` |
 | File manager | "Reveal in Finder" is "Show in File Manager". File dialogs, opening URLs, and revealing files go through GPUI (XDG Desktop Portal, `xdg-open`). | `crates/creso-ui/src/workspace/sidebar/context_menu.rs` |
 | Data | Config in `$XDG_CONFIG_HOME/cresoedit`, data (history, chats, models) in `$XDG_DATA_HOME/cresoedit`, logs and session state in `$XDG_STATE_HOME/cresoedit`, sockets in `$XDG_RUNTIME_DIR/cresoedit`. | `crates/creso-core/src/paths.rs` |
-| Updates | A background check of the latest GitHub release, at most once a day and never at startup (**Check for updates automatically**, on by default). AppImage and `.tar.gz` installs download the package, verify its SHA-256, replace themselves, and offer a restart. A `.deb` install downloads the package and opens it with the system's installer or shows the `apt` command. Builds that no package installed (`cargo build`, distribution packages) are never checked automatically; a manual check points to the release page. Sparkle stays macOS only. | `crates/creso-update`, `crates/creso-ui/src/updater.rs`, `updater/linux.rs`, `updater/toast.rs` |
+| Updates | A background check of the latest GitHub release, at most once a day and never at startup (**Check for updates automatically**, on by default). AppImage and `.tar.gz` installs download the package, verify its SHA-256, replace themselves, and offer a restart. A `.deb` install downloads the package and opens it with the system's installer or shows the `apt` command. A distribution package writes `system` into the `package-kind` marker (the AUR template does): it is checked like the others, but an update only shows "Update it with your package manager." with a link to the release notes, with no download, file replacement, or restart. Builds without a marker (`cargo build`) are never checked automatically; a manual check points to the release page. Sparkle stays macOS only. | `crates/creso-update` (`install.rs`), `crates/creso-ui/src/updater.rs`, `updater/linux.rs`, `updater/toast.rs`, `packaging/aur/PKGBUILD` |
 | Packages | Desktop entry, icons rendered from `assets/branding/`, AppStream metadata, and one script for the three package formats. | `packaging/linux/`, `scripts/package-linux.sh`, `.github/workflows/linux-packages.yml` |
 | Checks | `./scripts/check.sh` runs on Linux. The render-count check compares with `crates/creso-ui/perf-baseline-linux.json`. CI runs the lint and test stages on `ubuntu-latest`. | `.github/workflows/ci.yml`, `scripts/perf-check.sh` |
 
@@ -62,10 +62,12 @@ Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under 
 | Pasting a copied image into the Explorer | Verified with the debug build | |
 | External terminal, Show in File Manager, Open Folder dialog | Verified (KDE) | Konsole opens in the project folder, Dolphin selects the file, the portal's folder dialog opens. |
 | Manual update check | Verified in all three package kinds | "You are up to date" toast and Settings status against the real release list. |
-| Update download and install (AppImage, `.tar.gz`, `.deb`) | Unit tests only | Needs a published release with Linux packages. |
+| Update download and install (AppImage, `.tar.gz`, `.deb`) | Unit tests only | Releases with Linux packages exist since 2.2.0; updating an installed package to a newer release is still to try in each package kind. |
+| Package-manager notice (`system` marker) | Verified with the debug build | A build reporting an older version next to a `system` marker shows the notice on the automatic and the manual check and downloads nothing. Installing with `makepkg -si` from `packaging/aur/PKGBUILD` is still to try. |
 | Speech settings, model downloads | Verified | A Whisper model and a Piper voice download into `$XDG_DATA_HOME/cresoedit`. The packaged espeak-ng data equals the build's. |
 | Dictation and reading aloud | Not verified | Needs a microphone, speakers, and an agent reply. Both use ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
-| Linux Packages workflow, aarch64, installing the `.deb` | Not run | The workflow is started by hand (`docs/releasing.md`). |
+| Linux Packages workflow | Verified | Built the x86_64 and aarch64 packages of 2.2.0 and 2.3.0; `scripts/prepare-macos-release.sh` starts it and attaches the packages to the release (`docs/releasing.md`). |
+| Running the aarch64 packages, installing the `.deb` | Not run | |
 | Pasting into the agent composer | Not verified | Uses the same clipboard path as the Explorer. |
 | IME, fractional scaling, multi-monitor, GNOME, tiling window managers | Not verified | |
 | Agents, Remote Companion, Git panel | Not verified beyond the test suite | No Linux-specific code besides shortcuts. |

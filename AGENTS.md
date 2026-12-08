@@ -15,11 +15,13 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - `creso-projects`: Project manager, file-tree indexer, quick-open search, and file watcher.
 - `creso-git`: Git engine (status, diffs, branches, stage/commit/push/pull, worktrees, gutter markers).
 - `creso-github`: GitHub through the `gh` CLI (detection, pull requests, issues); parsing only, no own API client.
+- `creso-history`: Local file history (every version of project files seen on disk, restoring earlier versions, undoing one agent turn's file changes with a three-way merge).
 - `creso-pilot`: Creso Pilot logic without UI (queue, provider fallback, state machine, workflow prompt, per-project storage).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
+- `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
 - `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
@@ -28,7 +30,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives only in `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.

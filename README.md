@@ -191,7 +191,7 @@ CresoEdit only connects to the network for:
 
 | What | Where | When |
 | --- | --- | --- |
-| App updates | GitHub (signed Sparkle feed) | Hourly while open; turn off under **Settings → Application** |
+| App updates | GitHub: the signed Sparkle feed on macOS, the latest release on Linux | macOS: hourly while open. Linux: once a day. Turn off under **Settings → Application** |
 | Extensions and language packs | GitHub (signed catalog) | When you browse or install extensions |
 | Speech models and voices | Hugging Face | Only when you download a model or voice |
 | Agent CLI versions | Provider release feeds, the npm registry, or the CLI's own update check | On startup and every four hours |
