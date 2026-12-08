@@ -3,6 +3,7 @@
 
 mod actions;
 mod archive;
+mod chat_start;
 mod choices;
 mod indicator;
 mod label_choices;

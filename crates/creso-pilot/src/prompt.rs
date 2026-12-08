@@ -42,15 +42,33 @@ PILOT-CHECKS: passed | failed
 <!-- /manual-test -->
 ";
 
+/// End of a prompt sent into an existing chat: finish the workflow and report.
+const FINISH_AND_REPORT: &str = "Follow the workflow from your first message to the end: the project's checks until they pass, your own review, then commit and push the branch (`git push -u origin {branch}`). Then: {finish_steps}
+
+Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot finish the issue, say why and report `failed`.
+
+When you are done, end your final message with exactly this report:
+
+";
+
 /// Sent into the chat of a failed run when the issue is retried: the agent finishes the work it
 /// started and reports.
 pub fn resume_prompt(reason: &str, ctx: &PromptContext<'_>) -> String {
     let template = format!(
         "Creso Pilot ended your run on issue #{{issue_number}} before it was finished: {reason}\n\n\
 Finish the issue now. The worktree at {{worktree}} is on branch `{{branch}}` again. Committed work is there, but uncommitted changes from before may be gone: check `git status` and `git log` first and redo what is missing.\n\n\
-Follow the workflow from your first message to the end: the project's checks until they pass, your own review, then commit and push the branch (`git push -u origin {{branch}}`). Then: {{finish_steps}}\n\n\
-Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot finish the issue, say why and report `failed`.\n\n\
-When you are done, end your final message with exactly this report:\n\n{REPORT_TEMPLATE}"
+{FINISH_AND_REPORT}{REPORT_TEMPLATE}"
+    );
+    expand_prompt(&template, ctx)
+}
+
+/// Sent into a chat that a usage limit interrupted when its provider runs again in the same
+/// run: the agent checks the worktree, finishes the workflow, and reports.
+pub fn limit_resume_prompt(ctx: &PromptContext<'_>) -> String {
+    let template = format!(
+        "Your run on issue #{{issue_number}} was interrupted because the usage limit was reached. You can work again now: continue where you stopped.\n\n\
+The worktree at {{worktree}} on branch `{{branch}}` still holds your work, and another provider may have worked on the issue in the meantime: check `git status` and `git log` first and keep any useful work.\n\n\
+{FINISH_AND_REPORT}{REPORT_TEMPLATE}"
     );
     expand_prompt(&template, ctx)
 }
@@ -147,8 +165,8 @@ pub fn takeover_prompt(workflow: &str, previous: &str, reason: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, expand_prompt, resume_prompt,
-        retry_prompt, takeover_prompt,
+        DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, expand_prompt, limit_resume_prompt,
+        resume_prompt, retry_prompt, takeover_prompt,
     };
     use crate::FinishMode;
 
@@ -212,6 +230,20 @@ mod tests {
         }
         let pr = resume_prompt("x", &ctx(FinishMode::OpenPr));
         assert!(pr.contains("gh pr create --base main --head pilot/42-add-dark-mode"));
+    }
+
+    #[test]
+    fn limit_resume_names_the_limit_and_asks_to_report() {
+        for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
+            let prompt = limit_resume_prompt(&ctx(finish));
+            assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
+            assert!(prompt.starts_with(
+                "Your run on issue #42 was interrupted because the usage limit was reached."
+            ));
+            assert!(prompt.contains("check `git status` and `git log` first"));
+            assert!(prompt.contains("git push -u origin pilot/42-add-dark-mode"));
+            assert!(prompt.ends_with(&expand_prompt(REPORT_TEMPLATE, &ctx(finish))));
+        }
     }
 
     #[test]

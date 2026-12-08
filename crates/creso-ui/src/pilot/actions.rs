@@ -4,12 +4,11 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use creso_pilot::{
-    DEFAULT_WORKFLOW, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent,
-    PilotProvider, PilotSettings, PilotState, PromptContext, ProviderAvailability, ProviderBlock,
-    QueueEntry, QueueLoadFailure, ResultKind, StopReason, chat_title, classify_failure,
-    config_with_thinking, expand_prompt, first_available, issue_branch_name, queue_stop_reason,
-    retry_delay, retry_prompt, send_desktop_notification, takeover_prompt, unavailable_providers,
-    worktree_path,
+    ChatStart, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent, PilotProvider,
+    PilotSettings, PilotState, PromptContext, ProviderAvailability, ProviderBlock, QueueEntry,
+    QueueLoadFailure, ResultKind, StopReason, chat_title, classify_failure, config_with_thinking,
+    first_available, issue_branch_name, keeps_chat, queue_stop_reason, retry_delay,
+    send_desktop_notification, unavailable_providers, worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -178,11 +177,13 @@ impl PilotProject {
             started_at: now_secs(),
             availability: vec![ProviderAvailability::Available; providers.len()],
             blocks: vec![None; providers.len()],
+            limited_chats: vec![None; providers.len()],
             waiting_reason: None,
             providers,
             chat_id: None,
             provider: None,
             last_failure: None,
+            interrupted: None,
             final_text: String::new(),
             prepare_error: None,
             retry: retry.clone(),
@@ -244,13 +245,23 @@ impl PilotProject {
             return;
         };
         let settings = self.settings.clone().unwrap_or_default();
+        if let Some(ChatStart::Continue(chat_id)) = self.plan_start(index) {
+            let chat_id = chat_id.to_owned();
+            if self.continue_limited_chat(index, entry.provider, chat_id, &settings, cx) {
+                return;
+            }
+        }
         if self.resume_failed_chat(index, entry.provider, &settings, cx) {
             return;
         }
+        // Planned again: a chat that could not be continued was dropped.
+        let Some(ChatStart::New(new)) = self.plan_start(index) else {
+            return;
+        };
+        let prompt = self.new_chat_prompt(new, &settings);
         let Some(run) = self.current.as_ref() else {
             return;
         };
-        let prompt = self.agent_prompt(&settings);
         let initial_config = self.run_config(run.issue.number, &entry, &settings, cx);
         let chat = UnattendedChat {
             project: &self.project,
@@ -328,24 +339,6 @@ impl PilotProject {
         }
     }
 
-    fn agent_prompt(&self, settings: &PilotSettings) -> String {
-        let Some(run) = self.current.as_ref() else {
-            return String::new();
-        };
-        let workflow = self
-            .with_prompt_context(settings, |ctx| {
-                expand_prompt(self.workflow.as_deref().unwrap_or(DEFAULT_WORKFLOW), ctx)
-            })
-            .unwrap_or_default();
-        match (run.last_failure, run.retry.as_ref()) {
-            (Some((provider, kind)), _) => {
-                takeover_prompt(&workflow, provider.display_name(), kind.label())
-            }
-            (None, Some(retry)) => retry_prompt(&workflow, &retry.reason),
-            (None, None) => workflow,
-        }
-    }
-
     /// Calls `f` with the prompt placeholders of the current run.
     pub(super) fn with_prompt_context<R>(
         &self,
@@ -410,9 +403,10 @@ impl PilotProject {
         }
         let message = end.error.unwrap_or_default();
         let kind = classify_failure(&message);
+        let chat_id = run.chat_id.take();
         // The failed provider may still be busy: stop it before the next one takes over.
-        if let Some(chat_id) = run.chat_id.take() {
-            AgentRegistry::cancel_chat_turn(&self.project, &chat_id, cx);
+        if let Some(chat_id) = chat_id.as_deref() {
+            AgentRegistry::cancel_chat_turn(&self.project, chat_id, cx);
         }
         let creso_pilot::PilotState::Working {
             provider: index, ..
@@ -420,6 +414,10 @@ impl PilotProject {
         else {
             return;
         };
+        // After a usage limit, the provider continues this chat when it runs again.
+        if let Some(slot) = run.limited_chats.get_mut(index) {
+            *slot = chat_id.filter(|_| keeps_chat(kind));
+        }
         if let Some(slot) = run.availability.get_mut(index) {
             *slot = match (kind, end.limited_until) {
                 (FailureKind::UsageLimit, Some(until)) => ProviderAvailability::LimitedUntil(until),
@@ -431,6 +429,7 @@ impl PilotProject {
         }
         if let Some(provider) = run.provider {
             run.last_failure = Some((provider, kind));
+            run.interrupted = Some((provider, kind));
         }
         tracing::info!(%message, ?kind, "Creso Pilot provider failed; trying the next one");
         self.dispatch(PilotEvent::ProviderFailed, cx);
