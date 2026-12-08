@@ -31,6 +31,7 @@ pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod line_range;
 pub mod local_history_settings;
+pub mod nav_history;
 pub mod session;
 pub mod snippets;
 pub mod sticky_scroll;

@@ -81,6 +81,8 @@ const SINGLE_CTRL_DEFAULTS: &[(&str, &str)] = &[
     ("add_cursor_above", "ctrl-shift-up"),
     ("add_cursor_below", "ctrl-shift-down"),
     ("toggle_terminal", "ctrl-j"),
+    ("go_back", "alt-left"),
+    ("go_forward", "alt-right"),
 ];
 
 /// Further keys of the same action: Quick Open's hidden alias and fixed bindings.
@@ -98,7 +100,11 @@ const FURTHER_KEYS: &[(&str, &[KeyStyle], &str)] = &[
 ];
 
 /// Actions added since, with their one default.
-const NEW_ACTIONS: &[(&str, &str)] = &[("open_creso_pilot", "secondary-alt-p")];
+const NEW_ACTIONS: &[(&str, &str)] = &[
+    ("open_creso_pilot", "secondary-alt-p"),
+    ("go_back", "ctrl--"),
+    ("go_forward", "ctrl-shift--"),
+];
 
 /// The keys `id` had under `style` before key lists, resolved.
 fn keys_before(id: &str, style: KeyStyle) -> Option<Vec<String>> {
@@ -151,30 +157,60 @@ fn defaults_bind_exactly_the_keys_of_before_in_every_style() {
     }
 }
 
+/// Asserts that no other default key, fixed binding, or style binding takes `key` under `style`.
+fn assert_default_is_free(
+    id: &str,
+    key: &str,
+    style: KeyStyle,
+) -> Result<(), Box<dyn std::error::Error>> {
+    for spec in SHORTCUT_SPECS.iter().filter(|spec| spec.id != id) {
+        for other in default_keys(spec, style) {
+            assert!(
+                !same_binding(other, key, style),
+                "{id} and {} under {style:?}",
+                spec.id
+            );
+        }
+    }
+    for binding in styled_key_bindings(style) {
+        assert!(
+            !same_binding(binding.key, key, style),
+            "{id} under {style:?}"
+        );
+    }
+    let resolved = [KeybindingKeystroke::from_keystroke(
+        Keystroke::parse_with_os(&resolve_binding(key, style), OperatingSystem::Linux)?,
+    )];
+    for binding in plain_key_bindings() {
+        assert_ne!(
+            binding.keystrokes(),
+            resolved.as_slice(),
+            "{id} under {style:?}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn the_pilot_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
-    let pilot = "secondary-alt-p";
     for &style in STYLES {
-        for spec in SHORTCUT_SPECS
-            .iter()
-            .filter(|spec| spec.id != "open_creso_pilot")
-        {
+        assert_default_is_free("open_creso_pilot", "secondary-alt-p", style)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_go_back_and_forward_defaults_are_free_in_every_style()
+-> Result<(), Box<dyn std::error::Error>> {
+    for &style in STYLES {
+        for id in ["go_back", "go_forward"] {
+            let spec = SHORTCUT_SPECS
+                .iter()
+                .find(|spec| spec.id == id)
+                .ok_or("missing spec")?;
             for key in default_keys(spec, style) {
-                assert!(
-                    !same_binding(key, pilot, style),
-                    "{} under {style:?}",
-                    spec.id
-                );
+                assert_default_is_free(id, key, style)?;
             }
-        }
-        for binding in styled_key_bindings(style) {
-            assert!(!same_binding(binding.key, pilot, style), "{style:?}");
-        }
-        let resolved = [KeybindingKeystroke::from_keystroke(
-            Keystroke::parse_with_os(&resolve_binding(pilot, style), OperatingSystem::Linux)?,
-        )];
-        for binding in plain_key_bindings() {
-            assert_ne!(binding.keystrokes(), resolved.as_slice(), "{style:?}");
         }
     }
     Ok(())

@@ -114,7 +114,7 @@ impl CresoWorkspace {
             }))
             .on_action(cx.listener(Self::on_workspace_undo))
             .on_action(cx.listener(Self::on_workspace_redo));
-        Self::with_editor_actions(root, cx)
+        Self::with_editor_actions(super::navigation::with_navigation_actions(root, cx), cx)
     }
 
     /// Editing commands that act on the focused editor (formatting, cursors, line moves).

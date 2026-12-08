@@ -9,13 +9,14 @@ use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
 
 use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    FocusProjectSearch, FormatDocument, MinimizeWindow, MoveLineDown, MoveLineUp, NewTab,
-    NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow, OpenSettings,
-    QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs, SelectAllOccurrences,
-    SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen,
-    ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
-    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
-    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
+    FocusProjectSearch, FormatDocument, GoBack, GoForward, MinimizeWindow, MoveLineDown,
+    MoveLineUp, NewTab, NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder, OpenFolderInNewWindow,
+    OpenSettings, QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile, SaveFileAs,
+    SelectAllOccurrences, SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
+    ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
+    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
+    ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -111,6 +112,9 @@ fn app_menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Find in File…", Search),
             MenuItem::action("Find in Project…", FocusProjectSearch),
+            MenuItem::separator(),
+            MenuItem::action("Go Back", GoBack),
+            MenuItem::action("Go Forward", GoForward),
         ]),
         Menu::new("View").items(vec![
             MenuItem::action("Toggle Sidebar", ToggleSidebar),

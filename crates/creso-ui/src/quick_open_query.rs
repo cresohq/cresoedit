@@ -150,9 +150,10 @@ impl CresoWorkspace {
         }
     }
 
-    /// Moves the active editor caret to the 1-based `line` and `column`.
+    /// Moves the active editor caret to the 1-based `line` and `column`. A jump: Go Back
+    /// returns to where the caret was before.
     pub(crate) fn jump_to_line_in_active_editor(
-        &self,
+        &mut self,
         line: usize,
         column: usize,
         window: &mut Window,
@@ -164,6 +165,7 @@ impl CresoWorkspace {
         let target_line = u32::try_from(line.saturating_sub(1)).unwrap_or(0);
         let target_col = u32::try_from(column.saturating_sub(1)).unwrap_or(0);
         let caret = PreviewCaret::from(Position::new(target_line, target_col));
+        crate::workspace::navigation::record_jump_origin(self, cx);
         self.apply_preview_cursor(doc_id, Some(caret), true, window, cx);
         cx.notify();
     }

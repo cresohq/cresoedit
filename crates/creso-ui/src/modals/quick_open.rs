@@ -462,6 +462,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
+                crate::workspace::navigation::record_jump_origin(this, cx);
                 this.activate_open_tab(doc_id, window, cx);
             }))
             .child(
@@ -575,6 +576,7 @@ impl CresoWorkspace {
                         cx,
                     );
                 } else {
+                    crate::workspace::navigation::record_jump_origin(this, cx);
                     this.preview_file(full_path.clone(), true, None, window, cx);
                 }
             }))

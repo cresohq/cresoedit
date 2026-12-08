@@ -127,7 +127,7 @@ impl CresoWorkspace {
     /// Moves the caret of `doc_id` to a symbol picked in the Outline and focuses the editor.
     /// Ignored when another tab became active in the meantime.
     pub(crate) fn jump_to_outline_symbol(
-        &self,
+        &mut self,
         doc_id: DocumentId,
         line: usize,
         column: usize,

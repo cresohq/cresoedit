@@ -8,15 +8,15 @@ use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
 use super::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     EDITOR_CONTEXT, EditColorAtCursor, FocusProjectSearch, FoldAll, FoldAtCursor, FormatDocument,
-    MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher, OpenCresoPilot,
-    OpenFile, OpenFolder, OpenSettings, OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer,
-    ReopenClosedTab, RunTask, SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs, SelectAllOccurrences,
-    SelectNextOccurrence, SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected,
-    SidebarPasteFiles, SidebarRenameSelected, SteerAgentPrompt, TERMINAL_CONTEXT, ToggleAgentDock,
-    ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
-    ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme,
-    UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
+    GoBack, GoForward, MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher,
+    OpenCresoPilot, OpenFile, OpenFolder, OpenSettings, OpenThemePicker, PrevTab, QuickOpen,
+    RefreshExplorer, ReopenClosedTab, RunTask, SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs,
+    SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected, SidebarDeleteSelected,
+    SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected, SteerAgentPrompt,
+    TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel,
+    ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
+    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
+    ToggleTerminal, ToggleTheme, UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default keys for one user-customizable shortcut.
@@ -53,6 +53,22 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_keys: &["secondary-t", "secondary-p"],
         contexts: CTX_GLOBAL,
         build_action: || Box::new(QuickOpen),
+    },
+    ShortcutSpec {
+        id: "go_back",
+        category: "Navigation",
+        label: "Go Back",
+        default_keys: &["ctrl--"],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(GoBack),
+    },
+    ShortcutSpec {
+        id: "go_forward",
+        category: "Navigation",
+        label: "Go Forward",
+        default_keys: &["ctrl-shift--"],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(GoForward),
     },
     ShortcutSpec {
         id: "focus_project_search",

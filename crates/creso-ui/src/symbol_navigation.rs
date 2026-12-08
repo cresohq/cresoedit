@@ -34,7 +34,8 @@ const AMBIGUOUS_PICKER_URI: &str = "creso-symbol://pick";
 /// Score lead required to jump straight to the top definition without asking the user to pick.
 const UNAMBIGUOUS_SCORE_GAP: i32 = 200;
 
-/// Background project symbol index and pending ambiguous Go-to-Definition state.
+/// Code navigation state of a window: the background project symbol index, a pending ambiguous
+/// Go-to-Definition, and the Go Back / Go Forward history.
 #[derive(Default)]
 pub(crate) struct SymbolIndexState {
     pub(crate) index: Arc<RwLock<SymbolIndex>>,
@@ -42,6 +43,8 @@ pub(crate) struct SymbolIndexState {
     pub(crate) dirty: bool,
     pub(crate) pending_paths: HashSet<PathBuf>,
     pub(crate) pending_pick: Option<(String, Vec<DefinitionTarget>)>,
+    /// Where the caret was before each jump, across all panes (see `workspace::navigation`).
+    pub(crate) history: creso_core::nav_history::NavHistory,
 }
 
 /// Combined URL + lightweight project symbol provider installed on every code editor.
@@ -243,11 +246,16 @@ impl HoverProvider for EditorNavigationProvider {
 /// Builds the editor `show_document` hook that opens cross-file Go-to-Definition targets
 /// or shows the disambiguation picker when multiple definitions match equally.
 pub(crate) fn show_document_handler(workspace: WeakEntity<CresoWorkspace>) -> ShowDocumentHandler {
+    // The hook runs inside the editor's update. Both branches act once it ends, so a jump can
+    // read the editor's caret for Go Back.
     Rc::new(move |params, window, cx| {
         let uri_str = params.uri.as_str();
+        let workspace = workspace.clone();
         if uri_str == AMBIGUOUS_PICKER_URI {
-            let _ = workspace.update(cx, |ws, cx| {
-                ws.open_pending_definition_picker(window, cx);
+            window.defer(cx, move |window, cx| {
+                let _ = workspace.update(cx, |ws, cx| {
+                    ws.open_pending_definition_picker(window, cx);
+                });
             });
             return true;
         }
@@ -260,8 +268,10 @@ pub(crate) fn show_document_handler(workspace: WeakEntity<CresoWorkspace>) -> Sh
                 usize::try_from(sel.start.character).unwrap_or(0) + 1,
             )
         });
-        let _ = workspace.update(cx, |ws, cx| {
-            ws.open_file_at_location(path, line, col, window, cx);
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |ws, cx| {
+                ws.open_file_at_location(path, line, col, window, cx);
+            });
         });
         true
     })

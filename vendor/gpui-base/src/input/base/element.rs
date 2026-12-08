@@ -9174,10 +9174,14 @@ mod tests {
         let target = cx.update(|_, cx| {
             let state = editor.read(cx);
             assert_eq!(state.sticky_hits.len(), 2);
-            point(
+            let target = point(
                 state.input_bounds.origin.x + px(60.),
                 state.input_bounds.origin.y + line_height * 1.5,
-            )
+            );
+            assert_eq!(state.sticky_line_at(target), Some(2));
+            let below = point(target.x, state.input_bounds.origin.y + line_height * 3.5);
+            assert_eq!(state.sticky_line_at(below), None);
+            target
         });
         cx.simulate_mouse_down(target, MouseButton::Left, gpui::Modifiers::default());
         cx.update(|window, cx| {

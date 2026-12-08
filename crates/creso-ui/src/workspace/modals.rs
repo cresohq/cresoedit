@@ -90,6 +90,7 @@ impl CresoWorkspace {
         match items.swap_remove(clamped) {
             QuickOpenItem::OpenTab(tab) => {
                 self.dismiss_modal(window, cx);
+                crate::workspace::navigation::record_jump_origin(self, cx);
                 self.activate_open_tab(tab.doc_id, window, cx);
             }
             QuickOpenItem::ProjectFile {
@@ -108,6 +109,7 @@ impl CresoWorkspace {
                         cx,
                     );
                 } else {
+                    crate::workspace::navigation::record_jump_origin(self, cx);
                     self.preview_file(matched.full_path, true, None, window, cx);
                 }
             }
