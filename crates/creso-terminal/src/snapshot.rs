@@ -1,5 +1,7 @@
 //! Immutable snapshot types representing the visible terminal grid for UI rendering.
 
+use crate::mouse::TerminalInputModes;
+
 /// Zero-based cell coordinate inside a terminal viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TerminalCellPos {
@@ -170,6 +172,8 @@ pub struct TerminalSnapshot {
     pub scrollback_offset: usize,
     /// Number of lines kept in scrollback history above the live viewport.
     pub scrollback_len: usize,
+    /// Mouse reporting and screen modes the program has set, for routing mouse input.
+    pub input_modes: TerminalInputModes,
     /// Whether the underlying shell process is still running.
     pub is_alive: bool,
     /// Monotonically increasing revision counter incremented on every visible state change.

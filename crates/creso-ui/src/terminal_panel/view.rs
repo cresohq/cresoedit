@@ -330,10 +330,14 @@ impl TerminalView {
             .on_prepaint(move |bounds, _, _| {
                 canvas_bounds.set(Some(bounds));
             })
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
-            .on_mouse_move(cx.listener(Self::handle_mouse_move))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::handle_mouse_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::handle_mouse_up))
+            .on_any_mouse_down(cx.listener(Self::handle_mouse_down))
+            .on_mouse_move(cx.listener(Self::handle_mouse_move));
+        for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+            grid = grid
+                .on_mouse_up(button, cx.listener(Self::handle_mouse_up))
+                .on_mouse_up_out(button, cx.listener(Self::handle_mouse_up));
+        }
+        grid = grid
             .on_key_down(cx.listener(Self::handle_key_down))
             .on_scroll(cx.listener(Self::handle_scroll));
 

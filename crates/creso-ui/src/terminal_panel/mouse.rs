@@ -1,14 +1,19 @@
-//! Mouse selection and Cmd/Ctrl-click links inside the terminal canvas.
+//! Mouse selection, scrollback scrolling, and Cmd/Ctrl-click links inside the terminal canvas.
+//!
+//! Programs that asked for the mouse get it first (see [`super::mouse_report`]).
 
 use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSnapshot};
 use gpui_kit::{
-    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
+    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
+    Window,
 };
 
+use super::grid::clamp_f32_to_scroll_lines;
+use super::mouse_report::wheel_lines;
 use super::{SELECTION_DRAG_THRESHOLD, TerminalView, TerminalViewEvent, urls};
 
 impl TerminalView {
-    fn cell_at_pointer(
+    pub(super) fn cell_at_pointer(
         &self,
         position: Point<Pixels>,
         snapshot: &TerminalSnapshot,
@@ -30,6 +35,11 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.report_mouse_down(event, cx) {
+            self.focus_handle.focus(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if event.button != MouseButton::Left {
             return;
         }
@@ -102,7 +112,7 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.selecting || !event.dragging() {
+        if self.report_mouse_move(event) || !self.selecting || !event.dragging() {
             return;
         }
         let Some(snapshot) = self.active_frame().map(|frame| &frame.snapshot) else {
@@ -133,6 +143,10 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.report_mouse_up(event) {
+            cx.stop_propagation();
+            return;
+        }
         if event.button != MouseButton::Left || !self.selecting {
             return;
         }
@@ -158,5 +172,27 @@ impl TerminalView {
             }
         }
         cx.notify();
+    }
+
+    pub(super) fn handle_scroll(
+        &mut self,
+        event: &ScrollEvent,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.report_scroll(event) {
+            cx.stop_propagation();
+            return;
+        }
+        let Some(session) = self.active_session().cloned() else {
+            return;
+        };
+        let delta_lines = clamp_f32_to_scroll_lines(wheel_lines(&event.delta));
+        if delta_lines != 0 {
+            session.scroll_by(delta_lines);
+            if !self.selecting && self.selection.take().is_some() {
+                cx.notify();
+            }
+        }
     }
 }

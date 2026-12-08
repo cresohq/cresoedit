@@ -321,3 +321,35 @@ fn clear_and_width_reflow_keep_input_modes() {
     emu.resize(6, 20);
     assert!(!emu.bracketed_paste());
 }
+
+#[test]
+fn input_modes_follow_the_program() {
+    use crate::mouse::{MouseEncoding, MouseMode};
+
+    let mut emu = TerminalEmulator::new(6, 20, 100);
+    assert_eq!(emu.input_modes(), TerminalInputModes::default());
+
+    emu.process(b"\x1b[?1049h\x1b[?1h\x1b[?1002h\x1b[?1006h");
+    let modes = emu.input_modes();
+    assert_eq!(modes.mouse_mode, MouseMode::ButtonMotion);
+    assert_eq!(modes.mouse_encoding, MouseEncoding::Sgr);
+    assert!(modes.alternate_screen);
+    assert!(modes.application_cursor);
+    assert_eq!(emu.snapshot(true, 1).input_modes, modes);
+
+    emu.process(b"\x1b[?1003h\x1b[?1005h");
+    assert_eq!(emu.input_modes().mouse_mode, MouseMode::AnyMotion);
+    assert_eq!(emu.input_modes().mouse_encoding, MouseEncoding::Utf8);
+    emu.process(b"\x1b[?1003l\x1b[?9h");
+    assert_eq!(emu.input_modes().mouse_mode, MouseMode::Press);
+    emu.process(b"\x1b[?9l\x1b[?1000h");
+    assert_eq!(emu.input_modes().mouse_mode, MouseMode::PressRelease);
+
+    emu.clear_screen();
+    assert_eq!(emu.input_modes().mouse_mode, MouseMode::PressRelease);
+
+    emu.process(b"\x1b[?1000l\x1b[?1049l");
+    let modes = emu.input_modes();
+    assert_eq!(modes.mouse_mode, MouseMode::Off);
+    assert!(!modes.alternate_screen);
+}
