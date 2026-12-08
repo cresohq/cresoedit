@@ -48,6 +48,7 @@ use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_work
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
+pub(crate) use conversation::{linkify_markdown_urls, open_agent_markdown_link};
 pub(crate) use dock::provider_icon;
 pub(crate) use events::{
     Effect, TurnOutcome, event_session_id, is_cancel_reason, reduce_agent_event,

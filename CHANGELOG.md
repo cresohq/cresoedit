@@ -9,6 +9,7 @@ new version heading.
 
 - Open Creso Pilot from the keyboard with `Cmd+Alt+P` (`Ctrl+Alt+P` or `Super+Alt+P` on Linux): it shows the Pilot of the window's project in the fullscreen AI workspace, and pressing it again while the Pilot is shown closes the workspace. The shortcut can be changed in Settings → Shortcuts, and **Creso Pilot: Open** is also in Quick Open's `>` commands.
 - Settings → **Open config.toml in editor** now shows the file while Creso Pilot or another fullscreen AI workspace view is open: it leaves the AI workspace and brings `config.toml` to the front as the focused tab, instead of opening it hidden behind the Pilot. Reopening the AI workspace still shows Creso Pilot.
+- The **Manual tests** list in Creso Pilot is now selectable: select a heading or a test step with the mouse and copy it with `Cmd+C` (`Ctrl+C` on Linux) or Edit → Copy. The notes show as Markdown like in the agent chat (numbered steps, inline code, code blocks, clickable links), and every code block has a **Copy** button that copies just the command.
 
 ### Shortcuts
 

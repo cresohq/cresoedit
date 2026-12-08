@@ -18,6 +18,7 @@ use creso_pilot::{
 use gpui_kit::{Context, EventEmitter, Task};
 
 use super::archive::ArchiveState;
+use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
 use crate::pull_requests::gh_status::SharedGhStatus;
 
@@ -74,7 +75,10 @@ pub(crate) struct PilotProject {
     pub(crate) finished_count: u64,
     /// Failed issues queued again, taken before the rest of the queue.
     pub(crate) retries: BTreeMap<u64, RetryRequest>,
+    /// Set through [`Self::set_manual_tests`], which keeps `manual_test_texts` in step.
     pub(crate) manual_tests: ManualTestList,
+    /// Display text of `manual_tests`, built once per load and reused on every render.
+    pub(crate) manual_test_texts: Vec<ManualTestText>,
     pub(crate) error: Option<String>,
     /// Why the last Play stopped right away; kept until the next Play or a queue change.
     pub(crate) stop_notice: Option<StopReason>,
@@ -117,6 +121,7 @@ impl PilotProject {
             finished_count: 0,
             retries: BTreeMap::new(),
             manual_tests: ManualTestList::default(),
+            manual_test_texts: Vec::new(),
             error: None,
             stop_notice: None,
             retry_at: None,
@@ -163,7 +168,7 @@ impl PilotProject {
                     }
                 }
                 pilot.results = results.unwrap_or_default();
-                pilot.manual_tests = tests.unwrap_or_default();
+                pilot.set_manual_tests(tests.unwrap_or_default());
                 pilot.workflow = workflow.ok().flatten();
                 // The Pilot view is open and waited for the settings: show the queue now.
                 if std::mem::take(&mut pilot.queue_on_load)
@@ -269,6 +274,12 @@ impl PilotProject {
         self.load_queue(false, cx);
     }
 
+    /// Replaces the manual test list and rebuilds its display text.
+    fn set_manual_tests(&mut self, list: ManualTestList) {
+        self.manual_test_texts = manual_test_texts(&list);
+        self.manual_tests = list;
+    }
+
     /// Applies a change to the manual test list file (re-read first, so edits made in the
     /// editor are kept) and shows the result.
     pub(crate) fn edit_manual_tests(&self, op: ManualTestOp, cx: &Context<'_, Self>) {
@@ -280,7 +291,7 @@ impl PilotProject {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 match result {
-                    Ok(list) => pilot.manual_tests = list,
+                    Ok(list) => pilot.set_manual_tests(list),
                     Err(err) => pilot.error = Some(err.to_string()),
                 }
                 pilot.changed(cx);
@@ -302,7 +313,7 @@ impl PilotProject {
             if let Ok(list) = task.await {
                 let _ = this.update(cx, |pilot, cx| {
                     if pilot.manual_tests != list {
-                        pilot.manual_tests = list;
+                        pilot.set_manual_tests(list);
                         pilot.changed(cx);
                     }
                 });
