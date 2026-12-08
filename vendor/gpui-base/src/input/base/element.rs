@@ -3425,6 +3425,14 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         let shaped = window
             .text_system()
             .shape_line(sub_line, font_size, &line_runs, None);
+        if !state.long_lines.borrow_mut().check_window(
+            line.buffer_line,
+            &cells,
+            range.clone(),
+            &shaped,
+        ) {
+            return None;
+        }
         let has_background = has_background(&line_runs);
         Some(
             LineLayout::new()
@@ -5205,8 +5213,6 @@ pub(super) fn runs_for_range(
     result
 }
 
-/// Start offsets of `runs`, so a row deep into a long line finds its runs without rescanning
-/// every run before it.
 /// CresoEdit patch: where a windowed line sits in the current layout.
 struct WindowedLine<'a> {
     visible_index: usize,
@@ -5215,6 +5221,8 @@ struct WindowedLine<'a> {
     run_offset: usize,
 }
 
+/// Start offsets of `runs`, so a row deep into a long line finds its runs without rescanning
+/// every run before it.
 struct RunIndex<'a> {
     runs: &'a [TextRun],
     starts: Vec<usize>,
