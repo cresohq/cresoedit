@@ -234,7 +234,7 @@ impl Render for ChatTabStripView {
 
         let tabs = sessions
             .iter()
-            .map(|session| this.render_agent_session_tab(session, false, cx));
+            .map(|session| this.render_agent_session_tab(session, false, false, cx));
         let row = self.render_row(compact, tabs);
 
         let background = cx.theme().sidebar;

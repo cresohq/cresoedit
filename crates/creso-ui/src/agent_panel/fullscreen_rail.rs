@@ -8,13 +8,14 @@ use std::cell::RefCell;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, Theme};
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
+    AnyElement, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement,
+    ScrollHandle, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
+    relative, rems,
 };
 
-use super::AgentPanelView;
+use super::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::open_order::newest_first;
 
 /// Width of the pinned rail and the peek overlay.
@@ -80,6 +81,26 @@ fn reveal_step(revealed: Option<&str>, chat: Option<&str>, index: Option<usize>)
         (Some(_), None) => Reveal::Keep,
         (None, _) => Reveal::Forget,
     }
+}
+
+/// Background and border of a chat row. A selected row gets the list selection surface; the
+/// shown chat keeps its primary border (and, in the row, the bold title) either way.
+pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsla, Hsla) {
+    let bg = if selected {
+        theme.sidebar_accent
+    } else if is_active {
+        theme.primary.opacity(0.28)
+    } else {
+        theme.transparent
+    };
+    let border = if is_active {
+        theme.primary
+    } else if selected {
+        theme.primary.opacity(0.45)
+    } else {
+        theme.transparent
+    };
+    (bg, border)
 }
 
 impl AgentPanelView {
@@ -180,12 +201,25 @@ impl AgentPanelView {
             .into_any_element()
     }
 
+    /// The active chats in the order the rail lists them (newest first).
+    fn rail_sessions<'a>(&'a self, cx: &'a App) -> Vec<&'a AgentSessionState> {
+        newest_first(self.visible_agent_sessions(cx), |session| {
+            session.opened_at_ms
+        })
+    }
+
+    /// Chat ids of [`Self::rail_sessions`], for Shift-click ranges and bulk archive.
+    pub(super) fn rail_chat_order(&self, cx: &App) -> Vec<String> {
+        self.rail_sessions(cx)
+            .into_iter()
+            .map(|session| session.chat_id.clone())
+            .collect()
+    }
+
     fn render_fullscreen_rail(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let visible = newest_first(self.visible_agent_sessions(cx), |session| {
-            session.opened_at_ms
-        });
+        let visible = self.rail_sessions(cx);
         let archived_count = self.visible_archived_chats(cx).len();
 
         let active_chat = self.state.active_chat_id.as_deref();
@@ -215,8 +249,12 @@ impl AgentPanelView {
                     .child("Start an agent above to begin."),
             );
         } else {
+            let selection = &self.state.rail_selection;
+            let marks = selection.shows_marks(visible.iter().map(|s| s.chat_id.as_str()));
             for state in &visible {
-                active_rows = active_rows.child(self.render_agent_session_tab(state, true, cx));
+                let selected = marks && selection.contains(&state.chat_id);
+                active_rows =
+                    active_rows.child(self.render_agent_session_tab(state, true, selected, cx));
             }
         }
         let active_list = div()
