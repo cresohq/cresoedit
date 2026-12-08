@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use creso_core::atomic_write;
+use creso_core::{EditorSession, atomic_write};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -62,8 +62,21 @@ impl ProjectSearchSession {
     }
 }
 
+/// The part of a [`ProjectEntry`] that follows the user's work in it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProjectSession {
+    /// File paths open in tabs.
+    pub open_files: Vec<PathBuf>,
+    /// Directories expanded in the file tree sidebar.
+    pub expanded_dirs: Vec<PathBuf>,
+    /// Project Search fields and history.
+    pub search: ProjectSearchSession,
+    /// Split panes and file positions.
+    pub editor: EditorSession,
+}
+
 /// A single saved project managed by CresoEdit.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectEntry {
     /// Display name shown in the Project Manager and sidebar header.
     pub name: String,
@@ -87,6 +100,13 @@ pub struct ProjectEntry {
     /// Last Project Search fields and ↑/↓ history for this workspace.
     #[serde(default)]
     pub search: ProjectSearchSession,
+    /// Split panes and each open file's caret and scroll position.
+    #[serde(
+        default,
+        deserialize_with = "creso_core::editor_session::deserialize_lenient",
+        skip_serializing_if = "EditorSession::is_empty"
+    )]
+    pub editor: EditorSession,
 }
 
 impl ProjectEntry {
@@ -337,6 +357,7 @@ impl ProjectStore {
             open_files: Vec::new(),
             expanded_dirs: Vec::new(),
             search: ProjectSearchSession::default(),
+            editor: EditorSession::default(),
         };
         self.projects.push(entry.clone());
         self.active_project = Some(canonical);
@@ -391,16 +412,17 @@ impl ProjectStore {
         self.projects.len() < before
     }
 
-    /// Persists open tabs, expanded directories, and Project Search state for a saved project.
+    /// Persists open tabs, split layout, expanded directories, and Project Search state for a
+    /// saved project.
     ///
     /// Returns `true` if any stored field changed, so callers can skip redundant disk writes.
-    pub fn update_session(
-        &mut self,
-        root_path: &Path,
-        open_files: Vec<PathBuf>,
-        expanded_dirs: Vec<PathBuf>,
-        mut search: ProjectSearchSession,
-    ) -> bool {
+    pub fn update_session(&mut self, root_path: &Path, session: ProjectSession) -> bool {
+        let ProjectSession {
+            open_files,
+            expanded_dirs,
+            mut search,
+            editor,
+        } = session;
         search.clamp();
         let normalized = canonicalize_or_owned(root_path);
         if let Some(entry) = self
@@ -411,12 +433,14 @@ impl ProjectStore {
             if entry.open_files == open_files
                 && entry.expanded_dirs == expanded_dirs
                 && entry.search == search
+                && entry.editor == editor
             {
                 return false;
             }
             entry.open_files = open_files;
             entry.expanded_dirs = expanded_dirs;
             entry.search = search;
+            entry.editor = editor;
             return true;
         }
         false

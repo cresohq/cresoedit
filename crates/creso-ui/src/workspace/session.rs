@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 
 use super::CresoWorkspace;
 
+pub(crate) mod editor_state;
+pub(crate) use editor_state::RestoredTabs;
+
 use crate::app_state;
 use creso_core::{Document, DocumentId, WindowSession};
 use gpui_kit::{App, Context, Window};
@@ -22,26 +25,40 @@ impl CresoWorkspace {
             .or_else(|| self.tabs.active_document().map(Document::id))
     }
 
+    /// This window's session with fresh file positions, for saving it now.
     pub(crate) fn snapshot_window_session(&self, window: &Window, cx: &App) -> WindowSession {
+        let mut session = self.snapshot_window_layout(window, cx);
+        if !self.tabs.documents().is_empty() {
+            session.editor = editor_state::capture(self, cx);
+        }
+        session
+    }
+
+    /// This window's session without file positions: reads no editor, so it is cheap enough for
+    /// every title update.
+    fn snapshot_window_layout(&self, window: &Window, cx: &App) -> WindowSession {
         let project_path = self
             .explorer
             .tree
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| self.pending_project_path.clone());
-        let open_files =
-            if self.tabs.documents().is_empty() && !self.pending_restore_files.is_empty() {
-                self.pending_restore_files.clone()
-            } else {
-                self.open_file_paths()
-            };
+        let restoring = self.tabs.documents().is_empty() && !self.pending_restore.is_empty();
+        let (open_files, editor) = if restoring {
+            (
+                self.pending_restore.files.clone(),
+                self.pending_restore.editor.clone(),
+            )
+        } else {
+            (self.open_file_paths(), editor_state::capture_layout(self))
+        };
         let active_file = self
             .active_focused_document()
             .and_then(Document::path)
             .map(Path::to_path_buf)
             .or_else(|| {
                 if self.tabs.documents().is_empty() {
-                    self.pending_restore_active.clone()
+                    self.pending_restore.active.clone()
                 } else {
                     None
                 }
@@ -52,12 +69,21 @@ impl CresoWorkspace {
             open_files,
             active_file,
             geometry,
+            editor,
         }
     }
 
+    /// Tracks this window's session; writes it only when tabs, panes, or geometry changed.
     pub(super) fn sync_window_session(&self, window: &Window, cx: &mut Context<'_, Self>) {
+        let snapshot = self.snapshot_window_layout(window, cx);
+        app_state::update_window_snapshot(self.window_id, snapshot, false, cx);
+    }
+
+    /// Like [`Self::sync_window_session`], but also saves where the caret and scroll of each
+    /// file are. Runs at session save points, not on every edit.
+    pub(super) fn save_window_session(&self, window: &Window, cx: &mut Context<'_, Self>) {
         let snapshot = self.snapshot_window_session(window, cx);
-        app_state::update_window_snapshot(self.window_id, snapshot, cx);
+        app_state::update_window_snapshot(self.window_id, snapshot, true, cx);
     }
 
     pub(super) fn update_window_title(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -116,6 +142,6 @@ impl CresoWorkspace {
             return;
         }
         let active = files.last().cloned();
-        self.open_project_with_restore_async(dir, files, active, window, cx);
+        self.open_project_with_restore_async(dir, RestoredTabs::plain(files, active), window, cx);
     }
 }

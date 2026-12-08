@@ -1,4 +1,5 @@
 use super::CresoWorkspace;
+use super::session::RestoredTabs;
 
 use crate::actions::{
     CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory,
@@ -354,13 +355,8 @@ impl CresoWorkspace {
                     // Opening it as the active tab leaves the fullscreen AI workspace (e.g.
                     // Creso Pilot) and focuses the editor; a failed load keeps the view and
                     // reports the error in the status bar.
-                    ws.open_paths_with_active_async(
-                        vec![path.clone()],
-                        Some(path),
-                        false,
-                        window,
-                        cx,
-                    );
+                    let restore = RestoredTabs::plain(vec![path.clone()], Some(path));
+                    ws.open_paths_with_active_async(restore, false, window, cx);
                     ws.set_info("Opened config.toml (save to apply changes)");
                     cx.notify();
                 }

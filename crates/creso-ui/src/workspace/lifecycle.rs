@@ -1,5 +1,6 @@
 //! Window lifecycle: restore, close hooks, runtime teardown, and status notices.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use creso_core::{ConfigNotice, LogLevel, WindowSession};
@@ -9,6 +10,19 @@ use super::focus_fallback::{self, FocusTarget};
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 use crate::launch::new_files;
+
+use super::session::RestoredTabs;
+
+/// Drops the files of `restore` that cannot open (any more). Background executor only.
+fn keep_openable(restore: &mut RestoredTabs, new: &HashSet<PathBuf>) {
+    restore
+        .files
+        .retain(|path| new_files::is_openable(path, new));
+    restore.active = restore
+        .active
+        .take()
+        .filter(|path| new_files::is_openable(path, new));
+}
 
 /// A notice the first workspace window shows after launch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,9 +78,13 @@ impl CresoWorkspace {
         let bounds_sub = cx.observe_window_bounds(window, |this, window, cx| {
             this.sync_window_session(window, cx);
         });
+        // Leaving the window (for another window or app) is a save point for caret and scroll
+        // positions too.
         let activation_sub = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.sync_window_session(window, cx);
+            } else {
+                this.save_window_session(window, cx);
             }
         });
         // Safety net: when the focused element disappears, keep the keys flowing through the
@@ -118,19 +136,20 @@ impl CresoWorkspace {
         initial_session: Option<&WindowSession>,
         window: &Window,
         cx: &Context<'_, Self>,
-    ) -> (Option<PathBuf>, Vec<PathBuf>, Option<PathBuf>) {
+    ) -> (Option<PathBuf>, RestoredTabs) {
         let restored_project = initial_session.and_then(|session| session.project_path.clone());
-        let restored_files: Vec<PathBuf> =
-            initial_session.map_or_default(|session| session.open_files.clone());
-        let restored_active = initial_session.and_then(|session| session.active_file.clone());
+        let restored = initial_session.map_or_default(|session| RestoredTabs {
+            files: session.open_files.clone(),
+            active: session.active_file.clone(),
+            editor: session.editor.clone(),
+        });
         // A launch may ask for files that do not exist yet; they open as empty tabs.
-        let new = new_files::among(&restored_files, cx);
+        let new = new_files::among(&restored.files, cx);
 
         if let Some(project_root) = restored_project.clone() {
-            let files = restored_files.clone();
-            let active = restored_active.clone();
+            let mut restore = restored.clone();
             cx.spawn_in(window, async move |this, cx| {
-                let (project_ok, files, active) = cx
+                let (project_ok, restore) = cx
                     .background_executor()
                     .spawn(
                         #[expect(
@@ -139,12 +158,8 @@ impl CresoWorkspace {
                         )]
                         async move {
                             let project_ok = project_root.is_dir();
-                            let files: Vec<PathBuf> = files
-                                .into_iter()
-                                .filter(|path| new_files::is_openable(path, &new))
-                                .collect();
-                            let active = active.filter(|path| new_files::is_openable(path, &new));
-                            (project_ok.then_some(project_root), files, active)
+                            keep_openable(&mut restore, &new);
+                            (project_ok.then_some(project_root), restore)
                         },
                     )
                     .await;
@@ -152,36 +167,31 @@ impl CresoWorkspace {
                     return;
                 };
                 let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.open_project_with_restore_async(&project_root, files, active, window, cx);
+                    ws.open_project_with_restore_async(&project_root, restore, window, cx);
                 });
             })
             .detach();
-        } else if !restored_files.is_empty() {
-            let files = restored_files.clone();
-            let active = restored_active.clone();
+        } else if !restored.is_empty() {
+            let mut restore = restored.clone();
             cx.spawn_in(window, async move |this, cx| {
-                let (files, active) = cx
+                let restore = cx
                     .background_executor()
                     .spawn(async move {
-                        let files: Vec<PathBuf> = files
-                            .into_iter()
-                            .filter(|path| new_files::is_openable(path, &new))
-                            .collect();
-                        let active = active.filter(|path| new_files::is_openable(path, &new));
-                        (files, active)
+                        keep_openable(&mut restore, &new);
+                        restore
                     })
                     .await;
-                if files.is_empty() {
+                if restore.is_empty() {
                     return;
                 }
                 let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.open_paths_with_active_async(files, active, true, window, cx);
+                    ws.open_paths_with_active_async(restore, true, window, cx);
                 });
             })
             .detach();
         }
 
-        (restored_project, restored_files, restored_active)
+        (restored_project, restored)
     }
 
     pub(crate) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {

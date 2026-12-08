@@ -99,7 +99,7 @@ impl CresoWorkspace {
         let git_commit_input = Self::create_git_commit_input(window, cx);
         let search = Self::create_search_state(window, cx);
         let focus_handle = Self::schedule_startup_tasks(window, cx);
-        let (pending_project_path, pending_restore_files, pending_restore_active) =
+        let (pending_project_path, pending_restore) =
             Self::schedule_initial_restore(initial_session, window, cx);
         let initial_sidebar_tab =
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
@@ -176,8 +176,7 @@ impl CresoWorkspace {
             tab_bar: TabBarUiState::default(),
             pending_project_path,
             project_open_task: None,
-            pending_restore_files,
-            pending_restore_active,
+            pending_restore,
             symbols: crate::symbol_navigation::SymbolIndexState::default(),
             sidebar_tab: initial_sidebar_tab,
             extensions: extensions::ExtensionSidebar::new(window, cx),

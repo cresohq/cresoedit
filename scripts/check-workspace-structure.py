@@ -12,7 +12,7 @@ impl_files = sum(
     for path in src.rglob("*.rs")
 )
 for label, count, limit in [
-    ("CresoWorkspace fields", fields, 34),
+    ("CresoWorkspace fields", fields, 33),
     ("Files implementing CresoWorkspace", impl_files, 110),
 ]:
     print(f"{label}: {count}/{limit}")

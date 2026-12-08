@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use creso_core::{AppConfig, AppMetadata, AppSession, WindowSession};
+use creso_core::{AppConfig, AppMetadata, AppSession, EditorSession, WindowSession};
 use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
 use tracing_subscriber::prelude::*;
 
@@ -78,6 +78,35 @@ impl Harness {
         extra: &str,
         cx: &TestAppContext,
     ) -> Self {
+        Self::boot_inner(
+            scenario,
+            open,
+            configure,
+            extra,
+            |_| EditorSession::default(),
+            cx,
+        )
+    }
+
+    /// Like [`Self::boot`], restoring the panes and file positions `editor` returns for the
+    /// project folder.
+    pub(super) fn boot_restoring(
+        scenario: &str,
+        open: OpenFile,
+        editor: impl FnOnce(&Path) -> EditorSession,
+        cx: &TestAppContext,
+    ) -> Self {
+        Self::boot_inner(scenario, open, |_| {}, "", editor, cx)
+    }
+
+    fn boot_inner(
+        scenario: &str,
+        open: OpenFile,
+        configure: impl FnOnce(&mut AppConfig),
+        extra: &str,
+        editor: impl FnOnce(&Path) -> EditorSession,
+        cx: &TestAppContext,
+    ) -> Self {
         let home = sandbox_home();
         let project = write_project(&home.join("projects").join(scenario));
         let main = project.join("src/main.rs");
@@ -93,7 +122,8 @@ impl Harness {
             OpenFile::MainAndLong => vec![main, long],
             OpenFile::Pdf => vec![project.join("paper.pdf")],
         };
-        write_user_files(&project, &files, configure);
+        let editor = editor(&project);
+        write_user_files(&project, &files, editor, configure);
         if !extra.is_empty() {
             prepend_to_config(extra);
         }
@@ -355,7 +385,12 @@ fn write_project(project: &Path) -> PathBuf {
 
 /// Writes config and session files so the app restores `files` in `project` on boot, with the
 /// first one active.
-fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&mut AppConfig)) {
+fn write_user_files(
+    project: &Path,
+    files: &[PathBuf],
+    editor: EditorSession,
+    configure: impl FnOnce(&mut AppConfig),
+) {
     let mut config = AppConfig {
         onboarding_completed: true,
         sidebar_visible: true,
@@ -373,7 +408,8 @@ fn write_user_files(project: &Path, files: &[PathBuf], configure: impl FnOnce(&m
             project_path: Some(project.to_path_buf()),
             open_files: files.to_vec(),
             active_file: files.first().cloned(),
-            geometry: None,
+            editor,
+            ..WindowSession::default()
         }],
         ..AppSession::default()
     };

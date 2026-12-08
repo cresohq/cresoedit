@@ -39,6 +39,8 @@ mod image_viewer;
 mod input_history;
 mod lifecycle;
 pub(crate) use lifecycle::StartupNotice;
+#[cfg(test)]
+pub(crate) use session::editor_state;
 pub(crate) mod markdown_preview;
 mod modals;
 pub(crate) mod navigation;
@@ -166,8 +168,8 @@ pub(crate) struct CresoWorkspace {
     pub(crate) tab_bar: TabBarUiState,
     pending_project_path: Option<PathBuf>,
     project_open_task: Option<Task<()>>,
-    pending_restore_files: Vec<PathBuf>,
-    pending_restore_active: Option<PathBuf>,
+    /// Tabs of the last session while they are still opening.
+    pending_restore: session::RestoredTabs,
     pub(crate) symbols: crate::symbol_navigation::SymbolIndexState,
     pub(crate) sidebar_tab: SidebarTab,
     extensions: extensions::ExtensionSidebar,

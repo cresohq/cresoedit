@@ -537,16 +537,16 @@ fn cascaded_window_bounds(
 ///
 /// Compares before writing: every `update_global` counts as a change and rebuilds the views that
 /// read `AppState` (AGENTS.md §3.2), and instant autosave syncs the snapshot on every keystroke.
-pub(crate) fn update_window_snapshot(window_id: WindowId, snapshot: WindowSession, cx: &mut App) {
+/// Without `views`, file positions are neither compared nor replaced (see [`WindowSession`]).
+pub(crate) fn update_window_snapshot(id: WindowId, next: WindowSession, views: bool, cx: &mut App) {
     let changed = cx.try_global::<AppState>().is_some_and(|state| {
-        let tracked = state.windows.iter().find(|t| t.window_id == window_id);
-        !state.quitting && tracked.is_some_and(|tracked| tracked.last_snapshot != snapshot)
+        let tracked = state.windows.iter().find(|t| t.window_id == id);
+        !state.quitting && tracked.is_some_and(|t| t.last_snapshot.differs_from(&next, views))
     });
     if changed {
         cx.update_global::<AppState, _>(|state, _| {
-            let tracked = state.windows.iter_mut().find(|t| t.window_id == window_id);
-            if let Some(tracked) = tracked {
-                tracked.last_snapshot = snapshot;
+            if let Some(tracked) = state.windows.iter_mut().find(|t| t.window_id == id) {
+                tracked.last_snapshot.replace_with(next, views);
             }
         });
         persist_current_session_async(cx);
@@ -620,12 +620,7 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
         Vec::with_capacity(tracked_handles.len());
-    let mut refreshed_projects: Vec<(
-        PathBuf,
-        Vec<PathBuf>,
-        Vec<PathBuf>,
-        creso_projects::ProjectSearchSession,
-    )> = Vec::new();
+    let mut refreshed_projects: Vec<(PathBuf, creso_projects::ProjectSession)> = Vec::new();
 
     for (window_id, handle, weak_ws) in tracked_handles {
         let updated = handle.update(cx, |_, window, cx| {
@@ -663,10 +658,8 @@ fn handle_app_quit(cx: &mut App) -> Task<()> {
                     tracked.last_snapshot = snapshot;
                 }
             }
-            for (root, open_files, expanded_dirs, search) in refreshed_projects {
-                state
-                    .project_store
-                    .update_session(&root, open_files, expanded_dirs, search);
+            for (root, session) in refreshed_projects {
+                state.project_store.update_session(&root, session);
             }
 
             let session = if state.windows.is_empty() {
@@ -896,22 +889,18 @@ fn persist_project_store(state: &AppState) {
     }
 }
 
-/// Updates saved tabs, expanded directories, and Project Search state for `root_path`.
+/// Updates saved tabs, split layout, expanded directories, and Project Search state for
+/// `root_path`.
 pub(crate) fn update_project_session(
     root_path: &Path,
-    open_files: Vec<PathBuf>,
-    expanded_dirs: Vec<PathBuf>,
-    search: creso_projects::ProjectSearchSession,
+    session: creso_projects::ProjectSession,
     cx: &mut App,
 ) {
     if !cx.has_global::<AppState>() {
         return;
     }
     cx.update_global::<AppState, _>(|state, _| {
-        if state
-            .project_store
-            .update_session(root_path, open_files, expanded_dirs, search)
-        {
+        if state.project_store.update_session(root_path, session) {
             persist_project_store(state);
         }
     });

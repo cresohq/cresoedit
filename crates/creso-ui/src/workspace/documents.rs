@@ -10,6 +10,7 @@ use creso_core::{Document, DocumentId, DropZone, LanguageId, OpenOutcome, PaneId
 use gpui_kit::component::input::Position;
 use gpui_kit::{Context, Window};
 
+use super::session::RestoredTabs;
 use super::{CresoWorkspace, ImageViewMode};
 
 /// Where to place the caret when opening a file, and optionally how many characters to select.
@@ -543,20 +544,20 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        open_paths::open_paths(paths, None, false, window, cx);
+        open_paths::open_paths(RestoredTabs::plain(paths, None), false, window, cx);
     }
 
-    /// Opens `paths` as tabs; `active_file` comes to the front.
+    /// Opens the `restore` tabs: its active file comes to the front, and its saved panes and
+    /// file positions come back.
     pub(super) fn open_paths_with_active_async(
         &self,
-        paths: Vec<PathBuf>,
-        active_file: Option<PathBuf>,
+        restore: RestoredTabs,
         restore_agent_focus: bool,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        open_paths::open_paths(paths, active_file, restore_agent_focus, window, cx);
+        open_paths::open_paths(restore, restore_agent_focus, window, cx);
     }
 
     pub(crate) fn request_close_tab_in_pane(
@@ -630,12 +631,13 @@ impl CresoWorkspace {
             super::image_viewer::invalidate_path_image_cache(&path, cx);
         }
         let is_markdown_preview = self.markdown_previews.contains_key(&doc_id);
+        let view = super::session::editor_state::file_view(self, doc_id, cx);
         self.close_markdown_preview_for_tab(doc_id);
         self.layout.remove_doc_everywhere(doc_id);
         if let Some(closed_doc) = self.tabs.close_by_id(doc_id)
             && !is_markdown_preview
         {
-            self.tabs.record_closed_tab(&closed_doc);
+            self.tabs.record_closed_tab(&closed_doc, view);
         }
         self.extensions.forget_document(doc_id);
         self.editors.remove(&doc_id);
@@ -668,7 +670,9 @@ impl CresoWorkspace {
                 if !path.exists() {
                     continue;
                 }
-                self.open_paths_async(vec![path], window, cx);
+                let mut restore = RestoredTabs::plain(vec![path.clone()], Some(path));
+                restore.editor.files.extend(entry.view);
+                self.open_paths_with_active_async(restore, false, window, cx);
                 return;
             }
 

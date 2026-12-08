@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{CoreError, Document, DocumentId, LanguageId};
+use crate::{CoreError, Document, DocumentId, FileView, LanguageId};
 
 /// Outcome of requesting to open a file in [`TabManager`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub struct ClosedTabEntry {
     pub language: LanguageId,
     /// Saved text content when reopening an unsaved untitled/scratch tab.
     pub content: Option<String>,
+    /// Caret and scroll position of a file-backed tab when it closed.
+    pub view: Option<FileView>,
 }
 
 /// Manages the ordered list of open [`Document`] tabs and the active selection.
@@ -277,8 +279,9 @@ impl TabManager {
         Some(removed)
     }
 
-    /// Records a closed document onto the reopen stack (ignoring empty untitled buffers).
-    pub fn record_closed_tab(&mut self, doc: &Document) {
+    /// Records a closed document onto the reopen stack (ignoring empty untitled buffers), with
+    /// the caret and scroll position `view` of a file-backed tab.
+    pub fn record_closed_tab(&mut self, doc: &Document, view: Option<FileView>) {
         let entry = if let Some(path) = doc.path() {
             let normalized = normalize_path(path);
             self.closed_history.retain(|existing| {
@@ -292,6 +295,7 @@ impl TabManager {
                 title: doc.display_name(),
                 language: doc.language(),
                 content: None,
+                view,
             }
         } else {
             let text = doc.text();
@@ -303,6 +307,7 @@ impl TabManager {
                 title: doc.display_name(),
                 language: doc.language(),
                 content: Some(text),
+                view: None,
             }
         };
 

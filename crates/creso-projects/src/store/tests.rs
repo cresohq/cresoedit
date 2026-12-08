@@ -1,9 +1,11 @@
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 
+use creso_core::{EditorSession, FileView, LayoutNode, SavedAxis};
 use tempfile::tempdir;
 
-use super::{MAX_COMMIT_HISTORY, ProjectStore};
+use super::{MAX_COMMIT_HISTORY, ProjectSession, ProjectStore};
 
 #[test]
 fn commit_messages_survive_reload_and_are_separate_for_each_repo() -> Result<(), Box<dyn Error>> {
@@ -94,18 +96,21 @@ fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
     assert!(store.rename(&proj_a, "Alpha Core"));
     store.update_session(
         &proj_a,
-        vec![proj_a.join("main.rs")],
-        vec![proj_a.join("src")],
-        super::ProjectSearchSession {
-            query: String::from("TODO"),
-            include: String::from("*.rs"),
-            exclude: String::from("target"),
-            case_sensitive: false,
-            regex: true,
-            whole_word: true,
-            query_history: vec![String::from("FIXME"), String::from("TODO")],
-            include_history: vec![String::from("*.rs")],
-            exclude_history: Vec::new(),
+        ProjectSession {
+            open_files: vec![proj_a.join("main.rs")],
+            expanded_dirs: vec![proj_a.join("src")],
+            search: super::ProjectSearchSession {
+                query: String::from("TODO"),
+                include: String::from("*.rs"),
+                exclude: String::from("target"),
+                case_sensitive: false,
+                regex: true,
+                whole_word: true,
+                query_history: vec![String::from("FIXME"), String::from("TODO")],
+                include_history: vec![String::from("*.rs")],
+                exclude_history: Vec::new(),
+            },
+            editor: EditorSession::default(),
         },
     );
     store.save()?;
@@ -162,13 +167,127 @@ fn update_session_reports_false_when_nothing_changed() -> Result<(), Box<dyn Err
     let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
     store.add_or_open(&proj)?;
 
-    let files = vec![proj.join("src/main.rs")];
-    let dirs = vec![proj.join("src")];
-    let search = super::ProjectSearchSession {
-        query: String::from("needle"),
-        ..super::ProjectSearchSession::default()
+    let mut session = ProjectSession {
+        open_files: vec![proj.join("src/main.rs")],
+        expanded_dirs: vec![proj.join("src")],
+        search: super::ProjectSearchSession {
+            query: String::from("needle"),
+            ..super::ProjectSearchSession::default()
+        },
+        editor: EditorSession::default(),
     };
-    assert!(store.update_session(&proj, files.clone(), dirs.clone(), search.clone()));
-    assert!(!store.update_session(&proj, files, dirs, search));
+    assert!(store.update_session(&proj, session.clone()));
+    assert!(!store.update_session(&proj, session.clone()));
+    // A moved caret is a change; the same caret again is not.
+    session.editor.files.push(FileView {
+        path: proj.join("src/main.rs"),
+        line: 4,
+        ..FileView::default()
+    });
+    assert!(store.update_session(&proj, session.clone()));
+    assert!(!store.update_session(&proj, session));
+    Ok(())
+}
+
+fn sample_editor(root: &Path) -> EditorSession {
+    EditorSession {
+        layout: vec![
+            LayoutNode::split(SavedAxis::Vertical, 0.3),
+            LayoutNode::pane(
+                vec![root.join("a.rs"), root.join("b.rs")],
+                Some(root.join("b.rs")),
+            ),
+            LayoutNode::pane(vec![root.join("c.rs")], None),
+        ],
+        focused_pane: 1,
+        files: vec![FileView {
+            path: root.join("b.rs"),
+            line: 40,
+            column: 2,
+            anchor_line: Some(38),
+            anchor_column: Some(0),
+            scroll_top: 512,
+        }],
+    }
+}
+
+#[test]
+fn editor_layout_survives_save_and_reload() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    let proj = temp.path().join("demo");
+    fs::create_dir_all(&proj)?;
+    let mut store = ProjectStore::load(store_path.clone())?;
+    store.add_or_open(&proj)?;
+    let editor = sample_editor(&proj);
+    let session = ProjectSession {
+        open_files: vec![proj.join("a.rs"), proj.join("b.rs"), proj.join("c.rs")],
+        editor: editor.clone(),
+        ..ProjectSession::default()
+    };
+    assert!(store.update_session(&proj, session));
+    store.save()?;
+
+    let reloaded = ProjectStore::load(store_path)?;
+    let entry = reloaded.get(&proj).ok_or("project missing")?;
+    assert_eq!(entry.editor, editor);
+    assert_eq!(entry.open_files.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn project_file_without_or_with_a_damaged_editor_layout_still_loads() -> Result<(), Box<dyn Error>>
+{
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    fs::write(
+        &store_path,
+        "[[projects]]\nname = \"old\"\nroot_path = \"/tmp/old\"\nopen_files = [\"/tmp/old/a.rs\"]\n\n\
+         [[projects]]\nname = \"damaged\"\nroot_path = \"/tmp/damaged\"\n\
+         open_files = [\"/tmp/damaged/a.rs\"]\neditor = \"not a table\"\n",
+    )?;
+    let store = ProjectStore::load(store_path)?;
+    for name in ["old", "damaged"] {
+        let entry = store
+            .sorted_projects()
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .ok_or("project missing")?;
+        assert_eq!(entry.open_files.len(), 1);
+        assert!(entry.editor.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn project_file_written_with_a_layout_reads_in_an_older_schema() -> Result<(), Box<dyn Error>> {
+    /// `ProjectEntry` as versions before the saved layout knew it.
+    #[derive(serde::Deserialize)]
+    struct OldEntry {
+        name: String,
+        open_files: Vec<std::path::PathBuf>,
+    }
+    #[derive(serde::Deserialize)]
+    struct OldFile {
+        projects: Vec<OldEntry>,
+    }
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    let proj = temp.path().join("demo");
+    fs::create_dir_all(&proj)?;
+    let mut store = ProjectStore::load(store_path.clone())?;
+    store.add_or_open(&proj)?;
+    let session = ProjectSession {
+        open_files: vec![proj.join("a.rs")],
+        editor: sample_editor(&proj),
+        ..ProjectSession::default()
+    };
+    store.update_session(&proj, session);
+    store.save()?;
+
+    let old: OldFile = toml::from_str(&fs::read_to_string(store_path)?)?;
+    let entry = old.projects.first().ok_or("project missing")?;
+    assert_eq!(entry.name, "demo");
+    assert_eq!(entry.open_files, vec![proj.join("a.rs")]);
     Ok(())
 }
