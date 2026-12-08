@@ -68,9 +68,11 @@ impl CresoWorkspace {
                     .child("Download a voice to read finished chat messages aloud."),
             );
         }
+        // Until the user picks a voice, the one matching the system language is active.
+        let active_voice = creso_speech::resolve_tts_model(self.config.tts_model.as_deref());
         for spec in TTS_MODELS {
             read_aloud.row(spec.label, &[spec.id, "download voice"], |_| {
-                Self::render_tts_model_row(spec, &self.config.tts_model, cx)
+                Self::render_tts_model_row(spec, active_voice, cx)
             });
         }
 

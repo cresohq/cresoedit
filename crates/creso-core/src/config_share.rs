@@ -85,7 +85,8 @@ struct ShareableConfig<'a> {
     status_bar: StatusBarItems,
     speech_engine: SpeechEngine,
     speech_model: &'a str,
-    tts_model: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tts_model: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     speech_locale: Option<&'a str>,
     git: &'a GitSettings,
@@ -178,7 +179,7 @@ impl<'a> ShareableConfig<'a> {
             status_bar: config.status_bar,
             speech_engine: config.speech_engine,
             speech_model: config.speech_model.as_str(),
-            tts_model: config.tts_model.as_str(),
+            tts_model: config.tts_model.as_deref(),
             speech_locale: config.speech_locale.as_deref(),
             git: &config.git,
             local_history: config.local_history,
