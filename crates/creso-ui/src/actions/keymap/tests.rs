@@ -15,9 +15,9 @@ fn startup_disables_only_overridden_defaults() {
     let mut overrides = BTreeMap::new();
     overrides.insert(
         String::from("add_cursor_above"),
-        String::from("ctrl-shift-alt-up"),
+        vec![String::from("ctrl-shift-alt-up")],
     );
-    overrides.insert(String::from("add_cursor_below"), String::new());
+    overrides.insert(String::from("add_cursor_below"), Vec::new());
     assert_eq!(
         overridden_default_keys(&overrides, KeyStyle::Mac),
         vec![
@@ -40,6 +40,34 @@ fn startup_disables_only_overridden_defaults() {
             (String::from("ctrl-shift-down"), Some(EDITOR_CONTEXT)),
         ]
     );
+}
+
+#[test]
+fn startup_disables_a_removed_second_key_but_not_the_kept_ones() {
+    let mut overrides = BTreeMap::new();
+    // Quick Open without ⌘P, Zoom In with its keys in another order and one more.
+    overrides.insert(String::from("quick_open"), vec![String::from("cmd-t")]);
+    overrides.insert(
+        String::from("zoom_in"),
+        vec![
+            String::from("cmd-="),
+            String::from("secondary-+"),
+            String::from("cmd-shift-="),
+            String::from("cmd-alt-="),
+        ],
+    );
+    assert_eq!(
+        overridden_default_keys(&overrides, KeyStyle::Mac),
+        vec![(String::from("cmd-p"), None)]
+    );
+    assert_eq!(
+        overridden_default_keys(&overrides, KeyStyle::LinuxCtrl),
+        vec![(String::from("ctrl-p"), None)]
+    );
+    // Without Ctrl+P, Quick Open leaves that key to the shell.
+    let keys = shell_keys(&overrides, KeyStyle::LinuxCtrl);
+    assert!(!keys.iter().any(|key| key == "ctrl-p"));
+    assert!(keys.iter().any(|key| key == "ctrl-t"));
 }
 
 #[test]
@@ -85,10 +113,13 @@ fn the_terminal_keeps_shell_keys_but_not_its_own_toggle() {
     );
     assert_eq!(shell_keys(&none, KeyStyle::Mac), Vec::<String>::new());
 
-    // Overrides are followed, and a customized Quick Open drops its second key.
+    // Overrides are followed: a Quick Open list without Ctrl+T and Ctrl+P frees both keys.
     let mut overrides = BTreeMap::new();
-    overrides.insert(String::from("quick_open"), String::from("cmd-e"));
-    overrides.insert(String::from("save_file"), String::from("ctrl-shift-s"));
+    overrides.insert(String::from("quick_open"), vec![String::from("cmd-e")]);
+    overrides.insert(
+        String::from("save_file"),
+        vec![String::from("ctrl-shift-s")],
+    );
     let keys = shell_keys(&overrides, KeyStyle::LinuxCtrl);
     assert!(keys.iter().any(|key| key == "ctrl-e"));
     for key in ["ctrl-t", "ctrl-p", "ctrl-s"] {

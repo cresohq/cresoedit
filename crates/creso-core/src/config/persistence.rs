@@ -27,6 +27,9 @@ impl AppConfig {
         }
         let raw = fs::read_to_string(path)?;
         let mut parsed: Self = toml::from_str(&raw)?;
+        // A second, cheap pass: `extra_keybindings` is not a field (see `keybindings`).
+        let extra = super::keybindings::ExtraKeys::read(&raw);
+        super::keybindings::merge_extra(&mut parsed.keybindings, extra);
         if parsed.schema_version != SCHEMA_VERSION {
             return Err(CoreError::UnsupportedSchema {
                 found: parsed.schema_version,

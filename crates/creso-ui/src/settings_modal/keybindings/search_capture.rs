@@ -1,6 +1,51 @@
-//! Which key presses stay with the Settings search field instead of becoming a shortcut search.
+//! Searching Settings → Shortcuts, also by pressing a key: which shortcuts match, and which key
+//! presses stay with the search field instead of becoming a shortcut search.
 
-use crate::actions::KeyStyle;
+use crate::actions::{KeyStyle, ShortcutSpec, format_binding, resolve_binding, same_binding};
+use crate::settings_modal::settings_query_matches;
+
+/// Whether the row of `spec` (shown under `category`) matches the lowercase `query`: by its
+/// label, its category, or one of its `keys`.
+pub(super) fn shortcut_matches(
+    spec: &ShortcutSpec,
+    category: &str,
+    keys: &[String],
+    style: KeyStyle,
+    query: &str,
+) -> bool {
+    settings_query_matches(
+        query,
+        &[spec.label, spec.category, category, "shortcut", "shortcuts"],
+    ) || keys.iter().any(|key| key_matches(key, style, query))
+}
+
+/// Whether `key` matches `query`. A query with a `-` is a keystroke, pressed or typed: it must
+/// be one of the key's keystrokes in any spelling, or the start of one as written or resolved
+/// (`ctrl-shift` finds Ctrl+Shift+Tab). So Ctrl+P does not find Ctrl+Shift+P or Ctrl+PageDown.
+/// Other text is looked for anywhere in the key as written, resolved for `style`, and shown.
+fn key_matches(key: &str, style: KeyStyle, query: &str) -> bool {
+    let resolved = resolve_binding(key, style);
+    if query.contains('-') {
+        return same_binding(key, query, style)
+            || key
+                .split_whitespace()
+                .any(|keystroke| same_binding(keystroke, query, style))
+            || [key, resolved.as_str()]
+                .iter()
+                .any(|written| starts_a_keystroke(&written.to_lowercase(), query));
+    }
+    let shown = format_binding(key, style).to_lowercase();
+    settings_query_matches(query, &[key, &resolved, &shown])
+}
+
+/// Whether `query` starts one of the keystrokes of `key` and ends at a modifier boundary.
+fn starts_a_keystroke(key: &str, query: &str) -> bool {
+    key.split(' ').any(|keystroke| {
+        keystroke
+            .strip_prefix(query)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    })
+}
 
 /// Whether a captured binding (see [`crate::actions::keystroke_to_binding_string`]) is one of
 /// the usual clipboard, undo, and caret commands of a text field. Those keep working in the
@@ -43,48 +88,4 @@ pub(super) fn is_text_field_command(binding: &str, style: KeyStyle) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::is_text_field_command;
-    use crate::actions::KeyStyle;
-
-    const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
-
-    #[test]
-    fn clipboard_undo_and_caret_keys_stay_with_the_field() {
-        for style in STYLES {
-            for binding in [
-                "cmd-a",
-                "cmd-v",
-                "cmd-shift-z",
-                "ctrl-c",
-                "ctrl-y",
-                "alt-left",
-            ] {
-                assert!(is_text_field_command(binding, style), "{binding}");
-            }
-            for binding in ["cmd-s", "cmd-shift-p", "ctrl-tab", "alt-z", "f12", ""] {
-                assert!(!is_text_field_command(binding, style), "{binding}");
-            }
-        }
-    }
-
-    #[test]
-    fn linux_text_fields_also_keep_their_word_keys() {
-        for binding in [
-            "ctrl-left",
-            "ctrl-shift-right",
-            "ctrl-backspace",
-            "ctrl-shift-z",
-        ] {
-            assert!(!is_text_field_command(binding, KeyStyle::Mac), "{binding}");
-            assert!(
-                is_text_field_command(binding, KeyStyle::LinuxCtrl),
-                "{binding}"
-            );
-            assert!(
-                is_text_field_command(binding, KeyStyle::LinuxSuper),
-                "{binding}"
-            );
-        }
-    }
-}
+mod tests;

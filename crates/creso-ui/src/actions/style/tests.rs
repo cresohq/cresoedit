@@ -67,9 +67,12 @@ fn a_modifier_is_not_repeated() {
 fn mac_defaults_resolve_to_the_keystrokes_gpui_reads_itself()
 -> Result<(), Box<dyn std::error::Error>> {
     let os = OperatingSystem::Mac;
-    for spec in SHORTCUT_SPECS {
-        let resolved = resolve_binding(spec.default_key, KeyStyle::Mac);
-        let written: Vec<&str> = spec.default_key.split_whitespace().collect();
+    for (spec, default) in SHORTCUT_SPECS
+        .iter()
+        .flat_map(|spec| spec.default_keys.iter().map(move |key| (spec, *key)))
+    {
+        let resolved = resolve_binding(default, KeyStyle::Mac);
+        let written: Vec<&str> = default.split_whitespace().collect();
         let resolved: Vec<&str> = resolved.split_whitespace().collect();
         assert_eq!(written.len(), resolved.len(), "{}", spec.id);
         for (written, resolved) in written.into_iter().zip(resolved) {
@@ -88,19 +91,21 @@ fn mac_defaults_resolve_to_the_keystrokes_gpui_reads_itself()
 fn every_default_parses_in_every_style() {
     for style in STYLES {
         for spec in SHORTCUT_SPECS {
-            let key = resolve_binding(crate::actions::default_key(spec, style), style);
-            for keystroke in key.split_whitespace() {
-                assert!(
-                    Keystroke::parse_with_os(keystroke, OperatingSystem::Linux).is_ok(),
-                    "invalid default keystroke for {} under {style:?}: {key}",
-                    spec.id
-                );
-                assert!(!keystroke.contains("secondary"), "{key}");
-                assert_eq!(
-                    keystroke.contains("cmd"),
-                    style == KeyStyle::Mac && spec.default_key.contains("secondary"),
-                    "{key}"
-                );
+            for default in crate::actions::default_keys(spec, style) {
+                let key = resolve_binding(default, style);
+                for keystroke in key.split_whitespace() {
+                    assert!(
+                        Keystroke::parse_with_os(keystroke, OperatingSystem::Linux).is_ok(),
+                        "invalid default keystroke for {} under {style:?}: {key}",
+                        spec.id
+                    );
+                    assert!(!keystroke.contains("secondary"), "{key}");
+                    assert_eq!(
+                        keystroke.contains("cmd"),
+                        style == KeyStyle::Mac && default.contains("secondary"),
+                        "{key}"
+                    );
+                }
             }
         }
     }

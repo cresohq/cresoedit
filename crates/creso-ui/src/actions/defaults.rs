@@ -1,29 +1,36 @@
 //! Default keys per style. Most shortcuts only swap the main modifier (see
-//! [`super::style::resolve_binding`]); the ones listed here get a different key on Linux.
+//! [`super::style::resolve_binding`]); the ones listed here get different keys on Linux.
 
 use super::ShortcutSpec;
 use super::style::KeyStyle;
 
-/// Default key of `spec` under `style`, as written in the catalog (`secondary-…`).
-pub(crate) fn default_key(spec: &ShortcutSpec, style: KeyStyle) -> &'static str {
+/// Default keys of `spec` under `style`, as written in the catalog (`secondary-…`). The first
+/// one is shown in menus and tooltips.
+pub(crate) fn default_keys(spec: &ShortcutSpec, style: KeyStyle) -> &'static [&'static str] {
     if style == KeyStyle::LinuxCtrl
-        && let Some(key) = linux_ctrl_default(spec.id)
+        && let Some(keys) = linux_ctrl_defaults(spec.id)
     {
-        return key;
+        return keys;
     }
-    spec.default_key
+    spec.default_keys
 }
 
 /// Defaults under [`KeyStyle::LinuxCtrl`] where swapping Cmd for Ctrl does not work.
-fn linux_ctrl_default(id: &str) -> Option<&'static str> {
+fn linux_ctrl_defaults(id: &str) -> Option<&'static [&'static str]> {
     Some(match id {
         // `cmd-ctrl-g` would need Ctrl twice.
-        "select_all_occurrences" => "ctrl-f2",
+        "select_all_occurrences" => &["ctrl-f2"],
         // Ctrl+Alt+Up/Down switch workspaces on GNOME.
-        "add_cursor_above" => "ctrl-shift-up",
-        "add_cursor_below" => "ctrl-shift-down",
+        "add_cursor_above" => &["ctrl-shift-up"],
+        "add_cursor_below" => &["ctrl-shift-down"],
         // Ctrl+Y is Redo in Linux editors.
-        "toggle_terminal" => "ctrl-j",
+        "toggle_terminal" => &["ctrl-j"],
+        // Browser-style tab cycling instead of Ctrl+Alt+arrows (GNOME workspaces).
+        "next_tab" => &["ctrl-tab", "ctrl-pagedown"],
+        "prev_tab" => &["ctrl-shift-tab", "ctrl-pageup"],
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests;

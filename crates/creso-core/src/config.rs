@@ -12,8 +12,12 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+mod keybindings;
 mod persistence;
 mod types;
+
+pub use keybindings::KeyOverrides;
+pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 
 pub use types::{
     ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel, ShortcutStyle,
@@ -142,9 +146,11 @@ pub struct AppConfig {
     /// When `true`, the Explorer and Quick Open hide files matched by `.gitignore` / exclude rules.
     /// When `false`, ignored files stay visible in the tree.
     pub explorer_respect_gitignore: bool,
-    /// User-customized keyboard shortcut overrides (`action_id -> GPUI keystroke`, e.g.
-    /// `"quick_open" = "cmd-p"`). An empty value unbinds the action; omitted entries use defaults.
-    pub keybindings: BTreeMap<String, String>,
+    /// User-customized keyboard shortcuts (`action_id -> keys`, e.g. `quick_open = ["cmd-p"]`).
+    /// An empty list unbinds the action; omitted entries use the defaults. Stored as a string
+    /// per action plus `extra_keybindings` (see [`KeyOverrides`]).
+    #[serde(with = "keybindings")]
+    pub keybindings: KeyOverrides,
     /// Whether Find in File shows the replacement field.
     pub find_mode: FindMode,
     /// Whether saved files automatically persist after edits pause.

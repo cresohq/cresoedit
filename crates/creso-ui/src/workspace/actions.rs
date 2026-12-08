@@ -9,9 +9,9 @@ use gpui_kit::{
 use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    MinimizeWindow, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat, ReopenClosedTab,
-    ReportBug, ShowLocalHistory, ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen,
-    ToggleLineComment, ToggleMinimap, ZoomWindow, shortcut_text,
+    MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat,
+    ReopenClosedTab, ReportBug, ShowLocalHistory, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow, shortcut_text,
 };
 
 impl CresoWorkspace {
@@ -63,6 +63,9 @@ impl CresoWorkspace {
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentFullscreen, window, cx| {
                 this.toggle_agent_fullscreen(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenCresoPilot, window, cx| {
+                super::pull_requests::toggle_pilot_view(this, window, cx);
             }))
             .on_action(cx.listener(|this, _: &RenameAgentChat, window, cx| {
                 this.begin_rename_agent_chat(window, cx);

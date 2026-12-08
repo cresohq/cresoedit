@@ -17,7 +17,7 @@ use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
     LogLevel, RemoteAccessConfig, ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
     WorkspaceGitPanelState,
-    config::{AppConfig, SCHEMA_VERSION},
+    config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
     icon_pack::FolderIconStyle,
     prompt_skills::PromptSkills,
 };
@@ -60,7 +60,10 @@ struct ShareableConfig<'a> {
     snippets: bool,
     confirm_delete: bool,
     explorer_respect_gitignore: bool,
-    keybindings: &'a BTreeMap<String, String>,
+    /// First key per action; older versions read only this (see `config::keybindings`).
+    keybindings: BTreeMap<&'a str, &'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    extra_keybindings: BTreeMap<&'a str, &'a [String]>,
     find_mode: FindMode,
     autosave: bool,
     autosave_delay_ms: u64,
@@ -124,6 +127,7 @@ struct LocalConfig<'a> {
 
 impl<'a> ShareableConfig<'a> {
     fn from_config(config: &'a AppConfig) -> Self {
+        let (keybindings, extra_keybindings) = split_keybindings_for_saving(&config.keybindings);
         Self {
             schema_version: SCHEMA_VERSION,
             theme_id: config.theme_id.as_str(),
@@ -149,7 +153,8 @@ impl<'a> ShareableConfig<'a> {
             snippets: config.snippets,
             confirm_delete: config.confirm_delete,
             explorer_respect_gitignore: config.explorer_respect_gitignore,
-            keybindings: &config.keybindings,
+            keybindings,
+            extra_keybindings,
             find_mode: config.find_mode,
             autosave: config.autosave,
             autosave_delay_ms: config.autosave_delay_ms,

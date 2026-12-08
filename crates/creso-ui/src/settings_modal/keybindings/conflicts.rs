@@ -1,16 +1,37 @@
+//! Shortcuts that share a key: every key of every action is compared with every key of the
+//! others.
+
 use std::collections::BTreeMap;
 
+use creso_core::KeyOverrides;
+use gpui_kit::{Keystroke, OperatingSystem};
+
+use crate::actions::{KeyStyle, SHORTCUT_SPECS, effective_keys_in, resolve_binding};
+
+/// One key of one action.
 pub(super) struct ShortcutAssignment {
     pub(super) id: &'static str,
     pub(super) label: &'static str,
     pub(super) contexts: &'static [Option<&'static str>],
+    /// The key as written in the catalog or `config.toml`, for display.
+    pub(super) written: String,
+    /// The parsed keystrokes the key stands for.
     pub(super) keys: Vec<String>,
 }
 
-/// Reports identical active bindings whose contexts can receive the same shortcut.
+/// A key of an action that another action has too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct KeyConflict {
+    /// The key as written in the catalog or `config.toml`.
+    pub(super) key: String,
+    /// Label of the other action.
+    pub(super) with: &'static str,
+}
+
+/// Reports identical keys of different actions whose contexts can receive the same shortcut.
 pub(super) fn shortcut_conflicts(
     assignments: &[ShortcutAssignment],
-) -> BTreeMap<&'static str, Vec<&'static str>> {
+) -> BTreeMap<&'static str, Vec<KeyConflict>> {
     let mut conflicts = BTreeMap::<_, Vec<_>>::new();
     for (index, first) in assignments.iter().enumerate() {
         if first.keys.is_empty() {
@@ -26,63 +47,51 @@ pub(super) fn shortcut_conflicts(
                         .any(|second| first.is_none() || second.is_none() || first == second)
                 })
             {
-                conflicts.entry(first.id).or_default().push(second.label);
-                conflicts.entry(second.id).or_default().push(first.label);
+                conflicts.entry(first.id).or_default().push(KeyConflict {
+                    key: first.written.clone(),
+                    with: second.label,
+                });
+                conflicts.entry(second.id).or_default().push(KeyConflict {
+                    key: second.written.clone(),
+                    with: first.label,
+                });
             }
         }
     }
     conflicts
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{ShortcutAssignment, shortcut_conflicts};
-
-    const EDITOR: &[Option<&str>] = &[Some("editor")];
-    const GLOBAL: &[Option<&str>] = &[None, Some("editor")];
-    const SIDEBAR: &[Option<&str>] = &[Some("sidebar")];
-
-    fn assignment(
-        id: &'static str,
-        contexts: &'static [Option<&'static str>],
-        keys: &[&str],
-    ) -> ShortcutAssignment {
-        ShortcutAssignment {
-            id,
-            label: id,
-            contexts,
-            keys: keys.iter().map(|key| (*key).to_owned()).collect(),
-        }
-    }
-
-    #[test]
-    fn detects_collisions_with_global_and_shared_contexts() {
-        let conflicts = shortcut_conflicts(&[
-            assignment("global", GLOBAL, &["cmd-k"]),
-            assignment("format", EDITOR, &["cmd-k"]),
-            assignment("find", EDITOR, &["cmd-k"]),
-            assignment("reveal", SIDEBAR, &["cmd-k"]),
-        ]);
-
-        assert_eq!(
-            conflicts.get("global"),
-            Some(&vec!["format", "find", "reveal"])
-        );
-        assert_eq!(conflicts.get("format"), Some(&vec!["global", "find"]));
-        assert_eq!(conflicts.get("find"), Some(&vec!["global", "format"]));
-        assert_eq!(conflicts.get("reveal"), Some(&vec!["global"]));
-    }
-
-    #[test]
-    fn ignores_unbound_actions_and_distinct_key_sequences() {
-        assert!(
-            shortcut_conflicts(&[
-                assignment("format", EDITOR, &[]),
-                assignment("find", GLOBAL, &[]),
-                assignment("replace", EDITOR, &["cmd-k", "cmd-r"]),
-                assignment("open", GLOBAL, &["cmd-k"]),
-            ])
-            .is_empty()
-        );
-    }
+/// Keys that several shortcuts share under `style`, compared after resolving the main modifier
+/// and parsing, so `cmd-s`, `secondary-s`, and `shift-secondary-s` spellings agree.
+pub(super) fn effective_shortcut_conflicts(
+    overrides: &KeyOverrides,
+    style: KeyStyle,
+) -> BTreeMap<&'static str, Vec<KeyConflict>> {
+    // No `secondary` is left after resolving, so the OS used for parsing does not matter.
+    let os = OperatingSystem::Mac;
+    let assignments: Vec<_> = SHORTCUT_SPECS
+        .iter()
+        .flat_map(|spec| {
+            effective_keys_in(spec, overrides, style)
+                .into_iter()
+                .filter_map(move |written| {
+                    let keys = resolve_binding(&written, style)
+                        .split_whitespace()
+                        .map(|key| Keystroke::parse_with_os(key, os).map(|key| key.unparse(os)))
+                        .collect::<Result<Vec<_>, _>>()
+                        .ok()?;
+                    Some(ShortcutAssignment {
+                        id: spec.id,
+                        label: spec.label,
+                        contexts: spec.contexts,
+                        written,
+                        keys,
+                    })
+                })
+        })
+        .collect();
+    shortcut_conflicts(&assignments)
 }
+
+#[cfg(test)]
+mod tests;

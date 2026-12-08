@@ -55,7 +55,10 @@ fn fixed_keys_and_command_clicks_are_shown_in_the_style() {
 #[test]
 fn overrides_replace_the_default_label() {
     let mut overrides = BTreeMap::new();
-    overrides.insert(String::from("toggle_sidebar"), String::from(" cmd-alt-b "));
+    overrides.insert(
+        String::from("toggle_sidebar"),
+        vec![String::from(" cmd-alt-b ")],
+    );
     let template = "Press {toggle_sidebar} to show or hide the sidebar";
     assert_eq!(
         render_template(template, KeyStyle::Mac, &overrides),
@@ -70,7 +73,7 @@ fn overrides_replace_the_default_label() {
 #[test]
 fn unbound_shortcuts_leave_no_empty_parentheses() {
     let mut overrides = BTreeMap::new();
-    overrides.insert(String::from("toggle_agent_dock"), String::new());
+    overrides.insert(String::from("toggle_agent_dock"), Vec::new());
     assert_eq!(
         render_template(
             "Hide Agent Dock ({toggle_agent_dock})",

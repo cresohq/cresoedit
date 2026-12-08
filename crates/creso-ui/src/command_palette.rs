@@ -124,6 +124,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_theme_picker,
     },
     PaletteCommand {
+        label: "Creso Pilot: Open",
+        keywords: "ai agent queue issues autonomous",
+        execute: crate::workspace::pull_requests::open_pilot_view,
+    },
+    PaletteCommand {
         label: "Terminal: Toggle",
         keywords: "shell",
         execute: CresoWorkspace::toggle_terminal,

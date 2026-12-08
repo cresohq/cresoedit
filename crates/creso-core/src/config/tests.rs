@@ -303,7 +303,7 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
     let path = dir.path().join("config.toml");
 
     let mut keybindings = BTreeMap::new();
-    keybindings.insert(String::from("quick_open"), String::from("cmd-k"));
+    keybindings.insert(String::from("quick_open"), vec![String::from("cmd-k")]);
 
     let mut cfg = AppConfig {
         theme_id: "custom-light".into(),

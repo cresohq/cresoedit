@@ -65,9 +65,6 @@ fn the_mac_layout_keeps_its_keys_on_cmd_or_super() {
             (format!("{main}-q"), None),
             (format!("{main}-m"), None),
             (format!("ctrl-{main}-f"), None),
-            (format!("{main}-alt-right"), None),
-            (format!("{main}-alt-left"), None),
-            (format!("{main}-="), None),
             (format!("{main}-z"), Some(EDITOR_CONTEXT)),
             (format!("{main}-shift-z"), Some(EDITOR_CONTEXT)),
             (format!("shift-{main}-left"), Some(EDITOR_CONTEXT)),
@@ -116,9 +113,6 @@ fn ctrl_style_uses_linux_conventions_for_the_mac_only_keys() {
     for (key, context) in [
         ("ctrl-q", None),
         ("f11", None),
-        ("ctrl-pagedown", None),
-        ("ctrl-pageup", None),
-        ("ctrl-=", None),
         ("ctrl-z", Some(EDITOR_CONTEXT)),
         ("ctrl-shift-z", Some(EDITOR_CONTEXT)),
         ("ctrl-shift-v", Some(EDITOR_CONTEXT)),
@@ -149,5 +143,26 @@ fn ctrl_v_pastes_in_the_agent_composer_on_macos_only() {
     );
     for style in STYLES {
         assert!(!binds(style, "ctrl-v", Some(EDITOR_CONTEXT)));
+    }
+}
+
+#[test]
+fn no_fixed_binding_triggers_a_customizable_action() {
+    let fixed = plain_key_bindings()
+        .iter()
+        .map(|binding| binding.action().boxed_clone())
+        .chain(STYLES.into_iter().flat_map(|style| {
+            styled_key_bindings(style)
+                .into_iter()
+                .map(|binding| binding.action)
+        }))
+        .collect::<Vec<_>>();
+    for spec in SHORTCUT_SPECS {
+        let action = (spec.build_action)();
+        assert!(
+            !fixed.iter().any(|bound| bound.partial_eq(action.as_ref())),
+            "{} has a fixed key; make it one of its default keys instead",
+            spec.id
+        );
     }
 }
