@@ -44,6 +44,30 @@ fn planned_messages_keep_the_timer_running_without_a_window() {
 }
 
 #[test]
+fn background_work_keeps_a_windowless_workspace_in_the_companion()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cwd = PathBuf::from("/nonexistent/creso-background");
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    rt.sessions.push(make_session(1, "claude-1", &cwd));
+    assert!(!rt.has_background_work());
+    assert!(!rt.shows_without_window());
+
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    session.background.apply_task(creso_agents::BackgroundTask {
+        id: String::from("t1"),
+        name: String::from("sleep 60"),
+        kind: String::from("shell"),
+        description: String::from("sleep 60"),
+        can_stop: true,
+        state: creso_agents::BackgroundTaskState::Running,
+        output_file: None,
+    });
+    assert!(rt.has_background_work());
+    assert!(rt.shows_without_window());
+    Ok(())
+}
+
+#[test]
 fn should_evict_respects_pin_windows_and_active_work() {
     let cwd = PathBuf::from("/nonexistent/creso-evict");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);

@@ -24,6 +24,8 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
             message_count: 1,
             updated_at_secs,
             last_error: None,
+            background_task_count: 0,
+            background_wakeup: None,
         },
         messages: Vec::new(),
         models: Vec::new(),
@@ -36,6 +38,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         connecting_prompt_id: None,
         offers_steering: false,
         can_steer: false,
+        background_tasks: Vec::new(),
         usage: UsageSnapshot::default(),
     }
 }

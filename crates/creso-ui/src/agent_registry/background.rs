@@ -100,6 +100,36 @@ impl AgentRegistry {
         Self::notify_workspace_windows(&normalize_workspace_path(cwd), cx);
     }
 
+    /// Stop request from the Remote Companion: stops `task_id` of the chat `chat_id` when the
+    /// agent still runs it and accepts a stop request for it, like the desktop Stop button.
+    pub(super) fn stop_remote_background_task(
+        cwd: &Path,
+        chat_id: &str,
+        task_id: String,
+        cx: &mut App,
+    ) {
+        let stoppable = cx.try_global::<Self>().and_then(|registry| {
+            let session = registry
+                .workspaces
+                .get(&normalize_workspace_path(cwd))?
+                .session_by_chat_id(chat_id)?;
+            session
+                .background
+                .tasks()
+                .iter()
+                .any(|task| task.id == task_id && task.can_stop)
+                .then_some(session.local_id)
+        });
+        if let Some(local_id) = stoppable {
+            Self::stop_background_task(cwd, local_id, task_id, cx);
+        } else {
+            warn!(
+                chat_id,
+                "Remote stop for a background task that is gone or cannot stop"
+            );
+        }
+    }
+
     /// Registers a terminal tab that follows background task `task_id` of `local_id`.
     ///
     /// The receiver gets the task's final state, or closes when the agent CLI is gone. `None`

@@ -121,7 +121,7 @@ impl AgentPanelView {
         });
         background_row(
             LucideIcon::Terminal,
-            task_label(task),
+            task.label(),
             open.into_iter().chain(stop),
             cx,
         )
@@ -207,24 +207,6 @@ pub(super) fn wakeup_label(wakeup: &ScheduledWakeup, tz: &TimeZone) -> String {
         format!("Wakes up {time}")
     } else {
         format!("Wakes up {time} · {reason}")
-    }
-}
-
-/// `Shell · sleep 60`: the task type, then what runs.
-pub(super) fn task_label(task: &BackgroundTask) -> String {
-    let kind = match task.kind.as_str() {
-        "shell" => "Shell",
-        "monitor" => "Monitor",
-        "workflow" => "Workflow",
-        "agent" | "subagent" => "Subagent",
-        _ => "Background task",
-    };
-    let name = [task.name.trim(), task.description.trim()]
-        .into_iter()
-        .find(|text| !text.is_empty());
-    match name {
-        Some(name) if name != kind => format!("{kind} · {name}"),
-        _ => kind.to_owned(),
     }
 }
 

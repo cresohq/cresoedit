@@ -116,6 +116,12 @@ export const api = {
       { method: "POST" },
     );
   },
+  stopBackgroundTask(workspaceId, chatId, taskId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/background/stop`,
+      { method: "POST", body: { task_id: taskId } },
+    );
+  },
   respondPermission(workspaceId, chatId, requestId, optionId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/permission`,

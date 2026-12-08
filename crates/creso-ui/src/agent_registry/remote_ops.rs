@@ -55,6 +55,9 @@ impl AgentRegistry {
             | RemoteCommand::RemoveScheduledPrompt { .. }) => {
                 Self::dispatch_remote_queue_command(cwd, cmd, cx);
             }
+            RemoteCommand::StopBackgroundTask {
+                chat_id, task_id, ..
+            } => Self::stop_remote_background_task(cwd, &chat_id, task_id, cx),
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
                     let _ = Self::cancel_turn(cwd, local_id, cx);
@@ -518,6 +521,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RemoveQueuedPrompt { workspace_id, .. }
         | RemoteCommand::SendScheduledPromptNow { workspace_id, .. }
         | RemoteCommand::RemoveScheduledPrompt { workspace_id, .. }
+        | RemoteCommand::StopBackgroundTask { workspace_id, .. }
         | RemoteCommand::CancelTurn { workspace_id, .. }
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }

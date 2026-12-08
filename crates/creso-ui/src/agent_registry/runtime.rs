@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use creso_agents::{
     AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId,
@@ -95,6 +96,21 @@ impl WorkspaceAgentRuntime {
         self.sessions
             .iter()
             .any(|session| session.run_state.is_busy() || session.rewinding)
+    }
+
+    /// True if any session's agent still runs background tasks or waits for a wake-up.
+    #[must_use]
+    pub(crate) fn has_background_work(&self) -> bool {
+        let now = SystemTime::now();
+        self.sessions
+            .iter()
+            .any(|session| session.background.keeps_alive(now))
+    }
+
+    /// True if the Remote Companion lists this workspace although no window shows it.
+    #[must_use]
+    pub(crate) fn shows_without_window(&self) -> bool {
+        self.pinned_for_remote || self.has_active_work() || self.has_background_work()
     }
 
     /// True if any session still has in-memory planned messages waiting for a wall-clock send.
