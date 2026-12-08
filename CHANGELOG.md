@@ -33,6 +33,7 @@ new version heading.
 ### Editor
 
 - Saving a file keeps its permissions: an executable script stays executable after `Cmd+S`, autosave, Save & Close, or Format on save, and Project Search → Replace All keeps them too. A file opened through a symlink is now saved into the link's target and the symlink stays a symlink, instead of being replaced by a regular file. Saving through a symlink whose target is missing shows an error and changes nothing.
+- Project Search → Replace All now says when it could not change files that have matches: the result message counts them, and the Search panel lists each file with the reason (read-only, permission denied, removed in the meantime). Click a file to open it, or × to dismiss the list. Read-only files are left untouched instead of being overwritten. Binary, non-UTF-8, and filtered-out files do not count as failures.
 
 ### Settings
 

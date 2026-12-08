@@ -112,6 +112,8 @@ pub(crate) struct SearchWorkspaceState {
     pub(crate) selected_hit: Option<usize>,
     /// Replacement text confirmation for Project Search → Replace All.
     pub(crate) pending_replace: Option<String>,
+    /// Files the last Replace All could not change, shown until dismissed or the next replace.
+    pub(crate) replace_failures: Option<search::ReplaceFailures>,
     /// Cached off-thread `Path::is_dir` status for saved projects shown in the Projects panel.
     pub(crate) project_exists: HashMap<PathBuf, bool>,
 }

@@ -1,10 +1,12 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use creso_core::atomic_write;
+use creso_core::{CoreError, atomic_write};
 use globset::GlobSet;
 use ignore::{WalkBuilder, WalkState};
 
@@ -60,12 +62,70 @@ pub fn replace_all_in_text(
 }
 
 /// Summary of a project-wide Replace All on disk.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectTextReplaceSummary {
     /// Files whose contents changed on disk.
     pub files_changed: usize,
     /// Total replacements written.
     pub replacements: usize,
+    /// Files with matches that could not be written, sorted by relative path.
+    ///
+    /// Files skipped on purpose (binary, not UTF-8, filtered out, open in an editor) are not
+    /// listed here.
+    pub failed: Vec<ReplaceFailure>,
+}
+
+/// A file with matches that Replace All could not change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplaceFailure {
+    /// Absolute path of the file.
+    pub full_path: PathBuf,
+    /// Path relative to the project root, with `/` separators (like search hits).
+    pub relative_path: String,
+    /// Why the file was not changed.
+    pub reason: ReplaceFailureReason,
+}
+
+/// Why Replace All could not change a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplaceFailureReason {
+    /// The file is marked read-only; Replace All leaves it untouched.
+    ReadOnly,
+    /// The file or its folder may not be written.
+    PermissionDenied,
+    /// The file was removed while Replace All ran.
+    Missing,
+    /// Any other write error, with the system's message.
+    Other(String),
+}
+
+impl ReplaceFailureReason {
+    fn from_write_error(err: &CoreError) -> Self {
+        match err {
+            CoreError::Io(io) => Self::from_io(io),
+            other => Self::Other(other.to_string()),
+        }
+    }
+
+    fn from_io(err: &std::io::Error) -> Self {
+        match err.kind() {
+            ErrorKind::PermissionDenied => Self::PermissionDenied,
+            ErrorKind::NotFound => Self::Missing,
+            ErrorKind::ReadOnlyFilesystem => Self::ReadOnly,
+            _ => Self::Other(err.to_string()),
+        }
+    }
+}
+
+impl fmt::Display for ReplaceFailureReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ReadOnly => f.write_str("read-only"),
+            Self::PermissionDenied => f.write_str("permission denied"),
+            Self::Missing => f.write_str("file no longer exists"),
+            Self::Other(message) => f.write_str(message),
+        }
+    }
 }
 
 /// Replaces every project-search match under `root`, skipping `skip_paths`.
@@ -106,6 +166,7 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
         skip: Arc::new(skip),
         files_changed: AtomicUsize::new(0),
         replacements: AtomicUsize::new(0),
+        failed: Mutex::new(Vec::new()),
     });
     let exclude_for_filter = Arc::new(exclude);
     let walk_root = Arc::clone(&shared.root);
@@ -132,9 +193,13 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
             Box::new(move |entry| visit_replace_entry(&shared, entry))
         });
 
+    let mut failed =
+        std::mem::take(&mut *shared.failed.lock().unwrap_or_else(PoisonError::into_inner));
+    failed.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
     Ok(ProjectTextReplaceSummary {
         files_changed: shared.files_changed.load(Ordering::Relaxed),
         replacements: shared.replacements.load(Ordering::Relaxed),
+        failed,
     })
 }
 
@@ -147,6 +212,20 @@ struct ReplaceShared {
     skip: Arc<HashSet<PathBuf>>,
     files_changed: AtomicUsize,
     replacements: AtomicUsize,
+    failed: Mutex<Vec<ReplaceFailure>>,
+}
+
+impl ReplaceShared {
+    fn record_failure(&self, path: &Path, relative: &Path, reason: ReplaceFailureReason) {
+        self.failed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(ReplaceFailure {
+                full_path: path.to_path_buf(),
+                relative_path: relative.to_string_lossy().replace('\\', "/"),
+                reason,
+            });
+    }
 }
 
 fn visit_replace_entry(
@@ -197,7 +276,19 @@ fn visit_replace_entry(
     if count == 0 || replaced == text {
         return WalkState::Continue;
     }
-    if atomic_write(path, replaced.as_bytes()).is_err() {
+    match fs::metadata(path) {
+        Ok(meta) if meta.permissions().readonly() => {
+            shared.record_failure(path, relative, ReplaceFailureReason::ReadOnly);
+            return WalkState::Continue;
+        }
+        Ok(_) => {}
+        Err(err) => {
+            shared.record_failure(path, relative, ReplaceFailureReason::from_io(&err));
+            return WalkState::Continue;
+        }
+    }
+    if let Err(err) = atomic_write(path, replaced.as_bytes()) {
+        shared.record_failure(path, relative, ReplaceFailureReason::from_write_error(&err));
         return WalkState::Continue;
     }
     shared.files_changed.fetch_add(1, Ordering::Relaxed);

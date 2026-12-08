@@ -200,6 +200,7 @@ impl CresoWorkspace {
             results: None,
             selected_hit: None,
             pending_replace: None,
+            replace_failures: None,
             project_exists: HashMap::new(),
         }
     }

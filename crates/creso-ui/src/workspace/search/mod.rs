@@ -1,6 +1,7 @@
 //! Project-wide search inputs and async search execution.
 
 mod history;
+mod replace_report;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -18,6 +19,8 @@ use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window
 use tracing::warn;
 
 use self::history::{ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry};
+pub(crate) use self::replace_report::ReplaceFailures;
+use self::replace_report::replace_outcome_message;
 use super::git_worktree::set_editor_value_preserving_view;
 use super::{CresoWorkspace, MAX_PROJECT_SEARCH_HITS};
 use crate::git_panel::SidebarTab;
@@ -348,6 +351,8 @@ impl CresoWorkspace {
 
         let open = self.apply_replace_to_open_buffers(&request, window, cx);
         self.search.inputs.replace_in_progress = true;
+        self.search.replace_failures = None;
+        let root = request.root.clone();
         cx.notify();
 
         let open_files_changed = open.files_changed;
@@ -375,14 +380,26 @@ impl CresoWorkspace {
                 ws.search.inputs.replace_in_progress = false;
                 match disk {
                     Ok(summary) => {
-                        let files = open_files_changed + summary.files_changed;
-                        let replacements = open_replacements + summary.replacements;
-                        if files == 0 {
-                            ws.set_info("No replacements made");
+                        let message = replace_outcome_message(
+                            open_replacements + summary.replacements,
+                            open_files_changed + summary.files_changed,
+                            summary.failed.len(),
+                        );
+                        if message.is_error {
+                            for failure in &summary.failed {
+                                warn!(
+                                    path = %failure.full_path.display(),
+                                    reason = %failure.reason,
+                                    "Project replace all could not change file"
+                                );
+                            }
+                            ws.set_error(message.text);
+                            ws.search.replace_failures = Some(ReplaceFailures {
+                                root,
+                                files: summary.failed,
+                            });
                         } else {
-                            ws.set_info(format!(
-                                "Replaced {replacements} matches across {files} files"
-                            ));
+                            ws.set_info(message.text);
                         }
                         ws.run_project_search_async(window, cx);
                     }

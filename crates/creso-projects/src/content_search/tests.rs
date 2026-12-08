@@ -8,9 +8,9 @@ use tempfile::tempdir;
 use std::collections::HashSet;
 
 use super::{
-    SearchFileFilters, SearchPathFilterError, replace_all_in_text, replace_project_text,
-    search_project_text, search_project_text_filtered, search_project_text_with_filters,
-    search_project_text_with_progress,
+    ReplaceFailureReason, SearchFileFilters, SearchPathFilterError, replace_all_in_text,
+    replace_project_text, search_project_text, search_project_text_filtered,
+    search_project_text_with_filters, search_project_text_with_progress,
 };
 
 #[test]
@@ -337,5 +337,74 @@ fn replace_project_text_keeps_permissions_and_symlinks() -> Result<(), Box<dyn E
     assert_eq!(fs::metadata(&script)?.permissions().mode() & 0o7777, 0o755);
     assert!(fs::symlink_metadata(&link)?.file_type().is_symlink());
     assert_eq!(fs::read_link(&link)?, Path::new("run.sh"));
+    Ok(())
+}
+
+#[test]
+fn replace_project_text_reports_read_only_files_but_not_skipped_ones() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let root = dir.path();
+    fs::create_dir_all(root.join("src"))?;
+    let writable = root.join("src/writable.rs");
+    let locked = root.join("src/locked.rs");
+    fs::write(&writable, "hello\n")?;
+    fs::write(&locked, "hello hello\n")?;
+    let mut read_only = fs::metadata(&locked)?.permissions();
+    read_only.set_readonly(true);
+    fs::set_permissions(&locked, read_only)?;
+    // Skipped on purpose: binary, not UTF-8, excluded by the filters.
+    fs::write(root.join("src/data.bin"), b"\0hello\0")?;
+    fs::write(root.join("src/latin1.txt"), b"hello \xE9\n")?;
+    fs::write(root.join("src/excluded.md"), "hello\n")?;
+
+    let summary = replace_project_text(
+        root,
+        "hello",
+        "hi",
+        true,
+        SearchFileFilters {
+            exclude: "*.md",
+            ..SearchFileFilters::default()
+        },
+        &HashSet::<std::path::PathBuf>::new(),
+    );
+
+    let mut permissions = fs::metadata(&locked)?.permissions();
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "test cleanup: lets tempdir remove the file again"
+    )]
+    permissions.set_readonly(false);
+    fs::set_permissions(&locked, permissions)?;
+
+    let summary = summary?;
+    assert_eq!(summary.files_changed, 1);
+    assert_eq!(summary.replacements, 1);
+    assert_eq!(fs::read_to_string(&writable)?, "hi\n");
+    assert_eq!(fs::read_to_string(&locked)?, "hello hello\n");
+    assert_eq!(summary.failed.len(), 1);
+    let failure = summary.failed.first().ok_or("missing failure")?;
+    assert_eq!(failure.relative_path, "src/locked.rs");
+    assert_eq!(failure.reason, ReplaceFailureReason::ReadOnly);
+    assert_eq!(failure.reason.to_string(), "read-only");
+    assert!(failure.full_path.ends_with("src/locked.rs"));
+    Ok(())
+}
+
+#[test]
+fn replace_project_text_without_failures_reports_none() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    fs::write(dir.path().join("a.txt"), "hello\n")?;
+    let summary = replace_project_text(
+        dir.path(),
+        "hello",
+        "hi",
+        true,
+        SearchFileFilters::default(),
+        &HashSet::<std::path::PathBuf>::new(),
+    )?;
+    assert_eq!(summary.files_changed, 1);
+    assert_eq!(summary.failed, Vec::new());
     Ok(())
 }

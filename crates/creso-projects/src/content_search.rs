@@ -19,7 +19,10 @@ mod replace;
 
 use filters::compile_patterns;
 pub use filters::{SearchFileFilters, SearchPathFilterError};
-pub use replace::{ProjectTextReplaceSummary, replace_all_in_text, replace_project_text};
+pub use replace::{
+    ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, replace_all_in_text,
+    replace_project_text,
+};
 
 /// Skip files larger than 2 MiB to keep global project search instantaneous.
 const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
