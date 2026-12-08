@@ -1,4 +1,4 @@
-//! WebSocket sessions against a running server: revoke, logout, and the `Origin` check.
+//! WebSocket sessions against a running server: revoke, logout, the `Origin` check, and unknown commands.
 
 use std::error::Error;
 use std::future::Future;
@@ -216,4 +216,21 @@ fn handshake_checks_the_origin_header() -> TestResult {
             Ok(())
         },
     )
+}
+
+#[test]
+fn unknown_command_is_answered_without_closing_the_session() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let mut socket = connect_live(addr, &token, None).await?;
+
+        // Prompts go through REST; the socket answers with an error and stays open.
+        let prompt = r#"{"type":"send_prompt","workspace_id":"w","chat_id":"c","prompt":"hi"}"#;
+        socket.send(Message::Text(prompt.into())).await?;
+        let reply = next_text(&mut socket).await?;
+        assert!(reply.contains(r#""type":"command_error""#), "got {reply}");
+        assert!(bridge.command_receiver().try_recv().is_err());
+
+        assert_alive(&mut socket).await
+    })
 }

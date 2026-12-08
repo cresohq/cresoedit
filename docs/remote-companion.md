@@ -84,6 +84,20 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 
 ---
 
+## API: which channel carries what
+
+The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.
+
+- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, and the Git overview. Approvals are checked here, against **Allow approvals from remote devices**.
+- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, and setting updates, notification hints). The browser sends only three commands over it:
+  - `ping`, answered with `pong` to check that the connection is alive.
+  - `refresh_git`, to reload a project's Git status at once.
+  - `pilot_control`, to start, pause, or stop Creso Pilot.
+
+  Any other command is answered with a `command_error` event; the connection stays open.
+
+---
+
 ## Security Model
 - **Disabled by default:** No socket listens unless explicitly toggled on.
 - **Short-lived one-time pairing codes:** Pairing challenges expire after 2 minutes, are single-use, and are rate-limited per client IP.
