@@ -35,8 +35,8 @@ use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed};
 use queue::{
-    handle_edit_queued_prompt, handle_remove_scheduled_prompt, handle_send_queued_prompt_now,
-    handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
+    handle_edit_queued_prompt, handle_remove_queued_prompt, handle_remove_scheduled_prompt,
+    handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
 use session::{authenticate, build_clear_cookie, build_session_cookie, is_https_request};
 
@@ -275,7 +275,7 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}",
-            patch(handle_edit_queued_prompt),
+            patch(handle_edit_queued_prompt).delete(handle_remove_queued_prompt),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}/send",

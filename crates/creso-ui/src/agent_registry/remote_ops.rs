@@ -25,7 +25,8 @@ impl AgentRegistry {
             .and_then(|registry| registry.workspace_path_by_id(&ws_id))
         else {
             match cmd {
-                RemoteCommand::EditQueuedPrompt { reply, .. } => {
+                RemoteCommand::EditQueuedPrompt { reply, .. }
+                | RemoteCommand::RemoveQueuedPrompt { reply, .. } => {
                     reply.respond_with(|| Err(QueuedPromptEditError::Missing));
                 }
                 RemoteCommand::RestoreArchivedChat {
@@ -46,36 +47,14 @@ impl AgentRegistry {
             RemoteCommand::SendPrompt {
                 chat_id, prompt, ..
             } => Self::handle_remote_send_prompt(cwd, &chat_id, &prompt, cx),
-            RemoteCommand::EditQueuedPrompt {
-                chat_id,
-                prompt_id,
-                edit,
-                reply,
-                ..
-            } => reply.respond_with(|| {
-                Self::edit_remote_queued_prompt(cwd, &chat_id, prompt_id, &edit, cx)
-            }),
-            RemoteCommand::SendQueuedPromptNow {
-                chat_id,
-                prompt_id,
-                allow_plan_rejection,
-                ..
-            } => Self::send_remote_queued_prompt_now(
-                cwd,
-                &chat_id,
-                prompt_id,
-                allow_plan_rejection,
-                cx,
-            ),
-            RemoteCommand::SteerQueuedPrompt {
-                chat_id, prompt_id, ..
-            } => Self::steer_remote_queued_prompt(cwd, &chat_id, prompt_id, cx),
-            RemoteCommand::SendScheduledPromptNow {
-                chat_id, prompt_id, ..
-            } => Self::send_remote_scheduled_prompt_now(cwd, &chat_id, prompt_id, cx),
-            RemoteCommand::RemoveScheduledPrompt {
-                chat_id, prompt_id, ..
-            } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
+            cmd @ (RemoteCommand::EditQueuedPrompt { .. }
+            | RemoteCommand::RemoveQueuedPrompt { .. }
+            | RemoteCommand::SendQueuedPromptNow { .. }
+            | RemoteCommand::SteerQueuedPrompt { .. }
+            | RemoteCommand::SendScheduledPromptNow { .. }
+            | RemoteCommand::RemoveScheduledPrompt { .. }) => {
+                Self::dispatch_remote_queue_command(cwd, cmd, cx);
+            }
             RemoteCommand::CancelTurn { chat_id, .. } => {
                 if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
                     let _ = Self::cancel_turn(cwd, local_id, cx);
@@ -137,6 +116,50 @@ impl AgentRegistry {
             RemoteCommand::PilotControl { action, .. } => {
                 crate::pilot::remote::handle_control(cwd, action, cx);
             }
+        }
+    }
+
+    /// Runs the commands that act on a chat's queued and scheduled prompts.
+    fn dispatch_remote_queue_command(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
+        match cmd {
+            RemoteCommand::EditQueuedPrompt {
+                chat_id,
+                prompt_id,
+                edit,
+                reply,
+                ..
+            } => reply.respond_with(|| {
+                Self::edit_remote_queued_prompt(cwd, &chat_id, prompt_id, &edit, cx)
+            }),
+            RemoteCommand::RemoveQueuedPrompt {
+                chat_id,
+                prompt_id,
+                reply,
+                ..
+            } => reply
+                .respond_with(|| Self::remove_remote_queued_prompt(cwd, &chat_id, prompt_id, cx)),
+            RemoteCommand::SendQueuedPromptNow {
+                chat_id,
+                prompt_id,
+                allow_plan_rejection,
+                ..
+            } => Self::send_remote_queued_prompt_now(
+                cwd,
+                &chat_id,
+                prompt_id,
+                allow_plan_rejection,
+                cx,
+            ),
+            RemoteCommand::SteerQueuedPrompt {
+                chat_id, prompt_id, ..
+            } => Self::steer_remote_queued_prompt(cwd, &chat_id, prompt_id, cx),
+            RemoteCommand::SendScheduledPromptNow {
+                chat_id, prompt_id, ..
+            } => Self::send_remote_scheduled_prompt_now(cwd, &chat_id, prompt_id, cx),
+            RemoteCommand::RemoveScheduledPrompt {
+                chat_id, prompt_id, ..
+            } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
+            other => warn!(?other, "Not a queued prompt command"),
         }
     }
 
@@ -492,6 +515,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::SendQueuedPromptNow { workspace_id, .. }
         | RemoteCommand::SteerQueuedPrompt { workspace_id, .. }
         | RemoteCommand::EditQueuedPrompt { workspace_id, .. }
+        | RemoteCommand::RemoveQueuedPrompt { workspace_id, .. }
         | RemoteCommand::SendScheduledPromptNow { workspace_id, .. }
         | RemoteCommand::RemoveScheduledPrompt { workspace_id, .. }
         | RemoteCommand::CancelTurn { workspace_id, .. }

@@ -19,6 +19,7 @@ mod provider_switch;
 mod reconnect;
 mod remote_models;
 pub(crate) mod remote_ops;
+mod remote_queue;
 pub(crate) mod runtime;
 mod scheduled;
 pub(crate) mod snapshot;

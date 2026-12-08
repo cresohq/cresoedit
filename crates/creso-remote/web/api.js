@@ -92,6 +92,12 @@ export const api = {
       { method: "PATCH", body: { original_text: originalText, text } },
     );
   },
+  removeQueuedPrompt(workspaceId, chatId, promptId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(promptId)}`,
+      { method: "DELETE" },
+    );
+  },
   sendScheduledPromptNow(workspaceId, chatId, promptId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/scheduled/${encodeURIComponent(promptId)}/send`,

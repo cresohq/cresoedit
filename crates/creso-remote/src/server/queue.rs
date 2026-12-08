@@ -27,13 +27,55 @@ pub(super) async fn handle_edit_queued_prompt(
         return unauthorized_response();
     }
     let (reply, result) = QueuedPromptEditReply::new();
-    if let Err(err) = state.bridge.send_command(RemoteCommand::EditQueuedPrompt {
+    let command = RemoteCommand::EditQueuedPrompt {
         workspace_id,
         chat_id,
         prompt_id,
         edit,
         reply,
-    }) {
+    };
+    await_queued_prompt_reply(
+        &state,
+        command,
+        result,
+        "CresoEdit took too long to save the edit. Try again.",
+    )
+    .await
+}
+
+pub(super) async fn handle_remove_queued_prompt(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let (reply, result) = QueuedPromptEditReply::new();
+    let command = RemoteCommand::RemoveQueuedPrompt {
+        workspace_id,
+        chat_id,
+        prompt_id,
+        reply,
+    };
+    await_queued_prompt_reply(
+        &state,
+        command,
+        result,
+        "CresoEdit took too long to remove the message. Try again.",
+    )
+    .await
+}
+
+/// Sends a queued-prompt command to the host and answers with the host's result, or with
+/// `timeout_error` when the host does not answer in time.
+async fn await_queued_prompt_reply(
+    state: &AppRouterState,
+    command: RemoteCommand,
+    result: async_channel::Receiver<Result<(), QueuedPromptEditError>>,
+    timeout_error: &'static str,
+) -> Response {
+    if let Err(err) = state.bridge.send_command(command) {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": err })),
@@ -42,26 +84,27 @@ pub(super) async fn handle_edit_queued_prompt(
     }
     let (status, error) = match tokio::time::timeout(Duration::from_secs(5), result.recv()).await {
         Ok(Ok(Ok(()))) => return Json(json!({ "ok": true })).into_response(),
-        Ok(Ok(Err(QueuedPromptEditError::Missing))) => (
+        Ok(Ok(Err(err))) => queued_prompt_error(err),
+        _ => (StatusCode::SERVICE_UNAVAILABLE, timeout_error),
+    };
+    (status, Json(json!({ "error": error }))).into_response()
+}
+
+const fn queued_prompt_error(err: QueuedPromptEditError) -> (StatusCode, &'static str) {
+    match err {
+        QueuedPromptEditError::Missing => (
             StatusCode::NOT_FOUND,
             "This message has already left the queue.",
         ),
-        Ok(Ok(Err(QueuedPromptEditError::Changed))) => (
+        QueuedPromptEditError::Changed => (
             StatusCode::CONFLICT,
             "The message changed. Reopen it to see the latest text.",
         ),
-        Ok(Ok(Err(QueuedPromptEditError::Sending))) => {
+        QueuedPromptEditError::Sending => {
             (StatusCode::CONFLICT, "This message is already being sent.")
         }
-        Ok(Ok(Err(QueuedPromptEditError::Empty))) => {
-            (StatusCode::BAD_REQUEST, "Add a message before saving.")
-        }
-        _ => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "CresoEdit took too long to save the edit. Try again.",
-        ),
-    };
-    (status, Json(json!({ "error": error }))).into_response()
+        QueuedPromptEditError::Empty => (StatusCode::BAD_REQUEST, "Add a message before saving."),
+    }
 }
 
 pub(super) async fn handle_send_queued_prompt_now(

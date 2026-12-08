@@ -514,6 +514,17 @@ pub enum RemoteCommand {
         /// Pending HTTP response.
         reply: QueuedPromptEditReply,
     },
+    /// Removes one waiting prompt before it is sent and reports the result to the companion.
+    RemoveQueuedPrompt {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Stable queued prompt ID.
+        prompt_id: u64,
+        /// Pending HTTP response.
+        reply: QueuedPromptEditReply,
+    },
     /// Sends a planned prompt immediately, preserving its attachments.
     SendScheduledPromptNow {
         /// Target workspace ID.
