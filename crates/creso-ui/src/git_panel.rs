@@ -2,6 +2,7 @@
 
 mod changes;
 mod commit;
+pub(crate) mod diff_header;
 mod diff_view;
 mod header;
 mod history;

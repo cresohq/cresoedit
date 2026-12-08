@@ -11,6 +11,7 @@ use std::{
     path::PathBuf,
 };
 
+use crate::git_panel::diff_header::DiffHeaderMeasure;
 use crate::git_panel::{
     ActiveDiffView, AiCommitGenState, GitChangeKey, GitOperationStatus, GitPanelCollapseState,
     GitPanelSection, PendingDiscard,
@@ -55,6 +56,9 @@ pub(crate) struct GitWorkspaceState {
     /// Repository root targeted by the most recent right-click in the Git Changes list.
     pub(crate) context_menu_repo: Option<PathBuf>,
     pub(super) diff_mode: DiffMode,
+    /// Widths the diff preview header measured, for its overflow menu. Kept across diffs so a
+    /// new diff in a narrow pane does not flash all its buttons first.
+    pub(crate) diff_header: std::rc::Rc<std::cell::RefCell<DiffHeaderMeasure>>,
 }
 
 impl GitWorkspaceState {
@@ -85,6 +89,7 @@ impl GitWorkspaceState {
             selection_anchor: None,
             context_menu_repo: None,
             diff_mode: DiffMode::Unified,
+            diff_header: std::rc::Rc::default(),
         }
     }
 

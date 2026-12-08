@@ -60,7 +60,8 @@ impl CresoWorkspace {
                 ),
             );
         } else if let Some(diff_view) = &self.git.active_diff {
-            center_column = center_column.child(Self::render_diff_pane(diff_view, cx));
+            center_column =
+                center_column.child(Self::render_diff_pane(diff_view, &self.git.diff_header, cx));
         } else {
             center_column = center_column.child(
                 div()

@@ -9,6 +9,10 @@ new version heading.
 
 - Background commands of Codex, GitHub Copilot, and Qwen Code now show in the chat's **Running in background** strip, like those of Claude Code, and the agent stays open until they end. A Codex command keeps its **Open in terminal** button and can be stopped from the strip. Copilot and Qwen Code do not share the output or take a stop request, so their commands only show while they run. Cursor and OpenCode still show nothing: their CLIs do not report when a background command ends (Cursor does not report starting one either).
 
+### Git
+
+- The Git diff preview stays usable in a narrow tab or split: the close button (`×`) is always visible, the file title and scope label shorten with an ellipsis (hover the title for the full path), and header actions that no longer fit move into a `…` menu next to the close button. Wide panes look as before.
+
 ### Performance
 
 - Clicking no longer redraws the whole window. A press and release on a button, a chat tab, or an empty spot in the Agent Dock now only redraws what shows the click (the pressed button and whatever the click changes), so clicks stay light in large windows with the editor, Explorer, and agent chat open side by side.
