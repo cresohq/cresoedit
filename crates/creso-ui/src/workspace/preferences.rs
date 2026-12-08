@@ -1,9 +1,8 @@
 use super::CresoWorkspace;
 
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, KeyStyle,
-    SHORTCUT_SPECS, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
-    default_key, format_shortcut_display, same_binding,
+    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory,
+    TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
 };
 use crate::app_state;
 use crate::icon_pack_registry::IconPackRegistry;
@@ -223,7 +222,7 @@ impl CresoWorkspace {
             remote_port_input,
             remote_public_url_input,
             skills: SkillSettings::default(),
-            recording_action: None,
+            recording_shortcut: None,
             _subscriptions: subs,
         })));
         cx.notify();
@@ -237,7 +236,7 @@ impl CresoWorkspace {
     ) {
         let search = if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
             state.category = category;
-            state.recording_action = None;
+            state.recording_shortcut = None;
             Some(state.search_input.clone())
         } else {
             None
@@ -249,69 +248,6 @@ impl CresoWorkspace {
             crate::tasks::reload_project_tasks(self, cx);
         }
         cx.notify();
-    }
-
-    pub(crate) fn begin_recording_shortcut(
-        &mut self,
-        action_id: &'static str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
-            state.recording_action = Some(action_id);
-            state.focus_handle.focus(window, cx);
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn set_shortcut_override(
-        &mut self,
-        action_id: &'static str,
-        binding: &str,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let style = KeyStyle::current();
-        let default_key = SHORTCUT_SPECS
-            .iter()
-            .find(|spec| spec.id == action_id)
-            .map_or("", |spec| default_key(spec, style));
-
-        if same_binding(binding, default_key, style) {
-            self.config.keybindings.remove(action_id);
-        } else {
-            self.config
-                .keybindings
-                .insert(action_id.to_owned(), binding.to_owned());
-        }
-        self.reapply_keybindings(cx);
-        self.persist_config_async(cx);
-        let display = format_shortcut_display(binding);
-        self.set_info(format!("Shortcut updated: {display}"));
-        cx.notify();
-    }
-
-    pub(crate) fn reset_shortcut_override(
-        &mut self,
-        action_id: &'static str,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.config.keybindings.remove(action_id).is_some() {
-            self.reapply_keybindings(cx);
-            self.persist_config_async(cx);
-            self.set_info("Shortcut reset to default");
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn reset_all_shortcuts(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.config.keybindings.is_empty() {
-            self.config.keybindings.clear();
-            self.reapply_keybindings(cx);
-            self.persist_config_async(cx);
-            self.set_info("All shortcuts reset to defaults");
-            cx.notify();
-        }
     }
 
     pub(crate) fn toggle_snippets(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {

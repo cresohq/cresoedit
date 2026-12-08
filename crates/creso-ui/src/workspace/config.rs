@@ -47,7 +47,7 @@ impl CresoWorkspace {
 
     /// Applies this window's shortcut style (Linux) and keybinding overrides to the whole app,
     /// together with the desktop shortcut capture that depends on the style.
-    pub(super) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn reapply_keybindings(&self, cx: &mut Context<'_, Self>) {
         app_state::reapply_keybindings(&self.config, cx);
         crate::desktop_shortcuts::apply(&self.config);
     }

@@ -129,6 +129,20 @@ pub(crate) fn open_pilot_view(
     ws.agent_panel.update(cx, AgentPanelView::open_pilot);
 }
 
+/// The Open Creso Pilot shortcut: opens Creso Pilot like [`open_pilot_view`], or closes the
+/// fullscreen AI workspace when it already shows Pilot (like ⌘I).
+pub(crate) fn toggle_pilot_view(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if ws.agent_fullscreen_open && ws.agent_panel.read(cx).shows_pilot() {
+        ws.toggle_agent_fullscreen(window, cx);
+    } else {
+        open_pilot_view(ws, window, cx);
+    }
+}
+
 /// Lets the sidebar indicator follow this window's Pilot runner.
 pub(crate) fn attach_pilot_indicator(
     ws: &CresoWorkspace,

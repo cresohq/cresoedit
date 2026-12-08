@@ -5,6 +5,14 @@ new version heading.
 
 ## Unreleased
 
+### Creso Pilot
+
+- Open Creso Pilot from the keyboard with `Cmd+Alt+P` (`Ctrl+Alt+P` or `Super+Alt+P` on Linux): it shows the Pilot of the window's project in the fullscreen AI workspace, and pressing it again while the Pilot is shown closes the workspace. The shortcut can be changed in Settings → Shortcuts, and **Creso Pilot: Open** is also in Quick Open's `>` commands.
+
+### Shortcuts
+
+- Give an action several keys in Settings → Shortcuts. Each row shows every key of the action as its own badge: click a badge to record that key again, × removes it (also a default key), and **+** adds another key. An action can also have no key at all. ↺ brings back the action's full list of default keys, and a conflict names the key that clashes. Second keys that were hidden before are now listed and can be changed: `Cmd+P` for Quick Open, `Cmd+=` and `Cmd+Shift+=` for Zoom In, `Cmd+Shift+/` and `Cmd+Shift+7` for Toggle Line Comment, `Delete` for deleting in the Explorer, and the extra Next/Previous Tab keys. Pressing a key in the Settings search finds an action by any of its keys. A shortcut you changed before keeps your key, and that key now replaces all of the action's default keys, so an action you had customized loses its former extra keys (for example `Delete` in the Explorer); add them back with **+**. Several keys are saved so that older CresoEdit versions still read the first key of each action.
+
 ### Agents
 
 - AI Workspace: the chat sidebar lists your active chats newest first, so a chat you just started or restored from the archive shows at the top (the list scrolls to it). The order stays put while you chat and comes back the same after a restart, also for the tabs in the Agent Dock. With many open chats, the **Active** list scrolls on its own and keeps its header in view, and the **Archive** below always keeps room for its filters and chats instead of being pushed out of the sidebar.

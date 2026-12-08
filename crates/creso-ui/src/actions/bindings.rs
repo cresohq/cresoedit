@@ -1,5 +1,6 @@
 //! Fixed, non-customizable bindings: the ones every style shares and the ones that depend on the
-//! [`KeyStyle`] (anything on the main modifier, plus each platform's own extras).
+//! [`KeyStyle`] (anything on the main modifier, plus each platform's own extras). Keys of the
+//! customizable actions, also their second keys, are their default keys in the catalog instead.
 
 use gpui_kit::base::input::{
     Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
@@ -16,18 +17,15 @@ use gpui_kit::{Action, KeyBinding, NoAction};
 use super::style::KeyStyle;
 use super::{
     CloseFileFind, CycleFindField, DismissModal, EDITOR_CONTEXT, MODAL_LIST_CONTEXT,
-    MinimizeWindow, ModalSelectNext, ModalSelectPrev, NextTab, PrevTab, Quit, SIDEBAR_TREE_CONTEXT,
-    SidebarDeleteSelected, SidebarExtendNext, SidebarExtendPrev, SidebarSelectNext,
-    SidebarSelectPrev, TERMINAL_CONTEXT, TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
-    ToggleLineComment, ZoomIn,
+    MinimizeWindow, ModalSelectNext, ModalSelectPrev, Quit, SIDEBAR_TREE_CONTEXT,
+    SidebarExtendNext, SidebarExtendPrev, SidebarSelectNext, SidebarSelectPrev, TERMINAL_CONTEXT,
+    TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
 };
 use crate::workspace::pdf_view::{
     PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
     PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
 };
 
-/// Code editors only, not single-line inputs that share the `Input` context.
-const EDITOR_MODE_CONTEXT: &str = "Input && mode == editor";
 /// Selectable text outside inputs (Markdown, chat messages).
 const TEXT_VIEW_CONTEXT: &str = "TextView";
 
@@ -65,7 +63,6 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         ),
         KeyBinding::new("shift-alt-right", SelectToNextWordEnd, Some(EDITOR_CONTEXT)),
         // Sidebar navigation
-        KeyBinding::new("delete", SidebarDeleteSelected, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("up", SidebarSelectPrev, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("down", SidebarSelectNext, Some(SIDEBAR_TREE_CONTEXT)),
         KeyBinding::new("shift-up", SidebarExtendPrev, Some(SIDEBAR_TREE_CONTEXT)),
@@ -93,16 +90,9 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
 /// style's platform conventions.
 pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
     let editor = Some(EDITOR_CONTEXT);
-    let editor_mode = Some(EDITOR_MODE_CONTEXT);
     let sidebar = Some(SIDEBAR_TREE_CONTEXT);
     let pdf = Some(PDF_CONTEXT);
     let mut bindings = vec![
-        // Zoom keyboard layout aliases (US & German QWERTZ)
-        styled("secondary-=", ZoomIn, None),
-        styled("secondary-shift-=", ZoomIn, None),
-        // Toggle Line Comment keyboard layout aliases (German QWERTZ Shift+7 = `/`)
-        styled("secondary-shift-/", ToggleLineComment, editor_mode),
-        styled("secondary-shift-7", ToggleLineComment, editor_mode),
         // Reinforced editor history bindings
         styled("secondary-z", Undo, editor),
         styled("secondary-shift-z", Redo, editor),
@@ -132,9 +122,6 @@ pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
         KeyStyle::LinuxCtrl => bindings.extend([
             styled("ctrl-q", Quit, None),
             styled("f11", ToggleFullscreen, None),
-            // Browser-style tab cycling alongside Ctrl+Tab
-            styled("ctrl-pagedown", NextTab, None),
-            styled("ctrl-pageup", PrevTab, None),
             // The terminal's own copy and paste keys: no shortcut may take them there.
             styled("ctrl-shift-c", NoAction, Some(TERMINAL_CONTEXT)),
             styled("ctrl-shift-v", NoAction, Some(TERMINAL_CONTEXT)),
@@ -155,9 +142,6 @@ fn mac_layout_bindings() -> Vec<StyledBinding> {
         styled("secondary-q", Quit, None),
         styled("secondary-m", MinimizeWindow, None),
         styled("ctrl-secondary-f", ToggleFullscreen, None),
-        // Standard macOS Option+Cmd+Left/Right tab cycling aliases alongside Ctrl+Tab
-        styled("secondary-alt-right", NextTab, None),
-        styled("secondary-alt-left", PrevTab, None),
         // Reinforced macOS editor selection bindings
         styled("shift-secondary-left", SelectToStartOfLine, editor),
         styled("shift-secondary-right", SelectToEndOfLine, editor),

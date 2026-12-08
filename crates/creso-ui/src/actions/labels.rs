@@ -5,22 +5,23 @@
 //! follows the user's own shortcuts.
 //!
 //! Template placeholders:
-//! - `{quick_open}`: the label of the shortcut with that catalog id. When it is unbound, an
-//!   enclosing ` (…)` is dropped; elsewhere it reads `Unbound`.
+//! - `{quick_open}`: the label of the first key of the shortcut with that catalog id. When it is
+//!   unbound, an enclosing ` (…)` is dropped; elsewhere it reads `Unbound`.
 //! - `{key:secondary-z}`: the label of a fixed binding.
 //! - `{click}`: the modifier of a command click (`⌘`, `Ctrl+`), written directly before `Click`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
+use creso_core::KeyOverrides;
 use gpui_kit::SharedString;
 
 use super::style::{self, KeyStyle};
-use super::{SHORTCUT_SPECS, default_key};
+use super::{SHORTCUT_SPECS, effective_keys_in};
 
 #[derive(Default)]
 struct Labels {
-    overrides: BTreeMap<String, String>,
+    overrides: KeyOverrides,
     style: Option<KeyStyle>,
     texts: HashMap<&'static str, SharedString>,
 }
@@ -31,7 +32,7 @@ static LABELS: Mutex<Option<Labels>> = Mutex::new(None);
 
 /// Stores the user's overrides, called whenever bindings are applied. Returns whether they
 /// differ from the stored ones; only then the cached texts are dropped.
-pub(super) fn set_overrides(overrides: &BTreeMap<String, String>) -> bool {
+pub(super) fn set_overrides(overrides: &KeyOverrides) -> bool {
     let mut labels = LABELS.lock().unwrap_or_else(PoisonError::into_inner);
     let labels = labels.get_or_insert_default();
     if labels.overrides == *overrides {
@@ -59,21 +60,18 @@ pub(crate) fn shortcut_text(template: &'static str) -> SharedString {
     text
 }
 
-/// The label of the shortcut `id` under `style`, or `None` when it is unbound or unknown.
-fn spec_label(id: &str, style: KeyStyle, overrides: &BTreeMap<String, String>) -> Option<String> {
+/// The label of the first key of the shortcut `id` under `style`, or `None` when it is unbound
+/// or unknown.
+fn spec_label(id: &str, style: KeyStyle, overrides: &KeyOverrides) -> Option<String> {
     let spec = SHORTCUT_SPECS.iter().find(|spec| spec.id == id)?;
-    let binding = overrides
-        .get(id)
-        .map_or_else(|| default_key(spec, style), |key| key.trim());
-    (!binding.is_empty()).then(|| style::format_binding(binding, style))
+    let binding = effective_keys_in(spec, overrides, style)
+        .into_iter()
+        .next()?;
+    Some(style::format_binding(&binding, style))
 }
 
 /// Expands the placeholders of `template` (see the module docs).
-pub(super) fn render_template(
-    template: &str,
-    style: KeyStyle,
-    overrides: &BTreeMap<String, String>,
-) -> String {
+pub(super) fn render_template(template: &str, style: KeyStyle, overrides: &KeyOverrides) -> String {
     let mut out = String::with_capacity(template.len() + 16);
     let mut rest = template;
     while let Some(open) = rest.find('{') {

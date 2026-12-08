@@ -6,7 +6,7 @@ use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::section::{SettingsSection, settings_page};
-use crate::actions::{SHORTCUT_SPECS, effective_shortcut, format_shortcut_display};
+use crate::actions::{SHORTCUT_SPECS, format_shortcut_display, primary_key};
 use crate::tasks::{ProjectTasks, TasksLoad};
 use crate::workspace::CresoWorkspace;
 
@@ -120,7 +120,7 @@ fn run_task_shortcut(ws: &CresoWorkspace) -> String {
         .iter()
         .find(|spec| spec.id == "run_task")
         .map_or_else(String::new, |spec| {
-            format_shortcut_display(&effective_shortcut(spec, &ws.config.keybindings))
+            format_shortcut_display(&primary_key(spec, &ws.config.keybindings))
         })
 }
 

@@ -59,6 +59,11 @@ impl AgentPanelView {
         cx.notify();
     }
 
+    /// Whether the stage shows Creso Pilot (in the fullscreen AI workspace).
+    pub(crate) fn shows_pilot(&self) -> bool {
+        self.stage_views.stage == AiStage::Pilot
+    }
+
     /// Shows Creso Pilot for the attached project.
     pub(crate) fn open_pilot(&mut self, cx: &mut Context<'_, Self>) {
         let Some(project) = self.state.attached_cwd.clone() else {

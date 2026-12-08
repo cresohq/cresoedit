@@ -5,6 +5,9 @@
 //!
 //! # Stable action IDs (frozen for 1.0)
 //!
+//! Every customizable action has a list of keys ([`effective_keys`]): its defaults
+//! ([`default_keys`]) until the user changes them in Settings → Shortcuts.
+//!
 //! Keys in `config.toml` → `[keybindings]` are the [`ShortcutSpec::id`] strings from
 //! [`SHORTCUT_SPECS`] (`snake_case`, e.g. `quick_open`, `toggle_agent_dock`). After 1.0 these IDs
 //! must not be renamed silently; add a new ID and leave the old one as an alias if a rename is
@@ -12,16 +15,18 @@
 
 mod bindings;
 mod defaults;
+mod key_list;
 mod keymap;
 mod labels;
 mod shortcut_specs;
 mod style;
 
-use std::collections::BTreeMap;
-
 use gpui_kit::Keystroke;
 
-pub(crate) use self::defaults::default_key;
+pub(crate) use self::defaults::default_keys;
+pub(crate) use self::key_list::{
+    KeyEdit, edited_keys, effective_keys, effective_keys_in, override_for, primary_key,
+};
 pub(crate) use self::keymap::{bind_initial_keys, rebind_keys};
 pub(crate) use self::labels::shortcut_text;
 pub(crate) use self::shortcut_specs::{SHORTCUT_SPECS, ShortcutSpec};
@@ -82,6 +87,8 @@ gpui_kit::actions!(
         RenameAgentChat,
         #[derive(Eq)]
         ArchiveAgentChat,
+        #[derive(Eq)]
+        OpenCresoPilot,
         #[derive(Eq)]
         AttachSelectionToAgent,
         #[derive(Eq)]
@@ -264,28 +271,6 @@ pub(crate) const TERMINAL_CONTEXT: &str = "Terminal";
 /// Tracked `(keystroke, context)` pair registered by customizable shortcut rules so changing a
 /// binding can cleanly disable the previous keystroke via [`NoAction`](gpui_kit::NoAction).
 pub(crate) type BoundShortcutKey = (String, Option<&'static str>);
-
-/// Returns the currently active keybinding string for `spec`, applying any user override. The
-/// string is as written in the catalog or `config.toml`; [`resolve_binding`] gives the
-/// keystrokes it stands for.
-pub(crate) fn effective_shortcut(
-    spec: &ShortcutSpec,
-    overrides: &BTreeMap<String, String>,
-) -> String {
-    effective_shortcut_in(spec, overrides, KeyStyle::current())
-}
-
-/// [`effective_shortcut`] for an explicit style.
-pub(crate) fn effective_shortcut_in(
-    spec: &ShortcutSpec,
-    overrides: &BTreeMap<String, String>,
-    style: KeyStyle,
-) -> String {
-    overrides.get(spec.id).map_or_else(
-        || default_key(spec, style).to_owned(),
-        |v| v.trim().to_owned(),
-    )
-}
 
 /// Formats a keybinding string (e.g. `"secondary-shift-p"`) for display in the style in effect:
 /// `"⌘⇧P"` on macOS, `"Ctrl+Shift+P"` or `"Super+Shift+P"` on Linux.

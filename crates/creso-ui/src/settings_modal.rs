@@ -59,7 +59,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) skills: SkillSettings,
-    pub(crate) recording_action: Option<&'static str>,
+    pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 

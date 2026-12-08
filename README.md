@@ -262,6 +262,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 | `⌘\` | Toggle split view |
 | `⌘L` | Toggle the agent dock or return to it from the full-window agent workspace |
 | `⌘I` | Toggle the full-window agent workspace |
+| `⌘⌥P` | Open Creso Pilot (again: close the agent workspace) |
 | `⌘Y` | Toggle the terminal |
 | `⌘⌥R` | Run a saved project task |
 | `⌘D` | Select the next occurrence |
@@ -271,7 +272,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 | `⌘⇧K` | Preview and select a theme |
 | `⌘,` | Open settings |
 
-See and change every shortcut under **Settings → Keyboard Shortcuts**. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
+See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
 
 ## Build from source
 

@@ -1,22 +1,18 @@
 //! Registers the fixed and customizable shortcuts with GPUI and rebinds them live after edits.
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use creso_core::ShortcutStyle;
+use creso_core::{KeyOverrides, ShortcutStyle};
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 use tracing::warn;
 
 use super::bindings::{plain_key_bindings, styled_key_bindings};
-use super::style::{KeyStyle, resolve_binding, set_current};
+use super::style::{KeyStyle, resolve_binding, same_binding, set_current};
 use super::{
-    BoundShortcutKey, QuickOpen, SHORTCUT_SPECS, ShortcutSpec, TERMINAL_CONTEXT, default_key,
-    effective_shortcut_in, labels,
+    BoundShortcutKey, SHORTCUT_SPECS, ShortcutSpec, TERMINAL_CONTEXT, default_keys,
+    effective_keys_in, labels,
 };
-
-/// Quick Open's second default key, kept while the user has not customized Quick Open.
-const QUICK_OPEN_ALIAS: &str = "secondary-p";
 
 /// Shortcuts that stay active in the terminal under [`KeyStyle::LinuxCtrl`] although they are a
 /// plain Ctrl+letter (see [`shell_keys`]).
@@ -30,7 +26,7 @@ static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// Puts the configured style in effect, then registers the fixed keybindings plus all
 /// customizable shortcuts (with user overrides).
 pub(crate) fn bind_initial_keys(
-    overrides: &BTreeMap<String, String>,
+    overrides: &KeyOverrides,
     configured: ShortcutStyle,
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
@@ -49,7 +45,7 @@ pub(crate) fn bind_initial_keys(
 /// `previously_bound` holds the customizable shortcuts as they are bound now; the result holds
 /// them as they are bound afterwards.
 pub(crate) fn rebind_keys(
-    overrides: &BTreeMap<String, String>,
+    overrides: &KeyOverrides,
     configured: ShortcutStyle,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
@@ -69,7 +65,7 @@ pub(crate) fn rebind_keys(
 /// at a start in the new style. `None` when the style did not change (always on macOS).
 fn apply_shortcut_style(
     configured: ShortcutStyle,
-    overrides: &BTreeMap<String, String>,
+    overrides: &KeyOverrides,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
 ) -> Option<Vec<BoundShortcutKey>> {
@@ -165,20 +161,12 @@ fn is_shell_key(resolved: &str, style: KeyStyle) -> bool {
 
 /// Global customizable shortcuts that the terminal passes to the shell instead (see
 /// [`is_shell_key`]), as resolved keys.
-fn shell_keys(overrides: &BTreeMap<String, String>, style: KeyStyle) -> Vec<String> {
-    let alias = (!overrides.contains_key("quick_open")).then_some(("", QUICK_OPEN_ALIAS, true));
+fn shell_keys(overrides: &KeyOverrides, style: KeyStyle) -> Vec<String> {
     let mut keys: Vec<String> = SHORTCUT_SPECS
         .iter()
-        .map(|spec| {
-            (
-                spec.id,
-                effective_shortcut_in(spec, overrides, style),
-                spec.contexts.contains(&None),
-            )
-        })
-        .chain(alias.map(|(id, key, global)| (id, key.to_owned(), global)))
-        .filter(|(id, _, global)| *global && !KEPT_IN_TERMINAL.contains(id))
-        .map(|(_, key, _)| resolve_binding(&key, style))
+        .filter(|spec| spec.contexts.contains(&None) && !KEPT_IN_TERMINAL.contains(&spec.id))
+        .flat_map(|spec| effective_keys_in(spec, overrides, style))
+        .map(|key| resolve_binding(&key, style))
         .filter(|key| is_shell_key(key, style))
         .collect();
     keys.sort_unstable();
@@ -199,33 +187,36 @@ fn binding_contexts(spec: &ShortcutSpec, style: KeyStyle) -> Vec<Option<&'static
     contexts
 }
 
-/// Default keys replaced by a user override, resolved for `style`. Some defaults (Add Cursor
-/// Above/Below) are also bound by the editor component itself, so they must be disabled at
-/// startup the same way a live rebinding disables them.
-fn overridden_default_keys(
-    overrides: &BTreeMap<String, String>,
-    style: KeyStyle,
-) -> Vec<BoundShortcutKey> {
-    SHORTCUT_SPECS
-        .iter()
-        .filter(|spec| {
-            let default = default_key(spec, style);
-            !default.is_empty() && effective_shortcut_in(spec, overrides, style) != default
-        })
-        .flat_map(|spec| {
-            let key = resolve_binding(default_key(spec, style), style);
-            binding_contexts(spec, style)
-                .into_iter()
-                .map(move |ctx| (key.clone(), ctx))
-        })
-        .collect()
+/// Default keys the user removed from their action, resolved for `style`. Some defaults (Add
+/// Cursor Above/Below) are also bound by the editor component itself, so they must be disabled
+/// at startup the same way a live rebinding disables them.
+fn overridden_default_keys(overrides: &KeyOverrides, style: KeyStyle) -> Vec<BoundShortcutKey> {
+    let mut disabled = Vec::new();
+    for spec in SHORTCUT_SPECS {
+        let effective = effective_keys_in(spec, overrides, style);
+        for default in default_keys(spec, style) {
+            if effective
+                .iter()
+                .any(|key| same_binding(key, default, style))
+            {
+                continue;
+            }
+            let key = resolve_binding(default, style);
+            disabled.extend(
+                binding_contexts(spec, style)
+                    .into_iter()
+                    .map(|ctx| (key.clone(), ctx)),
+            );
+        }
+    }
+    disabled
 }
 
 /// Applies updated customizable shortcut bindings live, unbinding previously bound keys via
 /// [`NoAction`] so changed shortcuts take effect immediately without restarting. Also refreshes
 /// the shortcut labels shown in the UI.
 fn apply_customizable_keybindings(
-    overrides: &BTreeMap<String, String>,
+    overrides: &KeyOverrides,
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
@@ -246,26 +237,20 @@ fn apply_customizable_keybindings(
         ));
     }
 
+    // In list order: the macOS menu bar shows the earliest binding, so the first key.
     let mut newly_bound = Vec::new();
     for spec in SHORTCUT_SPECS {
-        let key = resolve_binding(&effective_shortcut_in(spec, overrides, style), style);
-        if key.is_empty() {
-            continue;
-        }
-        for ctx in binding_contexts(spec, style) {
-            if let Some(binding) = load_binding(&key, (spec.build_action)(), ctx, cx) {
-                bindings.push(binding);
-                newly_bound.push((key.clone(), ctx));
+        for key in effective_keys_in(spec, overrides, style) {
+            let key = resolve_binding(&key, style);
+            if key.is_empty() {
+                continue;
             }
-        }
-    }
-
-    // Keep the convenient second key for Quick Open when the user hasn't customized it.
-    if !overrides.contains_key("quick_open") {
-        let key = resolve_binding(QUICK_OPEN_ALIAS, style);
-        if let Some(binding) = load_binding(&key, Box::new(QuickOpen), None, cx) {
-            bindings.push(binding);
-            newly_bound.push((key, None));
+            for ctx in binding_contexts(spec, style) {
+                if let Some(binding) = load_binding(&key, (spec.build_action)(), ctx, cx) {
+                    bindings.push(binding);
+                    newly_bound.push((key.clone(), ctx));
+                }
+            }
         }
     }
 
