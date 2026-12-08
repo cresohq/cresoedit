@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.4.0
+
 ### Creso Pilot
 
 - When a provider runs out of usage while Creso Pilot works on an issue, the Pilot now continues the same chat once that provider can run again, instead of opening a new chat on every attempt, so one issue on one provider stays in one chat with its history. If that chat cannot be continued (deleted or gone), the new chat is told that an earlier run was interrupted and the worktree may already contain work. The recorded result and the Pilot's chat link point to the chat that finished the issue.
