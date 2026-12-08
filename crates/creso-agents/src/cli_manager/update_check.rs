@@ -242,7 +242,9 @@ pub(super) fn normalize_version_token(raw: &str) -> Option<&str> {
         .split_whitespace()
         .find(|part| part.chars().next().is_some_and(|c| c.is_ascii_digit()))
         .unwrap_or(without_prefix)
-        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_');
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_')
+        // Sentence punctuation after the version (`GitHub Copilot CLI 1.0.123.`).
+        .trim_end_matches(['.', '-', '_']);
     if candidate.is_empty() {
         None
     } else {

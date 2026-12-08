@@ -19,6 +19,14 @@ fn normalizes_and_compares_cli_versions() {
     assert!(!version_is_newer("0.171.0", "0.172.0"));
     assert!(version_is_newer("1.5.20", "1.5.19"));
     assert!(version_is_newer("2026.11.23-aaaaaaa", "2026.11.22-e9042b2"));
+
+    // Copilot ends its `--version` line with a period.
+    assert_eq!(
+        normalize_version_token("GitHub Copilot CLI 1.0.123."),
+        Some("1.0.123")
+    );
+    assert!(!version_is_newer("1.0.123", "GitHub Copilot CLI 1.0.123."));
+    assert!(version_is_newer("1.0.124", "GitHub Copilot CLI 1.0.123."));
 }
 
 #[test]

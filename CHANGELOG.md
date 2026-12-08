@@ -27,6 +27,7 @@ new version heading.
 - Reading a message aloud is much easier to understand. The German voice now pronounces "ei", "au", and "ich" correctly, both voices pause at commas and between sentences and raise their pitch for questions, and every sentence plays at the same volume. Code blocks, inline code, file paths, URLs, tables, emoji, commit hashes, and code identifiers are left out instead of being spelled out; links are read by their label, and headings and list items each end with a short pause. A new install reads aloud with the voice that matches the system language (German on a German system, English otherwise); a voice you picked in Settings → Speech stays.
 - Scrolling up quickly in an agent chat no longer jumps almost to the start of the chat at a long answer (for example one with a table and many tool calls), also right after a restart. Every message is passed through, and long answers are no longer prepared again each time they scroll back into view.
 - A terminal tab that reads along with an agent's background command (a `●` tab) now says "No output yet. The command is still running." while the command has not printed anything, instead of showing an empty area. The hint goes away with the first output.
+- GitHub Copilot no longer shows an available update when the installed CLI is already the newest version.
 
 ### Remote Companion
 
