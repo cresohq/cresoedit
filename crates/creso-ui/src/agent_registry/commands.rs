@@ -559,48 +559,66 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &mut App,
     ) -> Option<String> {
-        if !cx.has_global::<Self>() {
-            return None;
+        Self::archive_sessions(cwd, &[local_id], cx).pop()
+    }
+
+    /// Archives several chats: stores every one with messages, persists the store once, and
+    /// closes their sessions. Rewinding chats are skipped; nothing happens until the store has
+    /// loaded. Returns the titles of the chats that went into the archive.
+    pub(crate) fn archive_sessions(
+        cwd: &Path,
+        local_ids: &[LocalSessionId],
+        cx: &mut App,
+    ) -> Vec<String> {
+        if !cx.has_global::<Self>() || local_ids.is_empty() {
+            return Vec::new();
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let closed = Some(String::from("The chat was closed."));
-        Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
-        let archived_title = cx.update_global::<Self, _>(|reg, cx| {
-            let rt = reg.workspaces.get_mut(&canonical_cwd)?;
+        for &local_id in local_ids {
+            let closed = Some(String::from("The chat was closed."));
+            Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
+        }
+        let archived_titles = cx.update_global::<Self, _>(|reg, cx| {
+            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
+                return Vec::new();
+            };
             if rt.load_state != super::StoreLoadState::Loaded
                 || rt.chat_store.load_error().is_some()
-                || rt.session(local_id).is_some_and(|s| s.rewinding)
             {
-                return None;
+                return Vec::new();
             }
-            let archived_title = rt.session(local_id).and_then(|s| {
-                let stored = s.to_stored_chat(true);
-                let title = stored.title.clone();
-                if stored.messages.is_empty() {
-                    None
-                } else {
-                    Some((stored, title))
+            let archivable: Vec<LocalSessionId> = local_ids
+                .iter()
+                .copied()
+                .filter(|&id| !rt.session(id).is_some_and(|s| s.rewinding))
+                .collect();
+            let mut titles = Vec::new();
+            for &local_id in &archivable {
+                let Some(stored) = rt.session(local_id).map(|s| s.to_stored_chat(true)) else {
+                    continue;
+                };
+                if !stored.messages.is_empty() {
+                    titles.push(stored.title.clone());
+                    rt.chat_store.upsert(stored);
                 }
-            });
-            let result_title = if let Some((stored, title)) = archived_title {
-                rt.chat_store.upsert(stored);
+            }
+            if !titles.is_empty() {
                 let snapshot = rt.chat_store.take_persist_snapshot();
                 reg.persistence
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
-                Some(title)
-            } else {
-                None
-            };
-            reg.close_hub_session(local_id);
-            reg.session_index.remove(&local_id);
-            if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
-                rt.sessions.retain(|s| s.local_id != local_id);
             }
-            result_title
+            for &local_id in &archivable {
+                reg.close_hub_session(local_id);
+                reg.session_index.remove(&local_id);
+            }
+            if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
+                rt.sessions.retain(|s| !archivable.contains(&s.local_id));
+            }
+            titles
         });
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
-        archived_title
+        archived_titles
     }
 
     /// Parks every idle connected CLI subprocess across all workspaces except `except`.

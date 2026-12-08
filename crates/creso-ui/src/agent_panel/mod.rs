@@ -22,6 +22,7 @@ mod input;
 mod linked_paths;
 mod option_picker;
 mod profiles;
+mod rail_selection;
 mod rewind;
 mod schedule;
 mod sessions;
@@ -89,6 +90,8 @@ pub(crate) struct AgentPanelState {
     pub(crate) archive_filter: Option<ProviderId>,
     /// Session targeted by the latest agent-tab context menu (Rename / Archive).
     pub(crate) context_menu_session: Option<LocalSessionId>,
+    /// Chats selected with Shift/Cmd-click in the fullscreen rail's active list.
+    pub(crate) rail_selection: rail_selection::RailSelection,
     pub(crate) prompt_input: Entity<TextareaState>,
     expanded_skill_draft: Option<(LocalSessionId, SharedString)>,
     pub(super) skill_command_error: Option<String>,
@@ -151,6 +154,7 @@ impl AgentPanelState {
             show_archive_drawer: false,
             archive_filter: None,
             context_menu_session: None,
+            rail_selection: rail_selection::RailSelection::default(),
             prompt_input,
             expanded_skill_draft: None,
             skill_command_error: None,
@@ -179,6 +183,7 @@ impl AgentPanelState {
         if !selection_is_valid {
             self.active_chat_id = chat_ids.last().map(|id| (*id).to_owned());
         }
+        self.rail_selection.retain_listed(chat_ids);
     }
 
     pub(crate) fn ui_for_chat_mut(&mut self, chat_id: &str) -> &mut SessionViewUi {

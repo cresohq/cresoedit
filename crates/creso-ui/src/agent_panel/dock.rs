@@ -282,6 +282,7 @@ impl AgentPanelView {
         &self,
         session: &AgentSessionState,
         full_width: bool,
+        selected: bool,
         cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -301,11 +302,7 @@ impl AgentPanelView {
             session.activity_label(),
             self.state.config.tooltip_title_chars,
         );
-        let bg = if is_active {
-            theme.primary.opacity(0.28)
-        } else {
-            theme.transparent
-        };
+        let (bg, border) = super::fullscreen_rail::row_colors(is_active, selected, theme);
 
         div()
             .id((tab_id, local_id))
@@ -321,17 +318,13 @@ impl AgentPanelView {
             .border_1()
             .when(is_active, Styled::border_l_4)
             .when(!is_active, Styled::pl_2p5)
-            .border_color(if is_active {
-                theme.primary
-            } else {
-                theme.transparent
-            })
+            .border_color(border)
             .bg(bg)
             // Slightly under text_xs (0.75rem); still scales with UI zoom.
             .text_size(rems(0.6875))
             .cursor_pointer()
-            .on_click(self.workspace_listener(move |this, _, window, cx| {
-                crate::workspace::pull_requests::show_agent_chat(this, local_id, window, cx);
+            .on_click(self.workspace_listener(move |this, event, window, cx| {
+                this.click_agent_session_row(local_id, full_width, event, window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -374,7 +367,7 @@ impl AgentPanelView {
                     .tooltip("Archive chat")
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.archive_agent_session(local_id, cx);
+                        this.archive_agent_session_row(local_id, full_width, cx);
                     })),
             )
     }

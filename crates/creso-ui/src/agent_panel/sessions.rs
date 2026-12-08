@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{LocalSessionId, ProviderId, clamp_chat_title};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, Context, Focusable as _, Pixels, Point, Window};
+use gpui_kit::{AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat};
 use crate::agent_registry::{AgentRegistry, normalize_workspace_path};
@@ -78,6 +78,7 @@ impl CresoWorkspace {
         }
         self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
         self.update_agent_state(cx, |agents| agents.active_chat_id = None);
+        self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
         AgentRegistry::attach_window(&cwd, self.window_id, self.agent_panel.downgrade(), cx);
         self.ensure_agent_ui_entries(cx);
@@ -309,24 +310,134 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         cx: &mut Context<'_, Self>,
     ) {
-        let archived_chat_id = self.agent_session(local_id, cx).map(|s| s.chat_id.clone());
+        self.archive_agent_sessions(&[local_id], cx);
+    }
+
+    /// Archives several active chats, persisting the store once. Chats that cannot be archived
+    /// right now (rewinding, store not loaded) stay. When the shown chat was archived, the view
+    /// moves to a remaining chat.
+    pub(crate) fn archive_agent_sessions(
+        &mut self,
+        local_ids: &[LocalSessionId],
+        cx: &mut Context<'_, Self>,
+    ) {
+        let chats: Vec<(LocalSessionId, String)> = local_ids
+            .iter()
+            .filter_map(|&id| Some((id, self.agent_session(id, cx)?.chat_id.clone())))
+            .collect();
         let cwd = self.bound_agent_cwd(cx);
-        if let Some(title) = AgentRegistry::archive_session(&cwd, local_id, cx) {
-            self.set_info(format!("Archived chat “{title}”."));
+        match AgentRegistry::archive_sessions(&cwd, local_ids, cx).as_slice() {
+            [] => {}
+            [title] => self.set_info(format!("Archived chat “{title}”.")),
+            titles => self.set_info(format!("Archived {} chats.", titles.len())),
         }
-        if let Some(chat_id) = archived_chat_id
-            && self.agent_session(local_id, cx).is_none()
-        {
-            self.update_agent_state(cx, |agents| agents.ui_by_chat.remove(&chat_id));
-            if self.agent_state(cx).active_chat_id.as_deref() == Some(chat_id.as_str()) {
-                let next_chat = self
-                    .visible_agent_sessions(cx)
-                    .last()
-                    .map(|s| s.chat_id.clone());
-                self.update_agent_state(cx, |agents| agents.active_chat_id = next_chat);
-            }
+        let removed: Vec<String> = chats
+            .into_iter()
+            .filter(|(id, _)| self.agent_session(*id, cx).is_none())
+            .map(|(_, chat_id)| chat_id)
+            .collect();
+        if !removed.is_empty() {
+            let shown_removed = self
+                .agent_state(cx)
+                .active_chat_id
+                .as_ref()
+                .is_some_and(|active| removed.contains(active));
+            let next_chat = self
+                .visible_agent_sessions(cx)
+                .last()
+                .map(|s| s.chat_id.clone());
+            self.update_agent_state(cx, |agents| {
+                for chat_id in &removed {
+                    agents.ui_by_chat.remove(chat_id);
+                }
+                if shown_removed {
+                    agents.active_chat_id = next_chat;
+                }
+            });
         }
         cx.notify();
+    }
+
+    /// Click on a chat row. In the fullscreen rail (`full_width`), Shift extends and Cmd/Ctrl
+    /// toggles the selection without switching chats; a plain click opens the chat.
+    pub(crate) fn click_agent_session_row(
+        &self,
+        local_id: LocalSessionId,
+        full_width: bool,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let chat_id = full_width
+            .then(|| self.agent_session(local_id, cx).map(|s| s.chat_id.clone()))
+            .flatten();
+        let Some(chat_id) = chat_id else {
+            crate::workspace::pull_requests::show_agent_chat(self, local_id, window, cx);
+            return;
+        };
+        let mods = event.modifiers();
+        if mods.shift || crate::actions::is_command_click(mods) {
+            let order = self.agent_panel.read(cx).rail_chat_order(cx);
+            let order: Vec<&str> = order.iter().map(String::as_str).collect();
+            self.update_agent_state(cx, |agents| {
+                if mods.shift {
+                    agents.rail_selection.select_range(&order, &chat_id);
+                } else {
+                    agents.rail_selection.toggle(&chat_id);
+                }
+            });
+            return;
+        }
+        // Opening the chat below notifies the panel; a lone selection draws no marks.
+        self.agent_panel.update(cx, |panel, _| {
+            panel.state.rail_selection.select_only(&chat_id);
+        });
+        crate::workspace::pull_requests::show_agent_chat(self, local_id, window, cx);
+    }
+
+    /// Archive button of a chat row. In the fullscreen rail, a selected row archives every
+    /// selected chat; any other row archives only itself.
+    pub(crate) fn archive_agent_session_row(
+        &mut self,
+        local_id: LocalSessionId,
+        full_width: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let targets = if full_width {
+            self.rail_archive_targets(local_id, cx)
+        } else {
+            Vec::new()
+        };
+        if targets.len() < 2 {
+            self.archive_agent_session(local_id, cx);
+            return;
+        }
+        self.archive_agent_sessions(&targets, cx);
+        self.update_agent_state(cx, |agents| agents.rail_selection.clear());
+    }
+
+    fn rail_archive_targets(
+        &self,
+        local_id: LocalSessionId,
+        cx: &Context<'_, Self>,
+    ) -> Vec<LocalSessionId> {
+        let panel = self.agent_panel.read(cx);
+        let Some(runtime) = panel.runtime(cx) else {
+            return Vec::new();
+        };
+        let Some(clicked) = runtime.session(local_id).map(|s| s.chat_id.as_str()) else {
+            return Vec::new();
+        };
+        let order = panel.rail_chat_order(cx);
+        let order: Vec<&str> = order.iter().map(String::as_str).collect();
+        panel
+            .state
+            .rail_selection
+            .action_targets(&order, clicked)
+            .into_iter()
+            .filter_map(|chat_id| runtime.session_by_chat_id(chat_id))
+            .map(|session| session.local_id)
+            .collect()
     }
 
     /// Restores an archived workspace chat with its full saved messages and reconnects the CLI.

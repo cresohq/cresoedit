@@ -19,6 +19,7 @@ new version heading.
 
 - AI Workspace: the chat sidebar lists your active chats newest first, so a chat you just started or restored from the archive shows at the top (the list scrolls to it). The order stays put while you chat and comes back the same after a restart, also for the tabs in the Agent Dock. With many open chats, the **Active** list scrolls on its own and keeps its header in view, and the **Archive** below always keeps room for its filters and chats instead of being pushed out of the sidebar.
 - Agent Dock: when the chat tabs in the **Compact** row do not fit, arrow buttons at both ends of the row page through the hidden tabs, so you can reach them without a trackpad or a sideways scroll wheel. An arrow is greyed out once there are no more tabs on its side, and the arrows disappear when every tab fits.
+- AI Workspace: select several active chats in the chat sidebar with Shift-click (a range) or `Cmd`-click (`Ctrl`-click on Linux, one chat at a time) and archive them all with the archive button of any selected chat. The info line says how many chats were archived. A plain click still opens a chat, and the archive button of a chat outside the selection archives only that chat.
 
 ## 2.3.0
 
