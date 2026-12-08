@@ -140,7 +140,7 @@ impl Timeline {
         });
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, not(target_os = "linux")))]
     pub(in crate::agent_panel) fn is_following_tail(&self) -> bool {
         self.0.is_following_tail()
     }

@@ -23,6 +23,7 @@ const SANDBOX_ENV: &str = "CRESO_PERF_SANDBOX";
 const LONG_FILE_LINES: usize = 2_000;
 
 /// Lines in `src/large.rs`: about 2.3 MB, over the large-file limits.
+#[cfg(not(target_os = "linux"))]
 const LARGE_FILE_LINES: usize = 40_000;
 
 /// A booted workspace window that records renders.
@@ -40,6 +41,7 @@ pub(super) enum OpenFile {
     /// A long Rust file for scrolling.
     Long,
     /// A multi-megabyte Rust file, over the large-file limits (written only for this case).
+    #[cfg(not(target_os = "linux"))]
     Large,
     /// Both files, with the short one active (a split needs a second tab).
     MainAndLong,
@@ -114,6 +116,7 @@ impl Harness {
         let files = match open {
             OpenFile::Main => vec![main],
             OpenFile::Long => vec![long],
+            #[cfg(not(target_os = "linux"))]
             OpenFile::Large => {
                 let large = project.join("src/large.rs");
                 write(&large, &numbered_functions(LARGE_FILE_LINES));

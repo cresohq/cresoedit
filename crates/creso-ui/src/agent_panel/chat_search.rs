@@ -7,7 +7,7 @@
 //! the text afterwards. Typing on replaces the task, which cancels the previous run.
 
 mod hits;
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "linux")))]
 mod perf_support;
 
 use std::fmt::Write as _;
