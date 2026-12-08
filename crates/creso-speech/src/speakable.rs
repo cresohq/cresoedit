@@ -1,11 +1,14 @@
 //! Turns an agent's Markdown reply into text a voice can read out.
 //!
-//! Code blocks, inline code, tables, paths, URLs, emoji, and identifiers are left
-//! out; links keep their label; headings, list items, and paragraphs each become a
-//! sentence so the voice pauses between them.
+//! Code blocks, long inline code, tables, URLs, emoji, and identifiers are left
+//! out; file names, paths (as their last segment), numbers, and short terms are
+//! spoken in the voice's language; links keep their label; headings, list items,
+//! and paragraphs each become a sentence so the voice pauses between them.
 
 mod inline;
+mod terms;
 
+use crate::tts_models::VoiceLanguage;
 use inline::speak_line;
 
 /// Hard cap so a huge agent dump cannot pin the CPU for minutes.
@@ -13,12 +16,13 @@ const MAX_SPEAK_CHARS: usize = 6_000;
 /// Punctuation that already ends a spoken block.
 const BLOCK_END: &[char] = &['.', '!', '?', ':', ';'];
 
-/// Prepares Markdown for speech. Pure: no I/O, same input → same output.
+/// Prepares Markdown for a voice speaking `language`. Pure: no I/O, same input →
+/// same output.
 #[must_use]
-pub fn prepare_speakable_text(text: &str) -> String {
+pub fn prepare_speakable_text(text: &str, language: VoiceLanguage) -> String {
     let mut out = String::new();
     for block in markdown_blocks(text) {
-        let spoken = tidy(&speak_line(&block));
+        let spoken = tidy(&speak_line(&block, language));
         if !spoken.chars().any(char::is_alphanumeric) {
             continue;
         }

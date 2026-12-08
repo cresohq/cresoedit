@@ -1,7 +1,7 @@
 //! Objective intelligibility check for the read-aloud voices.
 //!
 //! Synthesizes fixed sentences with each Piper voice, transcribes the audio with a
-//! local Whisper model, and compares the words. Needs both voices and the Whisper
+//! local Whisper model, and compares the words. Needs the voices and the Whisper
 //! model installed (Settings → Speech), so it only runs on request:
 //!
 //! ```sh
@@ -49,7 +49,11 @@ const GERMAN: &[(&str, &str)] = &[
     ),
     (
         "**Fertig:** Ich habe `max_speak_chars` in `src/synthesize.rs` erhöht ✅, siehe https://example.com/docs.",
-        "Fertig: Ich habe in erhöht, siehe.",
+        "Fertig: Ich habe in synthesize Punkt RS erhöht, siehe.",
+    ),
+    (
+        "Ich habe `Cargo.toml` geändert und den Port auf `8080` gesetzt.",
+        "Ich habe Cargo Punkt toml geändert und den Port auf 8080 gesetzt.",
     ),
 ];
 
@@ -76,7 +80,11 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "**Done:** I raised `max_speak_chars` in `src/synthesize.rs` ✅, see https://example.com/docs.",
-        "Done: I raised in, see.",
+        "Done: I raised in synthesize dot RS, see.",
+    ),
+    (
+        "I changed `Cargo.toml` and set the port to `8080`.",
+        "I changed Cargo dot toml and set the port to 8080.",
     ),
 ];
 
@@ -84,6 +92,12 @@ const ENGLISH: &[(&str, &str)] = &[
 #[ignore = "needs the installed Piper voices and a Whisper model"]
 fn german_voice_is_understood() -> Result<(), Box<dyn Error>> {
     check_voice("de-thorsten-medium", SpeechLanguage::German, GERMAN)
+}
+
+#[test]
+#[ignore = "needs the installed Piper voices and a Whisper model"]
+fn german_female_voice_is_understood() -> Result<(), Box<dyn Error>> {
+    check_voice("de-kerstin-medium", SpeechLanguage::German, GERMAN)
 }
 
 #[test]
@@ -107,15 +121,19 @@ fn check_voice(
     }
     let judge = model_path(model_spec(&judge_id).ok_or("unknown Whisper model")?);
 
+    let dot = match language {
+        SpeechLanguage::German => "punkt",
+        _ => "dot",
+    };
     let mut errors = 0_usize;
     let mut words = 0_usize;
     let mut report = String::new();
     for (text, expected) in cases {
-        let expected = normalized_words(expected);
+        let expected = normalized_words(expected, dot);
         let audio = synthesize_text(voice_id, text)?;
         let pcm = to_whisper_pcm(&audio.samples, audio.sample_rate);
         let heard = creso_speech::transcribe_i16(&judge, &pcm, language)?;
-        let distance = word_distance(&expected, &normalized_words(&heard));
+        let distance = word_distance(&expected, &normalized_words(&heard, dot));
         errors += distance;
         words += expected.len();
         writeln!(
@@ -164,16 +182,45 @@ fn to_whisper_pcm(samples: &[f32], rate: u32) -> Vec<i16> {
     out
 }
 
-fn normalized_words(text: &str) -> Vec<String> {
-    text.split_whitespace()
-        .map(|word| {
-            word.chars()
+/// Lowercase words without punctuation, written the same way whether Whisper
+/// heard `synthesize.rs` or `synthesize dot R S`, and `8.080` or `8080`.
+fn normalized_words(text: &str, dot: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut spelling = false;
+    for word in text.split_whitespace() {
+        // A dot inside a word is a spoken file-name dot; between digits it groups thousands.
+        let parts: Vec<&str> = word.trim_matches('.').split('.').collect();
+        let is_number = parts
+            .iter()
+            .all(|part| part.chars().all(|c| c.is_ascii_digit() || c == ','));
+        let parts = if is_number { vec![word] } else { parts };
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                words.push(dot.to_owned());
+                spelling = false;
+            }
+            let cleaned: String = part
+                .chars()
                 .filter(|c| c.is_alphanumeric())
                 .flat_map(char::to_lowercase)
-                .collect::<String>()
-        })
-        .filter(|word| !word.is_empty())
-        .collect()
+                .collect();
+            if cleaned.is_empty() {
+                continue;
+            }
+            // Spelled letters (`R S`) count as one word (`rs`).
+            let is_letter = cleaned.chars().count() == 1;
+            if is_letter
+                && spelling
+                && let Some(last) = words.last_mut()
+            {
+                last.push_str(&cleaned);
+                continue;
+            }
+            spelling = is_letter;
+            words.push(cleaned);
+        }
+    }
+    words
 }
 
 /// Levenshtein distance over words (substitutions, insertions, deletions).

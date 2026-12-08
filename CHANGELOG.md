@@ -14,6 +14,11 @@ new version heading.
 - The Git diff preview stays usable in a narrow tab or split: the close button (`×`) is always visible, the file title and scope label shorten with an ellipsis (hover the title for the full path), and header actions that no longer fit move into a `…` menu next to the close button. Wide panes look as before.
 - Inline blame now follows changes made on disk while a file is open, by an agent, another editor, a formatter, or `git checkout -- file`: after the reload, changed and new lines show **You, Uncommitted changes** instead of the commit that last touched the line, and unchanged lines keep their commit. The gutter's change marks are redrawn for the new text too, instead of disappearing until the next commit.
 
+### Speech
+
+- Read aloud no longer drops file names and numbers. A file name is spoken with its dot (`Cargo.toml` → "Cargo dot toml", in German "Cargo Punkt toml"), a path is spoken as its last part (`crates/creso-speech/src/synthesize.rs` → "synthesize dot R S"), and numbers, versions, and short terms in backticks (`42`, `v1.2.0`, `#141`, `200 ms`, `gpt-5`) are read instead of skipped. Long code is still left out, and an "and" or "or" next to it goes with it, so a sentence no longer ends up as "I changed and."
+- New voice **German · Kerstin**, a female German voice, in Settings → Speech → Read aloud. Thorsten stays the default German voice.
+
 ### Performance
 
 - Clicking no longer redraws the whole window. A press and release on a button, a chat tab, or an empty spot in the Agent Dock now only redraws what shows the click (the pressed button and whatever the click changes), so clicks stay light in large windows with the editor, Explorer, and agent chat open side by side.

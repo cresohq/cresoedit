@@ -27,6 +27,6 @@ pub use tts_download::{
     tts_onnx_path, tts_voice_dir,
 };
 pub use tts_models::{
-    ENGLISH_TTS_MODEL_ID, GERMAN_TTS_MODEL_ID, TTS_MODELS, TtsModelSpec,
+    ENGLISH_TTS_MODEL_ID, GERMAN_TTS_MODEL_ID, TTS_MODELS, TtsModelSpec, VoiceLanguage,
     default_tts_model_for_locale, resolve_tts_model, system_default_tts_model, tts_model_spec,
 };

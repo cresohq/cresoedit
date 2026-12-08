@@ -1,5 +1,14 @@
 //! Downloadable Piper neural TTS voice catalog.
 
+/// Language a voice speaks; decides how file names and terms are written out for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceLanguage {
+    /// German (`Cargo Punkt toml`).
+    German,
+    /// English (`Cargo dot toml`).
+    English,
+}
+
 /// Metadata for a downloadable on-device Piper voice (ONNX + JSON config).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TtsModelSpec {
@@ -9,6 +18,8 @@ pub struct TtsModelSpec {
     pub label: &'static str,
     /// One-line guidance for users picking a voice.
     pub blurb: &'static str,
+    /// Language the voice speaks.
+    pub language: VoiceLanguage,
     /// On-disk file name for the ONNX weights.
     pub onnx_filename: &'static str,
     /// On-disk file name for the Piper JSON config.
@@ -49,6 +60,7 @@ pub const TTS_MODELS: &[TtsModelSpec] = &[
         id: "de-thorsten-medium",
         label: "German · Thorsten",
         blurb: "Natural German neural voice (Piper medium)",
+        language: VoiceLanguage::German,
         onnx_filename: "de_DE-thorsten-medium.onnx",
         json_filename: "de_DE-thorsten-medium.onnx.json",
         onnx_relpath: "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
@@ -59,9 +71,24 @@ pub const TTS_MODELS: &[TtsModelSpec] = &[
         json_sha256: "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
     },
     TtsModelSpec {
+        id: "de-kerstin-medium",
+        label: "German · Kerstin",
+        blurb: "Female German neural voice (Piper medium)",
+        language: VoiceLanguage::German,
+        onnx_filename: "de_DE-kerstin-medium.onnx",
+        json_filename: "de_DE-kerstin-medium.onnx.json",
+        onnx_relpath: "de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx",
+        onnx_bytes: 63_221_984,
+        onnx_sha256: "c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d",
+        json_relpath: "de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx.json",
+        json_bytes: 6_390,
+        json_sha256: "cf620f4fa16400f7e49d16b08fda3979d50f12d245870c0657e3b2e7ebf05081",
+    },
+    TtsModelSpec {
         id: "en-lessac-medium",
         label: "English · Lessac",
         blurb: "Clear US English neural voice (Piper medium)",
+        language: VoiceLanguage::English,
         onnx_filename: "en_US-lessac-medium.onnx",
         json_filename: "en_US-lessac-medium.onnx.json",
         onnx_relpath: "en/en_US/lessac/medium/en_US-lessac-medium.onnx",
@@ -111,8 +138,8 @@ pub fn resolve_tts_model(chosen: Option<&str>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENGLISH_TTS_MODEL_ID, GERMAN_TTS_MODEL_ID, TTS_MODELS, default_tts_model_for_locale,
-        resolve_tts_model, system_default_tts_model, tts_model_spec,
+        ENGLISH_TTS_MODEL_ID, GERMAN_TTS_MODEL_ID, TTS_MODELS, VoiceLanguage,
+        default_tts_model_for_locale, resolve_tts_model, system_default_tts_model, tts_model_spec,
     };
 
     #[test]
@@ -124,6 +151,22 @@ mod tests {
         assert!(tts_model_spec(GERMAN_TTS_MODEL_ID).is_some());
         assert!(tts_model_spec(ENGLISH_TTS_MODEL_ID).is_some());
         assert!(tts_model_spec(system_default_tts_model()).is_some());
+    }
+
+    #[test]
+    fn voices_know_their_language() {
+        for spec in TTS_MODELS {
+            let expected = if spec.id.starts_with("de-") {
+                VoiceLanguage::German
+            } else {
+                VoiceLanguage::English
+            };
+            assert_eq!(spec.language, expected, "{}", spec.id);
+        }
+        let kerstin = tts_model_spec("de-kerstin-medium");
+        assert_eq!(kerstin.map(|s| s.label), Some("German · Kerstin"));
+        // The default German voice stays Thorsten.
+        assert_eq!(GERMAN_TTS_MODEL_ID, "de-thorsten-medium");
     }
 
     #[test]
