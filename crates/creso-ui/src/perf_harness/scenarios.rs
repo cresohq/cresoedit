@@ -18,6 +18,7 @@ mod pilot_manual_tests;
 mod session_restore;
 mod settings_file;
 mod shortcuts;
+mod terminal_find;
 
 use std::time::Duration;
 

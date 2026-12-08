@@ -7,16 +7,17 @@ use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
 
 use super::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    EDITOR_CONTEXT, EditColorAtCursor, FocusProjectSearch, FoldAll, FoldAtCursor, FormatDocument,
-    GoBack, GoForward, MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher,
-    OpenCresoPilot, OpenFile, OpenFolder, OpenSettings, OpenThemePicker, PrevTab, QuickOpen,
-    RefreshExplorer, ReopenClosedTab, RunTask, SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs,
-    SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected, SidebarDeleteSelected,
-    SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected, SteerAgentPrompt,
-    TERMINAL_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel,
-    ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
-    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
-    ToggleTerminal, ToggleTheme, UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
+    EDITOR_CONTEXT, EditColorAtCursor, FindInTerminal, FocusProjectSearch, FoldAll, FoldAtCursor,
+    FormatDocument, GoBack, GoForward, MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab,
+    OpenBranchSwitcher, OpenCresoPilot, OpenFile, OpenFolder, OpenSettings, OpenThemePicker,
+    PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask, SIDEBAR_TREE_CONTEXT, SaveFile,
+    SaveFileAs, SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected,
+    SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected,
+    SteerAgentPrompt, TERMINAL_CONTEXT, TERMINAL_FIND_CONTEXT, ToggleAgentDock,
+    ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
+    ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
+    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme,
+    UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default keys for one user-customizable shortcut.
@@ -37,6 +38,13 @@ const CTX_GLOBAL_AND_EDITOR: &[Option<&str>] = &[None, Some(EDITOR_CONTEXT)];
 const CTX_GLOBAL_EDITOR_AND_TERMINAL: &[Option<&str>] =
     &[None, Some(EDITOR_CONTEXT), Some(TERMINAL_CONTEXT)];
 const CTX_EDITOR: &[Option<&str>] = &[Some(EDITOR_CONTEXT)];
+/// The terminal and its find bar. The bar's field is named too, so the key wins there over
+/// shortcuts bound in every `Input` (Find in Project with the Linux Ctrl shortcuts).
+const CTX_TERMINAL: &[Option<&str>] = &[
+    Some(TERMINAL_CONTEXT),
+    Some(TERMINAL_FIND_CONTEXT),
+    Some("TerminalFind > Input"),
+];
 /// Code editors only, not single-line inputs that share the `Input` context.
 const CTX_EDITOR_MODE: &[Option<&str>] = &[Some("Input && mode == editor")];
 const CTX_SIDEBAR: &[Option<&str>] = &[Some(SIDEBAR_TREE_CONTEXT)];
@@ -472,6 +480,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_keys: &["secondary-alt-r"],
         contexts: CTX_GLOBAL_EDITOR_AND_TERMINAL,
         build_action: || Box::new(RunTask),
+    },
+    ShortcutSpec {
+        id: "find_in_terminal",
+        category: "View & Panels",
+        label: "Find in Terminal",
+        default_keys: &["secondary-f"],
+        contexts: CTX_TERMINAL,
+        build_action: || Box::new(FindInTerminal),
     },
     ShortcutSpec {
         id: "toggle_split_editor",

@@ -28,6 +28,20 @@ pub(super) struct KeyConflict {
     pub(super) with: &'static str,
 }
 
+/// Shortcuts that share a key on purpose: inside its own contexts the first one takes the key
+/// over from the second. Find in Terminal is the terminal's Find in File (`⌘F`) and, with the
+/// Linux Ctrl shortcuts, takes `Ctrl+Shift+F` from Find in Project there as Linux terminals do.
+const INTENDED_OVERRIDES: &[(&str, &str)] = &[
+    ("find_in_terminal", "find_in_file"),
+    ("find_in_terminal", "focus_project_search"),
+];
+
+fn is_intended_override(first: &str, second: &str) -> bool {
+    INTENDED_OVERRIDES
+        .iter()
+        .any(|pair| *pair == (first, second) || *pair == (second, first))
+}
+
 /// Reports identical keys of different actions whose contexts can receive the same shortcut.
 pub(super) fn shortcut_conflicts(
     assignments: &[ShortcutAssignment],
@@ -40,6 +54,7 @@ pub(super) fn shortcut_conflicts(
         for second in assignments.iter().skip(index + 1) {
             if first.id != second.id
                 && first.keys == second.keys
+                && !is_intended_override(first.id, second.id)
                 && first.contexts.iter().any(|first| {
                     second
                         .contexts

@@ -4,12 +4,14 @@
 
 mod background_follow;
 mod commands;
+mod find;
 mod follow_tabs;
 mod frames;
 mod grid;
 mod keymap;
 mod measure;
 mod mouse;
+mod row;
 mod task_tabs;
 mod urls;
 mod view;
@@ -130,6 +132,8 @@ pub(crate) struct TerminalView {
     /// Measured monospace cell width from the active UI font, when available.
     measured_char_w: Option<f32>,
     measured_font: Option<(SharedString, Pixels)>,
+    /// The find bar, while it is open.
+    find: Option<find::TerminalFind>,
 }
 
 impl EventEmitter<TerminalViewEvent> for TerminalView {}
@@ -157,6 +161,7 @@ impl TerminalView {
             canvas_bounds: Rc::default(),
             measured_char_w: None,
             measured_font: None,
+            find: None,
         }
     }
 
@@ -197,6 +202,7 @@ impl TerminalView {
         self.visible = false;
         self.clear_selection();
         self.error = None;
+        self.find = None;
     }
 
     /// Reveals the terminal panel, spawning a default shell tab if none exist yet.

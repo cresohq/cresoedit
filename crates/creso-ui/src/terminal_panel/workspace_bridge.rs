@@ -64,6 +64,15 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Opens the find bar of the terminal panel, showing the panel first when it is hidden.
+    pub(crate) fn find_in_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.terminal_open {
+            self.toggle_terminal(window, cx);
+        }
+        self.terminal
+            .update(cx, |term, cx| term.open_find(window, cx));
+    }
+
     /// Pushes updated layout/scale/project props into [`TerminalView`] when the panel is visible.
     pub(crate) fn sync_terminal_grid_size(&self, window: &Window, cx: &mut Context<'_, Self>) {
         if !self.terminal_open {

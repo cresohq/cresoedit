@@ -4,6 +4,7 @@ use std::fmt;
 use std::num::NonZeroU16;
 
 use crate::reflow::{PhysicalRow, logical_lines, trim_trailing_blank_rows};
+use crate::search::{TerminalText, TextRow};
 use crate::snapshot::{
     TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan, TerminalTextStyle,
 };
@@ -178,6 +179,27 @@ impl TerminalEmulator {
 
         screen.set_scrollback(saved_offset);
         rows
+    }
+
+    /// Plain text of the scrollback and the live viewport, for Find (see [`crate::search`]).
+    ///
+    /// The scroll position is left as it was.
+    pub fn text(&mut self, revision: u64) -> TerminalText {
+        let rows = self
+            .capture_physical_rows()
+            .into_iter()
+            .map(|row| TextRow {
+                text: row.text,
+                soft_wrapped: row.soft_wrapped,
+            })
+            .collect();
+        let screen = self.parser.screen();
+        TerminalText {
+            rows,
+            scrollback_len: screen.scrollback_len(),
+            num_rows: screen.size().0.get(),
+            revision,
+        }
     }
 
     /// Sets the scrollback offset in lines above the live bottom (`0` = live output).

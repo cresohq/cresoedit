@@ -128,3 +128,19 @@ fn an_explicit_ctrl_key_only_conflicts_where_ctrl_is_the_main_modifier() {
         Some(&vec![conflict("ctrl-s", "Save File")])
     );
 }
+
+#[test]
+fn find_in_terminal_only_shares_its_key_with_the_finds_it_replaces() {
+    for style in STYLES {
+        let mut overrides = KeyOverrides::new();
+        // Same key as Find in File: Find in Terminal takes it over in the terminal.
+        set(&mut overrides, "find_in_terminal", &["secondary-f"]);
+        assert!(effective_shortcut_conflicts(&overrides, style).is_empty());
+        // Any other shortcut's key is a conflict.
+        set(&mut overrides, "find_in_terminal", &["secondary-t"]);
+        assert_eq!(
+            withs(effective_shortcut_conflicts(&overrides, style).get("find_in_terminal")),
+            ["Quick Open / Switch Tab"]
+        );
+    }
+}
