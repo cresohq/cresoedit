@@ -6,6 +6,8 @@
 
 mod download;
 mod models;
+mod segments;
+mod silence;
 mod synthesize;
 mod transcribe;
 mod tts_download;
