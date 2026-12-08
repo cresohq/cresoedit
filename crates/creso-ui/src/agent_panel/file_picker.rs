@@ -465,7 +465,7 @@ pub(super) fn with_file_menu(
         .child(field)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "linux")))]
 impl AgentPanelView {
     /// Entries the composer's `@` menu shows (`perf_harness`).
     pub(crate) fn file_menu_entries_for_perf(&self, cx: &App) -> usize {
