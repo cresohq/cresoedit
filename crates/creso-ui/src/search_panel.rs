@@ -108,6 +108,9 @@ impl CresoWorkspace {
         if let Some(confirm) = self.render_project_replace_confirm(cx) {
             panel = panel.child(confirm);
         }
+        if let Some(failures) = self.render_project_replace_failures(cx) {
+            panel = panel.child(failures);
+        }
 
         panel
             .child(self.render_search_hits_scroll(cx))
@@ -256,6 +259,95 @@ impl CresoWorkspace {
                                 .child("Cancel"),
                         ),
                 ),
+        )
+    }
+
+    /// Files the last Replace All could not change, with the reason; click a row to open it.
+    fn render_project_replace_failures(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let failures = self.search.replace_failures.as_ref()?;
+        let root = &self.explorer.tree.as_ref()?.root_path;
+        if failures.files.is_empty() || &failures.root != root {
+            return None;
+        }
+        let theme = cx.theme();
+        let mut rows = div()
+            .id("project-replace-failure-rows")
+            .flex()
+            .flex_col()
+            .max_h(px(140.))
+            .overflow_y_scroll();
+        for (index, failure) in failures.files.iter().enumerate() {
+            let path = failure.full_path.clone();
+            let label = self
+                .config
+                .file_display
+                .format_path(&failure.relative_path)
+                .to_owned();
+            rows = rows.child(
+                div()
+                    .id(("project-replace-failure", index))
+                    .flex()
+                    .gap_1()
+                    .px_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme.sidebar_accent))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_file_at_location(path.clone(), 1, 1, window, cx);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .min_w(px(0.))
+                            .flex_1()
+                            .truncate()
+                            .text_color(theme.foreground)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(theme.muted_foreground)
+                            .child(failure.reason.to_string()),
+                    ),
+            );
+        }
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_md()
+                .bg(theme.secondary)
+                .border_1()
+                .border_color(theme.danger)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.foreground)
+                                .child(failures.heading()),
+                        )
+                        .child(
+                            Button::new("project-replace-failures-dismiss")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Close)
+                                .tooltip("Dismiss")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.search.replace_failures = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(rows),
         )
     }
 
