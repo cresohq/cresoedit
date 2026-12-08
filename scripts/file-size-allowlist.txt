@@ -6,4 +6,3 @@
 # - Once a file is <= 800 lines, delete its entry.
 # - New files must never be added here — split them into focused modules instead.
 crates/creso-git/src/client/tests.rs 880
-crates/creso-ui/src/git_panel/changes.rs 873
