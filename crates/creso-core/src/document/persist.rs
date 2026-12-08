@@ -1,7 +1,8 @@
 //! Structurally shared text snapshots and atomic, streaming file persistence.
 
-use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::borrow::Cow;
+use std::fs::{self, File, Permissions};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -81,7 +82,8 @@ impl DocumentTextSnapshot {
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
+    /// Returns [`CoreError::DanglingSymlink`] if `path` is a symlink to a missing file, or
+    /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
     pub fn save_to(&self, path: &Path, line_ending: LineEnding) -> Result<(), CoreError> {
         atomic_write_with(path, |file| self.write_encoded(line_ending, file))
     }
@@ -98,11 +100,13 @@ fn write_crlf_chunk(chunk: &str, writer: &mut impl Write) -> std::io::Result<()>
     writer.write_all(rest)
 }
 
-/// Writes `bytes` to a sibling temporary file, syncs it, and atomically renames it into place.
+/// Writes `bytes` to a sibling temporary file, syncs it, and atomically renames it into place
+/// (see [`atomic_write_with`] for permissions and symlinks).
 ///
 /// # Errors
 ///
-/// Returns [`CoreError::Io`] if any filesystem operation fails.
+/// Returns [`CoreError::DanglingSymlink`] if `path` is a symlink to a missing file, or
+/// [`CoreError::Io`] if any filesystem operation fails.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
     atomic_write_with(path, |file| file.write_all(bytes))
 }
@@ -110,13 +114,19 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
 /// Streams content produced by `write` into a sibling temporary file, syncs it, and atomically
 /// renames it into place. The temporary file is removed again if any step fails.
 ///
+/// An existing file keeps its permission bits, and a symlink is written through: its target is
+/// replaced and the link itself stays a link. A new file gets the default permissions.
+///
 /// # Errors
 ///
-/// Returns [`CoreError::Io`] if any filesystem operation (or `write`) fails.
+/// Returns [`CoreError::DanglingSymlink`] if `path` is a symlink whose target does not exist
+/// (nothing is written), or [`CoreError::Io`] if any filesystem operation (or `write`) fails.
 pub fn atomic_write_with(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>,
 ) -> Result<(), CoreError> {
+    let target = SaveTarget::resolve(path)?;
+    let path = target.path.as_ref();
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
@@ -134,6 +144,9 @@ pub fn atomic_write_with(
         let file = writer
             .into_inner()
             .map_err(std::io::IntoInnerError::into_error)?;
+        if let Some(permissions) = target.permissions {
+            file.set_permissions(permissions)?;
+        }
         file.sync_all()?;
         fs::rename(&temp_path, path)?;
         Ok(())
@@ -147,31 +160,50 @@ pub fn atomic_write_with(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{DocumentTextSnapshot, write_crlf_chunk};
-    use crate::LineEnding;
-    use proptest::prelude::*;
+/// The file an atomic save replaces, and the permissions the replacement gets.
+struct SaveTarget<'a> {
+    /// The regular file to replace: `path` itself, or a symlink's resolved target.
+    path: Cow<'a, Path>,
+    /// Permissions of the existing file, or `None` for a new file (default permissions).
+    permissions: Option<Permissions>,
+}
 
-    #[test]
-    fn crlf_encoding_handles_leading_trailing_and_adjacent_newlines() -> std::io::Result<()> {
-        let mut out = Vec::new();
-        write_crlf_chunk("\na\n\nb\n", &mut out)?;
-        assert_eq!(out, b"\r\na\r\n\r\nb\r\n");
-        Ok(())
-    }
-
-    proptest! {
-        #[test]
-        fn streamed_encoding_matches_string_encoding(text in "[^\r]{0,2048}") {
-            let snapshot = DocumentTextSnapshot::from_normalized(&text);
-            for ending in [LineEnding::Lf, LineEnding::Crlf] {
-                let mut out = Vec::new();
-                snapshot.write_encoded(ending, &mut out)?;
-                let expected = ending.encode(&text);
-                prop_assert_eq!(out.len(), snapshot.encoded_len(ending));
-                prop_assert_eq!(String::from_utf8(out).ok(), Some(expected));
+impl<'a> SaveTarget<'a> {
+    /// Resolves `path` with one `lstat` for a regular or missing file; symlinks cost more.
+    fn resolve(path: &'a Path) -> Result<Self, CoreError> {
+        let meta = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == ErrorKind::NotFound => {
+                return Ok(Self {
+                    path: Cow::Borrowed(path),
+                    permissions: None,
+                });
             }
+            Err(err) => return Err(CoreError::Io(err)),
+        };
+        if !meta.file_type().is_symlink() {
+            return Ok(Self {
+                path: Cow::Borrowed(path),
+                permissions: Some(meta.permissions()),
+            });
         }
+        let resolved = fs::canonicalize(path).map_err(|source| {
+            if source.kind() == ErrorKind::NotFound {
+                CoreError::DanglingSymlink {
+                    link: path.to_path_buf(),
+                    source,
+                }
+            } else {
+                CoreError::Io(source)
+            }
+        })?;
+        let permissions = fs::metadata(&resolved)?.permissions();
+        Ok(Self {
+            path: Cow::Owned(resolved),
+            permissions: Some(permissions),
+        })
     }
 }
+
+#[cfg(test)]
+mod tests;
