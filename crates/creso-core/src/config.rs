@@ -66,7 +66,16 @@ pub const DEFAULT_SIDEBAR_WIDTH: f32 = 276.0;
 /// Minimum allowed AI Agent Dock width in logical pixels.
 pub const MIN_AGENT_DOCK_WIDTH: f32 = 260.0;
 /// Maximum allowed AI Agent Dock width in logical pixels.
-pub const MAX_AGENT_DOCK_WIDTH: f32 = 720.0;
+///
+/// Wide enough for four chat tabs in one row of the Expanded tab strip, next to its "Show chats
+/// in one row" chevron (#161). A tab with its fixed 6rem title is 11rem plus 2px of border (the
+/// active tab is 1px narrower), tabs are 0.25rem apart, and the chevron takes 1.5rem with its
+/// gap: 46.25rem plus 8px. The dock adds 1.25rem of padding and a 1px border. The dock is drawn
+/// at this width times the UI zoom and a rem is 16px times the zoom, while borders stay 1px, so
+/// the dock needs `760 + 9 / ui_scale`: about 773 at the smallest zoom (70 %). Pixel rounding
+/// moves the measured minimum to 774 (at 80 %); the rest is slack for other display densities.
+/// The headless layout check `perf_harness::scenarios::chat_tab_fit` measures every zoom step.
+pub const MAX_AGENT_DOCK_WIDTH: f32 = 780.0;
 /// Default AI Agent Dock width in logical pixels.
 pub const DEFAULT_AGENT_DOCK_WIDTH: f32 = 320.0;
 
