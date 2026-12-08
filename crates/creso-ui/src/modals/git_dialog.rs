@@ -227,9 +227,15 @@ const fn static_error_copy(
             "Git: Conflicting Branch Names",
             "The remote has branches that differ only by letter casing. On this case-insensitive disk, Git cannot store all of them. Rename or delete the duplicate remote branches, or migrate the repository to the reftable ref format.",
         ),
+        GitErrorCode::NetworkTimeout => (
+            Error,
+            "Git: No Progress",
+            "Git stopped the operation because it made no progress for too long. Check your network connection, VPN, or SSH setup, and any Git hooks that run during it, then try again.",
+        ),
         GitErrorCode::RepositoryIsLocked
         | GitErrorCode::CantLockRef
         | GitErrorCode::CantRebaseMultipleBranches
+        | GitErrorCode::Cancelled
         | GitErrorCode::Unknown => return None,
     })
 }

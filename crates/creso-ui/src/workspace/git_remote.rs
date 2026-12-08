@@ -1,10 +1,10 @@
 //! Cursor / VS Code-compatible remote & commit flows: Sync, Pull, Push, Smart Commit,
 //! Confirm Sync, Rebase Warning, Post-Commit commands, Amend, and Undo Commit.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_core::PostCommitCommand;
-use creso_git::{CommitOptions, ForcePushMode, GitRepo};
+use creso_git::{CommitOptions, ForcePushMode, GitCancelToken, GitRepo};
 use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
@@ -149,6 +149,8 @@ impl CresoWorkspace {
         ) {
             self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
                 let settings = ws.config.git.clone();
+                let cancel = GitCancelToken::new();
+                ws.git.remote_cancel = Some(cancel.clone());
                 let branch = match operation {
                     GitRemoteOperation::Sync { .. } => ws
                         .git_summary_for_root(&repo_root)
@@ -162,7 +164,10 @@ impl CresoWorkspace {
                     WorktreeReport::Panel(operation.success().to_owned()),
                     None,
                     DirtyBufferPolicy::SkipDirtyReload,
-                    move |repo| operation.run(&repo, &settings, branch.as_deref()),
+                    move |repo| {
+                        let repo = repo.with_cancel_token(cancel);
+                        operation.run(&repo, &settings, branch.as_deref())
+                    },
                     window,
                     cx,
                 );
@@ -175,7 +180,7 @@ impl CresoWorkspace {
             repo_root,
             operation.progress(),
             operation.success().to_owned(),
-            true,
+            Some(GitCancelToken::new()),
             move |repo| operation.run(&repo, &settings, None),
             window,
             cx,
@@ -205,16 +210,43 @@ impl CresoWorkspace {
         }
     }
 
+    /// Cancels the network operation running for `repo_root` (Cancel in the Git panel or on the
+    /// status bar Sync button). The result arrives as a cancelled error and the queue moves on.
+    pub(crate) fn cancel_git_remote_operation(
+        &mut self,
+        repo_root: &Path,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(token) = self.git.remote_cancel.as_ref() else {
+            return;
+        };
+        if !self
+            .git_operation_status_for_root(repo_root)
+            .is_some_and(GitOperationStatus::is_remote_running)
+        {
+            return;
+        }
+        token.cancel();
+        self.set_git_operation_status_for_root(
+            repo_root,
+            Some(GitOperationStatus::running_remote("Cancelling…")),
+        );
+        self.set_info("Cancelling…");
+        cx.notify();
+    }
+
     #[expect(
         clippy::too_many_arguments,
-        reason = "Internal panel runner forwarding target repo, progress copy, remote flag, and closure"
+        reason = "Internal panel runner forwarding target repo, progress copy, cancel token, and closure"
     )]
+    /// Runs `operation` through the serialized queue. A `cancel` token marks it as a network
+    /// operation the user can cancel from the Git panel and the status bar.
     pub(super) fn run_git_panel_operation(
         &mut self,
         repo_root: PathBuf,
         progress: &'static str,
         success: String,
-        is_remote: bool,
+        cancel: Option<GitCancelToken>,
         operation: impl FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -228,12 +260,17 @@ impl CresoWorkspace {
                 ws.finish_git_queue_step(window, cx);
                 return;
             }
-            let status = if is_remote {
+            let status = if cancel.is_some() {
                 GitOperationStatus::running_remote(progress)
             } else {
                 GitOperationStatus::running_local(progress)
             };
             ws.set_git_operation_status_for_root(&repo_root, Some(status));
+            ws.git.remote_cancel.clone_from(&cancel);
+            let repo = match cancel {
+                Some(token) => repo.with_cancel_token(token),
+                None => repo,
+            };
             ws.set_info(progress);
             cx.notify();
 
@@ -245,21 +282,22 @@ impl CresoWorkspace {
                     .await;
                 let _ = this.update_in(cx, |ws, window, cx| {
                     if ws.has_git_repo(&root) {
-                        let notice = match result {
+                        let status = match result {
                             Ok(()) => {
                                 ws.set_info(success.clone());
-                                Ok(success)
+                                GitOperationStatus::Finished(Ok(success))
+                            }
+                            Err(error) if error.is_cancelled() => {
+                                ws.set_info("Cancelled");
+                                GitOperationStatus::Cancelled
                             }
                             Err(error) => {
                                 let text = error.to_string();
                                 ws.present_git_error_for_repo(&error, Some(root.clone()), cx);
-                                Err(text)
+                                GitOperationStatus::Finished(Err(text))
                             }
                         };
-                        ws.set_git_operation_status_for_root(
-                            &root,
-                            Some(GitOperationStatus::Finished(notice)),
-                        );
+                        ws.set_git_operation_status_for_root(&root, Some(status));
                         ws.refresh_git_async(window, cx);
                         cx.notify();
                     }

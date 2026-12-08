@@ -1807,6 +1807,7 @@ dependencies = [
 name = "creso-git"
 version = "2.3.0"
 dependencies = [
+ "rustix 1.1.6",
  "similar",
  "tempfile",
  "thiserror 2.0.21",

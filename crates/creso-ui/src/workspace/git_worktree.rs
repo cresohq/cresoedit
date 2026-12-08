@@ -314,6 +314,15 @@ impl CresoWorkspace {
             }
             match result {
                 Ok(()) => self.report_worktree_success(root, report, window, cx),
+                Err(error)
+                    if error.is_cancelled() && matches!(report, WorktreeReport::Panel(_)) =>
+                {
+                    self.set_info("Cancelled");
+                    self.set_git_operation_status_for_root(
+                        root,
+                        Some(GitOperationStatus::Cancelled),
+                    );
+                }
                 Err(error) => {
                     let text = error.to_string();
                     self.report_worktree_error(root, &report, text, cx);
