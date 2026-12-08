@@ -1,5 +1,7 @@
 //! Buffer-word [`CompletionProvider`] wired into the editor's built-in completion menu.
 
+mod symbols;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -19,6 +21,7 @@ use lsp_types::{
 
 use crate::snippets::{SnippetLibraryHandle, fetch_snippets, snippet_query};
 use crate::workspace::CresoWorkspace;
+use symbols::{SymbolLookup, word_and_symbol_items};
 
 /// Shared Escape/click-out guard so the menu does not reopen at the same caret.
 pub(crate) type CompletionDismissGuard = Rc<RefCell<CompletionDismissState>>;
@@ -26,8 +29,8 @@ pub(crate) type CompletionDismissGuard = Rc<RefCell<CompletionDismissState>>;
 /// Most snippet suggestions shown for one query (before the buffer words).
 const MAX_SNIPPET_COMPLETIONS: usize = 20;
 
-/// Suggests snippets and identifiers already present in open buffers via the editor completion
-/// popover.
+/// Suggests snippets, identifiers already present in open buffers, and project symbols via the
+/// editor completion popover.
 pub(crate) struct BufferWordProvider {
     /// Workspace that owns the open documents consulted in addition to the active editor rope.
     workspace: WeakEntity<CresoWorkspace>,
@@ -150,7 +153,7 @@ impl CompletionProvider for BufferWordProvider {
         // Capture O(1) structurally shared rope clones on the UI thread, then materialize strings
         // and scan identifiers on the background executor so rapid typing never stalls frames.
         let active_rope = text.clone();
-        let (tab_snapshots, snippet_query) =
+        let (tab_snapshots, snippet_query, symbol_lookup) =
             self.workspace
                 .upgrade()
                 .map_or_else(Default::default, |workspace| {
@@ -158,6 +161,7 @@ impl CompletionProvider for BufferWordProvider {
                     (
                         Self::collect_tab_snapshots(&workspace.tabs, Some(self.doc_id)),
                         snippet_query(workspace, self.doc_id),
+                        SymbolLookup::for_document(workspace, self.doc_id),
                     )
                 });
         let snippets = snippet_query.map(|query| {
@@ -180,11 +184,9 @@ impl CompletionProvider for BufferWordProvider {
             );
             let source_refs: Vec<&str> = sources.iter().map(String::as_str).collect();
             let labels = suggest_buffer_words(&source_refs, &prefix, MAX_BUFFER_COMPLETIONS);
-            items.extend(labels.into_iter().map(|label| CompletionItem {
-                label,
-                kind: Some(CompletionItemKind::TEXT),
-                ..Default::default()
-            }));
+            let symbols =
+                symbol_lookup.map_or_else(Default::default, |lookup| lookup.find(&labels, &prefix));
+            items.extend(word_and_symbol_items(labels, symbols));
             Ok(CompletionResponse::Array(items))
         })
     }

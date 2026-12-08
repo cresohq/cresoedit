@@ -133,6 +133,9 @@ pub struct AppConfig {
     /// Whether lightweight project symbol indexing, Quick Open symbol search (`@` / `#`),
     /// hover previews, and Go-to-Definition (`Cmd+Click` / `F12`) are enabled.
     pub symbol_navigation: bool,
+    /// Whether the completion menu also offers functions, classes, types, and constants from the
+    /// project symbol index (needs `symbol_navigation`).
+    pub symbol_completions: bool,
     /// Whether brackets in code are colored by nesting depth (off by default).
     pub bracket_pair_colors: bool,
     /// Whether the first lines of the scopes around the top visible line stay pinned at the top
@@ -283,6 +286,7 @@ impl Default for AppConfig {
             minimap: true,
             minimap_width: DEFAULT_MINIMAP_WIDTH,
             symbol_navigation: true,
+            symbol_completions: true,
             bracket_pair_colors: false,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,

@@ -319,6 +319,32 @@ impl CresoWorkspace {
                 )
             },
         );
+        self.add_symbol_rows(text, cx);
+        self.add_minimap_rows(text, cx);
+        self.add_code_toggle_rows(text, cx);
+        text.row(
+            "Git inline blame",
+            &["git", "blame", "author", "history", "commit"],
+            |label| {
+                let inline_blame = self.config.git.inline_blame;
+                self.render_setting_row(
+                    label,
+                    "Show author, relative date, and commit summary at the end of the active line",
+                    Self::render_pill_choice(
+                        "settings-git-inline-blame",
+                        if inline_blame { "On" } else { "Off" },
+                        inline_blame,
+                        cx,
+                        Self::toggle_inline_blame,
+                    ),
+                    cx,
+                )
+            },
+        );
+    }
+
+    /// Symbol navigation and the project symbols in the completion menu, which depend on it.
+    fn add_symbol_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
             "Symbol search & Go to Definition",
             &[
@@ -347,22 +373,34 @@ impl CresoWorkspace {
                 )
             },
         );
-        self.add_minimap_rows(text, cx);
-        self.add_code_toggle_rows(text, cx);
         text.row(
-            "Git inline blame",
-            &["git", "blame", "author", "history", "commit"],
+            "Project symbols in completions",
+            &[
+                "symbol",
+                "symbols",
+                "completion",
+                "autocomplete",
+                "functions",
+                "classes",
+                "types",
+                "constants",
+            ],
             |label| {
-                let inline_blame = self.config.git.inline_blame;
+                let available = self.config.symbol_navigation;
+                let enabled = available && self.config.symbol_completions;
                 self.render_setting_row(
                     label,
-                    "Show author, relative date, and commit summary at the end of the active line",
+                    if available {
+                        "Offer functions, classes, types, and constants from the whole project in the completion menu"
+                    } else {
+                        "Needs Symbol search & Go to Definition, which is off"
+                    },
                     Self::render_pill_choice(
-                        "settings-git-inline-blame",
-                        if inline_blame { "On" } else { "Off" },
-                        inline_blame,
+                        "settings-symbol-completions",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
                         cx,
-                        Self::toggle_inline_blame,
+                        Self::toggle_symbol_completions,
                     ),
                     cx,
                 )

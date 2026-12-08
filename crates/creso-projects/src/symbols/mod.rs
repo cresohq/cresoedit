@@ -5,11 +5,12 @@
 //! (`namespace`, `use ... as ...`, and `composer.json` PSR-4 autoloading) alongside Rust,
 //! TypeScript/JavaScript, Python, Go, and other languages.
 
+mod completion;
 mod composer;
 mod extract;
 mod resolve;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ use crate::skip::is_always_skipped_entry_name;
 use crate::tree::relative_display_path;
 use composer::ComposerAutoload;
 
+pub use completion::{MAX_SYMBOL_COMPLETION_NAMES, MAX_SYMBOL_COMPLETION_SCAN, SymbolCompletion};
 pub use extract::{active_symbols_at_line, extract_file_symbols};
 pub use resolve::CursorToken;
 
@@ -130,13 +132,16 @@ struct SymbolRef {
 ///
 /// Each [`SymbolDef`] is stored once per indexed file; the name lookup table holds compact 8-byte
 /// `(file_id, symbol_idx)` references instead of duplicating symbol records and heap strings.
+/// The table is sorted by case-folded name, so it serves both exact Go-to-Definition lookups and
+/// prefix lookups for the completion menu without scanning the whole index.
 #[derive(Debug, Default, Clone)]
 pub struct SymbolIndex {
     pub(crate) root: PathBuf,
     files: Vec<Option<Vec<SymbolDef>>>,
     file_ids: HashMap<PathBuf, u32>,
     free_file_ids: Vec<u32>,
-    by_name: HashMap<String, Vec<SymbolRef>>,
+    /// Symbol references keyed by [`fold_symbol_name`] of their short name.
+    by_folded_name: BTreeMap<String, Vec<SymbolRef>>,
     /// PHP Composer PSR-4 and classmap autoloading (`composer.json` + `vendor/composer/autoload_*.php`).
     pub(crate) composer: ComposerAutoload,
 }
@@ -207,7 +212,7 @@ impl SymbolIndex {
             files: Vec::new(),
             file_ids: HashMap::new(),
             free_file_ids: Vec::new(),
-            by_name: HashMap::new(),
+            by_folded_name: BTreeMap::new(),
             composer,
         };
 
@@ -276,10 +281,11 @@ impl SymbolIndex {
         };
         self.free_file_ids.push(file_id);
         for sym in old {
-            if let Some(bucket) = self.by_name.get_mut(&sym.name) {
+            let key = fold_symbol_name(&sym.name);
+            if let Some(bucket) = self.by_folded_name.get_mut(&key) {
                 bucket.retain(|entry| entry.file_id != file_id);
                 if bucket.is_empty() {
-                    self.by_name.remove(&sym.name);
+                    self.by_folded_name.remove(&key);
                 }
             }
         }
@@ -291,17 +297,24 @@ impl SymbolIndex {
     }
 
     /// Iterates over all indexed symbol definitions matching exact short `name`.
-    pub(crate) fn symbols_by_name(&self, name: &str) -> impl Iterator<Item = &SymbolDef> {
-        self.by_name
-            .get(name)
+    pub(crate) fn symbols_by_name<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'a SymbolDef> + 'a {
+        self.by_folded_name
+            .get(&fold_symbol_name(name))
             .into_iter()
             .flat_map(|refs| refs.iter())
-            .filter_map(|sym_ref| {
-                self.files
-                    .get(sym_ref.file_id as usize)
-                    .and_then(Option::as_ref)
-                    .and_then(|symbols| symbols.get(sym_ref.symbol_idx as usize))
-            })
+            .filter_map(|sym_ref| self.symbol(*sym_ref))
+            .filter(move |sym| sym.name == name)
+    }
+
+    /// Looks up the definition a compact reference points at.
+    fn symbol(&self, sym_ref: SymbolRef) -> Option<&SymbolDef> {
+        self.files
+            .get(sym_ref.file_id as usize)
+            .and_then(Option::as_ref)
+            .and_then(|symbols| symbols.get(sym_ref.symbol_idx as usize))
     }
 
     /// Searches project symbols matching `query` (case-insensitive substring/prefix ranking).
@@ -382,8 +395,8 @@ impl SymbolIndex {
             let Ok(symbol_idx) = u32::try_from(idx) else {
                 break;
             };
-            self.by_name
-                .entry(sym.name.clone())
+            self.by_folded_name
+                .entry(fold_symbol_name(&sym.name))
                 .or_default()
                 .push(SymbolRef {
                     file_id,
@@ -395,6 +408,11 @@ impl SymbolIndex {
             *slot = Some(symbols);
         }
     }
+}
+
+/// Case-folded lookup key of a symbol name (exact lookups compare the original name afterwards).
+fn fold_symbol_name(name: &str) -> String {
+    name.to_lowercase()
 }
 
 /// Returns `true` when `language` supports lightweight symbol extraction and Go-to-Definition.
