@@ -100,6 +100,9 @@ fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
             query: String::from("TODO"),
             include: String::from("*.rs"),
             exclude: String::from("target"),
+            case_sensitive: false,
+            regex: true,
+            whole_word: true,
             query_history: vec![String::from("FIXME"), String::from("TODO")],
             include_history: vec![String::from("*.rs")],
             exclude_history: Vec::new(),
@@ -117,6 +120,7 @@ fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
     assert_eq!(first.expanded_dirs.len(), 1);
     assert_eq!(first.search.query, "TODO");
     assert_eq!(first.search.query_history, vec!["FIXME", "TODO"]);
+    assert!(first.search.regex && first.search.whole_word && !first.search.case_sensitive);
 
     let filtered = reloaded.filter_projects("alpha");
     assert_eq!(filtered.len(), 1);

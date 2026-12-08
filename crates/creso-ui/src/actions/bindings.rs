@@ -17,9 +17,10 @@ use gpui_kit::{Action, KeyBinding, NoAction};
 use super::style::KeyStyle;
 use super::{
     CloseFileFind, CycleFindField, DismissModal, EDITOR_CONTEXT, MODAL_LIST_CONTEXT,
-    MinimizeWindow, ModalSelectNext, ModalSelectPrev, Quit, SIDEBAR_TREE_CONTEXT,
-    SidebarExtendNext, SidebarExtendPrev, SidebarSelectNext, SidebarSelectPrev, TERMINAL_CONTEXT,
-    TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
+    MinimizeWindow, ModalSelectNext, ModalSelectPrev, PROJECT_SEARCH_CONTEXT, Quit,
+    SIDEBAR_TREE_CONTEXT, SidebarExtendNext, SidebarExtendPrev, SidebarSelectNext,
+    SidebarSelectPrev, TERMINAL_CONTEXT, TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
+    ToggleSearchMatchCase, ToggleSearchRegex, ToggleSearchWholeWord,
 };
 use crate::workspace::pdf_view::{
     PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
@@ -28,6 +29,8 @@ use crate::workspace::pdf_view::{
 
 /// Selectable text outside inputs (Markdown, chat messages).
 const TEXT_VIEW_CONTEXT: &str = "TextView";
+/// The find bar of text tabs, next to its `FileFind` context (which the PDF find bar shares).
+const TEXT_FIND_CONTEXT: &str = "TextFind";
 
 /// A fixed binding whose keystroke is written with `secondary-` and resolved for a style when it
 /// is registered (see [`super::style::resolve_binding`]).
@@ -132,6 +135,84 @@ pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
         bindings.push(styled("ctrl-v", Paste, Some("AgentComposer > Input")));
     }
     bindings
+}
+
+/// The Match case, Regex, and Whole word toggles of Find in File and Project Search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SearchToggle {
+    MatchCase,
+    Regex,
+    WholeWord,
+}
+
+impl SearchToggle {
+    const ALL: [Self; 3] = [Self::MatchCase, Self::Regex, Self::WholeWord];
+
+    /// The toggle's key under `style`, VS Code's: `⌥⌘C` / `⌥⌘R` / `⌥⌘W` in the macOS layout,
+    /// `Alt+C` / `Alt+R` / `Alt+W` with the Linux Ctrl shortcuts.
+    const fn key(self, style: KeyStyle) -> &'static str {
+        match (self, style) {
+            (Self::MatchCase, KeyStyle::LinuxCtrl) => "alt-c",
+            (Self::Regex, KeyStyle::LinuxCtrl) => "alt-r",
+            (Self::WholeWord, KeyStyle::LinuxCtrl) => "alt-w",
+            (Self::MatchCase, _) => "alt-secondary-c",
+            (Self::Regex, _) => "alt-secondary-r",
+            (Self::WholeWord, _) => "alt-secondary-w",
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::MatchCase => "Match case",
+            Self::Regex => "Use regular expression",
+            Self::WholeWord => "Match whole word",
+        }
+    }
+
+    /// Tooltip of the toggle button with the key in effect, e.g. `Match case (⌥⌘C)`.
+    pub(crate) fn tooltip(self) -> String {
+        let style = KeyStyle::current();
+        format!(
+            "{} ({})",
+            self.label(),
+            super::format_binding(self.key(style), style)
+        )
+    }
+
+    fn action(self) -> Box<dyn Action> {
+        match self {
+            Self::MatchCase => Box::new(ToggleSearchMatchCase),
+            Self::Regex => Box::new(ToggleSearchRegex),
+            Self::WholeWord => Box::new(ToggleSearchWholeWord),
+        }
+    }
+}
+
+/// The search toggles in the find bar and the Project Search panel, also while one of their
+/// fields has focus. They are bound after the customizable shortcuts, so inside those fields they
+/// win over a shortcut on the same key (`⌥⌘R` is Run Task elsewhere). Regex and Whole word only
+/// exist in the find bar of text tabs (`TextFind`), not in the one of PDF tabs.
+pub(super) fn search_toggle_bindings(style: KeyStyle) -> Vec<StyledBinding> {
+    SearchToggle::ALL
+        .into_iter()
+        .flat_map(|toggle| {
+            let find_bar = match toggle {
+                SearchToggle::MatchCase => ["FileFind", "FileFind > Input"],
+                SearchToggle::Regex | SearchToggle::WholeWord => {
+                    [TEXT_FIND_CONTEXT, "TextFind > Input"]
+                }
+            };
+            let project = [PROJECT_SEARCH_CONTEXT, "ProjectSearch > Input"];
+            find_bar
+                .into_iter()
+                .chain(project)
+                .map(move |context| StyledBinding {
+                    key: toggle.key(style),
+                    context: Some(context),
+                    action: toggle.action(),
+                })
+        })
+        .collect()
 }
 
 /// Application and window shortcuts of the macOS layout (Cmd on a Mac, Super on Linux).

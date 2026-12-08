@@ -8,8 +8,8 @@ use tempfile::tempdir;
 use std::collections::HashSet;
 
 use super::{
-    ReplaceFailureReason, SearchFileFilters, SearchPathFilterError, replace_all_in_text,
-    replace_project_text, search_project_text, search_project_text_filtered,
+    ReplaceFailureReason, SearchFileFilters, SearchOptions, SearchPathFilterError, SearchPattern,
+    replace_all_in_text, replace_project_text, search_project_text, search_project_text_filtered,
     search_project_text_with_filters, search_project_text_with_progress,
 };
 
@@ -243,8 +243,7 @@ fn progress_callback_streams_batches_and_can_cancel() -> Result<(), Box<dyn Erro
     let seen_for_callback = Arc::clone(&seen);
     let result = search_project_text_with_progress(
         root,
-        "needle",
-        false,
+        &SearchPattern::literal("needle", false),
         10,
         SearchFileFilters::default(),
         move |batch| {
@@ -297,9 +296,8 @@ fn replace_project_text_writes_matches_and_skips_paths() -> Result<(), Box<dyn E
 
     let summary = replace_project_text(
         root,
-        "hello",
+        &SearchPattern::literal("hello", false),
         "hi",
-        false,
         SearchFileFilters::default(),
         &skip_paths,
     )?;
@@ -325,9 +323,8 @@ fn replace_project_text_keeps_permissions_and_symlinks() -> Result<(), Box<dyn E
 
     let summary = replace_project_text(
         root,
-        "hello",
+        &SearchPattern::literal("hello", true),
         "hi",
-        true,
         SearchFileFilters::default(),
         &HashSet::<std::path::PathBuf>::new(),
     )?;
@@ -360,9 +357,8 @@ fn replace_project_text_reports_read_only_files_but_not_skipped_ones() -> Result
 
     let summary = replace_project_text(
         root,
-        "hello",
+        &SearchPattern::literal("hello", true),
         "hi",
-        true,
         SearchFileFilters {
             exclude: "*.md",
             ..SearchFileFilters::default()
@@ -398,13 +394,92 @@ fn replace_project_text_without_failures_reports_none() -> Result<(), Box<dyn Er
     fs::write(dir.path().join("a.txt"), "hello\n")?;
     let summary = replace_project_text(
         dir.path(),
-        "hello",
+        &SearchPattern::literal("hello", true),
         "hi",
-        true,
         SearchFileFilters::default(),
         &HashSet::<std::path::PathBuf>::new(),
     )?;
     assert_eq!(summary.files_changed, 1);
     assert_eq!(summary.failed, Vec::new());
+    Ok(())
+}
+
+#[test]
+fn regex_and_whole_word_search_report_the_first_match_per_line() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let root = dir.path();
+    fs::write(
+        root.join("a.rs"),
+        "let count_total = 1;\nlet count = 22;\n// über count\n",
+    )?;
+
+    let regex = SearchPattern::new(
+        r"count\s*=\s*(\d+)",
+        SearchOptions {
+            regex: true,
+            ..SearchOptions::default()
+        },
+    )?;
+    let result =
+        search_project_text_with_progress(root, &regex, 10, SearchFileFilters::default(), |_| {
+            true
+        })?;
+    let found: Vec<_> = result
+        .hits
+        .iter()
+        .map(|hit| (hit.line_number, hit.column, hit.match_chars))
+        .collect();
+    assert_eq!(found, [(2, 5, 10)]);
+
+    let whole_word = SearchPattern::new(
+        "count",
+        SearchOptions {
+            whole_word: true,
+            ..SearchOptions::default()
+        },
+    )?;
+    let result = search_project_text_with_progress(
+        root,
+        &whole_word,
+        10,
+        SearchFileFilters::default(),
+        |_| true,
+    )?;
+    let mut found: Vec<_> = result
+        .hits
+        .iter()
+        .map(|hit| (hit.line_number, hit.column, hit.match_chars))
+        .collect();
+    found.sort_unstable();
+    // `count_total` is one word; `über count` has its match at character 9.
+    assert_eq!(found, [(2, 5, 5), (3, 9, 5)]);
+    Ok(())
+}
+
+#[test]
+fn replace_project_text_expands_capture_groups() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "width=10\nheight=20\nwidthx=3\n")?;
+    let pattern = SearchPattern::new(
+        r"(?P<key>\w+)=(\d+)",
+        SearchOptions {
+            regex: true,
+            whole_word: true,
+            ..SearchOptions::default()
+        },
+    )?;
+    let summary = replace_project_text(
+        dir.path(),
+        &pattern,
+        "$2 ${key}",
+        SearchFileFilters::default(),
+        &HashSet::<std::path::PathBuf>::new(),
+    )?;
+    assert_eq!(summary.replacements, 3);
+    assert_eq!(
+        fs::read_to_string(&file)?,
+        "10 width\n20 height\n3 widthx\n"
+    );
     Ok(())
 }

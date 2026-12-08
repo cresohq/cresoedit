@@ -199,6 +199,7 @@ impl CresoWorkspace {
             _project_filter_sub: project_filter_sub,
             prefs: search::ProjectSearchPrefs::default(),
             results: None,
+            pattern_error: None,
             selected_hit: None,
             pending_replace: None,
             replace_failures: None,

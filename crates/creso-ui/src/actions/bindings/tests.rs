@@ -166,3 +166,67 @@ fn no_fixed_binding_triggers_a_customizable_action() {
         );
     }
 }
+
+#[test]
+fn search_toggles_win_over_run_task_inside_the_search_fields()
+-> Result<(), Box<dyn std::error::Error>> {
+    use gpui_kit::{KeyBinding, KeyContext, Keymap};
+
+    use super::search_toggle_bindings;
+    use crate::actions::{RunTask, ToggleSearchRegex};
+
+    let contexts = [
+        "TextFind",
+        "TextFind > Input",
+        "ProjectSearch",
+        "ProjectSearch > Input",
+    ];
+    for (style, regex_key) in [
+        (KeyStyle::Mac, "alt-cmd-r"),
+        (KeyStyle::LinuxSuper, "alt-super-r"),
+        (KeyStyle::LinuxCtrl, "alt-r"),
+    ] {
+        let toggles = search_toggle_bindings(style);
+        assert_eq!(toggles.len(), 12);
+        let regex_contexts: Vec<_> = toggles
+            .iter()
+            .filter(|binding| binding.action.partial_eq(&ToggleSearchRegex))
+            .inspect(|binding| assert_eq!(resolve_binding(binding.key, style), regex_key))
+            .filter_map(|binding| binding.context)
+            .collect();
+        assert_eq!(regex_contexts, contexts);
+
+        // Run Task is a customizable shortcut on `⌥⌘R`, also in inputs; the toggles follow it.
+        let mut bindings = vec![KeyBinding::new(regex_key, RunTask, Some(EDITOR_CONTEXT))];
+        bindings.extend(
+            contexts
+                .iter()
+                .map(|context| KeyBinding::new(regex_key, ToggleSearchRegex, Some(context))),
+        );
+        let keymap = Keymap::new(bindings);
+        let key = [Keystroke::parse(regex_key)?];
+        let first_action = |stack: &[KeyContext]| {
+            let (bound, _) = keymap.bindings_for_input(&key, stack);
+            bound.first().map(|binding| binding.action().boxed_clone())
+        };
+        for panel in ["FileFind TextFind", "ProjectSearch"] {
+            let field = [
+                KeyContext::parse(panel)?,
+                KeyContext::parse(EDITOR_CONTEXT)?,
+            ];
+            assert!(
+                first_action(&field).is_some_and(|action| action.partial_eq(&ToggleSearchRegex)),
+                "{panel} under {style:?}"
+            );
+        }
+        // The editor and the PDF find bar (no Regex toggle there) keep Run Task.
+        let editor = [KeyContext::parse(EDITOR_CONTEXT)?];
+        assert!(first_action(&editor).is_some_and(|action| action.partial_eq(&RunTask)));
+        let pdf_find = [
+            KeyContext::parse("FileFind")?,
+            KeyContext::parse(EDITOR_CONTEXT)?,
+        ];
+        assert!(first_action(&pdf_find).is_some_and(|action| action.partial_eq(&RunTask)));
+    }
+    Ok(())
+}

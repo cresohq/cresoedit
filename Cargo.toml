@@ -58,6 +58,7 @@ notify = "8"
 num-traits = "0.2"
 nucleo-matcher = "0.3"
 portable-pty = "0.9"
+regex = "1"
 # Same exact version as gpui-base so documents share the editor rope type (O(1) sync).
 ropey = { version = "=2.0.0-beta.1", features = ["metric_chars", "metric_lines_lf"] }
 serde = { version = "1", features = ["derive"] }

@@ -26,7 +26,7 @@ const MAX_SEARCH_HISTORY_ENTRY_BYTES: usize = 512;
 /// Number of recent commit messages kept for each repository.
 const MAX_COMMIT_HISTORY: usize = 50;
 
-/// Per-project Project Search sidebar state (last fields + ↑/↓ history).
+/// Per-project Project Search sidebar state (last fields, toggles, and ↑/↓ history).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectSearchSession {
@@ -36,6 +36,12 @@ pub struct ProjectSearchSession {
     pub include: String,
     /// Last "Files to exclude" pattern.
     pub exclude: String,
+    /// "Match case" toggle.
+    pub case_sensitive: bool,
+    /// "Regex" toggle: the query is a regular expression.
+    pub regex: bool,
+    /// "Whole word" toggle.
+    pub whole_word: bool,
     /// Recent queries (newest last).
     pub query_history: Vec<String>,
     /// Recent include patterns (newest last).

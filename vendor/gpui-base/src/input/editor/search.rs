@@ -2,17 +2,39 @@ use crate::input::InputModeKind;
 use aho_corasick::AhoCorasick;
 use gpui::{Context, Window};
 use ropey::Rope;
-use std::{ops::Range, rc::Rc};
+use std::{borrow::Cow, ops::Range, rc::Rc};
 
 use super::{
     InputBaseState, Replace, RopeExt as _, Search, movement::MoveDirection, state::ScrollPadding,
 };
+
+/// CresoEdit patch: matches found by the host instead of the built-in literal
+/// search (regular expressions, whole words). Set it with
+/// [`InputBaseState::set_search_query_with_matcher`].
+pub trait SearchQueryMatcher: std::fmt::Debug {
+    /// Byte ranges of the matches in `text`, sorted and not overlapping.
+    fn find_ranges(&self, text: &str) -> Vec<Range<usize>>;
+}
+
+/// The same host matcher (by identity), or both without one.
+fn same_custom_matcher(
+    a: Option<&Rc<dyn SearchQueryMatcher>>,
+    b: Option<&Rc<dyn SearchQueryMatcher>>,
+) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        _ => false,
+    }
+}
 
 /// Stateful, presentation-independent search engine used by text inputs.
 #[derive(Debug, Clone)]
 pub struct SearchMatcher {
     text: Rope,
     pub query: Option<AhoCorasick>,
+    /// CresoEdit patch: host matcher used instead of `query` when set.
+    custom: Option<Rc<dyn SearchQueryMatcher>>,
     matched_ranges: Rc<Vec<Range<usize>>>,
     current_match_ix: usize,
     replacing: bool,
@@ -80,13 +102,29 @@ impl SearchSession {
     }
 
     pub(crate) fn update_query(&mut self, query: impl Into<String>, case_insensitive: bool) {
+        let custom = self.matcher.custom.clone();
+        self.update_query_with_matcher(query, case_insensitive, custom);
+    }
+
+    /// CresoEdit patch: [`Self::update_query`] with a host matcher (`None`
+    /// for the built-in literal search).
+    pub(crate) fn update_query_with_matcher(
+        &mut self,
+        query: impl Into<String>,
+        case_insensitive: bool,
+        custom: Option<Rc<dyn SearchQueryMatcher>>,
+    ) {
         let query = query.into();
-        if self.query == query && self.case_insensitive == case_insensitive {
+        if self.query == query
+            && self.case_insensitive == case_insensitive
+            && same_custom_matcher(self.matcher.custom.as_ref(), custom.as_ref())
+        {
             return;
         }
 
         self.query = query;
         self.case_insensitive = case_insensitive;
+        self.matcher.custom = custom;
         self.matcher.update_query(&self.query, case_insensitive);
     }
 }
@@ -172,15 +210,32 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// A changed query or case mode starts at the current viewport. Setting
     /// the same query and case mode again retains the current occurrence.
+    /// A host matcher set by [`Self::set_search_query_with_matcher`] stays.
     pub fn set_search_query(
         &mut self,
         query: impl Into<String>,
         case_insensitive: bool,
         cx: &mut Context<Self>,
     ) {
+        let custom = self.search_session.matcher.custom.clone();
+        self.set_search_query_with_matcher(query, case_insensitive, custom, cx);
+    }
+
+    /// CresoEdit patch: [`Self::set_search_query`] with a host matcher that
+    /// finds the matches instead of the built-in literal search (`None`
+    /// restores it). Pass the same `Rc` again to keep the current occurrence;
+    /// a different one counts as a changed query.
+    pub fn set_search_query_with_matcher(
+        &mut self,
+        query: impl Into<String>,
+        case_insensitive: bool,
+        custom: Option<Rc<dyn SearchQueryMatcher>>,
+        cx: &mut Context<Self>,
+    ) {
         let query = query.into();
         let query_changed = query != self.search_session.query
-            || case_insensitive != self.search_session.case_insensitive;
+            || case_insensitive != self.search_session.case_insensitive
+            || !same_custom_matcher(self.search_session.matcher.custom.as_ref(), custom.as_ref());
         self.search_session.anchor_offset = if query_changed {
             self.last_layout
                 .as_ref()
@@ -189,7 +244,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             None
         };
         self.search_session.activate();
-        self.search_session.update_query(query, case_insensitive);
+        self.search_session
+            .update_query_with_matcher(query, case_insensitive, custom);
         self.search_session.matcher.update(&self.text);
         if query_changed && let Some(anchor) = self.search_session.anchor_offset {
             self.search_session.matcher.update_cursor_by_offset(anchor);
@@ -263,6 +319,18 @@ impl<M: InputModeKind> InputBaseState<M> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> usize {
+        self.replace_all_search_matches_with(|_, _| Cow::Borrowed(replacement), window, cx)
+    }
+
+    /// CresoEdit patch: [`Self::replace_all_search_matches`] with a
+    /// replacement per match, computed from the current text and the match's
+    /// byte range (capture groups of a regular expression).
+    pub fn replace_all_search_matches_with<'r>(
+        &mut self,
+        mut replacement: impl FnMut(&Rope, Range<usize>) -> Cow<'r, str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> usize {
         if !self.is_replaceable() {
             return 0;
         }
@@ -273,7 +341,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
         let mut text = self.text.clone();
         for range in ranges.iter().rev() {
-            text.replace(range.clone(), replacement);
+            let new_text = replacement(&self.text, range.clone());
+            text.replace(range.clone(), &new_text);
         }
         self.search_session.matcher.begin_replacement();
         let count = ranges.len();
@@ -332,6 +401,7 @@ impl SearchMatcher {
         Self {
             text: "".into(),
             query: None,
+            custom: None,
             matched_ranges: Rc::new(Vec::new()),
             current_match_ix: 0,
             replacing: false,
@@ -349,7 +419,7 @@ impl SearchMatcher {
     }
 
     pub fn update_query(&mut self, query: &str, case_insensitive: bool) {
-        self.query = (!query.is_empty()).then(|| {
+        self.query = (self.custom.is_none() && !query.is_empty()).then(|| {
             AhoCorasick::builder()
                 .ascii_case_insensitive(case_insensitive)
                 .build([query])
@@ -427,7 +497,9 @@ impl SearchMatcher {
 
     fn update_matches(&mut self) {
         let mut ranges = Vec::new();
-        if let Some(query) = &self.query {
+        if let Some(custom) = &self.custom {
+            ranges = custom.find_ranges(&self.text.to_string());
+        } else if let Some(query) = &self.query {
             let text = self.text.to_string();
             ranges.extend(
                 query
@@ -554,6 +626,35 @@ mod tests {
         assert_eq!(matcher.current_match_index(), 0);
         assert_eq!(matcher.matched_ranges()[0], 4..7);
         assert_eq!(matcher.label(), "1/1");
+    }
+
+    #[derive(Debug)]
+    struct EveryDigit;
+
+    impl SearchQueryMatcher for EveryDigit {
+        fn find_ranges(&self, text: &str) -> Vec<Range<usize>> {
+            text.char_indices()
+                .filter(|(_, ch)| ch.is_ascii_digit())
+                .map(|(ix, _)| ix..ix + 1)
+                .collect()
+        }
+    }
+
+    #[test]
+    fn a_host_matcher_replaces_the_literal_search_until_removed() {
+        let mut session = SearchSession::default();
+        session.matcher.update(&Rope::from("a1 b22 a"));
+        let custom: Rc<dyn SearchQueryMatcher> = Rc::new(EveryDigit);
+        session.update_query_with_matcher("a", true, Some(custom.clone()));
+        assert_eq!(&*session.matcher.matched_ranges(), &[1..2, 4..5, 5..6]);
+
+        // The plain update keeps the host matcher.
+        session.matcher.set_current_match_index(2);
+        session.update_query("a", true);
+        assert_eq!(session.matcher.current_match_index(), 2);
+
+        session.update_query_with_matcher("a", true, None);
+        assert_eq!(&*session.matcher.matched_ranges(), &[0..1, 7..8]);
     }
 
     #[test]

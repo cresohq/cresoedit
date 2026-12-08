@@ -8,24 +8,32 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use creso_core::{DocumentId, Rope};
-use creso_projects::replace_all_in_text;
+use creso_projects::{SearchOptions, SearchPattern, SearchPatternError};
 
 pub(super) struct ProjectReplaceRequest {
     pub(super) root: PathBuf,
     pub(super) query: String,
     pub(super) replacement: String,
-    pub(super) case_sensitive: bool,
+    pub(super) options: SearchOptions,
     pub(super) respect_gitignore: bool,
     pub(super) include: String,
     pub(super) exclude: String,
 }
 
 impl ProjectReplaceRequest {
-    /// Replaces every match in `text`. Returns the new text and the match count, or `None` when
-    /// nothing changes.
-    pub(super) fn replace_in(&self, text: &str) -> Option<(String, usize)> {
-        let (replaced, count) =
-            replace_all_in_text(text, &self.query, &self.replacement, self.case_sensitive);
+    /// The query compiled with the search options, like Project Search compiles it.
+    pub(super) fn pattern(&self) -> Result<SearchPattern, SearchPatternError> {
+        SearchPattern::from_field(&self.query, self.options)
+    }
+
+    /// Replaces every match of `pattern` in `text`. Returns the new text and the match count, or
+    /// `None` when nothing changes.
+    pub(super) fn replace_in(
+        &self,
+        pattern: &SearchPattern,
+        text: &str,
+    ) -> Option<(String, usize)> {
+        let (replaced, count) = pattern.replace_all(text, &self.replacement);
         (count > 0 && replaced != text).then_some((replaced, count))
     }
 }
@@ -57,12 +65,13 @@ pub(super) struct OpenBufferReplaceResult {
 /// Runs the replace over the snapshots (on the background executor).
 pub(super) fn replace_in_snapshots(
     request: &ProjectReplaceRequest,
+    pattern: &SearchPattern,
     snapshots: Vec<OpenBufferSnapshot>,
 ) -> HashMap<DocumentId, OpenBufferOutcome> {
     snapshots
         .into_iter()
         .map(|snapshot| {
-            let replaced = request.replace_in(&snapshot.text.to_string());
+            let replaced = request.replace_in(pattern, &snapshot.text.to_string());
             let outcome = OpenBufferOutcome {
                 revision: snapshot.revision,
                 replaced,
@@ -73,62 +82,4 @@ pub(super) fn replace_in_snapshots(
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_core::{DocumentId, Rope};
-
-    use super::{
-        OpenBufferOutcome, OpenBufferSnapshot, ProjectReplaceRequest, replace_in_snapshots,
-    };
-
-    fn request(query: &str, replacement: &str) -> ProjectReplaceRequest {
-        ProjectReplaceRequest {
-            root: "/project".into(),
-            query: query.to_owned(),
-            replacement: replacement.to_owned(),
-            case_sensitive: true,
-            respect_gitignore: true,
-            include: String::new(),
-            exclude: String::new(),
-        }
-    }
-
-    #[test]
-    fn snapshots_are_replaced_with_their_revision() {
-        let (first, second) = (DocumentId::new(1), DocumentId::new(2));
-        let snapshots = vec![
-            OpenBufferSnapshot {
-                doc_id: first,
-                text: Rope::from_str("old and old\n"),
-                revision: Some(3),
-            },
-            OpenBufferSnapshot {
-                doc_id: second,
-                text: Rope::from_str("nothing here\n"),
-                revision: None,
-            },
-        ];
-
-        let outcomes = replace_in_snapshots(&request("old", "new"), snapshots);
-
-        assert_eq!(
-            outcomes.get(&first),
-            Some(&OpenBufferOutcome {
-                revision: Some(3),
-                replaced: Some(("new and new\n".to_owned(), 2)),
-            })
-        );
-        assert_eq!(
-            outcomes.get(&second),
-            Some(&OpenBufferOutcome {
-                revision: None,
-                replaced: None,
-            })
-        );
-    }
-
-    #[test]
-    fn replacing_a_match_with_itself_changes_nothing() {
-        assert_eq!(request("same", "same").replace_in("same text"), None);
-        assert_eq!(request("x", "y").replace_in("no match"), None);
-    }
-}
+mod tests;

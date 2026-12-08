@@ -10,15 +10,16 @@ use std::sync::{Arc, Mutex};
 
 use globset::GlobSet;
 use ignore::{WalkBuilder, WalkState};
-use memchr::memmem;
 
 use crate::skip::is_always_skipped_entry_name;
 
 mod filters;
+mod pattern;
 mod replace;
 
 use filters::compile_patterns;
 pub use filters::{SearchFileFilters, SearchPathFilterError};
+pub use pattern::{SearchOptions, SearchPattern, SearchPatternError};
 pub use replace::{
     ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, replace_all_in_text,
     replace_project_text,
@@ -42,6 +43,8 @@ pub struct TextSearchHit {
     pub line_number: usize,
     /// One-based UTF-8 character column of the first match on that line.
     pub column: usize,
+    /// Length of the first match on that line, in UTF-8 characters.
+    pub match_chars: usize,
     /// Trimmed single-line preview snippet.
     pub line_preview: String,
 }
@@ -57,8 +60,7 @@ pub struct TextSearchResult {
 
 struct SearchRun<'a> {
     root: &'a Path,
-    query: &'a str,
-    case_sensitive: bool,
+    pattern: SearchPattern,
     max_results: usize,
     include: &'a GlobSet,
     exclude: GlobSet,
@@ -75,8 +77,7 @@ pub fn search_project_text(
     search_text(
         SearchRun {
             root,
-            query,
-            case_sensitive,
+            pattern: SearchPattern::literal(query.trim(), case_sensitive),
             max_results,
             include: &GlobSet::empty(),
             exclude: GlobSet::empty(),
@@ -129,10 +130,12 @@ pub fn search_project_text_with_filters(
     max_results: usize,
     filters: SearchFileFilters<'_>,
 ) -> Result<TextSearchResult, SearchPathFilterError> {
-    search_project_text_with_progress(root, query, case_sensitive, max_results, filters, |_| true)
+    let pattern = SearchPattern::literal(query.trim(), case_sensitive);
+    search_project_text_with_progress(root, &pattern, max_results, filters, |_| true)
 }
 
-/// Like [`search_project_text_with_filters`], but invokes `on_batch` as matches are found.
+/// Searches for `pattern` like [`search_project_text_with_filters`], but invokes `on_batch` as
+/// matches are found.
 ///
 /// `on_batch` may be called from walk worker threads. Return `false` to cancel the search early.
 ///
@@ -141,8 +144,7 @@ pub fn search_project_text_with_filters(
 /// Returns the corresponding field error if an include or exclude glob cannot be compiled.
 pub fn search_project_text_with_progress(
     root: &Path,
-    query: &str,
-    case_sensitive: bool,
+    pattern: &SearchPattern,
     max_results: usize,
     filters: SearchFileFilters<'_>,
     on_batch: impl Fn(&[TextSearchHit]) -> bool + Send + Sync + 'static,
@@ -152,8 +154,7 @@ pub fn search_project_text_with_progress(
     Ok(search_text(
         SearchRun {
             root,
-            query,
-            case_sensitive,
+            pattern: pattern.clone(),
             max_results,
             include: &include,
             exclude,
@@ -168,8 +169,7 @@ type SearchBatchCallback = Arc<dyn Fn(&[TextSearchHit]) -> bool + Send + Sync>;
 struct SearchShared {
     root: Arc<PathBuf>,
     include: Arc<GlobSet>,
-    needle: Vec<u8>,
-    case_sensitive: bool,
+    pattern: SearchPattern,
     max_results: usize,
     collected: Arc<Mutex<Vec<TextSearchHit>>>,
     hit_count: Arc<AtomicUsize>,
@@ -182,8 +182,7 @@ fn search_text(
     run: SearchRun<'_>,
     on_batch: impl Fn(&[TextSearchHit]) -> bool + Send + Sync + 'static,
 ) -> TextSearchResult {
-    let trimmed = run.query.trim();
-    if trimmed.is_empty() || !run.root.is_dir() || run.max_results == 0 {
+    if run.pattern.is_empty() || !run.root.is_dir() || run.max_results == 0 {
         return TextSearchResult::default();
     }
 
@@ -194,8 +193,7 @@ fn search_text(
                 .unwrap_or_else(|_| run.root.to_path_buf()),
         ),
         include: Arc::new(run.include.clone()),
-        needle: trimmed.as_bytes().to_vec(),
-        case_sensitive: run.case_sensitive,
+        pattern: run.pattern,
         max_results: run.max_results,
         collected: Arc::new(Mutex::new(Vec::new())),
         hit_count: Arc::new(AtomicUsize::new(0)),
@@ -282,8 +280,7 @@ fn visit_search_entry(
         path,
         &relative_path,
         &bytes,
-        &shared.needle,
-        shared.case_sensitive,
+        &shared.pattern,
         remaining.saturating_add(1),
     );
     publish_file_hits(shared, file_hits)
@@ -345,16 +342,14 @@ fn search_file_bytes(
     path: &Path,
     relative_path: &str,
     bytes: &[u8],
-    needle: &[u8],
-    case_sensitive: bool,
+    pattern: &SearchPattern,
     max_hits: usize,
 ) -> Vec<TextSearchHit> {
     let mut hits = Vec::new();
-    if max_hits == 0 || needle.is_empty() {
+    if max_hits == 0 || pattern.is_empty() {
         return hits;
     }
 
-    let finder = case_sensitive.then(|| memmem::Finder::new(needle));
     let mut line_start = 0usize;
     let mut line_number = 1usize;
 
@@ -368,12 +363,13 @@ fn search_file_bytes(
         }
         let line = bytes.get(line_start..line_end).unwrap_or(&[]);
 
-        if let Some(byte_idx) = find_in_line(line, needle, case_sensitive, finder.as_ref()) {
+        if let Some(found) = pattern.find_in_line(line, 0) {
             hits.push(TextSearchHit {
                 full_path: path.to_path_buf(),
                 relative_path: relative_path.to_owned(),
                 line_number,
-                column: utf8_column(line, byte_idx),
+                column: utf8_column(line, found.start),
+                match_chars: utf8_len(line.get(found).unwrap_or(&[])),
                 line_preview: make_preview_from_bytes(line),
             });
             if hits.len() >= max_hits {
@@ -391,55 +387,12 @@ fn search_file_bytes(
     hits
 }
 
-fn find_in_line(
-    line: &[u8],
-    needle: &[u8],
-    case_sensitive: bool,
-    finder: Option<&memmem::Finder<'_>>,
-) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    if case_sensitive {
-        return finder.map_or_else(|| memmem::find(line, needle), |finder| finder.find(line));
-    }
-    ascii_find_ignore_case(line, needle)
-}
-
-fn ascii_find_ignore_case(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    let nlen = needle.len();
-    if nlen == 0 {
-        return Some(0);
-    }
-    if nlen > haystack.len() {
-        return None;
-    }
-
-    let first_lo = needle.first()?.to_ascii_lowercase();
-    let first_up = first_lo.to_ascii_uppercase();
-    let mut start = 0usize;
-    while start + nlen <= haystack.len() {
-        let rest = haystack.get(start..)?;
-        let rel = if first_lo == first_up {
-            memchr::memchr(first_lo, rest)?
-        } else {
-            memchr::memchr2(first_lo, first_up, rest)?
-        };
-        let abs = start + rel;
-        if haystack
-            .get(abs..abs + nlen)
-            .is_some_and(|window| window.eq_ignore_ascii_case(needle))
-        {
-            return Some(abs);
-        }
-        start = abs + 1;
-    }
-    None
-}
-
 fn utf8_column(line: &[u8], byte_idx: usize) -> usize {
-    let prefix = line.get(..byte_idx).unwrap_or(&[]);
-    String::from_utf8_lossy(prefix).chars().count() + 1
+    utf8_len(line.get(..byte_idx).unwrap_or(&[])) + 1
+}
+
+fn utf8_len(bytes: &[u8]) -> usize {
+    String::from_utf8_lossy(bytes).chars().count()
 }
 
 fn is_likely_binary(bytes: &[u8]) -> bool {
