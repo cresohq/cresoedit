@@ -543,7 +543,9 @@ impl CresoWorkspace {
                 doc.sync_content(&replaced);
             }
             self.refresh_after_text_replaced(doc_id, window, cx);
-            if !was_dirty {
+            if was_dirty {
+                self.note_unsaved_change(doc_id, cx);
+            } else {
                 clean_to_save.push(doc_id);
             }
         }

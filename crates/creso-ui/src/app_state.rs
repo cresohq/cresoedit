@@ -4,6 +4,7 @@
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
 mod placement;
+mod quit;
 mod session;
 mod shared;
 
@@ -56,6 +57,8 @@ pub(crate) struct AppState {
     pub(crate) git_worktree_root: Option<PathBuf>,
     pub(crate) last_closed_snapshot: Option<WindowSession>,
     pub(crate) quitting: bool,
+    /// The Quit command is waiting for saves and backups before it quits.
+    quit_requested: bool,
     /// Launch notice (unused `config.toml`, crash); consumed by the first workspace window.
     pending_notice: Option<StartupNotice>,
     config_writer: async_channel::Sender<AppConfig>,
@@ -157,6 +160,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
         git_worktree_root: None,
         last_closed_snapshot: initial_last_closed,
         quitting: false,
+        quit_requested: false,
         pending_notice: notice,
         config_writer,
         project_writer,
@@ -166,6 +170,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     // Loads user themes on the background executor, then refreshes open windows.
     watch_themes_app(cx).detach();
     LanguageAddons::init(cx);
+    crate::unsaved_backups::UnsavedBackups::init(cx);
     crate::speech_models::SpeechModels::init(cx);
     crate::tts_models::TtsModels::init(cx);
     crate::tts_player::TtsPlayer::init(cx);
@@ -178,7 +183,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     install_app_menus(cx);
     install_dock_menu(cx);
 
-    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Quit, cx| quit::quit_after_saves(cx));
     cx.on_action(|_: &NewWindow, cx| {
         open_new_empty_window(cx);
     });

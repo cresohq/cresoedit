@@ -1,6 +1,6 @@
 //! Document, pane, preview-tab, and save/open flows.
 
-mod open_paths;
+pub(in crate::workspace) mod open_paths;
 mod save;
 
 use std::path::PathBuf;
@@ -544,7 +544,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        open_paths::open_paths(RestoredTabs::plain(paths, None), false, window, cx);
+        open_paths::open_paths(RestoredTabs::plain(paths, None), false, None, window, cx);
     }
 
     /// Opens the `restore` tabs: its active file comes to the front, and its saved panes and
@@ -557,7 +557,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        open_paths::open_paths(restore, restore_agent_focus, window, cx);
+        open_paths::open_paths(restore, restore_agent_focus, None, window, cx);
     }
 
     pub(crate) fn request_close_tab_in_pane(
@@ -597,7 +597,7 @@ impl CresoWorkspace {
                 .document(doc_id)
                 .is_some_and(|doc| self.autosave_covers(doc));
             let disk_save_in_flight =
-                self.saving_docs.contains(&doc_id) && !self.extensions.has_document(doc_id);
+                self.saves.running.contains(&doc_id) && !self.extensions.has_document(doc_id);
             if autosave_close && !disk_save_in_flight {
                 self.save_document(doc_id, true, window, cx);
                 return;
@@ -644,8 +644,9 @@ impl CresoWorkspace {
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);
-        self.saving_docs.remove(&doc_id);
-        self.resave_needed.remove(&doc_id);
+        self.saves.running.remove(&doc_id);
+        self.saves.resave_needed.remove(&doc_id);
+        self.forget_unsaved(doc_id, cx);
         self.forget_closed_tab_selection(doc_id);
         if self.modal.pending_close == Some(doc_id) {
             self.modal.pending_close = None;

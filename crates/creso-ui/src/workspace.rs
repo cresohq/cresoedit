@@ -55,12 +55,13 @@ mod selection_occurrences;
 pub(crate) mod sidebar;
 mod tab_selection;
 mod toasts;
+mod unsaved;
 
 pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use creso_core::{AppConfig, AppMetadata, DocumentId, SplitTree, TabManager};
@@ -151,8 +152,10 @@ pub(crate) struct CresoWorkspace {
     pub(crate) image_viewers: HashMap<DocumentId, ImageViewerState>,
     pub(crate) markdown_previews: HashMap<DocumentId, markdown_preview::MarkdownPreview>,
     preview_request: u64,
-    saving_docs: HashSet<DocumentId>,
-    resave_needed: HashSet<DocumentId>,
+    /// Saves still writing to disk, and those that must run again after them.
+    saves: autosave::SaveState,
+    /// Backups of the unsaved tabs (quit, closed window, crash).
+    unsaved: unsaved::UnsavedTracker,
     pub(crate) layout: SplitTree,
     pub(crate) sidebar_view: Entity<sidebar::SidebarView>,
     pub(crate) terminal_open: bool,

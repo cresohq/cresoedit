@@ -149,6 +149,16 @@ impl Document {
         )
     }
 
+    /// Creates an empty untitled document with a given tab name (an untitled tab brought back
+    /// from a backup keeps its name).
+    pub fn new_untitled_named(
+        id: DocumentId,
+        name: impl Into<String>,
+        language: LanguageId,
+    ) -> Self {
+        Self::text_document(id, None, name.into(), language, FileKind::Text, "", 0)
+    }
+
     /// Creates an empty text document for `path`, a file that does not exist yet. The file is
     /// written by the first save.
     pub fn new_at_path(id: DocumentId, path: PathBuf) -> Self {
@@ -393,6 +403,13 @@ impl Document {
     #[must_use]
     pub fn text_snapshot(&self) -> DocumentTextSnapshot {
         DocumentTextSnapshot(self.rope.clone())
+    }
+
+    /// Returns an O(1) snapshot of the last saved (or loaded) text, the revision the unsaved
+    /// edits started from.
+    #[must_use]
+    pub fn saved_snapshot(&self) -> DocumentTextSnapshot {
+        DocumentTextSnapshot(self.saved.clone())
     }
 
     /// Returns the total byte length of the normalized text currently stored in the rope.

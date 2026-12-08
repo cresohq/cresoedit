@@ -70,6 +70,7 @@ mod title_bar;
 mod tts_models;
 mod tts_player;
 mod ui_scale;
+mod unsaved_backups;
 mod updater;
 mod user_error;
 mod whisper_recognizer;

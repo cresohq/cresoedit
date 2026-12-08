@@ -140,12 +140,28 @@ impl TabManager {
             }
         }
 
+        if doc.path().is_none() {
+            self.reserve_untitled_number(&doc.display_name());
+        }
         let id = self.allocate_id();
         doc.set_id(id);
         self.documents.push(doc);
         self.active_index = Some(self.documents.len().saturating_sub(1));
         self.touch_mru(id);
         OpenOutcome::Opened(id)
+    }
+
+    /// Makes sure later untitled tabs do not reuse `name` when it is an `Untitled-N` name (an
+    /// untitled tab brought back from a backup keeps its name).
+    fn reserve_untitled_number(&mut self, name: &str) {
+        let number = name
+            .strip_prefix("Untitled-")
+            .and_then(|number| number.parse::<usize>().ok());
+        if let Some(number) = number
+            && number >= self.next_untitled
+        {
+            self.next_untitled = number.saturating_add(1);
+        }
     }
 
     /// Returns all currently open documents in tab order.

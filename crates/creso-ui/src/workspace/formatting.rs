@@ -323,9 +323,9 @@ impl CresoWorkspace {
         // The editor reports the formatting edit after this update; adopt the text now so the
         // save writes the formatted buffer.
         self.adopt_editor_text(doc_id, cx);
-        if self.saving_docs.contains(&doc_id) && self.config.autosave && !close_after {
+        if self.saves.running.contains(&doc_id) && self.config.autosave && !close_after {
             // An autosave is still writing: it saves the newer text when it finishes.
-            self.resave_needed.insert(doc_id);
+            self.saves.resave_needed.insert(doc_id);
             return;
         }
         self.save_with_editorconfig_rules(doc_id, close_after, window, cx);

@@ -4,7 +4,7 @@ use std::fs;
 use tempfile::tempdir;
 
 use super::{OpenOutcome, TabManager};
-use crate::{Document, LanguageId};
+use crate::{Document, DocumentId, LanguageId};
 
 #[test]
 fn opening_same_file_twice_focuses_existing_tab() -> Result<(), Box<dyn Error>> {
@@ -209,4 +209,16 @@ fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), B
     assert_eq!(third.path.as_deref(), Some(b.as_path()));
     assert!(tabs.pop_closed_tab().is_none());
     Ok(())
+}
+
+#[test]
+fn registered_untitled_tabs_reserve_their_number() {
+    let mut tabs = TabManager::new();
+    let restored = Document::new_untitled_named(DocumentId::new(0), "Untitled-4", LanguageId::Rust);
+    tabs.register_loaded_document(restored);
+    let scratch = Document::new_untitled_named(DocumentId::new(0), "Notes", LanguageId::Rust);
+    tabs.register_loaded_document(scratch);
+    let next = tabs.new_untitled(LanguageId::PlainText);
+    let name = tabs.document(next).map(Document::display_name);
+    assert_eq!(name.as_deref(), Some("Untitled-5"));
 }
