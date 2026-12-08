@@ -53,6 +53,7 @@ mod pull_requests;
 mod quick_open_query;
 mod remote_bridge;
 mod search_panel;
+mod selectable_markdown;
 mod settings_modal;
 mod shell_command;
 mod sidebar;

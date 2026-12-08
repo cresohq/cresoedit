@@ -9,6 +9,7 @@
 #[cfg(not(target_os = "linux"))]
 mod chat_tabs;
 mod focus;
+mod pilot_manual_tests;
 mod settings_file;
 mod shortcuts;
 

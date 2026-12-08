@@ -367,7 +367,7 @@ impl Render for PilotView {
                 .child(self.render_queue(pilot, cx))
                 .child(Self::render_results(pilot, cx))
                 .child(self.render_archive(pilot, cx))
-                .child(Self::render_manual_tests(pilot, cx));
+                .child(Self::render_manual_tests(pilot, &self.workspace, cx));
         }
         let header = self.render_header(pilot, cx);
         let mut root = div()

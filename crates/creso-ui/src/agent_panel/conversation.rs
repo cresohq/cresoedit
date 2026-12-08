@@ -23,9 +23,9 @@ pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::{Timeline, TimelineView};
 
 use self::formatting::chat_profile_chip_label;
-use self::markdown::agent_markdown_view;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::dock::session_status_color;
+use crate::selectable_markdown::selectable_markdown_view;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
 
@@ -379,7 +379,7 @@ impl AgentPanelView {
                     .min_w(px(0.0))
                     .text_xs()
                     .text_color(theme.foreground)
-                    .child(agent_markdown_view(
+                    .child(selectable_markdown_view(
                         ("session-err-md", session.state.local_id),
                         linkify_markdown_urls(error_msg),
                         &ws,

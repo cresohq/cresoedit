@@ -1,14 +1,7 @@
 use std::path::PathBuf;
 
 use crate::workspace::CresoWorkspace;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::text::CodeBlock;
-use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable,
-    button::{Button, ButtonVariants},
-    text::TextView,
-};
-use gpui_kit::{App, ClipboardItem, Div, ParentElement, Styled, WeakEntity, Window, div, px};
+use gpui_kit::{App, WeakEntity, Window};
 
 /// Local file target extracted from an agent Markdown link (`path`, optional 1-based line/column).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,62 +221,6 @@ fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|p| !p.as_os_str().is_empty())
-}
-
-/// Selectable agent Markdown with clickable links and a 1-click Copy control on every fenced
-/// code block (language label is preserved — gpui replaces the default lang badge when custom
-/// code-block actions are set).
-pub(super) fn agent_markdown_view(
-    id: impl Into<gpui_kit::ElementId>,
-    markdown: impl Into<gpui_kit::SharedString>,
-    ws: &WeakEntity<CresoWorkspace>,
-) -> TextView {
-    let ws_links = ws.clone();
-    let ws_copy = ws.clone();
-    TextView::markdown(id, markdown)
-        .selectable(true)
-        .on_link_click(move |url, _, window, cx| {
-            open_agent_markdown_link(&ws_links, url.as_ref(), window, cx);
-        })
-        .code_block_actions(move |code_block, _, cx| {
-            render_code_block_copy_actions(code_block, &ws_copy, cx)
-        })
-}
-
-/// Corner actions for a fenced code block: language label + Copy button.
-fn render_code_block_copy_actions(
-    code_block: &CodeBlock,
-    ws: &WeakEntity<CresoWorkspace>,
-    cx: &App,
-) -> Div {
-    let code = code_block.code().to_string();
-    let muted = cx.theme().muted_foreground;
-    let ws = ws.clone();
-
-    let mut row = div().flex().flex_row().items_center().gap_1();
-    if let Some(lang) = code_block.lang().filter(|lang| !lang.is_empty()) {
-        row = row.child(
-            div()
-                .text_xs()
-                .line_height(px(16.))
-                .text_color(muted)
-                .child(lang),
-        );
-    }
-    row.child(
-        Button::new("copy")
-            .xsmall()
-            .ghost()
-            .icon(Icon::new(LucideIcon::Copy).xsmall())
-            .tooltip("Copy code")
-            .on_click(move |_, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
-                let _ = ws.update(cx, |this, cx| {
-                    this.set_info("Copied code to clipboard.");
-                    cx.notify();
-                });
-            }),
-    )
 }
 
 /// Converts bare `http://`, `https://`, and `www.` URLs outside code blocks/inline code/existing

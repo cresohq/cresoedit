@@ -1,8 +1,8 @@
-//! Pilot view sections: current issue, queue, results, manual tests.
+//! Pilot view sections: current issue, queue, results.
 
 use std::rc::Rc;
 
-use creso_pilot::{ManualTestOp, PilotProvider, PilotSettings, PilotState, QueueEntry};
+use creso_pilot::{PilotProvider, PilotSettings, PilotState, QueueEntry};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -378,104 +378,6 @@ impl PilotView {
                 row = row.child(Self::archive_row_button(index, result, cx));
             }
             section = section.child(row);
-        }
-        section
-    }
-
-    pub(super) fn render_manual_tests(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
-        let list = &pilot.manual_tests;
-        let header = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .child(section_title(
-                format!("MANUAL TESTS ({} open)", list.open_count()),
-                cx,
-            ))
-            .child(div().flex_1())
-            .child(
-                Button::new("pilot-tests-open")
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::FileText).xsmall())
-                    .label("Open file")
-                    .on_click(
-                        cx.listener(|view, _, window, cx| view.open_manual_tests(window, cx)),
-                    ),
-            );
-        let mut section = div().flex().flex_col().gap_1().child(header);
-        if list.entries.is_empty() {
-            return section.child(muted("Nothing to test yet.", cx));
-        }
-        for (index, entry) in list.entries.iter().enumerate() {
-            let heading = entry.heading.clone();
-            let toggle_heading = heading.clone();
-            let tested = entry.tested;
-            section = section.child(
-                card(cx)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                Button::new(("pilot-test-toggle", index))
-                                    .xsmall()
-                                    .ghost()
-                                    .icon(
-                                        Icon::new(if tested {
-                                            LucideIcon::CircleCheck
-                                        } else {
-                                            LucideIcon::Square
-                                        })
-                                        .xsmall(),
-                                    )
-                                    .tooltip(if tested {
-                                        "Mark as not tested"
-                                    } else {
-                                        "Mark as tested"
-                                    })
-                                    .on_click(cx.listener(move |view, _, _, cx| {
-                                        let op = ManualTestOp::SetTested {
-                                            index,
-                                            heading: toggle_heading.clone(),
-                                            tested: !tested,
-                                        };
-                                        view.pilot.update(cx, |pilot, cx| {
-                                            pilot.edit_manual_tests(op, cx);
-                                        });
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .when(tested, Styled::line_through)
-                                    .child(entry.heading.clone()),
-                            )
-                            .child(
-                                Button::new(("pilot-test-remove", index))
-                                    .xsmall()
-                                    .ghost()
-                                    .icon(Icon::new(LucideIcon::Trash).xsmall())
-                                    .tooltip("Remove")
-                                    .on_click(cx.listener(move |view, _, _, cx| {
-                                        let op = ManualTestOp::Remove {
-                                            index,
-                                            heading: heading.clone(),
-                                        };
-                                        view.pilot.update(cx, |pilot, cx| {
-                                            pilot.edit_manual_tests(op, cx);
-                                        });
-                                    })),
-                            ),
-                    )
-                    .when(!tested && !entry.body.is_empty(), |card| {
-                        card.child(div().text_sm().child(entry.body.clone()))
-                    }),
-            );
         }
         section
     }

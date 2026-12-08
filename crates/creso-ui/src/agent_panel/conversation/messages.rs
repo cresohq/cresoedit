@@ -1,12 +1,13 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
-use super::markdown::{agent_markdown_view, linkify_markdown_urls};
+use super::markdown::linkify_markdown_urls;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
+use crate::selectable_markdown::selectable_markdown_view;
 use crate::workspace::CresoWorkspace;
 use creso_agents::{ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -534,7 +535,7 @@ impl AgentPanelView {
                     .border_color(theme.border)
                     .text_xs()
                     .text_color(muted)
-                    .child(agent_markdown_view(
+                    .child(selectable_markdown_view(
                         ("agent-thought-md", (local_id << 20) ^ msg_id),
                         msg.thinking.clone(),
                         &self.workspace.clone(),
@@ -556,5 +557,6 @@ fn markdown_block(
     if is_user && user_body_display(md) == UserBodyDisplay::Raw {
         return div().min_w_0().child(md.to_owned()).into_any_element();
     }
-    agent_markdown_view(("agent-msg-md", key), linkify_markdown_urls(md), ws).into_any_element()
+    selectable_markdown_view(("agent-msg-md", key), linkify_markdown_urls(md), ws)
+        .into_any_element()
 }

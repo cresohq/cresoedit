@@ -7,6 +7,7 @@ mod choices;
 mod indicator;
 mod label_choices;
 mod label_picker;
+mod manual_test_text;
 mod models;
 mod ops;
 pub(crate) mod project;
@@ -17,6 +18,7 @@ mod settings_render;
 mod thinking_menu;
 mod view;
 mod view_archive;
+mod view_manual_tests;
 mod view_sections;
 mod view_settings;
 

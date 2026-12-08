@@ -187,3 +187,17 @@ fn stage_tile(
         .child(Icon::new(icon).small())
         .child(label)
 }
+
+#[cfg(test)]
+impl AgentPanelView {
+    /// The Creso Pilot runner the stage shows (render scenarios in `perf_harness`).
+    pub(crate) fn pilot_for_perf(
+        &self,
+        cx: &gpui_kit::App,
+    ) -> Option<Entity<crate::pilot::PilotProject>> {
+        self.stage_views
+            .pilot
+            .as_ref()
+            .map(|view| view.read(cx).pilot().clone())
+    }
+}
