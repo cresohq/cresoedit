@@ -131,6 +131,28 @@ const fn pilot_command(workspace_id: String, action: crate::pilot::PilotControl)
     }
 }
 
+fn create_chat_command(cmd: ClientWsCommand) -> Result<RemoteCommand, String> {
+    let ClientWsCommand::CreateChat {
+        workspace_id,
+        provider,
+        profile_id,
+        model_id,
+        initial_prompt,
+        thinking,
+    } = cmd
+    else {
+        return Err(String::from("Not a create-chat command"));
+    };
+    Ok(RemoteCommand::CreateChat {
+        workspace_id,
+        provider,
+        profile_id,
+        model_id,
+        initial_prompt,
+        thinking,
+    })
+}
+
 fn convert_ws_command(
     cmd: ClientWsCommand,
     allow_approvals: bool,
@@ -199,19 +221,7 @@ fn convert_ws_command(
             option_id,
             value,
         }),
-        ClientWsCommand::CreateChat {
-            workspace_id,
-            provider,
-            profile_id,
-            model_id,
-            initial_prompt,
-        } => Ok(RemoteCommand::CreateChat {
-            workspace_id,
-            provider,
-            profile_id,
-            model_id,
-            initial_prompt,
-        }),
+        create @ ClientWsCommand::CreateChat { .. } => create_chat_command(create),
         ClientWsCommand::RestoreArchivedChat {
             workspace_id,
             chat_id,

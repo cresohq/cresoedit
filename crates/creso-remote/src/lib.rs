@@ -30,10 +30,11 @@ pub use pilot::{
 pub use protocol::{
     API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, ChatDetailDto, ChatSummaryDto,
     ClientWsCommand, CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto,
-    MeResponse, PairRequest, PairResponse, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto,
-    QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
-    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, ScheduledPromptDto,
-    SendPromptRequest, ServerEvent, SetConfigOptionRequest, WorkspaceChatsResponse,
+    MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderModelsDto,
+    ProviderModelsReply, ProviderOptionDto, QueuedPromptDto, QueuedPromptEditError,
+    QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus,
+    RespondPermissionRequest, RespondPlanRequest, ScheduledPromptDto, SendPromptRequest,
+    ServerEvent, SetConfigOptionRequest, ThinkingOptionDto, WorkspaceChatsResponse,
     WorkspaceOverviewDto, WorkspaceSnapshot, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};

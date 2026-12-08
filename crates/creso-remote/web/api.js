@@ -63,6 +63,11 @@ export const api = {
       body: payload,
     });
   },
+  providerModels(workspaceId, provider) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider)}/models`,
+    );
+  },
   sendPrompt(workspaceId, chatId, prompt) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/prompt`,

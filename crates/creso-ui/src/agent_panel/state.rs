@@ -1,8 +1,10 @@
 //! GPUI-independent agent session state and transitions.
 
+mod dormant_choice;
 mod session_switch;
 mod steering;
 
+pub(crate) use dormant_choice::DormantChoice;
 pub(crate) use steering::SteeredTurn;
 
 use std::collections::{BTreeMap, HashSet};

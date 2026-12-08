@@ -58,7 +58,7 @@ use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use schedule::ScheduleTimePicker;
-pub(crate) use state::{AgentSessionState, CliTaskProgress};
+pub(crate) use state::{AgentSessionState, CliTaskProgress, DormantChoice};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
 
