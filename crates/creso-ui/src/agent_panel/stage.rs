@@ -1,6 +1,8 @@
 //! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
 //! view, or Creso Pilot. The two feature views are their own entities, created on first open.
 
+use std::path::Path;
+
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
@@ -9,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::AgentPanelView;
-use crate::pilot::{PilotHub, PilotView};
+use crate::pilot::{Follow, PilotHub, PilotView};
 use crate::pull_requests::PullRequestsView;
 
 /// Content of the fullscreen stage.
@@ -92,6 +94,34 @@ impl AgentPanelView {
         });
         self.stage_views.stage = AiStage::Pilot;
         cx.notify();
+    }
+
+    /// Drops a Pilot view of another project after the window switched to `project`. While the
+    /// fullscreen stage shows Pilot, it shows the new project's Pilot; a hidden Pilot stage falls
+    /// back to the chat so it never opens on another project's runner.
+    pub(crate) fn follow_project_pilot(
+        &mut self,
+        project: &Path,
+        stage_on_screen: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(view) = &self.stage_views.pilot else {
+            return;
+        };
+        let current = view.read(cx).pilot().clone();
+        if PilotHub::follow(project, Some(&current), cx) == Follow::Keep {
+            return;
+        }
+        self.stage_views.pilot = None;
+        if self.stage_views.stage != AiStage::Pilot {
+            return;
+        }
+        if stage_on_screen {
+            self.open_pilot(cx);
+        } else {
+            self.stage_views.stage = AiStage::Chat;
+            cx.notify();
+        }
     }
 
     /// The feature view to draw instead of the chat, if one is selected.

@@ -154,6 +154,21 @@ pub(crate) fn attach_pilot_indicator(
         .update(cx, |sidebar, cx| sidebar.set_pilot(pilot, cx));
 }
 
+/// Points the sidebar indicator and the Pilot stage at `project`'s runner after this window
+/// switched projects, so neither keeps showing another project's Pilot.
+pub(crate) fn follow_project_pilot(
+    ws: &CresoWorkspace,
+    project: &std::path::Path,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    ws.sidebar_view
+        .update(cx, |sidebar, cx| sidebar.follow_project_pilot(project, cx));
+    let stage_on_screen = ws.agent_fullscreen_open;
+    ws.agent_panel.update(cx, |panel, cx| {
+        panel.follow_project_pilot(project, stage_on_screen, cx);
+    });
+}
+
 /// Selects an agent chat and shows it in the fullscreen AI workspace.
 pub(crate) fn show_agent_chat(
     ws: &CresoWorkspace,

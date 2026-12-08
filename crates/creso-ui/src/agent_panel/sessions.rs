@@ -85,6 +85,7 @@ impl CresoWorkspace {
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
         AgentRegistry::attach_window(&cwd, self.window_id, self.agent_panel.downgrade(), cx);
+        crate::workspace::pull_requests::follow_project_pilot(self, &cwd, cx);
         self.ensure_agent_ui_entries(cx);
         let search = self.agent_panel.read(cx).chat_search.clone();
         search.update(cx, super::chat_search::ChatSearchView::refresh);
