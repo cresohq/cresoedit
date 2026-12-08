@@ -306,7 +306,18 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
+    /// The Settings modal's "Open config.toml in editor" button: closes the modal, then opens
+    /// the file as the active tab (leaving the fullscreen AI workspace).
+    pub(crate) fn open_settings_file_from_modal(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.dismiss_modal(window, cx);
+        self.open_settings_file(window, cx);
+    }
+
+    fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
         let config_path = AppConfig::default_config_path();
         let snapshot = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -329,7 +340,16 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| match ensure_res {
                 Ok(path) => {
                     ws.git.active_diff = None;
-                    ws.open_paths_async(vec![path], window, cx);
+                    // Opening it as the active tab leaves the fullscreen AI workspace (e.g.
+                    // Creso Pilot) and focuses the editor; a failed load keeps the view and
+                    // reports the error in the status bar.
+                    ws.open_paths_with_active_async(
+                        vec![path.clone()],
+                        Some(path),
+                        false,
+                        window,
+                        cx,
+                    );
                     ws.set_info("Opened config.toml (save to apply changes)");
                     cx.notify();
                 }

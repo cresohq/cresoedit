@@ -395,8 +395,7 @@ impl CresoWorkspace {
                     .text_color(btn_text)
                     .hover(move |s| s.bg(btn_hover))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.dismiss_modal(window, cx);
-                        this.open_settings_file(window, cx);
+                        this.open_settings_file_from_modal(window, cx);
                     }))
                     .child("Open config.toml in editor"),
             )
