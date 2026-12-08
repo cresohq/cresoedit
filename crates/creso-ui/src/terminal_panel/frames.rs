@@ -15,6 +15,8 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 pub(super) struct TerminalFrame {
     pub(super) snapshot: TerminalSnapshot,
     links: Vec<Vec<TerminalUrlHit>>,
+    /// Whether the terminal shows any output yet (see [`TerminalSnapshot::has_output`]).
+    pub(super) has_output: bool,
 }
 
 impl TerminalFrame {
@@ -25,7 +27,12 @@ impl TerminalFrame {
             .iter()
             .map(|row| urls_in_row(&row.plain_text()))
             .collect();
-        Self { snapshot, links }
+        let has_output = snapshot.has_output();
+        Self {
+            snapshot,
+            links,
+            has_output,
+        }
     }
 
     pub(super) fn links_on_row(&self, row: usize) -> &[TerminalUrlHit] {
@@ -100,6 +107,9 @@ impl TerminalView {
         let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == tab_id) else {
             return;
         };
+        if frame.has_output {
+            tab.note_follow_output();
+        }
         tab.frame = Some(frame);
         if !self.selecting {
             self.selection = None;

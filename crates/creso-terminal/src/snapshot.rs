@@ -168,6 +168,8 @@ pub struct TerminalSnapshot {
     pub title: String,
     /// Number of lines currently scrolled up into scrollback history (`0` = live bottom).
     pub scrollback_offset: usize,
+    /// Number of lines kept in scrollback history above the live viewport.
+    pub scrollback_len: usize,
     /// Whether the underlying shell process is still running.
     pub is_alive: bool,
     /// Monotonically increasing revision counter incremented on every visible state change.
@@ -175,6 +177,18 @@ pub struct TerminalSnapshot {
 }
 
 impl TerminalSnapshot {
+    /// Returns `true` once the terminal shows any output: a non-whitespace character on screen
+    /// or at least one line in scrollback history.
+    #[must_use]
+    pub fn has_output(&self) -> bool {
+        self.scrollback_len > 0
+            || self.rows.iter().any(|row| {
+                row.spans
+                    .iter()
+                    .any(|span| span.text.chars().any(|ch| !ch.is_whitespace()))
+            })
+    }
+
     /// Extracts the plain text covered by `selection` using inclusive cell endpoints.
     ///
     /// Trailing spaces on each selected line are trimmed. Returns an empty string when the
@@ -208,70 +222,4 @@ impl TerminalSnapshot {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        TerminalCellPos, TerminalColor, TerminalRow, TerminalSelectionRange, TerminalSnapshot,
-        TerminalSpan, TerminalTextStyle,
-    };
-
-    fn span(text: &str) -> TerminalSpan {
-        TerminalSpan {
-            text: text.to_owned(),
-            fg: TerminalColor::Default,
-            bg: TerminalColor::Default,
-            text_style: TerminalTextStyle::default(),
-            inverse: false,
-        }
-    }
-
-    fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
-        TerminalSnapshot {
-            rows: rows
-                .iter()
-                .map(|text| TerminalRow {
-                    spans: vec![span(text)],
-                })
-                .collect(),
-            num_rows: u16::try_from(rows.len()).unwrap_or(0),
-            num_cols: cols,
-            cursor_row: 0,
-            cursor_col: 0,
-            cursor_visible: false,
-            title: String::new(),
-            scrollback_offset: 0,
-            is_alive: true,
-            revision: 1,
-        }
-    }
-
-    #[test]
-    fn selected_text_handles_single_and_multi_line_ranges() {
-        let snap = snapshot(&["hello world", "second line", "third"], 20);
-        let single =
-            TerminalSelectionRange::new(TerminalCellPos::new(0, 0), TerminalCellPos::new(0, 4));
-        assert_eq!(snap.selected_text(single), "hello");
-
-        let multi =
-            TerminalSelectionRange::new(TerminalCellPos::new(0, 6), TerminalCellPos::new(1, 5));
-        assert_eq!(snap.selected_text(multi), "world\nsecond");
-
-        let empty =
-            TerminalSelectionRange::new(TerminalCellPos::new(0, 2), TerminalCellPos::new(0, 2));
-        assert_eq!(snap.selected_text(empty), "");
-    }
-
-    #[test]
-    fn selection_contains_and_columns_for_row_cover_normalized_range() {
-        let range =
-            TerminalSelectionRange::new(TerminalCellPos::new(1, 3), TerminalCellPos::new(0, 1));
-        assert!(range.contains_cell(0, 1, 10));
-        assert!(range.contains_cell(0, 9, 10));
-        assert!(range.contains_cell(1, 0, 10));
-        assert!(range.contains_cell(1, 3, 10));
-        assert!(!range.contains_cell(0, 0, 10));
-        assert!(!range.contains_cell(1, 4, 10));
-        assert_eq!(range.columns_for_row(0, 10), Some((1, 9)));
-        assert_eq!(range.columns_for_row(1, 10), Some((0, 3)));
-        assert_eq!(range.columns_for_row(2, 10), None);
-    }
-}
+mod tests;

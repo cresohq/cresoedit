@@ -14,7 +14,7 @@ use gpui_kit::{Context, Task, Window};
 
 use super::background_follow::{
     FOLLOW_PROGRAM, FollowEnding, FollowKey, FollowedTask, ended_notice, follow_args,
-    follow_tab_label,
+    follow_tab_label, no_output_hint,
 };
 use super::{TerminalLayoutProps, TerminalTab, TerminalView};
 
@@ -28,8 +28,12 @@ const EXIT_WAIT_STEPS: u32 = 40;
 pub(super) struct FollowState {
     key: FollowKey,
     name: String,
-    /// How the task ended, once it did.
+    /// How the task ended, once the tab finished (after the last output).
     ended: Option<FollowEnding>,
+    /// Set as soon as the task is known to have ended, before the tab finishes.
+    task_over: bool,
+    /// Whether the tab showed output once, so clearing it does not bring the hint back.
+    saw_output: bool,
     /// Waits for the task's end; dropped with the tab.
     _watch: Task<()>,
 }
@@ -53,6 +57,21 @@ impl TerminalTab {
             || String::from("Following background command (read-only)"),
             |ending| format!("Background command {}", ending.verb()),
         ))
+    }
+
+    /// Hint over the terminal area while the followed task runs and has printed nothing yet
+    /// (`None` for other tabs, before the first frame, and once there is output).
+    pub(super) fn empty_follow_hint(&self) -> Option<&'static str> {
+        let follow = self.follow.as_ref()?;
+        let has_output = follow.saw_output || self.frame.as_ref()?.has_output;
+        no_output_hint(!follow.task_over, has_output)
+    }
+
+    /// Remembers that a follow tab showed output (called when a frame arrives).
+    pub(super) const fn note_follow_output(&mut self) {
+        if let Some(follow) = self.follow.as_mut() {
+            follow.saw_output = true;
+        }
     }
 }
 
@@ -107,6 +126,8 @@ impl TerminalView {
                         key: followed.key,
                         name: followed.name,
                         ended: None,
+                        task_over: false,
+                        saw_output: false,
                         _watch: watch,
                     });
                 }
@@ -132,6 +153,13 @@ impl TerminalView {
                     .map_or(FollowEnding::Unknown, FollowEnding::from),
                 None => FollowEnding::Unknown,
             };
+            // Hides the "no output yet" hint right away, not only after the grace period.
+            let _ = this.update(cx, |view, cx| {
+                if let Some(follow) = view.follow_state_mut(tab_id) {
+                    follow.task_over = true;
+                    cx.notify();
+                }
+            });
             cx.background_executor().timer(FINAL_OUTPUT_GRACE).await;
             let Ok(Some(session)) = this.read_with(cx, |view, _| {
                 view.tabs
@@ -150,17 +178,21 @@ impl TerminalView {
             }
             session.append_output(ended_notice(ending).as_bytes());
             let _ = this.update(cx, |view, cx| {
-                if let Some(follow) = view
-                    .tabs
-                    .iter_mut()
-                    .find(|tab| tab.id == tab_id)
-                    .and_then(|tab| tab.follow.as_mut())
-                {
+                if let Some(follow) = view.follow_state_mut(tab_id) {
                     follow.ended = Some(ending);
                     cx.notify();
                 }
             });
         })
+    }
+}
+
+impl TerminalView {
+    fn follow_state_mut(&mut self, tab_id: u64) -> Option<&mut FollowState> {
+        self.tabs
+            .iter_mut()
+            .find(|tab| tab.id == tab_id)
+            .and_then(|tab| tab.follow.as_mut())
     }
 }
 

@@ -235,6 +235,7 @@ impl TerminalEmulator {
             cursor_visible,
             title: self.parser.callbacks().title.clone(),
             scrollback_offset,
+            scrollback_len: screen.scrollback_len(),
             is_alive,
             revision,
         }

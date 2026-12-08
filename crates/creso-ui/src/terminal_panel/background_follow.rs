@@ -125,6 +125,19 @@ pub(super) fn ended_notice(ending: FollowEnding) -> String {
     format!("\r\n\x1b[2m[Background task {}]\x1b[0m\r\n", ending.verb())
 }
 
+/// Shown in the middle of a follow tab while its command has not written anything yet.
+pub(super) const NO_OUTPUT_HINT: &str = "No output yet. The command is still running.";
+
+/// The hint over an empty follow tab: only while the task runs and nothing is on screen or in
+/// scrollback. Once it ended, the closing line says so instead.
+pub(super) const fn no_output_hint(task_running: bool, has_output: bool) -> Option<&'static str> {
+    if task_running && !has_output {
+        Some(NO_OUTPUT_HINT)
+    } else {
+        None
+    }
+}
+
 /// What an agent event ends for followed tasks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FollowEnd<'a> {

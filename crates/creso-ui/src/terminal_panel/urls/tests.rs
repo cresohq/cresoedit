@@ -31,6 +31,7 @@ fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
         cursor_visible: false,
         title: String::new(),
         scrollback_offset: 0,
+        scrollback_len: 0,
         is_alive: true,
         revision: 1,
     }

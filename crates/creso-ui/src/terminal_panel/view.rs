@@ -414,6 +414,12 @@ impl TerminalView {
                     &style,
                 ));
             }
+            if let Some(hint) = self
+                .active_tab()
+                .and_then(super::TerminalTab::empty_follow_hint)
+            {
+                grid = grid.relative().child(no_output_overlay(hint, cx));
+            }
         }
 
         outer.child(grid)
@@ -569,6 +575,19 @@ fn terminal_text(
         cell = cell.cursor_pointer();
     }
     cell.child(text)
+}
+
+/// Dimmed, centered hint over a follow tab whose command has printed nothing yet.
+fn no_output_overlay(hint: &'static str, cx: &Context<'_, TerminalView>) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(hint)
 }
 
 fn empty_terminal_cell(char_w: Pixels, bg: Hsla, fg: Option<Hsla>) -> Div {
