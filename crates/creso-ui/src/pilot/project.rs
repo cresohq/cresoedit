@@ -42,8 +42,13 @@ pub(crate) struct CurrentRun {
     pub(crate) chat_id: Option<String>,
     /// Provider of the current agent run.
     pub(crate) provider: Option<ProviderId>,
-    /// Why the previous provider stopped (for the takeover prompt).
+    /// Why the previous provider stopped (for the takeover prompt; cleared on retry).
     pub(crate) last_failure: Option<(ProviderId, FailureKind)>,
+    /// Per provider: its chat that a usage limit interrupted in this run, continued when the
+    /// provider runs again (parallel to `providers`).
+    pub(crate) limited_chats: Vec<Option<String>>,
+    /// Why the newest earlier chat of this run ended before it was finished (kept on retry).
+    pub(crate) interrupted: Option<(ProviderId, FailureKind)>,
     /// Final message of the finished agent run.
     pub(crate) final_text: String,
     /// Why preparing the issue failed.

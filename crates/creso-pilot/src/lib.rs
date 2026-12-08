@@ -1,11 +1,12 @@
 //! Creso Pilot: works through a project's agent-ready GitHub issues one at a time.
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
-//! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, the run state
-//! machine, the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, continuing a chat after
+//! a usage limit, the run state machine, the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
 
 pub mod archive;
+pub mod continuation;
 pub mod fallback;
 pub mod finish;
 pub mod machine;
@@ -23,6 +24,7 @@ pub mod store;
 pub mod thinking;
 
 pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
+pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_start};
 pub use fallback::{
     FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
 };
@@ -33,8 +35,8 @@ pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 pub use notify::send_desktop_notification;
 pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
 pub use prompt::{
-    DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, resume_prompt, retry_prompt,
-    takeover_prompt,
+    DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, limit_resume_prompt,
+    resume_prompt, retry_prompt, takeover_prompt,
 };
 pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
