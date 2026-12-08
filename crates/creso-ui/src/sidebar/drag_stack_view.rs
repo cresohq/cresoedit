@@ -10,8 +10,8 @@ use creso_core::LanguageId;
 use creso_projects::FlatTreeRow;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, App, Context, IntoElement, ParentElement, Pixels,
-    Point, Render, SharedString, Styled, Window, div, ease_out_quint, px, rems,
+    Animation, AnimationExt as _, AnyElement, App, Context, Div, IntoElement, ParentElement,
+    Pixels, Point, Render, SharedString, Styled, Window, div, ease_out_quint, px, rems,
 };
 
 use super::depth_indent_rems;
@@ -185,7 +185,7 @@ impl SidebarDragStackView {
 
     fn render_card(&self, depth: usize, card: &DragCard, cx: &App) -> AnyElement {
         let theme = cx.theme();
-        let mut element = div()
+        let element = div()
             .absolute()
             .w(rems(CARD_WIDTH_REMS))
             .h(rems(TREE_ROW_HEIGHT_REMS))
@@ -209,10 +209,20 @@ impl SidebarDragStackView {
                     .truncate()
                     .child(card.name.clone()),
             );
-        if depth == 0
-            && let Some(badge) = &self.badge
-        {
-            element = element.child(
+        self.place(element, ("sidebar-drag-card", depth), card.placement)
+    }
+
+    /// The count badge, in its own layer over the top card's top-right corner. It is drawn
+    /// after every card so no card border or shadow paints over it.
+    fn render_badge(&self, cx: &App) -> Option<AnyElement> {
+        let badge = self.badge.as_ref()?;
+        let top = self.cards.first()?;
+        let theme = cx.theme();
+        let layer = div()
+            .absolute()
+            .w(rems(CARD_WIDTH_REMS))
+            .h(rems(TREE_ROW_HEIGHT_REMS))
+            .child(
                 div()
                     .absolute()
                     .top(px(-7.0))
@@ -225,14 +235,23 @@ impl SidebarDragStackView {
                     .shadow_sm()
                     .child(badge.clone()),
             );
-        }
-        let CardPlacement { start, end } = card.placement;
+        Some(self.place(layer, ("sidebar-drag-badge", 0), top.placement))
+    }
+
+    /// Positions `element` at its resting place, sliding it there from its start when animated.
+    fn place(
+        &self,
+        element: Div,
+        id: (&'static str, usize),
+        placement: CardPlacement,
+    ) -> AnyElement {
+        let CardPlacement { start, end } = placement;
         if !self.animate || start == end {
             return element.left(px(end.x)).top(px(end.y)).into_any_element();
         }
         element
             .with_animation(
-                ("sidebar-drag-card", depth),
+                id,
                 Animation::new(SLIDE_IN).with_easing(ease_out_quint()),
                 move |element, t| {
                     let at = start.lerp(end, t);
@@ -254,7 +273,10 @@ impl Render for SidebarDragStackView {
             .rev()
             .map(|(depth, card)| self.render_card(depth, card, cx))
             .collect();
-        div().relative().children(cards)
+        div()
+            .relative()
+            .children(cards)
+            .children(self.render_badge(cx))
     }
 }
 
