@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::super::{ExplorerPrompt, ExplorerPromptKind, SidebarUndoOp};
+use super::selection::drop_lands_in_dragged_entry;
 use super::{CresoWorkspace, inline_prompt_placement};
 use crate::actions::SidebarDuplicateSelected;
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId};
@@ -24,6 +25,13 @@ pub(super) fn rename_stem_byte_len(name: &str, is_dir: bool) -> usize {
         Some(idx) if idx > 0 => idx,
         _ => name.len(),
     }
+}
+
+/// What a sidebar move did: the entries moved (old and new path), and the error that stopped it.
+#[derive(Default)]
+struct SidebarMoveOutcome {
+    moved: Vec<(PathBuf, PathBuf)>,
+    error: Option<creso_projects::ProjectError>,
 }
 
 impl CresoWorkspace {
@@ -117,7 +125,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        if sources.is_empty() {
+        if sources.is_empty() || drop_lands_in_dragged_entry(&sources, &target_dir) {
             return;
         }
         let Some(root) = self.explorer.tree.as_ref().map(|idx| idx.root_path.clone()) else {
@@ -194,24 +202,40 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
-                        let mut moved = Vec::new();
-                        for src in sources {
-                            if src.exists() {
-                                let canonical_src =
-                                    src.canonicalize().unwrap_or_else(|_| src.clone());
-                                let new_path = move_entry_into_dir(&src, &target_dir, &root)?;
-                                if new_path != canonical_src {
-                                    moved.push((canonical_src, new_path));
+                        let canonical =
+                            |path: &PathBuf| path.canonicalize().unwrap_or_else(|_| path.clone());
+                        let canonical_sources: Vec<PathBuf> =
+                            sources.iter().map(canonical).collect();
+                        // Symlinks can hide a folder-into-itself drop from the UI check.
+                        if drop_lands_in_dragged_entry(&canonical_sources, &canonical(&target_dir))
+                        {
+                            return SidebarMoveOutcome::default();
+                        }
+                        let mut outcome = SidebarMoveOutcome::default();
+                        for (src, canonical_src) in sources.into_iter().zip(canonical_sources) {
+                            if !src.exists() {
+                                continue;
+                            }
+                            match move_entry_into_dir(&src, &target_dir, &root) {
+                                Ok(new_path) if new_path != canonical_src => {
+                                    outcome.moved.push((canonical_src, new_path));
+                                }
+                                Ok(_) => {}
+                                Err(err) => {
+                                    // Keep what already moved so it is shown and can be undone.
+                                    outcome.error = Some(err);
+                                    break;
                                 }
                             }
                         }
-                        Ok::<Vec<(PathBuf, PathBuf)>, creso_projects::ProjectError>(moved)
+                        outcome
                     },
                 )
                 .await;
 
-            let _ = this.update_in(cx, |ws, window, cx| match result {
-                Ok(moved) if !moved.is_empty() => {
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let SidebarMoveOutcome { moved, error } = result;
+                if !moved.is_empty() {
                     let count = moved.len();
                     for (old_path, new_path) in &moved {
                         ws.rebind_renamed_documents(old_path, new_path, window, cx);
@@ -227,8 +251,7 @@ impl CresoWorkspace {
                     });
                     cx.notify();
                 }
-                Ok(_) => {}
-                Err(err) => {
+                if let Some(err) = error {
                     ws.set_error(format!("Move failed: {err}"));
                     cx.notify();
                 }

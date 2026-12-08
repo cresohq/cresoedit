@@ -5,7 +5,7 @@ use super::{
     crud::rename_stem_byte_len,
     selection::{
         clear_expanded_explorer_dirs, compact_segment_click_should_toggle,
-        select_sidebar_path_range, sidebar_drop_destination,
+        drop_lands_in_dragged_entry, select_sidebar_path_range, sidebar_drop_destination,
     },
 };
 
@@ -101,4 +101,25 @@ fn focused_path_can_supply_the_range_anchor_without_setting_selection_anchor() {
     assert_eq!(selected.len(), 3);
     assert_eq!(anchor, None);
     assert_eq!(focus, PathBuf::from("c"));
+}
+
+#[test]
+fn dropping_a_selection_onto_its_own_folder_moves_nothing() {
+    let dragged = vec![
+        PathBuf::from("/proj/a"),
+        PathBuf::from("/proj/b"),
+        PathBuf::from("/proj/c"),
+    ];
+    assert!(drop_lands_in_dragged_entry(&dragged, Path::new("/proj/b")));
+    assert!(drop_lands_in_dragged_entry(
+        &dragged,
+        Path::new("/proj/b/inner")
+    ));
+    assert!(!drop_lands_in_dragged_entry(&dragged, Path::new("/proj/d")));
+    assert!(!drop_lands_in_dragged_entry(&dragged, Path::new("/proj")));
+    // Only whole path components count: `/proj/bb` is not inside `/proj/b`.
+    assert!(!drop_lands_in_dragged_entry(
+        &dragged,
+        Path::new("/proj/bb")
+    ));
 }
