@@ -113,6 +113,20 @@ impl BracketColorizer {
         }
     }
 
+    /// Records the edits of one editor event. An empty list (token-aware undo) does not say what
+    /// changed, so it rescans from the top with the length `current_len` reports.
+    pub(crate) fn follow_edits(
+        &self,
+        edits: &[(gpui_kit::component::input::InputEdit, Rope)],
+        current_len: impl FnOnce() -> usize,
+    ) {
+        let first_line = edits.iter().map(|(e, _)| e.start_position.row).min();
+        let text_len = edits
+            .last()
+            .map_or_else(current_len, |(_, rope)| rope.len());
+        self.edited(first_line.unwrap_or(0), text_len);
+    }
+
     /// Switches to `palette`. Returns whether the colors changed.
     pub(crate) fn set_palette(&self, palette: Rc<BracketPalette>) -> bool {
         let Ok(mut current) = self.palette.try_borrow_mut() else {

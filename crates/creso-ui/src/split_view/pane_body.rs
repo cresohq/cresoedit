@@ -3,7 +3,7 @@ use crate::workspace::{CresoWorkspace, navigation};
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
-    input::{Editor, EditorState, Escape, IndentInline, OutdentInline, Redo, Undo},
+    input::{Editor, EditorState, Enter, Escape, IndentInline, OutdentInline, Redo, Undo},
 };
 use gpui_kit::{
     AnyElement, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
@@ -66,12 +66,23 @@ impl CresoWorkspace {
                 let editor =
                     self.with_markdown_preview_menu(Editor::new(&slot.state), pane_id, doc_id);
                 let editor_area = self.render_editor_area(pane_id, doc_id, editor, &slot.state, cx);
-                div()
+                let body = div()
                     .flex()
                     .flex_col()
                     .capture_action(cx.listener(move |this, _: &Escape, window, cx| {
+                        if crate::inline_edit::reject_from_editor(this, doc_id, window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
                         crate::snippets::escape_snippet_session(this, doc_id, window, cx);
                         this.escape_occurrence_selection(doc_id, window, cx);
+                    }))
+                    .capture_action(cx.listener(move |this, action: &Enter, window, cx| {
+                        if action.secondary
+                            && crate::inline_edit::accept_from_editor(this, doc_id, window, cx)
+                        {
+                            cx.stop_propagation();
+                        }
                     }))
                     .capture_action(cx.listener(move |this, _: &IndentInline, window, cx| {
                         crate::snippets::move_snippet_stop(this, doc_id, true, window, cx);
@@ -113,8 +124,22 @@ impl CresoWorkspace {
                             .min_h(px(0.0))
                             .child(editor_area)
                             .children(crate::minimap::render_minimap(self, doc_id, cx)),
-                    )
-                    .into_any_element()
+                    );
+                // The inline edit sits outside the body, so the body's editor shortcuts (copy
+                // and cut of the line, Esc) do not reach its prompt field.
+                match crate::inline_edit::render_overlay(self, doc_id, cx) {
+                    Some(overlay) => div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .size_full()
+                        .child(body)
+                        .child(overlay)
+                        .into_any_element(),
+                    None => body.into_any_element(),
+                }
             },
         )
     }

@@ -9,9 +9,10 @@ use gpui_kit::{
 use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat,
-    ReopenClosedTab, ReportBug, ShowLocalHistory, ToggleAgentDock, ToggleAgentFullscreen,
-    ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow, shortcut_text,
+    EditWithAgent, MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer,
+    RenameAgentChat, ReopenClosedTab, ReportBug, ShowLocalHistory, ToggleAgentDock,
+    ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow,
+    shortcut_text,
 };
 
 impl CresoWorkspace {
@@ -128,7 +129,10 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_move_line_down))
             .on_action(cx.listener(Self::on_duplicate_line_up))
             .on_action(cx.listener(Self::on_duplicate_line_down))
-            .on_action(cx.listener(Self::on_toggle_line_comment));
+            .on_action(cx.listener(Self::on_toggle_line_comment))
+            .on_action(cx.listener(|this, _: &EditWithAgent, window, cx| {
+                crate::inline_edit::open(this, window, cx);
+            }));
         super::fold_commands::with_fold_actions(root, cx)
     }
 

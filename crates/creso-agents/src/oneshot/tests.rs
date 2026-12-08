@@ -119,3 +119,36 @@ fn falls_back_to_default_without_fast_hints() {
         Some("default[]")
     );
 }
+
+#[test]
+fn oneshot_model_choice_prefers_a_listed_wanted_model() {
+    let models = vec![
+        model("claude-opus", "Claude Opus", true),
+        model("claude-haiku-4-5", "Claude Haiku", false),
+    ];
+    assert_eq!(
+        oneshot_model_choice(ProviderId::Claude, Some(" claude-opus "), &models).as_deref(),
+        Some("claude-opus")
+    );
+    assert_eq!(
+        oneshot_model_choice(ProviderId::Claude, None, &models).as_deref(),
+        Some("claude-haiku-4-5")
+    );
+    assert_eq!(
+        oneshot_model_choice(ProviderId::Claude, Some("  "), &models).as_deref(),
+        Some("claude-haiku-4-5")
+    );
+}
+
+#[test]
+fn oneshot_model_choice_falls_back_when_the_wanted_model_is_gone() {
+    let models = vec![model("gpt-5.4", "GPT-5.4", true)];
+    assert_eq!(
+        oneshot_model_choice(ProviderId::Codex, Some("removed-model"), &models).as_deref(),
+        Some("gpt-5.4")
+    );
+    assert_eq!(
+        oneshot_model_choice(ProviderId::Cursor, Some("auto"), &[]).as_deref(),
+        Some("auto")
+    );
+}

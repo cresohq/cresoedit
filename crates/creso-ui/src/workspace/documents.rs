@@ -640,7 +640,9 @@ impl CresoWorkspace {
             self.tabs.record_closed_tab(&closed_doc, view);
         }
         self.extensions.forget_document(doc_id);
-        self.editors.remove(&doc_id);
+        if let Some(mut slot) = self.editors.remove(&doc_id) {
+            crate::inline_edit::discard(&mut slot, cx);
+        }
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);

@@ -8,6 +8,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::{AppContext, Context, Window};
 
 use super::CresoWorkspace;
+use crate::agent_registry::EphemeralRequest;
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
 
@@ -191,15 +192,25 @@ impl CresoWorkspace {
                          or explore the repository. Reply with ONLY the commit message text \
                          (optional body), no quotes, no markdown fences, no explanation.\n\n{diff}"
                     );
-                    if let Some(local_id) = ws.spawn_ephemeral_agent_session(provider, prompt, cx) {
-                        ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
-                        ws.set_info(format!(
-                            "Generating commit message with {}…",
-                            provider.display_name()
-                        ));
-                    } else {
-                        ws.git.ai_commit_gen = AiCommitGenState::Idle;
-                        ws.git.ai_commit_gen_repo = None;
+                    let request = EphemeralRequest {
+                        provider,
+                        model: None,
+                        title: "Commit message",
+                        prompt,
+                    };
+                    match ws.spawn_ephemeral_agent_session(request, cx) {
+                        Ok(local_id) => {
+                            ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
+                            ws.set_info(format!(
+                                "Generating commit message with {}…",
+                                provider.display_name()
+                            ));
+                        }
+                        Err(err) => {
+                            ws.git.ai_commit_gen = AiCommitGenState::Idle;
+                            ws.git.ai_commit_gen_repo = None;
+                            ws.set_error(err);
+                        }
                     }
                     cx.notify();
                 }

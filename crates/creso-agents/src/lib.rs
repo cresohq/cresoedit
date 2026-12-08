@@ -49,7 +49,8 @@ pub use model::{
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use oneshot::{
-    CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, pick_fast_oneshot_model,
+    CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, oneshot_model_choice,
+    pick_fast_oneshot_model,
 };
 pub use profiles::{
     AgentProfilesConfig, ChatProfile, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION,

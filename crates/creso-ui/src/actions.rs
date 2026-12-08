@@ -93,6 +93,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         AttachSelectionToAgent,
         #[derive(Eq)]
+        EditWithAgent,
+        #[derive(Eq)]
         SteerAgentPrompt,
         #[derive(Eq)]
         ToggleTerminal,

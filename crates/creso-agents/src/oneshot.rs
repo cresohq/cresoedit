@@ -46,6 +46,24 @@ pub fn pick_fast_oneshot_model(provider: ProviderId, models: &[ModelInfo]) -> Op
         .map(|model| model.id.clone())
 }
 
+/// Model for a oneshot turn: the `wanted` model when the provider lists it (or lists nothing),
+/// otherwise the lightest available one ([`pick_fast_oneshot_model`]).
+///
+/// `wanted` is a model the user picked for the task (e.g. the Inline edit model); `None` or a
+/// blank value means "a small fast model".
+pub fn oneshot_model_choice(
+    provider: ProviderId,
+    wanted: Option<&str>,
+    models: &[ModelInfo],
+) -> Option<String> {
+    wanted
+        .map(str::trim)
+        .filter(|wanted| !wanted.is_empty())
+        .filter(|wanted| models.is_empty() || models.iter().any(|m| m.id == *wanted))
+        .map(ToOwned::to_owned)
+        .or_else(|| pick_fast_oneshot_model(provider, models))
+}
+
 /// Returns `true` when `label` looks like a lightweight / fast model name.
 pub fn is_fast_model_label(label: &str) -> bool {
     fast_hint_rank(label).is_some()

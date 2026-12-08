@@ -269,6 +269,16 @@ fn reduce_permission(
     mode: ApprovalMode,
     fallback_cwd: Option<&Path>,
 ) -> Effect {
+    if session.as_deref().is_some_and(|session| session.ephemeral) {
+        // A hidden oneshot session (commit message, inline edit) answers from its prompt
+        // alone, and nobody could see its approval prompt: refuse every tool.
+        if let Some(option_id) = pick_reject_option(&request) {
+            return Effect::Approve {
+                request_id: request.request_id,
+                option_id,
+            };
+        }
+    }
     let cwd = session
         .as_deref()
         .map(|session| session.cwd.as_path())
@@ -526,6 +536,17 @@ fn apply_title_update(
         return Effect::TitleChanged;
     }
     Effect::None
+}
+
+/// The option that refuses `req` once (or for good when the agent offers nothing else).
+pub(super) fn pick_reject_option(req: &PermissionRequest) -> Option<String> {
+    [
+        PermissionOptionKind::RejectOnce,
+        PermissionOptionKind::RejectAlways,
+    ]
+    .into_iter()
+    .find_map(|kind| req.options.iter().find(|option| option.kind == kind))
+    .map(|option| option.option_id.clone())
 }
 
 pub(super) fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {

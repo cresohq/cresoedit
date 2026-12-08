@@ -1,9 +1,9 @@
+use super::agent_picker;
 use super::section::SettingsSection;
-use crate::agent_panel::provider_icon;
+use crate::actions::shortcut_text;
 use crate::pilot::PilotHub;
 use crate::pull_requests::gh_status::SharedGhStatus;
 use crate::workspace::CresoWorkspace;
-use creso_agents::ALL_PROVIDERS;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
 use gpui_kit::component::Disableable as _;
@@ -11,10 +11,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 
 /// Characters added or removed per click on the chat tooltip length stepper.
 const TOOLTIP_CHARS_STEP: usize = 8;
-use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch, tooltip::Tooltip};
-use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rems,
-};
+use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
+use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
 
 impl CresoWorkspace {
     pub(crate) fn render_agent_preferences(
@@ -61,6 +59,16 @@ impl CresoWorkspace {
             "Commit message agent",
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
+        );
+        section.row(
+            "Inline edit agent",
+            &["edit with agent", "selection", "inline", "rewrite"],
+            |label| self.render_inline_edit_agent_setting_row(label, cx),
+        );
+        section.row(
+            "Inline edit model",
+            &["edit with agent", "selection", "inline", "fast model"],
+            |label| self.render_inline_edit_model_setting_row(label, cx),
         );
         section.finish(cx.theme().muted_foreground)
     }
@@ -180,105 +188,76 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let current = self.config.commit_message_agent.as_str();
-        let auto_active = current.is_empty();
-        let resolved = self.resolve_commit_message_provider(cx);
-
-        let theme = cx.theme();
-        let active_surface = theme.primary;
-        let active_text = theme.primary_foreground;
-        let idle_surface = theme.secondary;
-        let idle_text = theme.secondary_foreground;
-        let hover_surface = theme.secondary_hover;
-        // Match Auto text pills and icon pills to one shared size.
-        let pill_min_h = rems(1.875);
-        let pill_min_w = rems(2.5);
-
-        let mut pills = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .items_center()
-            .child(
-                div()
-                    .id("settings-commit-agent-auto")
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .px_2p5()
-                    .min_h(pill_min_h)
-                    .min_w(pill_min_w)
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_xs()
-                    .bg(if auto_active {
-                        active_surface
-                    } else {
-                        idle_surface
-                    })
-                    .text_color(if auto_active { active_text } else { idle_text })
-                    .hover(move |s| {
-                        s.bg(if auto_active {
-                            active_surface
-                        } else {
-                            hover_surface
-                        })
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.config.commit_message_agent.clear();
-                        this.persist_config_async(cx);
-                        cx.notify();
-                    }))
-                    .child("Auto"),
-            );
-
-        for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
-            if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
-                continue;
-            }
-            let installed = self.is_cli_installed(provider, cx);
-            if !installed {
-                continue;
-            }
-            let id = provider.as_str();
-            let active = current == id;
-            let tooltip = provider.display_name();
-            pills = pills.child(
-                div()
-                    .id(("settings-commit-agent", index))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .px_2p5()
-                    .min_h(pill_min_h)
-                    .min_w(pill_min_w)
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .bg(if active { active_surface } else { idle_surface })
-                    .hover(move |s| {
-                        s.bg(if active {
-                            active_surface
-                        } else {
-                            hover_surface
-                        })
-                    })
-                    .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.config.commit_message_agent = String::from(id);
-                        this.persist_config_async(cx);
-                        cx.notify();
-                    }))
-                    .child(provider_icon(provider)),
-            );
-        }
-
-        let hint = match (auto_active, resolved) {
+        let pills = agent_picker::agent_pills(
+            self,
+            "settings-commit-agent",
+            current,
+            |this, provider, cx| {
+                this.config.commit_message_agent =
+                    provider.map_or_else(String::new, |p| p.as_str().to_owned());
+                this.persist_config_async(cx);
+                cx.notify();
+            },
+            cx,
+        );
+        let hint = match (current.is_empty(), self.resolve_commit_message_provider(cx)) {
             (true, Some(provider)) => format!("Uses {} automatically", provider.display_name()),
             (true, None) => String::from("Install an agent CLI to enable AI commit messages"),
             (false, _) => String::from("Runs in the background — no chat tab opened"),
         };
-
         self.render_setting_row(label, &hint, pills, cx)
+    }
+
+    fn render_inline_edit_agent_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let current = self.config.inline_edit_agent.as_str();
+        let pills = agent_picker::agent_pills(
+            self,
+            "settings-inline-edit-agent",
+            current,
+            |this, provider, cx| {
+                let id = provider.map_or_else(String::new, |p| p.as_str().to_owned());
+                if this.config.inline_edit_agent != id {
+                    // A model belongs to one provider.
+                    this.config.inline_edit_model.clear();
+                }
+                this.config.inline_edit_agent = id;
+                if let Some(provider) = provider {
+                    crate::pilot::ModelCatalog::ensure(provider, cx);
+                }
+                this.persist_config_async(cx);
+                cx.notify();
+            },
+            cx,
+        );
+        let resolved = self.resolve_oneshot_provider(current, cx);
+        let hint = match (current.is_empty(), resolved) {
+            (true, Some(provider)) => format!(
+                "Edit with Agent ({}) uses {} automatically",
+                shortcut_text("{edit_with_agent}"),
+                provider.display_name()
+            ),
+            (true, None) => String::from("Install an agent CLI to use Edit with Agent"),
+            (false, _) => String::from("Runs in the background — no chat tab opened"),
+        };
+        self.render_setting_row(label, &hint, pills, cx)
+    }
+
+    fn render_inline_edit_model_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let hint = if self.config.inline_edit_agent.is_empty() {
+            "The agent's small fast model. Pick an Inline edit agent to choose another model"
+        } else {
+            "Small fast model by default; a larger model gives better edits but takes longer"
+        };
+        let menu = agent_picker::inline_edit_model_menu(self, cx);
+        self.render_setting_row(label, hint, menu, cx)
     }
 
     fn render_agent_tooltip_length_setting_row(

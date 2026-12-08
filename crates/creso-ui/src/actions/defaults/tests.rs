@@ -105,6 +105,7 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("go_back", "ctrl--"),
     ("go_forward", "ctrl-shift--"),
     ("find_in_terminal", "secondary-f"),
+    ("edit_with_agent", "secondary-shift-i"),
 ];
 
 /// Actions added since whose one default differs under the Linux Ctrl style.
@@ -199,6 +200,14 @@ fn assert_default_is_free(
 fn the_pilot_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
     for &style in STYLES {
         assert_default_is_free("open_creso_pilot", "secondary-alt-p", style)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_edit_with_agent_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
+    for &style in STYLES {
+        assert_default_is_free("edit_with_agent", "secondary-shift-i", style)?;
     }
     Ok(())
 }

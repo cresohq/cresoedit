@@ -75,6 +75,7 @@ pub(crate) struct EditorSlot {
     pub(crate) snippet_session: crate::snippets::SnippetSessionHandle,
     /// Restored scroll offset the editor applies at its first layout (see `session::editor_state`).
     pub(crate) restored_scroll_top: Option<u32>,
+    pub(crate) inline_edit: Option<crate::inline_edit::InlineEdit>,
     _subscription: Subscription,
     _edits_subscription: Subscription,
     _selection_observe: Subscription,
@@ -190,6 +191,7 @@ impl CresoWorkspace {
                 completion_dismiss: dismiss_guard,
                 snippet_session,
                 restored_scroll_top: None,
+                inline_edit: None,
                 _subscription: subscription,
                 _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,
@@ -248,17 +250,7 @@ impl CresoWorkspace {
                     return;
                 }
                 if let Some(colorizer) = slot.bracket_colors.take() {
-                    // An empty list (token-aware undo) does not say what changed: rescan all.
-                    let first_line = event
-                        .edits()
-                        .iter()
-                        .map(|(e, _)| e.start_position.row)
-                        .min();
-                    let text_len = event.edits().last().map_or_else(
-                        || editor_state.read(cx).text().len(),
-                        |(_, rope)| rope.len(),
-                    );
-                    colorizer.edited(first_line.unwrap_or(0), text_len);
+                    colorizer.follow_edits(event.edits(), || editor_state.read(cx).text().len());
                     slot.bracket_colors.set(Some(colorizer));
                 }
                 crate::snippets::apply_session_edits(&slot.snippet_session, event.edits());
@@ -272,6 +264,7 @@ impl CresoWorkspace {
                         edit.new_end_byte,
                     );
                 }
+                crate::inline_edit::follow_edits(slot, event.edits(), cx);
             },
         )
     }
