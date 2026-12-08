@@ -63,6 +63,7 @@ new version heading.
 ### Explorer
 
 - Dragging files or folders in the Explorer now shows them as cards under the cursor, with the same icon and name as in the tree. Several entries gather into a stack of up to three cards with the grabbed one on top, and a count badge on the top card when there are more. The cards slide from their rows into the stack as the drag starts; turn this off in Settings → Sidebar layout → **Animate file drags** to show the stack at once. Dropping works as before.
+- Dropping a selection of folders onto one of the selected folders in the Explorer no longer moves the other folders into it: the drop does nothing, as when dropping a folder onto itself. When a move stops partway (for example because a name already exists in the target folder), the entries already moved now show up right away and `Cmd+Z` puts them back.
 
 ### Settings
 

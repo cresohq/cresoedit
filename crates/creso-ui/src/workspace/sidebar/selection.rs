@@ -41,6 +41,13 @@ pub(crate) fn sidebar_drop_destination(path: &Path, is_dir: bool) -> PathBuf {
         .map_or_else(|| path.to_path_buf(), Path::to_path_buf)
 }
 
+/// Whether dropping `sources` into `target_dir` would put a dragged folder into itself: the
+/// target is one of the dragged entries or lies inside one. Such a drop moves nothing (dropping a
+/// selection onto one of its own folders), instead of moving the other entries into it.
+pub(crate) fn drop_lands_in_dragged_entry(sources: &[PathBuf], target_dir: &Path) -> bool {
+    sources.iter().any(|source| target_dir.starts_with(source))
+}
+
 /// Computes a range selection in Explorer order.
 pub(super) fn select_sidebar_path_range(
     ordered: &[PathBuf],
