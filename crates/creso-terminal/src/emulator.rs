@@ -3,6 +3,7 @@
 use std::fmt;
 use std::num::NonZeroU16;
 
+use crate::mouse::{MouseEncoding, MouseMode, TerminalInputModes};
 use crate::reflow::{PhysicalRow, logical_lines, trim_trailing_blank_rows};
 use crate::search::{TerminalText, TextRow};
 use crate::snapshot::{
@@ -233,6 +234,27 @@ impl TerminalEmulator {
         self.parser.screen().bracketed_paste()
     }
 
+    /// Mouse reporting, alternate screen, and cursor-key mode the program has set.
+    pub fn input_modes(&self) -> TerminalInputModes {
+        let screen = self.parser.screen();
+        TerminalInputModes {
+            mouse_mode: match screen.mouse_protocol_mode() {
+                vt100::MouseProtocolMode::None => MouseMode::Off,
+                vt100::MouseProtocolMode::Press => MouseMode::Press,
+                vt100::MouseProtocolMode::PressRelease => MouseMode::PressRelease,
+                vt100::MouseProtocolMode::ButtonMotion => MouseMode::ButtonMotion,
+                vt100::MouseProtocolMode::AnyMotion => MouseMode::AnyMotion,
+            },
+            mouse_encoding: match screen.mouse_protocol_encoding() {
+                vt100::MouseProtocolEncoding::Default => MouseEncoding::Default,
+                vt100::MouseProtocolEncoding::Utf8 => MouseEncoding::Utf8,
+                vt100::MouseProtocolEncoding::Sgr => MouseEncoding::Sgr,
+            },
+            alternate_screen: screen.alternate_screen(),
+            application_cursor: screen.application_cursor(),
+        }
+    }
+
     /// Builds an immutable [`TerminalSnapshot`] of the current viewport with coalesced styled spans.
     pub fn snapshot(&self, is_alive: bool, revision: u64) -> TerminalSnapshot {
         let screen = self.parser.screen();
@@ -258,6 +280,7 @@ impl TerminalEmulator {
             title: self.parser.callbacks().title.clone(),
             scrollback_offset,
             scrollback_len: screen.scrollback_len(),
+            input_modes: self.input_modes(),
             is_alive,
             revision,
         }

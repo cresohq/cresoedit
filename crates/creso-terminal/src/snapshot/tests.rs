@@ -29,6 +29,7 @@ fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
         title: String::new(),
         scrollback_offset: 0,
         scrollback_len: 0,
+        input_modes: crate::mouse::TerminalInputModes::default(),
         is_alive: true,
         revision: 1,
     }

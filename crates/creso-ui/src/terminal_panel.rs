@@ -11,6 +11,7 @@ mod grid;
 mod keymap;
 mod measure;
 mod mouse;
+mod mouse_report;
 mod row;
 mod task_tabs;
 mod urls;
@@ -19,10 +20,7 @@ mod workspace_bridge;
 
 pub(crate) use background_follow::{BackgroundFollows, FollowEnd, FollowKey, FollowedTask};
 use commands::{TerminalCommand, terminal_command};
-use grid::{
-    TerminalGridMetrics, clamp_f32_to_scroll_lines, terminal_canvas_width,
-    terminal_panel_chrome_height,
-};
+use grid::{TerminalGridMetrics, terminal_canvas_width, terminal_panel_chrome_height};
 use keymap::encode_terminal_key;
 use measure::measure_terminal_char_width;
 use std::cell::Cell;
@@ -34,7 +32,7 @@ use creso_terminal::{TerminalSelectionRange, TerminalSession};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     App, Bounds, ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
-    Pixels, Point, ScrollDelta, ScrollEvent, SharedString, Task, Window, px,
+    Pixels, Point, SharedString, Task, Window, px,
 };
 use tracing::warn;
 
@@ -127,6 +125,8 @@ pub(crate) struct TerminalView {
     selecting: bool,
     /// Window-space origin of the most recent mouse-down (for drag threshold).
     selection_pointer_origin: Option<Point<Pixels>>,
+    /// Mouse buttons and wheel input sent to a program that reports the mouse.
+    mouse_report: mouse_report::MouseReport,
     /// Latest painted bounds of the interactive terminal canvas (content box).
     canvas_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Measured monospace cell width from the active UI font, when available.
@@ -158,6 +158,7 @@ impl TerminalView {
             selection: None,
             selecting: false,
             selection_pointer_origin: None,
+            mouse_report: mouse_report::MouseReport::default(),
             canvas_bounds: Rc::default(),
             measured_char_w: None,
             measured_font: None,
@@ -361,6 +362,7 @@ impl TerminalView {
         if self.tabs.iter().any(|t| t.id == tab_id) {
             self.active_tab_id = Some(tab_id);
             self.clear_selection();
+            self.mouse_report = mouse_report::MouseReport::default();
             self.focus_handle.focus(window, cx);
             cx.notify();
         }
@@ -608,27 +610,6 @@ impl TerminalView {
             self.write_bytes_to_active(&bytes);
             window.prevent_default();
             cx.stop_propagation();
-        }
-    }
-
-    pub(super) fn handle_scroll(
-        &mut self,
-        event: &ScrollEvent,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(session) = self.active_session().cloned() else {
-            return;
-        };
-        let delta_lines = match event.delta {
-            ScrollDelta::Lines(pt) => clamp_f32_to_scroll_lines(pt.y),
-            ScrollDelta::Pixels(pt) => clamp_f32_to_scroll_lines(f32::from(pt.y) / 18.0),
-        };
-        if delta_lines != 0 {
-            session.scroll_by(delta_lines);
-            if !self.selecting && self.selection.take().is_some() {
-                cx.notify();
-            }
         }
     }
 }

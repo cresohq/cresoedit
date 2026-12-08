@@ -13,6 +13,9 @@ fn clamp_f32_to_u16(value: f32, min: u16, max: u16) -> u16 {
         .unwrap_or(min)
 }
 
+/// Pixel scroll distance that counts as one terminal line.
+pub(super) const SCROLL_PIXELS_PER_LINE: f32 = 18.0;
+
 /// Converts a bounded scroll delta float into an `isize` within `[-64, 64]`.
 pub(super) fn clamp_f32_to_scroll_lines(value: f32) -> isize {
     if !value.is_finite() {
