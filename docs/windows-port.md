@@ -32,7 +32,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
   - Files: `crates/creso-app/src/main.rs`, a new `crates/creso-app/build.rs`, a new Windows manifest and `.ico` asset (the only icon today is `crates/creso-app/assets/CresoEdit.icns`)
   - Add `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` so launching CresoEdit does not open a console window. Logging already goes to a daily rolling file in `creso_core::logs_dir()` as well as stderr.
   - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`. `gpui-fast` skips its own manifest because `gpui-kit` sets `windows-manifest-provided-by-host`, so there is no collision; `gpui-fast`'s `resources/windows/gpui.manifest.xml` can serve as a template.
-- [ ] **Verify the `creso-speech` MSVC build (`whisper-rs` + `piper-rs`)**
+- [ ] **Verify the `creso-speech` MSVC build (`whisper-rs` + `espeak-rs` + `ort`)**
   - File: `crates/creso-speech/Cargo.toml`
   - Verify that `whisper.cpp` (CPU backend once Metal is gated), `espeak-rs`, and `ort` 2.0.0-rc.12 (ONNX Runtime) compile and link with MSVC + CMake.
   - Decide whether `onnxruntime.dll` is bundled next to `cresoedit.exe` or linked statically.

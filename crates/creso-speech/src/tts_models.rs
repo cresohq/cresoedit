@@ -36,8 +36,12 @@ impl TtsModelSpec {
     }
 }
 
-/// Default TTS voice when the user has not chosen one yet.
-pub const DEFAULT_TTS_MODEL_ID: &str = "de-thorsten-medium";
+use std::sync::OnceLock;
+
+/// German voice, preselected when the system language is German.
+pub const GERMAN_TTS_MODEL_ID: &str = "de-thorsten-medium";
+/// English voice, preselected for every other system language.
+pub const ENGLISH_TTS_MODEL_ID: &str = "en-lessac-medium";
 
 /// Voices offered in Settings → Speech → Read aloud.
 pub const TTS_MODELS: &[TtsModelSpec] = &[
@@ -75,16 +79,90 @@ pub fn tts_model_spec(id: &str) -> Option<&'static TtsModelSpec> {
     TTS_MODELS.iter().find(|spec| spec.id == id)
 }
 
+/// Voice for a BCP-47 or POSIX locale (`de-DE`, `de_AT.UTF-8`): German for
+/// German, English for everything else and for an unknown locale.
+#[must_use]
+pub fn default_tts_model_for_locale(locale: Option<&str>) -> &'static str {
+    let language = locale
+        .and_then(|tag| tag.split(['-', '_', '.', '@']).next())
+        .map(str::to_ascii_lowercase);
+    match language.as_deref() {
+        Some("de") => GERMAN_TTS_MODEL_ID,
+        _ => ENGLISH_TTS_MODEL_ID,
+    }
+}
+
+/// Voice matching the system language, looked up once per process.
+#[must_use]
+pub fn system_default_tts_model() -> &'static str {
+    static DEFAULT: OnceLock<&'static str> = OnceLock::new();
+    DEFAULT.get_or_init(|| default_tts_model_for_locale(sys_locale::get_locale().as_deref()))
+}
+
+/// The voice to use: the user's choice when it is in the catalog, otherwise the
+/// voice matching the system language.
+#[must_use]
+pub fn resolve_tts_model(chosen: Option<&str>) -> &'static str {
+    chosen
+        .and_then(tts_model_spec)
+        .map_or_else(system_default_tts_model, |spec| spec.id)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_TTS_MODEL_ID, TTS_MODELS, tts_model_spec};
+    use super::{
+        ENGLISH_TTS_MODEL_ID, GERMAN_TTS_MODEL_ID, TTS_MODELS, default_tts_model_for_locale,
+        resolve_tts_model, system_default_tts_model, tts_model_spec,
+    };
 
     #[test]
-    fn catalog_ids_are_unique_and_default_resolves() {
+    fn catalog_ids_are_unique_and_defaults_resolve() {
         let mut ids: Vec<&str> = TTS_MODELS.iter().map(|s| s.id).collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), TTS_MODELS.len());
-        assert!(tts_model_spec(DEFAULT_TTS_MODEL_ID).is_some());
+        assert!(tts_model_spec(GERMAN_TTS_MODEL_ID).is_some());
+        assert!(tts_model_spec(ENGLISH_TTS_MODEL_ID).is_some());
+        assert!(tts_model_spec(system_default_tts_model()).is_some());
+    }
+
+    #[test]
+    fn german_locales_pick_the_german_voice() {
+        for locale in ["de", "de-DE", "de-AT", "de_CH.UTF-8", "DE-de", "de@euro"] {
+            assert_eq!(
+                default_tts_model_for_locale(Some(locale)),
+                GERMAN_TTS_MODEL_ID,
+                "{locale}"
+            );
+        }
+    }
+
+    #[test]
+    fn other_locales_pick_the_english_voice() {
+        for locale in ["en-US", "en_GB.UTF-8", "fr-FR", "dea", "C", "POSIX", ""] {
+            assert_eq!(
+                default_tts_model_for_locale(Some(locale)),
+                ENGLISH_TTS_MODEL_ID,
+                "{locale}"
+            );
+        }
+        assert_eq!(default_tts_model_for_locale(None), ENGLISH_TTS_MODEL_ID);
+    }
+
+    #[test]
+    fn a_chosen_voice_wins_over_the_system_default() {
+        assert_eq!(
+            resolve_tts_model(Some(GERMAN_TTS_MODEL_ID)),
+            GERMAN_TTS_MODEL_ID
+        );
+        assert_eq!(
+            resolve_tts_model(Some(ENGLISH_TTS_MODEL_ID)),
+            ENGLISH_TTS_MODEL_ID
+        );
+        assert_eq!(resolve_tts_model(None), system_default_tts_model());
+        assert_eq!(
+            resolve_tts_model(Some("removed-voice")),
+            system_default_tts_model()
+        );
     }
 }

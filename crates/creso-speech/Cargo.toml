@@ -37,9 +37,12 @@ redundant_pub_crate = "allow"
 
 [dependencies]
 dirs.workspace = true
-piper-rs = "0.2"
+espeak-rs = "0.2"
+# Same pinned release candidate the Piper voices were run with before (via piper-rs).
+ort = "=2.0.0-rc.12"
 serde_json.workspace = true
 sha2.workspace = true
+sys-locale = "0.3"
 thiserror.workspace = true
 ureq.workspace = true
 whisper-rs = { version = "0.16", default-features = false }

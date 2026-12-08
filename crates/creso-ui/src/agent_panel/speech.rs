@@ -239,7 +239,7 @@ impl CresoWorkspace {
         use crate::tts_player::{ToggleSpeak, TtsPlayer};
         use creso_speech::tts_model_installed;
 
-        let model_id = self.config.tts_model.clone();
+        let model_id = creso_speech::resolve_tts_model(self.config.tts_model.as_deref()).to_owned();
         if !tts_model_installed(&model_id)
             && !cx.global::<TtsPlayer>().is_active_for(local_id, msg_id)
         {
@@ -273,10 +273,10 @@ impl CresoWorkspace {
         _window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.config.tts_model == model_id {
+        if self.config.tts_model.as_deref() == Some(model_id) {
             return;
         }
-        model_id.clone_into(&mut self.config.tts_model);
+        self.config.tts_model = Some(model_id.to_owned());
         self.persist_config_async(cx);
         cx.notify();
     }
