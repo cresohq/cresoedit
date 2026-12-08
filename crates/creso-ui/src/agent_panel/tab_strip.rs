@@ -9,6 +9,9 @@
 //! Whether the tabs fit into one row, and the scroll that brings the active chat into view, need
 //! this frame's layout. A canvas after the tabs measures them once they are laid out and asks for
 //! one more strip render when the result changes what the strip shows (see [`geometry`]).
+//!
+//! While the Compact row overflows, arrow buttons at its edges page it sideways. They are enabled
+//! from the same edge state as the fades, and a click notifies only the strip.
 
 mod geometry;
 #[cfg(all(test, not(target_os = "linux")))]
@@ -19,15 +22,15 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{
-    App, Bounds, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
-    ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, Window, canvas,
-    div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, rems,
+    AnyElement, App, Bounds, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Render, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, Window,
+    canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, rems,
 };
 
 use super::AgentPanelView;
-use geometry::{EdgeFades, reveal_offset, row_overflows};
+use geometry::{EdgeFades, ScrollStep, reveal_offset, row_overflows, step_offset};
 
 /// Height of the Compact row, and the least height of the Expanded strip, so a single row looks
 /// the same in both views.
@@ -132,6 +135,67 @@ impl ChatTabStripView {
             }
         }
     }
+
+    /// The tabs on one scrolling row (Compact) or wrapped onto as many rows as they need.
+    fn render_row(
+        &self,
+        compact: bool,
+        tabs: impl IntoIterator<Item = impl IntoElement>,
+    ) -> AnyElement {
+        if compact {
+            div()
+                .id("dock-session-tabs-row")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(rems(TAB_GAP_REMS))
+                .size_full()
+                .overflow_x_scroll()
+                .track_scroll(&self.scroll)
+                .children(tabs)
+                .into_any_element()
+        } else {
+            let wrapped_tabs = self.wrapped_tabs.clone();
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(rems(TAB_GAP_REMS))
+                .w_full()
+                .min_h(rems(ROW_HEIGHT_REMS))
+                .on_children_prepainted(move |bounds, _, _| *wrapped_tabs.borrow_mut() = bounds)
+                .children(tabs)
+                .into_any_element()
+        }
+    }
+
+    /// Pages the Compact row one step towards its start or end.
+    fn scroll_tabs(&self, step: ScrollStep, cx: &mut Context<'_, Self>) {
+        let viewport = self.scroll.bounds();
+        let offset = self.scroll.offset();
+        let tabs: Vec<(f32, f32)> = (0..self.scroll.children_count())
+            .filter_map(|index| self.scroll.bounds_for_item(index))
+            .map(|tab| {
+                (
+                    f32::from(tab.left() - viewport.left()),
+                    f32::from(tab.size.width),
+                )
+            })
+            .collect();
+        let target = step_offset(
+            &tabs,
+            f32::from(viewport.size.width),
+            f32::from(offset.x),
+            f32::from(self.scroll.max_offset().x),
+            step,
+            FADE_WIDTH,
+        );
+        if (target - f32::from(offset.x)).abs() > f32::EPSILON {
+            self.scroll.set_offset(point(px(target), offset.y));
+            cx.notify();
+        }
+    }
 }
 
 impl Render for ChatTabStripView {
@@ -140,6 +204,7 @@ impl Render for ChatTabStripView {
         let Some(panel) = self.panel.upgrade() else {
             return div().into_any_element();
         };
+        let strip = cx.weak_entity();
         let cx: &App = cx;
         let this = panel.read(cx);
         let compact = this.state.config.chat_tabs.is_compact();
@@ -170,32 +235,7 @@ impl Render for ChatTabStripView {
         let tabs = sessions
             .iter()
             .map(|session| this.render_agent_session_tab(session, false, cx));
-        let row = if compact {
-            div()
-                .id("dock-session-tabs-row")
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(rems(TAB_GAP_REMS))
-                .size_full()
-                .overflow_x_scroll()
-                .track_scroll(&self.scroll)
-                .children(tabs)
-                .into_any_element()
-        } else {
-            let wrapped_tabs = self.wrapped_tabs.clone();
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(rems(TAB_GAP_REMS))
-                .w_full()
-                .min_h(rems(ROW_HEIGHT_REMS))
-                .on_children_prepainted(move |bounds, _, _| *wrapped_tabs.borrow_mut() = bounds)
-                .children(tabs)
-                .into_any_element()
-        };
+        let row = self.render_row(compact, tabs);
 
         let background = cx.theme().sidebar;
         let tabs_area = div()
@@ -207,6 +247,7 @@ impl Render for ChatTabStripView {
             .when(fades.left, |area| area.child(edge_fade(true, background)))
             .when(fades.right, |area| area.child(edge_fade(false, background)));
 
+        let scroll_buttons = compact && overflows;
         let shown = Shown {
             compact,
             overflows,
@@ -227,9 +268,19 @@ impl Render for ChatTabStripView {
                     strip.items_start()
                 }
             })
+            .when(scroll_buttons, |row| {
+                row.child(render_scroll_button(&strip, ScrollStep::Back, fades.left))
+            })
             .child(tabs_area)
-            .when(overflows, |strip| {
-                strip.child(render_layout_toggle(this, compact))
+            .when(scroll_buttons, |row| {
+                row.child(render_scroll_button(
+                    &strip,
+                    ScrollStep::Forward,
+                    fades.right,
+                ))
+            })
+            .when(overflows, |row| {
+                row.child(render_layout_toggle(this, compact))
             })
             .child(
                 canvas(self.measure(shown), |_, (), _, _| {})
@@ -261,6 +312,44 @@ fn render_layout_toggle(panel: &AgentPanelView, compact: bool) -> impl IntoEleme
                 .on_click(panel.workspace_listener(|this, _, _, cx| {
                     this.toggle_agent_chat_tabs_compact(cx);
                 })),
+        )
+}
+
+/// Arrow that pages the Compact row; disabled while no tab is hidden on its side.
+fn render_scroll_button(
+    strip: &WeakEntity<ChatTabStripView>,
+    step: ScrollStep,
+    enabled: bool,
+) -> impl IntoElement {
+    let (id, icon, tooltip) = match step {
+        ScrollStep::Back => (
+            "dock-session-tabs-back",
+            LucideIcon::ChevronLeft,
+            "Scroll chats left",
+        ),
+        ScrollStep::Forward => (
+            "dock-session-tabs-forward",
+            LucideIcon::ChevronRight,
+            "Scroll chats right",
+        ),
+    };
+    let strip = strip.clone();
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .h(rems(ROW_HEIGHT_REMS))
+        .debug_selector(|| id.into())
+        .child(
+            Button::new(id)
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(icon).xsmall())
+                .tooltip(tooltip)
+                .disabled(!enabled)
+                .on_click(move |_, _, cx| {
+                    let _ = strip.update(cx, |strip, cx| strip.scroll_tabs(step, cx));
+                }),
         )
 }
 

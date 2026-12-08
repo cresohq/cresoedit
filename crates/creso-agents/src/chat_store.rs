@@ -88,6 +88,10 @@ pub struct StoredChat {
     pub queue: StoredPromptQueue,
     /// Last modification timestamp in seconds since UNIX epoch.
     pub updated_at_secs: u64,
+    /// When the chat was started or last restored from the archive, in ms since UNIX epoch.
+    /// 0 for chats saved before this was recorded.
+    #[serde(default)]
+    pub opened_at_ms: u64,
 }
 
 /// Persisted send queue and planned messages of a chat, so they survive an app restart.

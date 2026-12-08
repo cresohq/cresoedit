@@ -229,7 +229,7 @@ impl WorkspaceAgentRuntime {
         self.chat_store = store;
         self.load_state = StoreLoadState::Loaded;
 
-        let changed = self.reconcile_live_chat_titles();
+        let mut changed = self.reconcile_live_chat_titles();
 
         let stored_active: Vec<StoredChat> = self
             .chat_store
@@ -237,7 +237,20 @@ impl WorkspaceAgentRuntime {
             .into_iter()
             .cloned()
             .collect();
-        for chat in stored_active.into_iter().rev() {
+        let ordered = super::open_order::restore_order(stored_active);
+        // Save the open times given to chats that had none, so the order survives restarts.
+        for chat in &ordered {
+            if let Some(saved) = self
+                .chat_store
+                .chats
+                .iter_mut()
+                .find(|saved| saved.id == chat.id && saved.opened_at_ms != chat.opened_at_ms)
+            {
+                saved.opened_at_ms = chat.opened_at_ms;
+                changed = true;
+            }
+        }
+        for chat in ordered {
             if self.sessions.iter().any(|s| s.chat_id == chat.id) {
                 continue;
             }

@@ -22,6 +22,21 @@
     "render_split_editor_tree": 1,
     "status_bar": 1
   },
+  "paging_the_chat_tabs": {
+    "AgentPanelView": 6,
+    "ChatTabStripView": 6,
+    "CresoWorkspace": 6,
+    "FilesView": 6,
+    "PaneView": 6,
+    "SidebarView": 6,
+    "TimelineView": 6,
+    "editor_pane": 6,
+    "render_active_modal": 6,
+    "render_agent_conversation": 6,
+    "render_file_tree_section": 6,
+    "render_split_editor_tree": 6,
+    "status_bar": 6
+  },
   "scrolling_a_pdf": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
@@ -42,6 +57,7 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },
+  "scrolling_the_sidebar_chats": {},
   "scrolling_with_bracket_colors": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,

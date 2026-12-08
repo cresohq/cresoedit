@@ -1,19 +1,86 @@
 //! Fullscreen AI Workspace chat sidebar: pinned rail or collapsed hover-to-peek overlay.
+//!
+//! The rail lists the active chats newest first above the archive. Both lists scroll on their
+//! own: the active list takes the height it needs up to half the rail, and the archive keeps the
+//! rest, so a long active list never pushes the archive out of view.
+
+use std::cell::RefCell;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
 
 use super::AgentPanelView;
+use crate::agent_registry::open_order::newest_first;
 
 /// Width of the pinned rail and the peek overlay.
 const RAIL_WIDTH_REMS: f32 = 16.0;
 /// Invisible strip along the left edge that reveals a collapsed rail on hover.
 const PEEK_EDGE_WIDTH_PX: f32 = 8.0;
+/// Share of the rail's height the active list may take before it scrolls.
+const ACTIVE_MAX_SHARE: f32 = 0.5;
+/// Height the archive section asks for (header, filter bar, a few rows); in a short window it
+/// shrinks together with the active list instead of being pushed out.
+const ARCHIVE_BASIS_REMS: f32 = 12.0;
+
+/// Scroll state of the rail's active chat list.
+#[derive(Default)]
+pub(super) struct RailScroll {
+    scroll: ScrollHandle,
+    /// The chat last scrolled into view, so the user's own scroll is kept until another chat is
+    /// selected.
+    revealed_chat: RefCell<Option<String>>,
+}
+
+impl RailScroll {
+    /// How far the active chat list is scrolled down, for the render-count scenarios.
+    #[cfg(all(test, not(target_os = "linux")))]
+    pub(super) fn offset_for_perf(&self) -> gpui_kit::Pixels {
+        -self.scroll.offset().y
+    }
+
+    /// Scrolls the active list to `chat`'s row at `index` (see [`reveal_step`]).
+    fn reveal(&self, chat: Option<&str>, index: Option<usize>) {
+        let mut revealed = self.revealed_chat.borrow_mut();
+        match reveal_step(revealed.as_deref(), chat, index) {
+            Reveal::Keep => {}
+            Reveal::Forget => *revealed = None,
+            Reveal::ScrollTo(index) => {
+                *revealed = chat.map(ToOwned::to_owned);
+                self.scroll.scroll_to_item(index);
+            }
+        }
+    }
+}
+
+/// What the active list does when the rail renders.
+#[derive(Debug, PartialEq, Eq)]
+enum Reveal {
+    /// Leave the scroll and the remembered chat as they are.
+    Keep,
+    /// No chat is selected: forget the remembered one.
+    Forget,
+    /// Scroll to this row and remember the selected chat.
+    ScrollTo(usize),
+}
+
+/// Brings the selected `chat` (its row at `index`) into view once, unless it is the `revealed`
+/// chat already, so the user's own scroll is kept until another chat is selected. A chat without
+/// a row yet is revealed once its row shows up.
+fn reveal_step(revealed: Option<&str>, chat: Option<&str>, index: Option<usize>) -> Reveal {
+    if revealed == chat {
+        return Reveal::Keep;
+    }
+    match (chat, index) {
+        (Some(_), Some(index)) => Reveal::ScrollTo(index),
+        (Some(_), None) => Reveal::Keep,
+        (None, _) => Reveal::Forget,
+    }
+}
 
 impl AgentPanelView {
     /// Lays out the rail beside `stage`, or the stage alone with a hover edge when collapsed.
@@ -116,19 +183,31 @@ impl AgentPanelView {
     fn render_fullscreen_rail(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let visible = self.visible_agent_sessions(cx);
+        let visible = newest_first(self.visible_agent_sessions(cx), |session| {
+            session.opened_at_ms
+        });
         let archived_count = self.visible_archived_chats(cx).len();
 
-        let mut active_list = div().flex().flex_col().gap_1().child(
-            div()
-                .text_xs()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .text_color(muted)
-                .child(format!("ACTIVE ({})", visible.len())),
+        let active_chat = self.state.active_chat_id.as_deref();
+        self.rail_scroll.reveal(
+            active_chat,
+            visible
+                .iter()
+                .position(|session| Some(session.chat_id.as_str()) == active_chat),
         );
 
+        let mut active_rows = div()
+            .id("ai-full-rail-active-list")
+            .debug_selector(|| String::from("ai-full-rail-active-list"))
+            .flex()
+            .flex_col()
+            .flex_shrink(1.0)
+            .min_h(px(0.0))
+            .gap_1()
+            .overflow_y_scroll()
+            .track_scroll(&self.rail_scroll.scroll);
         if visible.is_empty() {
-            active_list = active_list.child(
+            active_rows = active_rows.child(
                 div()
                     .py_1()
                     .text_xs()
@@ -136,10 +215,26 @@ impl AgentPanelView {
                     .child("Start an agent above to begin."),
             );
         } else {
-            for state in visible {
-                active_list = active_list.child(self.render_agent_session_tab(state, true, cx));
+            for state in &visible {
+                active_rows = active_rows.child(self.render_agent_session_tab(state, true, cx));
             }
         }
+        let active_list = div()
+            .flex()
+            .flex_col()
+            .flex_shrink(1.0)
+            .min_h(px(0.0))
+            .max_h(relative(ACTIVE_MAX_SHARE))
+            .gap_1()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(muted)
+                    .child(format!("ACTIVE ({})", visible.len())),
+            )
+            .child(active_rows);
 
         div()
             .flex()
@@ -152,13 +247,15 @@ impl AgentPanelView {
             .border_color(theme.border)
             .p_2p5()
             .gap_3()
-            .child(self.render_stage_switcher(cx))
+            .child(self.render_stage_switcher(cx).flex_shrink_0())
             .child(active_list)
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_1()
+                    .flex_grow(1.0)
+                    .flex_shrink(1.0)
+                    .flex_basis(rems(ARCHIVE_BASIS_REMS))
                     .min_h(px(0.0))
                     .gap_1p5()
                     .pt_2()
@@ -178,5 +275,36 @@ impl AgentPanelView {
                     )
                     .child(self.render_workspace_archive_list("full", cx)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reveal, reveal_step};
+
+    #[test]
+    fn a_newly_selected_chat_is_scrolled_into_view_once() {
+        assert_eq!(reveal_step(None, Some("new"), Some(0)), Reveal::ScrollTo(0));
+        assert_eq!(
+            reveal_step(Some("old"), Some("new"), Some(3)),
+            Reveal::ScrollTo(3)
+        );
+        // Later renders keep whatever the user scrolled to.
+        assert_eq!(reveal_step(Some("new"), Some("new"), Some(0)), Reveal::Keep);
+    }
+
+    #[test]
+    fn a_chat_without_a_row_yet_waits_for_its_row() {
+        assert_eq!(reveal_step(Some("old"), Some("new"), None), Reveal::Keep);
+        assert_eq!(
+            reveal_step(Some("old"), Some("new"), Some(0)),
+            Reveal::ScrollTo(0)
+        );
+    }
+
+    #[test]
+    fn no_selection_forgets_the_revealed_chat() {
+        assert_eq!(reveal_step(Some("old"), None, None), Reveal::Forget);
+        assert_eq!(reveal_step(None, None, None), Reveal::Keep);
     }
 }

@@ -17,6 +17,8 @@ use creso_agents::{
     StoredPromptQueue, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
 };
 
+use crate::agent_registry::open_order::now_epoch_ms;
+
 /// Tracks the handoff between Cursor plan approval and the execution turn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PlanHandoff {
@@ -91,6 +93,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) background: BackgroundWork,
     /// Message ID of the notice that says why the running agent-started turn began.
     pub(crate) autonomous_notice: Option<u64>,
+    /// When the chat was started or restored from the archive; orders the sidebar newest first.
+    pub(crate) opened_at_ms: u64,
 }
 
 impl AgentSessionState {
@@ -189,6 +193,7 @@ impl AgentSessionState {
             run_env: Vec::new(),
             background: BackgroundWork::default(),
             autonomous_notice: None,
+            opened_at_ms: now_epoch_ms(),
         }
     }
 
@@ -256,6 +261,7 @@ impl AgentSessionState {
             run_env: Vec::new(),
             background: BackgroundWork::default(),
             autonomous_notice: None,
+            opened_at_ms: stored.opened_at_ms,
         }
     }
 
@@ -405,6 +411,7 @@ impl AgentSessionState {
                     && self.run_state.is_busy(),
             },
             updated_at_secs: 0,
+            opened_at_ms: self.opened_at_ms,
         }
     }
 

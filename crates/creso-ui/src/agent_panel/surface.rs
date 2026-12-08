@@ -39,6 +39,8 @@ pub(crate) struct AgentPanelView {
     layout: Option<AgentPanelLayout>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
+    /// Scroll state of the fullscreen sidebar's active chat list.
+    pub(super) rail_scroll: super::fullscreen_rail::RailScroll,
     /// Mirrored speech status so composer render does not subscribe to level ticks.
     pub(super) speech_ui: SpeechUiSnapshot,
     /// Waveform entity: owns animation-frame / level redraws away from this panel.
@@ -124,6 +126,7 @@ impl AgentPanelView {
             workspace,
             layout: None,
             rail_peek: false,
+            rail_scroll: super::fullscreen_rail::RailScroll::default(),
             speech_ui,
             dictation_waveform,
             timeline_view,
