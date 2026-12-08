@@ -38,7 +38,8 @@ const SECONDS_PER_YEAR: i64 = 365 * SECONDS_PER_DAY;
 pub(crate) struct EditorBlameCache {
     doc_path: PathBuf,
     head_text: Arc<str>,
-    head_blame: FileBlame,
+    /// Shared with background remaps; its identity tells a late remap of a replaced cache apart.
+    head_blame: Arc<FileBlame>,
     mapped: FileBlame,
 }
 
@@ -55,7 +56,7 @@ impl EditorBlameCache {
         Self {
             doc_path,
             head_text,
-            head_blame,
+            head_blame: Arc::new(head_blame),
             mapped,
         }
     }
@@ -67,13 +68,19 @@ impl EditorBlameCache {
     }
 
     /// Returns shared `HEAD` text and `HEAD` blame snapshot for background remapping.
-    pub(crate) fn head_snapshot(&self) -> (Arc<str>, FileBlame) {
-        (Arc::clone(&self.head_text), self.head_blame.clone())
+    pub(crate) fn head_snapshot(&self) -> (Arc<str>, Arc<FileBlame>) {
+        (Arc::clone(&self.head_text), Arc::clone(&self.head_blame))
     }
 
-    /// Applies a line-remapped [`FileBlame`] computed on a background thread.
-    pub(crate) fn apply_remapped(&mut self, mapped: FileBlame) {
-        self.mapped = mapped;
+    /// Applies a line-remapped [`FileBlame`] computed on a background thread from the
+    /// `head_blame` of a [`Self::head_snapshot`].
+    ///
+    /// Ignored when this cache was rebuilt in the meantime (for example after a branch switch),
+    /// so a late remap of the old blame cannot replace the new one.
+    pub(crate) fn apply_remapped(&mut self, head_blame: &Arc<FileBlame>, mapped: FileBlame) {
+        if Arc::ptr_eq(&self.head_blame, head_blame) {
+            self.mapped = mapped;
+        }
     }
 
     /// Shared `HEAD` text allocation backing this cache.

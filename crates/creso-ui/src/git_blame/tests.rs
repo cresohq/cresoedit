@@ -119,3 +119,94 @@ fn blame_label_bounds_clips_outside_viewport_or_narrow_tail() {
     let left_of_view = Bounds::new(point(px(20.0), px(60.0)), size(px(0.0), px(18.0)));
     assert!(blame_label_bounds(viewport, left_of_view, 1.0).is_none());
 }
+
+fn three_line_head_blame() -> creso_git::FileBlame {
+    let raw = "\
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1 1 1
+author Alice
+author-time 1700000000
+summary First
+filename src/lib.rs
+\tone
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 2 2 1
+author Bob
+author-time 1700000000
+summary Second
+filename src/lib.rs
+\ttwo
+cccccccccccccccccccccccccccccccccccccccc 3 3 1
+author Carol
+author-time 1700000000
+summary Third
+filename src/lib.rs
+\tthree
+";
+    parse_blame_porcelain(raw.as_bytes())
+}
+
+/// Remaps like the background analysis does after the editor text was replaced from disk.
+fn remap_after_reload(cache: &mut EditorBlameCache, new_text: &str) {
+    let (head_text, head_blame) = cache.head_snapshot();
+    let mapped = head_blame.remap_to_text(&head_text, new_text);
+    cache.apply_remapped(&head_blame, mapped);
+}
+
+fn author(cache: &EditorBlameCache, line: usize) -> Option<&str> {
+    match cache.line(line)? {
+        LineBlame::Committed(commit) => Some(commit.author.as_str()),
+        LineBlame::Uncommitted => None,
+    }
+}
+
+#[test]
+fn blame_cache_follows_text_replaced_from_disk() {
+    const HEAD: &str = "one\ntwo\nthree\n";
+    let mut cache = EditorBlameCache::new(
+        PathBuf::from("/repo/src/lib.rs"),
+        String::from(HEAD),
+        three_line_head_blame(),
+        HEAD,
+    );
+    assert_eq!(author(&cache, 1), Some("Bob"));
+
+    // An agent rewrites line two on disk.
+    remap_after_reload(&mut cache, "one\nTWO\nthree\n");
+    assert_eq!(author(&cache, 0), Some("Alice"));
+    assert_eq!(cache.line(1), Some(LineBlame::Uncommitted));
+    assert_eq!(author(&cache, 2), Some("Carol"));
+
+    // Inserted and deleted lines shift the blame of the lines below.
+    remap_after_reload(&mut cache, "new\none\nthree\n");
+    assert_eq!(cache.line(0), Some(LineBlame::Uncommitted));
+    assert_eq!(author(&cache, 1), Some("Alice"));
+    assert_eq!(author(&cache, 2), Some("Carol"));
+    assert_eq!(cache.line(3), None);
+
+    // Reverting the file to `HEAD` brings the original commits back.
+    remap_after_reload(&mut cache, HEAD);
+    assert_eq!(author(&cache, 0), Some("Alice"));
+    assert_eq!(author(&cache, 1), Some("Bob"));
+    assert_eq!(author(&cache, 2), Some("Carol"));
+}
+
+#[test]
+fn late_remap_of_a_replaced_blame_cache_is_ignored() {
+    const HEAD: &str = "one\ntwo\nthree\n";
+    let old = EditorBlameCache::new(
+        PathBuf::from("/repo/src/lib.rs"),
+        String::from(HEAD),
+        three_line_head_blame(),
+        HEAD,
+    );
+    let (old_head, old_blame) = old.head_snapshot();
+    let stale = old_blame.remap_to_text(&old_head, "changed\n");
+
+    let mut rebuilt = EditorBlameCache::new(
+        PathBuf::from("/repo/src/lib.rs"),
+        old_head,
+        three_line_head_blame(),
+        HEAD,
+    );
+    rebuilt.apply_remapped(&old_blame, stale);
+    assert_eq!(author(&rebuilt, 0), Some("Alice"));
+}

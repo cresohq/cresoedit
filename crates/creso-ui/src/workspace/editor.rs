@@ -28,7 +28,8 @@ const EDITOR_ANALYSIS_DEBOUNCE: Duration = Duration::from_millis(100);
 struct EditorAnalysisOutput {
     symbols: Vec<creso_projects::SymbolDef>,
     gutter_marks: Option<Vec<GutterMark>>,
-    remapped_blame: Option<FileBlame>,
+    /// The remapped blame and the `HEAD` blame it was computed from.
+    remapped_blame: Option<(FileBlame, Arc<FileBlame>)>,
     url_ranges: Vec<Range<usize>>,
 }
 
@@ -399,15 +400,18 @@ impl CresoWorkspace {
         let display_name = doc.display_name();
         let language: LanguageId = doc.language();
         let extract_symbols = self.config.symbol_navigation;
+        let inline_blame = self.config.git.inline_blame;
 
         let Some(slot) = self.editors.get_mut(&doc_id) else {
             return;
         };
         let target_revision = slot.revision;
         let head_text = slot.head_text.clone();
+        // Turning inline blame back on rebuilds every cache, so a hidden one needs no remap.
         let blame_snapshot = slot
             .git_blame
             .as_ref()
+            .filter(|_| inline_blame)
             .map(crate::git_blame::EditorBlameCache::head_snapshot);
 
         slot.analysis_task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -443,16 +447,9 @@ impl CresoWorkspace {
                     let remapped_blame = blame_snapshot.and_then(|(blame_head, head_blame)| {
                         (len <= creso_core::MAX_GUTTER_DIFF_BYTES
                             && blame_head.len() <= creso_core::MAX_GUTTER_DIFF_BYTES)
-                            .then(|| head_blame.remap_to_text(&blame_head, &text))
+                            .then(|| (head_blame.remap_to_text(&blame_head, &text), head_blame))
                     });
-                    let url_ranges = if len <= creso_core::MAX_URL_SCAN_BYTES {
-                        creso_core::find_urls_capped(&text, creso_core::MAX_URL_DECORATIONS)
-                            .into_iter()
-                            .map(|url| url.range)
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
+                    let url_ranges = crate::editor_urls::url_ranges(&text);
                     EditorAnalysisOutput {
                         symbols,
                         gutter_marks,
@@ -474,10 +471,10 @@ impl CresoWorkspace {
                 if *slot.cached_symbols != *output.symbols {
                     slot.cached_symbols = output.symbols.into();
                 }
-                if let Some(remapped) = output.remapped_blame
+                if let Some((remapped, head_blame)) = output.remapped_blame
                     && let Some(blame) = slot.git_blame.as_mut()
                 {
-                    blame.apply_remapped(remapped);
+                    blame.apply_remapped(&head_blame, remapped);
                 }
                 let url_decorations =
                     crate::editor_urls::url_decorations_from_ranges(output.url_ranges, cx);
