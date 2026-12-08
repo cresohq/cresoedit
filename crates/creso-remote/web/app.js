@@ -12,6 +12,13 @@ import {
 } from "/chat_choice.js";
 import { renderMarkdown } from "/markdown.js";
 import { renderPilotTab } from "/pilot.js";
+import {
+  readAloudKey,
+  readAloudSupported,
+  setReadAloudListener,
+  stopReadAloud,
+  toggleReadAloud,
+} from "/read_aloud.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
 const desktopLayoutQuery = window.matchMedia("(min-width: 900px)");
@@ -162,6 +169,7 @@ async function openChatView(workspaceId, chatId) {
     if (isDesktopLayout() && document.getElementById("desktop-main")) {
       renderHomePreservingScroll();
       fillDesktopMain(document.getElementById("desktop-main"));
+      stopReadAloudWhenHidden();
     } else {
       render();
     }
@@ -336,6 +344,11 @@ function handleServerEvent(ev) {
 }
 
 function render() {
+  renderView();
+  stopReadAloudWhenHidden();
+}
+
+function renderView() {
   if (!state.authed) {
     renderPairScreen();
     return;
@@ -1162,6 +1175,7 @@ function renderChatTimelineOnly() {
   }
   const prevScroll = timeline.scrollTop;
   fillChatTimeline(timeline, detail);
+  stopReadAloudWhenHidden();
 
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
@@ -1296,6 +1310,13 @@ function fillChatTimeline(container, detail) {
       } else {
         wrap.append(bubble);
       }
+
+      // Same rule as the desktop: only finished assistant replies are read aloud.
+      if (role === "assistant" && !msg.is_streaming && readAloudSupported()) {
+        const actions = el("div", "msg-actions");
+        actions.append(buildReadAloudButton(readAloudKeyFor(msg), msg.text));
+        wrap.append(actions);
+      }
     }
 
     container.append(wrap);
@@ -1308,6 +1329,58 @@ function fillChatTimeline(container, detail) {
     container.append(el("div", "error-banner", detail.summary.last_error));
   }
 }
+
+function readAloudKeyFor(msg) {
+  const chat = state.openChat;
+  return `${chat?.workspaceId}/${chat?.chatId}/${msg.id}`;
+}
+
+function buildReadAloudButton(key, text) {
+  const button = el("button", "btn btn-sm read-aloud-btn");
+  button.type = "button";
+  button.dataset.key = key;
+  setReadAloudButtonState(button, readAloudKey() === key);
+  button.addEventListener("click", () => {
+    const result = toggleReadAloud(key, text);
+    if (result === "empty") {
+      showToast("Nothing to read aloud in this message.");
+    } else if (result === "failed") {
+      showToast("This browser could not read the message aloud.", "error");
+    }
+  });
+  return button;
+}
+
+function setReadAloudButtonState(button, playing) {
+  if (button.dataset.playing === String(playing)) return;
+  button.dataset.playing = String(playing);
+  button.classList.toggle("active", playing);
+  button.setAttribute("aria-pressed", String(playing));
+  button.setAttribute("aria-label", playing ? "Stop reading message aloud" : "Read message aloud");
+  button.replaceChildren(
+    svgIcon(playing ? "stop" : "volume", "ui-icon ui-icon-sm"),
+    el("span", "", playing ? "Stop" : "Read aloud"),
+  );
+}
+
+/** Updates only the Read aloud buttons when playback starts or ends (no timeline render). */
+function syncReadAloudButtons(playingKey) {
+  for (const button of document.querySelectorAll(".read-aloud-btn")) {
+    setReadAloudButtonState(button, button.dataset.key === playingKey);
+  }
+}
+
+/** Stops playback once its message is no longer on screen (other chat, back to the list). */
+function stopReadAloudWhenHidden() {
+  const key = readAloudKey();
+  if (key === null) return;
+  const shown = [...document.querySelectorAll(".read-aloud-btn")].some(
+    (button) => button.dataset.key === key,
+  );
+  if (!shown) stopReadAloud();
+}
+
+setReadAloudListener(syncReadAloudButtons);
 
 function buildConnectingPrompt(item) {
   const chat = state.openChat;
@@ -2598,6 +2671,12 @@ function svgIcon(name, className = "ui-icon") {
     add("line", { x1: "5", y1: "12", x2: "19", y2: "12" });
   } else if (name === "chevron-left") {
     add("polyline", { points: "15 18 9 12 15 6" });
+  } else if (name === "volume") {
+    add("polygon", { points: "11 5 6 9 2 9 2 15 6 15 11 19 11 5" });
+    add("path", { d: "M15.54 8.46a5 5 0 0 1 0 7.07" });
+    add("path", { d: "M19.07 4.93a10 10 0 0 1 0 14.14" });
+  } else if (name === "stop") {
+    add("rect", { x: "6", y: "6", width: "12", height: "12", rx: "1" });
   }
   return svg;
 }

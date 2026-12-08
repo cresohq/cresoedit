@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Remote Companion
+
+- Finished agent replies in the Remote Companion chat have a **Read aloud** button: tap it to hear the reply with your phone's own voice (code blocks, paths, and links are skipped, like on the desktop), and tap **Stop** to end it. Only one reply plays at a time, and CresoEdit sends nothing anywhere for it.
+
 ## 2.4.0
 
 ### Creso Pilot

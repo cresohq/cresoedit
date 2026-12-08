@@ -7,6 +7,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 ## Features
 - **Work across multiple projects simultaneously:** Whenever you have several CresoEdit project windows open at once, all of them appear side-by-side in the project switcher with live working and approval badges — jump between projects and their chats in one tap.
 - **Live agent chats:** Real-time streaming responses, collapsible thinking blocks, compact grouped tool calls, full Markdown plan viewer, send prompts, and cancel active turns.
+- **Read aloud:** Finished agent replies have a **Read aloud** / **Stop** button that reads the reply with the phone browser's own voice (`speechSynthesis`, in the phone's language). Code blocks, tables, paths, and links are skipped, like the desktop's Read aloud. CresoEdit sends nothing for it; the button is hidden in browsers without speech synthesis.
 - **Approvals:** Approve or reject agent tool permissions and plans directly from your phone or another browser (can be disabled in Settings → Remote).
 - **Responsive Mobile & Desktop layouts:** App-style bottom navigation on phones, full two-pane split layout (project/chat sidebar + live chat pane) on desktop browsers.
 - **Model & runtime options:** Switch models, reasoning effort, or mode per chat.
