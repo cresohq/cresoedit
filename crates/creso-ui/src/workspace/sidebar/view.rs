@@ -7,6 +7,8 @@
 //! [`crate::sidebar::OutlineSource`]; the other tabs are a cached [`SidebarBodyView`] that
 //! still renders through the workspace and is rebuilt when it notifies.
 
+use std::path::Path;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
@@ -22,7 +24,7 @@ use creso_extensions::ExtensionIcon;
 use super::chrome::SidebarChrome;
 use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
-use crate::pilot::{PilotIndicator, PilotProject};
+use crate::pilot::{PilotHub, PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 use crate::workspace::CresoWorkspace;
@@ -77,6 +79,16 @@ impl SidebarView {
             indicator
         };
         indicator.update(cx, |indicator, cx| indicator.set_pilot(pilot, cx));
+    }
+
+    /// Lets the indicator follow the window's new project: its runner if one exists, else none.
+    /// Stays free (no indicator, no subscription) while no Pilot was opened for either project.
+    pub(crate) fn follow_project_pilot(&mut self, project: &Path, cx: &mut Context<'_, Self>) {
+        if let Some(indicator) = &self.pilot {
+            indicator.update(cx, |indicator, cx| indicator.follow_project(project, cx));
+        } else if let Some(pilot) = PilotHub::get(project, cx) {
+            self.set_pilot(pilot, cx);
+        }
     }
 
     /// Keeps the frame in sync with every workspace notification, starting after mount.

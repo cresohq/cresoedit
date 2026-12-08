@@ -1,6 +1,8 @@
 //! Small sidebar indicator shown while the Pilot runs or is paused. Reads only its own pilot
 //! entity (never the workspace) and draws nothing while the Pilot is idle.
 
+use std::path::Path;
+
 use creso_pilot::PilotState;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -9,7 +11,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
 };
 
-use super::PilotProject;
+use super::{Follow, PilotHub, PilotProject};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct PilotIndicator {
@@ -47,6 +49,21 @@ impl PilotIndicator {
         self.shown = shown_state(pilot.read(cx));
         self.pilot = Some((pilot, subscription));
         cx.notify();
+    }
+
+    /// Follows the runner of the window's new project, or none when its Pilot was never opened.
+    pub(crate) fn follow_project(&mut self, project: &Path, cx: &mut Context<'_, Self>) {
+        let current = self.pilot.as_ref().map(|(pilot, _)| pilot);
+        match PilotHub::follow(project, current, cx) {
+            Follow::Keep => {}
+            Follow::Show(pilot) => self.set_pilot(pilot, cx),
+            Follow::Clear => {
+                self.pilot = None;
+                if self.shown.take().is_some() {
+                    cx.notify();
+                }
+            }
+        }
     }
 }
 

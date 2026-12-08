@@ -5,6 +5,7 @@ mod actions;
 mod archive;
 mod chat_start;
 mod choices;
+mod follow;
 mod indicator;
 mod label_choices;
 mod label_picker;
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
+pub(crate) use follow::Follow;
 pub(crate) use indicator::PilotIndicator;
 pub(crate) use models::ModelCatalog;
 pub(crate) use project::PilotProject;
@@ -62,5 +64,18 @@ impl PilotHub {
     /// The project's runner if it exists.
     pub(crate) fn get(project: &Path, cx: &App) -> Option<Entity<PilotProject>> {
         cx.try_global::<Self>()?.projects.get(project).cloned()
+    }
+
+    /// What a window view following `current` does now that the window shows `project`
+    /// (see [`follow::follow_runner`]). Never creates a runner.
+    pub(crate) fn follow(
+        project: &Path,
+        current: Option<&Entity<PilotProject>>,
+        cx: &App,
+    ) -> Follow<Entity<PilotProject>> {
+        cx.try_global::<Self>().map_or_else(
+            || follow::follow_runner(&HashMap::new(), project, current),
+            |hub| follow::follow_runner(&hub.projects, project, current),
+        )
     }
 }
