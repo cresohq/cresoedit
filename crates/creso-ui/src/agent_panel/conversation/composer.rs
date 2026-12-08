@@ -1,6 +1,7 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
@@ -252,7 +253,10 @@ impl AgentPanelView {
 
     fn render_prompt_field(&self, local_id: LocalSessionId, cx: &Context<'_, Self>) -> Div {
         let token_icons = inline_token_icons(&self.state.inline_attachments);
-        div()
+        let textarea = self
+            .agent_textarea(&self.state.prompt_input)
+            .token(move |token, _, _| render_inline_token(token, &token_icons));
+        with_file_menu(&self.file_menu, textarea, cx)
             .key_context(AGENT_COMPOSER_CONTEXT)
             .capture_action(self.workspace_listener(|this, enter: &Enter, window, cx| {
                 if !enter.secondary && this.handle_skill_enter(enter.shift, window, cx) {
@@ -277,10 +281,6 @@ impl AgentPanelView {
                 self.workspace_listener(move |this, _: &SteerAgentPrompt, window, cx| {
                     this.send_agent_prompt(local_id, true, window, cx);
                 }),
-            )
-            .child(
-                self.agent_textarea(&self.state.prompt_input)
-                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
             )
     }
 

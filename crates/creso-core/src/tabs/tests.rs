@@ -198,6 +198,10 @@ fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), B
 
     // Empty untitled was ignored; a.php was deduplicated to the top.
     assert_eq!(tabs.closed_tab_count(), 3);
+    assert_eq!(
+        tabs.recently_closed_paths().collect::<Vec<_>>(),
+        [a.as_path(), b.as_path()]
+    );
     let top = tabs.pop_closed_tab().ok_or("missing top entry")?;
     assert_eq!(top.path.as_deref(), Some(a.as_path()));
     assert_eq!(top.view, Some(view));

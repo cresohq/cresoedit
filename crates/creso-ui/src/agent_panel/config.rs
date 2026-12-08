@@ -5,6 +5,7 @@ use creso_core::{AppConfig, SidebarPosition, SpeechEngine, prompt_skills::Prompt
 pub(super) struct AgentPanelConfig {
     pub(super) prompt_skills: PromptSkills,
     pub(super) planned_messages_enabled: bool,
+    pub(super) file_mentions: FileMentions,
     pub(super) speech_model: String,
     /// The dictation engine in use on this platform, not the stored choice.
     pub(super) speech_engine: SpeechEngine,
@@ -28,6 +29,21 @@ pub(super) enum UndoChanges {
     HistoryOff,
 }
 
+/// What typing `@` in the composer does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileMentions {
+    /// Opens the menu of project files and folders.
+    Menu,
+    /// Stays plain text (the setting is off).
+    PlainText,
+}
+
+impl FileMentions {
+    pub(super) const fn opens_menu(self) -> bool {
+        matches!(self, Self::Menu)
+    }
+}
+
 /// How the AI Agent Dock lays out its chat tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ChatTabsLayout {
@@ -48,6 +64,11 @@ impl From<&AppConfig> for AgentPanelConfig {
         Self {
             prompt_skills: config.prompt_skills.clone(),
             planned_messages_enabled: config.planned_messages_enabled,
+            file_mentions: if config.agent_file_mentions {
+                FileMentions::Menu
+            } else {
+                FileMentions::PlainText
+            },
             speech_model: config.speech_model.clone(),
             speech_engine: config.dictation_engine(),
             input_font_size: config.agent_input_font_size * config.ui_scale,
@@ -90,6 +111,8 @@ mod tests {
             AgentPanelConfig::from(&config).chat_tabs,
             ChatTabsLayout::Compact
         );
+        config.agent_file_mentions = false;
+        assert!(!AgentPanelConfig::from(&config).file_mentions.opens_menu());
         config.local_history.enabled = false;
         assert_eq!(
             AgentPanelConfig::from(&config).undo_changes,

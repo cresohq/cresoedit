@@ -5,6 +5,7 @@ use super::formatting::format_queue_preview;
 use crate::actions::shortcut_text;
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::input::QueuedPromptEdit;
 use creso_agents::{AgentRunState, QueuedPrompt};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -102,7 +103,7 @@ impl AgentPanelView {
             .rounded_sm()
             .bg(theme.background.opacity(0.65));
         if let Some(edit) = session.ui.queue_edit.as_ref().filter(|edit| edit.id == id) {
-            return self.render_queued_prompt_edit_row(row, local_id, id, edit);
+            return self.render_queued_prompt_edit_row(row, local_id, id, edit, cx);
         }
 
         let send_label = match session.state.run_state {
@@ -190,15 +191,18 @@ impl AgentPanelView {
         local_id: u64,
         id: u64,
         edit: &QueuedPromptEdit,
+        cx: &Context<'_, Self>,
     ) -> Div {
         let token_icons = inline_token_icons(&edit.inline_attachments);
         row.flex()
             .flex_col()
             .gap_1()
-            .child(
+            .child(with_file_menu(
+                &edit.file_menu,
                 self.agent_textarea(&edit.input)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
-            )
+                cx,
+            ))
             .child(
                 div()
                     .flex()

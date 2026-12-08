@@ -7,6 +7,7 @@ pub mod content_search;
 pub mod disk_probe;
 pub mod editorconfig;
 pub mod error;
+pub mod mention;
 pub mod search;
 pub mod skip;
 pub mod store;
@@ -24,6 +25,7 @@ pub use content_search::{
 };
 pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
 pub use error::ProjectError;
+pub use mention::{MentionKind, MentionMatch, MentionSources, project_folders, rank_mentions};
 pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{
     is_always_skipped_dir_name, is_always_skipped_entry_name, is_atomic_save_temp_name,

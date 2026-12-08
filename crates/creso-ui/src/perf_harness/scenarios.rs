@@ -9,6 +9,9 @@
 #[cfg(not(target_os = "linux"))]
 mod chat_tabs;
 mod config_notice;
+// Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
+#[cfg(not(target_os = "linux"))]
+mod file_mentions;
 mod focus;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]

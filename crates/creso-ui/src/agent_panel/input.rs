@@ -9,6 +9,7 @@ use creso_core::{DocumentId, copy_line};
 use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan};
 use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Window};
 
+use super::file_mention::mention_attachment;
 use super::inline_attachments::{
     extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
@@ -59,20 +60,7 @@ impl CresoWorkspace {
             if !seen.insert(path.clone()) {
                 continue;
             }
-            let label = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map_or_else(|| path.display().to_string(), ToOwned::to_owned);
-            let chip = ContextAttachment {
-                label,
-                path,
-                line_range: None,
-                snippet: None,
-                image: None,
-                prompt_skill: false,
-                inline_range: None,
-            };
-            self.insert_inline_attachment(chip, window, cx);
+            self.insert_inline_attachment(mention_attachment(&path), window, cx);
             added = added.saturating_add(1);
         }
         if added > 0 {

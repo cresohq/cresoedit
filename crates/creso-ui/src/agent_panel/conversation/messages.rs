@@ -4,6 +4,7 @@ use super::markdown::linkify_markdown_urls;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
@@ -65,7 +66,7 @@ impl AgentPanelView {
             .as_ref()
             .is_some_and(|edit| edit.id == msg_id)
         {
-            card = card.child(self.render_sent_prompt_edit(session, msg));
+            card = card.child(self.render_sent_prompt_edit(session, msg, cx));
         } else if !body_blocks.is_empty() {
             card = self.append_message_body_card(card, session, msg, is_user, body_blocks, cx);
         }
@@ -209,7 +210,12 @@ impl AgentPanelView {
         )
     }
 
-    fn render_sent_prompt_edit(&self, session: AgentSessionRef<'_>, msg: &ChatMessage) -> Div {
+    fn render_sent_prompt_edit(
+        &self,
+        session: AgentSessionRef<'_>,
+        msg: &ChatMessage,
+        cx: &App,
+    ) -> Div {
         let msg_id = msg.id;
         let local_id = session.state.local_id;
         let Some(edit) = session.ui.rewind_edit.as_ref() else {
@@ -220,10 +226,12 @@ impl AgentPanelView {
             .flex()
             .flex_col()
             .gap_1()
-            .child(
+            .child(with_file_menu(
+                &edit.file_menu,
                 Textarea::new(&edit.input)
                     .token(move |token, _, _| render_inline_token(token, &token_icons)),
-            )
+                cx,
+            ))
             .child(
                 div()
                     .flex()

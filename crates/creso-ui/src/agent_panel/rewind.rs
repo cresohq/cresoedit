@@ -14,6 +14,7 @@ use gpui_kit::{
     AppContext, AsyncWindowContext, Context, Entity, Focusable, PromptLevel, WeakEntity, Window,
 };
 
+use super::file_picker::FileMenuView;
 use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
@@ -25,6 +26,7 @@ pub(super) struct RewindEdit {
     pub(super) input: Entity<TextareaState>,
     pub(super) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
+    pub(in crate::agent_panel) file_menu: Entity<FileMenuView>,
 }
 
 impl CresoWorkspace {
@@ -66,6 +68,9 @@ impl CresoWorkspace {
             state.focus(window, cx);
         });
         let focus = input.focus_handle(cx);
+        let panel = self.agent_panel.downgrade();
+        let workspace = cx.weak_entity();
+        let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
         self.update_agent_ui(local_id, cx, |ui| {
             ui.timeline.set_edit_focus(index, Some(focus));
             ui.rewind_edit = Some(RewindEdit {
@@ -73,6 +78,7 @@ impl CresoWorkspace {
                 input,
                 inline_attachments,
                 header_attachments,
+                file_menu,
             });
         });
         cx.notify();

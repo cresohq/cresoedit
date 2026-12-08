@@ -90,6 +90,22 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },
+  "typing_a_file_mention": {
+    "AgentPanelView": 6,
+    "ChatTabStripView": 1,
+    "CresoWorkspace": 1,
+    "FileMenuView": 5,
+    "FilesView": 1,
+    "PaneView": 1,
+    "SidebarView": 1,
+    "TimelineView": 1,
+    "editor_pane": 1,
+    "render_active_modal": 1,
+    "render_agent_conversation": 6,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 1,
+    "status_bar": 1
+  },
   "typing_single_pane": {
     "AgentPanelView": 2,
     "CresoWorkspace": 3,

@@ -7,6 +7,7 @@ use gpui_kit::component::input::TextareaState;
 use gpui_kit::{AppContext, Context, Entity, Window};
 
 use crate::agent_panel::events::is_cancel_reason;
+use crate::agent_panel::file_picker::FileMenuView;
 use crate::agent_panel::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
@@ -20,6 +21,7 @@ pub(crate) struct QueuedPromptEdit {
     pub(in crate::agent_panel) inline_attachments: HashMap<String, ContextAttachment>,
     header_attachments: Vec<ContextAttachment>,
     pub(crate) resume_queue: bool,
+    pub(in crate::agent_panel) file_menu: Entity<FileMenuView>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -86,6 +88,9 @@ impl CresoWorkspace {
             state.set_value(content, window, cx);
             state.focus(window, cx);
         });
+        let panel = self.agent_panel.downgrade();
+        let workspace = cx.weak_entity();
+        let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
         self.update_agent_ui(local_id, cx, |ui| {
             ui.queue_edit = Some(QueuedPromptEdit {
                 id,
@@ -93,6 +98,7 @@ impl CresoWorkspace {
                 inline_attachments,
                 header_attachments,
                 resume_queue: false,
+                file_menu,
             });
         });
         cx.notify();
