@@ -147,3 +147,95 @@ fn rounds_and_limits_scroll_distance() {
     assert_eq!(clamp_f32_to_scroll_lines(-200.0), -64);
     assert_eq!(clamp_f32_to_scroll_lines(200.0), 64);
 }
+
+/// Metrics at the default font (Menlo-like 7.53 px advance) on a Retina display.
+fn retina_metrics() -> TerminalGridMetrics {
+    TerminalGridMetrics::from_ui_scale(1.0)
+        .with_char_w(7.53)
+        .with_scale_factor(2.0)
+}
+
+#[test]
+fn cell_edges_are_whole_device_pixels_and_never_drift() {
+    for scale in [1.0_f32, 1.5, 2.0] {
+        let metrics = TerminalGridMetrics::from_ui_scale(1.25)
+            .with_char_w(9.41)
+            .with_scale_factor(scale);
+        let mut x = metrics.col_edge(0);
+        for col in 0..240_u16 {
+            let width = metrics.span_width(col, 1);
+            // GPUI rounds explicit widths to device pixels: ours must already be whole.
+            let device = width * scale;
+            assert!(
+                (device - device.round()).abs() < 1e-3,
+                "{width} at {scale}x"
+            );
+            // Summing painted cells lands on the snapped edge, within half a device
+            // pixel of where the font draws the column.
+            x += width;
+            let ideal = f32::from(col + 1) * metrics.char_w;
+            assert!((x - metrics.col_edge(col + 1)).abs() < 1e-3);
+            assert!(
+                (x - ideal).abs() <= 0.5 / scale + 1e-3,
+                "col {col} at {scale}x"
+            );
+        }
+        // A batched span covers the same edges as its single cells.
+        assert!(
+            (metrics.span_width(10, 140) - (metrics.col_edge(150) - metrics.col_edge(10))).abs()
+                < 1e-3
+        );
+        let row_device = metrics.row_height(7) * scale;
+        assert!((row_device - row_device.round()).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn pointer_maps_to_the_painted_cell_on_long_lines() {
+    let metrics = retina_metrics();
+    // Regression: one-cell elements 7.53 px wide were painted 7.5 px wide, so the
+    // pointer over the glyph at column 150 hit an earlier column.
+    for col in [0_u16, 39, 149, 199] {
+        let left = metrics.col_edge(col);
+        let right = metrics.col_edge(col + 1);
+        let middle = f32::midpoint(left, right);
+        for x in [left, middle, right - 0.25] {
+            assert_eq!(
+                metrics.cell_at(x, 1.0, 24, 200),
+                TerminalCellPos::new(0, col)
+            );
+        }
+        assert_eq!(
+            metrics.cell_at(
+                f32::from(col).mul_add(metrics.char_w, metrics.char_w / 2.0),
+                1.0,
+                24,
+                200
+            ),
+            TerminalCellPos::new(0, col)
+        );
+    }
+}
+
+#[test]
+fn pointer_maps_to_the_painted_row_far_down_the_grid() {
+    let metrics = retina_metrics();
+    for row in [0_u16, 12, 39] {
+        let top = metrics.row_edge(row);
+        let bottom = metrics.row_edge(row + 1);
+        for y in [top, f32::midpoint(top, bottom), bottom - 0.25] {
+            assert_eq!(
+                metrics.cell_at(3.0, y, 40, 80),
+                TerminalCellPos::new(row, 0)
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_scale_factors_keep_the_previous_one() {
+    let metrics = retina_metrics();
+    for scale in [f32::NAN, 0.0, -2.0, f32::INFINITY] {
+        assert!((metrics.with_scale_factor(scale).scale_factor - 2.0).abs() < f32::EPSILON);
+    }
+}

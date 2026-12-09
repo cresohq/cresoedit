@@ -139,15 +139,27 @@ pub(super) fn terminal_canvas_width(
     avail
 }
 
+/// Display scale assumed until a window reports its real one.
+const DEFAULT_SCALE_FACTOR: f32 = 1.0;
+
 /// Layout metrics used both for painting the terminal grid and for mouse hit-testing.
 ///
 /// `char_w` must be the same value for PTY column sizing, cell painting, and pointer
 /// hit-testing — otherwise selection highlights drift away from the cursor.
+///
+/// GPUI rounds every explicit width and height to whole device pixels before layout.
+/// A row of one-cell elements `char_w` wide would therefore advance by the rounded
+/// width per cell and drift away from the glyphs the font draws at `col * char_w`.
+/// Cells are painted between [`Self::col_edge`]s instead, which are snapped to the
+/// device-pixel grid once per edge, so the error never exceeds half a device pixel.
+/// [`Self::cell_at`] hit-tests against the same edges.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TerminalGridMetrics {
     pub(super) font_px: f32,
     pub(super) line_h: f32,
     pub(super) char_w: f32,
+    /// Device pixels per logical pixel of the window that paints the grid.
+    pub(super) scale_factor: f32,
 }
 
 impl TerminalGridMetrics {
@@ -159,6 +171,7 @@ impl TerminalGridMetrics {
             font_px: font,
             line_h: line,
             char_w,
+            scale_factor: DEFAULT_SCALE_FACTOR,
         }
     }
 
@@ -173,6 +186,17 @@ impl TerminalGridMetrics {
         self
     }
 
+    /// Sets the window's device scale factor used to snap cell edges.
+    ///
+    /// Non-finite or non-positive values leave the metrics unchanged.
+    #[must_use]
+    pub(super) fn with_scale_factor(mut self, scale_factor: f32) -> Self {
+        if scale_factor.is_finite() && scale_factor > 0.0 {
+            self.scale_factor = scale_factor;
+        }
+        self
+    }
+
     pub(super) fn grid_size(self, width: f32, height: f32) -> (u16, u16) {
         // Floor to whole cells that fit; never force a minimum that exceeds the
         // canvas (over-counted columns clip long lines instead of wrapping).
@@ -183,15 +207,57 @@ impl TerminalGridMetrics {
         (rows, cols)
     }
 
+    /// Left edge of column `col` from the canvas origin, on the device-pixel grid.
+    pub(super) fn col_edge(self, col: u16) -> f32 {
+        snap_to_device_pixels(f32::from(col) * self.char_w, self.scale_factor)
+    }
+
+    /// Top edge of row `row` from the canvas origin, on the device-pixel grid.
+    pub(super) fn row_edge(self, row: u16) -> f32 {
+        snap_to_device_pixels(f32::from(row) * self.line_h, self.scale_factor)
+    }
+
+    /// Painted width of `cols` cells starting at column `start`.
+    ///
+    /// A whole number of device pixels, so GPUI's layout rounding keeps it as is.
+    pub(super) fn span_width(self, start: u16, cols: u16) -> f32 {
+        self.col_edge(start.saturating_add(cols)) - self.col_edge(start)
+    }
+
+    /// Painted height of row `row`.
+    pub(super) fn row_height(self, row: u16) -> f32 {
+        self.row_edge(row.saturating_add(1)) - self.row_edge(row)
+    }
+
+    /// The cell under a point given relative to the canvas origin, clamped to the grid.
     pub(super) fn cell_at(self, x: f32, y: f32, num_rows: u16, num_cols: u16) -> TerminalCellPos {
-        let row_f = (y / self.line_h).floor();
-        let col_f = (x / self.char_w).floor();
-        let max_row = num_rows.saturating_sub(1);
-        let max_col = num_cols.saturating_sub(1);
         TerminalCellPos::new(
-            clamp_f32_to_u16(row_f, 0, max_row),
-            clamp_f32_to_u16(col_f, 0, max_col),
+            snapped_index_at(y, self.line_h, num_rows, |row| self.row_edge(row)),
+            snapped_index_at(x, self.char_w, num_cols, |col| self.col_edge(col)),
         )
+    }
+}
+
+/// Rounds a logical length to whole device pixels like GPUI's layout does
+/// (in device pixels, halves toward zero).
+fn snap_to_device_pixels(logical: f32, scale_factor: f32) -> f32 {
+    let device = logical * scale_factor;
+    (device.abs() - 0.5).ceil().copysign(device) / scale_factor
+}
+
+/// Index of the cell (`0..count`) whose snapped edges contain `pos`.
+///
+/// Snapped edges stay within half a device pixel of `index * size`, so the
+/// unsnapped floor is off by at most one cell.
+fn snapped_index_at(pos: f32, size: f32, count: u16, edge: impl Fn(u16) -> f32) -> u16 {
+    let max = count.saturating_sub(1);
+    let guess = clamp_f32_to_u16(pos / size, 0, max);
+    if guess < max && pos >= edge(guess + 1) {
+        guess + 1
+    } else if guess > 0 && pos < edge(guess) {
+        guess - 1
+    } else {
+        guess
     }
 }
 

@@ -134,6 +134,8 @@ pub(crate) struct TerminalView {
     /// Measured monospace cell width from the active UI font, when available.
     measured_char_w: Option<f32>,
     measured_font: Option<(SharedString, Pixels)>,
+    /// Device scale factor of the window that last painted the grid (snaps cell edges).
+    scale_factor: f32,
     /// The find bar, while it is open.
     find: Option<find::TerminalFind>,
     /// Find in Terminal queries of the project (newest last), shared by every tab.
@@ -166,6 +168,7 @@ impl TerminalView {
             canvas_bounds: Rc::default(),
             measured_char_w: None,
             measured_font: None,
+            scale_factor: 1.0,
             find: None,
             find_history: Vec::new(),
         }
@@ -432,7 +435,8 @@ impl TerminalView {
     }
 
     fn grid_metrics(&self) -> TerminalGridMetrics {
-        let metrics = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale);
+        let metrics = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale)
+            .with_scale_factor(self.scale_factor);
         self.measured_char_w
             .map_or(metrics, |char_w| metrics.with_char_w(char_w))
     }
