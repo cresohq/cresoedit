@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.5.0
+
 ### Agents
 
 - Background commands of Codex, GitHub Copilot, and Qwen Code now show in the chat's **Running in background** strip, like those of Claude Code, and the agent stays open until they end. A Codex command keeps its **Open in terminal** button and can be stopped from the strip. Copilot and Qwen Code do not share the output or take a stop request, so their commands only show while they run. Cursor and OpenCode still show nothing: their CLIs do not report when a background command ends (Cursor does not report starting one either).
