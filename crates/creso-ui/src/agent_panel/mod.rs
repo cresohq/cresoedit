@@ -72,8 +72,6 @@ pub(crate) use state::{AgentSessionState, CliTaskProgress, DormantChoice};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
 
-pub(crate) use dock::AgentDockResizeDrag;
-
 use state::SpeechCancelMode;
 
 /// Window-local multi-agent UI state (composer, selection, scroll timelines, voice dictation,

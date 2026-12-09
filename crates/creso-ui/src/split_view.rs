@@ -45,10 +45,6 @@ pub(crate) struct SplitResizeDrag {
     pub(crate) axis: SplitAxis,
 }
 
-/// Drag token for resizing the sidebar width.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SidebarResizeDrag;
-
 /// Drag token for resizing the bottom terminal height.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TerminalResizeDrag;

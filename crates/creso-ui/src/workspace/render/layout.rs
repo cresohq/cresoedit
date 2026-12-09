@@ -1,15 +1,16 @@
 //! Workspace layout and resize handlers for the editor and side panels.
 
-use creso_core::SidebarPosition;
+use creso_core::{AppConfig, SidebarPosition};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    AppContext, Context, Div, DragMoveEvent, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, StyleRefinement, Styled, div, px,
+    Axis, Context, Div, DragMoveEvent, InteractiveElement, IntoElement, ParentElement,
+    StyleRefinement, Styled, div, px,
 };
 
 use super::CresoWorkspace;
-use crate::agent_panel::{AgentDockResizeDrag, AgentPanelLayout};
-use crate::split_view::{EmptyDragView, SidebarResizeDrag, TerminalResizeDrag};
+use crate::agent_panel::AgentPanelLayout;
+use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
+use crate::split_view::TerminalResizeDrag;
 
 impl CresoWorkspace {
     /// Whether the editor's top-left corner sits under the macOS window controls: no left panel
@@ -109,7 +110,7 @@ impl CresoWorkspace {
         self.mount_agent_panel(agent_layout, cx);
         let center_column = self.render_center_column(cx);
 
-        let mut main_row = Self::render_resizable_workspace_row(cx);
+        let mut main_row = Self::render_workspace_row();
         let theme = cx.theme();
         let border_color = theme.border;
         let accent_color = theme.primary;
@@ -129,19 +130,21 @@ impl CresoWorkspace {
             main_row = main_row
                 .child(self.mounted_sidebar())
                 .child(Self::render_dock_resizer(
-                    "sidebar-resize-handle",
-                    SidebarResizeDrag,
+                    ResizablePanel::Sidebar,
+                    true,
                     border_color,
                     accent_color,
+                    cx,
                 ));
         } else if show_agent_dock && agent_dock_side == SidebarPosition::Left {
             main_row = main_row
                 .child(agent_dock())
                 .child(Self::render_dock_resizer(
-                    "agent-dock-resize-handle",
-                    AgentDockResizeDrag,
+                    ResizablePanel::AgentDock,
+                    true,
                     border_color,
                     accent_color,
+                    cx,
                 ));
         }
 
@@ -151,19 +154,21 @@ impl CresoWorkspace {
         if self.config.sidebar_visible && self.config.sidebar_position == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
-                    "sidebar-resize-handle",
-                    SidebarResizeDrag,
+                    ResizablePanel::Sidebar,
+                    false,
                     border_color,
                     accent_color,
+                    cx,
                 ))
                 .child(self.mounted_sidebar());
         } else if show_agent_dock && agent_dock_side == SidebarPosition::Right {
             main_row = main_row
                 .child(Self::render_dock_resizer(
-                    "agent-dock-resize-handle",
-                    AgentDockResizeDrag,
+                    ResizablePanel::AgentDock,
+                    false,
                     border_color,
                     accent_color,
+                    cx,
                 ))
                 .child(agent_dock());
         }
@@ -181,7 +186,7 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_resizable_workspace_row(cx: &Context<'_, Self>) -> gpui_kit::Stateful<Div> {
+    fn render_workspace_row() -> gpui_kit::Stateful<Div> {
         div()
             .id("workspace-main-row")
             .flex()
@@ -189,63 +194,71 @@ impl CresoWorkspace {
             .flex_1()
             .min_h(px(0.0))
             .w_full()
-            .on_drag_move::<SidebarResizeDrag>(cx.listener(
-                |this, event: &DragMoveEvent<SidebarResizeDrag>, window, cx| {
-                    let scale = this.config.ui_scale.max(0.5);
-                    let raw_width = match this.config.sidebar_position {
-                        SidebarPosition::Left => {
-                            f32::from(event.event.position.x - event.bounds.origin.x)
-                        }
-                        SidebarPosition::Right => {
-                            f32::from(event.bounds.right() - event.event.position.x)
-                        }
-                    };
-                    this.config.set_sidebar_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window, cx);
-                    cx.notify();
-                },
-            ))
-            .on_drop::<SidebarResizeDrag>(cx.listener(|this, _, _, cx| {
-                this.persist_config_async(cx);
-            }))
-            .on_drag_move::<AgentDockResizeDrag>(cx.listener(
-                |this, event: &DragMoveEvent<AgentDockResizeDrag>, window, cx| {
-                    let scale = this.config.ui_scale.max(0.5);
-                    let raw_width = match this.config.agent_dock_position() {
-                        SidebarPosition::Left => {
-                            f32::from(event.event.position.x - event.bounds.origin.x)
-                        }
-                        SidebarPosition::Right => {
-                            f32::from(event.bounds.right() - event.event.position.x)
-                        }
-                    };
-                    this.config.set_agent_dock_width(raw_width / scale);
-                    this.sync_terminal_grid_size(window, cx);
-                    cx.notify();
-                },
-            ))
-            .on_drop::<AgentDockResizeDrag>(cx.listener(|this, _, _, cx| {
-                this.persist_config_async(cx);
-            }))
     }
 
-    fn render_dock_resizer<D: 'static>(
-        id: &'static str,
-        drag: D,
+    /// The handle between the sidebar or the Agent Dock and the editor. `on_left` is the
+    /// panel's side, so moving the handle away from that edge makes the panel wider.
+    fn render_dock_resizer(
+        panel: ResizablePanel,
+        on_left: bool,
         border_color: gpui_kit::Hsla,
         accent_color: gpui_kit::Hsla,
+        cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        div()
-            .id(id)
-            .flex()
-            .items_center()
-            .justify_center()
-            .w(px(6.0))
-            .h_full()
-            .flex_shrink_0()
-            .cursor_col_resize()
-            .hover(move |s| s.bg(accent_color.opacity(0.25)))
-            .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyDragView))
-            .child(div().w(px(1.0)).h_full().bg(border_color))
+        let id = match panel {
+            ResizablePanel::Sidebar => "sidebar-resize-handle",
+            ResizablePanel::AgentDock => "agent-dock-resize-handle",
+        };
+        let (start, resize, end) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        resize_handle(
+            id,
+            Axis::Horizontal,
+            border_color,
+            accent_color,
+            ResizeCallbacks {
+                start: Box::new(move |cx| {
+                    start
+                        .upgrade()
+                        .map_or(0.0, |this| panel.width(&this.read(cx).config))
+                }),
+                resize: Box::new(move |start, travel, window, cx| {
+                    let _ = resize.update(cx, |this, cx| {
+                        let width = resized(start, travel, on_left, this.config.ui_scale);
+                        let old = panel.width(&this.config);
+                        if (panel.set_width(&mut this.config, width) - old).abs() > f32::EPSILON {
+                            this.sync_terminal_grid_size(window, cx);
+                            cx.notify();
+                        }
+                    });
+                }),
+                end: Box::new(move |cx| {
+                    let _ = end.update(cx, |this, cx| this.persist_config_async(cx));
+                }),
+            },
+        )
+    }
+}
+
+/// A side panel whose width a handle changes.
+#[derive(Clone, Copy)]
+enum ResizablePanel {
+    Sidebar,
+    AgentDock,
+}
+
+impl ResizablePanel {
+    const fn width(self, config: &AppConfig) -> f32 {
+        match self {
+            Self::Sidebar => config.sidebar_width,
+            Self::AgentDock => config.agent_dock_width,
+        }
+    }
+
+    /// Stores `width` (clamped) and returns the stored width.
+    const fn set_width(self, config: &mut AppConfig, width: f32) -> f32 {
+        match self {
+            Self::Sidebar => config.set_sidebar_width(width),
+            Self::AgentDock => config.set_agent_dock_width(width),
+        }
     }
 }
