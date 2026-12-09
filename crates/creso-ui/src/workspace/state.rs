@@ -139,6 +139,8 @@ pub(crate) struct SearchWorkspaceState {
     pub(crate) pending_replace: Option<String>,
     /// Files the last Replace All could not change, shown until dismissed or the next replace.
     pub(crate) replace_failures: Option<search::ReplaceFailures>,
+    /// Find in File ↑/↓ history of the project, shared by every file's find bar.
+    pub(crate) file_find_history: crate::file_find::FileFindHistory,
     /// Cached off-thread `Path::is_dir` status for saved projects shown in the Projects panel.
     pub(crate) project_exists: HashMap<PathBuf, bool>,
 }

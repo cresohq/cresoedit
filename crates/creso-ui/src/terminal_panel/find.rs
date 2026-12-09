@@ -4,6 +4,7 @@
 //! background executor; while output streams, the poller refreshes the matches at most every
 //! [`REFRESH_DELAY`].
 
+mod history;
 mod matches;
 
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use std::time::Duration;
 
 use creso_terminal::{TerminalMatch, TerminalSession, TerminalText, find_matches};
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::{
     AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
@@ -23,6 +24,7 @@ use crate::actions::{
     CloseFileFind, CycleFindField, DismissModal, FindInTerminal, ToggleSearchMatchCase,
 };
 use crate::file_find::{FindRow, render_find_row};
+use crate::workspace::input_history::FieldHistoryCursor;
 use matches::FindMatches;
 pub(super) use matches::RowHit;
 
@@ -44,6 +46,8 @@ pub(super) struct TerminalFind {
     text: Option<(u64, Arc<TerminalText>)>,
     /// The scheduled or running search; replacing it cancels the old one.
     search: Option<Task<()>>,
+    /// Up/Down browse state of the query field (the entries live in the view).
+    history_cursor: FieldHistoryCursor,
     _subscription: Subscription,
 }
 
@@ -71,6 +75,7 @@ impl TerminalView {
                         if let Some(find) = this.find.as_mut() {
                             find.query_text = value;
                         }
+                        this.abandon_find_browse();
                         this.start_find_search(true, None, cx);
                         cx.notify();
                     }
@@ -85,6 +90,7 @@ impl TerminalView {
                 matches: FindMatches::default(),
                 text: None,
                 search: None,
+                history_cursor: FieldHistoryCursor::default(),
                 _subscription: subscription,
             }
         });
@@ -109,8 +115,9 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Closes the find bar and gives the focus back to the terminal.
+    /// Closes the find bar (remembering its query) and gives the focus back to the terminal.
     pub(super) fn close_find(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.remember_find_query(cx);
         if self.find.take().is_some() {
             self.focus_handle.focus(window, cx);
             cx.notify();
@@ -229,6 +236,7 @@ impl TerminalView {
 
     /// Moves to the next or previous match and scrolls it into view.
     fn step_find(&mut self, forward: bool, cx: &mut Context<'_, Self>) {
+        self.remember_find_query(cx);
         let Some(find) = self.find.as_mut() else {
             return;
         };
@@ -291,6 +299,18 @@ impl TerminalView {
                 .shadow_md()
                 .occlude()
                 .on_click(|_, _, cx| cx.stop_propagation())
+                // Capture the field's MoveUp/MoveDown (no-ops in a single-line input) to walk
+                // its history, like Project Search.
+                .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                    if this.navigate_find_history(true, window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+                .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                    if this.navigate_find_history(false, window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
                 .on_action(cx.listener(|this, _: &CloseFileFind, window, cx| {
                     this.close_find(window, cx);
                 }))

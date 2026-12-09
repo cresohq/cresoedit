@@ -202,6 +202,7 @@ impl CresoWorkspace {
             selected_hit: None,
             pending_replace: None,
             replace_failures: None,
+            file_find_history: crate::file_find::FileFindHistory::default(),
             project_exists: HashMap::new(),
         }
     }

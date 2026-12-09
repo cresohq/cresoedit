@@ -1,4 +1,5 @@
 //! In-file search controls backed by the editor's native search session.
+mod history;
 mod options;
 
 use std::borrow::Cow;
@@ -9,7 +10,10 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{BufferPoint, EditorState, Input, InputEvent, InputState, Position, RopeExt as _},
+    input::{
+        BufferPoint, EditorState, Input, InputEvent, InputState, MoveDown, MoveUp, Position,
+        RopeExt as _,
+    },
 };
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, Focusable, InteractiveElement,
@@ -24,6 +28,8 @@ use crate::actions::{
 };
 use crate::workspace::CresoWorkspace;
 use creso_projects::SearchPattern;
+pub(crate) use history::FileFindHistory;
+use history::{FileFindHistoryNav, FindField};
 use options::{FindOptions, expand_replacement};
 
 /// Large enough that gpui-base clamps surrounding padding to half the viewport,
@@ -35,6 +41,8 @@ pub(crate) struct FileFind {
     replacement: Entity<InputState>,
     /// Regex and Whole word toggles of this find bar (Match case lives in the editor session).
     options: FindOptions,
+    /// Up/Down browse state of the two fields (the entries live in the workspace).
+    history_nav: FileFindHistoryNav,
     _subscriptions: [Subscription; 2],
 }
 
@@ -48,6 +56,7 @@ impl FileFind {
             move |ws, input, event: &InputEvent, window, cx| {
                 match event {
                     InputEvent::Change => {
+                        ws.abandon_file_find_browse(doc_id, FindField::Query);
                         let query = input.read(cx).value();
                         ws.apply_find_query(doc_id, &query, None, cx);
                     }
@@ -62,18 +71,21 @@ impl FileFind {
         let replace_events = cx.subscribe_in(
             &replacement,
             window,
-            move |ws, input, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
+            move |ws, input, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => ws.abandon_file_find_browse(doc_id, FindField::Replacement),
+                InputEvent::PressEnter { .. } => {
                     let replacement = input.read(cx).value();
                     ws.replace_find_matches(doc_id, &replacement, false, window, cx);
                     cx.notify();
                 }
+                _ => {}
             },
         );
         Self {
             query,
             replacement,
             options: FindOptions::default(),
+            history_nav: FileFindHistoryNav::default(),
             _subscriptions: [query_events, replace_events],
         }
     }
@@ -201,6 +213,16 @@ fn replace_and_advance(
 }
 
 impl CresoWorkspace {
+    fn abandon_file_find_browse(&mut self, id: DocumentId, field: FindField) {
+        if let Some(find) = self
+            .editors
+            .get_mut(&id)
+            .and_then(|slot| slot.find.as_mut())
+        {
+            find.history_nav.abandon_browse(field);
+        }
+    }
+
     /// Searches the editor for `query`, compiled with the find bar's Regex and Whole word
     /// toggles. `case_insensitive` defaults to the editor's current case mode.
     fn apply_find_query(
@@ -252,13 +274,14 @@ impl CresoWorkspace {
 
     /// Replaces the current match (and moves on) or every match, with the bar's options.
     fn replace_find_matches(
-        &self,
+        &mut self,
         id: DocumentId,
         replacement: &str,
         all: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        history::remember(self, id, &[FindField::Query, FindField::Replacement], cx);
         let Some(slot) = self.editors.get(&id) else {
             return;
         };
@@ -289,6 +312,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        history::remember(self, id, &[FindField::Query], cx);
         crate::workspace::navigation::step_recording_far_jump(
             self,
             id,
@@ -329,12 +353,19 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Closes the find bar of `id`, remembering what its fields hold.
     pub(crate) fn close_file_find(
-        &self,
+        &mut self,
         id: DocumentId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let fields: &[FindField] = if self.config.find_mode.shows_replacement() {
+            &[FindField::Query, FindField::Replacement]
+        } else {
+            &[FindField::Query]
+        };
+        history::remember(self, id, fields, cx);
         if let Some(slot) = self.editors.get(&id) {
             slot.state.update(cx, |ed, cx| {
                 ed.close_search(cx);
@@ -366,6 +397,18 @@ impl CresoWorkspace {
             .p_1()
             .bg(cx.theme().secondary)
             .on_click(|_, _, cx| cx.stop_propagation())
+            // Capture the fields' MoveUp/MoveDown (no-ops in a single-line input) to walk
+            // their history, like Project Search.
+            .capture_action(cx.listener(move |this, _: &MoveUp, window, cx| {
+                if history::navigate(this, id, true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(move |this, _: &MoveDown, window, cx| {
+                if history::navigate(this, id, false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(move |this, _: &CloseFileFind, window, cx| {
                 this.close_file_find(id, window, cx);
             }))

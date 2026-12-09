@@ -92,6 +92,8 @@ pub(crate) enum TerminalViewEvent {
     RerunTask(TaskRun),
     /// PTY spawn failed and should also surface in the workspace status notice.
     Error(String),
+    /// The find bar remembered a new query: the project session should be saved.
+    FindHistoryChanged,
 }
 
 /// A single live PTY terminal tab inside the bottom terminal panel.
@@ -134,6 +136,8 @@ pub(crate) struct TerminalView {
     measured_font: Option<(SharedString, Pixels)>,
     /// The find bar, while it is open.
     find: Option<find::TerminalFind>,
+    /// Find in Terminal queries of the project (newest last), shared by every tab.
+    find_history: Vec<String>,
 }
 
 impl EventEmitter<TerminalViewEvent> for TerminalView {}
@@ -163,6 +167,7 @@ impl TerminalView {
             measured_char_w: None,
             measured_font: None,
             find: None,
+            find_history: Vec::new(),
         }
     }
 

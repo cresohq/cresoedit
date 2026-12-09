@@ -1,6 +1,5 @@
 //! Project-wide search inputs and async search execution.
 
-mod history;
 mod replace_all;
 mod replace_report;
 mod stream;
@@ -20,7 +19,6 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use tracing::warn;
 
-use self::history::{ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry};
 use self::replace_all::{
     OpenBufferOutcome, OpenBufferReplaceResult, OpenBufferSnapshot, ProjectReplaceRequest,
     replace_in_snapshots,
@@ -32,7 +30,11 @@ use self::stream::{
 };
 use super::CresoWorkspace;
 use super::git_worktree::set_editor_value_preserving_view;
+use super::search_history::{
+    ProjectSearchHistoryNav, SearchHistoryField, remember_search_entry, step_history,
+};
 use crate::actions::SearchToggle;
+use crate::file_find::FileFindHistory;
 use crate::git_panel::SidebarTab;
 
 /// Debounce delay so typing does not restart a full-project scan on every keystroke.
@@ -129,7 +131,8 @@ impl CresoWorkspace {
         }
     }
 
-    /// Restores Project Search fields and history from the per-workspace session.
+    /// Restores Project Search fields and history (and the Find in File / Find in Terminal
+    /// history) from the per-workspace session.
     pub(crate) fn restore_project_search_session(
         &mut self,
         session: ProjectSearchSession,
@@ -141,6 +144,11 @@ impl CresoWorkspace {
         inputs.include_history = session.include_history;
         inputs.exclude_history = session.exclude_history;
         inputs.history_nav = ProjectSearchHistoryNav::default();
+        self.search.file_find_history = FileFindHistory {
+            query: session.find_history,
+            replacement: session.replace_history,
+        };
+        self.restore_terminal_find_history(session.terminal_find_history, cx);
         self.search.prefs.options = SearchOptions {
             case_sensitive: session.case_sensitive,
             regex: session.regex,
@@ -158,7 +166,8 @@ impl CresoWorkspace {
         });
     }
 
-    /// Snapshot of the current Project Search fields + history for `projects.toml`.
+    /// Snapshot of the current Project Search fields + history (and the Find in File / Find in
+    /// Terminal history) for `projects.toml`.
     pub(crate) fn current_project_search_session(&self, cx: &App) -> ProjectSearchSession {
         let inputs = &self.search.inputs;
         ProjectSearchSession {
@@ -171,6 +180,9 @@ impl CresoWorkspace {
             query_history: inputs.query_history.clone(),
             include_history: inputs.include_history.clone(),
             exclude_history: inputs.exclude_history.clone(),
+            find_history: self.search.file_find_history.query.clone(),
+            replace_history: self.search.file_find_history.replacement.clone(),
+            terminal_find_history: self.terminal_find_history(cx),
         }
     }
 
@@ -224,14 +236,8 @@ impl CresoWorkspace {
             SearchHistoryField::Include => self.search.inputs.include_history.clone(),
             SearchHistoryField::Exclude => self.search.inputs.exclude_history.clone(),
         };
-        let next = {
-            let cursor = self.search.inputs.history_nav.cursor_mut(field);
-            if older {
-                cursor.older(&entries, &current)
-            } else {
-                cursor.newer(&entries)
-            }
-        };
+        let cursor = self.search.inputs.history_nav.cursor_mut(field);
+        let next = step_history(&entries, cursor, &current, older);
         let Some(value) = next else {
             return;
         };

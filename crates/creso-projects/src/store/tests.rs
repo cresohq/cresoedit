@@ -109,6 +109,9 @@ fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
                 query_history: vec![String::from("FIXME"), String::from("TODO")],
                 include_history: vec![String::from("*.rs")],
                 exclude_history: Vec::new(),
+                find_history: vec![String::from("fn main")],
+                replace_history: vec![String::from("fn start")],
+                terminal_find_history: vec![String::from("error"), String::from("warning")],
             },
             editor: EditorSession::default(),
         },
@@ -125,6 +128,9 @@ fn add_pin_persist_and_reload_projects() -> Result<(), Box<dyn Error>> {
     assert_eq!(first.expanded_dirs.len(), 1);
     assert_eq!(first.search.query, "TODO");
     assert_eq!(first.search.query_history, vec!["FIXME", "TODO"]);
+    assert_eq!(first.search.find_history, vec!["fn main"]);
+    assert_eq!(first.search.replace_history, vec!["fn start"]);
+    assert_eq!(first.search.terminal_find_history, vec!["error", "warning"]);
     assert!(first.search.regex && first.search.whole_word && !first.search.case_sensitive);
 
     let filtered = reloaded.filter_projects("alpha");
@@ -289,5 +295,65 @@ fn project_file_written_with_a_layout_reads_in_an_older_schema() -> Result<(), B
     let entry = old.projects.first().ok_or("project missing")?;
     assert_eq!(entry.name, "demo");
     assert_eq!(entry.open_files, vec![proj.join("a.rs")]);
+    Ok(())
+}
+
+#[test]
+fn project_file_without_find_histories_still_loads() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    fs::write(
+        &store_path,
+        "[[projects]]\nname = \"old\"\nroot_path = \"/tmp/old\"\n\n\
+         [projects.search]\nquery = \"TODO\"\nquery_history = [\"TODO\"]\n",
+    )?;
+    let store = ProjectStore::load(store_path)?;
+    let entry = store
+        .sorted_projects()
+        .into_iter()
+        .next()
+        .ok_or("project missing")?;
+    assert_eq!(entry.search.query_history, vec!["TODO"]);
+    assert_eq!(entry.search.find_history, Vec::<String>::new());
+    assert_eq!(entry.search.replace_history, Vec::<String>::new());
+    assert_eq!(entry.search.terminal_find_history, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn find_histories_are_clamped_when_saved() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let proj = temp.path().join("demo");
+    fs::create_dir_all(&proj)?;
+    let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+    store.add_or_open(&proj)?;
+    let many: Vec<String> = (0..60).map(|i| format!("q{i}")).collect();
+    let session = ProjectSession {
+        search: super::ProjectSearchSession {
+            find_history: many.clone(),
+            replace_history: vec![String::from("  "), "x".repeat(600)],
+            terminal_find_history: many,
+            ..super::ProjectSearchSession::default()
+        },
+        ..ProjectSession::default()
+    };
+    assert!(store.update_session(&proj, session));
+    let entry = store
+        .sorted_projects()
+        .into_iter()
+        .next()
+        .ok_or("project missing")?;
+    let search = &entry.search;
+    assert_eq!(search.find_history.len(), super::MAX_SEARCH_HISTORY);
+    assert_eq!(search.find_history.first().map(String::as_str), Some("q10"));
+    assert_eq!(
+        search.terminal_find_history.len(),
+        super::MAX_SEARCH_HISTORY
+    );
+    assert_eq!(search.replace_history.len(), 1);
+    assert_eq!(
+        search.replace_history.first().map(String::len),
+        Some(super::MAX_SEARCH_HISTORY_ENTRY_BYTES)
+    );
     Ok(())
 }
