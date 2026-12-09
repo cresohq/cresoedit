@@ -168,7 +168,7 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 ## Performance
 
-CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing.
+CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing. Fixes we make to the UI stack go back upstream to [gpui-kit](https://github.com/longbridge/gpui-kit) and [gpui-fast](https://github.com/longbridge/gpui-fast).
 
 Release builds are checked against fixed budgets with `./scripts/bench.sh --check-budgets`:
 
