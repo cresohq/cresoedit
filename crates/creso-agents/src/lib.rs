@@ -44,8 +44,9 @@ pub use model::{
     ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
     ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
     PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, ScheduledPrompt,
-    ScheduledPromptQueue, ScheduledWakeup, SessionSummary, ToolCallInfo, ToolCallStatus,
-    UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, collect_chat_edited_files,
+    ScheduledPromptQueue, ScheduledWakeup, SessionSummary, SubagentInfo, SubagentState,
+    ToolCallEntry, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
+    WakeupChange, collect_chat_edited_files, group_tool_calls, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use oneshot::{

@@ -10,6 +10,8 @@ fn tool(name: &str, summary: &str, status: ToolCallStatus, files: &[&str]) -> To
         output: None,
         status,
         touched_files: files.iter().map(PathBuf::from).collect(),
+        subagent: None,
+        parent_call_id: None,
     }
 }
 

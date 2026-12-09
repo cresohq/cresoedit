@@ -3,9 +3,10 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// Execution status of a single agent tool call rendered in the chat timeline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToolCallStatus {
     /// Tool call announced but not yet executing.
+    #[default]
     Pending,
     /// Tool call currently running.
     Running,
@@ -16,7 +17,7 @@ pub enum ToolCallStatus {
 }
 
 /// Structured representation of a tool execution (shell command, file edit, search, etc.).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolCallInfo {
     /// Provider-assigned identifier for correlating incremental updates.
     pub call_id: String,
@@ -30,6 +31,42 @@ pub struct ToolCallInfo {
     pub status: ToolCallStatus,
     /// Workspace files touched by this tool call (clickable in CresoEdit).
     pub touched_files: Vec<PathBuf>,
+    /// Set when this call hands work to a subagent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent: Option<super::SubagentInfo>,
+    /// The launch call of the subagent that made this call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_call_id: Option<String>,
+}
+
+impl ToolCallInfo {
+    /// Applies a later update of the same call. Partial updates can omit the tool name, title,
+    /// output, and subagent details, so only the fields they carry replace the known ones.
+    pub fn merge_update(&mut self, incoming: Self) {
+        self.status = incoming.status;
+        if !incoming.name.is_empty() {
+            self.name = incoming.name;
+        }
+        if !incoming.summary.is_empty() {
+            self.summary = incoming.summary;
+        }
+        if incoming.output.is_some() {
+            self.output = incoming.output;
+        }
+        for path in incoming.touched_files {
+            if !self.touched_files.contains(&path) {
+                self.touched_files.push(path);
+            }
+        }
+        match (&mut self.subagent, incoming.subagent) {
+            (Some(known), Some(update)) => known.merge(update),
+            (known @ None, update) => *known = update,
+            (Some(_), None) => {}
+        }
+        if incoming.parent_call_id.is_some() {
+            self.parent_call_id = incoming.parent_call_id;
+        }
+    }
 }
 
 /// Semantic intent of an approval option shown in the inline permission bar.

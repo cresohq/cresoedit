@@ -288,6 +288,8 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         output,
         status,
         touched_files,
+        subagent: None,
+        parent_call_id: None,
     }
 }
 

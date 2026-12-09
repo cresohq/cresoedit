@@ -20,6 +20,7 @@ use super::mapping::{
     parse_plan_todos, session_usage_update, todos_to_json,
 };
 use super::steering::{STEERING_METHOD, steering_outcome, steering_params};
+use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
@@ -52,6 +53,8 @@ struct AcpEventLoopState {
     task_stops: HashMap<u64, String>,
     /// `_session/steering` request IDs and the queue ID of the message each one carries.
     steers: HashMap<u64, u64>,
+    /// Subagent launches and the links to their work.
+    subagents: SubagentRouter,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -109,6 +112,7 @@ fn run_acp_event_loop(
 ) {
     let mut state = AcpEventLoopState {
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
+        subagents: SubagentRouter::for_provider(spec.provider),
         ..AcpEventLoopState::default()
     };
     let mut stderr_tail: Vec<String> = Vec::new();
@@ -554,7 +558,30 @@ fn handle_acp_notification(
                 forward_async_task_event(local_id, event, state, event_tx);
                 return;
             }
+            let parent = match state.subagents.route(params, remote_session_id) {
+                Route::Main => None,
+                Route::Child(launch) => Some(launch),
+                Route::Drop => return,
+                Route::Launches(launches) => {
+                    for tool_call in launches {
+                        let _ = event_tx.send_blocking(AgentEvent::ToolCallUpdated {
+                            local_id,
+                            tool_call,
+                        });
+                    }
+                    return;
+                }
+            };
             if let Some(mut event) = map_session_update(local_id, remote_session_id, params) {
+                match &mut event {
+                    AgentEvent::ToolCallUpdated { tool_call, .. } => {
+                        state.subagents.annotate(update, tool_call);
+                        tool_call.parent_call_id.clone_from(&parent);
+                    }
+                    // A subagent's text and thinking stay inside its block.
+                    _ if parent.is_some() => return,
+                    _ => {}
+                }
                 let (wakeup, task_outputs) = match &mut event {
                     AgentEvent::ToolCallUpdated { tool_call, .. } => (
                         state.wakeups.observe(update, tool_call, SystemTime::now()),

@@ -9,6 +9,7 @@ mod models;
 mod plan;
 mod session;
 mod steering;
+mod subagents;
 mod transport;
 
 pub(crate) use models::probe_acp_models;

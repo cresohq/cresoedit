@@ -20,6 +20,7 @@ use super::mapping::{
     thread_name,
 };
 use super::models::codex_effort_option;
+use super::subagents::CodexSubagents;
 use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
 use crate::oneshot::oneshot_model_choice;
@@ -55,6 +56,7 @@ struct CodexSessionState {
     stderr_tail: Vec<String>,
     commands: commands::CodexCommands,
     terminals: BackgroundTerminals,
+    subagents: CodexSubagents,
 }
 
 /// Runs a complete Codex App-Server session lifecycle on a dedicated background thread.
@@ -170,7 +172,8 @@ pub(crate) fn run_codex_session(
     }
 }
 
-/// Handles thread-level notifications that do not belong to a turn; returns whether it did.
+/// Handles subagent and thread-level notifications that do not belong to a turn; returns
+/// whether it did.
 fn apply_session_notification(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
@@ -180,6 +183,12 @@ fn apply_session_notification(
     state: &mut CodexSessionState,
     event_tx: &Sender<AgentEvent>,
 ) -> bool {
+    if state
+        .subagents
+        .forward(local_id, method, params, &state.thread_id, event_tx)
+    {
+        return true;
+    }
     match method {
         "thread/name/updated" => {
             if params.get("threadId").and_then(Value::as_str) == Some(&state.thread_id)
@@ -303,6 +312,7 @@ fn initialize_codex_session(
         stderr_tail: Vec::new(),
         commands: commands::CodexCommands::default(),
         terminals: BackgroundTerminals::new(output_dir_for(local_id)),
+        subagents: CodexSubagents::default(),
     };
     if !spec.oneshot_text {
         state

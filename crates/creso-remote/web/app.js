@@ -12,6 +12,7 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { renderMarkdown } from "/markdown.js";
+import { groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
 import {
   readAloudKey,
@@ -1267,11 +1268,12 @@ function fillChatTimeline(container, detail) {
     }
 
     if (msg.tool_calls && msg.tool_calls.length > 0) {
-      if (msg.tool_calls.length > 2) {
-        wrap.append(buildToolCallGroup(msg.id, msg.tool_calls));
+      const entries = groupToolCalls(msg.tool_calls);
+      if (entries.length > 2) {
+        wrap.append(buildToolCallGroup(msg.id, msg.tool_calls, entries));
       } else {
-        for (const tc of msg.tool_calls) {
-          wrap.append(buildToolCallElement(msg.id, tc));
+        for (const entry of entries) {
+          wrap.append(buildToolEntryElement(msg.id, entry));
         }
       }
     }
@@ -1426,7 +1428,52 @@ function buildConnectingPrompt(item) {
   return message;
 }
 
-function buildToolCallGroup(msgId, toolCalls) {
+function buildToolEntryElement(msgId, entry) {
+  return entry.launch
+    ? buildSubagentElement(msgId, entry.launch, entry.children)
+    : buildToolCallElement(msgId, entry.call);
+}
+
+function toolStatusIcon(status) {
+  return status === "Completed" ? "✓" : status === "Failed" ? "✕" : status === "Running" ? "⟳" : "…";
+}
+
+function buildSubagentElement(msgId, launch, children) {
+  const info = launch.subagent || {};
+  const key = `${msgId}:subagent:${launch.call_id}`;
+  const details = document.createElement("details");
+  details.className = "collapsible subagent";
+  details.open = state.expandedDetails.has(key);
+  details.addEventListener("toggle", () => trackDetailToggle(key, details.open));
+
+  const { title, detail } = subagentHeading(launch, children);
+
+  const sum = document.createElement("summary");
+  const left = el("div", "tool-summary-left");
+  left.append(
+    el("span", "", toolStatusIcon(subagentStatus(launch, children))),
+    el("span", "tool-name", `🤖 ${title}`),
+    el("span", "tool-desc", detail),
+  );
+  sum.append(left);
+  details.append(sum);
+
+  const body = el("div", "collapsible-body subagent-body");
+  if (info.prompt) {
+    body.append(el("div", "subagent-section", `Prompt\n${info.prompt}`));
+  }
+  for (const child of children) {
+    body.append(buildToolCallElement(msgId, child));
+  }
+  const answer = info.answer || launch.output;
+  if (answer) {
+    body.append(el("div", "subagent-section", `Answer\n${answer}`));
+  }
+  details.append(body);
+  return details;
+}
+
+function buildToolCallGroup(msgId, toolCalls, entries) {
   const key = `${msgId}:toolgroup`;
   const group = document.createElement("details");
   group.className = "tool-group";
@@ -1451,8 +1498,8 @@ function buildToolCallGroup(msgId, toolCalls) {
   group.append(sum);
 
   const list = el("div", "tool-group-list");
-  for (const tc of toolCalls) {
-    list.append(buildToolCallElement(msgId, tc));
+  for (const entry of entries) {
+    list.append(buildToolEntryElement(msgId, entry));
   }
   group.append(list);
   return group;
@@ -1467,16 +1514,8 @@ function buildToolCallElement(msgId, tc) {
 
   const sum = document.createElement("summary");
   const left = el("div", "tool-summary-left");
-  const icon =
-    tc.status === "Completed"
-      ? "✓"
-      : tc.status === "Failed"
-        ? "✕"
-        : tc.status === "Running"
-          ? "⟳"
-          : "…";
   left.append(
-    el("span", "", icon),
+    el("span", "", toolStatusIcon(tc.status)),
     el("span", "tool-name", tc.name || "tool"),
     el("span", "tool-desc", tc.summary || ""),
   );

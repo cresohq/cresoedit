@@ -407,23 +407,8 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
     }
 }
 
-/// Partial updates can omit the original tool name, title, and output.
 fn merge_tool_call(existing: &mut ToolCallInfo, incoming: ToolCallInfo) {
-    existing.status = incoming.status;
-    if !incoming.name.is_empty() {
-        existing.name = incoming.name;
-    }
-    if !incoming.summary.is_empty() {
-        existing.summary = incoming.summary;
-    }
-    if incoming.output.is_some() {
-        existing.output = incoming.output;
-    }
-    for path in incoming.touched_files {
-        if !existing.touched_files.contains(&path) {
-            existing.touched_files.push(path);
-        }
-    }
+    existing.merge_update(incoming);
 }
 
 fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {

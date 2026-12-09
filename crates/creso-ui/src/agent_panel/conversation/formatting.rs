@@ -152,5 +152,39 @@ pub(super) fn summarize_tool_calls(calls: &[ToolCallInfo]) -> (String, ToolCallS
     }
 }
 
+/// Heading of a subagent block: `Subagent · Explore`, then its task when it adds something.
+pub(super) fn subagent_heading(launch: &ToolCallInfo) -> (String, Option<String>) {
+    let info = launch.subagent.clone().unwrap_or_default();
+    let title = info.title();
+    let task = [info.task.trim(), launch.summary.trim()]
+        .into_iter()
+        .find(|text| !text.is_empty() && !text.eq_ignore_ascii_case(info.label.trim()))
+        .filter(|text| !generic_launch_title(text))
+        .map(tool_call_preview);
+    (title, task)
+}
+
+/// Titles that only name the launch tool, not the task.
+fn generic_launch_title(text: &str) -> bool {
+    [
+        "task",
+        "agent",
+        "subagent",
+        "spawn_subagent",
+        "run invoke_subagent",
+    ]
+    .iter()
+    .any(|generic| text.eq_ignore_ascii_case(generic))
+}
+
+/// `1 tool call`, `3 tool calls`.
+pub(super) fn tool_call_count(count: usize) -> String {
+    if count == 1 {
+        String::from("1 tool call")
+    } else {
+        format!("{count} tool calls")
+    }
+}
+
 #[cfg(test)]
 mod tests;

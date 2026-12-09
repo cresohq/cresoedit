@@ -36,6 +36,8 @@ fn working_session() -> AgentSessionState {
         output: None,
         status: ToolCallStatus::Running,
         touched_files: Vec::new(),
+        subagent: None,
+        parent_call_id: None,
     });
     session
 }

@@ -9,6 +9,7 @@ mod provider;
 mod scheduled;
 mod session;
 mod settings;
+mod subagent;
 mod tool_call;
 mod usage;
 
@@ -24,6 +25,7 @@ pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};
 pub use scheduled::{ScheduledPrompt, ScheduledPromptQueue};
 pub use session::{AgentRunState, SessionSummary};
 pub use settings::{AccountProfile, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo};
+pub use subagent::{SubagentInfo, SubagentState, ToolCallEntry, group_tool_calls, subagent_status};
 pub use tool_call::{
     PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo, ToolCallStatus,
 };
