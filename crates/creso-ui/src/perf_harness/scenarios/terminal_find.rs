@@ -54,6 +54,11 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     });
     assert!(focused, "the terminal did not take the focus");
 
+    // Input sent before the shell shows its prompt is echoed twice, which adds a match.
+    wait_for(&harness, cx, "the shell prompt", |terminal| {
+        !terminal.visible_text().trim().is_empty()
+    });
+
     // Enough output to push the first match far up into the scrollback.
     cx.simulate_input(
         harness.window,
