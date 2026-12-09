@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.6.0
+
 ### Agents
 
 - Sign in to Antigravity with Google from Settings or chat. Open the sign-in link in your browser, then paste the authorization code or callback URL back into CresoEdit.
