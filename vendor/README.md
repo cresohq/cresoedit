@@ -62,8 +62,13 @@ Other patches merged upstream on 2026-12-09 (after `v0.13.0`, so not in a releas
 - `TextViewState::is_parsing`: [longbridge/gpui-kit#4474](https://github.com/longbridge/gpui-kit/pull/4474).
   Upstream keeps `MAX_SYNC_FULL_REPLACE_BYTES` private, so making it `pub` stays local.
 - Indent guides through blank and wrapped lines:
-  [longbridge/gpui-kit#4485](https://github.com/longbridge/gpui-kit/pull/4485). The active
-  guide, its colors and `indent_guide_size` stay local for now.
+  [longbridge/gpui-kit#4485](https://github.com/longbridge/gpui-kit/pull/4485).
+- Active indent guide of the block at the cursor:
+  [longbridge/gpui-kit#4488](https://github.com/longbridge/gpui-kit/pull/4488). Upstream paints
+  it with its own colors; our guide color (`border.opacity(0.65)`) and `indent_guide_size`
+  stay local for now.
+- `pointer_modifiers` (modifier-hover and modifier-click while the window is inactive, macOS):
+  [longbridge/gpui-kit#4489](https://github.com/longbridge/gpui-kit/pull/4489).
 
 ## `gpui-fast` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
