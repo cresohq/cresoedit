@@ -48,14 +48,15 @@ CARGO_TARGET_DIR="$PWD/target" cargo test --manifest-path vendor/gpui-base/Cargo
 **History:** patched 0.11.0 (`152a88d` → `cfcfb08`), re-applied to 0.12.0. The 0.12 re-apply
 needed hand-resolving only the import, relayout, module and state-field hunks.
 
-**Upstream:** the windowing change is proposed as
-[longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
-`default_rope`), approved on 2026-12-08 including the cell-grid check (`28d3d36`), which is
-applied here too. Once a release contains it, the windowing hunks can go.
+**Upstream:** the windowing change was merged as
+[longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) on 2026-12-09
+(without `default_rope`, including the cell-grid check `28d3d36`, which is applied here too).
+Once a release contains it, the windowing hunks can go.
 
-Other patches proposed upstream (status 2026-12-09):
+Other patches merged upstream on 2026-12-09 (after `v0.13.0`, so not in a release yet):
 
-- `indent_tab_size()`: [longbridge/gpui-kit#4473](https://github.com/longbridge/gpui-kit/pull/4473).
+- `indent_tab_size()`: [longbridge/gpui-kit#4473](https://github.com/longbridge/gpui-kit/pull/4473)
+  (the name may still change before the release).
   `syntax_styles` was taken out of that PR after review (upstream prefers no resolved-style
   API) and stays local.
 - `TextViewState::is_parsing`: [longbridge/gpui-kit#4474](https://github.com/longbridge/gpui-kit/pull/4474).
