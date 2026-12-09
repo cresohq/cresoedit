@@ -1,6 +1,55 @@
 //! The line under an agent CLI account that says how it is signed in.
 
-use creso_agents::AccountProfile;
+use creso_agents::{AccountProfile, ProviderId};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, button::Button};
+use gpui_kit::{Context, Div, ParentElement as _, Styled as _, div};
+
+use crate::agent_registry::SharedCliState;
+use crate::workspace::CresoWorkspace;
+
+pub(super) fn render_single_account_switch_block(
+    ws: &CresoWorkspace,
+    provider: ProviderId,
+    installed: bool,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let theme = cx.theme();
+    let hint = account_hint(ws.agent_state(cx).profiles.active_profile(provider));
+    let running = cx
+        .try_global::<SharedCliState>()
+        .and_then(|cli| cli.cli_tasks.get(&provider))
+        .is_some_and(|task| task.running);
+
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .pt_2()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .text_xs()
+                .child(div().text_color(theme.foreground).child("Account"))
+                .child(
+                    div()
+                        .text_color(theme.muted_foreground)
+                        .child(hint.to_owned()),
+                ),
+        )
+        .child(
+            Button::new(("settings-agy-switch-account", provider as usize))
+                .small()
+                .disabled(!installed || running)
+                .label("Sign In with Google")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.trigger_agent_account_login(provider, None, window, cx);
+                })),
+        )
+}
 
 /// Shown when the account has no hint of its own: the CLI then uses the sign-in it keeps itself,
 /// in the Keychain on macOS and in its own files elsewhere.

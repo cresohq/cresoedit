@@ -192,11 +192,13 @@ fn probe_cli_version(provider: ProviderId, binary: &Path) -> Result<Option<Strin
 mod binary_identity;
 #[cfg(test)]
 mod detection_tests;
+mod login_input;
 mod update_check;
 mod update_command;
 
 use update_check::enrich_update_availability;
 
+pub use login_input::AccountLogin;
 pub use update_command::update_shell_command;
 
 /// Probes all built-in CLI providers in order.
@@ -220,13 +222,13 @@ pub fn spawn_install_cli(
     tx: Sender<CliTaskEvent>,
 ) {
     let command = provider.install_shell_command().to_owned();
-    spawn_streaming_shell_task(
+    let _ = spawn_streaming_shell_task(
         provider,
         command,
         Vec::new(),
         custom_override,
-        "Installed",
-        "Install failed",
+        ("Installed", "Install failed"),
+        None,
         tx,
     );
 }
@@ -239,34 +241,33 @@ pub fn spawn_update_cli(
     tx: Sender<CliTaskEvent>,
 ) {
     let command = update_shell_command(provider, current_status);
-    spawn_streaming_shell_task(
+    let _ = spawn_streaming_shell_task(
         provider,
         command,
         Vec::new(),
         custom_override,
-        "Updated",
-        "Update failed",
+        ("Updated", "Update failed"),
+        None,
         tx,
     );
 }
 
-/// Spawns the provider's native account login / account switch flow in the background (which opens
-/// the system browser for OAuth authentication).
+/// Spawns the provider's native account login or account switch flow in the background.
 ///
 /// # Errors
 ///
-/// Returns an error when the provider requires an interactive terminal for sign-in.
+/// Returns an error when the provider requires a separate terminal or the worker cannot start.
 pub fn spawn_account_login(
     provider: ProviderId,
     binary_path: &Path,
     profile: Option<&AccountProfile>,
     custom_override: Option<PathBuf>,
     tx: Sender<CliTaskEvent>,
-) -> Result<(), AgentError> {
+) -> Result<AccountLogin, AgentError> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
     let quoted = shell_quote(&binary_path.display().to_string());
     let command = match provider {
-        ProviderId::Antigravity => format!("{quoted} acp --login"),
+        ProviderId::Antigravity => format!("exec {quoted} acp --login"),
         ProviderId::Claude => format!("{quoted} --cli auth login"),
         ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => format!("{quoted} login"),
         ProviderId::Grok => format!("{quoted} login || {quoted} login --device-auth"),
@@ -277,16 +278,25 @@ pub fn spawn_account_login(
             )));
         }
     };
+    let (login, input) = if provider == ProviderId::Antigravity {
+        let (sender, receiver) = async_channel::bounded(1);
+        (AccountLogin::Code(sender), Some(receiver))
+    } else {
+        (AccountLogin::Browser, None)
+    };
     spawn_streaming_shell_task(
         provider,
         command,
         env_overrides,
         custom_override,
-        "Account authentication finished",
-        "Account authentication failed",
+        (
+            "Account authentication finished",
+            "Account authentication failed",
+        ),
+        input,
         tx,
-    );
-    Ok(())
+    )?;
+    Ok(login)
 }
 
 /// Explains how to sign in from a terminal, naming the profile directory for isolated accounts.
@@ -379,13 +389,14 @@ fn spawn_streaming_shell_task(
     shell_command: String,
     env_overrides: Vec<(String, String)>,
     custom_override: Option<PathBuf>,
-    ok_prefix: &'static str,
-    err_prefix: &'static str,
+    labels: (&'static str, &'static str),
+    input: Option<async_channel::Receiver<String>>,
     tx: Sender<CliTaskEvent>,
-) {
-    let _ = thread::Builder::new()
+) -> std::io::Result<()> {
+    thread::Builder::new()
         .name(format!("creso-cli-{}", provider.as_str()))
         .spawn(move || {
+            let (ok_prefix, err_prefix) = labels;
             let _ = tx.send_blocking(CliTaskEvent::LogLine {
                 provider,
                 line: format!("$ {shell_command}"),
@@ -395,7 +406,11 @@ fn spawn_streaming_shell_task(
             cmd.arg("-c")
                 .arg(&shell_command)
                 .env("PATH", enriched_path_env())
-                .stdin(Stdio::null())
+                .stdin(if input.is_some() {
+                    Stdio::piped()
+                } else {
+                    Stdio::null()
+                })
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
             for (k, v) in &env_overrides {
@@ -433,7 +448,10 @@ fn spawn_streaming_shell_task(
                 })
             });
 
-            let wait_result = child.wait();
+            let wait_result = match input.as_ref() {
+                Some(input) => login_input::wait_for_login(&mut child, input),
+                None => child.wait(),
+            };
             if let Some(handle) = stdout_handle {
                 let _ = handle.join();
             }
@@ -475,7 +493,8 @@ fn spawn_streaming_shell_task(
                     });
                 }
             }
-        });
+        })
+        .map(|_| ())
 }
 
 fn run_probe_command(

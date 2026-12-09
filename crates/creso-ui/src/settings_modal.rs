@@ -59,6 +59,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
+    pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
     pub(crate) skills: SkillSettings,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.

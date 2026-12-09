@@ -16,7 +16,6 @@ use crate::workspace::CresoWorkspace;
 mod account_hint;
 mod status_badge;
 
-use account_hint::account_hint;
 use status_badge::format_cli_status_badge;
 
 const CODEX_NETWORK_LABEL: &str = "Codex network access";
@@ -155,7 +154,6 @@ impl CresoWorkspace {
             .and_then(|cli| cli.cli_statuses.get(&provider));
         let installed = status.is_some_and(CliStatus::is_installed);
         let needs_update = status.is_some_and(CliStatus::needs_update);
-        let can_update = status.is_some_and(CliStatus::can_update_in_app);
         let task = cx
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider));
@@ -171,13 +169,7 @@ impl CresoWorkspace {
         } else {
             theme.warning
         };
-        let cmd_preview = if can_update {
-            format!("Update cmd: {}", update_shell_command(provider, status))
-        } else if installed {
-            String::from("Update this installation outside CresoEdit.")
-        } else {
-            format!("Install cmd: {}", provider.install_shell_command())
-        };
+        let cmd_preview = cli_command_preview(provider, status);
 
         let mut card = div()
             .flex()
@@ -249,10 +241,12 @@ impl CresoWorkspace {
         if let Some(t) = task
             && (!t.logs.is_empty() || t.last_result.is_some())
         {
-            card = card.child(Self::render_provider_task_log(t, cx));
+            card = card.child(Self::render_provider_task_log(provider, t, cx));
         }
 
-        card
+        card.children(super::account_login::render_account_code_form(
+            self, provider, cx,
+        ))
     }
 
     fn render_provider_cli_actions(
@@ -363,17 +357,25 @@ impl CresoWorkspace {
         }
     }
 
-    fn render_provider_task_log(task: &CliTaskProgress, cx: &Context<'_, Self>) -> Div {
+    fn render_provider_task_log(
+        provider: ProviderId,
+        task: &CliTaskProgress,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let tail: String = task
             .logs
             .iter()
-            .rev()
-            .take(8)
-            .cloned()
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
+            .skip(task.logs.len().saturating_sub(8))
+            .map(|line| {
+                if provider == ProviderId::Antigravity
+                    && line.starts_with("https://accounts.google.com/")
+                {
+                    format!("[Open Google sign-in]({line})")
+                } else {
+                    line.clone()
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let mut log_box = div()
@@ -398,7 +400,7 @@ impl CresoWorkspace {
             log_box = log_box.child(
                 div().text_xs().text_color(theme.muted_foreground).child(
                     gpui_kit::component::text::TextView::markdown(
-                        "settings-cli-task-log",
+                        ("settings-cli-task-log", provider as usize),
                         crate::agent_panel::conversation::linkify_markdown_urls(&tail),
                     )
                     .selectable(true)
@@ -428,7 +430,7 @@ impl CresoWorkspace {
         let terminal_hint = provider.terminal_login_hint();
         if !provider.supports_isolated_profiles() {
             return terminal_hint.map_or_else(
-                || self.render_single_account_switch_block(provider, installed, cx),
+                || account_hint::render_single_account_switch_block(self, provider, installed, cx),
                 |hint| {
                     div()
                         .pt_2()
@@ -508,59 +510,6 @@ impl CresoWorkspace {
         }
 
         block
-    }
-
-    fn render_single_account_switch_block(
-        &self,
-        provider: ProviderId,
-        installed: bool,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let theme = cx.theme();
-        let fg = theme.foreground;
-        let muted = theme.muted_foreground;
-        let hover_bg = theme.secondary_hover;
-        let hint = account_hint(self.agent_state(cx).profiles.active_profile(provider));
-
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .pt_2()
-            .border_t_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child("Account"),
-                    )
-                    .child(div().text_xs().text_color(muted).child(hint.to_owned())),
-            )
-            .child(
-                div()
-                    .id(("settings-agy-switch-account", provider as usize))
-                    .px_2()
-                    .py_1()
-                    .rounded_sm()
-                    .bg(theme.secondary)
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_xs()
-                    .text_color(if installed { fg } else { muted })
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_bg))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.trigger_agent_account_login(provider, None, cx);
-                    }))
-                    .child("Switch Account (Browser)"),
-            )
     }
 
     fn render_isolated_profile_row(
@@ -675,8 +624,13 @@ impl CresoWorkspace {
                 .text_color(if installed { fg } else { muted })
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.trigger_agent_account_login(provider, Some(prof_id_login.as_str()), cx);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.trigger_agent_account_login(
+                        provider,
+                        Some(prof_id_login.as_str()),
+                        window,
+                        cx,
+                    );
                 }))
                 .child(if profile.account_hint.is_some() {
                     "Sign In Again"
@@ -702,5 +656,15 @@ impl CresoWorkspace {
             );
         }
         row_actions
+    }
+}
+
+fn cli_command_preview(provider: ProviderId, status: Option<&CliStatus>) -> String {
+    if status.is_some_and(CliStatus::can_update_in_app) {
+        format!("Update cmd: {}", update_shell_command(provider, status))
+    } else if status.is_some_and(CliStatus::is_installed) {
+        String::from("Update this installation outside CresoEdit.")
+    } else {
+        format!("Install cmd: {}", provider.install_shell_command())
     }
 }
