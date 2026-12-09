@@ -15,6 +15,7 @@ new version heading.
 ### Editor
 
 - Resizing the Agent Dock or the sidebar by dragging its edge is smooth again. Before, every mouse movement redrew the whole window, including the file tree, the terminal, and every visible chat message.
+- Resizing the Agent Dock or the sidebar next to a soft-wrapped file, like a Markdown changelog, is smooth again with JetBrains Mono and other fonts whose character width is not a round number at the chosen size. Every new width measured each long line through the text shaper again; lines with arrows or key symbols (`→`, `⌘`, `▶`) did so in every font.
 - Find in File and Find in Terminal remember recent searches, like Project Search: `↑` and `↓` in the find field walk back through earlier queries, and `↓` past the newest one brings back what you were typing. A query is remembered when you step through matches (`Enter`, the arrows) or close the bar with it. Find in File's Replace field keeps its own list of replacements. The history belongs to the project, is shared by all its files (and by all terminal tabs), and is still there after a restart.
 
 ### Terminal
