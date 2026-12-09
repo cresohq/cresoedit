@@ -31,8 +31,11 @@ pub(crate) fn fold_at_cursor(
     };
     editor.update(cx, |editor, cx| {
         let line = cursor_line(editor);
-        if let Some(start) = fold_target(editor.fold_candidates(), editor.folded_ranges(), line)
-            && editor.set_folded(start, true, cx)
+        if let Some(start) = fold_target(
+            editor.fold_candidates(),
+            editor.display_map().folded_ranges(),
+            line,
+        ) && editor.set_folded(start, true, cx)
         {
             reveal_cursor(editor, line, window, cx);
         }
@@ -45,7 +48,9 @@ pub(crate) fn unfold_at_cursor(ws: &mut CresoWorkspace, _: &mut Window, cx: &mut
         return;
     };
     editor.update(cx, |editor, cx| {
-        if let Some(start) = unfold_target(editor.folded_ranges(), cursor_line(editor)) {
+        if let Some(start) =
+            unfold_target(editor.display_map().folded_ranges(), cursor_line(editor))
+        {
             editor.set_folded(start, false, cx);
         }
     });
@@ -84,7 +89,7 @@ fn reveal_cursor(
     window: &mut Window,
     cx: &mut Context<'_, EditorState>,
 ) {
-    if let Some(start) = visible_line(editor.folded_ranges(), line) {
+    if let Some(start) = visible_line(editor.display_map().folded_ranges(), line) {
         let offset = editor.text().line_end_offset(start);
         let position = editor.text().offset_to_position(offset);
         editor.set_cursor_position(position, window, cx);
