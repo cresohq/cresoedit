@@ -1,8 +1,9 @@
-//! Browseable project-search field history (query / include / exclude).
+//! Browseable search field history: Project Search (query / include / exclude), Find in File
+//! (find / replace), and Find in Terminal.
 //!
 //! Pure logic — no GPUI. Entry lists are persisted per project in
-//! [`creso_projects::ProjectSearchSession`]; this module only tracks the Up/Down
-//! browse cursor and draft for each field.
+//! [`creso_projects::ProjectSearchSession`]; this module records entries and tracks the
+//! Up/Down browse cursor and draft for each field.
 
 use crate::workspace::input_history::FieldHistoryCursor;
 
@@ -62,6 +63,34 @@ pub(crate) fn remember_search_entry(entries: &mut Vec<String>, value: &str) -> b
     true
 }
 
+/// Records a submitted `value` in `entries` and ends browsing in `cursor`.
+///
+/// Returns `true` when the list changed, so the caller only saves the session then.
+pub(crate) fn record_history_entry(
+    entries: &mut Vec<String>,
+    cursor: &mut FieldHistoryCursor,
+    value: &str,
+) -> bool {
+    cursor.abandon_browse();
+    remember_search_entry(entries, value)
+}
+
+/// One Up (`older`) or Down step through `entries` for a field showing `current`.
+///
+/// Returns the value to show, or `None` when there is nothing further in that direction.
+pub(crate) fn step_history(
+    entries: &[String],
+    cursor: &mut FieldHistoryCursor,
+    current: &str,
+    older: bool,
+) -> Option<String> {
+    if older {
+        cursor.older(entries, current)
+    } else {
+        cursor.newer(entries)
+    }
+}
+
 /// Clips a history value to [`MAX_SEARCH_HISTORY_ENTRY_BYTES`] on a char boundary.
 pub(crate) fn clip_history_entry(value: &str) -> String {
     if value.len() <= MAX_SEARCH_HISTORY_ENTRY_BYTES {
@@ -78,8 +107,37 @@ pub(crate) fn clip_history_entry(value: &str) -> String {
 mod tests {
     use super::{
         MAX_SEARCH_HISTORY, MAX_SEARCH_HISTORY_ENTRY_BYTES, clip_history_entry,
-        remember_search_entry,
+        record_history_entry, remember_search_entry, step_history,
     };
+    use crate::workspace::input_history::FieldHistoryCursor;
+
+    #[test]
+    fn record_ends_browsing_and_reports_changes() {
+        let mut entries = vec!["old".into(), "new".into()];
+        let mut cursor = FieldHistoryCursor::default();
+        assert_eq!(
+            step_history(&entries, &mut cursor, "draft", true).as_deref(),
+            Some("new")
+        );
+        assert!(!record_history_entry(&mut entries, &mut cursor, "new"));
+        // Browsing ended: Down has no draft to return to.
+        assert_eq!(step_history(&entries, &mut cursor, "new", false), None);
+        assert!(record_history_entry(&mut entries, &mut cursor, "old"));
+        assert_eq!(entries, vec!["new", "old"]);
+    }
+
+    #[test]
+    fn step_browses_older_then_back_to_draft() {
+        let entries = vec!["a".into(), "b".into()];
+        let mut cursor = FieldHistoryCursor::default();
+        let mut step = |older| step_history(&entries, &mut cursor, "typing", older);
+        assert_eq!(step(true).as_deref(), Some("b"));
+        assert_eq!(step(true).as_deref(), Some("a"));
+        assert_eq!(step(true), None);
+        assert_eq!(step(false).as_deref(), Some("b"));
+        assert_eq!(step(false).as_deref(), Some("typing"));
+        assert_eq!(step(false), None);
+    }
 
     #[test]
     fn remember_skips_empty_and_duplicate_tail() {

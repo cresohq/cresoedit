@@ -37,7 +37,7 @@ mod git_submodules;
 mod git_worktree;
 mod image_tools;
 mod image_viewer;
-mod input_history;
+pub(crate) mod input_history;
 mod lifecycle;
 pub(crate) use lifecycle::StartupNotice;
 #[cfg(test)]
@@ -51,6 +51,7 @@ mod project;
 pub(crate) mod pull_requests;
 mod render;
 mod search;
+pub(crate) mod search_history;
 mod select_all_occurrences;
 mod selection_occurrences;
 pub(crate) mod sidebar;

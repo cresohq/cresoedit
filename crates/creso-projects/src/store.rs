@@ -26,7 +26,8 @@ const MAX_SEARCH_HISTORY_ENTRY_BYTES: usize = 512;
 /// Number of recent commit messages kept for each repository.
 const MAX_COMMIT_HISTORY: usize = 50;
 
-/// Per-project Project Search sidebar state (last fields, toggles, and ↑/↓ history).
+/// Per-project search state: the Project Search sidebar (last fields, toggles, and ↑/↓
+/// history) and the ↑/↓ history of Find in File and Find in Terminal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectSearchSession {
@@ -48,6 +49,12 @@ pub struct ProjectSearchSession {
     pub include_history: Vec<String>,
     /// Recent exclude patterns (newest last).
     pub exclude_history: Vec<String>,
+    /// Recent Find in File queries, shared by every file of the project (newest last).
+    pub find_history: Vec<String>,
+    /// Recent Find in File replacements (newest last).
+    pub replace_history: Vec<String>,
+    /// Recent Find in Terminal queries, shared by every terminal tab (newest last).
+    pub terminal_find_history: Vec<String>,
 }
 
 impl ProjectSearchSession {
@@ -59,6 +66,9 @@ impl ProjectSearchSession {
         clamp_history_list(&mut self.query_history);
         clamp_history_list(&mut self.include_history);
         clamp_history_list(&mut self.exclude_history);
+        clamp_history_list(&mut self.find_history);
+        clamp_history_list(&mut self.replace_history);
+        clamp_history_list(&mut self.terminal_find_history);
     }
 }
 

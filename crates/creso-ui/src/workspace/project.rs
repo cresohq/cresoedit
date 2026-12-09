@@ -138,7 +138,7 @@ impl CresoWorkspace {
         Some((root, session))
     }
 
-    pub(super) fn save_active_project_session(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn save_active_project_session(&self, cx: &mut Context<'_, Self>) {
         if let Some((root, session)) = self.active_project_session_parts(cx) {
             app_state::update_project_session(&root, session, cx);
         }

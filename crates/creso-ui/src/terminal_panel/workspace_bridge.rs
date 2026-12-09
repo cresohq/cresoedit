@@ -2,7 +2,7 @@
 
 use async_channel::Receiver;
 use creso_agents::BackgroundTaskState;
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
+use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::{FollowedTask, TerminalLayoutProps, TerminalView, TerminalViewEvent};
 use crate::actions::ToggleTerminal;
@@ -62,6 +62,17 @@ impl CresoWorkspace {
         self.terminal
             .update(cx, |term, cx| term.open(props, window, cx));
         cx.notify();
+    }
+
+    /// The terminal find bar's remembered queries, for the project session.
+    pub(crate) fn terminal_find_history(&self, cx: &App) -> Vec<String> {
+        self.terminal.read(cx).find_history().to_vec()
+    }
+
+    /// Hands the opened project's remembered queries to the terminal find bar.
+    pub(crate) fn restore_terminal_find_history(&self, entries: Vec<String>, cx: &mut App) {
+        self.terminal
+            .update(cx, |term, _| term.set_find_history(entries));
     }
 
     /// Opens the find bar of the terminal panel, showing the panel first when it is hidden.
@@ -147,6 +158,11 @@ impl CresoWorkspace {
             }
             TerminalViewEvent::RunTaskRequested => {
                 crate::tasks::open_run_task_picker(self, window, cx);
+            }
+            TerminalViewEvent::FindHistoryChanged => {
+                if self.explorer.tree.is_some() {
+                    self.save_active_project_session(cx);
+                }
             }
             TerminalViewEvent::Error(message) => {
                 self.set_error(message.clone());

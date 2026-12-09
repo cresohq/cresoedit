@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Find in File and Find in Terminal remember recent searches, like Project Search: `↑` and `↓` in the find field walk back through earlier queries, and `↓` past the newest one brings back what you were typing. A query is remembered when you step through matches (`Enter`, the arrows) or close the bar with it. Find in File's Replace field keeps its own list of replacements. The history belongs to the project, is shared by all its files (and by all terminal tabs), and is still there after a restart.
+
 ## 2.5.0
 
 ### Agents
