@@ -52,6 +52,7 @@ impl AgentPanelView {
                     .accessibility_label(format!("{label}, {summary}"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.update_agent_ui(local_id, cx, |ui| {
+                            ui.timeline.hold_position();
                             if !ui.expanded_tools.remove(&msg_id) {
                                 ui.expanded_tools.insert(msg_id);
                             }
@@ -159,6 +160,7 @@ impl AgentPanelView {
                 .accessibility_label(format!("{title}, {status}"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.update_agent_ui(local_id, cx, |ui| {
+                        ui.timeline.hold_position();
                         if !ui.expanded_tool_calls.remove(&key) {
                             ui.expanded_tool_calls.insert(key);
                         }
