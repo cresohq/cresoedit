@@ -250,8 +250,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .label("Switch Account")
-                .on_click(self.workspace_listener(move |this, _, _, cx| {
-                    this.trigger_agent_account_login(provider, None, cx);
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
+                    this.trigger_agent_account_login(provider, None, window, cx);
                 }))
                 .into_any_element()
         }
@@ -410,6 +410,7 @@ impl AgentPanelView {
                                     this.trigger_agent_account_login(
                                         provider,
                                         profile_id.as_deref(),
+                                        window,
                                         cx,
                                     );
                                 }

@@ -228,6 +228,7 @@ impl CresoWorkspace {
             color_picker_extensions_input,
             remote_port_input,
             remote_public_url_input,
+            account_code_form: None,
             skills: SkillSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),

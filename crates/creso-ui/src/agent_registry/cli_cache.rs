@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_agents::{
-    AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis, probe_account_hint,
-    spawn_account_login, spawn_install_cli, spawn_update_cli,
+    AccountLogin, AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis,
+    probe_account_hint, spawn_account_login, spawn_install_cli, spawn_update_cli,
 };
 use gpui_kit::{App, BorrowAppContext, Global, Task};
 
@@ -266,7 +266,7 @@ impl SharedCliState {
         provider: ProviderId,
         profile_id: Option<&str>,
         cx: &mut App,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<AccountLogin>, String> {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
             return Err(String::from("CLI service unavailable."));
         }
@@ -286,19 +286,19 @@ impl SharedCliState {
         let result = cx.update_global::<Self, _>(|state, _| {
             let entry = state.cli_tasks.entry(provider).or_default();
             if entry.running {
-                return Ok(false);
+                return Ok(None);
             }
             let tx = state.cli_task_tx.clone();
-            spawn_account_login(provider, &binary, profile.as_ref(), custom, tx)
+            let login = spawn_account_login(provider, &binary, profile.as_ref(), custom, tx)
                 .map_err(|err| err.to_string())?;
             entry.running = true;
             entry.action_label = format!("Signing into {}…", provider.display_name());
             entry.login_profile_id = profile.as_ref().map(|p| p.id.clone());
             entry.logs.clear();
             entry.last_result = None;
-            Ok(true)
+            Ok(Some(login))
         });
-        if matches!(result, Ok(true)) {
+        if matches!(result, Ok(Some(_))) {
             notify_all_windows(cx);
         }
         result

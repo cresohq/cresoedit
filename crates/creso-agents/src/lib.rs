@@ -27,9 +27,9 @@ pub use chat_store::{
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
-    detect_all_clis, detect_cli, enriched_path_env, infer_install_method, probe_account_hint,
-    probe_cursor_models, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
-    update_shell_command,
+    AccountLogin, detect_all_clis, detect_cli, enriched_path_env, infer_install_method,
+    probe_account_hint, probe_cursor_models, resolve_binary, spawn_account_login,
+    spawn_install_cli, spawn_update_cli, update_shell_command,
 };
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};

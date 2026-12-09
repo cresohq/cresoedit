@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(unix)]
+mod login;
+
 #[test]
 fn infers_install_methods_from_path() {
     assert_eq!(

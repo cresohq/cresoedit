@@ -2,9 +2,10 @@
 
 use std::path::PathBuf;
 
-use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
-use gpui_kit::{App, Context};
+use creso_agents::{ALL_PROVIDERS, AccountLogin, CliStatus, ProviderId};
+use gpui_kit::{App, Context, Window};
 
+use super::account_login::{AccountCodeForm, agent_settings_mut};
 use crate::agent_registry::SharedCliState;
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
@@ -102,16 +103,26 @@ impl CresoWorkspace {
         &mut self,
         provider: ProviderId,
         profile_id: Option<&str>,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         match SharedCliState::trigger_account_login(provider, profile_id, cx) {
-            Ok(true) => {
+            Ok(Some(AccountLogin::Browser)) => {
                 self.set_info(format!(
                     "Opening {} login flow in your browser…",
                     provider.display_name()
                 ));
             }
-            Ok(false) => {}
+            Ok(Some(AccountLogin::Code(sender))) => {
+                if agent_settings_mut(self).is_none() {
+                    self.open_agent_settings(window, cx);
+                }
+                let form = AccountCodeForm::new(sender, window, cx);
+                if let Some(settings) = agent_settings_mut(self) {
+                    settings.account_code_form = Some(form);
+                }
+            }
+            Ok(None) => {}
             Err(err) => {
                 self.set_error(err);
             }
