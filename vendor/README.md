@@ -30,7 +30,6 @@ Files that differ from the published crate:
 | `src/input/mod.rs`, `src/input/editor/lsp/mod.rs`, `src/input/editor/lsp/overlay.rs` | `Lsp::completion_insert_handler`: the host can expand an accepted completion item itself (text plus selections, one undo step), used for snippets. |
 | `src/input/editor/indent.rs` | `indent_tab_size()`: public getter for the editor's indent settings. |
 | `src/input/editor/lsp/pointer_modifiers.rs` (new), `src/input/editor/lsp/{hover.rs,definitions.rs,mod.rs}`, `src/input/mod.rs`, `Cargo.toml` (`NSEvent` feature), `src/input/base/state.rs` (test) | `pointer_modifiers`: while the window is inactive, modifier-hover and modifier-click read the current keyboard state from AppKit (`+[NSEvent modifierFlags]`) instead of the mouse event, whose flags lack the held Cmd key once another app (the browser opened by a Cmd-click) is active. Unchanged for active windows and on other platforms. Tests: `pointer_modifiers::tests`, `modifier_hover_follows_links_while_the_window_is_inactive`. |
-| `src/input/base/state.rs` (`folded_ranges`) | Read-only access to the folded ranges, so Fold / Unfold at the cursor can pick the innermost open or folded range. |
 | `src/input/editor/search.rs`, `src/input/mod.rs` | `SearchQueryMatcher`: a host matcher that finds the search matches instead of the built-in literal search (`set_search_query_with_matcher`; `set_search_query` keeps it), and `replace_all_search_matches_with` for a replacement per match. Find in File uses them for regex and whole-word search with `$1` replacements; highlights and the minimap read the same matches. Test: `a_host_matcher_replaces_the_literal_search_until_removed`. |
 | `src/text/state.rs` | `TextViewState::is_parsing` (a full replacement over the synchronous limit waits for its background parse) and a public `MAX_SYNC_FULL_REPLACE_BYTES`, so the agent chat timeline keeps a long answer's height provisional until its Markdown is parsed. Test: `is_parsing_covers_only_pending_large_replacements`. |
 
@@ -52,7 +51,18 @@ needed hand-resolving only the import, relayout, module and state-field hunks.
 **Upstream:** the windowing change is proposed as
 [longbridge/gpui-kit#4348](https://github.com/longbridge/gpui-kit/pull/4348) (without
 `default_rope`), approved on 2026-12-08 including the cell-grid check (`28d3d36`), which is
-applied here too. Once a release contains it, only `default_rope` remains local.
+applied here too. Once a release contains it, the windowing hunks can go.
+
+Other patches proposed upstream (status 2026-12-09):
+
+- `indent_tab_size()`: [longbridge/gpui-kit#4473](https://github.com/longbridge/gpui-kit/pull/4473).
+  `syntax_styles` was taken out of that PR after review (upstream prefers no resolved-style
+  API) and stays local.
+- `TextViewState::is_parsing`: [longbridge/gpui-kit#4474](https://github.com/longbridge/gpui-kit/pull/4474).
+  Upstream keeps `MAX_SYNC_FULL_REPLACE_BYTES` private, so making it `pub` stays local.
+- Indent guides through blank and wrapped lines:
+  [longbridge/gpui-kit#4485](https://github.com/longbridge/gpui-kit/pull/4485). The active
+  guide, its colors and `indent_guide_size` stay local for now.
 
 ## `gpui-fast` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
@@ -78,6 +88,9 @@ cargo test --locked -p creso-ui --lib vendor_patch_tests
 By hand: buttons show their pressed look while held; clicks, double clicks, drags (tabs, files),
 text selection, menus, and tooltips work as before.
 
+**Upstream:** proposed as [longbridge/gpui-fast#246](https://github.com/longbridge/gpui-fast/pull/246)
+(logic in `fast/press.rs`, approved on 2026-12-09). Once a release contains it, drop this patch.
+
 **Upgrading:** `gpui-kit`, `gpui-base`, and `gpui-component` depend on `gpui-fast`; the vendored copy
 must have exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast is not
 used" otherwise). Copy the new release over `vendor/gpui-fast` (without `Cargo.lock`, `.cargo-ok`,
@@ -99,6 +112,9 @@ an input, the Agent Dock, the editor panes) on every press of such a button (#15
 **Testing:** as for `gpui-fast` above; `vendor_patch_tests` also checks that a press keeps the
 tooltip dismissed until the pointer leaves, and that a press on a button its click removed ends
 when the pointer moves away.
+
+**Upstream:** merged as [longbridge/gpui-kit#4475](https://github.com/longbridge/gpui-kit/pull/4475)
+on 2026-12-09. Drop this patch with the first `gpui-kit` release that contains it.
 
 **Upgrading:** `gpui-component`, `gpui-kit` and the vendored `gpui-base` must have the same version
 (see the checklist below). Copy the new release over `vendor/gpui-component`, commit it
@@ -153,6 +169,11 @@ copy files in the Explorer and paste them in both file managers, under Wayland a
 (`docs/linux-port.md`). With the macOS shortcut style and **Capture desktop shortcuts** on, under
 KDE Plasma (Wayland): `Super+I`, `Super+P`, `Super+L` reach CresoEdit, and clicking another window
 gives them back to the desktop.
+
+**Upstream:** the clipboard part belongs in Zed's GPUI (gpui-fast only takes retained-mode
+changes) and is open there: [zed-industries/zed#66625](https://github.com/zed-industries/zed/pull/66625)
+(reading copied files) and [zed-industries/zed#53825](https://github.com/zed-industries/zed/pull/53825)
+(writing them). The keyboard shortcuts inhibit is not proposed upstream.
 
 **Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
 exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux
