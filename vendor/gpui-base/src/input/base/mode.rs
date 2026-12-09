@@ -56,6 +56,8 @@ pub(crate) enum LayoutMode {
         /// Automatic delimiter ranges, adjusted with document edits.
         auto_closed_pairs: super::auto_close::AutoClosedPairs,
         auto_close: bool,
+        /// CresoEdit patch: typing an opener with a selection wraps it.
+        surround_selection: bool,
         smart_indent: bool,
     },
 }
@@ -94,6 +96,7 @@ impl LayoutMode {
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
             auto_close: true,
+            surround_selection: false,
             smart_indent: true,
         }
     }
@@ -168,6 +171,26 @@ impl LayoutMode {
     pub(super) fn set_auto_close(&mut self, enabled: bool) {
         if let Self::CodeEditor { auto_close, .. } = self {
             *auto_close = enabled;
+        }
+    }
+
+    /// CresoEdit patch: whether typing an opener wraps the selection.
+    pub(super) fn is_surround_selection(&self) -> bool {
+        matches!(
+            self,
+            Self::CodeEditor {
+                surround_selection: true,
+                ..
+            }
+        )
+    }
+
+    pub(super) fn set_surround_selection(&mut self, enabled: bool) {
+        if let Self::CodeEditor {
+            surround_selection, ..
+        } = self
+        {
+            *surround_selection = enabled;
         }
     }
 
@@ -481,6 +504,7 @@ mod tests {
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
             auto_close: false,
+            surround_selection: false,
             smart_indent: false,
         };
         assert_eq!(mode.line_number(), false);

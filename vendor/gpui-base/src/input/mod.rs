@@ -90,6 +90,9 @@ mod state;
 // CresoEdit patch: sticky scroll.
 #[path = "base/sticky_scroll.rs"]
 mod sticky_scroll;
+// CresoEdit patch: typing an opener wraps the selection.
+#[path = "base/surround.rs"]
+mod surround;
 #[path = "base/tab_stops.rs"]
 mod tab_stops;
 mod textarea;

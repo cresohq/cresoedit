@@ -111,6 +111,7 @@ impl CresoWorkspace {
         if show_whitespace_changed {
             self.sync_all_editor_show_whitespace(window, cx);
         }
+        self.sync_all_editor_surround_selection(cx);
         self.sync_all_editor_indent_guides(window, cx);
         self.sync_all_editor_sticky_scroll(cx);
         self.sync_terminal_grid_size(window, cx);
@@ -165,6 +166,7 @@ impl CresoWorkspace {
         if show_whitespace_changed {
             self.sync_all_editor_show_whitespace(window, cx);
         }
+        self.sync_all_editor_surround_selection(cx);
         self.sync_all_editor_indent_guides(window, cx);
         self.sync_all_editor_sticky_scroll(cx);
         self.reapply_keybindings(cx);

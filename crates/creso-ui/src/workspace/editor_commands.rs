@@ -211,6 +211,30 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Turns wrapping the selection in typed quotes and brackets on or off in every editor.
+    pub(crate) fn toggle_surround_selection(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.config.surround_selection = !self.config.surround_selection;
+        self.sync_all_editor_surround_selection(cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.surround_selection {
+            "Surround selection: On"
+        } else {
+            "Surround selection: Off"
+        });
+        cx.notify();
+    }
+
+    /// Applies the surround-selection setting to every open editor. Nothing is redrawn.
+    pub(super) fn sync_all_editor_surround_selection(&self, cx: &mut Context<'_, Self>) {
+        let enabled = self.config.surround_selection;
+        for slot in self.editors.values() {
+            if slot.state.read(cx).surround_selection_enabled() != enabled {
+                slot.state
+                    .update(cx, |editor, _| editor.set_surround_selection(enabled));
+            }
+        }
+    }
+
     pub(crate) fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {
         let size = self.config.adjust_font_size(delta);
         self.persist_config_async(cx);
