@@ -117,6 +117,13 @@ impl Timeline {
         self.0.set_follow_mode(FollowMode::Tail);
     }
 
+    /// Keeps the rows where they are while one of them grows or shrinks (a disclosure opening).
+    /// Following the newest message would otherwise keep the bottom in view and push the
+    /// opened content up out of sight. Following resumes once the user scrolls to the bottom.
+    pub(in crate::agent_panel) fn hold_position(&self) {
+        self.0.pause_following_tail();
+    }
+
     pub(in crate::agent_panel) fn sync_message_count(&self, count: usize) {
         let old_count = self.0.item_count();
         if count < old_count {
@@ -262,6 +269,8 @@ impl AgentPanelView {
     }
 }
 
+#[cfg(test)]
+mod disclosure_tests;
 #[cfg(test)]
 mod scroll_tests;
 

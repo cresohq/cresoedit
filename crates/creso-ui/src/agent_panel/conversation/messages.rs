@@ -205,6 +205,7 @@ impl AgentPanelView {
                 .accessibility_label(label)
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.update_agent_ui(local_id, cx, |ui| {
+                        ui.timeline.hold_position();
                         if !ui.expanded_user_messages.remove(&msg_id) {
                             ui.expanded_user_messages.insert(msg_id);
                         }
@@ -536,6 +537,7 @@ impl AgentPanelView {
                 .cursor_pointer()
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.update_agent_ui(local_id, cx, |ui| {
+                        ui.timeline.hold_position();
                         if !ui.expanded_thoughts.remove(&msg_id) {
                             ui.expanded_thoughts.insert(msg_id);
                         }

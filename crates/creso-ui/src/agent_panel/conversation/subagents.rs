@@ -86,6 +86,7 @@ impl AgentPanelView {
                     .accessibility_label(accessibility)
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.update_agent_ui(local_id, cx, |ui| {
+                            ui.timeline.hold_position();
                             if !ui.expanded_tool_calls.remove(&key) {
                                 ui.expanded_tool_calls.insert(key);
                             }
