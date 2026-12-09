@@ -73,6 +73,13 @@ Other patches merged upstream on 2026-12-09 (after `v0.13.0`, so not in a releas
 - `pointer_modifiers` (modifier-hover and modifier-click while the window is inactive, macOS):
   [longbridge/gpui-kit#4489](https://github.com/longbridge/gpui-kit/pull/4489).
 
+Proposed upstream on 2026-12-10, not merged yet:
+
+- Monospace detection up to `f32` rounding (`monospace.rs`):
+  [longbridge/gpui-kit#4572](https://github.com/longbridge/gpui-kit/pull/4572).
+- Arrows, key symbols and box drawing in `is_fast_char` (`char_widths.rs`):
+  [longbridge/gpui-kit#4573](https://github.com/longbridge/gpui-kit/pull/4573).
+
 ## `gpui-fast` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
 GPUI with the retained (`gpui-fast`) renderer. Files that differ from the published crate:
