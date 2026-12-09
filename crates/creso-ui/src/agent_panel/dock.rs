@@ -21,10 +21,6 @@ use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 
-/// Drag token for horizontally resizing the mirrored AI Agent Dock.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct AgentDockResizeDrag;
-
 impl AgentPanelView {
     /// Renders the collapsible AI Agent Dock opposite the primary sidebar, respecting macOS
     /// traffic lights when the dock is on the left edge.

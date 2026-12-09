@@ -34,6 +34,14 @@
   "paging_the_chat_tabs": {
     "ChatTabStripView": 6
   },
+  "resizing_the_agent_dock": {
+    "AgentPanelView": 50,
+    "CresoWorkspace": 50,
+    "PaneView": 50,
+    "editor_pane": 50,
+    "render_active_modal": 50,
+    "render_split_editor_tree": 50
+  },
   "scrolling_a_pdf": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
