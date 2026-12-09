@@ -322,7 +322,7 @@ fn grok_lifecycle_in_its_extension_notification_links_the_child_session() {
         Route::Child(String::from("spawn"))
     );
     let other = json!({ "sessionId": "root", "update": { "sessionUpdate": "hook_execution" } });
-    assert!(router.extension_notification(&other).is_empty());
+    assert_eq!(router.extension_notification(&other), Vec::new());
 }
 
 #[test]
