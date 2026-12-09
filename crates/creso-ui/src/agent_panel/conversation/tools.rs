@@ -1,5 +1,5 @@
 use super::formatting::{
-    describe_tool_call, summarize_tool_calls, tool_call_detail, tool_call_preview,
+    describe_tool_call, summarize_tool_entries, tool_call_detail, tool_call_preview,
 };
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
@@ -39,7 +39,7 @@ impl AgentPanelView {
             .p_0p5();
 
         if grouped {
-            let (summary, status) = summarize_tool_calls(&msg.tool_calls);
+            let (summary, status) = summarize_tool_entries(&entries);
             let (_, _, color) = tool_status_style(status, cx);
             let label = format!("{} tool calls", msg.tool_calls.len());
             group = group.child(

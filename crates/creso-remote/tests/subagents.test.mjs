@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupToolCalls, subagentHeading, subagentStatus } from "../web/subagents.js";
+import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "../web/subagents.js";
 
 const call = (id, status = "Completed", extra = {}) => ({ call_id: id, name: "execute", summary: id, status, ...extra });
 const launch = (id, status, subagent = {}) => call(id, status, { summary: "Task", subagent: { label: "Explore", ...subagent } });
@@ -33,4 +33,23 @@ test("heading names the agent, the task, and the call count like the desktop", (
     detail: "Find the parser · 1 tool call",
   });
   assert.deepEqual(subagentHeading(launch("s", "Running", { label: "" }), []), { title: "Subagent", detail: "" });
+});
+
+test("a nested subagent's calls stay in the outer block", () => {
+  const inner = { ...launch("s2", "Running"), parent_call_id: "s1" };
+  const entries = groupToolCalls([launch("s1", "Running"), inner, child("c", "s2")]);
+  assert.equal(entries.length, 1);
+  assert.deepEqual(entries[0].children.map((c) => c.call_id), ["s2", "c"]);
+});
+
+test("pending launch with calls runs, and the group counts blocks by shown status", () => {
+  assert.equal(subagentStatus(launch("s", "Pending"), [child("c", "s")]), "Running");
+  assert.equal(subagentStatus(launch("s", "Pending"), []), "Pending");
+  const entries = groupToolCalls([call("a"), launch("s", "Completed", { state: "Stopped" })]);
+  assert.deepEqual(entryStatuses(entries), ["Completed", "Failed"]);
+});
+
+test("generic launch titles are skipped while looking for the task", () => {
+  const generic = { ...launch("s", "Running", { label: "", task: "agent" }), summary: "Count files" };
+  assert.equal(subagentHeading(generic, []).detail, "Count files");
 });

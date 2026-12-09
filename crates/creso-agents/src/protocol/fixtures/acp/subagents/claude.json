@@ -95,12 +95,7 @@
   "update": {
    "sessionUpdate": "tool_call_update",
    "toolCallId": "toolu_hand",
-   "status": "completed",
-   "_meta": {
-    "claudeCode": {
-     "parentToolUseId": "toolu_launch"
-    }
-   }
+   "status": "completed"
   }
  },
  {

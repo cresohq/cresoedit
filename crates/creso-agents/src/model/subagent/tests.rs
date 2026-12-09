@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use super::*;
+use crate::ChatMessage;
 
 fn call(id: &str, status: ToolCallStatus) -> ToolCallInfo {
     ToolCallInfo {
@@ -88,9 +91,8 @@ fn nested_subagents_group_under_the_inner_launch() {
         inner,
         child("c", "s2", ToolCallStatus::Running),
     ];
-    // The inner launch is a child of the outer one; its own calls stay with it only when it is
-    // top-level, so they fall back to top-level here rather than vanish.
-    assert_eq!(ids(&group_tool_calls(&calls)), ["s1[s2]", "c"]);
+    // The inner launch shows inside the outer block, and so do its calls.
+    assert_eq!(ids(&group_tool_calls(&calls)), ["s1[s2,c]"]);
 }
 
 #[test]
@@ -118,6 +120,35 @@ fn completed_launch_with_running_children_shows_running() {
     assert_eq!(
         subagent_status(&launched, &[(1, &done)]),
         ToolCallStatus::Completed
+    );
+}
+
+#[test]
+fn pending_launch_with_calls_shows_running() {
+    let launched = launch("s", ToolCallStatus::Pending);
+    let done = child("c", "s", ToolCallStatus::Completed);
+    assert_eq!(subagent_status(&launched, &[]), ToolCallStatus::Pending);
+    assert_eq!(
+        subagent_status(&launched, &[(1, &done)]),
+        ToolCallStatus::Running
+    );
+}
+
+#[test]
+fn pending_updates_keep_the_known_status() {
+    let mut known = launch("s", ToolCallStatus::Completed);
+    known.merge_update(ToolCallInfo {
+        call_id: String::from("s"),
+        subagent: Some(SubagentInfo {
+            answer: Some(String::from("done")),
+            ..SubagentInfo::default()
+        }),
+        ..ToolCallInfo::default()
+    });
+    assert_eq!(known.status, ToolCallStatus::Completed);
+    assert_eq!(
+        known.subagent.and_then(|info| info.answer).as_deref(),
+        Some("done")
     );
 }
 
@@ -163,4 +194,64 @@ fn title_names_the_agent() {
         ..SubagentInfo::default()
     };
     assert_eq!(info.title(), "Subagent · Explore");
+}
+
+fn message(id: u64, calls: Vec<ToolCallInfo>) -> Arc<ChatMessage> {
+    Arc::new(ChatMessage {
+        id,
+        role: crate::ChatMessageRole::Assistant,
+        text: String::new(),
+        thinking: String::new(),
+        tool_calls: calls,
+        context_chips: Vec::new(),
+        checkpoint: None,
+        plan: None,
+        is_streaming: false,
+    })
+}
+
+#[test]
+fn late_subagent_updates_go_to_the_launch_message() {
+    let mut messages = vec![
+        message(1, vec![launch("s", ToolCallStatus::Running)]),
+        message(2, vec![call("other", ToolCallStatus::Completed)]),
+    ];
+    let mut done = launch("s", ToolCallStatus::Completed);
+    done.subagent = Some(SubagentInfo {
+        state: Some(SubagentState::Completed),
+        ..SubagentInfo::default()
+    });
+    assert!(place_in_launch_message(&mut messages, done).is_none());
+    assert!(
+        place_in_launch_message(&mut messages, child("c", "s", ToolCallStatus::Running)).is_none()
+    );
+
+    let first = messages
+        .first()
+        .map_or_else(Vec::new, |m| m.tool_calls.clone());
+    assert_eq!(first.len(), 2);
+    assert_eq!(
+        first.first().map(|c| c.status),
+        Some(ToolCallStatus::Completed)
+    );
+    assert_eq!(
+        first
+            .first()
+            .and_then(|c| c.subagent.as_ref())
+            .map(|i| i.label.as_str()),
+        Some("Explore")
+    );
+    assert_eq!(messages.get(1).map(|m| m.tool_calls.len()), Some(1));
+
+    // Calls outside any known subagent are left to the caller.
+    let plain = call("x", ToolCallStatus::Running);
+    assert_eq!(
+        place_in_launch_message(&mut messages, plain.clone()),
+        Some(plain)
+    );
+    let orphan = child("y", "unknown", ToolCallStatus::Running);
+    assert_eq!(
+        place_in_launch_message(&mut messages, orphan.clone()),
+        Some(orphan)
+    );
 }

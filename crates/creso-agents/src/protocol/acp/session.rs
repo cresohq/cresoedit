@@ -147,6 +147,7 @@ fn run_acp_event_loop(
             }
             SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
                 if state.prompts_in_flight.remove(&id) {
+                    state.subagents.end_turn();
                     finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
                 } else if let Some(prompt_id) = state.steers.remove(&id) {
                     if let Err(message) = &outcome {
@@ -549,6 +550,14 @@ fn handle_acp_notification(
     event_tx: &Sender<AgentEvent>,
 ) {
     match method {
+        "_x.ai/session_notification" => {
+            for tool_call in state.subagents.extension_notification(params) {
+                let _ = event_tx.send_blocking(AgentEvent::ToolCallUpdated {
+                    local_id,
+                    tool_call,
+                });
+            }
+        }
         "cursor/update_todos" => {
             let _ = event_tx.send_blocking(cursor_todos_event(local_id, params));
         }

@@ -8,6 +8,8 @@
  */
 export function groupToolCalls(toolCalls) {
   const entries = [];
+  // Launch call ID → its block. A launch made inside a subagent belongs to the outer block, so
+  // its own calls land there too.
   const launches = new Map();
   for (const tc of toolCalls) {
     const parent = tc.parent_call_id && tc.parent_call_id !== tc.call_id
@@ -15,6 +17,7 @@ export function groupToolCalls(toolCalls) {
       : undefined;
     if (parent) {
       parent.children.push(tc);
+      if (tc.subagent) launches.set(tc.call_id, parent);
     } else if (tc.subagent) {
       const entry = { launch: tc, children: [] };
       launches.set(tc.call_id, entry);
@@ -39,8 +42,14 @@ export function subagentStatus(launch, children) {
     default:
       break;
   }
+  if (launch.status === "Pending" && children.length > 0) return "Running";
   const childRuns = children.some((c) => c.status === "Running" || c.status === "Pending");
   return launch.status === "Completed" && childRuns ? "Running" : launch.status;
+}
+
+/** Status of each top-level entry: a call's own, a subagent block's shown one. */
+export function entryStatuses(entries) {
+  return entries.map((e) => (e.launch ? subagentStatus(e.launch, e.children) : e.call.status));
 }
 
 /** Tool names that are no task description of their own. */

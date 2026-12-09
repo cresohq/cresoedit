@@ -41,9 +41,13 @@ pub struct ToolCallInfo {
 
 impl ToolCallInfo {
     /// Applies a later update of the same call. Partial updates can omit the tool name, title,
-    /// output, and subagent details, so only the fields they carry replace the known ones.
+    /// output, and subagent details, so only the fields they carry replace the known ones. A
+    /// call never goes back to [`ToolCallStatus::Pending`]: an update with that status (such as
+    /// one that only adds a subagent's answer) keeps the known status.
     pub fn merge_update(&mut self, incoming: Self) {
-        self.status = incoming.status;
+        if incoming.status != ToolCallStatus::Pending {
+            self.status = incoming.status;
+        }
         if !incoming.name.is_empty() {
             self.name = incoming.name;
         }

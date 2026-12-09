@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use super::{
     USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, chat_profile_chip_label,
     describe_tool_call, format_queue_preview, plan_step_count, subagent_heading,
-    summarize_tool_calls, tool_call_count, tool_call_detail, tool_call_preview,
+    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_preview,
     truncate_plan_overview, user_message_is_collapsible,
 };
 use creso_agents::{
     AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, SubagentInfo, ToolCallInfo,
-    ToolCallStatus,
+    ToolCallStatus, group_tool_calls,
 };
 
 #[test]
@@ -120,12 +120,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         call(ToolCallStatus::Pending),
     ];
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("2 active"), ToolCallStatus::Running),
     );
     calls.push(call(ToolCallStatus::Failed));
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("1 failed · 2 active"), ToolCallStatus::Failed),
     );
     for call in &mut calls {
@@ -137,12 +137,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         }
     }
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("1 failed"), ToolCallStatus::Failed),
     );
     calls.pop();
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("Done"), ToolCallStatus::Completed),
     );
 }
@@ -239,6 +239,10 @@ fn subagent_heading_names_the_agent_and_its_task() {
         Some(String::from("Count files in cwd"))
     );
     assert_eq!(subagent_heading(&launch("spawn_subagent", "", "")).1, None);
+    assert_eq!(
+        subagent_heading(&launch("Count files", "", "agent")).1,
+        Some(String::from("Count files"))
+    );
     assert_eq!(
         subagent_heading(&launch("Explore", "Explore", "")),
         (String::from("Subagent · Explore"), None)

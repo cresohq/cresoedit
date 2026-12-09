@@ -96,7 +96,7 @@ impl CodexSubagents {
             return CodexRoute::Drop;
         }
         let (status, state) = match field("kind") {
-            "started" => (ToolCallStatus::Running, SubagentState::Running),
+            "started" | "interacted" => (ToolCallStatus::Running, SubagentState::Running),
             "completed" => (ToolCallStatus::Completed, SubagentState::Completed),
             "interrupted" => (ToolCallStatus::Failed, SubagentState::Stopped),
             _ => return CodexRoute::Drop,
@@ -179,7 +179,8 @@ impl CodexSubagents {
                 .filter(|text| !text.trim().is_empty());
             return match (method == "item/completed" && final_answer, text) {
                 (true, Some(text)) => {
-                    let mut update = tool(launch, "", ToolCallStatus::Running);
+                    // Pending keeps the launch's status (see `ToolCallInfo::merge_update`).
+                    let mut update = tool(launch, "", ToolCallStatus::Pending);
                     update.subagent = Some(SubagentInfo {
                         answer: Some(text.to_owned()),
                         ..SubagentInfo::default()

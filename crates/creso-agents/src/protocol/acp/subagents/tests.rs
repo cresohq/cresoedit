@@ -263,3 +263,92 @@ fn two_copilot_subagents_link_in_launch_order() {
     assert_eq!(parent("c2").as_deref(), Some("l2"));
     assert_eq!(parent("c3").as_deref(), Some("l1"));
 }
+
+#[test]
+fn launches_left_unlinked_at_turn_end_take_no_later_work() {
+    let launch = json!({ "sessionId": "root", "update": {
+        "sessionUpdate": "tool_call", "toolCallId": "old", "title": "spawn_subagent",
+        "status": "pending", "rawInput": { "prompt": "p" } } });
+    let spawned = json!({ "sessionId": "root", "update": {
+        "sessionUpdate": "subagent_spawned", "child_session_id": "kid",
+        "subagent_type": "general-purpose", "description": "Count files" } });
+    let mut router = SubagentRouter::for_provider(ProviderId::Grok);
+    let mut tool = ToolCallInfo {
+        call_id: String::from("old"),
+        ..ToolCallInfo::default()
+    };
+    assert_eq!(router.route(&launch, "root"), Route::Main);
+    router.annotate(launch.pointer("/update").unwrap_or(&Value::Null), &mut tool);
+    router.end_turn();
+
+    // Without a launch to attach to, the spawn event becomes the block.
+    let Route::Launches(updates) = router.route(&spawned, "root") else {
+        return;
+    };
+    let block = updates.first().cloned().unwrap_or_default();
+    assert_eq!(block.call_id, "subagent:kid");
+    assert_eq!(
+        block.subagent.map(|info| info.task).as_deref(),
+        Some("Count files")
+    );
+
+    let child = json!({ "sessionId": "kid", "update": {
+        "sessionUpdate": "tool_call", "toolCallId": "c", "title": "ls", "status": "pending" } });
+    assert_eq!(
+        router.route(&child, "root"),
+        Route::Child(String::from("subagent:kid"))
+    );
+}
+
+#[test]
+fn grok_lifecycle_in_its_extension_notification_links_the_child_session() {
+    let mut router = SubagentRouter::for_provider(ProviderId::Grok);
+    let launch = json!({ "sessionId": "root", "update": {
+        "sessionUpdate": "tool_call", "toolCallId": "spawn", "title": "spawn_subagent" } });
+    let mut tool = ToolCallInfo {
+        call_id: String::from("spawn"),
+        ..ToolCallInfo::default()
+    };
+    router.annotate(launch.pointer("/update").unwrap_or(&Value::Null), &mut tool);
+    let spawned = json!({ "sessionId": "root", "update": {
+        "sessionUpdate": "subagent_spawned", "child_session_id": "kid",
+        "subagent_type": "general-purpose" } });
+    let updates = router.extension_notification(&spawned);
+    assert_eq!(updates.first().map(|t| t.call_id.as_str()), Some("spawn"));
+    let child = json!({ "sessionId": "kid", "update": {
+        "sessionUpdate": "tool_call", "toolCallId": "c", "title": "ls" } });
+    assert_eq!(
+        router.route(&child, "root"),
+        Route::Child(String::from("spawn"))
+    );
+    let other = json!({ "sessionId": "root", "update": { "sessionUpdate": "hook_execution" } });
+    assert!(router.extension_notification(&other).is_empty());
+}
+
+#[test]
+fn copilot_background_launch_links_its_agent_id() {
+    let frames = [
+        json!({ "sessionId": "root", "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "first", "title": "Count", "status": "pending",
+            "rawInput": { "prompt": "p", "agent_type": "explore" } } }),
+        json!({ "sessionId": "root", "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "second", "title": "Count", "status": "pending",
+            "rawInput": { "prompt": "p", "agent_type": "explore" } } }),
+        json!({ "sessionId": "root", "update": {
+            "sessionUpdate": "tool_call_update", "toolCallId": "second", "status": "completed",
+            "rawOutput": { "content": "Agent started in background with agent_id: 7454-abc." } } }),
+        json!({ "sessionId": "root", "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "ls", "title": "ls", "status": "pending",
+            "_meta": { "github.com/copilot": { "agentId": "7454-abc" } } } }),
+    ];
+    let out = replay(ProviderId::Copilot, &frames);
+    let ls = out.tools.iter().find(|t| t.call_id == "ls");
+    assert_eq!(ls.and_then(|t| t.parent_call_id.as_deref()), Some("second"));
+    let second = out.tools.iter().find(|t| t.call_id == "second");
+    assert_eq!(
+        second
+            .and_then(|t| t.subagent.clone())
+            .and_then(|i| i.answer),
+        None
+    );
+}

@@ -46,7 +46,8 @@ pub use model::{
     PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, ScheduledPrompt,
     ScheduledPromptQueue, ScheduledWakeup, SessionSummary, SubagentInfo, SubagentState,
     ToolCallEntry, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
-    WakeupChange, collect_chat_edited_files, group_tool_calls, subagent_status,
+    WakeupChange, collect_chat_edited_files, group_tool_calls, place_in_launch_message,
+    subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use oneshot::{

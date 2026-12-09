@@ -56,7 +56,7 @@ pub(super) fn launch_info(update: &Value) -> SubagentInfo {
     let answer = update
         .pointer("/rawOutput/content")
         .and_then(Value::as_str)
-        .filter(|text| !text.trim().is_empty())
+        .filter(|text| !text.trim().is_empty() && background_agent_id_in(text).is_none())
         .map(str::to_owned);
     SubagentInfo {
         label,
@@ -73,6 +73,24 @@ pub(super) fn launched_session(update: &Value) -> Option<&str> {
         .pointer("/rawOutput/metadata/sessionID")
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
+}
+
+/// Copilot's background launch result: `Agent started in background with agent_id: <id>.`
+pub(super) fn background_agent_id(update: &Value) -> Option<&str> {
+    update
+        .pointer("/rawOutput/content")
+        .and_then(Value::as_str)
+        .and_then(background_agent_id_in)
+}
+
+fn background_agent_id_in(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("started in background with agent_id:")?;
+    let id = rest
+        .trim()
+        .trim_end_matches('.')
+        .split_whitespace()
+        .next()?;
+    (!id.is_empty()).then_some(id)
 }
 
 /// Claude's `SubagentHandback` call, which carries the subagent's report.

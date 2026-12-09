@@ -44,8 +44,9 @@ pub(super) struct SubagentRouter {
     linked: HashSet<String>,
     /// Child session ID, agent ID, or call ID prefix → launch call ID.
     links: HashMap<String, String>,
-    /// Launches that failed before a subagent started; nothing links to them.
-    failed: HashSet<String>,
+    /// Launches that failed, or ended their turn, before anything linked to them; nothing
+    /// links to them any more.
+    closed: HashSet<String>,
     /// Claude's handback calls, shown as the subagent's answer instead of a row.
     handbacks: HashSet<String>,
 }
@@ -69,6 +70,11 @@ impl SubagentRouter {
         if let Some(route) = self.grok_lifecycle(kind, update) {
             return route;
         }
+        let call_id = update.get("toolCallId").and_then(Value::as_str);
+        if call_id.is_some_and(|id| self.handbacks.contains(id)) {
+            // Later updates of a handback call no longer name the subagent.
+            return Route::Drop;
+        }
         let session = params.get("sessionId").and_then(Value::as_str);
         let parent = match session.filter(|id| !id.is_empty() && *id != remote_session_id) {
             Some(child_session) => match self.links.get(child_session) {
@@ -83,17 +89,13 @@ impl SubagentRouter {
         if !is_tool_update(kind) {
             return Route::Drop;
         }
-        let call_id = update.get("toolCallId").and_then(Value::as_str);
-        if call_id.is_some_and(|id| self.handbacks.contains(id)) {
-            return Route::Drop;
-        }
         if let Some(answer) = launch::handback_message(update) {
             if let Some(id) = call_id {
                 self.handbacks.insert(id.to_owned());
             }
             return Route::Launches(vec![launch_update(
                 &parent,
-                ToolCallStatus::Running,
+                ToolCallStatus::Pending,
                 SubagentInfo {
                     answer: Some(answer.to_owned()),
                     ..SubagentInfo::default()
@@ -101,6 +103,28 @@ impl SubagentRouter {
             )]);
         }
         Route::Child(parent)
+    }
+
+    /// Grok's subagent lifecycle in its own `_x.ai/session_notification` (sent instead of a
+    /// `session/update` to clients like CresoEdit): the launch updates it stands for.
+    pub(super) fn extension_notification(&mut self, params: &Value) -> Vec<ToolCallInfo> {
+        let update = params.get("update").unwrap_or(params);
+        match self.grok_lifecycle(acp_update_kind(update), update) {
+            Some(Route::Launches(launches)) => launches,
+            _ => Vec::new(),
+        }
+    }
+
+    /// The prompt turn ended: a launch that nothing linked to by now never will, so a later
+    /// subagent's work is not attached to it.
+    pub(super) fn end_turn(&mut self) {
+        let open = self
+            .launches
+            .iter()
+            .filter(|launch| !self.linked.contains(*launch))
+            .cloned()
+            .collect::<Vec<_>>();
+        self.closed.extend(open);
     }
 
     /// Marks a main-agent tool call that starts a subagent, and records its launch.
@@ -113,10 +137,13 @@ impl SubagentRouter {
             self.launches.push(tool.call_id.clone());
         }
         if tool.status == ToolCallStatus::Failed && !self.linked.contains(&tool.call_id) {
-            self.failed.insert(tool.call_id.clone());
+            self.closed.insert(tool.call_id.clone());
         }
         if let Some(session) = launch::launched_session(update) {
             self.link(session, &tool.call_id);
+        }
+        if let Some(agent) = launch::background_agent_id(update) {
+            self.link(agent, &tool.call_id);
         }
         tool.subagent = Some(launch::launch_info(update));
     }
@@ -151,7 +178,7 @@ impl SubagentRouter {
         let launch = self
             .launches
             .iter()
-            .find(|launch| !self.linked.contains(*launch) && !self.failed.contains(*launch))?
+            .find(|launch| !self.linked.contains(*launch) && !self.closed.contains(*launch))?
             .clone();
         self.link(key, &launch);
         Some(launch)
@@ -171,20 +198,27 @@ impl SubagentRouter {
         match kind {
             "subagent_spawned" => {
                 let child = field("child_session_id").or_else(|| field("subagent_id"))?;
-                let Some(launch) = self.linked_launch(child) else {
-                    return Some(Route::Drop);
-                };
                 let info = SubagentInfo {
                     label: field("subagent_type").unwrap_or_default().to_owned(),
                     task: field("description").unwrap_or_default().to_owned(),
                     state: Some(SubagentState::Running),
                     ..SubagentInfo::default()
                 };
-                Some(Route::Launches(vec![launch_update(
-                    &launch,
-                    ToolCallStatus::Running,
-                    info,
-                )]))
+                if let Some(launch) = self.linked_launch(child) {
+                    return Some(Route::Launches(vec![launch_update(
+                        &launch,
+                        ToolCallStatus::Running,
+                        info,
+                    )]));
+                }
+                // No launch call to attach to: the spawn event becomes the block itself, so the
+                // subagent's work still shows.
+                let launch = format!("subagent:{child}");
+                self.launches.push(launch.clone());
+                self.link(child, &launch);
+                let mut update = launch_update(&launch, ToolCallStatus::Running, info);
+                update.name = String::from("subagent");
+                Some(Route::Launches(vec![update]))
             }
             "subagent_progress" => Some(Route::Drop),
             "subagent_finished" => {
@@ -214,6 +248,7 @@ impl SubagentRouter {
 }
 
 /// An update of the launch `call_id` that only changes its subagent details.
+/// [`ToolCallStatus::Pending`] keeps the launch's status (see [`ToolCallInfo::merge_update`]).
 fn launch_update(call_id: &str, status: ToolCallStatus, info: SubagentInfo) -> ToolCallInfo {
     ToolCallInfo {
         call_id: call_id.to_owned(),

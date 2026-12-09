@@ -4,9 +4,11 @@
 //! subagent name the launch in [`ToolCallInfo::parent_call_id`]. [`group_tool_calls`] nests them
 //! for display.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
-use super::{ToolCallInfo, ToolCallStatus};
+use super::{ChatMessage, ToolCallInfo, ToolCallStatus};
 
 /// End state of a subagent, when the provider reports one apart from the launch call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,37 +103,83 @@ pub enum ToolCallEntry<'a> {
 #[must_use]
 pub fn group_tool_calls(calls: &[ToolCallInfo]) -> Vec<ToolCallEntry<'_>> {
     let mut entries: Vec<ToolCallEntry<'_>> = Vec::with_capacity(calls.len());
+    // Launch call ID → index of the block it belongs to. A launch made inside a subagent
+    // belongs to the outer block, so its own calls land there too.
+    let mut blocks: Vec<(&str, usize)> = Vec::new();
     for (index, call) in calls.iter().enumerate() {
         let parent = call
             .parent_call_id
             .as_deref()
-            .filter(|id| *id != call.call_id);
-        let slot = parent.and_then(|id| {
-            entries.iter_mut().find_map(|entry| match entry {
-                ToolCallEntry::Subagent {
-                    launch, children, ..
-                } if launch.call_id == id => Some(children),
-                _ => None,
-            })
+            .filter(|id| *id != call.call_id)
+            .and_then(|id| blocks.iter().find(|(launch, _)| *launch == id))
+            .map(|&(_, block)| block);
+        let slot = parent.and_then(|block| match entries.get_mut(block) {
+            Some(ToolCallEntry::Subagent { children, .. }) => Some((block, children)),
+            _ => None,
         });
         match slot {
-            Some(children) => children.push((index, call)),
-            None if call.subagent.is_some() => entries.push(ToolCallEntry::Subagent {
-                index,
-                launch: call,
-                children: Vec::new(),
-            }),
+            Some((block, children)) => {
+                children.push((index, call));
+                if call.subagent.is_some() {
+                    blocks.push((&call.call_id, block));
+                }
+            }
+            None if call.subagent.is_some() => {
+                blocks.push((&call.call_id, entries.len()));
+                entries.push(ToolCallEntry::Subagent {
+                    index,
+                    launch: call,
+                    children: Vec::new(),
+                });
+            }
             None => entries.push(ToolCallEntry::Call { index, call }),
         }
     }
     entries
 }
 
+/// Puts an update that belongs to a subagent into the message that holds its launch.
+///
+/// A subagent can keep working after the turn that launched it (background subagents, or a
+/// subagent that ends after the main reply). Its launch updates and calls then belong to the
+/// launch's message, not to a new one. Returns the update when no message holds the launch, so
+/// the caller adds it to the current message as usual.
+pub fn place_in_launch_message(
+    messages: &mut [Arc<ChatMessage>],
+    incoming: ToolCallInfo,
+) -> Option<ToolCallInfo> {
+    let launch_id = if incoming.subagent.is_some() {
+        incoming.call_id.as_str()
+    } else {
+        match incoming.parent_call_id.as_deref() {
+            Some(parent) => parent,
+            None => return Some(incoming),
+        }
+    };
+    let Some(message) = messages.iter_mut().rev().find(|message| {
+        message
+            .tool_calls
+            .iter()
+            .any(|call| call.call_id == launch_id && call.subagent.is_some())
+    }) else {
+        return Some(incoming);
+    };
+    let calls = &mut Arc::make_mut(message).tool_calls;
+    match calls
+        .iter_mut()
+        .find(|call| call.call_id == incoming.call_id)
+    {
+        Some(known) => known.merge_update(incoming),
+        None => calls.push(incoming),
+    }
+    None
+}
+
 /// Status shown for a subagent block.
 ///
 /// The provider's own state wins. Without one, a launch that already completed (some providers
 /// answer the launch at once and run the subagent afterwards) shows as running while any child
-/// still runs.
+/// still runs, and a launch still marked pending shows as running once the subagent made a call.
 #[must_use]
 pub fn subagent_status(
     launch: &ToolCallInfo,
@@ -141,6 +189,10 @@ pub fn subagent_status(
         Some(SubagentState::Running) => ToolCallStatus::Running,
         Some(SubagentState::Completed) => ToolCallStatus::Completed,
         Some(SubagentState::Failed | SubagentState::Stopped) => ToolCallStatus::Failed,
+        // Some providers never mark the launch as running; its calls show the subagent works.
+        None if launch.status == ToolCallStatus::Pending && !children.is_empty() => {
+            ToolCallStatus::Running
+        }
         None if launch.status == ToolCallStatus::Completed
             && children.iter().any(|(_, child)| {
                 matches!(

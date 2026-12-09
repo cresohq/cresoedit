@@ -12,7 +12,7 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { renderMarkdown } from "/markdown.js";
-import { groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
+import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
 import {
   readAloudKey,
@@ -1480,8 +1480,9 @@ function buildToolCallGroup(msgId, toolCalls, entries) {
   group.open = state.expandedDetails.has(key);
   group.addEventListener("toggle", () => trackDetailToggle(key, group.open));
 
-  const running = toolCalls.filter((t) => t.status === "Running" || t.status === "Pending").length;
-  const failed = toolCalls.filter((t) => t.status === "Failed").length;
+  const statuses = entryStatuses(entries);
+  const running = statuses.filter((s) => s === "Running" || s === "Pending").length;
+  const failed = statuses.filter((s) => s === "Failed").length;
   const latest = toolCalls[toolCalls.length - 1];
 
   const sum = document.createElement("summary");
