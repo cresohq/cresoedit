@@ -7,6 +7,7 @@ mod background;
 mod mapping;
 mod models;
 mod session;
+mod subagents;
 mod transport;
 
 pub(crate) use models::probe_codex_models;

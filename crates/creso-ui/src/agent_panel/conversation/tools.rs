@@ -1,9 +1,9 @@
 use super::formatting::{
-    describe_tool_call, summarize_tool_calls, tool_call_detail, tool_call_preview,
+    describe_tool_call, summarize_tool_entries, tool_call_detail, tool_call_preview,
 };
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use creso_agents::{ChatMessage, ToolCallInfo, ToolCallStatus};
+use creso_agents::{ChatMessage, ToolCallEntry, ToolCallInfo, ToolCallStatus, group_tool_calls};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -25,7 +25,8 @@ impl AgentPanelView {
         let local_id = session.state.local_id;
         let msg_id = msg.id;
         let expanded = session.ui.expanded_tools.contains(&msg_id);
-        let grouped = msg.tool_calls.len() > 2;
+        let entries = group_tool_calls(&msg.tool_calls);
+        let grouped = entries.len() > 2;
         let mut group = div()
             .id(("tool-calls", msg_id))
             .flex()
@@ -38,7 +39,7 @@ impl AgentPanelView {
             .p_0p5();
 
         if grouped {
-            let (summary, status) = summarize_tool_calls(&msg.tool_calls);
+            let (summary, status) = summarize_tool_entries(&entries);
             let (_, _, color) = tool_status_style(status, cx);
             let label = format!("{} tool calls", msg.tool_calls.len());
             group = group.child(
@@ -90,13 +91,22 @@ impl AgentPanelView {
                 .border_t_1()
                 .border_color(theme.border);
         }
-        for (index, call) in msg.tool_calls.iter().enumerate() {
-            rows = rows.child(self.render_tool_call_row(session, msg_id, index, call, cx));
+        for entry in entries {
+            rows = rows.child(match entry {
+                ToolCallEntry::Call { index, call } => {
+                    self.render_tool_call_row(session, msg_id, index, call, cx)
+                }
+                ToolCallEntry::Subagent {
+                    index,
+                    launch,
+                    children,
+                } => self.render_subagent_block(session, msg_id, index, launch, &children, cx),
+            });
         }
         group.child(rows)
     }
 
-    fn render_tool_call_row(
+    pub(super) fn render_tool_call_row(
         &self,
         session: AgentSessionRef<'_>,
         msg_id: u64,
@@ -202,7 +212,7 @@ impl AgentPanelView {
         details
     }
 
-    fn render_tool_text_panel(
+    pub(super) fn render_tool_text_panel(
         &self,
         label: &'static str,
         text: &str,
@@ -267,7 +277,7 @@ fn tool_text_scroller(text: String) -> Stateful<Div> {
         .child(text)
 }
 
-fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
+pub(super) fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
     Icon::new(if expanded {
         LucideIcon::ChevronDown
     } else {
@@ -277,7 +287,10 @@ fn tool_disclosure_icon(expanded: bool, color: Hsla) -> Icon {
     .text_color(color)
 }
 
-fn tool_status_style(status: ToolCallStatus, cx: &App) -> (LucideIcon, &'static str, Hsla) {
+pub(super) fn tool_status_style(
+    status: ToolCallStatus,
+    cx: &App,
+) -> (LucideIcon, &'static str, Hsla) {
     let theme = cx.theme();
     match status {
         ToolCallStatus::Pending => (LucideIcon::Clock, "Queued", theme.muted_foreground),

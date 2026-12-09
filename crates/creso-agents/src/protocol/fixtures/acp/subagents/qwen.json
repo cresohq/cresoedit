@@ -1,0 +1,109 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_task",
+   "title": "Count files",
+   "kind": "other",
+   "status": "pending",
+   "rawInput": {
+    "description": "Count files",
+    "prompt": "Count the files.",
+    "subagent_type": "general-purpose"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_task",
+   "status": "in_progress",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "Running tool: ls"
+     }
+    }
+   ],
+   "_meta": {
+    "subagentType": "general-purpose",
+    "provenance": "subagent",
+    "subagentProgress": true
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_ls",
+   "title": "ls",
+   "kind": "execute",
+   "status": "pending",
+   "rawInput": {
+    "command": "ls"
+   },
+   "_meta": {
+    "provenance": "subagent",
+    "parentToolCallId": "call_task",
+    "subagentType": "general-purpose"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_ls",
+   "status": "completed",
+   "_meta": {
+    "provenance": "subagent",
+    "parentToolCallId": "call_task",
+    "subagentType": "general-purpose"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "3"
+   },
+   "_meta": {
+    "parentToolCallId": "call_task",
+    "subagentType": "general-purpose",
+    "agent": {
+     "agentId": "a1",
+     "name": "general-purpose"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_task",
+   "status": "completed",
+   "rawOutput": {
+    "content": "3"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "There are 3 files."
+   }
+  }
+ }
+]

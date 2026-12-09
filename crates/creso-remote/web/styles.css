@@ -722,6 +722,19 @@ button {
 
 .tool-group > summary::-webkit-details-marker { display: none; }
 
+.subagent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: none;
+}
+
+.subagent-section {
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
 .tool-group-list {
   display: flex;
   flex-direction: column;

@@ -2,11 +2,13 @@ use std::path::PathBuf;
 
 use super::{
     USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, chat_profile_chip_label,
-    describe_tool_call, format_queue_preview, plan_step_count, summarize_tool_calls,
-    tool_call_detail, tool_call_preview, truncate_plan_overview, user_message_is_collapsible,
+    describe_tool_call, format_queue_preview, plan_step_count, subagent_heading,
+    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_preview,
+    truncate_plan_overview, user_message_is_collapsible,
 };
 use creso_agents::{
-    AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, ToolCallInfo, ToolCallStatus,
+    AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, SubagentInfo, ToolCallInfo,
+    ToolCallStatus, group_tool_calls,
 };
 
 #[test]
@@ -109,6 +111,8 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         output: None,
         status,
         touched_files: Vec::new(),
+        subagent: None,
+        parent_call_id: None,
     };
     let mut calls = vec![
         call(ToolCallStatus::Completed),
@@ -116,12 +120,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         call(ToolCallStatus::Pending),
     ];
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("2 active"), ToolCallStatus::Running),
     );
     calls.push(call(ToolCallStatus::Failed));
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("1 failed · 2 active"), ToolCallStatus::Failed),
     );
     for call in &mut calls {
@@ -133,12 +137,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         }
     }
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("1 failed"), ToolCallStatus::Failed),
     );
     calls.pop();
     assert_eq!(
-        summarize_tool_calls(&calls),
+        summarize_tool_entries(&group_tool_calls(&calls)),
         (String::from("Done"), ToolCallStatus::Completed),
     );
 }
@@ -152,6 +156,8 @@ fn avoids_repeated_tool_names_and_falls_back_to_the_changed_file() {
         output: None,
         status: ToolCallStatus::Completed,
         touched_files: vec![PathBuf::from("crates/creso-ui/Cargo.toml")],
+        subagent: None,
+        parent_call_id: None,
     };
     assert_eq!(describe_tool_call(&tool), "Read Cargo.toml");
     tool.summary = String::from("Cargo.toml");
@@ -172,6 +178,8 @@ fn command_rows_use_the_command_without_a_generic_prefix() {
         output: None,
         status: ToolCallStatus::Running,
         touched_files: Vec::new(),
+        subagent: None,
+        parent_call_id: None,
     };
     assert_eq!(describe_tool_call(&tool), "cargo check");
     assert_eq!(tool_call_detail(&tool), Some(("Command", "cargo check")));
@@ -197,4 +205,53 @@ fn tool_previews_fit_one_line_and_truncate_at_character_boundaries() {
         tool_call_preview(&format!("{limit}🦀")),
         format!("{limit}…")
     );
+}
+
+fn launch(summary: &str, label: &str, task: &str) -> ToolCallInfo {
+    ToolCallInfo {
+        call_id: String::from("launch"),
+        name: String::from("think"),
+        summary: summary.to_owned(),
+        output: None,
+        status: ToolCallStatus::Running,
+        touched_files: Vec::new(),
+        subagent: Some(SubagentInfo {
+            label: label.to_owned(),
+            task: task.to_owned(),
+            ..SubagentInfo::default()
+        }),
+        parent_call_id: None,
+    }
+}
+
+#[test]
+fn subagent_heading_names_the_agent_and_its_task() {
+    assert_eq!(
+        subagent_heading(&launch("Task", "Explore", "Find the parser")),
+        (
+            String::from("Subagent · Explore"),
+            Some(String::from("Find the parser"))
+        )
+    );
+    // Falls back to the call's title, but not to a title that only names the tool.
+    assert_eq!(
+        subagent_heading(&launch("Count files in cwd", "", "")).1,
+        Some(String::from("Count files in cwd"))
+    );
+    assert_eq!(subagent_heading(&launch("spawn_subagent", "", "")).1, None);
+    assert_eq!(
+        subagent_heading(&launch("Count files", "", "agent")).1,
+        Some(String::from("Count files"))
+    );
+    assert_eq!(
+        subagent_heading(&launch("Explore", "Explore", "")),
+        (String::from("Subagent · Explore"), None)
+    );
+}
+
+#[test]
+fn tool_call_count_uses_singular_for_one() {
+    assert_eq!(tool_call_count(1), "1 tool call");
+    assert_eq!(tool_call_count(0), "0 tool calls");
+    assert_eq!(tool_call_count(4), "4 tool calls");
 }

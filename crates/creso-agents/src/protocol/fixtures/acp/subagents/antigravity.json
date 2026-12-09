@@ -1,0 +1,94 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_thought_chunk",
+   "content": {
+    "type": "text",
+    "text": "Delegating file enumeration."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_8928",
+   "title": "Run invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "name": "invoke_subagent",
+   "args": {
+    "Prompt": "List and count the files.",
+    "Role": "Directory File Counter",
+    "TypeName": "self"
+   },
+   "rawInput": {
+    "Prompt": "List and count the files.",
+    "Role": "Directory File Counter",
+    "TypeName": "self"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_8928",
+   "title": "Run invoke_subagent",
+   "kind": "other",
+   "status": "completed",
+   "name": "invoke_subagent"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "187e-child:call_157",
+   "title": "ls -la",
+   "kind": "execute",
+   "status": "pending",
+   "name": "run_command",
+   "rawInput": {
+    "CommandLine": "ls -la"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "187e-child:call_157",
+   "status": "in_progress"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "Spawned a subagent. Waiting for its response."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "187e-child:call_157",
+   "status": "completed"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "The subagent found 3 files."
+   }
+  }
+ }
+]

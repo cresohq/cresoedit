@@ -1,0 +1,56 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "I'll spawn a subagent."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-b79a-1\nfc_038a_0",
+   "title": "Task: Count directory files",
+   "kind": "other",
+   "status": "pending",
+   "rawInput": {
+    "_toolName": "task",
+    "prompt": "Count the files in the current working directory."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-b79a-1\nfc_038a_0",
+   "status": "in_progress"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-b79a-1\nfc_038a_0",
+   "status": "completed",
+   "rawOutput": {
+    "durationMs": 21053,
+    "isBackground": false
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "3"
+   }
+  }
+ }
+]

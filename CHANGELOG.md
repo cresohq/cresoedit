@@ -8,6 +8,8 @@ new version heading.
 ### Agents
 
 - Sign in to Antigravity with Google from Settings or chat. Open the sign-in link in your browser, then paste the authorization code or callback URL back into CresoEdit.
+- When an agent hands work to a subagent, the chat shows one **Subagent** block instead of a plain tool row: which agent it is, its task, how many tool calls it made, and whether it is still running. Expand it to see the prompt, the subagent's own tool calls, and its answer. This works for Claude Code, Codex, Grok Build, OpenCode, GitHub Copilot, Antigravity, Qwen Code, and Cursor (Cursor reports nothing from inside the subagent, so its block only has the prompt and status). The Remote Companion shows the same blocks.
+- What a subagent writes or thinks no longer appears in the middle of the main agent's reply (Grok Build, GitHub Copilot, Codex), and a Codex subagent that finishes no longer ends the main agent's turn while it is still working.
 
 ### Editor
 

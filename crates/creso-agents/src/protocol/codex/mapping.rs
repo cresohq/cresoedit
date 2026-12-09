@@ -390,6 +390,8 @@ fn parse_codex_tool_item(params: &Value, completed: bool) -> Option<ToolCallInfo
         output,
         status,
         touched_files,
+        subagent: None,
+        parent_call_id: None,
     })
 }
 

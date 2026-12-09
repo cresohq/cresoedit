@@ -13,6 +13,7 @@ mod plans;
 mod providers;
 mod queue;
 mod scheduled;
+mod subagents;
 mod timeline;
 mod tools;
 mod user_markdown;

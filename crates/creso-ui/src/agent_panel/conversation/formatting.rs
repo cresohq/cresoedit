@@ -1,4 +1,4 @@
-use creso_agents::{AgentPlan, ToolCallInfo, ToolCallStatus};
+use creso_agents::{AgentPlan, ToolCallEntry, ToolCallInfo, ToolCallStatus, subagent_status};
 
 /// Label for the agent-chat account chip: prefer a set profile name over the email hint.
 pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> String {
@@ -133,14 +133,22 @@ pub(super) fn tool_call_preview(description: &str) -> String {
 }
 
 /// Short status for a group of tools. Failures stay visible while the group is active.
-pub(super) fn summarize_tool_calls(calls: &[ToolCallInfo]) -> (String, ToolCallStatus) {
-    let (active, failed) = calls
-        .iter()
-        .fold((0, 0), |(active, failed), call| match call.status {
-            ToolCallStatus::Pending | ToolCallStatus::Running => (active + 1, failed),
-            ToolCallStatus::Failed => (active, failed + 1),
-            ToolCallStatus::Completed => (active, failed),
-        });
+/// Each subagent block counts once, by the status it shows.
+pub(super) fn summarize_tool_entries(entries: &[ToolCallEntry<'_>]) -> (String, ToolCallStatus) {
+    summarize_statuses(entries.iter().map(|entry| match entry {
+        ToolCallEntry::Call { call, .. } => call.status,
+        ToolCallEntry::Subagent {
+            launch, children, ..
+        } => subagent_status(launch, children),
+    }))
+}
+
+fn summarize_statuses(statuses: impl Iterator<Item = ToolCallStatus>) -> (String, ToolCallStatus) {
+    let (active, failed) = statuses.fold((0, 0), |(active, failed), status| match status {
+        ToolCallStatus::Pending | ToolCallStatus::Running => (active + 1, failed),
+        ToolCallStatus::Failed => (active, failed + 1),
+        ToolCallStatus::Completed => (active, failed),
+    });
     match (active, failed) {
         (0, 0) => (String::from("Done"), ToolCallStatus::Completed),
         (0, failed) => (format!("{failed} failed"), ToolCallStatus::Failed),
@@ -149,6 +157,43 @@ pub(super) fn summarize_tool_calls(calls: &[ToolCallInfo]) -> (String, ToolCallS
             format!("{failed} failed · {active} active"),
             ToolCallStatus::Failed,
         ),
+    }
+}
+
+/// Heading of a subagent block: `Subagent · Explore`, then its task when it adds something.
+pub(super) fn subagent_heading(launch: &ToolCallInfo) -> (String, Option<String>) {
+    let info = launch.subagent.clone().unwrap_or_default();
+    let title = info.title();
+    let task = [info.task.trim(), launch.summary.trim()]
+        .into_iter()
+        .find(|text| {
+            !text.is_empty()
+                && !text.eq_ignore_ascii_case(info.label.trim())
+                && !generic_launch_title(text)
+        })
+        .map(tool_call_preview);
+    (title, task)
+}
+
+/// Titles that only name the launch tool, not the task.
+fn generic_launch_title(text: &str) -> bool {
+    [
+        "task",
+        "agent",
+        "subagent",
+        "spawn_subagent",
+        "run invoke_subagent",
+    ]
+    .iter()
+    .any(|generic| text.eq_ignore_ascii_case(generic))
+}
+
+/// `1 tool call`, `3 tool calls`.
+pub(super) fn tool_call_count(count: usize) -> String {
+    if count == 1 {
+        String::from("1 tool call")
+    } else {
+        format!("{count} tool calls")
     }
 }
 

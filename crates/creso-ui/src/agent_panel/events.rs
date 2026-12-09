@@ -14,7 +14,7 @@ use std::time::Instant;
 use creso_agents::{
     AgentEvent, AgentPlan, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
     PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ToolCallInfo,
-    clamp_chat_title,
+    clamp_chat_title, place_in_launch_message,
 };
 
 use self::background::{apply_autonomous_turn, background_effect, settle_out_of_turn};
@@ -393,6 +393,9 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
         merge_tool_call(existing, incoming);
         return;
     }
+    let Some(incoming) = place_in_launch_message(&mut session.messages, incoming) else {
+        return;
+    };
     let Some(message) = session.ensure_streaming_assistant() else {
         return;
     };
@@ -407,23 +410,8 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
     }
 }
 
-/// Partial updates can omit the original tool name, title, and output.
 fn merge_tool_call(existing: &mut ToolCallInfo, incoming: ToolCallInfo) {
-    existing.status = incoming.status;
-    if !incoming.name.is_empty() {
-        existing.name = incoming.name;
-    }
-    if !incoming.summary.is_empty() {
-        existing.summary = incoming.summary;
-    }
-    if incoming.output.is_some() {
-        existing.output = incoming.output;
-    }
-    for path in incoming.touched_files {
-        if !existing.touched_files.contains(&path) {
-            existing.touched_files.push(path);
-        }
-    }
+    existing.merge_update(incoming);
 }
 
 fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {

@@ -18,6 +18,8 @@ fn tool(call_id: &str, status: ToolCallStatus) -> ToolCallInfo {
         )),
         status,
         touched_files: Vec::new(),
+        subagent: None,
+        parent_call_id: None,
     }
 }
 

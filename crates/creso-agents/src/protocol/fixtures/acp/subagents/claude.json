@@ -1,0 +1,119 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "toolu_launch",
+   "title": "Task",
+   "kind": "think",
+   "status": "pending",
+   "_meta": {
+    "claudeCode": {
+     "toolName": "Agent"
+    },
+    "jetbrains": {
+     "air": {
+      "version": 1,
+      "subagent": true
+     }
+    }
+   },
+   "name": "Agent"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "toolu_launch",
+   "title": "Count files in directory"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "toolu_launch",
+   "rawInput": {
+    "description": "Count files in directory",
+    "prompt": "List the files and count them.",
+    "subagent_type": "general-purpose",
+    "run_in_background": false
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "toolu_bash",
+   "title": "ls -A",
+   "kind": "execute",
+   "status": "pending",
+   "_meta": {
+    "claudeCode": {
+     "toolName": "Bash",
+     "parentToolUseId": "toolu_launch"
+    }
+   },
+   "name": "Bash",
+   "rawInput": {
+    "command": "ls -A"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "toolu_bash",
+   "status": "completed"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "toolu_hand",
+   "title": "SubagentHandback",
+   "kind": "other",
+   "status": "pending",
+   "_meta": {
+    "claudeCode": {
+     "toolName": "SubagentHandback",
+     "parentToolUseId": "toolu_launch"
+    }
+   },
+   "name": "SubagentHandback",
+   "rawInput": {
+    "message": "Count: 3."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "toolu_hand",
+   "status": "completed"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "toolu_launch",
+   "status": "completed"
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "There are 3 files."
+   }
+  }
+ }
+]
