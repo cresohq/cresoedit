@@ -1,0 +1,85 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "I'll spawn a subagent."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_launch",
+   "title": "subagent",
+   "kind": "think",
+   "status": "pending",
+   "name": "subagent",
+   "rawInput": {}
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_launch",
+   "title": "subagent",
+   "kind": "think",
+   "status": "in_progress",
+   "rawInput": {
+    "agent": "explore",
+    "description": "Count files in cwd",
+    "prompt": "Count the files."
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_launch",
+   "status": "completed",
+   "rawOutput": {
+    "metadata": {
+     "sessionID": "ses_child",
+     "status": "running"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "ses_child:call_a",
+   "title": "Count files in cwd: shell",
+   "kind": "execute",
+   "status": "pending",
+   "name": "shell",
+   "rawInput": {
+    "cwd": "/tmp"
+   },
+   "_meta": {
+    "opencode/child-session": {
+     "id": "ses_child",
+     "parentID": "root",
+     "depth": 1,
+     "title": "Count files in cwd"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "The subagent is running."
+   }
+  }
+ }
+]

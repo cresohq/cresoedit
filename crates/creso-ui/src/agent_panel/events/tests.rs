@@ -172,6 +172,8 @@ fn partial_tool_updates_keep_titles_output_and_unique_paths() {
         output: Some("contents".into()),
         status: ToolCallStatus::Running,
         touched_files: vec![PathBuf::from("main.rs")],
+        subagent: None,
+        parent_call_id: None,
     };
     assert!(matches!(
         apply(&mut session, tool_event(initial.clone())),
@@ -180,12 +182,12 @@ fn partial_tool_updates_keep_titles_output_and_unique_paths() {
     apply(
         &mut session,
         tool_event(ToolCallInfo {
-            call_id: initial.call_id.clone(),
             name: String::new(),
             summary: String::new(),
             output: None,
             status: ToolCallStatus::Completed,
             touched_files: vec![PathBuf::from("main.rs"), PathBuf::from("lib.rs")],
+            ..initial.clone()
         }),
     );
     let mut expected = initial;
@@ -641,11 +643,8 @@ fn steered_message_splits_replies_and_requeues_when_the_cli_exits() {
         local_id: SESSION_ID,
         tool_call: ToolCallInfo {
             call_id: "build".into(),
-            name: String::new(),
-            summary: String::new(),
-            output: None,
             status,
-            touched_files: Vec::new(),
+            ..ToolCallInfo::default()
         },
     };
     let steer_finished = |prompt_id, outcome| AgentEvent::SteerFinished {

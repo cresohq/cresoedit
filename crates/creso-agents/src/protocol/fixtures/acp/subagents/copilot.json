@@ -1,0 +1,130 @@
+[
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_bad",
+   "title": "Count files in directory",
+   "kind": "other",
+   "status": "pending",
+   "rawInput": {
+    "description": "Count files in directory",
+    "prompt": "Count files.",
+    "name": "file-counter",
+    "mode": "sync"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_bad",
+   "status": "failed",
+   "rawOutput": {
+    "message": "\"agent_type\": Required",
+    "code": "failure"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_sub",
+   "title": "Count files in directory",
+   "kind": "other",
+   "status": "pending",
+   "rawInput": {
+    "description": "Count files in directory",
+    "prompt": "Count files.",
+    "agent_type": "general-purpose",
+    "name": "file-counter",
+    "mode": "sync"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_thought_chunk",
+   "content": {
+    "type": "text",
+    "text": "**Determining file count**"
+   },
+   "_meta": {
+    "github.com/copilot": {
+     "agentId": "9e50-agent"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_ls",
+   "title": "python3 count.py",
+   "kind": "execute",
+   "status": "pending",
+   "rawInput": {
+    "command": "python3 count.py"
+   },
+   "_meta": {
+    "github.com/copilot": {
+     "agentId": "9e50-agent"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_ls",
+   "status": "completed",
+   "_meta": {
+    "github.com/copilot": {
+     "agentId": "9e50-agent"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "Count"
+   },
+   "_meta": {
+    "github.com/copilot": {
+     "agentId": "9e50-agent"
+    }
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_sub",
+   "status": "completed",
+   "rawOutput": {
+    "content": "Count: **3**",
+    "detailedContent": "Count: **3**"
+   }
+  }
+ },
+ {
+  "sessionId": "root",
+  "update": {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "There are 3 files."
+   }
+  }
+ }
+]
