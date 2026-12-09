@@ -32,6 +32,10 @@ new version heading.
 
 - The Creso Pilot indicator in the sidebar now belongs to the window's current project. When a window switches from a project whose Pilot runs to another project, the indicator disappears (or shows that project's own Pilot), and it comes back with the right state and issue number when you switch back. Clicking it always opens the Pilot it shows, instead of an empty Pilot page of the other project.
 
+### Editor
+
+- Typing a quote or an opening bracket (`"`, `'`, `(`, `[`, `{`) with text selected now wraps the selection in the pair instead of replacing it, and the text stays selected inside, so typing again wraps it once more or nests another pair. It works with several cursors at once, also across lines, and one Undo reverts it. Closing brackets and other characters still replace the selection. Turn it off in Settings → Editor → **Surround selection with quotes and brackets**.
+
 ## 2.4.0
 
 ### Creso Pilot

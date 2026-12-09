@@ -249,7 +249,7 @@ impl CresoWorkspace {
         );
     }
 
-    /// Toggles for bracket pair colors and snippets in the completion menu.
+    /// Toggles for bracket pair colors, surrounding the selection, and snippets in completion.
     fn add_code_toggle_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
             "Bracket pair colors",
@@ -265,6 +265,25 @@ impl CresoWorkspace {
                         enabled,
                         cx,
                         |this, _, cx| this.toggle_bracket_pair_colors(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Surround selection with quotes and brackets",
+            &["surround", "wrap", "selection", "quotes", "brackets", "parentheses", "auto close"],
+            |label| {
+                let enabled = self.config.surround_selection;
+                self.render_setting_row(
+                    label,
+                    "Typing a quote or an opening bracket with text selected wraps the selection instead of replacing it",
+                    Self::render_pill_choice(
+                        "settings-surround-selection",
+                        if enabled { "On" } else { "Off" },
+                        enabled,
+                        cx,
+                        Self::toggle_surround_selection,
                     ),
                     cx,
                 )

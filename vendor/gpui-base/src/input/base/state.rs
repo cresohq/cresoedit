@@ -2298,6 +2298,18 @@ impl<M: InputModeKind> InputBaseState<M> {
         {
             return None;
         }
+        self.auto_close_pair_at(range.start, text)
+    }
+
+    /// CresoEdit patch: the language rules of [`Self::auto_close_target`] for a
+    /// collapsed cursor at `offset`, also used for the empty cursors of a
+    /// selection wrap.
+    pub(super) fn auto_close_pair_at(
+        &self,
+        offset: usize,
+        text: &str,
+    ) -> Option<(usize, SharedString)> {
+        let range = offset..offset;
         let rules = self.mode.language_config()?;
         if self
             .text
@@ -5171,6 +5183,11 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         }
 
         if self.is_multi_line() {
+            // CresoEdit patch: typing an opener with a selection wraps it.
+            if let Some(closer) = self.surround_closer(range_utf16.is_some(), &range, new_text) {
+                self.surround_selections(new_text, &closer, window, cx);
+                return;
+            }
             let multi_cursor = range_utf16.is_none()
                 && self.ime_marked_range.is_none()
                 && !self.selections.is_single();
@@ -14251,6 +14268,291 @@ mod tests {
             });
         });
     }
+
+    /// CresoEdit patch: typing an opener wraps the selection (`surround.rs`).
+    mod surround_selection {
+        use super::*;
+
+        fn editor(cx: &mut TestAppContext, language: &'static str) -> InputView<EditorMode> {
+            InputView::build_with(cx, move |window, cx| {
+                crate::input::EditorState::new(window, cx)
+                    .language(language)
+                    .surround_selection(true)
+            })
+        }
+
+        fn setup(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+            ranges: &[Range<usize>],
+        ) {
+            cx.update(|window, cx| {
+                input.update(cx, |state, cx| {
+                    state.set_value(text, window, cx);
+                    let selections = ranges
+                        .iter()
+                        .map(|r| {
+                            CursorSelection::new(state.selections.generate_id(), r.start, r.end)
+                        })
+                        .collect();
+                    state.selections.replace_all(selections);
+                });
+            });
+        }
+
+        fn type_text(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+        ) {
+            cx.update(|window, cx| {
+                input.update(cx, |state, cx| {
+                    state.replace_text_in_range(None, text, window, cx)
+                });
+            });
+        }
+
+        #[track_caller]
+        fn assert_state(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+            ranges: &[Range<usize>],
+        ) {
+            let (actual, mut selections) = input.read_with(cx, |state, _| {
+                (
+                    state.text.to_string(),
+                    state
+                        .selections
+                        .iter()
+                        .map(|s| s.start..s.end)
+                        .collect::<Vec<_>>(),
+                )
+            });
+            selections.sort_by_key(|r| r.start);
+            assert_eq!(actual, text);
+            assert_eq!(selections, ranges);
+        }
+
+        #[gpui::test]
+        fn wraps_a_selection_and_keeps_it_selected(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"hello\"", &[5..10]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"\"hello\"\"", &[6..11]);
+        }
+
+        #[gpui::test]
+        fn another_opener_nests(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "text", &[0..4]);
+            type_text(&mut cx, &view.input, "(");
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "(\"text\")", &[2..6]);
+        }
+
+        #[gpui::test]
+        fn keeps_a_reversed_selection_reversed(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "text", &[0..4]);
+            view.input.update(&mut cx, |state, _| {
+                state.active_selection_mut().reversed = true;
+            });
+            type_text(&mut cx, &view.input, "[");
+            assert_state(&mut cx, &view.input, "[text]", &[1..5]);
+            view.input.read_with(&cx, |state, _| {
+                assert!(state.active_selection().reversed);
+                assert_eq!(state.cursor(), 1);
+            });
+        }
+
+        #[gpui::test]
+        fn wraps_every_selection_and_closes_empty_cursors(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            // A selection, a cursor before whitespace (auto-closes) and a
+            // cursor before a word (does not).
+            setup(&mut cx, &view.input, "foo bar baz", &[0..3, 3..3, 8..8]);
+            type_text(&mut cx, &view.input, "(");
+            // `foo` and the cursor right after it touch, so they merge into
+            // one selection first.
+            assert_state(&mut cx, &view.input, "(foo) bar (baz", &[1..4, 11..11]);
+
+            setup(&mut cx, &view.input, "foo bar ", &[0..3, 8..8, 4..7]);
+            type_text(&mut cx, &view.input, "{");
+            assert_state(
+                &mut cx,
+                &view.input,
+                "{foo} {bar} {}",
+                &[1..4, 7..10, 13..13],
+            );
+            // The automatic closer is skipped over like any other.
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    let id = state.selections.generate_id();
+                    state
+                        .selections
+                        .replace_all(vec![CursorSelection::new(id, 13, 13)]);
+                    state.replace_text_in_range(None, "}", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "{foo} {bar} {}", &[14..14]);
+        }
+
+        #[gpui::test]
+        fn wraps_a_multi_line_selection_as_is(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "one\n  two\nthree", &[2..8]);
+            type_text(&mut cx, &view.input, "'");
+            assert_state(&mut cx, &view.input, "on'e\n  tw'o\nthree", &[3..9]);
+        }
+
+        #[gpui::test]
+        fn one_undo_reverts_the_whole_wrap(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "ab cd", &[0..2, 3..5]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "\"ab\" \"cd\"", &[1..3, 6..8]);
+            cx.update(|window, cx| {
+                view.input
+                    .update(cx, |state, cx| state.undo(&Undo, window, cx));
+            });
+            assert_state(&mut cx, &view.input, "ab cd", &[0..2, 3..5]);
+            cx.update(|window, cx| {
+                view.input
+                    .update(cx, |state, cx| state.redo(&Redo, window, cx));
+            });
+            assert_state(&mut cx, &view.input, "\"ab\" \"cd\"", &[1..3, 6..8]);
+        }
+
+        #[gpui::test]
+        fn typing_after_a_wrap_is_its_own_undo_step(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "ab", &[2..2]);
+            type_text(&mut cx, &view.input, "c");
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    let id = state.selections.generate_id();
+                    state
+                        .selections
+                        .replace_all(vec![CursorSelection::new(id, 0, 3)]);
+                    state.replace_text_in_range(None, "(", window, cx);
+                    state.undo(&Undo, window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "abc", &[0..3]);
+        }
+
+        #[gpui::test]
+        fn closers_and_other_characters_replace_the_selection(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            for text in [")", "]", "}", "x", "ab"] {
+                setup(&mut cx, &view.input, "say hello", &[4..9]);
+                type_text(&mut cx, &view.input, text);
+                let expected = format!("say {text}");
+                assert_state(
+                    &mut cx,
+                    &view.input,
+                    &expected,
+                    &[expected.len()..expected.len()],
+                );
+            }
+        }
+
+        #[gpui::test]
+        fn silent_and_composed_input_never_wraps(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range_silent(None, "(", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say (", &[5..5]);
+
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_and_mark_text_in_range(None, "\"", None, window, cx);
+                    state.replace_text_in_range(None, "\"", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say \"", &[5..5]);
+        }
+
+        #[gpui::test]
+        fn an_explicit_range_wraps_only_when_it_is_the_selection(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range(Some(4..9), "(", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say (hello)", &[5..10]);
+
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range(Some(0..3), "(", window, cx);
+                });
+            });
+            view.input.read_with(&cx, |state, _| {
+                assert_eq!(state.text.to_string(), "( hello");
+            });
+        }
+
+        #[gpui::test]
+        fn works_with_the_default_pairs_and_inside_comments(cx: &mut TestAppContext) {
+            for language in ["text", "markdown"] {
+                let view = editor(cx, language);
+                let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+                for (open, close) in [("\"", "\""), ("'", "'"), ("(", ")"), ("[", "]"), ("{", "}")]
+                {
+                    setup(&mut cx, &view.input, "x", &[0..1]);
+                    type_text(&mut cx, &view.input, open);
+                    assert_state(&mut cx, &view.input, &format!("{open}x{close}"), &[1..2]);
+                }
+            }
+
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            cx.update(|_, cx| set_test_syntax_provider(std::rc::Rc::new(CommentAllProvider), cx));
+            setup(&mut cx, &view.input, "-- note", &[3..7]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "-- \"note\"", &[4..8]);
+        }
+
+        #[gpui::test]
+        fn turned_off_replaces_the_selection(cx: &mut TestAppContext) {
+            let view = InputView::<EditorMode>::new(cx);
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"", &[5..5]);
+
+            view.input.update(&mut cx, |state, _| {
+                state.set_surround_selection(true);
+                assert!(state.surround_selection_enabled());
+                state.set_surround_selection(false);
+            });
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "(");
+            assert_state(&mut cx, &view.input, "say (", &[5..5]);
+        }
+    }
 }
 
 /// Methods that only a single-line input offers.
@@ -14857,6 +15159,24 @@ impl InputBaseState<crate::input::EditorMode> {
     pub fn set_auto_close(&mut self, auto_close: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.mode.set_auto_close(auto_close);
         cx.notify();
+    }
+
+    /// CresoEdit patch: wrap non-empty selections in a pair when its opener is
+    /// typed, instead of replacing them. Default: false
+    pub fn surround_selection(mut self, enabled: bool) -> Self {
+        self.mode.set_surround_selection(enabled);
+        self
+    }
+
+    /// CresoEdit patch: set selection wrapping at runtime. Changes nothing that
+    /// is drawn, so it does not notify.
+    pub fn set_surround_selection(&mut self, enabled: bool) {
+        self.mode.set_surround_selection(enabled);
+    }
+
+    /// Whether typing an opener wraps the selection.
+    pub fn surround_selection_enabled(&self) -> bool {
+        self.mode.is_surround_selection()
     }
 
     /// Set enable/disable smart indent on Enter.

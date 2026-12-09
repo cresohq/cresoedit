@@ -147,6 +147,9 @@ pub struct AppConfig {
     pub symbol_completions: bool,
     /// Whether brackets in code are colored by nesting depth (off by default).
     pub bracket_pair_colors: bool,
+    /// Whether typing a quote or opening bracket with text selected wraps the selection in the
+    /// pair instead of replacing it.
+    pub surround_selection: bool,
     /// Whether the first lines of the scopes around the top visible line stay pinned at the top
     /// of the editor while scrolling.
     pub sticky_scroll: bool,
@@ -314,6 +317,7 @@ impl Default for AppConfig {
             symbol_navigation: true,
             symbol_completions: true,
             bracket_pair_colors: false,
+            surround_selection: true,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
             outline_sidebar: true,

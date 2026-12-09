@@ -88,6 +88,7 @@ pub(crate) struct EditorSlot {
 pub(super) struct EditorDisplay {
     soft_wrap: bool,
     show_whitespace: bool,
+    surround_selection: bool,
     tab_size: gpui_kit::component::input::TabSize,
 }
 
@@ -119,16 +120,8 @@ impl CresoWorkspace {
         let syntax_key = self.editor_syntax_key_for_doc(doc);
         // O(1): the editor, the document, and its saved revision share one copy of the text.
         let initial_rope = doc.rope().clone();
-        let soft_wrap = self.effective_soft_wrap_for_doc(doc_id);
-
-        let tab_size = self.editor_tab_size(doc_id);
-        self.explorer.editorconfig.mark_applied(doc_id, tab_size);
+        let display = self.editor_display(doc_id);
         let dismiss_guard = Rc::new(RefCell::new(creso_core::CompletionDismissState::default()));
-        let display = EditorDisplay {
-            soft_wrap,
-            show_whitespace: self.config.show_whitespace,
-            tab_size,
-        };
         let snippet_session = crate::snippets::SnippetSessionHandle::default();
         let state = Self::new_editor_state(
             doc_id,
@@ -188,7 +181,7 @@ impl CresoWorkspace {
                 last_observed_selection: None,
                 pending_change: PendingEditorChange::default(),
                 line_feeds: LineFeedTracker::default(),
-                soft_wrap: std::cell::Cell::new(soft_wrap),
+                soft_wrap: std::cell::Cell::new(display.soft_wrap),
                 completion_dismiss: dismiss_guard,
                 snippet_session,
                 restored_scroll_top: None,
@@ -489,6 +482,18 @@ impl CresoWorkspace {
         }));
     }
 
+    /// The display flags for a new editor of `doc_id`; marks its editorconfig indentation applied.
+    fn editor_display(&mut self, doc_id: DocumentId) -> EditorDisplay {
+        let tab_size = self.editor_tab_size(doc_id);
+        self.explorer.editorconfig.mark_applied(doc_id, tab_size);
+        EditorDisplay {
+            soft_wrap: self.effective_soft_wrap_for_doc(doc_id),
+            show_whitespace: self.config.show_whitespace,
+            surround_selection: self.config.surround_selection,
+            tab_size,
+        }
+    }
+
     pub(super) fn new_editor_state(
         doc_id: DocumentId,
         syntax_key: &'static str,
@@ -517,6 +522,7 @@ impl CresoWorkspace {
                 .show_whitespaces(display.show_whitespace)
                 .tab_size(display.tab_size)
                 .smart_indent(true)
+                .surround_selection(display.surround_selection)
                 .default_rope(initial_text);
             editor.lsp_mut().completion_provider = Some(provider);
             editor.lsp_mut().completion_insert_handler =
