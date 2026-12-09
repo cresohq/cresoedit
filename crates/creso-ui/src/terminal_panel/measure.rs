@@ -1,6 +1,6 @@
 //! Measures the monospace cell width of the terminal font from the live text system.
 
-use gpui_kit::{SharedString, TextRun, Window, black, font, px};
+use gpui_kit::{Font, FontFeatures, SharedString, TextRun, Window, black, font, px};
 
 /// Sample used to average a monospace advance from the live text system.
 const CHAR_WIDTH_SAMPLE: &str = "0000000000";
@@ -17,7 +17,11 @@ pub(super) fn measure_terminal_char_width(
     let sample = SharedString::from(CHAR_WIDTH_SAMPLE);
     let run = TextRun {
         len: sample.len(),
-        font: font(SharedString::from(font_family.to_owned())),
+        // Same features as the painted grid (`view.rs`), so the advance matches the glyphs.
+        font: Font {
+            features: FontFeatures::disable_ligatures(),
+            ..font(SharedString::from(font_family.to_owned()))
+        },
         color: black(),
         background_color: None,
         underline: None,

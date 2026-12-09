@@ -17,8 +17,10 @@ use gpui_kit::{
 };
 
 impl Render for TerminalView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("TerminalView");
+        // Cell edges are snapped to this window's device pixels, for painting and hit-testing.
+        self.scale_factor = window.scale_factor();
         self.render_terminal_panel(cx)
     }
 }
@@ -279,8 +281,7 @@ impl TerminalView {
             match_surface: theme.warning.opacity(0.3),
             current_match_surface: theme.warning.opacity(0.6),
             link_text: theme.link,
-            line_h: px(metrics.line_h),
-            char_w: px(metrics.char_w),
+            metrics,
             palette: crate::app_state::themes(cx)
                 .get(self.layout.theme_id.as_str())
                 .map_or(&DEFAULT_DARK.ansi, |s| &s.ansi),
@@ -365,6 +366,7 @@ impl TerminalView {
                 let selected_cols =
                     selection.and_then(|sel| sel.columns_for_row(row_u16, snap.num_cols));
                 grid = grid.child(render_terminal_row(
+                    row_u16,
                     &row.spans,
                     RowOverlays {
                         cursor_col,

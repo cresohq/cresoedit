@@ -5,6 +5,7 @@ use creso_terminal::{TerminalColor, TerminalSpan};
 use gpui_kit::{Div, Hsla, ParentElement, Pixels, Styled, div, px, rgb};
 
 use super::find::RowHit;
+use super::grid::TerminalGridMetrics;
 use super::urls::TerminalUrlHit;
 
 pub(super) struct TerminalRowStyle<'a> {
@@ -16,8 +17,8 @@ pub(super) struct TerminalRowStyle<'a> {
     pub(super) match_surface: Hsla,
     pub(super) current_match_surface: Hsla,
     pub(super) link_text: Hsla,
-    pub(super) line_h: Pixels,
-    pub(super) char_w: Pixels,
+    /// Cell edges shared with hit-testing (see [`TerminalGridMetrics::col_edge`]).
+    pub(super) metrics: TerminalGridMetrics,
     pub(super) palette: &'a TerminalAnsiPalette,
 }
 
@@ -72,8 +73,16 @@ fn indexed_ansi_color(idx: u8, palette: &TerminalAnsiPalette) -> Hsla {
     rgb(packed).into()
 }
 
-/// Draws one grid row: its styled spans plus cursor, selection, links, and find matches.
+/// Painted width of `cols` cells starting at column `start`.
+fn cells_width(metrics: TerminalGridMetrics, start: usize, cols: usize) -> Pixels {
+    let start = u16::try_from(start).unwrap_or(u16::MAX);
+    let cols = u16::try_from(cols).unwrap_or(u16::MAX);
+    px(metrics.span_width(start, cols))
+}
+
+/// Draws grid row `row`: its styled spans plus cursor, selection, links, and find matches.
 pub(super) fn render_terminal_row(
+    row: u16,
     spans: &[TerminalSpan],
     overlays: RowOverlays<'_>,
     style: &TerminalRowStyle<'_>,
@@ -93,15 +102,14 @@ pub(super) fn render_terminal_row(
         match_surface,
         current_match_surface,
         link_text,
-        line_h,
-        char_w,
+        metrics,
         palette,
     } = *style;
     let mut row_div = div()
         .flex()
         .flex_row()
         .items_center()
-        .h(line_h)
+        .h(px(metrics.row_height(row)))
         .w_full()
         .whitespace_nowrap();
 
@@ -120,9 +128,9 @@ pub(super) fn render_terminal_row(
         };
 
         if can_batch_span(&span.text, col_offset, &overlays) {
-            let cols = u16::try_from(span.text.len()).unwrap_or(u16::MAX);
+            let cols = span.text.len();
             row_div = row_div.child(terminal_text(
-                char_w * f32::from(cols),
+                cells_width(metrics, col_offset, cols),
                 fg,
                 bg,
                 span.text.clone(),
@@ -130,7 +138,7 @@ pub(super) fn render_terminal_row(
                 span.text_style.underline,
                 false,
             ));
-            col_offset += usize::from(cols);
+            col_offset += cols;
             continue;
         }
 
@@ -158,7 +166,7 @@ pub(super) fn render_terminal_row(
                 (base_fg, bg)
             };
             row_div = row_div.child(terminal_text(
-                char_w,
+                cells_width(metrics, col_offset, 1),
                 glyph_color,
                 fill_color,
                 ch.to_string(),
@@ -240,9 +248,9 @@ fn terminal_text(
     cell.child(text)
 }
 
-fn empty_terminal_cell(char_w: Pixels, bg: Hsla, fg: Option<Hsla>) -> Div {
+fn empty_terminal_cell(width: Pixels, bg: Hsla, fg: Option<Hsla>) -> Div {
     let mut cell = div()
-        .w(char_w)
+        .w(width)
         .flex_shrink_0()
         .overflow_hidden()
         .bg(bg)
@@ -276,10 +284,14 @@ fn append_cursor_beyond_content(
         } else {
             style.default_surface
         };
-        row_div = row_div.child(empty_terminal_cell(style.char_w, bg, None));
+        row_div = row_div.child(empty_terminal_cell(
+            cells_width(style.metrics, col, 1),
+            bg,
+            None,
+        ));
     }
     row_div = row_div.child(empty_terminal_cell(
-        style.char_w,
+        cells_width(style.metrics, c_col, 1),
         style.cursor_surface,
         Some(style.cursor_text),
     ));
@@ -304,9 +316,7 @@ fn append_trailing_selection(
     if from > end {
         return row_div;
     }
-    // Selection columns are u16-based, so the span always fits in u16.
-    let spaces = u16::try_from(end - from + 1).unwrap_or(u16::MAX);
-    let width = px(f32::from(style.char_w) * f32::from(spaces));
+    let width = cells_width(style.metrics, from, end - from + 1);
     row_div.child(
         div()
             .w(width)
