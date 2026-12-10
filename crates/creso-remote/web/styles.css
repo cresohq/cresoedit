@@ -1626,6 +1626,8 @@ button {
 .pilot-controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .pilot-controls .btn { flex: 1 1 0; min-width: 0; }
 .pilot-blocker { color: var(--text-muted); font-size: 13px; margin-top: 6px; }
+.pilot-error { color: var(--danger); background: var(--danger-soft); border-radius: 8px; font-size: 13px; margin-top: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+.pilot-queue-tools { display: flex; gap: 8px; align-items: center; padding: 8px 12px 4px; }
 .pilot-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .pilot-link { color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .pilot-state-running { background: var(--ok-soft); color: var(--ok); }

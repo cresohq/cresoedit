@@ -93,7 +93,7 @@ The web app talks to CresoEdit over two channels under `/api/v1`. Each command e
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, and setting updates, notification hints). The browser sends only three commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
-  - `pilot_control`, to start, pause, or stop Creso Pilot.
+  - `pilot_control`, to control Creso Pilot. `action` is `play`, `pause`, `stop`, `refresh` (reload the queue from GitHub while the Pilot is idle or paused), or `refresh_if_stale` (the same, but only when the queue is older than 60 seconds; sent when the Pilot screen opens). The Pilot overview in `pilot_updated` reports `queue_loading`, `queue_loaded_at` (Unix seconds), and `error` (what the desktop's Pilot view shows, for example why the queue could not be loaded). A desktop that does not know an action answers with `command_error`.
 
   Any other command is answered with a `command_error` event; the connection stays open.
 

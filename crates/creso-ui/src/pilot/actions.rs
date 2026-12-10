@@ -124,6 +124,7 @@ impl PilotProject {
                         }
                         pilot.repo = Some(repo);
                         pilot.queue = queue;
+                        pilot.queue_loaded_at = Some(now_secs());
                         if pick {
                             pilot.dispatch(PilotEvent::QueueLoaded(next), cx);
                         } else {

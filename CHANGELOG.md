@@ -5,6 +5,11 @@ new version heading.
 
 ## Unreleased
 
+### Remote Companion
+
+- The Creso Pilot screen in the Companion has a **Refresh** button that reloads the queue from GitHub, so issues labeled `agent:ready` on the phone or on GitHub show up without going to the desktop. Opening the screen reloads a queue that is older than a minute on its own. The screen shows when the queue was last loaded, and errors like a signed-out `gh` appear like they do on the desktop.
+- Start in the Companion's Pilot screen no longer stays greyed out with "The GitHub CLI (gh) must be installed and signed in." when `gh` is signed in. The phone kept that message if the Pilot settings loaded before CresoEdit finished checking `gh`.
+
 ## 2.6.0
 
 ### Agents

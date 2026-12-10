@@ -74,6 +74,23 @@ function renderControls(pilot, control) {
   return wrap;
 }
 
+/**
+ * Refresh button and when the desktop last loaded the queue. Refresh works while the Pilot is
+ * idle or paused; while it runs, it loads the queue itself.
+ */
+function renderQueueTools(pilot, control) {
+  const row = el("div", "pilot-queue-tools");
+  const loading = Boolean(pilot.queue_loading);
+  const label = loading ? "Refreshing…" : "Refresh";
+  const refresh = button(label, "btn-secondary", () => control("refresh"));
+  refresh.disabled = loading || !(pilot.state === "idle" || pilot.state === "paused");
+  row.append(refresh);
+  if (pilot.queue_loaded_at) {
+    row.append(el("span", "chat-card-meta", `Updated ${formatClock(pilot.queue_loaded_at)}`));
+  }
+  return row;
+}
+
 function section(title) {
   const box = el("section", "git-group pilot-section");
   box.append(el("div", "git-group-title", title));
@@ -82,7 +99,7 @@ function section(title) {
 
 /**
  * Renders the Pilot tab. `actions.openChat(chatId)` opens the run's chat;
- * `actions.control("play" | "pause" | "stop")` sends a Pilot button press.
+ * `actions.control("play" | "pause" | "stop" | "refresh")` sends a Pilot button press.
  */
 export function renderPilotTab(container, pilot, actions) {
   const { openChat, control } = actions;
@@ -104,6 +121,9 @@ export function renderPilotTab(container, pilot, actions) {
   header.append(info, el("span", `badge pilot-state-${pilot.state}`, STATE_LABELS[pilot.state] || pilot.state));
   container.append(header);
   container.append(renderControls(pilot, control));
+  if (pilot.error) {
+    container.append(el("div", "pilot-error", pilot.error));
+  }
 
   const now = section("Now");
   if (pilot.current) {
@@ -130,8 +150,11 @@ export function renderPilotTab(container, pilot, actions) {
   container.append(now);
 
   const queue = section(`Queue (${pilot.queue.length})`);
+  queue.append(renderQueueTools(pilot, control));
   if (pilot.queue.length === 0) {
-    queue.append(el("div", "chat-card-meta", "The queue is empty."));
+    const loaded = pilot.queue_loaded_at || pilot.queue_loading;
+    const empty = loaded ? "The queue is empty." : "The queue has not been loaded yet.";
+    queue.append(el("div", "chat-card-meta", empty));
   }
   for (const item of pilot.queue) {
     const row = el("div", "git-file-row");

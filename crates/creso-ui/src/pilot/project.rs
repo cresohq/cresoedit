@@ -68,6 +68,8 @@ pub(crate) struct PilotProject {
     pub(crate) state: PilotState,
     pub(crate) queue: Vec<QueueEntry>,
     pub(crate) queue_loading: bool,
+    /// Unix seconds of the last successful queue load (the Companion reloads older queues).
+    pub(crate) queue_loaded_at: Option<u64>,
     pub(crate) current: Option<CurrentRun>,
     pub(crate) results: Vec<IssueResult>,
     /// Archived results, read when the Pilot view opens.
@@ -118,6 +120,7 @@ impl PilotProject {
             state: PilotState::Idle,
             queue: Vec::new(),
             queue_loading: false,
+            queue_loaded_at: None,
             current: None,
             results: Vec::new(),
             archive: ArchiveState::NotLoaded,
@@ -176,10 +179,8 @@ impl PilotProject {
                 pilot.set_manual_tests(tests.unwrap_or_default());
                 pilot.workflow = workflow.ok().flatten();
                 // The Pilot view is open and waited for the settings: show the queue now.
-                if std::mem::take(&mut pilot.queue_on_load)
-                    && pilot.state == PilotState::Idle
-                    && pilot.gh(cx).is_some()
-                {
+                // Without a ready `gh` the load records why, so the reason is shown.
+                if std::mem::take(&mut pilot.queue_on_load) && pilot.state == PilotState::Idle {
                     pilot.refresh_queue(cx);
                 }
                 pilot.changed(cx);
@@ -271,12 +272,29 @@ impl PilotProject {
         self.changed(cx);
     }
 
-    /// Loads the queue for display without starting anything (view open, Refresh).
+    /// Loads the queue for display without starting anything (view open, Refresh). Marks the
+    /// Pilot changed so the loading state (or why it could not load) shows at once, also in the
+    /// Companion.
     pub(crate) fn refresh_queue(&mut self, cx: &mut Context<'_, Self>) {
         if self.queue_loading {
             return;
         }
         self.load_queue(false, cx);
+        self.changed(cx);
+    }
+
+    /// Loads the queue because the Companion asked. Only while idle or paused: while running,
+    /// the state machine loads the queue itself and is not disturbed.
+    pub(crate) fn refresh_for_remote(&mut self, cx: &mut Context<'_, Self>) {
+        if !matches!(self.state, PilotState::Idle | PilotState::Paused) {
+            return;
+        }
+        if self.settings.is_none() {
+            self.queue_on_load = true;
+            self.ensure_loaded(cx);
+            return;
+        }
+        self.refresh_queue(cx);
     }
 
     /// Replaces the manual test list and rebuilds its display text.
