@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
-use super::{binding_contexts, bindings_behind, is_shell_key, overridden_default_keys, shell_keys};
+use super::{
+    binding_contexts, bindings_behind, is_emacs_shell_key, is_shell_key, keys_to_bind,
+    overridden_default_keys, shell_keys,
+};
 use crate::actions::style::KeyStyle;
 use crate::actions::{EDITOR_CONTEXT, NewTab, NextTab, PrevTab, SHORTCUT_SPECS, TERMINAL_CONTEXT};
 
@@ -182,5 +185,100 @@ fn a_change_of_style_keeps_what_the_components_bind_on_a_disabled_key()
             .first()
             .is_some_and(|binding| binding.action().partial_eq(&NextTab))
     );
+    Ok(())
+}
+
+#[test]
+fn prebound_movement_keys_are_not_bound_again() {
+    let Some(line_start) = SHORTCUT_SPECS
+        .iter()
+        .find(|spec| spec.id == "move_line_start")
+    else {
+        return;
+    };
+    let mut overrides = BTreeMap::new();
+    // The component's keys plus one of the user's: only the user's is bound by the shortcut.
+    overrides.insert(
+        String::from("move_line_start"),
+        vec![
+            String::from("secondary-left"),
+            String::from("home"),
+            String::from("ctrl-shift-a"),
+        ],
+    );
+    assert_eq!(
+        keys_to_bind(line_start, &overrides, KeyStyle::Mac),
+        vec![String::from("ctrl-shift-a")]
+    );
+    // Other actions bind all their keys.
+    let Some(save) = SHORTCUT_SPECS.iter().find(|spec| spec.id == "save_file") else {
+        return;
+    };
+    overrides.insert(
+        String::from("save_file"),
+        vec![String::from("secondary-s"), String::from("ctrl-x ctrl-s")],
+    );
+    assert_eq!(
+        keys_to_bind(save, &overrides, KeyStyle::Mac),
+        vec![String::from("cmd-s"), String::from("ctrl-x ctrl-s")]
+    );
+}
+
+#[test]
+fn only_emacs_chords_and_meta_x_go_to_the_shell() {
+    assert!(is_emacs_shell_key("ctrl-x ctrl-s"));
+    assert!(is_emacs_shell_key("ctrl-x o"));
+    assert!(is_emacs_shell_key("alt-x"));
+    assert!(!is_emacs_shell_key("cmd-s"));
+    assert!(!is_emacs_shell_key("alt-z"));
+    assert!(!is_emacs_shell_key("ctrl-tab"));
+}
+
+/// The Emacs chords as the keymap binds them: the component's `Ctrl+X` cut, the preset's
+/// disabled `Ctrl+X` in inputs (Linux), the global Save chord, then the terminal pass-through.
+fn emacs_keymap() -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("ctrl-x", gpui_kit::base::input::Cut, Some(EDITOR_CONTEXT)),
+        KeyBinding::new("ctrl-x", NoAction, Some(EDITOR_CONTEXT)),
+        KeyBinding::new("ctrl-x ctrl-s", crate::actions::SaveFile, None),
+        KeyBinding::new("ctrl-x ctrl-s", NoAction, Some(TERMINAL_CONTEXT)),
+    ]
+}
+
+#[test]
+fn an_emacs_chord_waits_in_an_input_and_saves() -> Result<(), Box<dyn std::error::Error>> {
+    let keymap = Keymap::new(emacs_keymap());
+    let editor = [
+        KeyContext::parse("Workspace")?,
+        KeyContext::parse(EDITOR_CONTEXT)?,
+    ];
+    let prefix = [Keystroke::parse("ctrl-x")?];
+    let (bound, pending) = keymap.bindings_for_input(&prefix, &editor);
+    assert!(bound.is_empty(), "Ctrl+X no longer cuts");
+    assert!(pending, "Ctrl+X starts the chord");
+    let chord = [Keystroke::parse("ctrl-x")?, Keystroke::parse("ctrl-s")?];
+    let (bound, _) = keymap.bindings_for_input(&chord, &editor);
+    assert!(
+        bound
+            .first()
+            .is_some_and(|binding| binding.action().partial_eq(&crate::actions::SaveFile))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_emacs_chord_stays_with_the_shell_in_a_terminal() -> Result<(), Box<dyn std::error::Error>> {
+    let keymap = Keymap::new(emacs_keymap());
+    let terminal = [
+        KeyContext::parse("Workspace")?,
+        KeyContext::parse(TERMINAL_CONTEXT)?,
+    ];
+    let prefix = [Keystroke::parse("ctrl-x")?];
+    let (bound, pending) = keymap.bindings_for_input(&prefix, &terminal);
+    assert!(bound.is_empty());
+    assert!(!pending, "Ctrl+X reaches the shell at once");
+    let chord = [Keystroke::parse("ctrl-x")?, Keystroke::parse("ctrl-s")?];
+    let (bound, _) = keymap.bindings_for_input(&chord, &terminal);
+    assert!(bound.is_empty(), "the chord does not save in the terminal");
     Ok(())
 }

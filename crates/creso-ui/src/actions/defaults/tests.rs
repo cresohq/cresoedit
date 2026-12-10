@@ -1,5 +1,6 @@
 //! Pins the default keys to the keys that triggered each action before actions had key lists.
 
+use creso_core::KeymapPreset;
 use gpui_kit::{KeybindingKeystroke, Keystroke, OperatingSystem};
 
 use super::default_keys;
@@ -10,6 +11,8 @@ use crate::actions::style::{KeyStyle, resolve_binding, same_binding};
 const STYLES: &[KeyStyle] = &[KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
 const MAC_LAYOUT: &[KeyStyle] = &[KeyStyle::Mac, KeyStyle::LinuxSuper];
 const CTRL: &[KeyStyle] = &[KeyStyle::LinuxCtrl];
+const MAC: &[KeyStyle] = &[KeyStyle::Mac];
+const LINUX_SUPER: &[KeyStyle] = &[KeyStyle::LinuxSuper];
 
 /// The one catalog default of every action before key lists, macOS layout.
 const SINGLE_DEFAULTS: &[(&str, &str)] = &[
@@ -97,6 +100,15 @@ const FURTHER_KEYS: &[(&str, &[KeyStyle], &str)] = &[
     ("prev_tab", MAC_LAYOUT, "secondary-alt-left"),
     ("next_tab", CTRL, "ctrl-pagedown"),
     ("prev_tab", CTRL, "ctrl-pageup"),
+    // Cursor movement: the keys the input component (and the macOS layout on Super) bind.
+    ("move_word_left", LINUX_SUPER, "ctrl-left"),
+    ("move_word_right", LINUX_SUPER, "ctrl-right"),
+    ("move_line_start", MAC_LAYOUT, "home"),
+    ("move_line_start", MAC, "ctrl-a"),
+    ("move_line_end", MAC_LAYOUT, "end"),
+    ("move_line_end", MAC, "ctrl-e"),
+    ("move_buffer_start", LINUX_SUPER, "ctrl-home"),
+    ("move_buffer_end", LINUX_SUPER, "ctrl-end"),
 ];
 
 /// Actions added since, with their one default.
@@ -106,10 +118,34 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("go_forward", "ctrl-shift--"),
     ("find_in_terminal", "secondary-f"),
     ("edit_with_agent", "secondary-shift-i"),
+    ("command_search", ""),
+    ("focus_other_pane", ""),
+    ("move_left", "left"),
+    ("move_right", "right"),
+    ("move_up", "up"),
+    ("move_down", "down"),
+    ("move_word_left", "alt-left"),
+    ("move_word_right", "alt-right"),
+    ("move_line_start", "secondary-left"),
+    ("move_line_end", "secondary-right"),
+    ("move_buffer_start", "secondary-up"),
+    ("move_buffer_end", "secondary-down"),
+    ("page_up", "pageup"),
+    ("page_down", "pagedown"),
+    ("delete_to_end_of_line", "secondary-delete"),
 ];
 
 /// Actions added since whose one default differs under the Linux Ctrl style.
-const NEW_CTRL_DEFAULTS: &[(&str, &str)] = &[("find_in_terminal", "ctrl-shift-f")];
+const NEW_CTRL_DEFAULTS: &[(&str, &str)] = &[
+    ("find_in_terminal", "ctrl-shift-f"),
+    ("move_word_left", "ctrl-left"),
+    ("move_word_right", "ctrl-right"),
+    ("move_line_start", "home"),
+    ("move_line_end", "end"),
+    ("move_buffer_start", "ctrl-home"),
+    ("move_buffer_end", "ctrl-end"),
+    ("delete_to_end_of_line", ""),
+];
 
 /// The keys `id` had under `style` before key lists, resolved.
 fn keys_before(id: &str, style: KeyStyle) -> Option<Vec<String>> {
@@ -177,7 +213,7 @@ fn assert_default_is_free(
             );
         }
     }
-    for binding in styled_key_bindings(style) {
+    for binding in styled_key_bindings(style, KeymapPreset::Default) {
         assert!(
             !same_binding(binding.key, key, style),
             "{id} under {style:?}"

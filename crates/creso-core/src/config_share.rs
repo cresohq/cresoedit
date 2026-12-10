@@ -15,8 +15,8 @@ use toml::Value;
 
 use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
-    LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle, SidebarPosition,
-    SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
+    KeymapPreset, LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle,
+    SidebarPosition, SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
     config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
     icon_pack::FolderIconStyle,
     prompt_skills::PromptSkills,
@@ -64,6 +64,8 @@ struct ShareableConfig<'a> {
     confirm_delete: bool,
     explorer_respect_gitignore: bool,
     explorer_animate_drags: bool,
+    #[serde(skip_serializing_if = "KeymapPreset::is_default")]
+    keymap_preset: KeymapPreset,
     /// First key per action; older versions read only this (see `config::keybindings`).
     keybindings: BTreeMap<&'a str, &'a str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -166,6 +168,7 @@ impl<'a> ShareableConfig<'a> {
             confirm_delete: config.confirm_delete,
             explorer_respect_gitignore: config.explorer_respect_gitignore,
             explorer_animate_drags: config.explorer_animate_drags,
+            keymap_preset: config.keymap_preset,
             keybindings,
             extra_keybindings,
             find_mode: config.find_mode,

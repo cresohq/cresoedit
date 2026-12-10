@@ -14,6 +14,7 @@ use gpui_kit::{
 mod capture_row;
 mod conflicts;
 mod edit;
+mod preset_row;
 mod recording;
 mod row;
 mod search_capture;
@@ -29,6 +30,7 @@ const SHORTCUT_CATEGORIES: &[&str] = &[
     "Navigation",
     "Files & Tabs",
     "Editor",
+    crate::actions::CURSOR_MOVEMENT,
     "View & Panels",
     "Sidebar Explorer",
 ];
@@ -202,8 +204,19 @@ impl CresoWorkspace {
         }
 
         let style_row = self.render_shortcut_style_row(query, cx);
+        let preset_row = self.render_keymap_preset_row(query, cx);
         if !any_match {
-            return style_row;
+            return match (style_row, preset_row) {
+                (None, None) => None,
+                (style_row, preset_row) => Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .children(style_row)
+                        .children(preset_row),
+                ),
+            };
         }
 
         let hint = if settings.recording_shortcut.is_some() {
@@ -212,7 +225,12 @@ impl CresoWorkspace {
             "Click a key to record it again, × to remove it, or + to add another key."
         };
 
-        let mut root = div().flex().flex_col().gap_2().children(style_row);
+        let mut root = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .children(style_row)
+            .children(preset_row);
         if has_overrides {
             root = root.child(top_bar);
         }

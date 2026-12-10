@@ -18,13 +18,14 @@ mod defaults;
 mod key_list;
 mod keymap;
 mod labels;
+mod preset;
 mod shortcut_specs;
 mod style;
 
 use gpui_kit::Keystroke;
 
 pub(crate) use self::bindings::SearchToggle;
-pub(crate) use self::defaults::default_keys;
+pub(crate) use self::defaults::{default_keys, prebound_keys};
 pub(crate) use self::key_list::{
     KeyEdit, edited_keys, effective_keys, effective_keys_in, override_for, primary_key,
 };
@@ -268,8 +269,15 @@ gpui_kit::actions!(
         TogglePreviewTabs,
         #[derive(Eq)]
         EditColorAtCursor,
+        #[derive(Eq)]
+        FocusOtherPane,
+        #[derive(Eq)]
+        OpenCommandSearch,
     ]
 );
+
+/// Category of the cursor movement actions, whose default keys the input component binds.
+pub(crate) const CURSOR_MOVEMENT: &str = "Cursor Movement";
 
 /// Key context string attached to the focusable file tree container in the sidebar.
 pub(crate) const SIDEBAR_TREE_CONTEXT: &str = "SidebarTree";

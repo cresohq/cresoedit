@@ -87,7 +87,13 @@ pub(crate) fn reapply_keybindings(config: &AppConfig, cx: &mut App) {
         return;
     }
     let previous = cx.global::<AppState>().bound_shortcuts.clone();
-    let updated = rebind_keys(&config.keybindings, config.shortcut_style, &previous, cx);
+    let updated = rebind_keys(
+        &config.keybindings,
+        config.shortcut_style,
+        config.keymap_preset,
+        &previous,
+        cx,
+    );
     cx.update_global::<AppState, _>(|state, _| {
         state.bound_shortcuts = updated;
     });

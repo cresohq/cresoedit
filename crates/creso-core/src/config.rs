@@ -24,8 +24,8 @@ pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
 
 pub use types::{
-    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, LogLevel, ShortcutStyle,
-    SidebarPosition, SpeechEngine, StatusBarItems,
+    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, KeymapPreset, LogLevel,
+    ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
 };
 
 use crate::{
@@ -175,6 +175,9 @@ pub struct AppConfig {
     /// per action plus `extra_keybindings` (see [`KeyOverrides`]).
     #[serde(with = "keybindings")]
     pub keybindings: KeyOverrides,
+    /// Default keys the shortcuts start from (Default or Emacs); `keybindings` apply on top.
+    #[serde(default, skip_serializing_if = "KeymapPreset::is_default")]
+    pub keymap_preset: KeymapPreset,
     /// Whether Find in File shows the replacement field.
     pub find_mode: FindMode,
     /// Whether saved files automatically persist after edits pause.
@@ -327,6 +330,7 @@ impl Default for AppConfig {
             explorer_respect_gitignore: true,
             explorer_animate_drags: true,
             keybindings: BTreeMap::new(),
+            keymap_preset: KeymapPreset::default(),
             find_mode: FindMode::default(),
             autosave: true,
             autosave_delay_ms: DEFAULT_AUTOSAVE_DELAY_MS,

@@ -2,6 +2,7 @@
 //! [`KeyStyle`] (anything on the main modifier, plus each platform's own extras). Keys of the
 //! customizable actions, also their second keys, are their default keys in the catalog instead.
 
+use creso_core::KeymapPreset;
 use gpui_kit::base::input::{
     Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
     DeleteToPreviousWordStart, Indent, MoveEnd, MoveHome, MoveToEnd, MoveToNextWord,
@@ -90,8 +91,8 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
 }
 
 /// Bindings that depend on the style: everything on the main modifier, then the extras of the
-/// style's platform conventions.
-pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
+/// style's platform conventions and of the keymap preset.
+pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<StyledBinding> {
     let editor = Some(EDITOR_CONTEXT);
     let sidebar = Some(SIDEBAR_TREE_CONTEXT);
     let pdf = Some(PDF_CONTEXT);
@@ -130,9 +131,34 @@ pub(super) fn styled_key_bindings(style: KeyStyle) -> Vec<StyledBinding> {
             styled("ctrl-shift-v", NoAction, Some(TERMINAL_CONTEXT)),
         ]),
     }
-    // Emacs-style paste that macOS text fields offer everywhere.
-    if cfg!(target_os = "macos") {
+    // Emacs-style paste that macOS text fields offer everywhere. The Emacs preset puts Page
+    // Down on Ctrl+V in every input instead.
+    if cfg!(target_os = "macos") && preset != KeymapPreset::Emacs {
         bindings.push(styled("ctrl-v", Paste, Some("AgentComposer > Input")));
+    }
+    if preset == KeymapPreset::Emacs {
+        bindings.extend(emacs_editing_bindings(style));
+    }
+    bindings
+}
+
+/// Fixed text-editing keys of the Emacs preset. On Linux the input component cuts on `Ctrl+X`,
+/// which has to start the `C-x` chords instead. With the Linux Ctrl shortcuts, cut, copy,
+/// paste, and select all move to Emacs's keys for them (`C-w`, `M-w`, `C-y`, `C-x h`); the
+/// macOS layout keeps them on Cmd or Super.
+fn emacs_editing_bindings(style: KeyStyle) -> Vec<StyledBinding> {
+    let editor = Some(EDITOR_CONTEXT);
+    let mut bindings = Vec::new();
+    if style != KeyStyle::Mac {
+        bindings.push(styled("ctrl-x", NoAction, editor));
+    }
+    if style == KeyStyle::LinuxCtrl {
+        bindings.extend([
+            styled("ctrl-w", Cut, editor),
+            styled("alt-w", Copy, editor),
+            styled("ctrl-y", Paste, editor),
+            styled("ctrl-x h", SelectAll, editor),
+        ]);
     }
     bindings
 }

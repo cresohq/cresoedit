@@ -3,22 +3,27 @@
 use creso_core::AppConfig;
 use gpui_kit::Action;
 // The component binds these but does not re-export them from `component::input`.
-use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
+use gpui_kit::base::input::{
+    AddCursorAbove, AddCursorBelow, DeleteToEndOfLine, MoveDown, MoveEnd, MoveHome, MoveLeft,
+    MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToNextWord, MoveToPreviousWord,
+    MoveToStart, MoveUp,
+};
 use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
 
 use super::{
-    AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    EDITOR_CONTEXT, EditColorAtCursor, EditWithAgent, FindInTerminal, FocusProjectSearch, FoldAll,
-    FoldAtCursor, FormatDocument, GoBack, GoForward, MoveLineDown, MoveLineUp, NewTab, NewWindow,
-    NextTab, OpenBranchSwitcher, OpenCresoPilot, OpenFile, OpenFolder, OpenSettings,
-    OpenThemePicker, PrevTab, QuickOpen, RefreshExplorer, ReopenClosedTab, RunTask,
-    SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence,
-    SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected, SidebarPasteFiles,
-    SidebarRenameSelected, SteerAgentPrompt, TERMINAL_CONTEXT, TERMINAL_FIND_CONTEXT,
-    ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleGitPanel, ToggleLineComment,
-    ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme,
-    UnfoldAll, UnfoldAtCursor, ZoomIn, ZoomOut, ZoomReset,
+    AttachSelectionToAgent, CURSOR_MOVEMENT, CloseTab, CloseWindow, DuplicateLineDown,
+    DuplicateLineUp, EDITOR_CONTEXT, EditColorAtCursor, EditWithAgent, FindInTerminal,
+    FocusOtherPane, FocusProjectSearch, FoldAll, FoldAtCursor, FormatDocument, GoBack, GoForward,
+    MoveLineDown, MoveLineUp, NewTab, NewWindow, NextTab, OpenBranchSwitcher, OpenCommandSearch,
+    OpenCresoPilot, OpenFile, OpenFolder, OpenSettings, OpenThemePicker, PrevTab, QuickOpen,
+    RefreshExplorer, ReopenClosedTab, RunTask, SIDEBAR_TREE_CONTEXT, SaveFile, SaveFileAs,
+    SelectAllOccurrences, SelectNextOccurrence, SidebarCopySelected, SidebarDeleteSelected,
+    SidebarDuplicateSelected, SidebarPasteFiles, SidebarRenameSelected, SteerAgentPrompt,
+    TERMINAL_CONTEXT, TERMINAL_FIND_CONTEXT, ToggleAgentDock, ToggleAgentFullscreen,
+    ToggleAutosave, ToggleGitPanel, ToggleLineComment, ToggleMinimap, ToggleOutlinePanel,
+    ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition,
+    ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, UnfoldAll, UnfoldAtCursor,
+    ZoomIn, ZoomOut, ZoomReset,
 };
 
 /// Metadata and default keys for one user-customizable shortcut.
@@ -59,6 +64,24 @@ const CTX_SIDEBAR: &[Option<&str>] = &[Some(SIDEBAR_TREE_CONTEXT)];
 /// The message box of the agent panel.
 const CTX_AGENT_COMPOSER: &[Option<&str>] = &[Some("AgentComposer > Input")];
 
+/// A cursor movement action in text inputs. Its default keys (see [`super::defaults`]) are the
+/// ones the input component binds, so the Mac layout's are written here.
+const fn motion(
+    id: &'static str,
+    label: &'static str,
+    default_keys: &'static [&'static str],
+    build_action: fn() -> Box<dyn Action>,
+) -> ShortcutSpec {
+    ShortcutSpec {
+        id,
+        category: CURSOR_MOVEMENT,
+        label,
+        default_keys,
+        contexts: CTX_EDITOR,
+        build_action,
+    }
+}
+
 /// Ordered catalog of all user-configurable keyboard shortcuts shown in Settings → Shortcuts.
 pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
     // Navigation
@@ -69,6 +92,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         default_keys: &["secondary-t", "secondary-p"],
         contexts: CTX_GLOBAL,
         build_action: || Box::new(QuickOpen),
+    },
+    ShortcutSpec {
+        id: "command_search",
+        category: "Navigation",
+        label: "Command Search",
+        default_keys: &[],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(OpenCommandSearch),
     },
     ShortcutSpec {
         id: "go_back",
@@ -514,6 +545,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(ToggleSplitEditor),
     },
     ShortcutSpec {
+        id: "focus_other_pane",
+        category: "View & Panels",
+        label: "Focus Other Split Pane",
+        default_keys: &[],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(FocusOtherPane),
+    },
+    ShortcutSpec {
         id: "zoom_in",
         category: "View & Panels",
         label: "Zoom In",
@@ -586,6 +625,59 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_SIDEBAR,
         build_action: || Box::new(SidebarPasteFiles),
     },
+    // Cursor Movement
+    motion("move_left", "Move Left", &["left"], || Box::new(MoveLeft)),
+    motion("move_right", "Move Right", &["right"], || {
+        Box::new(MoveRight)
+    }),
+    motion("move_up", "Move Up", &["up"], || Box::new(MoveUp)),
+    motion("move_down", "Move Down", &["down"], || Box::new(MoveDown)),
+    motion(
+        "move_word_left",
+        "Move to Previous Word",
+        &["alt-left"],
+        || Box::new(MoveToPreviousWord),
+    ),
+    motion(
+        "move_word_right",
+        "Move to Next Word",
+        &["alt-right"],
+        || Box::new(MoveToNextWord),
+    ),
+    motion(
+        "move_line_start",
+        "Move to Line Start",
+        &["secondary-left", "home", "ctrl-a"],
+        || Box::new(MoveHome),
+    ),
+    motion(
+        "move_line_end",
+        "Move to Line End",
+        &["secondary-right", "end", "ctrl-e"],
+        || Box::new(MoveEnd),
+    ),
+    motion(
+        "move_buffer_start",
+        "Move to Start of File",
+        &["secondary-up"],
+        || Box::new(MoveToStart),
+    ),
+    motion(
+        "move_buffer_end",
+        "Move to End of File",
+        &["secondary-down"],
+        || Box::new(MoveToEnd),
+    ),
+    motion("page_up", "Page Up", &["pageup"], || Box::new(MovePageUp)),
+    motion("page_down", "Page Down", &["pagedown"], || {
+        Box::new(MovePageDown)
+    }),
+    motion(
+        "delete_to_end_of_line",
+        "Delete to End of Line",
+        &["secondary-delete"],
+        || Box::new(DeleteToEndOfLine),
+    ),
 ];
 
 #[cfg(test)]

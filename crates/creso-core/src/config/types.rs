@@ -314,6 +314,35 @@ fn uuid_v4_simple() -> String {
     format!("{nanos:032x}")
 }
 
+/// Which set of default keys the editor uses. User changes in Settings → Shortcuts apply on top
+/// of either preset and are kept when switching.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeymapPreset {
+    /// CresoEdit's own keys.
+    #[default]
+    Default,
+    /// Common Emacs keys (`C-f`, `M-f`, `C-x C-s`, `M-x`, …) on top of the defaults.
+    Emacs,
+}
+
+impl KeymapPreset {
+    /// Human-readable label for settings.
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Emacs => "Emacs",
+        }
+    }
+
+    /// Whether this is the default, which is not written to `config.toml`.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Which modifier key runs CresoEdit's shortcuts on Linux. macOS always uses Cmd and ignores
 /// this setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
