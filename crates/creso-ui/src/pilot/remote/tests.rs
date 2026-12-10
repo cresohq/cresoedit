@@ -23,7 +23,7 @@ fn sent(bridge: &RemoteBridge) -> Option<PilotStatusDto> {
 /// "gh must be installed" blocker, although the Pilot itself did not change.
 #[gpui_kit::test]
 #[expect(clippy::expect_used, reason = "test setup")]
-fn gh_detected_after_the_settings_sends_the_overview_again(cx: &mut TestAppContext) {
+fn gh_detected_after_the_settings_sends_the_overview_again(cx: &TestAppContext) {
     let dir = tempfile::tempdir().expect("temp dir");
     let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
     let mut keys: HashMap<PathBuf, PilotSyncKey> = HashMap::new();
@@ -45,7 +45,10 @@ fn gh_detected_after_the_settings_sends_the_overview_again(cx: &mut TestAppConte
         });
         assert!(needs_sync(&keys, cx));
         sync_pilots(&bridge, &mut keys, cx);
-        assert!(!needs_sync(&keys, cx), "an unchanged Pilot is not sent again");
+        assert!(
+            !needs_sync(&keys, cx),
+            "an unchanged Pilot is not sent again"
+        );
     });
     let before = sent(&bridge);
     assert_eq!(
@@ -66,6 +69,9 @@ fn gh_detected_after_the_settings_sends_the_overview_again(cx: &mut TestAppConte
         assert!(!needs_sync(&keys, cx));
     });
     let after = sent(&bridge);
-    assert_eq!(after.as_ref().and_then(|dto| dto.start_blocker.clone()), None);
+    assert_eq!(
+        after.as_ref().and_then(|dto| dto.start_blocker.clone()),
+        None
+    );
     assert!(after.is_some_and(|dto| dto.can_start));
 }
