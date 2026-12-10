@@ -1,10 +1,16 @@
-//! Links the pinned static PDFium build into the extension's `plugin` executable.
+//! Provides the pinned PDFium build for the extension's `plugin` executable.
 //!
-//! The archive comes from <https://github.com/paulocoutinhox/pdfium-lib> (release `PDFIUM_TAG`,
-//! `macos.tgz`, a universal `libpdfium.a`). It is downloaded once, checked against
-//! `PDFIUM_SHA256`, and cached next to the profile directories in the Cargo target directory, so
-//! later builds work offline. Set `CRESO_PDFIUM_LIB_DIR` to a directory that contains
-//! `libpdfium.a` to use a local build instead.
+//! - **macOS:** links the static `libpdfium.a` from <https://github.com/paulocoutinhox/pdfium-lib>
+//!   (release 7902, `macos.tgz`, universal).
+//! - **Linux:** <https://github.com/bblanchon/pdfium-binaries> (release `chromium/7881`,
+//!   `pdfium-linux-x64.tgz` / `pdfium-linux-arm64.tgz`) only ships a shared `libpdfium.so`. Its
+//!   path is passed to the crate as `CRESO_PDFIUM_LIBRARY`; the crate embeds the file and loads
+//!   it from memory at startup, so the package stays one executable.
+//!
+//! Each archive is downloaded once, checked against its pinned SHA-256, and cached next to the
+//! profile directories in the Cargo target directory, so later builds work offline. Set
+//! `CRESO_PDFIUM_LIB_DIR` to a directory that contains `libpdfium.a` (macOS) or `libpdfium.so`
+//! (Linux) to use a local build instead.
 
 use std::env;
 use std::error::Error;
@@ -15,25 +21,73 @@ use std::process::Command;
 
 use sha2::{Digest as _, Sha256};
 
-const PDFIUM_TAG: &str = "7902";
-const PDFIUM_URL: &str =
-    "https://github.com/paulocoutinhox/pdfium-lib/releases/download/7902/macos.tgz";
-const PDFIUM_SHA256: &str = "869c74a3676a1f38a86c625b3c68aa29c6ef32d1600d077a659aae73051f7d36";
-const LIBRARY: &str = "libpdfium.a";
+/// A pinned PDFium archive and the library inside it.
+struct Pin {
+    /// Cache directory name below the target directory.
+    cache: &'static str,
+    url: &'static str,
+    sha256: &'static str,
+    /// Path of the library inside the archive.
+    member: &'static str,
+    /// File name of the library.
+    library: &'static str,
+}
+
+const MACOS: Pin = Pin {
+    cache: "pdfium-7902",
+    url: "https://github.com/paulocoutinhox/pdfium-lib/releases/download/7902/macos.tgz",
+    sha256: "869c74a3676a1f38a86c625b3c68aa29c6ef32d1600d077a659aae73051f7d36",
+    member: "release/lib/libpdfium.a",
+    library: "libpdfium.a",
+};
+
+const LINUX_X86_64: Pin = Pin {
+    cache: "pdfium-7881-linux-x64",
+    url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-linux-x64.tgz",
+    sha256: "1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d",
+    member: "lib/libpdfium.so",
+    library: "libpdfium.so",
+};
+
+const LINUX_AARCH64: Pin = Pin {
+    cache: "pdfium-7881-linux-arm64",
+    url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-linux-arm64.tgz",
+    sha256: "ee7f7b7d5468958336a818c1cd580bdd20972846b7377b13f9a923d92d1d4674",
+    member: "lib/libpdfium.so",
+    library: "libpdfium.so",
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut out = io::stdout().lock();
     writeln!(out, "cargo:rerun-if-changed=build.rs")?;
     writeln!(out, "cargo:rerun-if-env-changed=CRESO_PDFIUM_LIB_DIR")?;
-    if env::var("CARGO_CFG_TARGET_OS")? != "macos" {
+    // Set when this target has a pinned PDFium; without it the crate builds as a stub.
+    writeln!(out, "cargo::rustc-check-cfg=cfg(pdfium)")?;
+    let os = env::var("CARGO_CFG_TARGET_OS")?;
+    let arch = env::var("CARGO_CFG_TARGET_ARCH")?;
+    let pin = match (os.as_str(), arch.as_str()) {
+        ("macos", _) => &MACOS,
+        ("linux", "x86_64") => &LINUX_X86_64,
+        ("linux", "aarch64") => &LINUX_AARCH64,
         // No pinned PDFium for this platform yet: the crate builds as a stub (see src/lib.rs), so
         // `cargo build --workspace` keeps working there.
-        return Ok(());
-    }
+        _ => return Ok(()),
+    };
+    writeln!(out, "cargo:rustc-cfg=pdfium")?;
     let directory = match env::var_os("CRESO_PDFIUM_LIB_DIR") {
         Some(directory) => PathBuf::from(directory),
-        None => cached_library()?,
+        None => cached_library(pin)?,
     };
+    if os == "linux" {
+        let library = directory.join(pin.library);
+        writeln!(out, "cargo:rerun-if-changed={}", library.display())?;
+        writeln!(
+            out,
+            "cargo:rustc-env=CRESO_PDFIUM_LIBRARY={}",
+            library.display()
+        )?;
+        return Ok(());
+    }
     writeln!(
         out,
         "cargo:rustc-link-search=native={}",
@@ -47,12 +101,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Directory holding the verified `libpdfium.a`, downloading it on first use.
-fn cached_library() -> Result<PathBuf, Box<dyn Error>> {
-    let cache = cache_root()?.join(format!("pdfium-{PDFIUM_TAG}"));
-    let library = cache.join(LIBRARY);
+/// Directory holding the verified library of `pin`, downloading it on first use.
+fn cached_library(pin: &Pin) -> Result<PathBuf, Box<dyn Error>> {
+    let cache = cache_root()?.join(pin.cache);
+    let library = cache.join(pin.library);
     let marker = cache.join("verified-sha256");
-    if library.is_file() && fs::read_to_string(&marker).is_ok_and(|text| text == PDFIUM_SHA256) {
+    if library.is_file() && fs::read_to_string(&marker).is_ok_and(|text| text == pin.sha256) {
         return Ok(cache);
     }
     fs::create_dir_all(&cache)?;
@@ -69,18 +123,20 @@ fn cached_library() -> Result<PathBuf, Box<dyn Error>> {
         ])
         .arg("--output")
         .arg(&archive)
-        .arg(PDFIUM_URL)
+        .arg(pin.url)
         .status()?;
     if !status.success() {
         let _ = fs::remove_file(&archive);
-        return Err(format!("Could not download PDFium from {PDFIUM_URL}").into());
+        return Err(format!("Could not download PDFium from {}", pin.url).into());
     }
     let digest = format!("{:x}", Sha256::digest(fs::read(&archive)?));
-    if digest != PDFIUM_SHA256 {
+    if digest != pin.sha256 {
         let _ = fs::remove_file(&archive);
-        return Err(
-            format!("PDFium checksum mismatch: expected {PDFIUM_SHA256}, got {digest}").into(),
-        );
+        return Err(format!(
+            "PDFium checksum mismatch: expected {}, got {digest}",
+            pin.sha256
+        )
+        .into());
     }
     let staging = cache.join(format!("extract-{unique}"));
     fs::create_dir_all(&staging)?;
@@ -89,16 +145,16 @@ fn cached_library() -> Result<PathBuf, Box<dyn Error>> {
         .arg(&archive)
         .arg("-C")
         .arg(&staging)
-        .arg(format!("release/lib/{LIBRARY}"))
+        .arg(pin.member)
         .status()?;
     let _ = fs::remove_file(&archive);
     if !status.success() {
         let _ = fs::remove_dir_all(&staging);
-        return Err("Could not extract libpdfium.a".into());
+        return Err(format!("Could not extract {}", pin.library).into());
     }
-    fs::rename(staging.join("release/lib").join(LIBRARY), &library)?;
+    fs::rename(staging.join(pin.member), &library)?;
     let _ = fs::remove_dir_all(&staging);
-    fs::write(&marker, PDFIUM_SHA256)?;
+    fs::write(&marker, pin.sha256)?;
     Ok(cache)
 }
 

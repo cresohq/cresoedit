@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Tests for packaging, catalog merging and publishing of extensions. Run with python3 -I."""
+
+import copy
+import json
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPTS = Path(__file__).resolve().parent
+signer = runpy.run_path(str(SCRIPTS / "sign-addon-catalog.py"))
+packager = runpy.run_path(str(SCRIPTS / "package-addon.py"))
+publisher = runpy.run_path(str(SCRIPTS / "publish-extensions.py"))
+
+
+def viewer(platform, digest, version="1.1.0"):
+    return {
+        "manifest": {
+            "id": "creso.pdf-viewer",
+            "name": "PDF Viewer",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "paged-document",
+            "platform": platform,
+            "document_formats": ["pdf"],
+        },
+        "sha256": digest * 64,
+    }
+
+
+def language(version="1.0.0"):
+    return {
+        "manifest": {
+            "id": "creso.language-rust",
+            "name": "Rust",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "language",
+        },
+        "sha256": "d" * 64,
+    }
+
+
+def empty():
+    return {"schema": 1, "releases": []}
+
+
+class MergeTests(unittest.TestCase):
+    def test_one_version_ships_every_platform_with_macos_as_its_own_package(self):
+        catalog = signer["merge"](empty(), [
+            viewer("linux-x86_64", "b"),
+            viewer("macos-aarch64", "a"),
+            viewer("linux-aarch64", "c"),
+        ])
+        [entry] = catalog["paged_documents"]
+        self.assertEqual(entry["manifest"]["platform"], "macos-aarch64")
+        self.assertEqual(entry["sha256"], "a" * 64)
+        self.assertEqual(entry["packages"], {
+            "linux-x86_64": {"sha256": "b" * 64},
+            "linux-aarch64": {"sha256": "c" * 64},
+        })
+        self.assertEqual(catalog["releases"], [])
+
+    def test_linux_packages_join_an_already_published_macos_version(self):
+        previous = signer["merge"](empty(), [viewer("macos-aarch64", "a"), language()])
+        catalog = signer["merge"](copy.deepcopy(previous), [viewer("linux-x86_64", "b")])
+        [entry] = catalog["paged_documents"]
+        self.assertEqual(entry["sha256"], "a" * 64)
+        self.assertEqual(entry["packages"], {"linux-x86_64": {"sha256": "b" * 64}})
+        self.assertEqual(catalog["releases"], previous["releases"])
+
+    def test_old_entries_without_packages_are_kept_unchanged(self):
+        previous = signer["merge"](empty(), [viewer("macos-aarch64", "a", "1.0.0")])
+        catalog = signer["merge"](copy.deepcopy(previous), [viewer("linux-x86_64", "b", "1.1.0")])
+        old, new = catalog["paged_documents"]
+        self.assertEqual(old, previous["paged_documents"][0])
+        self.assertNotIn("packages", old)
+        self.assertEqual(new["manifest"]["platform"], "linux-x86_64")
+        self.assertNotIn("packages", new)
+
+    def test_republishing_the_same_packages_changes_nothing(self):
+        packages = [viewer("macos-aarch64", "a"), viewer("linux-x86_64", "b")]
+        previous = signer["merge"](empty(), copy.deepcopy(packages))
+        catalog = signer["merge"](copy.deepcopy(previous), copy.deepcopy(packages))
+        self.assertEqual(catalog, previous)
+
+    def test_rejects_a_different_archive_for_a_published_package(self):
+        previous = signer["merge"](empty(), [viewer("macos-aarch64", "a"), viewer("linux-x86_64", "b")])
+        for changed in (viewer("macos-aarch64", "e"), viewer("linux-x86_64", "e")):
+            with self.assertRaisesRegex(ValueError, "different archive"):
+                signer["merge"](copy.deepcopy(previous), [changed])
+
+    def test_rejects_platform_packages_with_another_manifest(self):
+        renamed = viewer("linux-x86_64", "b")
+        renamed["manifest"]["name"] = "Other viewer"
+        with self.assertRaisesRegex(ValueError, "share their manifest"):
+            signer["merge"](empty(), [viewer("macos-aarch64", "a"), renamed])
+
+    def test_asset_names(self):
+        catalog = signer["merge"](empty(), [
+            viewer("macos-aarch64", "a"), viewer("linux-x86_64", "b"), language(),
+        ])
+        name = signer["asset_name"]
+        self.assertEqual(name(catalog, viewer("macos-aarch64", "a")), "creso.pdf-viewer-1.1.0.zip")
+        self.assertEqual(
+            name(catalog, viewer("linux-x86_64", "b")), "creso.pdf-viewer-1.1.0-linux-x86_64.zip"
+        )
+        self.assertEqual(name(catalog, language()), "creso.language-rust-1.0.0.zip")
+
+
+class PackageTests(unittest.TestCase):
+    def test_native_packages_carry_their_platform_and_publish_licenses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "extension.toml"
+            manifest.write_text(
+                'id = "creso.pdf-viewer"\nname = "PDF Viewer"\ndescription = ""\n'
+                'version = "1.1.0"\napi_version = 1\nkind = "paged-document"\n'
+                'platform = "macos-aarch64"\ndocument_formats = ["pdf"]\n',
+                encoding="utf-8",
+            )
+            native = root / "viewer"
+            native.write_bytes(b"\x7fELF")
+            archive = packager["package"](manifest, None, native, root / "out")
+            entry = json.loads(archive.with_suffix(".json").read_text(encoding="utf-8"))
+            platform = entry["manifest"]["platform"]
+            self.assertEqual(archive.name, f"creso.pdf-viewer-1.1.0-{platform}.zip")
+
+            archive.with_name(f"{archive.stem}-NOTICES.txt").write_text("notices", encoding="utf-8")
+            package = publisher["read_entry"](archive.with_suffix(".json"))
+            self.assertEqual(package.tag, "addon-creso.pdf-viewer-1.1.0")
+            names = [asset.name for asset in package.extra_assets(root / "extra")]
+            self.assertEqual(
+                names, ["creso.pdf-viewer-1.1.0-NOTICES.txt", "creso.pdf-viewer-1.1.0-LICENSE.txt"]
+            )
+            license_text = (root / "extra" / "creso.pdf-viewer-1.1.0-LICENSE.txt").read_text()
+            self.assertIn("GNU GENERAL PUBLIC LICENSE", license_text)
+
+    def test_wasm_packages_keep_their_plain_name_and_no_license_asset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "extension.toml"
+            manifest.write_text(
+                'id = "test.upper"\nname = "Upper"\ndescription = ""\nversion = "1.0.0"\n'
+                'api_version = 1\nkind = "editor"\n'
+                '[[commands]]\nid = "upper"\nlabel = "Upper"\n',
+                encoding="utf-8",
+            )
+            module = root / "plugin.wasm"
+            module.write_bytes(b"\0asm")
+            archive = packager["package"](manifest, module, None, root / "out")
+            self.assertEqual(archive.name, "test.upper-1.0.0.zip")
+            package = publisher["read_entry"](archive.with_suffix(".json"))
+            self.assertEqual(package.extra_assets(root / "extra"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -22,7 +22,7 @@ use crate::editor_api::{CommandError, EditorPlugin};
 pub use catalog::{Release, StoreCatalog};
 pub use creso_extension_api::paged::DocumentFormat;
 use manifest::MAX_PAGED_PACKAGE;
-pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess};
+pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess, Incompatibility};
 
 const LANGUAGE_PREFIX: &str = "creso.language-";
 const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
@@ -442,6 +442,11 @@ fn valid_segment(segment: &str) -> bool {
         && segment
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// This machine's native target in the spelling of [`valid_platform`], e.g. `linux-x86_64`.
+fn host_platform() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
 /// A native target as `<os>-<arch>` in the spelling of `std::env::consts`, e.g. `macos-aarch64`

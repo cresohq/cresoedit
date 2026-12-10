@@ -48,8 +48,8 @@ this view.
 PDF Viewer is a `paged-document` extension: one long-lived process per open PDF that speaks the
 [versioned paged-document API](../crates/creso-extension-api/src/paged.rs) as JSON lines and
 renders pages into files owned by CresoEdit. Only one installed extension can open a given
-format. The package statically links PDFium; [its README](pdf-viewer/README.md) explains where
-that build comes from and how it is verified.
+format. The package contains PDFium; [its README](pdf-viewer/README.md) explains where that
+build comes from and how it is verified.
 
 ## Install Joplin
 
@@ -165,6 +165,27 @@ CresoEdit verifies the signature with the embedded public key and each ZIP again
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `joplin`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
 Image tools appear under the optional signed `image_tools` field so older CresoEdit clients can continue reading `releases`.
+
+### Platform packages
+
+A native extension (Color Picker, Image Editor, PDF Viewer, Joplin) ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` (later `windows-x86_64` the same way). The workflow builds them on `macos-15`, `ubuntu-latest`, and `ubuntu-24.04-arm` and publishes them together. One catalog entry describes the whole version:
+
+```json
+{
+  "manifest": { "id": "creso.pdf-viewer", "version": "1.0.0", "platform": "macos-aarch64", "...": "…" },
+  "sha256": "<checksum of creso.pdf-viewer-1.0.0.zip>",
+  "packages": {
+    "linux-x86_64": { "sha256": "<checksum of creso.pdf-viewer-1.0.0-linux-x86_64.zip>" },
+    "linux-aarch64": { "sha256": "<checksum of creso.pdf-viewer-1.0.0-linux-aarch64.zip>" }
+  }
+}
+```
+
+- `manifest`, `sha256`, and the release asset `<id>-<version>.zip` are the entry's own package. Older CresoEdit versions read only these and ignore `packages`, so the schema stays `1`. For a new version, the macOS package becomes the entry's own package when it is part of the run.
+- Each further platform is a key of `packages` (a platform in the spelling of `std::env::consts`, `<os>-<arch>`) with the checksum of the asset `<id>-<version>-<platform>.zip`. Its `extension.toml` must equal `manifest` except for `platform`.
+- CresoEdit installs the package for its own platform. A version without one is listed as "Not available on this platform." instead of offering Install.
+- Linux packages can join a version that was published for macOS only: `scripts/sign-addon-catalog.py` adds them to `packages` of the existing entry.
+- `scripts/package-addon.py` names native packages `<id>-<version>-<platform>.zip`; `scripts/publish-extensions.py` uploads each under its asset name. Every native release also gets CresoEdit's license as `<id>-<version>-LICENSE.txt`, and the PDF Viewer its PDFium notices as `<id>-<version>-NOTICES.txt`. These files stay outside the ZIP, because older versions reject unknown archive entries.
 
 The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PRIVATE_KEY` and its 32-byte public key as hex in `CRESO_ADDON_PUBLIC_KEY`. After a key rotation, ship the new public key in CresoEdit as well.
 

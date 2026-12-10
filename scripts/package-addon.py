@@ -42,8 +42,13 @@ def package(manifest_path, module_path, native_path, output):
         raise ValueError(f"Unknown add-on kind: {kind}")
 
     output.mkdir(parents=True, exist_ok=True)
-    archive = output / f"{addon_id}-{version}.zip"
-    entry = output / f"{addon_id}-{version}.json"
+    # Native packages of one version are built per platform and published side by side
+    # (scripts/publish-extensions.py), so their file names carry the target.
+    stem = f"{addon_id}-{version}"
+    if "platform" in manifest:
+        stem = f"{stem}-{manifest['platform']}"
+    archive = output / f"{stem}.zip"
+    entry = output / f"{stem}.json"
     files = {"extension.toml": manifest_bytes}
     if module_path:
         files["plugin.wasm"] = module_path.read_bytes()

@@ -8,7 +8,7 @@ use creso_core::DocumentId;
 use creso_extensions::Extension;
 use creso_extensions::addons::{
     AddonCommand, AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER,
-    EditorAccess, InstalledAddon, Inventory, Release, StoreCatalog,
+    EditorAccess, Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
 use creso_extensions::editor_api::{CommandEffect, CommandRequest};
@@ -636,11 +636,9 @@ impl CresoWorkspace {
                     })),
             );
         } else if !is_installed {
-            let status = if release.is_some() {
-                "Requires a different platform or add-on API."
-            } else {
-                "Available as a standalone ZIP."
-            };
+            let status = release
+                .and_then(|release| release.manifest.incompatibility())
+                .map_or("Available as a standalone ZIP.", Incompatibility::message);
             details = details.child(message(status, cx));
         }
         if let Some(addon) = installed {

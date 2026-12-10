@@ -8,32 +8,38 @@ A `paged-document` extension that opens PDFs in CresoEdit. It serves the
 
 ## PDFium build
 
-PDFium is linked **statically** into the `plugin` executable, so the package stays
-`extension.toml` plus one signed executable (under the 32 MiB `paged-document` limit).
+PDFium is part of the `plugin` executable, so the package stays `extension.toml` plus one
+signed executable (under the 32 MiB `paged-document` limit).
 
-- **Source:** the prebuilt static library from
+- **macOS:** the prebuilt static library from
   [paulocoutinhox/pdfium-lib](https://github.com/paulocoutinhox/pdfium-lib), release `7902`
   (PDFium `chromium/7902`, no XFA, no V8), asset `macos.tgz`, which holds a universal
-  (`arm64` + `x86_64`) `release/lib/libpdfium.a`.
-- **Pin and verification:** `build.rs` names the release URL and its SHA-256
-  (`PDFIUM_URL`, `PDFIUM_SHA256`). It downloads the archive once with `curl`, refuses it if the
-  checksum differs, and extracts only `libpdfium.a`.
-- **Cache:** the verified library is kept in the Cargo target directory
-  (`target/pdfium-7902/`), so later builds and `./scripts/check.sh` work offline and do not
-  download again.
-- **Local build:** set `CRESO_PDFIUM_LIB_DIR` to a directory with your own `libpdfium.a` to skip
-  the download.
+  (`arm64` + `x86_64`) `release/lib/libpdfium.a`. It is linked statically.
+- **Linux:** [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries), release
+  `chromium/7881` (no XFA, no V8), assets `pdfium-linux-x64.tgz` and `pdfium-linux-arm64.tgz`.
+  That project (like every maintained prebuilt source) ships only a shared `lib/libpdfium.so`,
+  so `build.rs` passes its path to the crate, which embeds the file (`include_bytes!`) and loads
+  it at startup from an anonymous in-memory file (`memfd_create`, falling back to a temporary
+  file that is removed once loaded). Nothing is installed next to the executable.
+- **Pin and verification:** `build.rs` names each release URL and its SHA-256 (`MACOS`,
+  `LINUX_X86_64`, `LINUX_AARCH64`). It downloads the archive once with `curl`, refuses it if the
+  checksum differs, and extracts only the library.
+- **Cache:** the verified library is kept in the Cargo target directory (`target/pdfium-7902/`,
+  `target/pdfium-7881-linux-x64/`, `target/pdfium-7881-linux-arm64/`), so later builds and
+  `./scripts/check.sh` work offline and do not download again.
+- **Local build:** set `CRESO_PDFIUM_LIB_DIR` to a directory with your own `libpdfium.a` (macOS)
+  or `libpdfium.so` (Linux) to skip the download.
 - **API version:** `pdfium-render` is built with the `pdfium_7881` feature, the newest API it
-  offers that is not newer than the pinned PDFium.
+  offers that is not newer than either pinned PDFium.
 
-To update PDFium, change the three constants in `build.rs`, match the `pdfium_*` feature in
-`Cargo.toml`, run the tests, and refresh `THIRD_PARTY_NOTICES.txt` from the new release.
+To update PDFium, change the pins in `build.rs`, match the `pdfium_*` feature in `Cargo.toml`,
+run the tests on each platform, and refresh `THIRD_PARTY_NOTICES.txt` from the new releases.
 
 ## Build, test, package
 
 ```sh
 cargo test -p creso-pdf-viewer          # unit tests and the PDF fixture tests
-./scripts/package-pdf-viewer.sh         # target/addons/creso.pdf-viewer-<version>.zip (+ notices)
+./scripts/package-pdf-viewer.sh         # target/addons/creso.pdf-viewer-<version>-<platform>.zip (+ notices)
 ```
 
 `tests/fixtures/sample.pdf` (three tiny pages: plain, `/Rotate 90`, and a cropped page) is
@@ -44,5 +50,5 @@ executable (see `docs/macos-signing.md`).
 
 PDFium is BSD-3-Clause with Apache-2.0 parts and bundles FreeType, libjpeg-turbo, libpng, zlib,
 Little CMS, OpenJPEG, Abseil, and more. `THIRD_PARTY_NOTICES.txt` collects their notices. The
-packaging script copies it next to the ZIP as `<id>-<version>-NOTICES.txt`, and
+packaging script copies it next to the ZIP as `<id>-<version>-<platform>-NOTICES.txt`, and
 `scripts/publish-extensions.py` attaches it to the release in `cresoedit-addons`.

@@ -20,6 +20,10 @@ new version heading.
 - The Creso Pilot screen in the Companion has a **Refresh** button that reloads the queue from GitHub, so issues labeled `agent:ready` on the phone or on GitHub show up without going to the desktop. Opening the screen reloads a queue that is older than a minute on its own. The screen shows when the queue was last loaded, and errors like a signed-out `gh` appear like they do on the desktop.
 - Start in the Companion's Pilot screen no longer stays greyed out with "The GitHub CLI (gh) must be installed and signed in." when `gh` is signed in. The phone kept that message if the Pilot settings loaded before CresoEdit finished checking `gh`.
 
+### Extensions
+
+- On Linux, the Color Picker, Image Editor, PDF Viewer, and Joplin extensions can be installed from the Extensions view (x86_64 and ARM64), once their Linux packages are published. An extension without a package for your system shows "Not available on this platform." instead of an Install button that fails.
+
 ## 2.6.0
 
 ### Agents
