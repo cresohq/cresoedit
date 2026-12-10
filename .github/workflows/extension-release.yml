@@ -16,6 +16,14 @@ on:
         description: Reviewed CresoEdit source branch, tag or commit
         required: true
         type: string
+      platforms:
+        description: >-
+          Native extensions only: all, linux, or macos. Use linux to add Linux packages to a
+          version that is already published for macOS (a rebuilt macOS package of a published
+          version is refused, because its checksum differs).
+        required: false
+        type: string
+        default: all
       public_key:
         required: true
         type: string
@@ -43,6 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.source.outputs.commit }}
+      runners: ${{ steps.runners.outputs.runners }}
     steps:
       # Resolved once, so every platform build and the publish step use the same commit.
       - name: Resolve CresoEdit source commit
@@ -56,6 +65,27 @@ jobs:
           commit="$(gh api "repos/$CRESO_SOURCE_REPO/commits/$ref" --jq .sha)"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
+      # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
+      - name: Select build runners
+        id: runners
+        env:
+          PACKAGE: ${{ inputs.package }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          case "$PACKAGE" in
+            color-picker|image-editor|joplin|pdf-viewer)
+              case "$PLATFORMS" in
+                all) runners='["macos-15","ubuntu-latest","ubuntu-24.04-arm"]' ;;
+                linux) runners='["ubuntu-latest","ubuntu-24.04-arm"]' ;;
+                macos) runners='["macos-15"]' ;;
+                *) echo "platforms must be all, linux, or macos" >&2; exit 1 ;;
+              esac
+              ;;
+            *) runners='["macos-15"]' ;;
+          esac
+          printf 'runners=%s\n' "$runners" >> "$GITHUB_OUTPUT"
 
   build:
     needs: source
@@ -63,11 +93,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
-        # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
-        runner: >-
-          ${{ fromJSON(contains(fromJSON('["color-picker","image-editor","joplin","pdf-viewer"]'), inputs.package)
-          && '["macos-15","ubuntu-latest","ubuntu-24.04-arm"]' || '["macos-15"]') }}
+        runner: ${{ fromJSON(needs.source.outputs.runners) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
