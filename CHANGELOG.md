@@ -5,10 +5,12 @@ new version heading.
 
 ## Unreleased
 
+## 2.7.0
+
 ### Shortcuts
 
-- Cursor movement and basic editing can be rebound in Settings → Shortcuts under **Cursor Movement**: move by character, line, and word, to the line start and end, to the start and end of the file, Page Up and Page Down, and Delete to End of Line. Their default keys stay the same.
-- New **Keymap preset** setting in Settings → Shortcuts (Default or Emacs). Emacs adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s` to save, `C-x o` to switch split panes, and `M-x` for the command search. Cmd and Super shortcuts stay as they are. With the Linux Ctrl shortcuts, the actions whose keys Emacs takes move to Emacs's own keys (Find `C-s`, Close Tab `C-x k`, Quick Open `C-x b`, Toggle Sidebar `C-x d`, Cut `C-w`, Copy `M-w`, Paste `C-y`, Select All `C-x h`). Terminal panes keep sending these keys to the shell. Your own shortcut changes stay when you switch presets.
+- Cursor movement and basic editing can be rebound in Settings → Keyboard Shortcuts under **Cursor Movement**: move by character, line, and word, to the line start and end, to the start and end of the file, Page Up and Page Down, and Delete to End of Line. Their default keys stay the same.
+- New **Keymap preset** setting in Settings → Keyboard Shortcuts (Default or Emacs). Emacs adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s` to save, `C-x o` to switch split panes, and `M-x` for the command search. Cmd and Super shortcuts stay as they are. With the Linux Ctrl shortcuts, the actions whose keys Emacs takes move to Emacs's own keys (Find `C-s`, Close Tab `C-x k`, Quick Open `C-x b`, Toggle Sidebar `C-x d`, Cut `C-w`, Copy `M-w`, Paste `C-y`, Select All `C-x h`). Terminal panes keep sending these keys to the shell. Your own shortcut changes stay when you switch presets.
 - New rebindable actions **Focus Other Split Pane** and **Command Search** (Quick Open with `>` typed).
 
 ### Editor
@@ -22,7 +24,7 @@ new version heading.
 
 ### Extensions
 
-- On Linux, the Color Picker, Image Editor, PDF Viewer, and Joplin extensions can be installed from the Extensions view (x86_64 and ARM64), once their Linux packages are published. An extension without a package for your system shows "Not available on this platform." instead of an Install button that fails.
+- On Linux, the Color Picker, Image Editor, PDF Viewer, and Joplin extensions can be installed from the Extensions view (x86_64 and ARM64). An extension without a package for your system shows "Not available on this platform." instead of an Install button that fails.
 
 ## 2.6.0
 

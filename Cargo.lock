@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "creso-agents"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "creso-app"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "anyhow",
  "creso-core",
@@ -1757,7 +1757,7 @@ dependencies = [
 
 [[package]]
 name = "creso-core"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "dirs 6.0.0",
  "image",
@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extension-api"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extensions"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "creso-extension-api",
  "dirs 6.0.0",
@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "creso-git"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "rustix 1.1.6",
  "similar",
@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "dirs 6.0.0",
  "proptest",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "creso-history"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "creso-git",
  "creso-projects",
@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pilot"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "creso-agents",
  "creso-core",
@@ -1901,7 +1901,7 @@ dependencies = [
 
 [[package]]
 name = "creso-projects"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "creso-core",
  "dirs 6.0.0",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "creso-remote"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "async-channel",
  "axum",
@@ -1950,7 +1950,7 @@ dependencies = [
 
 [[package]]
 name = "creso-speech"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "dirs 6.0.0",
  "espeak-rs",
@@ -1966,7 +1966,7 @@ dependencies = [
 
 [[package]]
 name = "creso-terminal"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "portable-pty",
  "proptest",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "creso-update"
-version = "2.6.0"
+version = "2.7.0"
 dependencies = [
  "semver",
  "serde",
