@@ -1,0 +1,41 @@
+name: ONNX Runtime cache
+description: Keeps the prebuilt ONNX Runtime that ort-sys downloads in step with the cached Cargo target directory.
+
+# The ort-sys build script downloads ONNX Runtime into the user's cache directory and links it
+# from there. The Cargo cache restores `target/` with that build script's output, so the script
+# does not run again, but the downloaded library is outside `target/` and would be missing at
+# link time. Use this action after the Cargo cache step.
+runs:
+  using: composite
+  steps:
+    - name: Locate the ONNX Runtime download
+      id: ort
+      shell: bash
+      run: |
+        case "${RUNNER_OS}" in
+          macOS) dir="${HOME}/Library/Caches/ort.pyke.io" ;;
+          *) dir="${XDG_CACHE_HOME:-${HOME}/.cache}/ort.pyke.io" ;;
+        esac
+        version="$(awk '/^name = "ort-sys"$/ { getline; gsub(/"/, "", $3); print $3; exit }' Cargo.lock)"
+        if [[ -z "${version}" ]]; then
+          echo "Cargo.lock has no ort-sys entry." >&2
+          exit 1
+        fi
+        echo "dir=${dir}" >> "${GITHUB_OUTPUT}"
+        echo "version=${version}" >> "${GITHUB_OUTPUT}"
+    - name: Cache the ONNX Runtime download
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.ort.outputs.dir }}
+        key: ort-${{ runner.os }}-${{ runner.arch }}-${{ steps.ort.outputs.version }}
+    - name: Rebuild ort-sys when the download is missing
+      shell: bash
+      env:
+        ORT_CACHE_DIR: ${{ steps.ort.outputs.dir }}
+      run: |
+        if compgen -G "${ORT_CACHE_DIR}/dfbin/*/*" > /dev/null; then
+          exit 0
+        fi
+        echo "No ONNX Runtime download found; ort-sys will build again and fetch it."
+        # Both layouts of Cargo's build directory.
+        rm -rf target/*/build/ort-sys target/*/build/ort-sys-* target/*/.fingerprint/ort-sys-*

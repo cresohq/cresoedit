@@ -47,6 +47,7 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
+      - uses: ./.github/actions/ort-cache
       - name: Install cargo-about
         run: cargo install --locked --features cli cargo-about --version 0.9.3
       - name: Build the packages

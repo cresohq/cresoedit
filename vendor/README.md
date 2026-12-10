@@ -93,14 +93,23 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | File | Change |
 |---|---|
 | `src/elements/div.rs` (`paint_mouse_listeners`) | A press and its release no longer call `window.refresh()`. The pending press of an element with click or drag listeners is not painted, so it redraws nothing; a hover listener is told on release whether the pointer is still over it (what the refreshed frame's paint used to tell it). The pressed state (`clicked_state`) redraws only the element's own view and the retained subtrees around it (`ActiveRedraw`, the same invalidation a hover style uses), and only when the element has an `active` or `group_active` style. |
+| `src/fast/splice.rs` (`forget_states_read_only_in_gaps`) | A view drawn from the last frame around nested views that are built again no longer keeps a scroll or list state as it was before, when only those nested views read it. It takes the state as they read it in this frame. A state the view read itself, or that a nested view that is copied read, is kept as before. |
 
 **Why:** a frame drawn after `window.refresh()` bypasses every retained view, so each press and
 each release anywhere in the window rendered every view once (#155). Any element with an id
 registered the pressed-state handlers, so even a click on a plain element inside one did.
 
+The scroll state patch: a list told to scroll to an item and then notified (the Explorer
+revealing the active file) is built again inside the cached view around it (the sidebar). That
+view kept the scroll state from before the scroll, so the next time it was reached it was built
+again in full, although nothing in it had changed. In CI this failed the render-count check
+(`SidebarView` 1 instead of 0 in the scroll scenarios), depending on when the Explorer finished
+loading.
+
 **Testing:** the crate's own suite needs files from its upstream repository and does not build
-here. The patch is covered by `crates/creso-ui/src/vendor_patch_tests.rs` and the
-`paging_the_chat_tabs` / `clicking_beside_the_chat_tab_arrow` render-count scenarios:
+here. The press patch is covered by `crates/creso-ui/src/vendor_patch_tests.rs` and the
+`paging_the_chat_tabs` / `clicking_beside_the_chat_tab_arrow` render-count scenarios, the scroll
+state patch by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs` and the scroll scenarios:
 
 ```bash
 cargo test --locked -p creso-ui --lib vendor_patch_tests
