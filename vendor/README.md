@@ -104,8 +104,8 @@ cargo test --locked -p creso-ui --lib vendor_patch_tests
 By hand: buttons show their pressed look while held; clicks, double clicks, drags (tabs, files),
 text selection, menus, and tooltips work as before.
 
-**Upstream:** proposed as [longbridge/gpui-fast#246](https://github.com/longbridge/gpui-fast/pull/246)
-(logic in `fast/press.rs`, approved on 2026-12-09). Once a release contains it, drop this patch.
+**Upstream:** merged as [longbridge/gpui-fast#246](https://github.com/longbridge/gpui-fast/pull/246)
+on 2026-12-10 (after `v0.1.22`, logic in `fast/press.rs`). Once a release contains it, drop this patch.
 
 **Upgrading:** `gpui-kit`, `gpui-base`, and `gpui-component` depend on `gpui-fast`; the vendored copy
 must have exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast is not
