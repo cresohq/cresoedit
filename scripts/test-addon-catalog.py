@@ -132,7 +132,10 @@ class PackageTests(unittest.TestCase):
 
             archive.with_name(f"{archive.stem}-NOTICES.txt").write_text("notices", encoding="utf-8")
             package = publisher["read_entry"](archive.with_suffix(".json"))
-            self.assertEqual(package.tag, "addon-creso.pdf-viewer-1.1.0")
+            self.assertEqual(package.tag, "addon-creso.pdf-viewer-v1.1.0")
+            # The published tag must be the one the app downloads from.
+            catalog_rs = SCRIPTS.parent / "crates/creso-extensions/src/addons/catalog.rs"
+            self.assertIn("releases/download/addon-{id}-v{version}/", catalog_rs.read_text(encoding="utf-8"))
             names = [asset.name for asset in package.extra_assets(root / "extra")]
             self.assertEqual(
                 names, ["creso.pdf-viewer-1.1.0-NOTICES.txt", "creso.pdf-viewer-1.1.0-LICENSE.txt"]
