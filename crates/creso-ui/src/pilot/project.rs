@@ -68,6 +68,8 @@ pub(crate) struct PilotProject {
     pub(crate) state: PilotState,
     pub(crate) queue: Vec<QueueEntry>,
     pub(crate) queue_loading: bool,
+    /// Unix seconds of the last successful queue load (the Companion reloads older queues).
+    pub(crate) queue_loaded_at: Option<u64>,
     pub(crate) current: Option<CurrentRun>,
     pub(crate) results: Vec<IssueResult>,
     /// Archived results, read when the Pilot view opens.
@@ -118,6 +120,7 @@ impl PilotProject {
             state: PilotState::Idle,
             queue: Vec::new(),
             queue_loading: false,
+            queue_loaded_at: None,
             current: None,
             results: Vec::new(),
             archive: ArchiveState::NotLoaded,
@@ -277,6 +280,18 @@ impl PilotProject {
             return;
         }
         self.load_queue(false, cx);
+    }
+
+    /// Loads the queue because the Companion asked, and marks the Pilot changed so the phone
+    /// shows the loading state (or why it could not load) right away.
+    pub(crate) fn refresh_for_remote(&mut self, cx: &mut Context<'_, Self>) {
+        if self.settings.is_none() {
+            self.queue_on_load = true;
+            self.ensure_loaded(cx);
+            return;
+        }
+        self.refresh_queue(cx);
+        self.changed(cx);
     }
 
     /// Replaces the manual test list and rebuilds its display text.

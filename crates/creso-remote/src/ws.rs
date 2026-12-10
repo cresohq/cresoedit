@@ -258,6 +258,20 @@ mod tests {
             action: PilotControl::Pause,
         };
         assert_eq!(commands.try_recv()?, expected);
+        let raw = r#"{"type":"pilot_control","workspace_id":"w","action":"refresh"}"#;
+        assert!(handle_ws_command(&bridge, raw).is_none());
+        let expected = RemoteCommand::PilotControl {
+            workspace_id: String::from("w"),
+            action: PilotControl::Refresh,
+        };
+        assert_eq!(commands.try_recv()?, expected);
+        // An action this desktop does not know is rejected without running anything.
+        let raw = r#"{"type":"pilot_control","workspace_id":"w","action":"rewind"}"#;
+        assert!(matches!(
+            handle_ws_command(&bridge, raw),
+            Some(ServerEvent::CommandError { .. })
+        ));
+        assert!(commands.try_recv().is_err());
         Ok(())
     }
 }

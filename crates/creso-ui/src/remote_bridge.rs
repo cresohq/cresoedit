@@ -35,8 +35,8 @@ pub(crate) struct RemoteService {
     server: Option<RemoteServerHandle>,
     active_config: RemoteAccessConfig,
     last_sync_fingerprint: Option<u64>,
-    /// Creso Pilot revision last sent per project.
-    pilot_revisions: HashMap<PathBuf, u64>,
+    /// What the Creso Pilot overview last sent per project was built from.
+    pilot_revisions: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
     sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
     sync_task: Option<Task<()>>,
     command_task: Option<Task<()>>,

@@ -5,8 +5,8 @@ use creso_pilot::{
 };
 
 use super::{
-    HINT_ISSUE_DONE, HINT_NO_PROVIDER, PilotCurrentSource, PilotRunState, PilotSource, pilot_hints,
-    pilot_status_dto,
+    HINT_ISSUE_DONE, HINT_NO_PROVIDER, PilotControl, PilotCurrentSource, PilotRunState,
+    PilotSource, PilotStatusDto, QUEUE_STALE_SECS, pilot_hints, pilot_status_dto, queue_is_stale,
 };
 
 fn issue(number: u64) -> IssueSummary {
@@ -73,6 +73,9 @@ fn maps_running_state_with_current_issue_queue_and_results() {
         manual_tests: &tests,
         start_blocker: None,
         finished: 2,
+        queue_loading: false,
+        queue_loaded_at: None,
+        error: None,
     });
     assert_eq!(dto.state, PilotRunState::Running);
     let current = dto.current.as_ref();
@@ -113,6 +116,9 @@ fn pausing_and_waiting_map_to_their_states() {
         manual_tests: &empty,
         start_blocker: Some("Add a provider"),
         finished: 0,
+        queue_loading: false,
+        queue_loaded_at: None,
+        error: None,
     };
     let pausing = PilotState::Working {
         issue: 1,
@@ -154,6 +160,9 @@ fn hints_for_new_results_and_waiting() {
             manual_tests: &empty,
             start_blocker: None,
             finished,
+            queue_loading: false,
+            queue_loaded_at: None,
+            error: None,
         })
     };
     let before = dto(PilotState::Picking, &old_results, 1);
@@ -185,6 +194,9 @@ fn archiving_and_restoring_results_send_no_hints() {
             manual_tests: &empty,
             start_blocker: None,
             finished,
+            queue_loading: false,
+            queue_loaded_at: None,
+            error: None,
         })
     };
     let all = vec![
@@ -203,4 +215,58 @@ fn archiving_and_restoring_results_send_no_hints() {
     let hints = pilot_hints(Some(&dto(&[], 3)), &finished);
     assert_eq!(hints.len(), 1);
     assert!(hints.first().is_some_and(|(_, m)| m.contains("#4 ")));
+}
+
+#[test]
+fn refresh_actions_round_trip_and_unknown_actions_fail() -> Result<(), serde_json::Error> {
+    for (action, raw) in [
+        (PilotControl::Refresh, r#""refresh""#),
+        (PilotControl::RefreshIfStale, r#""refresh_if_stale""#),
+        (PilotControl::Play, r#""play""#),
+    ] {
+        assert_eq!(serde_json::to_string(&action)?, raw);
+        assert_eq!(serde_json::from_str::<PilotControl>(raw)?, action);
+    }
+    assert!(serde_json::from_str::<PilotControl>(r#""reload""#).is_err());
+    Ok(())
+}
+
+#[test]
+fn queue_goes_stale_after_the_threshold() {
+    assert!(queue_is_stale(None, 0));
+    assert!(!queue_is_stale(Some(1_000), 1_000));
+    assert!(!queue_is_stale(Some(1_000), 1_000 + QUEUE_STALE_SECS - 1));
+    assert!(queue_is_stale(Some(1_000), 1_000 + QUEUE_STALE_SECS));
+    // A desktop clock that jumped back does not reload on every open.
+    assert!(!queue_is_stale(Some(1_000), 10));
+}
+
+#[test]
+fn queue_state_and_error_reach_the_dto_and_old_payloads_still_parse()
+-> Result<(), serde_json::Error> {
+    let empty = ManualTestList::default();
+    let dto = pilot_status_dto(&PilotSource {
+        state: PilotState::Idle,
+        current: None,
+        retry_at: None,
+        queue: &[],
+        results: &[],
+        manual_tests: &empty,
+        start_blocker: None,
+        finished: 0,
+        queue_loading: true,
+        queue_loaded_at: Some(42),
+        error: Some("gh is not signed in"),
+    });
+    assert!(dto.queue_loading);
+    assert_eq!(dto.queue_loaded_at, Some(42));
+    assert_eq!(dto.error.as_deref(), Some("gh is not signed in"));
+    // A payload from a desktop without the queue fields.
+    let old = r#"{"state":"idle","state_label":"Idle","current":null,"retry_at":null,
+        "queue":[],"results":[],"manual_tests":[]}"#;
+    let parsed: PilotStatusDto = serde_json::from_str(old)?;
+    assert!(!parsed.queue_loading);
+    assert_eq!(parsed.queue_loaded_at, None);
+    assert_eq!(parsed.error, None);
+    Ok(())
 }
