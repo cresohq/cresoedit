@@ -7,6 +7,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
+import shutil
 import subprocess
 import tempfile
 
@@ -16,6 +18,7 @@ GITHUB_OWNER = "cresohq"
 REGISTRY = f"{GITHUB_OWNER}/cresoedit-addons"
 CATALOG = f"repos/{REGISTRY}/contents/catalog-v2.json"
 SIGNER = Path(__file__).with_name("sign-addon-catalog.py")
+LICENSE = Path(__file__).resolve().parent.parent / "LICENSE"
 
 
 def gh(*args, input_data=None, missing_ok=False):
@@ -32,18 +35,74 @@ def read_entry(path):
     entry = json.loads(path.read_text(encoding="utf-8"))
     ident = entry["manifest"]["id"]
     version = entry["manifest"]["version"]
+    platform = entry["manifest"].get("platform")
     if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", ident):
         raise ValueError(f"Invalid extension ID: {ident}")
     if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError(f"Invalid extension version: {version}")
+    if platform is not None and not re.fullmatch(r"[a-z0-9-]+-[a-z0-9_]+", platform):
+        raise ValueError(f"Invalid extension platform: {platform}")
     archive = path.with_suffix(".zip")
-    if archive.name != f"{ident}-{version}.zip":
+    expected = f"{ident}-{version}" + (f"-{platform}" if platform else "") + ".zip"
+    if archive.name != expected:
         raise ValueError(f"Unexpected ZIP filename: {archive.name}")
     if hashlib.sha256(archive.read_bytes()).hexdigest() != entry["sha256"]:
         raise ValueError(f"ZIP hash mismatch: {archive}")
     # License notices that must ship with the package (PDF Viewer: PDFium's notices).
-    notices = archive.with_name(f"{ident}-{version}-NOTICES.txt")
-    return f"addon-{ident}-v{version}", archive, notices if notices.is_file() else None
+    notices = archive.with_name(f"{archive.stem}-NOTICES.txt")
+    return Package(entry, archive, notices if notices.is_file() else None)
+
+
+class Package:
+    def __init__(self, entry, archive, notices):
+        manifest = entry["manifest"]
+        self.entry = entry
+        self.archive = archive
+        self.notices = notices
+        self.stem = f"{manifest['id']}-{manifest['version']}"
+        self.tag = f"addon-{self.stem}"
+        self.native = "platform" in manifest
+
+    def extra_assets(self, temp):
+        """Files published next to the package: license notices and, for native builds,
+        CresoEdit's own license, shared by all platform packages of the release."""
+        assets = []
+        if self.notices:
+            assets.append(copy_as(self.notices, temp / f"{self.stem}-NOTICES.txt"))
+        if self.native:
+            assets.append(copy_as(LICENSE, temp / f"{self.stem}-LICENSE.txt"))
+        return assets
+
+
+def copy_as(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    return target
+
+
+def upload_package(tag, archive, temp):
+    existing = gh("api", f"repos/{REGISTRY}/releases/tags/{tag}", missing_ok=True)
+    if not existing:
+        gh("release", "create", tag, str(archive), "--repo", REGISTRY,
+           "--latest=false", "--title", tag, "--notes", "CresoEdit extension package.")
+        return
+    release = json.loads(existing)
+    asset = next((asset for asset in release["assets"] if asset["name"] == archive.name), None)
+    if asset is None:
+        gh("release", "upload", tag, str(archive), "--repo", REGISTRY)
+        return
+    expected = f"sha256:{hashlib.sha256(archive.read_bytes()).hexdigest()}"
+    if asset.get("digest") is None:
+        download = temp / "download"
+        gh("release", "download", tag, "--repo", REGISTRY,
+           "--pattern", archive.name, "--dir", str(download))
+        downloaded = download / archive.name
+        actual = f"sha256:{hashlib.sha256(downloaded.read_bytes()).hexdigest()}"
+        downloaded.unlink()
+    else:
+        actual = asset["digest"]
+    if actual != expected:
+        raise ValueError(f"Published ZIP differs for {tag}")
 
 
 def publish(directory, key, public_key):
@@ -67,31 +126,21 @@ def publish(directory, key, public_key):
             request["sha"] = json.loads(metadata)["sha"]
         subprocess.run(command, check=True)
 
-        for tag, archive, notices in releases:
-            existing = gh("api", f"repos/{REGISTRY}/releases/tags/{tag}", missing_ok=True)
-            if existing:
-                release = json.loads(existing)
-                asset = next((asset for asset in release["assets"] if asset["name"] == archive.name), None)
-                if asset is None:
-                    gh("release", "upload", tag, str(archive), "--repo", REGISTRY)
-                else:
-                    expected = f"sha256:{hashlib.sha256(archive.read_bytes()).hexdigest()}"
-                    if asset.get("digest") is None:
-                        gh("release", "download", tag, "--repo", REGISTRY,
-                           "--pattern", archive.name, "--dir", str(temp))
-                        downloaded = temp / archive.name
-                        actual = f"sha256:{hashlib.sha256(downloaded.read_bytes()).hexdigest()}"
-                        downloaded.unlink()
-                    else:
-                        actual = asset["digest"]
-                    if actual != expected:
-                        raise ValueError(f"Published ZIP differs for {tag}")
-            else:
-                gh("release", "create", tag, str(archive), "--repo", REGISTRY,
-                   "--latest=false", "--title", tag, "--notes", "CresoEdit extension package.")
-            if notices:
-                gh("release", "upload", tag, str(notices), "--repo", REGISTRY, "--clobber")
-            print(tag, flush=True)
+        signer = runpy.run_path(str(SIGNER))
+        published = json.loads(json.loads(catalog.read_text(encoding="utf-8"))["payload"])
+        uploaded = set()
+        for index, package in enumerate(releases):
+            # The entry's own package keeps `<id>-<version>.zip` for older app versions; other
+            # platform packages are uploaded as `<id>-<version>-<platform>.zip`.
+            name = signer["asset_name"](published, package.entry)
+            archive = copy_as(package.archive, temp / "assets" / str(index) / name)
+            upload_package(package.tag, archive, temp)
+            # Notices and the license are shared by all platform packages of a release.
+            for asset in package.extra_assets(temp / "extra" / str(index)):
+                if (package.tag, asset.name) not in uploaded:
+                    uploaded.add((package.tag, asset.name))
+                    gh("release", "upload", package.tag, str(asset), "--repo", REGISTRY, "--clobber")
+            print(package.tag, archive.name, flush=True)
 
         request["content"] = base64.b64encode(catalog.read_bytes()).decode("ascii")
         gh("api", "--method", "PUT", CATALOG, "--input", "-",

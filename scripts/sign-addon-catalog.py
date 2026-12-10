@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Add a release entry to the Ed25519-signed CresoEdit catalog."""
+"""Add release entries to the Ed25519-signed CresoEdit catalog.
+
+One catalog entry describes one version. Its `manifest`, `sha256` and the archive
+`<id>-<version>.zip` are the entry's own package, the only one older app versions read. Native
+extensions list packages for further platforms in `packages` (`{"linux-x86_64": {"sha256": …}}`),
+published as `<id>-<version>-<platform>.zip`; their manifests differ only in `platform`.
+"""
 
 import argparse
 import json
@@ -12,6 +18,76 @@ def openssl(*args):
     return subprocess.run(
         ["openssl", *map(str, args)], check=True, capture_output=True
     ).stdout
+
+
+# Preferred platform for the package older app versions read (`manifest`, `sha256` and the
+# archive `<id>-<version>.zip`) when a new version ships several platform packages.
+PRIMARY_PLATFORM = "macos-aarch64"
+
+
+def without_platform(manifest):
+    return {key: value for key, value in manifest.items() if key != "platform"}
+
+
+def add_entry(indexed, entry):
+    """Add one package to the catalog index, as the entry's own package or a platform package."""
+    manifest = entry["manifest"]
+    identity = (manifest["id"], manifest["version"])
+    current = indexed.get(identity)
+    if current is None:
+        indexed[identity] = {"manifest": manifest, "sha256": entry["sha256"]}
+        return
+    platform = manifest.get("platform")
+    own = current["manifest"].get("platform")
+    if platform == own:
+        if current["manifest"] != manifest or current["sha256"] != entry["sha256"]:
+            raise ValueError("The published version points to a different archive")
+        return
+    if platform is None or own is None or without_platform(current["manifest"]) != without_platform(manifest):
+        raise ValueError("The platform packages of one version must share their manifest")
+    packages = current.setdefault("packages", {})
+    if packages.setdefault(platform, {"sha256": entry["sha256"]}) != {"sha256": entry["sha256"]}:
+        raise ValueError("The published version points to a different archive")
+
+
+def merge(catalog, entries):
+    """Merge release entries from package-addon.py into a catalog payload (schema 1)."""
+    indexed = {
+        (entry["manifest"]["id"], entry["manifest"]["version"]): entry
+        for entry in catalog["releases"]
+        + catalog.get("image_tools", [])
+        + catalog.get("paged_documents", [])
+    }
+    # A new version's own package is the macOS one when it is part of this run, so older
+    # macOS clients keep finding it.
+    for entry in sorted(entries, key=lambda entry: entry["manifest"].get("platform") != PRIMARY_PLATFORM):
+        add_entry(indexed, entry)
+    ordered = [indexed[identity] for identity in sorted(indexed)]
+    # Kinds older clients cannot parse live in their own optional lists.
+    separate = {"image-tool": "image_tools", "paged-document": "paged_documents"}
+    catalog["releases"] = [
+        entry for entry in ordered if entry["manifest"]["kind"] not in separate
+    ]
+    for kind, field in separate.items():
+        entries_of_kind = [entry for entry in ordered if entry["manifest"]["kind"] == kind]
+        if entries_of_kind:
+            catalog[field] = entries_of_kind
+    return catalog
+
+
+def asset_name(catalog, entry):
+    """Release asset name of a package after `merge`: platform packages carry their target."""
+    manifest = entry["manifest"]
+    stem = f"{manifest['id']}-{manifest['version']}"
+    platform = manifest.get("platform")
+    published = next(
+        item for field in ("releases", "image_tools", "paged_documents")
+        for item in catalog.get(field, [])
+        if (item["manifest"]["id"], item["manifest"]["version"]) == (manifest["id"], manifest["version"])
+    )
+    if platform is None or published["manifest"].get("platform") == platform:
+        return f"{stem}.zip"
+    return f"{stem}-{platform}.zip"
 
 
 def publish(entries, previous, output, key, expected_public_key):
@@ -39,26 +115,7 @@ def publish(entries, previous, output, key, expected_public_key):
             if catalog["schema"] != 1:
                 raise ValueError("Unsupported add-on catalog schema")
 
-        indexed = {
-            (entry["manifest"]["id"], entry["manifest"]["version"]): entry
-            for entry in catalog["releases"]
-            + catalog.get("image_tools", [])
-            + catalog.get("paged_documents", [])
-        }
-        for entry in entries:
-            identity = (entry["manifest"]["id"], entry["manifest"]["version"])
-            if indexed.setdefault(identity, entry) != entry:
-                raise ValueError("The published version points to a different archive")
-        ordered = [indexed[identity] for identity in sorted(indexed)]
-        # Kinds older clients cannot parse live in their own optional lists.
-        separate = {"image-tool": "image_tools", "paged-document": "paged_documents"}
-        catalog["releases"] = [
-            entry for entry in ordered if entry["manifest"]["kind"] not in separate
-        ]
-        for kind, field in separate.items():
-            entries_of_kind = [entry for entry in ordered if entry["manifest"]["kind"] == kind]
-            if entries_of_kind:
-                catalog[field] = entries_of_kind
+        merge(catalog, entries)
 
         payload = json.dumps(catalog, separators=(",", ":"), ensure_ascii=False)
         payload_path.write_bytes(payload.encode("utf-8"))

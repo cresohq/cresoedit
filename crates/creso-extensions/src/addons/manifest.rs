@@ -7,8 +7,8 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, valid_id, valid_platform,
-    valid_segment,
+    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, host_platform, valid_id,
+    valid_platform, valid_segment,
 };
 use crate::{color_api, editor_api};
 
@@ -49,6 +49,25 @@ impl AddonKind {
         match self {
             Self::PagedDocument => MAX_PAGED_PACKAGE,
             _ => MAX_PACKAGE,
+        }
+    }
+}
+
+/// Why a package cannot be installed on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Incompatibility {
+    /// The package needs a different editor API.
+    Api,
+    /// The package was built for another OS or architecture.
+    Platform,
+}
+
+impl Incompatibility {
+    /// Short explanation shown in place of the Install button.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Api => "Requires a different add-on API.",
+            Self::Platform => "Not available on this platform.",
         }
     }
 }
@@ -125,20 +144,30 @@ pub struct AddonManifest {
 impl AddonManifest {
     /// Whether this package can be loaded by the current editor API.
     pub fn compatible(&self) -> bool {
-        self.supports_api()
-            && self.platform.as_ref().is_none_or(|platform| {
-                *platform == format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
-            })
+        self.incompatibility().is_none()
+    }
+
+    /// Why this package cannot be installed here, or `None` when it can.
+    pub fn incompatibility(&self) -> Option<Incompatibility> {
+        if !self.supports_api() {
+            Some(Incompatibility::Api)
+        } else if self
+            .platform
+            .as_ref()
+            .is_some_and(|platform| *platform != host_platform())
+        {
+            Some(Incompatibility::Platform)
+        } else {
+            None
+        }
     }
 
     pub(super) fn check_compatibility(&self) -> Result<(), AddonError> {
-        if !self.supports_api() {
-            return Err(AddonError::Incompatible(self.api_version));
+        match self.incompatibility() {
+            Some(Incompatibility::Api) => Err(AddonError::Incompatible(self.api_version)),
+            Some(Incompatibility::Platform) => Err(AddonError::Platform),
+            None => Ok(()),
         }
-        if !self.compatible() {
-            return Err(AddonError::Platform);
-        }
-        Ok(())
     }
 
     /// Whether both are paged-document extensions that claim a common format.

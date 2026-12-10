@@ -38,10 +38,13 @@ env:
   CRESO_ADDONS_REPO: cresohq/cresoedit-addons
 
 jobs:
-  publish:
+  source:
     if: github.repository == 'cresohq/cresoedit-addons'
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     steps:
+      # Resolved once, so every platform build and the publish step use the same commit.
       - name: Resolve CresoEdit source commit
         id: source
         env:
@@ -53,10 +56,24 @@ jobs:
           commit="$(gh api "repos/$CRESO_SOURCE_REPO/commits/$ref" --jq .sha)"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: source
+    name: build (${{ matrix.runner }})
+    strategy:
+      fail-fast: true
+      matrix:
+        # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
+        # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
+        runner: >-
+          ${{ fromJSON(contains(fromJSON('["color-picker","image-editor","joplin","pdf-viewer"]'), inputs.package)
+          && '["macos-15","ubuntu-latest","ubuntu-24.04-arm"]' || '["macos-15"]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.CRESO_SOURCE_REPO }}
-          ref: ${{ steps.source.outputs.commit }}
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
       - name: Build or migrate extension packages
         env:
@@ -98,6 +115,26 @@ jobs:
                 --fetch-sources --language="$PACKAGE" --version="$VERSION"
               ;;
           esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-packages-${{ matrix.runner }}
+          path: dist/extensions/
+          if-no-files-found: error
+
+  publish:
+    needs: [source, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: extension-packages-*
+          path: dist/extensions
+          merge-multiple: true
       - name: Publish extension releases and signed catalog
         env:
           GH_TOKEN: ${{ github.token }}
@@ -107,11 +144,8 @@ jobs:
           set -euo pipefail
           : "${CRESO_ADDON_PRIVATE_KEY:?Configure the extension signing secret}"
           : "${CRESO_ADDON_PUBLIC_KEY:?Configure the extension verification key}"
-          openssl_bin="$(brew --prefix openssl@3)/bin"
-          if [[ ! -x "$openssl_bin/openssl" ]]; then
-            brew install openssl@3
-          fi
-          export PATH="$openssl_bin:$PATH"
+          # Ubuntu's OpenSSL 3 signs Ed25519 with -rawin (macOS's LibreSSL cannot).
+          openssl version
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
           umask 077

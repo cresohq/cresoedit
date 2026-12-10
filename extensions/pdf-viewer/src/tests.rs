@@ -15,7 +15,7 @@ type Check = fn(&Pdfium) -> TestResult;
 /// PDFium binds once per process, so one test runs every PDFium check in turn.
 #[test]
 fn pdfium_fixture_suite() -> TestResult {
-    let pdfium = Pdfium::new(Pdfium::bind_to_statically_linked_library()?);
+    let pdfium = super::binding::bind()?;
     let checks: [(&str, Check); 6] = [
         ("open", opens_pages_in_displayed_orientation),
         ("render", renders_opaque_bgra_with_rotation_and_tiles),

@@ -8,7 +8,7 @@ notices="$repo_dir/extensions/pdf-viewer/THIRD_PARTY_NOTICES.txt"
 target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$repo_dir/Cargo.toml" | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
-# build.rs downloads and verifies the pinned static PDFium once (see extensions/pdf-viewer/README.md).
+# build.rs downloads and verifies the pinned PDFium for this platform once (see extensions/pdf-viewer/README.md).
 cargo build --locked --release --manifest-path "$repo_dir/Cargo.toml" --package creso-pdf-viewer
 
 native_bin="$target_dir/release/creso-pdf-viewer"

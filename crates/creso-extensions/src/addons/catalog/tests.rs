@@ -6,6 +6,10 @@ use super::{
     verify,
 };
 
+mod platforms;
+
+const MAC: &str = "macos-aarch64";
+
 #[test]
 fn github_urls_are_anchored_to_owner_constant() {
     let catalog = catalog_url();
@@ -20,9 +24,15 @@ fn github_urls_are_anchored_to_owner_constant() {
         "catalog URL must end with {CATALOG_FILE}"
     );
     assert_eq!(
-        release_zip_url("creso.language-rust", "1.2.3"),
+        release_zip_url("creso.language-rust", "1.2.3", None),
         format!(
             "https://github.com/{GITHUB_OWNER}/{ADDONS_REPO}/releases/download/addon-creso.language-rust-v1.2.3/creso.language-rust-1.2.3.zip"
+        )
+    );
+    assert_eq!(
+        release_zip_url("creso.pdf-viewer", "1.1.0", Some("linux-x86_64")),
+        format!(
+            "https://github.com/{GITHUB_OWNER}/{ADDONS_REPO}/releases/download/addon-creso.pdf-viewer-v1.1.0/creso.pdf-viewer-1.1.0-linux-x86_64.zip"
         )
     );
 }
@@ -80,13 +90,13 @@ fn decode_hex_accepts_exact_length_and_rejects_malformed_input() {
 #[test]
 fn verifies_signed_catalog_and_rejects_tampering() -> Result<(), AddonError> {
     let (mut signed, public_key) = signed_catalog(r#"{"schema":1,"releases":[]}"#)?;
-    assert!(verify(&serde_json::to_vec(&signed)?, public_key)?.is_empty());
+    assert!(verify(&serde_json::to_vec(&signed)?, public_key, MAC)?.is_empty());
     signed
         .as_object_mut()
         .ok_or(AddonError::Verification)?
         .insert("payload".into(), json!(r#"{"schema":1,"releases":[{}]}"#));
     assert!(matches!(
-        verify(&serde_json::to_vec(&signed)?, public_key),
+        verify(&serde_json::to_vec(&signed)?, public_key, MAC),
         Err(AddonError::Verification)
     ));
     Ok(())
@@ -99,14 +109,16 @@ fn rejects_missing_malformed_and_untrusted_signatures() -> Result<(), AddonError
     assert!(matches!(
         verify(
             &serde_json::to_vec(&json!({"payload": payload}))?,
-            public_key
+            public_key,
+            MAC
         ),
         Err(AddonError::Json(_))
     ));
     assert!(matches!(
         verify(
             &serde_json::to_vec(&json!({"payload": payload, "signature": "bad"}))?,
-            public_key
+            public_key,
+            MAC
         ),
         Err(AddonError::Verification)
     ));
@@ -118,7 +130,7 @@ fn rejects_missing_malformed_and_untrusted_signatures() -> Result<(), AddonError
         .try_into()
         .map_err(|_| AddonError::Verification)?;
     assert!(matches!(
-        verify(&serde_json::to_vec(&signed)?, other_key),
+        verify(&serde_json::to_vec(&signed)?, other_key, MAC),
         Err(AddonError::Verification)
     ));
     Ok(())
@@ -133,7 +145,7 @@ fn sorts_releases_by_id_and_descending_semver() -> Result<(), AddonError> {
         release("creso.language-python", "1.10.0", &digest),
     ]});
     let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key)?;
+    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
     let ordered: Vec<_> = releases
         .iter()
         .map(|entry| {
@@ -177,7 +189,7 @@ fn reads_image_tools_alongside_existing_release_kinds() -> Result<(), AddonError
         "image_tools": [image_tool]
     });
     let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key)?;
+    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
     assert_eq!(releases.len(), 2);
     assert!(
         releases
@@ -210,7 +222,7 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
         "paged_documents": [viewer]
     });
     let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key)?;
+    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
     let viewer_release = releases
         .iter()
         .find(|entry| entry.manifest.id == "creso.pdf-viewer")
@@ -218,7 +230,7 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
     assert_eq!(viewer_release.manifest.kind.max_package(), 32 * 1024 * 1024);
 
     let (signed, public_key) = signed_catalog(&misplaced.to_string())?;
-    assert!(verify(&serde_json::to_vec(&signed)?, public_key).is_err());
+    assert!(verify(&serde_json::to_vec(&signed)?, public_key, MAC).is_err());
     Ok(())
 }
 
@@ -270,7 +282,7 @@ fn rejects_invalid_metadata_even_when_the_catalog_is_signed() -> Result<(), Addo
         let (signed, public_key) = signed_catalog(&payload.to_string())?;
         assert!(
             matches!(
-                verify(&serde_json::to_vec(&signed)?, public_key),
+                verify(&serde_json::to_vec(&signed)?, public_key, MAC),
                 Err(AddonError::Invalid(message)) if message == reason
             ),
             "{payload}"

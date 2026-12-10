@@ -34,7 +34,7 @@ With the macOS shortcut style, Super stands for Cmd. Two things get in the way o
 
 ## Known limits
 
-- **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) are built for macOS only. Installing one on Linux reports that it was built for another platform. Tracked in [#85](https://github.com/cresohq/cresoedit/issues/85). Language add-ons (WebAssembly) work.
+- **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) ship packages for `linux-x86_64` and `linux-aarch64` next to the macOS one in the same catalog version (see [extensions/README.md](../extensions/README.md#platform-packages)). A version published before its Linux packages shows "Not available on this platform." in the Extensions view instead of an Install button. The Color Picker is not bundled with the Linux packages; install it from the store.
 - **Dictation** always uses Local Whisper: Linux has no system dictation, so the engine and language settings are not shown and a stored `speech_engine = "system"` counts as `local`. The file keeps the value, so a `config.toml` shared with a Mac still selects system dictation there. Whisper runs on the CPU; GPU backends are not enabled.
 - **Packages** exist as AppImage, `.deb`, and `.tar.gz`. There is no Flatpak, Snap, rpm, AUR package, or APT repository, and the packages are not signed.
 - The packages are built on Ubuntu 24.04 and need glibc 2.39: the prebuilt static ONNX Runtime behind Piper voices needs glibc 2.38 or newer, so an older build machine fails to link.

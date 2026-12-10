@@ -98,6 +98,9 @@ lint() {
     ./scripts/check-file-sizes.sh
     python3 scripts/check-workspace-structure.py
 
+    echo "==> Testing extension packaging and catalog scripts"
+    python3 -I scripts/test-addon-catalog.py
+
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh
 

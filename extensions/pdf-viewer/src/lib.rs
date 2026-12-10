@@ -1,36 +1,38 @@
 //! PDF Viewer extension: serves the paged-document protocol (`creso_extension_api::paged`)
-//! with a statically linked PDFium.
+//! with PDFium, linked statically on macOS and embedded in the executable on Linux.
 //!
-//! Only macOS has a pinned PDFium build so far. On other platforms the crate still compiles, so
-//! the workspace builds there, but [`serve`] answers every request with an error.
+//! On platforms without a pinned PDFium build the crate still compiles, so the workspace builds
+//! there, but [`serve`] answers every request with an error.
 
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
+mod binding;
+#[cfg(pdfium)]
 mod coords;
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 mod document;
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 mod save;
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, pdfium))]
 mod tests;
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 mod text;
 
 use std::io::{self, BufRead, Write};
 
 use creso_extension_api::paged::{PagedRequest, PagedResponse};
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 use pdfium_render::prelude::Pdfium;
 
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 pub use document::Session;
 
 /// Reads requests line by line, answers each one, and returns on `close` or end of input.
 ///
 /// # Errors
 /// Fails only when writing a response fails.
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
-    let pdfium = Pdfium::bind_to_statically_linked_library().map(Pdfium::new);
+    let pdfium = binding::bind();
     serve_with(pdfium.as_ref().ok(), input, output)
 }
 
@@ -39,7 +41,7 @@ pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
 ///
 /// # Errors
 /// Fails only when writing a response fails.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(pdfium))]
 pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
     answer_requests(input, output, |request| PagedResponse::Error {
         id: request.id(),
@@ -51,7 +53,7 @@ pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
 ///
 /// # Errors
 /// Fails only when writing a response fails.
-#[cfg(target_os = "macos")]
+#[cfg(pdfium)]
 pub fn serve_with(
     pdfium: Option<&Pdfium>,
     input: impl BufRead,
@@ -129,7 +131,7 @@ mod protocol_tests {
         Ok(())
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(pdfium))]
     #[test]
     fn serve_reports_the_missing_platform_support() -> Result<(), Box<dyn Error>> {
         let open = serde_json::to_string(&PagedRequest::Open {

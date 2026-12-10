@@ -1,11 +1,14 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
-use super::{AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, read_limited};
+use super::{
+    AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, host_platform, read_limited,
+    valid_platform,
+};
 
 /// GitHub organization hosting `cresoedit` and `cresoedit-addons`.
 ///
@@ -34,18 +37,93 @@ pub(crate) fn catalog_url() -> String {
     )
 }
 
-fn release_zip_url(id: &str, version: &str) -> String {
+/// Download URL of a release archive.
+///
+/// `platform` is `None` for the entry's own package (`<id>-<version>.zip`, the only archive older
+/// app versions know) and names the target of an additional platform package
+/// (`<id>-<version>-<platform>.zip`).
+fn release_zip_url(id: &str, version: &str, platform: Option<&str>) -> String {
+    let suffix = platform.map_or_else(String::new, |platform| format!("-{platform}"));
     format!(
-        "https://github.com/{GITHUB_OWNER}/{ADDONS_REPO}/releases/download/addon-{id}-v{version}/{id}-{version}.zip"
+        "https://github.com/{GITHUB_OWNER}/{ADDONS_REPO}/releases/download/addon-{id}-v{version}/{id}-{version}{suffix}.zip"
     )
 }
 
-/// A versioned package from the authenticated store catalog.
-#[derive(Debug, Clone, Deserialize)]
+/// A versioned package from the authenticated store catalog, resolved for this platform.
+#[derive(Debug, Clone)]
 pub struct Release {
-    /// Metadata signed by the catalog publisher.
+    /// Metadata signed by the catalog publisher. For a native extension, `platform` names the
+    /// package for this machine when the version ships one, or else the entry's own package
+    /// (which then fails [`AddonManifest::compatible`]).
     pub manifest: AddonManifest,
     sha256: String,
+    /// Target of an additional platform package, `None` for the entry's own package.
+    package_platform: Option<String>,
+}
+
+/// One version of an extension as published in the catalog.
+///
+/// `manifest`, `sha256` and the archive `<id>-<version>.zip` describe the entry's own package,
+/// the only one older app versions read. A native extension can list further packages for other
+/// platforms in `packages`; their manifests equal `manifest` except for `platform`.
+#[derive(Debug, Deserialize)]
+struct CatalogEntry {
+    manifest: AddonManifest,
+    sha256: String,
+    // Added with Linux packages; older builds ignore it and only see the entry's own package.
+    #[serde(default)]
+    packages: BTreeMap<String, PlatformPackage>,
+}
+
+/// An additional platform package of a catalog entry.
+#[derive(Debug, Deserialize)]
+struct PlatformPackage {
+    sha256: String,
+}
+
+impl CatalogEntry {
+    fn validate(&self) -> Result<(), AddonError> {
+        self.manifest.validate()?;
+        if !self.manifest.version.build.is_empty() || decode_hex::<32>(&self.sha256).is_none() {
+            return Err(AddonError::Invalid("invalid or duplicate catalog release"));
+        }
+        if self.packages.is_empty() {
+            return Ok(());
+        }
+        let Some(own) = self.manifest.platform.as_deref() else {
+            return Err(AddonError::Invalid(
+                "platform packages require a native extension",
+            ));
+        };
+        if self.packages.iter().any(|(platform, package)| {
+            platform == own
+                || !valid_platform(platform)
+                || decode_hex::<32>(&package.sha256).is_none()
+        }) {
+            return Err(AddonError::Invalid("invalid platform package"));
+        }
+        Ok(())
+    }
+
+    /// Picks the package for `platform`, falling back to the entry's own package.
+    fn resolve(mut self, platform: &str) -> Release {
+        let own = self.manifest.platform.as_deref();
+        match self.packages.remove(platform) {
+            Some(package) if own.is_some_and(|own| own != platform) => {
+                self.manifest.platform = Some(platform.to_owned());
+                Release {
+                    manifest: self.manifest,
+                    sha256: package.sha256,
+                    package_platform: Some(platform.to_owned()),
+                }
+            }
+            _ => Release {
+                manifest: self.manifest,
+                sha256: self.sha256,
+                package_platform: None,
+            },
+        }
+    }
 }
 
 /// Verified store metadata and a download client.
@@ -64,13 +142,13 @@ struct SignedCatalog {
 #[derive(Deserialize)]
 struct Catalog {
     schema: u32,
-    releases: Vec<Release>,
+    releases: Vec<CatalogEntry>,
     // Older builds ignore this field and can still read their supported release kinds.
     #[serde(default)]
-    image_tools: Vec<Release>,
+    image_tools: Vec<CatalogEntry>,
     // Added with paged-document extensions (PDF Viewer); older builds ignore it.
     #[serde(default)]
-    paged_documents: Vec<Release>,
+    paged_documents: Vec<CatalogEntry>,
 }
 
 impl StoreCatalog {
@@ -86,7 +164,7 @@ impl StoreCatalog {
         let key = decode_hex::<32>(key).ok_or(AddonError::Verification)?;
         let agent = agent();
         let bytes = fetch(&agent, &catalog_url(), MAX_CATALOG)?;
-        let releases = verify(&bytes, key)?;
+        let releases = verify(&bytes, key, &host_platform())?;
         Ok(Self { agent, releases })
     }
 
@@ -119,12 +197,8 @@ impl StoreCatalog {
         let id = &release.manifest.id;
         let version = release.manifest.version.to_string();
         let limit = release.manifest.kind.max_package();
-        let bytes = fetch_with_timeout(
-            &self.agent,
-            &release_zip_url(id, &version),
-            limit,
-            download_timeout(limit),
-        )?;
+        let url = release_zip_url(id, &version, release.package_platform.as_deref());
+        let bytes = fetch_with_timeout(&self.agent, &url, limit, download_timeout(limit))?;
         let digest = format!("{:x}", Sha256::digest(&bytes));
         if digest != release.sha256 {
             return Err(AddonError::Verification);
@@ -133,7 +207,8 @@ impl StoreCatalog {
     }
 }
 
-fn verify(bytes: &[u8], key: [u8; 32]) -> Result<Vec<Release>, AddonError> {
+/// Authenticates the signed catalog and resolves each entry for `platform` (`<os>-<arch>`).
+fn verify(bytes: &[u8], key: [u8; 32], platform: &str) -> Result<Vec<Release>, AddonError> {
     let signed: SignedCatalog = serde_json::from_slice(bytes)?;
     let signature = decode_hex::<64>(&signed.signature).ok_or(AddonError::Verification)?;
     UnparsedPublicKey::new(&ED25519, key)
@@ -163,22 +238,24 @@ fn verify(bytes: &[u8], key: [u8; 32]) -> Result<Vec<Release>, AddonError> {
     catalog.releases.append(&mut catalog.image_tools);
     catalog.releases.append(&mut catalog.paged_documents);
     let mut versions = HashSet::new();
-    for release in &catalog.releases {
-        release.manifest.validate()?;
-        if !release.manifest.version.build.is_empty()
-            || decode_hex::<32>(&release.sha256).is_none()
-            || !versions.insert((&release.manifest.id, &release.manifest.version))
-        {
+    for entry in &catalog.releases {
+        entry.validate()?;
+        if !versions.insert((&entry.manifest.id, &entry.manifest.version)) {
             return Err(AddonError::Invalid("invalid or duplicate catalog release"));
         }
     }
-    catalog.releases.sort_by(|a, b| {
+    let mut releases: Vec<_> = catalog
+        .releases
+        .into_iter()
+        .map(|entry| entry.resolve(platform))
+        .collect();
+    releases.sort_by(|a, b| {
         a.manifest
             .id
             .cmp(&b.manifest.id)
             .then_with(|| b.manifest.version.cmp(&a.manifest.version))
     });
-    Ok(catalog.releases)
+    Ok(releases)
 }
 
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
