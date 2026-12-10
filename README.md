@@ -119,7 +119,7 @@ Available models, permissions, and account features depend on the provider.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B`; read inline blame; and let your agent write the commit message.
 - **Terminal and tasks.** `⌘`-click a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R`.
-- **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, and customizable shortcuts, fonts, and file icons.
+- **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, and file icons.
 
 ![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
 
@@ -272,7 +272,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 | `⌘⇧K` | Preview and select a theme |
 | `⌘,` | Open settings |
 
-See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
+See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. Cursor movement and basic editing keys can be changed there too, and **Keymap preset → Emacs** adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s`, `C-x o`, and `M-x` (command search) without taking away the Cmd shortcuts; terminal panes keep sending these keys to the shell. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
 
 ## Build from source
 
