@@ -99,10 +99,10 @@ fn the_macos_layout_keeps_every_default_key() {
 /// Whether two actions can see the same key: global shortcuts reach every view, and the input
 /// contexts (`Input`, `Input && mode == editor`, `AgentComposer > Input`) share the editor.
 fn overlap(a: &[Option<&str>], b: &[Option<&str>]) -> bool {
-    let input = |ctx: &Option<&str>| ctx.is_some_and(|ctx| ctx.contains(EDITOR_CONTEXT));
+    let input = |ctx: Option<&str>| ctx.is_some_and(|ctx| ctx.contains(EDITOR_CONTEXT));
     a.iter().any(|x| {
         b.iter()
-            .any(|y| x.is_none() || y.is_none() || x == y || (input(x) && input(y)))
+            .any(|y| x.is_none() || y.is_none() || x == y || (input(*x) && input(*y)))
     })
 }
 

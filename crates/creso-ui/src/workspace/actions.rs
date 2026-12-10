@@ -58,16 +58,6 @@ impl CresoWorkspace {
             .on_action(cx.listener(|this, _: &ToggleMinimap, _, cx| this.toggle_minimap(cx)))
             .on_action(cx.listener(Self::on_toggle_autosave))
             .on_action(cx.listener(Self::on_toggle_split_editor))
-            .on_action(cx.listener(|this, _: &crate::actions::FocusOtherPane, window, cx| {
-                if let Some(next) = this.layout.next_pane_id() {
-                    this.focus_pane(next, window, cx);
-                }
-            }))
-            .on_action(
-                cx.listener(|this, _: &crate::actions::OpenCommandSearch, window, cx| {
-                    this.open_quick_open_with_prefix(">", window, cx);
-                }),
-            )
             .on_action(cx.listener(Self::on_toggle_sidebar))
             .on_action(cx.listener(Self::on_toggle_sidebar_position))
             .on_action(cx.listener(|this, _: &ToggleAgentDock, window, cx| {

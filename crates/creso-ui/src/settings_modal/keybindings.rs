@@ -35,6 +35,16 @@ const SHORTCUT_CATEGORIES: &[&str] = &[
     "Sidebar Explorer",
 ];
 
+/// The Shortcut style and Keymap preset rows above the list, in one column.
+fn setting_rows(style_row: Option<Div>, preset_row: Option<Div>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(style_row)
+        .children(preset_row)
+}
+
 impl CresoWorkspace {
     pub(crate) fn intercept_settings_search(cx: &mut Context<'_, Self>) -> Subscription {
         let workspace = cx.weak_entity();
@@ -206,17 +216,8 @@ impl CresoWorkspace {
         let style_row = self.render_shortcut_style_row(query, cx);
         let preset_row = self.render_keymap_preset_row(query, cx);
         if !any_match {
-            return match (style_row, preset_row) {
-                (None, None) => None,
-                (style_row, preset_row) => Some(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .children(style_row)
-                        .children(preset_row),
-                ),
-            };
+            return (style_row.is_some() || preset_row.is_some())
+                .then(|| setting_rows(style_row, preset_row));
         }
 
         let hint = if settings.recording_shortcut.is_some() {
@@ -225,12 +226,7 @@ impl CresoWorkspace {
             "Click a key to record it again, × to remove it, or + to add another key."
         };
 
-        let mut root = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .children(style_row)
-            .children(preset_row);
+        let mut root = setting_rows(style_row, preset_row);
         if has_overrides {
             root = root.child(top_bar);
         }
