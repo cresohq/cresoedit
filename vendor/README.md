@@ -73,7 +73,7 @@ Other patches merged upstream on 2026-12-09 (after `v0.13.0`, so not in a releas
 - `pointer_modifiers` (modifier-hover and modifier-click while the window is inactive, macOS):
   [longbridge/gpui-kit#4489](https://github.com/longbridge/gpui-kit/pull/4489).
 
-Proposed upstream on 2026-12-10, not merged yet:
+Merged upstream on 2026-12-10 (also not in a release yet):
 
 - Monospace detection up to `f32` rounding (`monospace.rs`):
   [longbridge/gpui-kit#4572](https://github.com/longbridge/gpui-kit/pull/4572).
