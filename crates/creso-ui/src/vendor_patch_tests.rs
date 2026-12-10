@@ -1,13 +1,16 @@
-//! Tests of the press handling patched in `vendor/gpui-fast` and `vendor/gpui-component` (#155).
+//! Tests of the patches in `vendor/gpui-fast` and `vendor/gpui-component`.
 //!
 //! The vendored crates' own suites need files from their upstream repositories, so the patches
-//! are tested here, through the public GPUI Kit API: a press and its release draw only what
-//! shows the pressed state, and the managed tooltips of buttons still stay dismissed after a
-//! press until the pointer leaves.
+//! are tested here, through the public GPUI Kit API. This file covers the press handling (#155):
+//! a press and its release draw only what shows the pressed state, and the managed tooltips of
+//! buttons still stay dismissed after a press until the pointer leaves. `scroll_state` covers
+//! the scroll state of a list inside a cached view.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
 )]
+
+mod scroll_state;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
