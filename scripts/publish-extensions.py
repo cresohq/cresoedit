@@ -60,7 +60,8 @@ class Package:
         self.archive = archive
         self.notices = notices
         self.stem = f"{manifest['id']}-{manifest['version']}"
-        self.tag = f"addon-{self.stem}"
+        # The app downloads from this tag (`catalog.rs`); the `v` belongs to the tag only.
+        self.tag = f"addon-{manifest['id']}-v{manifest['version']}"
         self.native = "platform" in manifest
 
     def extra_assets(self, temp):
