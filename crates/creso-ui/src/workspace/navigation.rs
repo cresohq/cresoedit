@@ -14,7 +14,7 @@ use gpui_kit::{
 
 use super::CresoWorkspace;
 use super::documents::PreviewCaret;
-use crate::actions::{GoBack, GoForward};
+use crate::actions::{FocusOtherPane, GoBack, GoForward, OpenCommandSearch};
 
 type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
 
@@ -43,6 +43,14 @@ pub(super) fn with_navigation_actions(root: Div, cx: &WorkspaceCx<'_>) -> Div {
     })
     .on_action(cx.listener(|ws, _: &GoBack, window, cx| go_back(ws, window, cx)))
     .on_action(cx.listener(|ws, _: &GoForward, window, cx| go_forward(ws, window, cx)))
+    .on_action(cx.listener(|ws, _: &FocusOtherPane, window, cx| {
+        if let Some(next) = ws.layout.next_pane_id() {
+            ws.focus_pane(next, window, cx);
+        }
+    }))
+    .on_action(cx.listener(|ws, _: &OpenCommandSearch, window, cx| {
+        ws.open_quick_open_with_prefix(">", window, cx);
+    }))
 }
 
 /// The caret in the focused pane's file. A file without an editor (image, PDF) counts as its

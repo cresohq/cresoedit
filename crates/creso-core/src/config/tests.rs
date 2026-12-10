@@ -71,6 +71,31 @@ fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn keymap_preset_defaults_to_default_and_is_only_written_when_changed() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+    AppConfig::default().save_to(&path)?;
+    assert!(!fs::read_to_string(&path)?.contains("keymap_preset"));
+    assert_eq!(
+        AppConfig::load(&path)?.keymap_preset,
+        super::KeymapPreset::Default
+    );
+
+    let cfg = AppConfig {
+        keymap_preset: super::KeymapPreset::Emacs,
+        ..AppConfig::default()
+    };
+    cfg.save_to(&path)?;
+    assert!(fs::read_to_string(&path)?.contains("keymap_preset = \"emacs\""));
+    assert_eq!(
+        AppConfig::load(&path)?.keymap_preset,
+        super::KeymapPreset::Emacs
+    );
+    Ok(())
+}
+
+#[test]
 fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result<(), Box<dyn Error>>
 {
     let dir = tempdir()?;

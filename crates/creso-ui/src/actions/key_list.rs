@@ -1,21 +1,33 @@
 //! The keys of one customizable action: its defaults or the user's own list, and the edits
 //! Settings → Shortcuts makes to that list.
 
-use creso_core::KeyOverrides;
+use creso_core::{KeyOverrides, KeymapPreset};
 
+use super::defaults::default_keys_in;
 use super::style::{KeyStyle, same_binding};
-use super::{ShortcutSpec, default_keys};
+use super::{ShortcutSpec, default_keys, preset};
 
 /// The keys of `spec` in effect under `style`, as written in the catalog or `config.toml`:
-/// the user's list when there is one, the style's defaults otherwise.
+/// the user's list when there is one, the defaults of the style and preset otherwise.
 pub(crate) fn effective_keys_in(
     spec: &ShortcutSpec,
     overrides: &KeyOverrides,
     style: KeyStyle,
 ) -> Vec<String> {
+    effective_keys_with(spec, overrides, style, preset::current())
+}
+
+/// [`effective_keys_in`] for an explicit keymap preset. The user's list wins under every
+/// preset, so switching presets keeps it.
+pub(crate) fn effective_keys_with(
+    spec: &ShortcutSpec,
+    overrides: &KeyOverrides,
+    style: KeyStyle,
+    keymap_preset: KeymapPreset,
+) -> Vec<String> {
     overrides.get(spec.id).map_or_else(
         || {
-            default_keys(spec, style)
+            default_keys_in(spec, style, keymap_preset)
                 .iter()
                 .map(|key| (*key).to_owned())
                 .collect()

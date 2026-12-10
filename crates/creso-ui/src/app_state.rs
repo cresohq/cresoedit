@@ -115,7 +115,12 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     let notice = StartupNotice::pick(loaded.notice, creso_core::take_pending_crash_notice());
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
     let themes = ThemeCatalog::new(cx);
-    let bound_shortcuts = bind_initial_keys(&config.keybindings, config.shortcut_style, cx);
+    let bound_shortcuts = bind_initial_keys(
+        &config.keybindings,
+        config.shortcut_style,
+        config.keymap_preset,
+        cx,
+    );
     crate::desktop_shortcuts::apply(&config);
 
     let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {

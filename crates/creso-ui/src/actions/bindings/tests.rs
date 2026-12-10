@@ -1,16 +1,17 @@
 use std::collections::BTreeSet;
 
+use creso_core::KeymapPreset;
 use gpui_kit::{Keystroke, OperatingSystem};
 
 use super::{plain_key_bindings, styled_key_bindings};
 use crate::actions::style::{KeyStyle, resolve_binding};
-use crate::actions::{EDITOR_CONTEXT, Quit, SHORTCUT_SPECS, ToggleFullscreen};
+use crate::actions::{CURSOR_MOVEMENT, EDITOR_CONTEXT, Quit, SHORTCUT_SPECS, ToggleFullscreen};
 
 const STYLES: [KeyStyle; 3] = [KeyStyle::Mac, KeyStyle::LinuxCtrl, KeyStyle::LinuxSuper];
 
 /// The resolved `(keystroke, context)` pairs of a style's fixed bindings.
 fn resolved(style: KeyStyle) -> Vec<(String, Option<&'static str>)> {
-    styled_key_bindings(style)
+    styled_key_bindings(style, KeymapPreset::Default)
         .iter()
         .map(|binding| (resolve_binding(binding.key, style), binding.context))
         .collect()
@@ -124,11 +125,11 @@ fn ctrl_style_uses_linux_conventions_for_the_mac_only_keys() {
         assert!(!key.contains("super") && !key.contains("cmd"), "{key}");
         assert!(!key.starts_with("ctrl-alt-"), "{key}");
     }
-    let quit = styled_key_bindings(style)
+    let quit = styled_key_bindings(style, KeymapPreset::Default)
         .into_iter()
         .find(|binding| binding.key == "ctrl-q");
     assert!(quit.is_some_and(|binding| binding.action.partial_eq(&Quit)));
-    let fullscreen = styled_key_bindings(style)
+    let fullscreen = styled_key_bindings(style, KeymapPreset::Default)
         .into_iter()
         .find(|binding| binding.key == "f11");
     assert!(fullscreen.is_some_and(|binding| binding.action.partial_eq(&ToggleFullscreen)));
@@ -152,12 +153,16 @@ fn no_fixed_binding_triggers_a_customizable_action() {
         .iter()
         .map(|binding| binding.action().boxed_clone())
         .chain(STYLES.into_iter().flat_map(|style| {
-            styled_key_bindings(style)
+            styled_key_bindings(style, KeymapPreset::Default)
                 .into_iter()
                 .map(|binding| binding.action)
         }))
         .collect::<Vec<_>>();
-    for spec in SHORTCUT_SPECS {
+    // Cursor movement keeps the input component's keys on purpose (see `prebound_keys`).
+    for spec in SHORTCUT_SPECS
+        .iter()
+        .filter(|spec| spec.category != CURSOR_MOVEMENT)
+    {
         let action = (spec.build_action)();
         assert!(
             !fixed.iter().any(|bound| bound.partial_eq(action.as_ref())),

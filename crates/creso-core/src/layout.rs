@@ -350,6 +350,17 @@ impl SplitTree {
         ids
     }
 
+    /// The pane after the focused one in [`Self::all_pane_ids`] order, wrapping around; `None`
+    /// when there is only one pane.
+    pub fn next_pane_id(&self) -> Option<PaneId> {
+        let ids = self.all_pane_ids();
+        if ids.len() < 2 {
+            return None;
+        }
+        let position = ids.iter().position(|id| *id == self.focused_pane)?;
+        ids.get((position + 1) % ids.len()).copied()
+    }
+
     /// Opens `doc_id` in the currently focused pane.
     pub fn open_in_focused(&mut self, doc_id: DocumentId) {
         self.open_in_pane(self.focused_pane, doc_id);
