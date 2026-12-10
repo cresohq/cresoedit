@@ -7,10 +7,22 @@
 
 use std::time::Duration;
 
+use creso_core::KeyOverrides;
 use gpui_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
-use crate::actions::ToggleTerminal;
+use crate::actions::{KeyStyle, SHORTCUT_SPECS, ToggleTerminal, primary_key, resolve_binding};
+
+/// The Find in Terminal key in effect, as keystrokes: `Cmd+F` on macOS, but `Ctrl+Shift+F` with
+/// the Linux shortcut style, where `Ctrl+F` belongs to the shell.
+fn find_in_terminal_key() -> String {
+    let key = SHORTCUT_SPECS
+        .iter()
+        .find(|spec| spec.id == "find_in_terminal")
+        .map_or_default(|spec| primary_key(spec, &KeyOverrides::default()));
+    assert!(!key.is_empty(), "Find in Terminal has no default key");
+    resolve_binding(&key, KeyStyle::current())
+}
 
 /// Lets the real shell run, then the panel's poller and searches catch up.
 fn settle(cx: &TestAppContext) {
@@ -68,7 +80,8 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
         terminal.visible_text().contains("NEEDLE bottom")
     });
 
-    cx.simulate_keystrokes(harness.window, "secondary-f");
+    let find_key = find_in_terminal_key();
+    cx.simulate_keystrokes(harness.window, &find_key);
     settle(cx);
     let (label, field_focused) = harness.read_window(cx, |workspace, window, cx| {
         let terminal = workspace.terminal.read(cx);
@@ -90,7 +103,7 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     });
 
     // The Find in Terminal key inside the bar selects the query, so typing replaces it.
-    cx.simulate_keystrokes(harness.window, "secondary-f");
+    cx.simulate_keystrokes(harness.window, &find_key);
     settle(cx);
     cx.simulate_input(harness.window, "needle top");
     wait_for(&harness, cx, "the top match", |terminal| {
