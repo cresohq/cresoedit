@@ -84,6 +84,29 @@ fn line_widths_that_differ_only_by_f32_rounding_are_accepted() {
 }
 
 #[test]
+fn a_run_that_drifts_inside_one_long_word_is_accepted() {
+    // Seen with cosmic-text: positions inside one long word run ahead from about 2048
+    // characters (2.1px after 4096 characters of DejaVu Sans Mono), while text with spaces is
+    // exact up to a few `f32` steps (Adwaita Mono).
+    let starts = |text: &str| {
+        let mut starts = monospace_starts(text);
+        if text.contains(' ') {
+            for start in starts.iter_mut().skip(1).step_by(3) {
+                *start = px(f32::from_bits(f32::from(*start).to_bits() + 2));
+            }
+        } else {
+            for (count, start) in starts.iter_mut().enumerate() {
+                *start += px(count.saturating_sub(2048) as f32 * 0.001);
+            }
+        }
+        starts
+    };
+    let measure = |text: &str| starts(text).last().copied().unwrap_or_default();
+    let detected = MonospaceWidths::detect(starts, measure);
+    assert!(detected.is_some(), "the drifting font was rejected");
+}
+
+#[test]
 fn line_widths_that_differ_by_more_than_f32_rounding_are_rejected() {
     // A hundredth of a pixel on one short sample is a real difference, not rounding.
     let off = |text: &str| monospace(text) + px(if text.len() == 7 { 0.01 } else { 0. });
