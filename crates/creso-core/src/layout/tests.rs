@@ -271,3 +271,35 @@ fn set_split_ratio_clamps_and_handles_non_finite() -> Result<(), Box<dyn Error>>
     assert!(!tree.set_split_ratio(9999, 0.5));
     Ok(())
 }
+
+#[test]
+fn next_pane_cycles_through_the_panes_and_needs_a_split() {
+    let mut tree = SplitTree::new();
+    let first = tree.focused_pane();
+    let (d1, d2, d3) = (DocumentId::new(1), DocumentId::new(2), DocumentId::new(3));
+    tree.open_in_focused(d1);
+    assert_eq!(tree.next_pane_id(), None, "one pane has no other pane");
+
+    tree.open_in_focused(d2);
+    let second = tree.drop_document(first, d2, DropZone::Right, Some(first));
+    tree.open_in_pane(second, d3);
+    let third = tree.drop_document(second, d3, DropZone::Bottom, Some(second));
+    let order = tree.all_pane_ids();
+    assert_eq!(order.len(), 3);
+
+    let start = tree.focused_pane();
+    let mut visited = Vec::new();
+    for _ in 0..order.len() {
+        let Some(next) = tree.next_pane_id() else {
+            break;
+        };
+        assert!(tree.set_focused_pane(next));
+        visited.push(next);
+    }
+    // Every pane once, ending where it started.
+    let mut sorted = visited.clone();
+    sorted.sort_by_key(|id| order.iter().position(|o| o == id));
+    assert_eq!(sorted, order);
+    assert_eq!(visited.last(), Some(&start));
+    assert!(order.contains(&third));
+}

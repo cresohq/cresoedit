@@ -14,12 +14,13 @@ use gpui_kit::{
 mod capture_row;
 mod conflicts;
 mod edit;
+mod preset_row;
 mod recording;
 mod row;
 mod search_capture;
 mod style_row;
 use conflicts::effective_shortcut_conflicts;
-use creso_core::ShortcutStyle;
+use creso_core::{KeymapPreset, ShortcutStyle};
 pub(crate) use recording::ShortcutRecording;
 use recording::{RecordOutcome, record_outcome};
 use search_capture::{is_text_field_command, shortcut_matches};
@@ -29,9 +30,20 @@ const SHORTCUT_CATEGORIES: &[&str] = &[
     "Navigation",
     "Files & Tabs",
     "Editor",
+    crate::actions::CURSOR_MOVEMENT,
     "View & Panels",
     "Sidebar Explorer",
 ];
+
+/// The Shortcut style and Keymap preset rows above the list, in one column.
+fn setting_rows(style_row: Option<Div>, preset_row: Option<Div>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(style_row)
+        .children(preset_row)
+}
 
 impl CresoWorkspace {
     pub(crate) fn intercept_settings_search(cx: &mut Context<'_, Self>) -> Subscription {
@@ -202,8 +214,10 @@ impl CresoWorkspace {
         }
 
         let style_row = self.render_shortcut_style_row(query, cx);
+        let preset_row = self.render_keymap_preset_row(query, cx);
         if !any_match {
-            return style_row;
+            return (style_row.is_some() || preset_row.is_some())
+                .then(|| setting_rows(style_row, preset_row));
         }
 
         let hint = if settings.recording_shortcut.is_some() {
@@ -212,7 +226,7 @@ impl CresoWorkspace {
             "Click a key to record it again, × to remove it, or + to add another key."
         };
 
-        let mut root = div().flex().flex_col().gap_2().children(style_row);
+        let mut root = setting_rows(style_row, preset_row);
         if has_overrides {
             root = root.child(top_bar);
         }
@@ -265,5 +279,34 @@ impl CresoWorkspace {
                 .child(style_row)
                 .children(capture_row::render_mac_keyboard_help(self, cx)),
         )
+    }
+
+    /// The Keymap preset choice, or `None` when the search hides it.
+    fn render_keymap_preset_row(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        if !preset_row::preset_row_visible(query) {
+            return None;
+        }
+        let current = self.config.keymap_preset;
+        let pill = |id, preset: KeymapPreset| {
+            Self::render_pill_choice(
+                id,
+                preset.display_name(),
+                current == preset,
+                cx,
+                move |this, _, cx| this.set_keymap_preset(preset, cx),
+            )
+        };
+        Some(self.render_setting_row(
+            "Keymap preset",
+            "Emacs adds C-f, C-b, C-n, C-p, M-f, M-b, C-a, C-e, C-v, M-v, M-<, M->, C-k, C-x C-s, \
+             C-x o, and M-x. Your own key changes stay when you switch.",
+            div()
+                .flex()
+                .flex_row()
+                .gap_1()
+                .child(pill("settings-keymap-preset-default", KeymapPreset::Default))
+                .child(pill("settings-keymap-preset-emacs", KeymapPreset::Emacs)),
+            cx,
+        ))
     }
 }

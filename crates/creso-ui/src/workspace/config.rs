@@ -84,6 +84,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Switches the keymap preset (Default or Emacs); user key changes stay on top of it.
+    pub(crate) fn set_keymap_preset(
+        &mut self,
+        preset: creso_core::KeymapPreset,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.keymap_preset == preset {
+            return;
+        }
+        self.config.keymap_preset = preset;
+        self.reapply_keybindings(cx);
+        self.persist_config_async(cx);
+        self.set_info(format!("Keymap preset: {}", preset.display_name()));
+        cx.notify();
+    }
+
     pub(crate) fn sync_shared_config(
         &mut self,
         mut next: AppConfig,
