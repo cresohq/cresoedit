@@ -82,6 +82,17 @@ const fn motion(
     }
 }
 
+/// [`motion`] with the action's type.
+macro_rules! motion {
+    ($id:literal, $label:literal, $keys:expr, $action:ident) => {
+        motion($id, $label, $keys, || Box::new($action))
+    };
+}
+
+const LINE_START: &[&str] = &["secondary-left", "home", "ctrl-a"];
+const LINE_END: &[&str] = &["secondary-right", "end", "ctrl-e"];
+const DELETE_EOL: &[&str] = &["secondary-delete"];
+
 /// Ordered catalog of all user-configurable keyboard shortcuts shown in Settings → Shortcuts.
 pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
     // Navigation
@@ -625,59 +636,20 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_SIDEBAR,
         build_action: || Box::new(SidebarPasteFiles),
     },
-    // Cursor Movement
-    motion("move_left", "Move Left", &["left"], || Box::new(MoveLeft)),
-    motion("move_right", "Move Right", &["right"], || {
-        Box::new(MoveRight)
-    }),
-    motion("move_up", "Move Up", &["up"], || Box::new(MoveUp)),
-    motion("move_down", "Move Down", &["down"], || Box::new(MoveDown)),
-    motion(
-        "move_word_left",
-        "Move to Previous Word",
-        &["alt-left"],
-        || Box::new(MoveToPreviousWord),
-    ),
-    motion(
-        "move_word_right",
-        "Move to Next Word",
-        &["alt-right"],
-        || Box::new(MoveToNextWord),
-    ),
-    motion(
-        "move_line_start",
-        "Move to Line Start",
-        &["secondary-left", "home", "ctrl-a"],
-        || Box::new(MoveHome),
-    ),
-    motion(
-        "move_line_end",
-        "Move to Line End",
-        &["secondary-right", "end", "ctrl-e"],
-        || Box::new(MoveEnd),
-    ),
-    motion(
-        "move_buffer_start",
-        "Move to Start of File",
-        &["secondary-up"],
-        || Box::new(MoveToStart),
-    ),
-    motion(
-        "move_buffer_end",
-        "Move to End of File",
-        &["secondary-down"],
-        || Box::new(MoveToEnd),
-    ),
-    motion("page_up", "Page Up", &["pageup"], || Box::new(MovePageUp)),
-    motion("page_down", "Page Down", &["pagedown"], || {
-        Box::new(MovePageDown)
-    }),
-    motion(
-        "delete_to_end_of_line",
-        "Delete to End of Line",
-        &["secondary-delete"],
-        || Box::new(DeleteToEndOfLine),
-    ),
+    // Cursor Movement (braces keep rustfmt from spreading each entry over five lines)
+    motion! { "move_left", "Move Left", &["left"], MoveLeft },
+    motion! { "move_right", "Move Right", &["right"], MoveRight },
+    motion! { "move_up", "Move Up", &["up"], MoveUp },
+    motion! { "move_down", "Move Down", &["down"], MoveDown },
+    motion! { "move_word_left", "Move to Previous Word", &["alt-left"], MoveToPreviousWord },
+    motion! { "move_word_right", "Move to Next Word", &["alt-right"], MoveToNextWord },
+    motion! { "move_line_start", "Move to Line Start", LINE_START, MoveHome },
+    motion! { "move_line_end", "Move to Line End", LINE_END, MoveEnd },
+    motion! { "move_buffer_start", "Move to Start of File", &["secondary-up"], MoveToStart },
+    motion! { "move_buffer_end", "Move to End of File", &["secondary-down"], MoveToEnd },
+    motion! { "page_up", "Page Up", &["pageup"], MovePageUp },
+    motion! { "page_down", "Page Down", &["pagedown"], MovePageDown },
+    motion! { "delete_to_end_of_line", "Delete to End of Line", DELETE_EOL, DeleteToEndOfLine },
 ];
 
 #[cfg(test)]

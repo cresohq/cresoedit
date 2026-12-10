@@ -4,7 +4,7 @@ use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
 use super::{
     binding_contexts, bindings_behind, is_emacs_shell_key, is_shell_key, keys_to_bind,
-    overridden_default_keys, shell_keys,
+    overridden_default_keys, prebound_changes, shell_keys,
 };
 use crate::actions::style::KeyStyle;
 use crate::actions::{EDITOR_CONTEXT, NewTab, NextTab, PrevTab, SHORTCUT_SPECS, TERMINAL_CONTEXT};
@@ -281,4 +281,20 @@ fn an_emacs_chord_stays_with_the_shell_in_a_terminal() -> Result<(), Box<dyn std
     let (bound, _) = keymap.bindings_for_input(&chord, &terminal);
     assert!(bound.is_empty(), "the chord does not save in the terminal");
     Ok(())
+}
+
+#[test]
+fn a_removed_component_key_is_switched_off_and_back_on() {
+    let mut overrides = BTreeMap::new();
+    overrides.insert(String::from("move_left"), vec![String::from("ctrl-b")]);
+    let (off, on) = prebound_changes(&overrides, KeyStyle::Mac);
+    assert!(
+        off.contains(&String::from("left")),
+        "Left no longer moves left"
+    );
+    assert!(!on.contains(&String::from("left")));
+    // Reset: the component's key is in effect again.
+    let (off, on) = prebound_changes(&BTreeMap::new(), KeyStyle::Mac);
+    assert!(on.contains(&String::from("left")));
+    assert!(off.is_empty(), "the defaults switch nothing off: {off:?}");
 }

@@ -20,7 +20,7 @@ mod row;
 mod search_capture;
 mod style_row;
 use conflicts::effective_shortcut_conflicts;
-use creso_core::ShortcutStyle;
+use creso_core::{KeymapPreset, ShortcutStyle};
 pub(crate) use recording::ShortcutRecording;
 use recording::{RecordOutcome, record_outcome};
 use search_capture::{is_text_field_command, shortcut_matches};
@@ -283,5 +283,34 @@ impl CresoWorkspace {
                 .child(style_row)
                 .children(capture_row::render_mac_keyboard_help(self, cx)),
         )
+    }
+
+    /// The Keymap preset choice, or `None` when the search hides it.
+    fn render_keymap_preset_row(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        if !preset_row::preset_row_visible(query) {
+            return None;
+        }
+        let current = self.config.keymap_preset;
+        let pill = |id, preset: KeymapPreset| {
+            Self::render_pill_choice(
+                id,
+                preset.display_name(),
+                current == preset,
+                cx,
+                move |this, _, cx| this.set_keymap_preset(preset, cx),
+            )
+        };
+        Some(self.render_setting_row(
+            "Keymap preset",
+            "Emacs adds C-f, C-b, C-n, C-p, M-f, M-b, C-a, C-e, C-v, M-v, M-<, M->, C-k, C-x C-s, \
+             C-x o, and M-x. Your own key changes stay when you switch.",
+            div()
+                .flex()
+                .flex_row()
+                .gap_1()
+                .child(pill("settings-keymap-preset-default", KeymapPreset::Default))
+                .child(pill("settings-keymap-preset-emacs", KeymapPreset::Emacs)),
+            cx,
+        ))
     }
 }

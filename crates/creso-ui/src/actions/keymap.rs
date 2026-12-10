@@ -1,5 +1,7 @@
 //! Registers the fixed and customizable shortcuts with GPUI and rebinds them live after edits.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -22,6 +24,13 @@ const KEPT_IN_TERMINAL: &[&str] = &["toggle_terminal"];
 /// overrides: those of the UI components (text input, lists, menus), then
 /// [`plain_key_bindings`]. A change of style puts them back on the keys it disables.
 static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// Resolved keys of the input component that a cursor movement action disabled because the
+    /// user removed them (see [`prebound_changes`]). A key that comes back gets the component's
+    /// bindings on it again.
+    static DISABLED_PREBOUND: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
 
 /// Puts the configured style and keymap preset in effect, then registers the fixed keybindings
 /// plus all customizable shortcuts (with user overrides).
@@ -197,7 +206,7 @@ fn is_emacs_shell_key(resolved: &str) -> bool {
 fn emacs_shell_keys(overrides: &KeyOverrides, style: KeyStyle) -> Vec<String> {
     let mut keys: Vec<String> = SHORTCUT_SPECS
         .iter()
-        .filter(|spec| spec.contexts.contains(&None))
+        .filter(|spec| spec.contexts.contains(&None) && !KEPT_IN_TERMINAL.contains(&spec.id))
         .flat_map(|spec| effective_keys_in(spec, overrides, style))
         .map(|key| resolve_binding(&key, style))
         .filter(|key| is_emacs_shell_key(key))
@@ -217,6 +226,61 @@ fn keys_to_bind(spec: &ShortcutSpec, overrides: &KeyOverrides, style: KeyStyle) 
         .map(|key| resolve_binding(&key, style))
         .filter(|key| !key.is_empty())
         .collect()
+}
+
+/// The input component's keys of the cursor movement actions that the user removed (`off`) and
+/// the ones in effect again (`on`), resolved. Both only list keys the component binds for them
+/// (see [`prebound_keys`]).
+fn prebound_changes(overrides: &KeyOverrides, style: KeyStyle) -> (Vec<String>, Vec<String>) {
+    let mut off = Vec::new();
+    let mut on = Vec::new();
+    for spec in SHORTCUT_SPECS {
+        let effective = effective_keys_in(spec, overrides, style);
+        for kept in prebound_keys(spec, style) {
+            let resolved = resolve_binding(kept, style);
+            if effective.iter().any(|key| same_binding(key, kept, style)) {
+                on.push(resolved);
+            } else {
+                off.push(resolved);
+            }
+        }
+    }
+    (off, on)
+}
+
+/// Bindings that put [`prebound_changes`] in effect: a [`NoAction`] on every removed component
+/// key, and the component's own bindings again on a key that was removed before and is back.
+fn prebound_bindings(overrides: &KeyOverrides, style: KeyStyle, cx: &App) -> Vec<KeyBinding> {
+    let (off, on) = prebound_changes(overrides, style);
+    let mut bindings = Vec::new();
+    let back: Vec<String> = DISABLED_PREBOUND.with_borrow_mut(|disabled| {
+        let back = on.into_iter().filter(|key| disabled.remove(key)).collect();
+        disabled.extend(off.iter().cloned());
+        back
+    });
+    for key in &off {
+        bindings.extend(load_binding(
+            key,
+            Box::new(NoAction),
+            Some(super::EDITOR_CONTEXT),
+            cx,
+        ));
+    }
+    if !back.is_empty() {
+        // Keystrokes of the returning keys, parsed once.
+        let probes: Vec<KeyBinding> = back
+            .iter()
+            .filter_map(|key| load_binding(key, Box::new(NoAction), None, cx))
+            .collect();
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let base = BASE_BINDING_COUNT.load(Ordering::Relaxed);
+        bindings.extend(bindings_behind(
+            keymap.bindings().take(base),
+            &probes.iter().collect::<Vec<_>>(),
+        ));
+    }
+    bindings
 }
 
 /// The contexts `spec` is bound in. A shortcut that stays active in the terminal is bound there
@@ -281,6 +345,7 @@ fn apply_customizable_keybindings(
             cx,
         ));
     }
+    bindings.extend(prebound_bindings(overrides, style, cx));
 
     // In list order: the macOS menu bar shows the earliest binding, so the first key.
     let mut newly_bound = Vec::new();
