@@ -237,8 +237,8 @@ fn queue_goes_stale_after_the_threshold() {
     assert!(!queue_is_stale(Some(1_000), 1_000));
     assert!(!queue_is_stale(Some(1_000), 1_000 + QUEUE_STALE_SECS - 1));
     assert!(queue_is_stale(Some(1_000), 1_000 + QUEUE_STALE_SECS));
-    // A desktop clock that jumped back does not reload on every open.
-    assert!(!queue_is_stale(Some(1_000), 10));
+    // The desktop clock was set back: reload once instead of trusting a future load time.
+    assert!(queue_is_stale(Some(1_000), 10));
 }
 
 #[test]

@@ -1005,7 +1005,8 @@ function renderGitTab(container, workspaceId) {
 
 function renderPilotInto(container, workspaceId) {
   // Opening the screen reloads a stale queue once (the desktop decides whether it is stale).
-  if (state.pilotOpenedFor !== workspaceId) {
+  // Wait for the first overview: before it, the desktop has no Pilot to ask yet.
+  if (state.pilotOpenedFor !== workspaceId && state.pilotByWs.has(workspaceId)) {
     const sent = socket.send({
       type: "pilot_control",
       workspace_id: workspaceId,

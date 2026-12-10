@@ -32,11 +32,13 @@ pub enum PilotControl {
     RefreshIfStale,
 }
 
-/// `true` when a queue loaded at `loaded_at` (Unix seconds; `None` = never) should be reloaded
-/// at `now` because the Companion's Pilot screen opened.
+/// `true` when the Companion's Pilot screen should reload a queue loaded at `loaded_at`.
+///
+/// `loaded_at` and `now` are Unix seconds (`None` = never loaded). A load time in the future
+/// (the clock was set back) counts as stale, so it is replaced by a fresh one.
 pub const fn queue_is_stale(loaded_at: Option<u64>, now: u64) -> bool {
     match loaded_at {
-        Some(loaded_at) => now.saturating_sub(loaded_at) >= QUEUE_STALE_SECS,
+        Some(loaded_at) => loaded_at > now || now - loaded_at >= QUEUE_STALE_SECS,
         None => true,
     }
 }

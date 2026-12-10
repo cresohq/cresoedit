@@ -74,13 +74,16 @@ function renderControls(pilot, control) {
   return wrap;
 }
 
-/** Refresh button and when the desktop last loaded the queue. */
+/**
+ * Refresh button and when the desktop last loaded the queue. Refresh works while the Pilot is
+ * idle or paused; while it runs, it loads the queue itself.
+ */
 function renderQueueTools(pilot, control) {
   const row = el("div", "pilot-queue-tools");
   const loading = Boolean(pilot.queue_loading);
   const label = loading ? "Refreshing…" : "Refresh";
   const refresh = button(label, "btn-secondary", () => control("refresh"));
-  refresh.disabled = loading;
+  refresh.disabled = loading || !(pilot.state === "idle" || pilot.state === "paused");
   row.append(refresh);
   if (pilot.queue_loaded_at) {
     row.append(el("span", "chat-card-meta", `Updated ${formatClock(pilot.queue_loaded_at)}`));
