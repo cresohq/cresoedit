@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 const MAX_RESULTS: usize = 10;
 /// Queue entries shown on the phone.
 const MAX_QUEUE: usize = 20;
+/// Opening the Companion's Pilot screen reloads a queue older than this (seconds).
+pub const QUEUE_STALE_SECS: u64 = 60;
 
 /// Pilot button pressed in the Companion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +26,21 @@ pub enum PilotControl {
     Pause,
     /// Stop and give the current issue back.
     Stop,
+    /// Reload the queue from GitHub (the Refresh button).
+    Refresh,
+    /// Reload the queue only when it is older than [`QUEUE_STALE_SECS`] (screen opened).
+    RefreshIfStale,
+}
+
+/// `true` when the Companion's Pilot screen should reload a queue loaded at `loaded_at`.
+///
+/// `loaded_at` and `now` are Unix seconds (`None` = never loaded). A load time in the future
+/// (the clock was set back) counts as stale, so it is replaced by a fresh one.
+pub const fn queue_is_stale(loaded_at: Option<u64>, now: u64) -> bool {
+    match loaded_at {
+        Some(loaded_at) => loaded_at > now || now - loaded_at >= QUEUE_STALE_SECS,
+        None => true,
+    }
 }
 
 /// Coarse Pilot state for the Companion.
@@ -134,6 +151,15 @@ pub struct PilotStatusDto {
     /// results are told apart from archived or restored ones.
     #[serde(default)]
     pub finished: u64,
+    /// The desktop is loading the queue from GitHub.
+    #[serde(default)]
+    pub queue_loading: bool,
+    /// Unix seconds when the queue was last loaded (`None` = not loaded since the app started).
+    #[serde(default)]
+    pub queue_loaded_at: Option<u64>,
+    /// Error shown in the desktop's Pilot view (for example the queue could not be loaded).
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 /// The issue being worked on, as the desktop knows it.
@@ -168,6 +194,12 @@ pub struct PilotSource<'a> {
     pub start_blocker: Option<&'a str>,
     /// Issues finished since the desktop started.
     pub finished: u64,
+    /// The queue is being loaded.
+    pub queue_loading: bool,
+    /// Unix seconds of the last successful queue load.
+    pub queue_loaded_at: Option<u64>,
+    /// Error shown in the desktop's Pilot view.
+    pub error: Option<&'a str>,
 }
 
 /// Maps the desktop's Pilot state to the Companion DTO.
@@ -192,6 +224,9 @@ pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
     PilotStatusDto {
         can_start: startable && source.start_blocker.is_none(),
         finished: source.finished,
+        queue_loading: source.queue_loading,
+        queue_loaded_at: source.queue_loaded_at,
+        error: source.error.map(ToOwned::to_owned),
         start_blocker: startable
             .then_some(source.start_blocker)
             .flatten()

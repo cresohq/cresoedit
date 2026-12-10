@@ -39,6 +39,7 @@ const state = {
   chatsByWs: new Map(), // wsId -> { active, archived, providers }
   gitByWs: new Map(), // wsId -> GitOverviewDto
   pilotByWs: new Map(), // wsId -> PilotStatusDto
+  pilotOpenedFor: null, // wsId whose Pilot screen already asked for a fresh queue
   gitRefreshing: false,
   openChat: null, // { workspaceId, chatId, detail }
   draftByChat: new Map(),
@@ -239,6 +240,7 @@ function handleServerEvent(ev) {
 
   switch (ev.type) {
     case "resync": {
+      state.pilotOpenedFor = null;
       state.workspaces = ev.workspaces || [];
       ensureValidWorkspaceSelection();
       resyncAfterReconnect();
@@ -496,6 +498,7 @@ function fillDesktopSidebar(sidebar) {
     }
     btn.addEventListener("click", async () => {
       state.activeTab = t.id;
+      state.pilotOpenedFor = null;
       renderHomePreservingScroll();
       if (state.selectedWorkspaceId) {
         await loadWorkspaceData(state.selectedWorkspaceId);
@@ -773,6 +776,7 @@ function renderHomeScreen() {
     btn.append(iconWrap, el("span", "", t.label));
     btn.addEventListener("click", async () => {
       state.activeTab = t.id;
+      state.pilotOpenedFor = null;
       render();
       if (state.selectedWorkspaceId) {
         await loadWorkspaceData(state.selectedWorkspaceId);
@@ -1000,6 +1004,16 @@ function renderGitTab(container, workspaceId) {
 }
 
 function renderPilotInto(container, workspaceId) {
+  // Opening the screen reloads a stale queue once (the desktop decides whether it is stale).
+  // Wait for the first overview: before it, the desktop has no Pilot to ask yet.
+  if (state.pilotOpenedFor !== workspaceId && state.pilotByWs.has(workspaceId)) {
+    const sent = socket.send({
+      type: "pilot_control",
+      workspace_id: workspaceId,
+      action: "refresh_if_stale",
+    });
+    if (sent) state.pilotOpenedFor = workspaceId;
+  }
   renderPilotTab(container, state.pilotByWs.get(workspaceId), {
     openChat: (chatId) => openChatView(workspaceId, chatId),
     control: (action) => socket.send({ type: "pilot_control", workspace_id: workspaceId, action }),
@@ -1016,6 +1030,7 @@ function openPilotTab(workspaceId) {
   state.selectedWorkspaceId = workspaceId;
   state.openChat = null;
   state.activeTab = "pilot";
+  state.pilotOpenedFor = null;
   render();
 }
 

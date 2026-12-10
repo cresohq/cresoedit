@@ -1,21 +1,38 @@
 //! Pushes Pilot overviews to the Remote Companion. Runs inside the Companion's existing sync
-//! step and only sends a project whose Pilot revision changed, so an idle Pilot costs nothing.
+//! step and only sends a project whose [`PilotSyncKey`] changed, so an idle Pilot costs nothing.
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use std::path::Path;
-
+use creso_github::GhStatus;
 use creso_pilot::PilotEvent;
 use creso_remote::{
-    PilotControl, PilotCurrentSource, PilotSource, RemoteBridge, pilot_status_dto,
+    PilotControl, PilotCurrentSource, PilotSource, RemoteBridge, pilot_status_dto, queue_is_stale,
     workspace_id_for_path,
 };
-use gpui_kit::App;
+use gpui_kit::{App, Entity};
 
 use super::PilotHub;
+use super::project::{PilotProject, now_secs};
 use crate::agent_registry::AgentRegistry;
 use crate::pull_requests::gh_status::SharedGhStatus;
+
+/// What a sent Pilot overview was built from: the Pilot's revision, and whether `gh` was ready
+/// (`None` = not detected yet). `gh` lives outside the Pilot entity but decides the start
+/// blocker, so a finished detection sends the overview again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PilotSyncKey {
+    revision: u64,
+    gh_ready: Option<bool>,
+}
+
+/// `gh` readiness for [`PilotSyncKey`] (read once per sync, no allocation).
+fn gh_ready(cx: &App) -> Option<bool> {
+    SharedGhStatus::cached(cx).map(GhStatus::is_ready)
+}
 
 /// While a Companion client is connected, loads the Pilot of every open project (settings only,
 /// once) so the phone can show and start it after an app restart too.
@@ -48,40 +65,76 @@ pub(crate) fn handle_control(project: &Path, action: PilotControl, cx: &mut App)
     let Some(pilot) = PilotHub::get(project, cx) else {
         return;
     };
-    pilot.update(cx, |pilot, cx| match action {
-        PilotControl::Play => {
+    match action {
+        PilotControl::Play => pilot.update(cx, |pilot, cx| {
             if let Some(blocker) = pilot.remote_start_blocker(cx) {
                 tracing::info!(blocker, "Companion could not start Creso Pilot");
                 return;
             }
             pilot.dispatch(PilotEvent::Play, cx);
+        }),
+        PilotControl::Pause => pilot.update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Pause, cx)),
+        PilotControl::Stop => pilot.update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx)),
+        PilotControl::Refresh => refresh_queue(&pilot, cx),
+        PilotControl::RefreshIfStale => {
+            if queue_is_stale(pilot.read(cx).queue_loaded_at, now_secs()) {
+                refresh_queue(&pilot, cx);
+            }
         }
-        PilotControl::Pause => pilot.dispatch(PilotEvent::Pause, cx),
-        PilotControl::Stop => pilot.dispatch(PilotEvent::Stop, cx),
-    });
+    }
+}
+
+/// Reloads the queue for the Companion. When `gh` was not ready it is detected again first, so
+/// signing in after an error is picked up without the desktop.
+fn refresh_queue(pilot: &Entity<PilotProject>, cx: &mut App) {
+    if gh_ready(cx) == Some(true) {
+        pilot.update(cx, PilotProject::refresh_for_remote);
+        return;
+    }
+    let detect = SharedGhStatus::refresh(cx);
+    let pilot = pilot.downgrade();
+    cx.spawn(async move |cx| {
+        detect.await;
+        let _ = pilot.update(cx, PilotProject::refresh_for_remote);
+    })
+    .detach();
 }
 
 /// `true` when some Pilot changed since it was last sent (read-only, no allocation).
-pub(crate) fn needs_sync(revisions: &HashMap<PathBuf, u64>, cx: &App) -> bool {
+pub(crate) fn needs_sync(sent: &HashMap<PathBuf, PilotSyncKey>, cx: &App) -> bool {
+    let gh_ready = gh_ready(cx);
     cx.try_global::<PilotHub>().is_some_and(|hub| {
-        hub.projects
-            .iter()
-            .any(|(project, entity)| revisions.get(project) != Some(&entity.read(cx).revision))
+        hub.projects.iter().any(|(project, entity)| {
+            let key = PilotSyncKey {
+                revision: entity.read(cx).revision,
+                gh_ready,
+            };
+            sent.get(project) != Some(&key)
+        })
     })
 }
 
-/// Sends changed Pilot overviews; `revisions` remembers what was sent per project.
-pub(crate) fn sync_pilots(bridge: &RemoteBridge, revisions: &mut HashMap<PathBuf, u64>, cx: &App) {
+/// Sends changed Pilot overviews; `sent` remembers what each project's overview was built from.
+pub(crate) fn sync_pilots(
+    bridge: &RemoteBridge,
+    sent: &mut HashMap<PathBuf, PilotSyncKey>,
+    cx: &App,
+) {
     let Some(hub) = cx.try_global::<PilotHub>() else {
         return;
     };
+    let gh_ready = gh_ready(cx);
     for (project, entity) in &hub.projects {
         let pilot = entity.read(cx);
-        // Cheap revision check: an unchanged Pilot allocates and sends nothing.
-        if revisions.get(project) == Some(&pilot.revision) {
+        let key = PilotSyncKey {
+            revision: pilot.revision,
+            gh_ready,
+        };
+        // Cheap key check: an unchanged Pilot allocates and sends nothing.
+        if sent.get(project) == Some(&key) {
             continue;
         }
-        revisions.insert(project.clone(), pilot.revision);
+        sent.insert(project.clone(), key);
         let current = pilot.current.as_ref().map(|run| PilotCurrentSource {
             issue: &run.issue,
             provider: run.provider,
@@ -98,6 +151,9 @@ pub(crate) fn sync_pilots(bridge: &RemoteBridge, revisions: &mut HashMap<PathBuf
             manual_tests: &pilot.manual_tests,
             start_blocker: blocker,
             finished: pilot.finished_count,
+            queue_loading: pilot.queue_loading,
+            queue_loaded_at: pilot.queue_loaded_at,
+            error: pilot.error.as_deref(),
         });
         let name = project
             .file_name()

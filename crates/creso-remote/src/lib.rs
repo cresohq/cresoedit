@@ -25,7 +25,7 @@ pub use git_dto::{git_dirty_count, git_overview_from_summary};
 pub use pilot::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,
     PilotCurrentSource, PilotQueueItemDto, PilotResultDto, PilotRunState, PilotSource,
-    PilotStatusDto, pilot_hints, pilot_status_dto,
+    PilotStatusDto, QUEUE_STALE_SECS, pilot_hints, pilot_status_dto, queue_is_stale,
 };
 pub use protocol::{
     API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, BackgroundTaskDto,
