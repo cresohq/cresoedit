@@ -11,6 +11,10 @@ new version heading.
 - New **Keymap preset** setting in Settings → Shortcuts (Default or Emacs). Emacs adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s` to save, `C-x o` to switch split panes, and `M-x` for the command search. Cmd and Super shortcuts stay as they are. With the Linux Ctrl shortcuts, the actions whose keys Emacs takes move to Emacs's own keys (Find `C-s`, Close Tab `C-x k`, Quick Open `C-x b`, Toggle Sidebar `C-x d`, Cut `C-w`, Copy `M-w`, Paste `C-y`, Select All `C-x h`). Terminal panes keep sending these keys to the shell. Your own shortcut changes stay when you switch presets.
 - New rebindable actions **Focus Other Split Pane** and **Command Search** (Quick Open with `>` typed).
 
+### Editor
+
+- On Linux, resizing the sidebar or the Agent Dock next to a soft-wrapped file, like a Markdown changelog, is smooth now. Every installed monospace font (DejaVu Sans Mono, Hack, Liberation Mono, Adwaita Mono, …) failed the check that lets long lines be measured without the text shaper, so every new width measured each long line through it again, character by character.
+
 ### Remote Companion
 
 - The Creso Pilot screen in the Companion has a **Refresh** button that reloads the queue from GitHub, so issues labeled `agent:ready` on the phone or on GitHub show up without going to the desktop. Opening the screen reloads a queue that is older than a minute on its own. The screen shows when the queue was last loaded, and errors like a signed-out `gh` appear like they do on the desktop.

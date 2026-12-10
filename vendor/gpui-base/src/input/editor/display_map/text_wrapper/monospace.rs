@@ -51,7 +51,14 @@ impl MonospaceWidths {
 
         // Every character starts where the table says, so no character has its own advance.
         let printable: String = (b' '..=b'~').map(char::from).collect();
-        if glyph_starts(&printable) != this.widths[..=printable.len()] {
+        let starts = glyph_starts(&printable);
+        let at_table = starts.len() == printable.len() + 1
+            && starts
+                .iter()
+                .zip(&this.widths)
+                .enumerate()
+                .all(|(chars, (&start, &table))| same_width(table, start, chars));
+        if !at_table {
             return None;
         }
 
@@ -78,7 +85,7 @@ impl MonospaceWidths {
             .chain(ligatures)
             .all(|sample| {
                 this.width(sample.len())
-                    .is_some_and(|width| same_width(width, measure(&sample)))
+                    .is_some_and(|width| same_width(width, measure(&sample), sample.len()))
             })
             .then_some(this)
     }
@@ -110,20 +117,26 @@ impl MonospaceWidths {
     }
 }
 
-/// CresoEdit patch: whether a table width and a shaped width are the same up to `f32` rounding.
+/// CresoEdit patch: whether a table width and a shaped width of `chars` characters are the same
+/// up to the shaper's own rounding.
 ///
 /// The table reads glyph positions inside one long run, while a line shaped on its own reports
-/// its width summed separately. For an advance that is not a short binary fraction (JetBrains
-/// Mono at some sizes) the two differ in the last bits: 85.68001 against 85.68, and at worst
-/// 783.36005 against 783.3596 (4.6 times `f32::EPSILON` of the width). Exact equality rejected
-/// the font and sent every long soft-wrapped line through the shaper at every new wrap width.
-/// The allowance is a share of the width (about 0.0015px at 800px), far below anything a break
-/// could depend on; a font whose widths really differ (kerning, ligatures, a snapped grid)
-/// still differs by much more.
-fn same_width(table: Pixels, shaped: Pixels) -> bool {
-    const F32_STEPS: f32 = 16.0;
+/// its width summed separately. For an advance that is not a short binary fraction the two differ
+/// in the last bits: with JetBrains Mono in CoreText 85.68001 against 85.68, and 783.36005
+/// against 783.3596. In cosmic-text (Linux) the difference grows with the count: positions inside
+/// one very long word run ahead from about 2048 characters (2.1px after 4096 characters of
+/// DejaVu Sans Mono at 14px, 34526px wide), and Adwaita Mono's advance rounds by 0.07px over
+/// 1000 characters. So one `f32` step of the width is allowed per character (at least 16): about
+/// 0.01px for a 100-column line, far below anything a break could depend on, and only rows many
+/// thousands of pixels wide, which never wrap, allow whole pixels. Exact or fixed-step equality
+/// rejected every Linux monospace font and sent every long soft-wrapped line through the shaper
+/// at every new wrap width. A font whose widths really differ (kerning, ligatures, a snapped
+/// grid) still differs by much more on the short samples.
+fn same_width(table: Pixels, shaped: Pixels, chars: usize) -> bool {
+    const MIN_F32_STEPS: usize = 16;
     let (table, shaped) = (f32::from(table), f32::from(shaped));
-    (table - shaped).abs() <= table.abs().max(1.0) * F32_STEPS * f32::EPSILON
+    let steps = chars.max(MIN_F32_STEPS) as f32;
+    (table - shaped).abs() <= table.abs().max(1.0) * steps * f32::EPSILON
 }
 
 /// Results of [`MonospaceWidths::detect`] by font and font size bits.
