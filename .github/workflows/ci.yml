@@ -46,6 +46,7 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
+      - uses: ./.github/actions/ort-cache
       - name: Run workspace tests
         run: ./scripts/check.sh test
 
@@ -64,6 +65,7 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
+      - uses: ./.github/actions/ort-cache
       - name: Run workspace lints
         env:
           CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

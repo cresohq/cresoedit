@@ -119,6 +119,59 @@ impl Window {
     }
 }
 
+/// CresoEdit patch: drops from `dependencies`, those of the spliced view
+/// `records[previous]` as of last frame, every state that changed since it
+/// was read and that only the views built again in the gaps read
+/// (`is_gap` tells their records). The union with what the gaps read this
+/// frame adds such a state back as it is now.
+///
+/// Without this the union keeps the version read last frame: the view
+/// around a list that was scrolled and built again (a scroll handle told to
+/// scroll to an item, then notified) would be built again in full the next
+/// time it is reached, although everything in it is up to date. A state the
+/// view read itself, or a nested view that is copied read, stays as it was
+/// read, so that its change is still seen.
+fn forget_states_read_only_in_gaps(
+    dependencies: &mut RenderDependencies,
+    records: &[RetainedSubtree],
+    previous: usize,
+    is_gap: impl Fn(usize) -> bool,
+) {
+    let changed = |(version, read_at): &(crate::fast::dependencies::StateVersion, u64)| {
+        version.get() != *read_at
+    };
+    if !dependencies.states.iter().any(changed) {
+        return;
+    }
+    let record = &records[previous];
+    let mut read_outside: FxHashSet<usize> = record
+        .own_dependencies
+        .states
+        .iter()
+        .map(|(version, _)| version.id())
+        .collect();
+    let mut index = previous + 1;
+    while index <= previous + record.nested {
+        let nested = &records[index];
+        if !is_gap(index) {
+            read_outside.extend(
+                nested
+                    .dependencies
+                    .states
+                    .iter()
+                    .map(|(version, _)| version.id()),
+            );
+        }
+        index += nested.nested + 1;
+    }
+    dependencies.states = dependencies
+        .states
+        .iter()
+        .filter(|state| !changed(state) || read_outside.contains(&state.0.id()))
+        .cloned()
+        .collect();
+}
+
 /// A nested view built again inside a view drawn from last frame, drawn the
 /// way its element would be inside the view around it.
 pub(crate) struct Gap {
@@ -910,6 +963,18 @@ impl Window {
             .written_up_to(writes_now);
         // Advance only the aggregate; each view keeps its own read checkpoint.
         dependencies.updates = entity_updates;
+        // CresoEdit patch: a state only the gaps read is as they read it now.
+        forget_states_read_only_in_gaps(
+            &mut dependencies,
+            &self.rendered_frame.retained.records,
+            previous,
+            |record| {
+                gaps.iter().any(|gap| gap.record == record)
+                    && target
+                        .by_id
+                        .contains_key(&self.rendered_frame.retained.records[record].id)
+            },
+        );
         for gap in &gaps {
             let gap_id = &self.rendered_frame.retained.records[gap.record].id;
             if let Some(&gap_index) = target.by_id.get(gap_id) {
