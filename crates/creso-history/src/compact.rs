@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -24,22 +25,33 @@ pub(crate) struct Keep<'a> {
     pub(crate) younger_than: Duration,
 }
 
-/// Compacts at most once a day, and whenever the limits changed since the last run. Returns the
-/// records to keep when the log should be rewritten.
+/// Compacts at most once a day, and whenever the limits changed since the last run. When records
+/// were dropped, `rewrite` replaces the log with the kept ones first; objects are pruned only
+/// after that succeeded, so the log on disk never references a deleted object. Returns the kept
+/// records when the log was rewritten.
+///
+/// # Errors
+///
+/// Returns the error of `rewrite`, leaving every object and the compaction marker untouched.
 pub(crate) fn run_if_due(
     dir: &Path,
     blobs: &BlobStore,
     records: &[Record],
     limits: HistoryLimits,
     keep: &Keep<'_>,
-) -> Option<Vec<Record>> {
+    rewrite: impl FnOnce(&[Record]) -> io::Result<()>,
+) -> io::Result<Option<Vec<Record>>> {
     let marker = dir.join(MARKER);
     let fingerprint = limits_fingerprint(limits);
     if !is_due(&marker, &fingerprint) {
-        return None;
+        return Ok(None);
     }
     let now = to_ms(SystemTime::now());
     let kept = select(records, now, limits, |blob| blobs.stored_size(blob));
+    let changed = kept.len() != records.len() || kept != records;
+    if changed {
+        rewrite(&kept)?;
+    }
     let mut referenced: HashSet<&str> = kept
         .iter()
         .filter_map(|record| match record {
@@ -54,7 +66,7 @@ pub(crate) fn run_if_due(
         Err(err) => warn!(?err, "Could not prune local history objects"),
     }
     let _ = fs::write(&marker, fingerprint.as_bytes());
-    (kept.len() != records.len() || kept != records).then_some(kept)
+    Ok(changed.then_some(kept))
 }
 
 /// Due when the marker is missing, older than a day, or written for other limits.

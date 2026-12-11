@@ -65,7 +65,9 @@ pub(crate) struct State {
     pub(crate) turns: BTreeMap<TurnRef, TurnInfo>,
     pub(crate) known: HashMap<String, Known>,
     pub(crate) baseline: Option<Arc<GitBaseline>>,
+    /// Append handle of the log; `None` on a loaded store only after reopening it failed.
     log: Option<File>,
+    log_path: PathBuf,
 }
 
 /// Local file history of one project. All methods perform blocking I/O and must run on a
@@ -131,8 +133,8 @@ impl HistoryStore {
             &records,
             limits,
             &compact::Keep::default(),
-        ) {
-            log::rewrite(&path, &kept)?;
+            |kept| log::rewrite(&path, kept),
+        )? {
             records = kept;
         }
         let log = log::open_append(&path)?;
@@ -144,6 +146,7 @@ impl HistoryStore {
             .canonicalize()
             .unwrap_or_else(|_| self.root.clone());
         state.log = Some(log);
+        state.log_path = path;
         state.loaded = true;
         Ok(())
     }
@@ -470,10 +473,23 @@ fn push_version(
     Ok(())
 }
 
+/// Appends `record` to the log of a loaded store, reopening the log first when an earlier
+/// failure left it closed. Never drops a record silently.
 fn append(state: &mut State, record: &Record) -> Result<(), HistoryError> {
-    if let Some(file) = state.log.as_mut()
-        && let Err(err) = log::append(file, record)
-    {
+    if !state.loaded {
+        return Ok(());
+    }
+    let file = match &mut state.log {
+        Some(file) => file,
+        log @ None => match log::open_append(&state.log_path) {
+            Ok(file) => log.insert(file),
+            Err(err) => {
+                warn!(?err, "Could not reopen the local history log");
+                return Err(err.into());
+            }
+        },
+    };
+    if let Err(err) = log::append(file, record) {
         warn!(?err, "Could not append to the local history log");
         return Err(err.into());
     }

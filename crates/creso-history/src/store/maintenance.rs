@@ -52,19 +52,23 @@ impl HistoryStore {
                 .collect(),
             younger_than: IN_FLIGHT_GRACE,
         };
-        let Some(kept) = compact::run_if_due(&self.dir, &self.blobs, &records, limits, &keep)
-        else {
-            return Ok(());
-        };
+        // Close the handle so the log can be replaced on every platform, and reopen it whatever
+        // the outcome: the old handle may point at a replaced file.
         state.log = None;
-        log::rewrite(&path, &kept)?;
-        state.files.clear();
-        state.turns.clear();
-        for record in kept {
-            apply_record(state, record);
+        let compacted =
+            compact::run_if_due(&self.dir, &self.blobs, &records, limits, &keep, |kept| {
+                log::rewrite(&path, kept)
+            });
+        // When reopening fails, the next append tries again and reports the error.
+        let reopened = log::open_append(&path).map(|file| state.log = Some(file));
+        if let Some(kept) = compacted? {
+            state.files.clear();
+            state.turns.clear();
+            for record in kept {
+                apply_record(state, record);
+            }
         }
-        state.log = Some(log::open_append(&path)?);
-        Ok(())
+        Ok(reopened?)
     }
 
     /// Deletes everything stored for this project. Recording continues afterwards; the next

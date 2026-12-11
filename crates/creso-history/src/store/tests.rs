@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::baseline::{GitBaseline, tests::git};
+use crate::blobs::BlobStore;
 use crate::{HistoryLimits, HistoryStore, Owner, TurnRef, VersionSource};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -372,6 +373,77 @@ fn changed_limits_compact_a_loaded_store_at_once() -> TestResult {
     // Recording keeps working on the rewritten log.
     p.write("a.txt", "three\n", 3_000)?;
     assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 1);
+    Ok(())
+}
+
+/// Regression test for #207: a failed compaction used to leave the log closed, so later versions
+/// were kept only in memory.
+#[cfg(unix)]
+#[test]
+fn versions_recorded_after_a_failed_compaction_survive_a_restart() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let p = Project::new()?;
+    p.store.start_session()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.write("a.txt", "two\n", 2_000)?;
+    let store_dir = fs::read_dir(p.data_dir.path())?
+        .next()
+        .ok_or("missing store directory")??
+        .path();
+
+    // A read-only history directory makes replacing the log fail.
+    fs::set_permissions(&store_dir, fs::Permissions::from_mode(0o500))?;
+    let tiny = HistoryLimits {
+        max_total_bytes: 0,
+        ..HistoryLimits::default()
+    };
+    let compacted = p.store.apply_limits(tiny);
+    fs::set_permissions(&store_dir, fs::Permissions::from_mode(0o700))?;
+    if compacted.is_ok() {
+        // Permissions are not enforced (for example when running as root).
+        return Ok(());
+    }
+    assert_eq!(p.store.timeline(&p.path("a.txt"), 10)?.len(), 2);
+
+    assert_eq!(p.write("a.txt", "three\n", 3_000)?, 1);
+    let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
+    assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn appending_reopens_a_closed_log_instead_of_dropping_records() -> TestResult {
+    let p = Project::new()?;
+    p.store.start_session()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.store.lock()?.log = None;
+    assert_eq!(p.write("a.txt", "two\n", 2_000)?, 1);
+
+    let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
+    assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn recording_identical_content_repairs_a_damaged_object() -> TestResult {
+    let p = Project::new()?;
+    p.store.start_session()?;
+    p.write("a.txt", "one\n", 1_000)?;
+    p.write("a.txt", "two\n", 2_000)?;
+    let blob = BlobStore::id_for("two\n");
+    let object = p.store.blobs.path_for(&blob)?;
+    fs::write(&object, b"")?;
+    let newest = |p: &Project| -> Result<Option<String>, Box<dyn Error>> {
+        let timeline = p.store.timeline(&p.path("a.txt"), 1)?;
+        let id = timeline.first().ok_or("missing version")?.version_id;
+        Ok(p.store.version_text(&p.path("a.txt"), id)?)
+    };
+    assert!(newest(&p).is_err());
+
+    p.write("a.txt", "one\n", 3_000)?;
+    p.write("a.txt", "two\n", 4_000)?;
+    assert_eq!(newest(&p)?.as_deref(), Some("two\n"));
     Ok(())
 }
 

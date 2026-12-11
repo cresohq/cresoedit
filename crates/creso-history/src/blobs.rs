@@ -28,7 +28,7 @@ impl BlobStore {
         hex::encode(Sha256::digest(text.as_bytes()))
     }
 
-    fn path_for(&self, id: &str) -> io::Result<PathBuf> {
+    pub(crate) fn path_for(&self, id: &str) -> io::Result<PathBuf> {
         let (prefix, rest) = id
             .split_at_checked(2)
             .filter(|(_, rest)| !rest.is_empty())
@@ -39,11 +39,12 @@ impl BlobStore {
         Ok(self.objects.join(prefix).join(rest))
     }
 
-    /// Writes `text` unless an identical object already exists, returning its ID.
+    /// Writes `text` unless an intact identical object already exists, returning its ID. An
+    /// existing object that is damaged (for example truncated by a crash) is written again.
     pub(crate) fn put(&self, text: &str) -> io::Result<String> {
         let id = Self::id_for(text);
         let path = self.path_for(&id)?;
-        if path.is_file() {
+        if holds(&path, text.as_bytes()) {
             return Ok(id);
         }
         let parent = path
@@ -54,6 +55,7 @@ impl BlobStore {
         let mut encoder = DeflateEncoder::new(temp, Compression::fast());
         encoder.write_all(text.as_bytes())?;
         let temp = encoder.finish()?;
+        temp.as_file().sync_all()?;
         temp.persist(&path).map_err(|err| err.error)?;
         Ok(id)
     }
@@ -98,6 +100,33 @@ impl BlobStore {
     }
 }
 
+/// Whether the object at `path` decodes to exactly `expected`. Compares while decoding, so an
+/// intact object costs no allocation of its full text.
+fn holds(path: &Path, expected: &[u8]) -> bool {
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut decoder = DeflateDecoder::new(io::BufReader::new(file));
+    let mut rest = expected;
+    let mut buf = [0_u8; 8 * 1024];
+    loop {
+        match decoder.read(&mut buf) {
+            Ok(0) => return rest.is_empty(),
+            Ok(read) => {
+                let Some(chunk) = buf.get(..read) else {
+                    return false;
+                };
+                match rest.strip_prefix(chunk) {
+                    Some(remaining) => rest = remaining,
+                    None => return false,
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    }
+}
+
 /// Whether `entry` was written at least `min_age` ago (always true for a zero `min_age`).
 fn is_older_than(entry: &fs::DirEntry, min_age: Duration) -> bool {
     min_age.is_zero()
@@ -112,6 +141,7 @@ fn is_older_than(entry: &fs::DirEntry, min_age: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::fs;
     use std::io;
     use std::time::Duration;
 
@@ -134,6 +164,36 @@ mod tests {
         assert!(blobs.get(&second).is_err());
         assert_eq!(blobs.get(&first)?, "hello\n");
         assert!(blobs.get("../../etc/passwd").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rewrites_a_damaged_object_when_the_content_is_stored_again() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let blobs = BlobStore::new(dir.path());
+        let text = "fn main() {}\n".repeat(200);
+        let id = blobs.put(&text)?;
+        let path = blobs.path_for(&id)?;
+        let stored = fs::read(&path)?;
+
+        // Truncated, empty, and garbage objects are all replaced.
+        let damaged: [&[u8]; 3] = [
+            stored.get(..stored.len() / 2).unwrap_or_default(),
+            b"",
+            b"x",
+        ];
+        for bytes in damaged {
+            fs::write(&path, bytes)?;
+            assert_ne!(blobs.get(&id).ok().as_deref(), Some(text.as_str()));
+            assert_eq!(blobs.put(&text)?, id);
+            assert_eq!(blobs.get(&id)?, text);
+        }
+
+        // An intact object is left alone.
+        let modified = fs::metadata(&path)?.modified()?;
+        std::thread::sleep(Duration::from_millis(20));
+        blobs.put(&text)?;
+        assert_eq!(fs::metadata(&path)?.modified()?, modified);
         Ok(())
     }
 }
