@@ -451,10 +451,7 @@ impl AgentRegistry {
 
         let reg = cx.global::<Self>();
         for (path, rt) in &reg.workspaces {
-            if !rt.is_window_open() && !rt.root_dir_exists {
-                continue;
-            }
-            if !rt.is_window_open() && !rt.shows_without_window() {
+            if !rt.listed_in_companion() {
                 continue;
             }
             hash_workspace_remote_state(
@@ -492,10 +489,7 @@ impl AgentRegistry {
             let mut headless_git_needed = Vec::new();
 
             for (path, rt) in &mut reg.workspaces {
-                if !rt.is_window_open() && !rt.root_dir_exists {
-                    continue;
-                }
-                if !rt.is_window_open() && !rt.shows_without_window() {
+                if !rt.listed_in_companion() {
                     continue;
                 }
                 let live_git = open_window_git.get(path).map(std::sync::Arc::as_ref);

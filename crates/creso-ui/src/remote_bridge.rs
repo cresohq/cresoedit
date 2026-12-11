@@ -97,6 +97,13 @@ impl RemoteService {
         Self::apply_config(config, cx);
     }
 
+    /// Mirrors the Planned messages setting (Settings → Agents) to the companion server.
+    pub(crate) fn set_planned_messages_enabled(enabled: bool, cx: &App) {
+        if let Some(svc) = cx.try_global::<Self>() {
+            svc.bridge.set_planned_messages_enabled(enabled);
+        }
+    }
+
     /// Forces a clean stop and restart using the current active configuration.
     pub(crate) fn restart(cx: &mut App) {
         if !cx.has_global::<Self>() {

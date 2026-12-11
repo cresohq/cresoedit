@@ -37,7 +37,7 @@ fn seed_steerable(
     );
 }
 
-fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
+pub(super) fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
     seed_chat(bridge, Vec::new(), scheduled, false, false);
 }
 
