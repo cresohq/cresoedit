@@ -47,7 +47,13 @@ jobs:
           cache-targets: true
           cache-all-crates: true
       - uses: ./.github/actions/ort-cache
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
       - name: Run workspace tests
+        env:
+          CRESO_REQUIRE_NODE: '1'
         run: ./scripts/check.sh test
 
   linux:
@@ -70,8 +76,15 @@ jobs:
         env:
           CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: ./scripts/check.sh lint
+      - name: Install Node
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
       - name: Run workspace tests
         if: github.event_name == 'pull_request'
+        env:
+          CRESO_REQUIRE_NODE: '1'
         run: ./scripts/check.sh test
 
   deny:

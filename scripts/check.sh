@@ -117,9 +117,26 @@ lint() {
     RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --document-private-items
 }
 
+# The Remote Companion PWA ships plain JavaScript with `node:test` suites. Node is optional
+# locally (skipped with a warning); CI sets CRESO_REQUIRE_NODE=1 so a missing Node fails.
+test_companion_js() {
+    echo "==> Running Remote Companion JavaScript tests"
+    if ! command -v node >/dev/null 2>&1; then
+        if [ "${CRESO_REQUIRE_NODE:-0}" = "1" ]; then
+            echo "ERROR: node is required (CRESO_REQUIRE_NODE=1) to run the Remote Companion tests" >&2
+            return 1
+        fi
+        echo "WARNING: node not found; skipping the Remote Companion JavaScript tests" >&2
+        return 0
+    fi
+    # The glob form is required: `node --test <dir>` does not find `*.test.mjs` on every Node version.
+    node --test crates/creso-remote/tests/*.test.mjs
+}
+
 test_workspace() {
     echo "==> Running workspace tests"
     cargo test --locked --workspace
+    test_companion_js
     ./scripts/perf-check.sh
 }
 
