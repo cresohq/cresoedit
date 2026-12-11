@@ -24,9 +24,3 @@
 
 1. Open Creso Pilot in a repository with queued issues and rapidly toggle Pilot settings (notifications, per-issue provider/thinking overrides, pickup label).
 2. Confirm no error banner appears and the latest settings survive a restart.
-
-## #265 — Built Linux AppImage with `zsh`
-
-1. Launch a built Linux AppImage on a machine with `zsh` set as the integrated terminal shell.
-2. Run `cargo --version` and `rustc --version` in the integrated terminal (and via an agent subshell) and confirm they succeed without `unknown proxy name`.
-3. Click **Check for Updates** in the AppImage build and confirm it still detects the AppImage package.

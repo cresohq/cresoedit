@@ -29,6 +29,9 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
     relative, rems,
 };
+pub(crate) use remote::{
+    RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
+};
 use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
 
@@ -64,6 +67,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.
     pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
+    /// Lazy Linux firewall check for Remote Companion LAN access.
+    pub(crate) remote_firewall: RemoteFirewallState,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 

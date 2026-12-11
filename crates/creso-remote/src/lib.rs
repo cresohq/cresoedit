@@ -8,6 +8,7 @@
 mod assets;
 mod auth;
 mod error;
+mod firewall;
 mod git_dto;
 mod host_name;
 mod pilot;
@@ -22,6 +23,9 @@ pub use auth::{
     PairedDeviceInfo,
 };
 pub use error::RemoteError;
+pub use firewall::{
+    FirewallPortStatus, LinuxFirewallHint, LinuxFirewallKind, detect_linux_firewall_hint,
+};
 pub use git_dto::{git_dirty_count, git_overview_from_summary};
 pub use pilot::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,
