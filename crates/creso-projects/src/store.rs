@@ -16,6 +16,8 @@ use tracing::warn;
 
 use crate::ProjectError;
 
+mod recovery;
+
 /// Default filename used inside the platform application config directory.
 const PROJECTS_FILE_NAME: &str = "projects.toml";
 
@@ -144,6 +146,8 @@ pub struct ProjectStore {
     active_project: Option<PathBuf>,
     projects: Vec<ProjectEntry>,
     commit_messages: BTreeMap<PathBuf, Vec<String>>,
+    /// Set when `projects.toml` exists but could not be read, so saving would erase it.
+    saving_disabled: bool,
 }
 
 impl ProjectStore {
@@ -157,52 +161,92 @@ impl ProjectStore {
 
     /// Loads the project catalog from `store_path`, returning an empty store if the file does not exist yet.
     ///
+    /// A project, commit history, or active project with an unexpected shape is skipped; the
+    /// rest of the file still loads. Nothing is written to disk.
+    ///
     /// # Errors
     ///
-    /// Returns [`ProjectError`] if reading or parsing an existing file fails.
+    /// Returns [`ProjectError`] if reading an existing file fails or it is not valid TOML.
     pub fn load(store_path: PathBuf) -> Result<Self, ProjectError> {
-        if !store_path.exists() {
-            return Ok(Self {
-                store_path,
-                active_project: None,
-                projects: Vec::new(),
-                commit_messages: BTreeMap::new(),
-            });
-        }
-
-        let raw = fs::read_to_string(&store_path)?;
-        let parsed: StoredProjectsFile = toml::from_str(&raw)?;
-        Ok(Self {
-            store_path,
-            active_project: parsed.active_project,
-            projects: parsed.projects,
-            commit_messages: parsed.commit_messages,
-        })
+        let Some(raw) = read_store_file(&store_path)? else {
+            return Ok(Self::empty(store_path));
+        };
+        let parsed = recovery::parse_lenient(&raw)?;
+        Ok(Self::from_file(store_path, parsed.file))
     }
 
-    /// Loads the default store, falling back to an empty store if parsing fails (logging a warning).
+    /// Loads the default store; see [`Self::load_or_empty`].
     pub fn load_default_or_empty() -> Self {
-        let path = Self::default_store_path();
-        match Self::load(path.clone()) {
-            Ok(store) => store,
+        Self::load_or_empty(Self::default_store_path())
+    }
+
+    /// Loads `store_path` without failing, so a damaged file never costs the user their projects:
+    ///
+    /// - A file that is not TOML, or that had a value skipped while loading, is copied to a
+    ///   `projects-recovery-*.toml` file beside it before the store can save over it.
+    /// - When the file exists but cannot be read (for example a permission error), or the copy
+    ///   cannot be written, the store starts empty and [`Self::save`] leaves the file alone.
+    pub fn load_or_empty(store_path: PathBuf) -> Self {
+        let raw = match read_store_file(&store_path) {
+            Ok(Some(raw)) => raw,
+            Ok(None) => return Self::empty(store_path),
             Err(err) => {
-                warn!(path = %path.display(), ?err, "Failed to load projects.toml, starting fresh");
-                Self {
-                    store_path: path,
-                    active_project: None,
-                    projects: Vec::new(),
-                    commit_messages: BTreeMap::new(),
-                }
+                warn!(
+                    path = %store_path.display(),
+                    ?err,
+                    "Failed to read projects.toml, starting fresh without saving over it"
+                );
+                let mut store = Self::empty(store_path);
+                store.saving_disabled = true;
+                return store;
             }
+        };
+        let (file, damaged) = match recovery::parse_lenient(&raw) {
+            Ok(parsed) => (parsed.file, parsed.damaged),
+            Err(err) => {
+                warn!(path = %store_path.display(), ?err, "Failed to parse projects.toml, starting fresh");
+                (StoredProjectsFile::default(), true)
+            }
+        };
+        let mut store = Self::from_file(store_path, file);
+        if damaged && let Err(err) = recovery::preserve_damaged(&store.store_path, &raw) {
+            warn!(
+                path = %store.store_path.display(),
+                ?err,
+                "Could not keep a copy of the damaged projects.toml; it will not be saved over"
+            );
+            store.saving_disabled = true;
+        }
+        store
+    }
+
+    fn empty(store_path: PathBuf) -> Self {
+        Self::from_file(store_path, StoredProjectsFile::default())
+    }
+
+    fn from_file(store_path: PathBuf, file: StoredProjectsFile) -> Self {
+        Self {
+            store_path,
+            active_project: file.active_project,
+            projects: file.projects,
+            commit_messages: file.commit_messages,
+            saving_disabled: false,
         }
     }
 
     /// Persists the current catalog atomically to disk.
     ///
+    /// Does nothing when [`Self::load_or_empty`] could not read the existing file, so it is
+    /// never replaced by an empty catalog.
+    ///
     /// # Errors
     ///
     /// Returns [`ProjectError`] if creating parent directories, serializing, or atomic writing fails.
     pub fn save(&self) -> Result<(), ProjectError> {
+        if self.saving_disabled {
+            warn!(path = %self.store_path.display(), "Not saving projects.toml: it could not be read at launch");
+            return Ok(());
+        }
         if let Some(parent) = self.store_path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -512,6 +556,15 @@ fn is_utf8(path: &Path) -> bool {
 
 fn canonicalize_or_owned(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Reads `projects.toml`, or `None` when it does not exist yet.
+fn read_store_file(path: &Path) -> Result<Option<Vec<u8>>, ProjectError> {
+    match fs::read(path) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.into()),
+    }
 }
 
 fn current_unix_seconds() -> u64 {
