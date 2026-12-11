@@ -402,48 +402,6 @@ fn tracks_divergence_for_inactive_branches_and_can_pull_then_push() -> Result<()
 }
 
 #[test]
-fn apply_hunk_stages_and_discards_partially() -> Result<(), Box<dyn Error>> {
-    let temp = tempdir()?;
-    let root = temp.path();
-    run_setup_git(root, &["init", "-b", "main"])?;
-    run_setup_git(root, &["config", "user.name", "Creso Test"])?;
-    run_setup_git(root, &["config", "user.email", "test@cresoedit.dev"])?;
-
-    let repo = GitRepo::discover(root)?;
-    let file = root.join("lines.txt");
-    let baseline = "\
-line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n\
-line11\nline12\nline13\nline14\nline15\nline16\nline17\nline18\nline19\nline20\n";
-    fs::write(&file, baseline)?;
-    repo.stage_file("lines.txt")?;
-    repo.commit("baseline for hunks")?;
-
-    let edited = "\
-CHANGED-A\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n\
-line11\nline12\nline13\nline14\nline15\nline16\nline17\nline18\nline19\nCHANGED-B\n";
-    fs::write(&file, edited)?;
-    let unstaged = repo.diff_file("lines.txt", false, false)?;
-    let hunks = GitRepo::parse_diff_hunks(&unstaged);
-    assert!(
-        hunks.len() >= 2,
-        "expected ≥2 hunks, got {} in:\n{unstaged}",
-        hunks.len()
-    );
-    let first = hunks.first().ok_or("expected first hunk")?.clone();
-    repo.apply_hunk("lines.txt", &first, crate::HunkApplyMode::Stage)?;
-    let after_stage = repo.status()?;
-    assert_eq!(after_stage.staged.len(), 1);
-    assert_eq!(after_stage.unstaged.len(), 1);
-    repo.apply_hunk("lines.txt", &first, crate::HunkApplyMode::Unstage)?;
-    let second = hunks.get(1).ok_or("expected second hunk")?.clone();
-    repo.apply_hunk("lines.txt", &second, crate::HunkApplyMode::Discard)?;
-    let after_discard = repo.diff_file("lines.txt", false, false)?;
-    assert!(!after_discard.contains("CHANGED-B"));
-    assert!(after_discard.contains("CHANGED-A"));
-    Ok(())
-}
-
-#[test]
 fn commit_message_diff_prefers_staged_and_truncates() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();

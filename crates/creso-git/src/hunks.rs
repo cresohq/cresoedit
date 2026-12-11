@@ -67,13 +67,15 @@ pub enum HunkApplyMode {
 /// Parses every `@@` hunk from a unified diff `patch` (file headers are ignored).
 pub fn parse_unified_hunks(patch: &str) -> Vec<DiffHunk> {
     let mut hunks = Vec::new();
-    let lines: Vec<&str> = patch.lines().collect();
+    // Git terminates patch lines with LF. A preceding CR in a body line belongs to the file.
+    let lines: Vec<&str> = patch.split_terminator('\n').collect();
     let mut i = 0;
     while let Some(&line) = lines.get(i) {
         if !line.starts_with("@@") {
             i += 1;
             continue;
         }
+        let line = line.strip_suffix('\r').unwrap_or(line);
         let Some((old_start, old_count, new_start, new_count)) = parse_hunk_header(line) else {
             i += 1;
             continue;
@@ -206,5 +208,20 @@ diff --git a/app.rs b/app.rs
         assert!(patch_one.contains("@@ -1,3 +1,4 @@"));
         assert!(patch_one.contains("diff --git a/app.rs b/app.rs"));
         Ok(())
+    }
+
+    #[test]
+    fn removes_carriage_return_from_the_header_and_preserves_it_in_the_body() {
+        let patch = "@@ -1 +1 @@ heading\r\n-old\r\n+new\r\n";
+        let hunks = parse_unified_hunks(patch);
+        assert_eq!(hunks.len(), 1);
+        assert_eq!(
+            hunks.first().map(|hunk| hunk.header.as_str()),
+            Some("@@ -1 +1 @@ heading")
+        );
+        assert_eq!(
+            hunks.first().map(|hunk| hunk.body.as_str()),
+            Some("-old\r\n+new\r\n")
+        );
     }
 }

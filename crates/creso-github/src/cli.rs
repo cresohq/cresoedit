@@ -125,20 +125,34 @@ pub fn detect_gh() -> GhStatus {
     let Some(binary) = resolve_gh() else {
         return GhStatus::Missing;
     };
+    detect_gh_at(binary)
+}
+
+fn detect_gh_at(binary: PathBuf) -> GhStatus {
     let cli = GhCli::new(binary.clone(), None);
     let version = cli
         .run_with_timeout(&["--version"], None, PROBE_TIMEOUT)
         .ok()
         .and_then(|out| out.lines().next().map(|line| line.trim().to_owned()))
         .filter(|line| !line.is_empty());
-    match cli.run_with_timeout(&["auth", "status", "--active"], None, PROBE_TIMEOUT) {
+    let active = cli.run_capturing_output(&["auth", "status", "--active"], None, PROBE_TIMEOUT);
+    let status = match active {
+        Err(GhError::Command { message, .. })
+            if message
+                .lines()
+                .any(|line| line.trim() == "unknown flag: --active") =>
+        {
+            cli.run_capturing_output(&["auth", "status"], None, PROBE_TIMEOUT)
+        }
+        status => status,
+    };
+    match status {
         Ok(out) => GhStatus::Ready {
             binary,
             version,
-            account: parse_auth_account(&out),
+            account: parse_auth_account(&out.stdout).or_else(|| parse_auth_account(&out.stderr)),
         },
         Err(GhError::Command { message, .. }) => match parse_auth_account(&message) {
-            // Older `gh` versions print the status on stderr and lack `--active`.
             Some(account) => GhStatus::Ready {
                 binary,
                 version,
@@ -171,6 +185,11 @@ pub(crate) fn parse_auth_account(output: &str) -> Option<String> {
 pub struct GhCli {
     binary: PathBuf,
     cwd: Option<PathBuf>,
+}
+
+struct GhOutput {
+    stdout: String,
+    stderr: String,
 }
 
 impl GhCli {
@@ -219,6 +238,16 @@ impl GhCli {
         stdin: Option<&str>,
         timeout: Duration,
     ) -> Result<String, GhError> {
+        self.run_capturing_output(args, stdin, timeout)
+            .map(|out| out.stdout)
+    }
+
+    fn run_capturing_output(
+        &self,
+        args: &[&str],
+        stdin: Option<&str>,
+        timeout: Duration,
+    ) -> Result<GhOutput, GhError> {
         debug!(cwd = ?self.cwd, ?args, "Executing gh");
         let mut command = Command::new(&self.binary);
         if let Some(cwd) = &self.cwd {
@@ -260,7 +289,7 @@ impl GhCli {
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
         if status.success() {
-            Ok(stdout)
+            Ok(GhOutput { stdout, stderr })
         } else {
             Err(GhError::command(args, &stdout, &stderr))
         }
@@ -277,8 +306,41 @@ fn read_pipe(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String>
 
 #[cfg(test)]
 mod tests {
-    use super::{GhStatus, gh_install_command, parse_auth_account};
+    use super::{GhStatus, detect_gh_at, gh_install_command, parse_auth_account};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
+
+    #[test]
+    fn detects_legacy_gh_that_reports_sign_in_on_stderr() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let binary = dir.path().join("gh");
+        fs::write(
+            &binary,
+            r#"#!/bin/sh
+case "$*" in
+    '--version') printf '%s\n' 'gh version 2.23.0' ;;
+    'auth status --active')
+        printf '%s\n' 'unknown flag: --active' '' 'Usage: gh auth status [flags]' >&2
+        exit 1 ;;
+    'auth status')
+        printf '%s\n' 'github.com' '  ✓ Logged in to github.com as hubot (oauth_token)' >&2 ;;
+    *) exit 2 ;;
+esac
+"#,
+        )?;
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+
+        assert_eq!(
+            detect_gh_at(binary.clone()),
+            GhStatus::Ready {
+                binary,
+                version: Some(String::from("gh version 2.23.0")),
+                account: Some(String::from("hubot")),
+            },
+        );
+        Ok(())
+    }
 
     #[test]
     fn parses_current_and_legacy_auth_status_lines() {

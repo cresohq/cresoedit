@@ -77,12 +77,12 @@ fn file_operations_validate_names_and_enforce_root_boundary() -> Result<(), Box<
     fs::write(&outside, "keep me")?;
 
     let sub = create_directory(&root, "components")?;
-    let created = create_file(&sub, "button.tsx")?;
+    let created = create_file(&sub, "button.tsx", &root)?;
     let renamed = rename_entry(&created, "card.tsx")?;
     assert!(renamed.exists());
 
     // Reject path traversal names and out-of-root deletions.
-    assert!(create_file(&root, "../evil.rs").is_err());
+    assert!(create_file(&root, "../evil.rs", &root).is_err());
     assert!(delete_entry(&outside, &root).is_err());
     assert!(delete_entry(&root, &root).is_err());
     assert!(outside.exists());

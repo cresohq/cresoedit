@@ -9,7 +9,9 @@ use creso_core::TextEncoding;
 use creso_git::{
     GitError, GitErrorCode, GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line,
 };
-use gpui_kit::component::diff::{DiffEvent, DiffFile, DiffMode, DiffSide, DiffState};
+use gpui_kit::component::diff::{
+    DiffEvent, DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState,
+};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::CresoWorkspace;
@@ -496,25 +498,25 @@ impl CresoWorkspace {
         &mut self,
         unstage: bool,
         discard: bool,
+        selection: Option<DiffLineRange>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(diff) = &self.git.active_diff else {
             return;
         };
-        if diff.is_conflict || diff.untracked || diff.hunks.is_empty() || diff.image.is_some() {
+        if diff.is_conflict
+            || diff.untracked
+            || diff.hunks.is_empty()
+            || diff.image.is_some()
+            || diff.state.is_none()
+        {
             self.set_error(String::from("No hunk available for this view"));
             cx.notify();
             return;
         }
 
-        let Some(state) = diff.state.as_ref() else {
-            self.set_error(String::from("No hunk available for this view"));
-            cx.notify();
-            return;
-        };
-        let selected = state.read(cx).selected_lines();
-        let hunk = selected.map_or_else(
+        let hunk = selection.map_or_else(
             || diff.hunks.first().cloned(),
             |range| {
                 let on_new_side = range.side() == DiffSide::Modified;
