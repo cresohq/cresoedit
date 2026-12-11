@@ -7,6 +7,7 @@ new version heading.
 
 ### Explorer
 
+- **New File** accepts relative paths and creates missing parent folders before opening the file.
 - On Linux, temporary Codex sandbox folders such as `.agents` and `.aws` no longer flash in the file sidebar.
 
 ### Agents
@@ -19,6 +20,8 @@ new version heading.
 
 ### Git
 
+- Stage, unstage, and discard individual hunks in files with CRLF line endings.
+- CresoEdit recognizes signed-in accounts on older GitHub CLI versions that do not support `gh auth status --active`.
 - The Git profile picker now shows a **Save Current** button next to the active repository identity and pre-fills `user.name` and `user.email` when the current identity is not saved yet, so you can save it in one click without retyping your name and email (profile label is optional and defaults to your name).
 - Generating a commit message can now shorten a long diff that contains accented letters, emoji, or other multibyte characters without crashing.
 - Staging, unstaging, viewing diffs, and choosing a conflict side now affect only the selected file, even when its name contains Git wildcard characters like `[id].tsx`.

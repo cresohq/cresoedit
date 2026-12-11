@@ -344,7 +344,7 @@ impl CresoWorkspace {
         let stem_len =
             rename_stem_byte_len(&initial_value, self.explorer_path_is_dir(&target_path));
         let placeholder = match kind {
-            ExplorerPromptKind::NewFile => "e.g. handler.rs",
+            ExplorerPromptKind::NewFile => "e.g. src/handler.rs",
             ExplorerPromptKind::NewDirectory => "e.g. components",
             ExplorerPromptKind::Rename => "New name",
         };
@@ -402,6 +402,9 @@ impl CresoWorkspace {
         let Some(prompt) = self.modal.explorer_prompt.take() else {
             return;
         };
+        let Some(root) = self.explorer.root_path().map(Path::to_path_buf) else {
+            return;
+        };
         let name = prompt.input.read(cx).value().to_string();
         let kind = prompt.kind;
         let old_path = prompt.target_path.clone();
@@ -420,7 +423,7 @@ impl CresoWorkspace {
                 .background_executor()
                 .spawn(async move {
                     match kind {
-                        ExplorerPromptKind::NewFile => create_file(&target_path, &name),
+                        ExplorerPromptKind::NewFile => create_file(&target_path, &name, &root),
                         ExplorerPromptKind::NewDirectory => create_directory(&target_path, &name),
                         ExplorerPromptKind::Rename => rename_entry(&target_path, &name),
                     }
@@ -448,7 +451,9 @@ impl CresoWorkspace {
                         ws.explorer.expanded_dirs.insert(new_path.clone());
                     }
                     ws.refresh_active_project(window, cx);
-                    if kind == ExplorerPromptKind::Rename && ws.modal.explorer_prompt.is_none() {
+                    if kind != ExplorerPromptKind::NewDirectory
+                        && ws.modal.explorer_prompt.is_none()
+                    {
                         ws.reveal_path_in_sidebar(&new_path, cx);
                     }
                     ws.update_window_title(window, cx);

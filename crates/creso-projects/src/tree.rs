@@ -1,6 +1,7 @@
 //! Fast `.gitignore`-aware project file tree indexing, flattening, and safe filesystem operations.
 
 mod explorer;
+mod file_create;
 mod import;
 mod index;
 
@@ -13,6 +14,7 @@ use creso_core::LanguageId;
 pub use explorer::{
     ExplorerEntry, ExplorerListing, ExplorerRows, ExplorerTree, read_explorer_directory,
 };
+pub use file_create::create_file;
 pub use import::{import_bytes_into_dir, import_entry_into_dir};
 pub use index::{
     DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_files, scan_project_tree,
@@ -136,21 +138,6 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
         (Some(Component::Normal(_)), None) => Ok(trimmed),
         _ => Err(ProjectError::InvalidEntryName(name.to_owned())),
     }
-}
-
-/// Creates a new empty file inside `parent_dir`.
-///
-/// # Errors
-///
-/// Returns [`ProjectError`] if `name` is invalid, the file already exists, or I/O fails.
-pub fn create_file(parent_dir: &Path, name: &str) -> Result<PathBuf, ProjectError> {
-    let clean = validate_entry_name(name)?;
-    let target = parent_dir.join(clean);
-    if target.exists() {
-        return Err(ProjectError::AlreadyExists(target));
-    }
-    fs::File::create(&target)?;
-    Ok(target)
 }
 
 /// Creates a new directory inside `parent_dir`.

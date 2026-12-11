@@ -15,17 +15,18 @@ use super::diff_header::{
 };
 use super::{ActiveDiffView, ActiveImageDiff};
 use crate::workspace::CresoWorkspace;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{
     ActiveTheme, Sizable as _,
     button::{Button, ButtonVariants as _},
-    diff::{Diff, DiffMode},
+    diff::{Diff, DiffLineRange, DiffMode},
     menu::{DropdownMenu as _, PopupMenuItem},
     tooltip::Tooltip,
 };
 use gpui_kit::{
-    Anchor, App, Bounds, Context, Div, Image, InteractiveElement, IntoElement, ObjectFit,
+    Anchor, App, Bounds, Context, Div, Entity, Image, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage,
-    TextRun, Window, black, canvas, div, img, px, relative, rems,
+    TextRun, WeakEntity, Window, black, canvas, div, img, px, relative, rems,
 };
 
 impl CresoWorkspace {
@@ -63,6 +64,7 @@ impl CresoWorkspace {
     fn run_diff_header_action(
         &mut self,
         action: DiffHeaderAction,
+        selection: Option<DiffLineRange>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -75,10 +77,10 @@ impl CresoWorkspace {
         match action {
             DiffHeaderAction::ToggleMode { .. } => self.toggle_diff_mode(cx),
             DiffHeaderAction::ApplyHunk { staged } => {
-                self.git_apply_selected_hunk_async(staged, false, window, cx);
+                self.git_apply_selected_hunk_async(staged, false, selection, window, cx);
             }
             DiffHeaderAction::DiscardHunk => {
-                self.git_apply_selected_hunk_async(false, true, window, cx);
+                self.git_apply_selected_hunk_async(false, true, selection, window, cx);
             }
             DiffHeaderAction::StageFile { staged: true } => {
                 self.git_unstage_file_async(repo_root, rel_path, window, cx);
@@ -97,12 +99,26 @@ impl CresoWorkspace {
         }
     }
 
+    fn diff_line_selection(&self, cx: &App) -> Option<DiffLineRange> {
+        self.git
+            .active_diff
+            .as_ref()?
+            .state
+            .as_ref()?
+            .read(cx)
+            .selected_lines()
+    }
+
     /// The `…` button listing the actions that did not fit.
     fn render_diff_overflow_menu(
         hidden: Vec<DiffHeaderAction>,
+        diff: &ActiveDiffView,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
+        let state_id = diff.state.as_ref().map(Entity::entity_id);
+        let state = diff.state.as_ref().map(Entity::downgrade);
+        let fingerprint = diff.content_fingerprint;
         Button::new("diff-header-more")
             .debug_selector(|| "diff-header-more".into())
             .xsmall()
@@ -111,13 +127,34 @@ impl CresoWorkspace {
             .tooltip("More actions")
             .w(rems(OVERFLOW_BUTTON_REMS))
             .flex_shrink_0()
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, cx| {
+                // Clicking a menu item can clear the diff selection after the menu opens.
+                let selection = state
+                    .as_ref()
+                    .and_then(WeakEntity::upgrade)
+                    .and_then(|state| state.read(cx).selected_lines());
                 for &action in &hidden {
                     let workspace = workspace.clone();
+                    let selection = selection.clone();
                     menu = menu.item(PopupMenuItem::new(action.label()).on_click(
                         move |_, window, cx| {
                             let _ = workspace.update(cx, |this, cx| {
-                                this.run_diff_header_action(action, window, cx);
+                                // A live refresh can replace the hunks while the menu is open.
+                                if matches!(
+                                    action,
+                                    DiffHeaderAction::ApplyHunk { .. }
+                                        | DiffHeaderAction::DiscardHunk
+                                ) && !this.git.active_diff.as_ref().is_some_and(|diff| {
+                                    diff.state.as_ref().map(Entity::entity_id) == state_id
+                                        && diff.content_fingerprint == fingerprint
+                                }) {
+                                    this.set_info(String::from(
+                                        "Diff changed. Select the hunk again.",
+                                    ));
+                                    cx.notify();
+                                    return;
+                                }
+                                this.run_diff_header_action(action, selection.clone(), window, cx);
                             });
                         },
                     ));
@@ -154,6 +191,7 @@ impl CresoWorkspace {
             .unwrap_or((actions.as_slice(), &[]));
 
         let mut buttons = div()
+            .keep_text_selection("diff-header-actions")
             .flex()
             .flex_row()
             .items_center()
@@ -164,12 +202,15 @@ impl CresoWorkspace {
             buttons = buttons.child(Self::diff_header_button(
                 action.id(),
                 action.label(),
-                move |this, window, cx| this.run_diff_header_action(action, window, cx),
+                move |this, window, cx| {
+                    let selection = this.diff_line_selection(cx);
+                    this.run_diff_header_action(action, selection, window, cx);
+                },
                 cx,
             ));
         }
         if !hidden.is_empty() {
-            buttons = buttons.child(Self::render_diff_overflow_menu(hidden.to_vec(), cx));
+            buttons = buttons.child(Self::render_diff_overflow_menu(hidden.to_vec(), diff, cx));
         }
         let close =
             Self::diff_header_button("diff-close-btn", CLOSE_LABEL, Self::close_diff_view, cx)
