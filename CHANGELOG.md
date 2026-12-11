@@ -77,6 +77,10 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - A web page served from another port of the same computer can no longer cancel turns, archive or restore chats, change queued or planned messages, or log out a paired device: actions that change something are now refused unless they come from the Companion itself or the configured public URL.
 - **Restore Chat to Active** in an archived Companion chat now shows an error when the restore fails (for example when the agent CLI is unavailable), and the button is disabled while the request runs so repeated taps send it only once.
 
+### Updates
+
+- On Linux, in-app updates now finish on slow connections: the package download is no longer cut off after a fixed total time, and only fails when the server sends nothing for 30 seconds.
+
 ### Creso Pilot
 
 - In the Pilot settings, long model or account names no longer push the reorder arrows and the remove button out of the provider box; the names are shortened with an ellipsis and shown in full on hover.
