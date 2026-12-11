@@ -19,12 +19,12 @@ use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{
     ActiveTheme, Sizable as _,
     button::{Button, ButtonVariants as _},
-    diff::{Diff, DiffLineRange, DiffMode},
+    diff::{Diff, DiffLineRange, DiffMode, DiffState},
     menu::{DropdownMenu as _, PopupMenuItem},
     tooltip::Tooltip,
 };
 use gpui_kit::{
-    Anchor, App, Bounds, Context, Div, Image, InteractiveElement, IntoElement, ObjectFit,
+    Anchor, App, Bounds, Context, Div, Entity, Image, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage,
     TextRun, Window, black, canvas, div, img, px, relative, rems,
 };
@@ -112,9 +112,11 @@ impl CresoWorkspace {
     /// The `…` button listing the actions that did not fit.
     fn render_diff_overflow_menu(
         hidden: Vec<DiffHeaderAction>,
+        state: Option<&Entity<DiffState>>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
+        let state = state.map(Entity::downgrade);
         Button::new("diff-header-more")
             .debug_selector(|| "diff-header-more".into())
             .xsmall()
@@ -125,9 +127,10 @@ impl CresoWorkspace {
             .flex_shrink_0()
             .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, cx| {
                 // Clicking a menu item can clear the diff selection after the menu opens.
-                let selection = workspace
-                    .upgrade()
-                    .and_then(|workspace| workspace.read(cx).diff_line_selection(cx));
+                let selection = state
+                    .as_ref()
+                    .and_then(|state| state.upgrade())
+                    .and_then(|state| state.read(cx).selected_lines());
                 for &action in &hidden {
                     let workspace = workspace.clone();
                     let selection = selection.clone();
@@ -190,7 +193,11 @@ impl CresoWorkspace {
             ));
         }
         if !hidden.is_empty() {
-            buttons = buttons.child(Self::render_diff_overflow_menu(hidden.to_vec(), cx));
+            buttons = buttons.child(Self::render_diff_overflow_menu(
+                hidden.to_vec(),
+                diff.state.as_ref(),
+                cx,
+            ));
         }
         let close =
             Self::diff_header_button("diff-close-btn", CLOSE_LABEL, Self::close_diff_view, cx)
