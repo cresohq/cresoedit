@@ -130,6 +130,27 @@ fn scan_can_include_gitignored_entries_when_requested() -> Result<(), Box<dyn Er
 }
 
 #[test]
+fn scan_applies_dot_ignore_only_when_respecting_ignore_rules() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    fs::write(root.join(".ignore"), "notes.log\n")?;
+    fs::write(root.join("a.rs"), "fn a() {}\n")?;
+    fs::write(root.join("notes.log"), "log\n")?;
+
+    let paths = |respect: bool| -> Vec<String> {
+        let mut paths: Vec<String> = scan_project_files(root, DEFAULT_MAX_INDEX_ENTRIES, respect)
+            .into_iter()
+            .map(|file| file.relative_path)
+            .collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(paths(true), [".ignore", "a.rs"]);
+    assert_eq!(paths(false), [".ignore", "a.rs", "notes.log"]);
+    Ok(())
+}
+
+#[test]
 fn scan_still_skips_heavy_dirs_when_gitignore_disabled() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();

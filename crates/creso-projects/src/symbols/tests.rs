@@ -26,7 +26,7 @@ fn php_use_alias_and_psr4_and_this_method_resolve_accurately() -> Result<(), Box
     let ctrl_src = "<?php\nnamespace App\\Controllers;\n\nuse App\\Services\\OrderService as Orders;\n\nclass OrderController\n{\n    public function store(Orders $svc): void\n    {\n        $this->validate();\n        $svc->createOrder();\n    }\n\n    private function validate(): void {}\n}\n";
     fs::write(&ctrl_path, ctrl_src)?;
 
-    let index = SymbolIndex::build_for_project(dir.path());
+    let index = SymbolIndex::build_for_project(dir.path(), true);
     assert!(index.total_symbols() >= 4);
 
     // 1. Clicking alias `Orders` resolves to `App\Services\OrderService`.
@@ -96,7 +96,7 @@ fn rust_mod_and_ts_relative_import_resolve_files() -> Result<(), Box<dyn Error>>
     let app_src = "import { Button } from './Button';\n";
     fs::write(&ts_app, app_src)?;
 
-    let index = SymbolIndex::build_for_project(dir.path());
+    let index = SymbolIndex::build_for_project(dir.path(), true);
 
     let mod_off = lib_src.find("helper;").ok_or("missing mod helper")?;
     let (_, mod_hits) = index
@@ -137,7 +137,7 @@ fn php_vendor_interface_and_typed_parameter_method_resolve_via_composer()
     let app_src = "<?php\nnamespace App;\n\nuse Psr\\Http\\Message\\ServerRequestInterface;\n\nclass UrlResolver\n{\n    public static function resolveRequestUrl(ServerRequestInterface $request): string\n    {\n        $params = $request->getQueryParams();\n        return '';\n    }\n}\n";
     fs::write(&app_file, app_src)?;
 
-    let index = SymbolIndex::build_for_project(dir.path());
+    let index = SymbolIndex::build_for_project(dir.path(), true);
 
     // Clicking `ServerRequestInterface` in the signature resolves into `vendor/` with exact line.
     let iface_off = app_src
@@ -198,7 +198,7 @@ fn markdown_and_cross_language_words_do_not_resolve_code_symbols() -> Result<(),
     let ts_src = "const label = Language;\n";
     fs::write(&ts_file, ts_src)?;
 
-    let index = SymbolIndex::build_for_project(dir.path());
+    let index = SymbolIndex::build_for_project(dir.path(), true);
 
     // Markdown prose must never link words like "Language" to code symbols.
     let md_off = md_src.find("Language").ok_or("missing Language in md")?;
@@ -227,7 +227,7 @@ fn incremental_update_file_adds_replaces_and_removes_symbols_reusing_slots()
     fs::write(&a, "pub fn first_fn() {}\n")?;
     fs::write(&b, "pub fn second_fn() {}\n")?;
 
-    let mut index = SymbolIndex::build_for_project(dir.path());
+    let mut index = SymbolIndex::build_for_project(dir.path(), true);
     assert_eq!(index.total_symbols(), 2);
     assert_eq!(index.symbols_by_name("first_fn").count(), 1);
 

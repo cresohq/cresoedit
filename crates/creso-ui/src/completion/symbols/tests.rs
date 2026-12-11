@@ -125,7 +125,7 @@ fn lookup_offers_nothing_until_the_project_index_is_built() -> Result<(), Box<dy
     let words = vec!["render_view".to_owned()];
     assert_eq!(lookup.find(&words, "ren").symbols, Vec::new());
 
-    let built = SymbolIndex::build_for_project(dir.path());
+    let built = SymbolIndex::build_for_project(dir.path(), true);
     *index.write().map_err(|_| "poisoned")? = built;
     let matches = lookup.find(&words, "ren");
     let names: Vec<_> = matches.symbols.iter().map(|s| s.name.as_str()).collect();

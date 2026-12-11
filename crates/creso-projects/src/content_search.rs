@@ -207,6 +207,7 @@ fn search_text(
     WalkBuilder::new(shared.root.as_path())
         .hidden(false)
         .require_git(false)
+        .ignore(run.respect_gitignore)
         .git_ignore(run.respect_gitignore)
         .git_global(run.respect_gitignore)
         .git_exclude(run.respect_gitignore)

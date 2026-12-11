@@ -389,11 +389,14 @@ impl CresoWorkspace {
             return;
         }
         self.symbols.dirty = false;
+        let respect_gitignore = self.config.explorer_respect_gitignore;
         let shared = std::sync::Arc::clone(&self.symbols.index);
         self.symbols.task = Some(cx.spawn(async move |this, cx| {
             let index = cx
                 .background_executor()
-                .spawn(async move { creso_projects::SymbolIndex::build_for_project(&root) })
+                .spawn(async move {
+                    creso_projects::SymbolIndex::build_for_project(&root, respect_gitignore)
+                })
                 .await;
             let _ = this.update(cx, |ws, cx| {
                 ws.symbols.task.take();

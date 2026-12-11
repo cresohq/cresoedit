@@ -147,13 +147,20 @@ pub struct SymbolIndex {
     by_folded_name: BTreeMap<String, Vec<SymbolRef>>,
     /// PHP Composer PSR-4 and classmap autoloading (`composer.json` + `vendor/composer/autoload_*.php`).
     pub(crate) composer: ComposerAutoload,
+    /// Whether ignored files are indexed too ("show ignored files"); incremental updates use the
+    /// same rules as the build.
+    include_ignored: bool,
 }
 
 impl SymbolIndex {
-    /// Builds a fresh symbol index for `root` by walking non-ignored source files in parallel.
-    pub fn build_for_project(root: &Path) -> Self {
+    /// Builds a fresh symbol index for `root` by walking its source files in parallel.
+    ///
+    /// With `respect_gitignore`, files matched by `.gitignore`, `.ignore`, the global excludes, or
+    /// `.git/info/exclude` are skipped, like in the Explorer; without it they are indexed too.
+    pub fn build_for_project(root: &Path, respect_gitignore: bool) -> Self {
         let composer = ComposerAutoload::load(root);
-        let entries = scan_symbol_files(root, None);
+        let include_ignored = !respect_gitignore;
+        let entries = scan_symbol_files(root, None, include_ignored);
         let mut index = Self {
             root: root.to_path_buf(),
             files: Vec::with_capacity(entries.len()),
@@ -161,6 +168,7 @@ impl SymbolIndex {
             free_file_ids: Vec::new(),
             by_folded_name: BTreeMap::new(),
             composer,
+            include_ignored,
         };
         for (path, symbols) in entries {
             index.insert_file_symbols(path, symbols);
@@ -318,12 +326,13 @@ impl SymbolIndex {
 
 /// Walks `root` in parallel and extracts the symbols of every indexable source file.
 ///
-/// Applies `.gitignore`/`.ignore`/global/exclude rules, the always-skipped names, the file size
-/// cap, and [`MAX_INDEXED_FILES`]. With `targets`, the walk only enters the targets and their
+/// Applies `.gitignore`/`.ignore`/global/exclude rules (unless `include_ignored`), the
+/// always-skipped names, the file size cap, and [`MAX_INDEXED_FILES`]. With `targets`, the walk only enters the targets and their
 /// ancestors, so files at or below a target are judged by exactly the same rules as in a full walk.
 fn scan_symbol_files(
     root: &Path,
     targets: Option<Arc<[PathBuf]>>,
+    include_ignored: bool,
 ) -> Vec<(PathBuf, Vec<SymbolDef>)> {
     let collected: Mutex<Vec<(PathBuf, Vec<SymbolDef>)>> = Mutex::new(Vec::new());
     let file_count = AtomicUsize::new(0);
@@ -331,9 +340,11 @@ fn scan_symbol_files(
     let mut builder = WalkBuilder::new(root);
     builder
         .hidden(false)
-        .git_ignore(true)
-        .git_global(true)
-        .git_exclude(true)
+        .require_git(false)
+        .ignore(!include_ignored)
+        .git_ignore(!include_ignored)
+        .git_global(!include_ignored)
+        .git_exclude(!include_ignored)
         .filter_entry(move |entry| {
             if entry.depth() == 0 {
                 return true;
