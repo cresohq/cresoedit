@@ -74,6 +74,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - A project whose only pending work is a planned message stays in the Companion until the message is sent or removed, and the message is sent on time while CresoEdit runs, even with no window open for that project and no Creso Pilot queue running.
 - The Companion shows the computer's name instead of "CresoEdit", also when CresoEdit was started from Finder, the Dock, or a desktop launcher.
 - Pairing attempts from many different addresses no longer make memory use grow for as long as the app runs.
+- A web page served from another port of the same computer can no longer cancel turns, archive or restore chats, change queued or planned messages, or log out a paired device: actions that change something are now refused unless they come from the Companion itself or the configured public URL.
 
 ### Creso Pilot
 

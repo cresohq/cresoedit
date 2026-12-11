@@ -37,7 +37,7 @@ use crate::ws::run_ws_session;
 use background::handle_stop_background_task;
 use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
-use origin::{normalize_origin, origin_allowed};
+use origin::{normalize_origin, origin_allowed, require_same_origin};
 use queue::{
     handle_edit_queued_prompt, handle_remove_queued_prompt, handle_remove_scheduled_prompt,
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
@@ -70,7 +70,7 @@ pub struct RemoteServerConfig {
 struct AppRouterState {
     bridge: RemoteBridge,
     public_url_is_https: bool,
-    /// Configured public URL as `scheme://authority`, accepted as WebSocket `Origin`.
+    /// Configured public URL as `scheme://authority`, accepted as `Origin` (WebSocket and REST).
     public_origin: Option<String>,
     /// Flips to `true` when the server begins shutting down so in-flight host waits can abort.
     shutdown: watch::Receiver<bool>,
@@ -305,6 +305,7 @@ fn run_server_thread(
 }
 
 fn build_router(state: AppRouterState) -> Router {
+    let state = Arc::new(state);
     Router::new()
         .route("/api/v1/health", get(handle_health))
         .route("/api/v1/pair", post(handle_pair))
@@ -389,7 +390,11 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
-        .with_state(Arc::new(state))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            require_same_origin,
+        ))
+        .with_state(state)
 }
 
 async fn handle_health() -> impl IntoResponse {
@@ -640,6 +645,9 @@ fn forbidden_response(msg: &str) -> Response {
 fn not_found_response(msg: &str) -> Response {
     (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response()
 }
+
+#[cfg(test)]
+mod origin_rest_tests;
 
 #[cfg(test)]
 mod queue_tests;

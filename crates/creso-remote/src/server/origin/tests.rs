@@ -1,6 +1,6 @@
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, Method, header};
 
-use super::{normalize_origin, origin_allowed};
+use super::{needs_origin_check, normalize_origin, origin_allowed};
 
 fn headers(host: Option<&'static str>, origin: Option<&'static str>) -> HeaderMap {
     let mut map = HeaderMap::new();
@@ -91,4 +91,19 @@ fn mismatching_origin_is_rejected() {
 fn missing_origin_is_allowed() {
     assert!(origin_allowed(&headers(Some("localhost:8787"), None), None));
     assert!(origin_allowed(&headers(None, None), None));
+}
+
+#[test]
+fn only_state_changing_api_requests_need_the_check() {
+    let cancel = "/api/v1/workspaces/ws-1/chats/c-1/cancel";
+    assert!(needs_origin_check(&Method::POST, cancel));
+    assert!(needs_origin_check(&Method::DELETE, cancel));
+    assert!(needs_origin_check(&Method::PATCH, cancel));
+    assert!(needs_origin_check(&Method::PUT, cancel));
+    assert!(needs_origin_check(&Method::POST, "/api/v1/logout"));
+    assert!(!needs_origin_check(&Method::GET, cancel));
+    assert!(!needs_origin_check(&Method::HEAD, "/api/v1/workspaces"));
+    assert!(!needs_origin_check(&Method::OPTIONS, cancel));
+    // Static PWA assets are not part of the API.
+    assert!(!needs_origin_check(&Method::POST, "/index.html"));
 }
