@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.8.0
+
 ### Note from the maintainer
 
 I've been living on Linux to catch and fix issues for you. Feedback welcome on GitHub or Discord (`#kurbinagarban`).
