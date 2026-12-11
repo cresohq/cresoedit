@@ -210,6 +210,11 @@ impl CresoWorkspace {
                     {
                         crate::local_history::measure_usage(this, cx);
                     }
+                    if !query.trim().is_empty()
+                        && crate::settings_modal::remote_firewall_section_visible(&query)
+                    {
+                        crate::settings_modal::refresh_remote_firewall(this, false, cx);
+                    }
                     cx.notify();
                 }
             },
@@ -232,6 +237,7 @@ impl CresoWorkspace {
             skills: SkillSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
+            remote_firewall: crate::settings_modal::RemoteFirewallState::default(),
             _subscriptions: subs,
         })));
         cx.notify();
@@ -256,6 +262,9 @@ impl CresoWorkspace {
         match category {
             SettingsCategory::Tasks => crate::tasks::reload_project_tasks(self, cx),
             SettingsCategory::Files => crate::local_history::measure_usage(self, cx),
+            SettingsCategory::Remote => {
+                crate::settings_modal::refresh_remote_firewall(self, false, cx);
+            }
             _ => {}
         }
         cx.notify();

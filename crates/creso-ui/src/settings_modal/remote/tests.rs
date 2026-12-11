@@ -1,4 +1,7 @@
+use creso_remote::{FirewallPortStatus, LinuxFirewallHint};
+
 use super::devices::format_device_activity;
+use super::firewall::{firewall_banner_copy, remote_firewall_section_visible};
 use super::qr::{DarkQrRun, compress_dark_qr_runs, qr_layout_metrics};
 use super::{normalize_public_url, parse_remote_port};
 
@@ -55,4 +58,25 @@ fn public_url_is_trimmed_and_must_use_http() {
     );
     assert!(normalize_public_url("creso.example.com").is_err());
     assert!(normalize_public_url("ftp://creso.example.com").is_err());
+}
+
+#[test]
+fn firewall_banner_copy_reflects_blocked_and_unverified_states() {
+    let blocked = LinuxFirewallHint::ufw(4789, FirewallPortStatus::Blocked);
+    let (title, body) = firewall_banner_copy(&blocked);
+    assert!(title.contains("UFW") && title.contains("blocking") && title.contains("4789"));
+    assert!(body.contains("blank page") && body.contains("4789"));
+
+    let unverified = LinuxFirewallHint::firewalld(4800, FirewallPortStatus::ActiveUnverified);
+    let (title, body) = firewall_banner_copy(&unverified);
+    assert!(title.contains("firewalld") && title.contains("active"));
+    assert!(body.contains("4800"));
+}
+
+#[test]
+fn remote_firewall_section_matches_firewall_search_queries() {
+    assert!(remote_firewall_section_visible("firewall"));
+    assert!(remote_firewall_section_visible("UFW"));
+    assert!(remote_firewall_section_visible("remote"));
+    assert!(!remote_firewall_section_visible("tab size"));
 }

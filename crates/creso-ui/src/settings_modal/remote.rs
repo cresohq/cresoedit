@@ -2,9 +2,14 @@
 //! native GPUI QR-code pairing, and paired-device revocation.
 
 mod devices;
+mod firewall;
 mod pairing;
 mod qr;
 mod status;
+
+pub(crate) use self::firewall::{
+    RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
+};
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
 use gpui_kit::component::{
@@ -19,6 +24,7 @@ use gpui_kit::{
 };
 
 use self::devices::render_remote_devices_card;
+use self::firewall::{REMOTE_SERVER_KEYWORDS, render_remote_firewall_banner};
 use self::pairing::render_remote_pairing_card;
 use self::status::render_remote_status_banner;
 use super::SettingsModalState;
@@ -71,21 +77,7 @@ impl CresoWorkspace {
         let muted = cx.theme().muted_foreground;
         let status = RemoteService::status(cx);
 
-        let mut server = SettingsSection::new(
-            "Remote Companion",
-            query,
-            &[
-                "remote",
-                "mobile",
-                "phone",
-                "pwa",
-                "web",
-                "lan",
-                "nginx",
-                "tailscale",
-                "qr",
-            ],
-        );
+        let mut server = SettingsSection::new("Remote Companion", query, REMOTE_SERVER_KEYWORDS);
         server.row(
             "Enable Remote Companion",
             &["remote server", "mobile", "phone", "toggle"],
@@ -107,6 +99,15 @@ impl CresoWorkspace {
         );
         if server.query().is_empty() {
             server.child(render_remote_status_banner(&status, cx));
+            if let Some(firewall_banner) = render_remote_firewall_banner(
+                &settings.remote_firewall,
+                self.config.remote.enabled,
+                self.config.remote.bind_mode,
+                self.config.remote.port,
+                cx,
+            ) {
+                server.child(firewall_banner);
+            }
         }
         let mut pairing = SettingsSection::new(
             "Pair a Phone or Browser",
@@ -326,6 +327,7 @@ impl CresoWorkspace {
     ) {
         self.config.remote.enabled = !self.config.remote.enabled;
         self.persist_config_async(cx);
+        refresh_remote_firewall(self, true, cx);
         cx.notify();
     }
 
@@ -349,6 +351,7 @@ impl CresoWorkspace {
         }
         self.config.remote.bind_mode = mode;
         self.persist_config_async(cx);
+        refresh_remote_firewall(self, true, cx);
         cx.notify();
     }
 
@@ -383,6 +386,7 @@ impl CresoWorkspace {
             }
         }
         self.persist_config_async(cx);
+        refresh_remote_firewall(self, true, cx);
         self.set_info("Saved Remote Companion settings.");
         cx.notify();
     }

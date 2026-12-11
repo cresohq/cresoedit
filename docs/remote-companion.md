@@ -27,10 +27,27 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 
 Works out of the box with zero extra infrastructure:
 
-1. Open **Settings → Remote** (`⌘,`).
+1. Open **Settings → Remote** (`⌘,` on macOS / `Ctrl+,` on Linux).
 2. Turn **Enable Remote Companion** **On**.
 3. Keep **Network access** on **Local Network (LAN)** (`0.0.0.0`) and leave **Public URL** empty.
-4. Click **Show QR Code** and scan it with your phone on the same Wi-Fi network (or enter the one-time code manually at `http://<your-mac-ip>:4789`).
+4. Click **Pair Device** and scan the QR code with your phone on the same Wi-Fi network (or enter the one-time code manually at `http://<your-lan-ip>:4789`).
+
+### Linux firewall
+
+Many Linux distributions enable a host firewall (`ufw` or `firewalld`) with a default-drop incoming policy. If scanning the QR code opens a blank page that hangs or times out, allow the Remote Companion TCP port (default `4789`):
+
+```bash
+# UFW (Ubuntu, Arch/Omarchy, etc.)
+sudo ufw allow 4789/tcp
+# Or restrict to your local subnet (replace with your LAN CIDR):
+sudo ufw allow from 192.168.1.0/24 to any port 4789 proto tcp
+
+# firewalld (Fedora, RHEL, etc.)
+sudo firewall-cmd --add-port=4789/tcp --permanent
+sudo firewall-cmd --reload
+```
+
+When UFW or `firewalld` is active on Linux, **Settings → Remote** also detects it in LAN mode and shows a copyable command with a **Recheck** button.
 
 ---
 
