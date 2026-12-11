@@ -39,6 +39,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - The diff view, hunk staging, commit diffs, and generated commit messages now work when Git is set up with an external diff tool (`diff.external` or `GIT_EXTERNAL_DIFF`, such as difftastic). Hunks of files with a textconv driver can be staged and discarded again.
 - A large push, pull, or fetch in a repository with a Git hook (such as the `pre-push` hook Git LFS and husky install) or Git LFS is no longer stopped after 10 minutes with "Did not finish within 10 minutes" while it is still making progress. It now stops only after 10 minutes without any output, so a quiet hook still gets 10 minutes.
 - Saving a resolved merge conflict or opening blame now refuses file paths that lead outside the repository, such as `missing/../../file` or a path through a symlink that points elsewhere, instead of writing or reading outside the project.
+- The pull request file list now shows the diff of files whose names contain accented letters, quotes, tabs, or backslashes, and of renamed files whose old name contains ` b/`.
 
 ### Editor
 
