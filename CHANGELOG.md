@@ -47,6 +47,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - Projects inside folders named `build`, `dist`, or `target` now pick up disk changes in the editor, Quick Open, and local history.
 - `config.toml` now stores settings such as `ui_scale = 1.1` instead of `1.100000023841858`.
 - An `.editorconfig` with very deeply nested braces in a section name no longer crashes CresoEdit.
+- Go to Definition, `@`/`#` symbol search, and symbol completions no longer offer symbols from a folder that was renamed, moved, or deleted, and they pick up the folder's files at the new place right away. Files ignored by `.gitignore` also stay out of the symbol index when they change on disk.
 
 ### Local history
 
