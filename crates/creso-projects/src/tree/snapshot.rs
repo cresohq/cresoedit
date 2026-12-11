@@ -20,6 +20,9 @@ pub enum FsSnapshot {
         path: PathBuf,
         /// Captured file bytes.
         bytes: Vec<u8>,
+        /// Captured permissions (e.g. the Unix mode), applied again on restore.
+        /// `None` keeps the default permissions of a newly created file.
+        permissions: Option<fs::Permissions>,
     },
     /// Captured symbolic link and its raw link target.
     Symlink {
@@ -34,6 +37,9 @@ pub enum FsSnapshot {
         path: PathBuf,
         /// Captured direct child snapshots.
         children: Vec<Self>,
+        /// Captured permissions (e.g. the Unix mode), applied again after the children are
+        /// restored. `None` keeps the default permissions of a newly created directory.
+        permissions: Option<fs::Permissions>,
     },
 }
 
@@ -97,6 +103,7 @@ fn snapshot_recursive(
         return Ok(Some(FsSnapshot::File {
             path: path.to_path_buf(),
             bytes,
+            permissions: Some(meta.permissions()),
         }));
     }
     if meta.is_dir() {
@@ -111,6 +118,7 @@ fn snapshot_recursive(
         return Ok(Some(FsSnapshot::Dir {
             path: path.to_path_buf(),
             children,
+            permissions: Some(meta.permissions()),
         }));
     }
     Ok(None)
@@ -134,9 +142,20 @@ pub fn restore_snapshot(snapshot: &FsSnapshot, project_root: &Path) -> Result<()
 }
 
 enum ResolvedSnapshot<'a> {
-    File { path: PathBuf, bytes: &'a [u8] },
-    Symlink { path: PathBuf, target: &'a Path },
-    Dir { path: PathBuf, children: Vec<Self> },
+    File {
+        path: PathBuf,
+        bytes: &'a [u8],
+        permissions: Option<&'a fs::Permissions>,
+    },
+    Symlink {
+        path: PathBuf,
+        target: &'a Path,
+    },
+    Dir {
+        path: PathBuf,
+        children: Vec<Self>,
+        permissions: Option<&'a fs::Permissions>,
+    },
 }
 
 impl ResolvedSnapshot<'_> {
@@ -153,15 +172,22 @@ fn resolve_snapshot_paths<'a>(
 ) -> Result<ResolvedSnapshot<'a>, ProjectError> {
     let resolved_path = resolve_destination_entry(snapshot.path(), canonical_root)?;
     match snapshot {
-        FsSnapshot::File { bytes, .. } => Ok(ResolvedSnapshot::File {
+        FsSnapshot::File {
+            bytes, permissions, ..
+        } => Ok(ResolvedSnapshot::File {
             path: resolved_path,
             bytes,
+            permissions: permissions.as_ref(),
         }),
         FsSnapshot::Symlink { target, .. } => Ok(ResolvedSnapshot::Symlink {
             path: resolved_path,
             target,
         }),
-        FsSnapshot::Dir { children, .. } => {
+        FsSnapshot::Dir {
+            children,
+            permissions,
+            ..
+        } => {
             let mut resolved_children = Vec::with_capacity(children.len());
             for child in children {
                 resolved_children.push(resolve_snapshot_paths(child, canonical_root)?);
@@ -169,6 +195,7 @@ fn resolve_snapshot_paths<'a>(
             Ok(ResolvedSnapshot::Dir {
                 path: resolved_path,
                 children: resolved_children,
+                permissions: permissions.as_ref(),
             })
         }
     }
@@ -180,11 +207,16 @@ fn restore_recursive(
 ) -> Result<(), ProjectError> {
     let path = resolve_destination_entry(snapshot.path(), canonical_root)?;
     match snapshot {
-        ResolvedSnapshot::File { bytes, .. } => {
+        ResolvedSnapshot::File {
+            bytes, permissions, ..
+        } => {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;
             }
             fs::write(&path, bytes)?;
+            if let Some(permissions) = permissions {
+                fs::set_permissions(&path, (*permissions).clone())?;
+            }
         }
         ResolvedSnapshot::Symlink { target, .. } => {
             if let Some(parent) = path.parent() {
@@ -192,12 +224,23 @@ fn restore_recursive(
             }
             create_symlink(target, &path)?;
         }
-        ResolvedSnapshot::Dir { children, .. } => {
+        ResolvedSnapshot::Dir {
+            children,
+            permissions,
+            ..
+        } => {
             fs::create_dir_all(&path)?;
             for child in children {
                 restore_recursive(child, canonical_root)?;
+            }
+            // Applied after the children so a read-only directory can still be filled.
+            if let Some(permissions) = permissions {
+                fs::set_permissions(&path, (*permissions).clone())?;
             }
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

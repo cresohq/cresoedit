@@ -13,6 +13,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 - Files matched by a `.ignore` file now count as ignored files everywhere, like in the Explorer: with ignored files shown they appear in Quick Open and `@` mentions, and project search and replace include them when their ignore toggle is off. Go to Definition follows the Explorer setting too: it finds symbols in ignored files while they are shown, and in folders outside Git it skips `.gitignore`d files while they are hidden.
 - Deleting, moving, duplicating, copying, or undoing a symlink in the Explorer now acts on the symlink itself rather than its target, including symlinks to directories, external targets, and dangling links.
+- Undoing a delete in the Explorer restores file and folder permissions, so executable scripts stay executable. Duplicating, copying, or importing a folder keeps the symlinks inside it.
 - **New File** accepts relative paths and creates missing parent folders before opening the file.
 - On Linux, temporary Codex sandbox folders such as `.agents` and `.aws` no longer flash in the file sidebar.
 - On Linux, open tabs, the split layout, search history, and the project list are saved again when a file, folder, or project name is not valid UTF-8; only that one entry is left out.

@@ -658,8 +658,10 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
             FsSnapshot::File {
                 path: canonical_root.join("crafted/escape/escaped.txt"),
                 bytes: b"nope".to_vec(),
+                permissions: None,
             },
         ],
+        permissions: None,
     };
     assert!(matches!(
         restore_snapshot(&crafted, &root),
