@@ -1,5 +1,3 @@
-use std::process::Command;
-
 use tracing::debug;
 
 use super::GitRepo;
@@ -19,7 +17,7 @@ impl GitRepo {
         let _ = self.resolve_inside_repo(rel_path)?;
         debug!(repo = %self.root.display(), path = rel_path, "Executing git blame");
 
-        let output = Command::new("git")
+        let output = super::new_git_command()
             .arg("-C")
             .arg(&self.root)
             .env("LC_ALL", "C")

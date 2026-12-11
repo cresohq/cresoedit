@@ -93,7 +93,7 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
                 .map(|tracked| (tracked.window_id, tracked.handle, tracked.workspace.clone()))
                 .collect()
         });
-    crate::remote_bridge::RemoteService::shutdown(cx);
+    let remote_stopped = crate::remote_bridge::RemoteService::shutdown(cx);
     crate::agent_registry::AgentRegistry::shutdown_all(cx);
 
     let mut refreshed_windows: Vec<(WindowId, WindowSession)> =
@@ -177,6 +177,9 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         }
         // Last: the quit gets little time, and the backups were mostly written before.
         let _ = backups_flushed.recv().await;
+        if let Some(remote_stopped) = remote_stopped {
+            let _ = remote_stopped.recv().await;
+        }
     })
 }
 

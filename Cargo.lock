@@ -1721,6 +1721,7 @@ version = "2.7.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
+ "creso-core",
  "dirs 6.0.0",
  "hex",
  "image",
@@ -1788,6 +1789,7 @@ dependencies = [
 name = "creso-extensions"
 version = "2.7.0"
 dependencies = [
+ "creso-core",
  "creso-extension-api",
  "dirs 6.0.0",
  "ring",
@@ -1810,6 +1812,7 @@ dependencies = [
 name = "creso-git"
 version = "2.7.0"
 dependencies = [
+ "creso-core",
  "rustix 1.1.6",
  "similar",
  "tempfile",
@@ -1821,6 +1824,7 @@ dependencies = [
 name = "creso-github"
 version = "2.7.0"
 dependencies = [
+ "creso-core",
  "dirs 6.0.0",
  "proptest",
  "serde",
@@ -1973,6 +1977,7 @@ dependencies = [
 name = "creso-terminal"
 version = "2.7.0"
 dependencies = [
+ "creso-core",
  "portable-pty",
  "proptest",
  "thiserror 2.0.21",
@@ -2023,6 +2028,7 @@ dependencies = [
 name = "creso-update"
 version = "2.7.0"
 dependencies = [
+ "creso-core",
  "semver",
  "serde",
  "serde_json",

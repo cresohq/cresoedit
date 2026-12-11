@@ -4,9 +4,11 @@ mod explorer;
 mod file_create;
 mod import;
 mod index;
+mod snapshot;
 
 use std::collections::HashSet;
 use std::fs;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use creso_core::LanguageId;
@@ -19,6 +21,7 @@ pub use import::{import_bytes_into_dir, import_entry_into_dir};
 pub use index::{
     DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_files, scan_project_tree,
 };
+pub use snapshot::{FsSnapshot, restore_snapshot, snapshot_entry};
 
 use crate::ProjectError;
 
@@ -140,6 +143,127 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
     }
 }
 
+/// Returns `true` if a directory entry exists at `path`, including dangling symlinks.
+fn entry_exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn canonicalize_root(project_root: &Path) -> PathBuf {
+    project_root
+        .canonicalize()
+        .unwrap_or_else(|_| project_root.to_path_buf())
+}
+
+fn is_normal_final_component(path: &Path) -> bool {
+    path.file_name().is_some()
+        && matches!(path.components().next_back(), Some(Component::Normal(_)))
+}
+
+fn parent_dir_or_cwd(path: &Path) -> Option<&Path> {
+    path.parent().map(|parent| {
+        if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        }
+    })
+}
+
+/// Resolves `path` strictly within `canonical_root` by canonicalizing only its parent directory
+/// and keeping the final path component, so symlinks in the last component are not followed.
+fn resolve_entry(path: &Path, canonical_root: &Path) -> Result<PathBuf, ProjectError> {
+    if !is_normal_final_component(path) {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    }
+    let Some(name) = path.file_name() else {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    };
+    let Some(parent) = parent_dir_or_cwd(path) else {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    };
+    let canonical_parent = parent.canonicalize()?;
+    let resolved = canonical_parent.join(name);
+    if resolved == canonical_root || !resolved.starts_with(canonical_root) {
+        return Err(ProjectError::OutsideProjectRoot(resolved));
+    }
+    Ok(resolved)
+}
+
+/// Resolves a destination path strictly within `canonical_root` without following a symlink in
+/// the final component. Intermediate parent directories need not exist yet; the deepest existing
+/// ancestor is canonicalized and remaining segments must be normal path components.
+fn resolve_destination_entry(path: &Path, canonical_root: &Path) -> Result<PathBuf, ProjectError> {
+    if !is_normal_final_component(path) {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    }
+    let Some(name) = path.file_name() else {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    };
+    let Some(parent) = parent_dir_or_cwd(path) else {
+        return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+    };
+
+    if let Ok(canonical_parent) = parent.canonicalize() {
+        let resolved = canonical_parent.join(name);
+        if resolved == canonical_root || !resolved.starts_with(canonical_root) {
+            return Err(ProjectError::OutsideProjectRoot(resolved));
+        }
+        return Ok(resolved);
+    }
+
+    let mut missing_segments = vec![name.to_os_string()];
+    let mut cursor = parent;
+    let canonical_ancestor = loop {
+        if let Ok(canonical) = cursor.canonicalize() {
+            break canonical;
+        }
+        if entry_exists(cursor) {
+            return Err(ProjectError::InvalidDirectory(cursor.to_path_buf()));
+        }
+        if !is_normal_final_component(cursor) {
+            return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+        }
+        let Some(seg) = cursor.file_name() else {
+            return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+        };
+        missing_segments.push(seg.to_os_string());
+        let Some(next_parent) = parent_dir_or_cwd(cursor) else {
+            return Err(ProjectError::OutsideProjectRoot(path.to_path_buf()));
+        };
+        cursor = next_parent;
+    };
+
+    let mut resolved = canonical_ancestor;
+    for seg in missing_segments.into_iter().rev() {
+        resolved.push(seg);
+    }
+    if resolved == canonical_root || !resolved.starts_with(canonical_root) {
+        return Err(ProjectError::OutsideProjectRoot(resolved));
+    }
+    Ok(resolved)
+}
+
+fn create_symlink(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (target, link);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "symlinks are not supported on this platform",
+        ))
+    }
+}
+
+fn copy_symlink(source: &Path, target: &Path) -> Result<(), ProjectError> {
+    let link_target = fs::read_link(source)?;
+    create_symlink(&link_target, target)?;
+    Ok(())
+}
+
 /// Creates a new directory inside `parent_dir`.
 ///
 /// # Errors
@@ -148,14 +272,16 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
 pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, ProjectError> {
     let clean = validate_entry_name(name)?;
     let target = parent_dir.join(clean);
-    if target.exists() {
-        return Err(ProjectError::AlreadyExists(target));
+    match fs::create_dir(&target) {
+        Ok(()) => Ok(target),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+            Err(ProjectError::AlreadyExists(target))
+        }
+        Err(err) => Err(err.into()),
     }
-    fs::create_dir(&target)?;
-    Ok(target)
 }
 
-/// Renames an existing file or directory within the same parent folder.
+/// Renames an existing file, symlink, or directory within the same parent folder.
 ///
 /// # Errors
 ///
@@ -166,34 +292,31 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
         .parent()
         .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;
     let target = parent.join(clean);
-    if target.exists() {
+    if entry_exists(&target) {
         return Err(ProjectError::AlreadyExists(target));
     }
     fs::rename(from, &target)?;
     Ok(target)
 }
 
-/// Deletes a file or directory strictly inside `project_root`.
+/// Deletes a file, symlink, or directory strictly inside `project_root`.
 ///
-/// Refuses to delete `project_root` itself or any path resolving outside it.
+/// Symlinks are removed without following their target (including symlinks to directories,
+/// symlinks pointing outside `project_root`, and dangling symlinks). Refuses to delete
+/// `project_root` itself or any path resolving outside it.
 ///
 /// # Errors
 ///
 /// Returns [`ProjectError::OutsideProjectRoot`] if the safety check fails, or [`ProjectError::Io`].
 pub fn delete_entry(target: &Path, project_root: &Path) -> Result<(), ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_target = target.canonicalize()?;
+    let canonical_root = canonicalize_root(project_root);
+    let resolved_target = resolve_entry(target, &canonical_root)?;
+    let meta = fs::symlink_metadata(&resolved_target)?;
 
-    if canonical_target == canonical_root || !canonical_target.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_target));
-    }
-
-    if canonical_target.is_dir() {
-        fs::remove_dir_all(&canonical_target)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(&resolved_target)?;
     } else {
-        fs::remove_file(&canonical_target)?;
+        fs::remove_file(&resolved_target)?;
     }
     Ok(())
 }
@@ -220,8 +343,12 @@ pub fn relative_display_path(path: &Path, project_root: &Path) -> String {
 /// Maximum collision-avoidance suffix attempts when duplicating an entry.
 const MAX_DUPLICATE_ATTEMPTS: usize = 10_000;
 
-/// Duplicates a file or directory into the same parent folder using a non-colliding sibling name
-/// (e.g., `main.rs` -> `main copy.rs`, `main copy 2.rs`), strictly within `project_root`.
+/// Duplicates a file, symlink, or directory into the same parent folder using a non-colliding
+/// sibling name (e.g., `main.rs` -> `main copy.rs`, `main copy 2.rs`), strictly within
+/// `project_root`.
+///
+/// Symlinks are duplicated as symlinks preserving their raw link target rather than copying the
+/// target entry.
 ///
 /// # Errors
 ///
@@ -229,35 +356,36 @@ const MAX_DUPLICATE_ATTEMPTS: usize = 10_000;
 /// it, [`ProjectError::AlreadyExists`] if no free sibling name can be allocated, or
 /// [`ProjectError::Io`] on filesystem failure.
 pub fn duplicate_entry(source: &Path, project_root: &Path) -> Result<PathBuf, ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_source = source.canonicalize()?;
+    let canonical_root = canonicalize_root(project_root);
+    let resolved_source = resolve_entry(source, &canonical_root)?;
+    let meta = fs::symlink_metadata(&resolved_source)?;
 
-    if canonical_source == canonical_root || !canonical_source.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_source));
-    }
-
-    let parent = canonical_source
+    let parent = resolved_source
         .parent()
-        .ok_or_else(|| ProjectError::InvalidDirectory(canonical_source.clone()))?;
-    let source_name = canonical_source
+        .ok_or_else(|| ProjectError::InvalidDirectory(resolved_source.clone()))?;
+    let source_name = resolved_source
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| ProjectError::InvalidEntryName(canonical_source.display().to_string()))?;
-    let is_dir = canonical_source.is_dir();
+        .ok_or_else(|| ProjectError::InvalidEntryName(resolved_source.display().to_string()))?;
+    let is_symlink = meta.file_type().is_symlink();
+    let is_dir = meta.is_dir();
 
     let target = next_duplicate_path(parent, source_name, is_dir)?;
-    if is_dir {
-        copy_dir_recursive(&canonical_source, &target)?;
+    if is_symlink {
+        copy_symlink(&resolved_source, &target)?;
+    } else if is_dir {
+        copy_dir_recursive(&resolved_source, &target)?;
     } else {
-        fs::copy(&canonical_source, &target)?;
+        fs::copy(&resolved_source, &target)?;
     }
     Ok(target)
 }
 
-/// Copies a file or directory `source` into `target_dir` inside `project_root`,
+/// Copies a file, symlink, or directory `source` into `target_dir` inside `project_root`,
 /// allocating a unique filename (`name copy`, `name copy 2`, …) if a collision exists.
+///
+/// Symlinks are copied as symlinks preserving their raw link target rather than copying the
+/// target entry.
 ///
 /// # Errors
 ///
@@ -269,50 +397,49 @@ pub fn copy_entry_into_dir(
     target_dir: &Path,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_source = source.canonicalize()?;
+    let canonical_root = canonicalize_root(project_root);
+    let resolved_source = resolve_entry(source, &canonical_root)?;
+    let meta = fs::symlink_metadata(&resolved_source)?;
     let canonical_target_dir = target_dir.canonicalize()?;
 
-    if canonical_source == canonical_root || !canonical_source.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_source));
-    }
     if !canonical_target_dir.starts_with(&canonical_root) {
         return Err(ProjectError::OutsideProjectRoot(canonical_target_dir));
     }
     if !canonical_target_dir.is_dir() {
         return Err(ProjectError::InvalidDirectory(canonical_target_dir));
     }
-    if canonical_source.is_dir() && canonical_target_dir.starts_with(&canonical_source) {
+    let is_symlink = meta.file_type().is_symlink();
+    let is_dir = meta.is_dir();
+    if is_dir && canonical_target_dir.starts_with(&resolved_source) {
         return Err(ProjectError::InvalidDirectory(canonical_target_dir));
     }
 
-    let source_name = canonical_source
+    let source_name = resolved_source
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| ProjectError::InvalidEntryName(canonical_source.display().to_string()))?;
-    let is_dir = canonical_source.is_dir();
+        .ok_or_else(|| ProjectError::InvalidEntryName(resolved_source.display().to_string()))?;
 
     let direct_target = canonical_target_dir.join(source_name);
-    let target = if direct_target.exists() {
+    let target = if entry_exists(&direct_target) {
         next_duplicate_path(&canonical_target_dir, source_name, is_dir)?
     } else {
         direct_target
     };
 
-    if is_dir {
-        copy_dir_recursive(&canonical_source, &target)?;
+    if is_symlink {
+        copy_symlink(&resolved_source, &target)?;
+    } else if is_dir {
+        copy_dir_recursive(&resolved_source, &target)?;
     } else {
-        fs::copy(&canonical_source, &target)?;
+        fs::copy(&resolved_source, &target)?;
     }
     Ok(target)
 }
 
-/// Moves a file or directory `source` into `target_dir` strictly inside `project_root`.
+/// Moves a file, symlink, or directory `source` into `target_dir` strictly inside `project_root`.
 ///
-/// Returns `Ok(canonical_source)` unchanged when `source` is already a direct child of
-/// `target_dir`.
+/// Symlinks are moved as symlinks without following their target. Returns `Ok(resolved_source)`
+/// unchanged when `source` is already a direct child of `target_dir`.
 ///
 /// # Errors
 ///
@@ -325,37 +452,33 @@ pub fn move_entry_into_dir(
     target_dir: &Path,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_source = source.canonicalize()?;
+    let canonical_root = canonicalize_root(project_root);
+    let resolved_source = resolve_entry(source, &canonical_root)?;
+    let meta = fs::symlink_metadata(&resolved_source)?;
     let canonical_target_dir = target_dir.canonicalize()?;
 
-    if canonical_source == canonical_root || !canonical_source.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_source));
-    }
     if !canonical_target_dir.starts_with(&canonical_root) {
         return Err(ProjectError::OutsideProjectRoot(canonical_target_dir));
     }
     if !canonical_target_dir.is_dir() {
         return Err(ProjectError::InvalidDirectory(canonical_target_dir));
     }
-    if canonical_source.is_dir() && canonical_target_dir.starts_with(&canonical_source) {
+    if meta.is_dir() && canonical_target_dir.starts_with(&resolved_source) {
         return Err(ProjectError::InvalidDirectory(canonical_target_dir));
     }
-    if canonical_source.parent() == Some(canonical_target_dir.as_path()) {
-        return Ok(canonical_source);
+    if resolved_source.parent() == Some(canonical_target_dir.as_path()) {
+        return Ok(resolved_source);
     }
 
-    let source_name = canonical_source
+    let source_name = resolved_source
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| ProjectError::InvalidEntryName(canonical_source.display().to_string()))?;
+        .ok_or_else(|| ProjectError::InvalidEntryName(resolved_source.display().to_string()))?;
     let target = canonical_target_dir.join(source_name);
-    if target.exists() {
+    if entry_exists(&target) {
         return Err(ProjectError::AlreadyExists(target));
     }
-    fs::rename(&canonical_source, &target)?;
+    fs::rename(&resolved_source, &target)?;
     Ok(target)
 }
 
@@ -366,7 +489,7 @@ fn next_duplicate_path(
 ) -> Result<PathBuf, ProjectError> {
     (1..=MAX_DUPLICATE_ATTEMPTS)
         .map(|attempt| duplicate_path(parent, source_name, is_dir, attempt))
-        .find(|candidate| !candidate.exists())
+        .find(|candidate| !entry_exists(candidate))
         .ok_or_else(|| ProjectError::AlreadyExists(parent.join(source_name)))
 }
 
@@ -394,151 +517,31 @@ fn duplicate_path(parent: &Path, source_name: &str, is_dir: bool, attempt: usize
     parent.join(candidate)
 }
 
-/// Maximum total bytes captured in memory for a single sidebar undo snapshot (16 MiB).
-const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
-
-/// In-memory snapshot of a file or directory tree used to support sidebar Undo/Redo.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FsSnapshot {
-    /// Captured regular file content.
-    File { path: PathBuf, bytes: Vec<u8> },
-    /// Captured directory and its direct children.
-    Dir { path: PathBuf, children: Vec<Self> },
-}
-
-impl FsSnapshot {
-    /// Returns the root path of this snapshot.
-    pub fn path(&self) -> &Path {
-        match self {
-            Self::File { path, .. } | Self::Dir { path, .. } => path,
-        }
-    }
-}
-
-/// Captures an in-memory snapshot of `target` (within `project_root`) up to a safe byte cap so
-/// sidebar delete/create actions can be undone cleanly with `Cmd+Z`.
-///
-/// Returns `Ok(None)` if `target` does not exist or exceeds the in-memory snapshot limit.
-///
-/// # Errors
-///
-/// Returns [`ProjectError::OutsideProjectRoot`] if `target` lies outside `project_root`, or
-/// [`ProjectError::Io`] on filesystem failure.
-pub fn snapshot_entry(
-    target: &Path,
-    project_root: &Path,
-) -> Result<Option<FsSnapshot>, ProjectError> {
-    if !target.exists() {
-        return Ok(None);
-    }
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_target = target.canonicalize()?;
-    if canonical_target == canonical_root || !canonical_target.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_target));
-    }
-    let mut remaining = MAX_SNAPSHOT_BYTES;
-    snapshot_recursive(&canonical_target, &mut remaining)
-}
-
-fn snapshot_recursive(
-    path: &Path,
-    remaining: &mut usize,
-) -> Result<Option<FsSnapshot>, ProjectError> {
-    let meta = fs::symlink_metadata(path)?;
-    if meta.is_file() {
-        let len = usize::try_from(meta.len()).unwrap_or(usize::MAX);
-        if len > *remaining {
-            return Ok(None);
-        }
-        let bytes = fs::read(path)?;
-        *remaining = remaining.saturating_sub(bytes.len());
-        return Ok(Some(FsSnapshot::File {
-            path: path.to_path_buf(),
-            bytes,
-        }));
-    }
-    if meta.is_dir() {
-        let mut children = Vec::new();
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            let Some(child) = snapshot_recursive(&entry.path(), remaining)? else {
-                return Ok(None);
-            };
-            children.push(child);
-        }
-        return Ok(Some(FsSnapshot::Dir {
-            path: path.to_path_buf(),
-            children,
-        }));
-    }
-    Ok(None)
-}
-
-/// Restores a previously captured [`FsSnapshot`] back to disk strictly inside `project_root`.
-///
-/// # Errors
-///
-/// Returns [`ProjectError::OutsideProjectRoot`] if any snapshot path escapes `project_root`,
-/// [`ProjectError::AlreadyExists`] if the root path already exists, or [`ProjectError::Io`].
-pub fn restore_snapshot(snapshot: &FsSnapshot, project_root: &Path) -> Result<(), ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let target = snapshot.path();
-    if !target.starts_with(&canonical_root) || target == canonical_root {
-        return Err(ProjectError::OutsideProjectRoot(target.to_path_buf()));
-    }
-    if target.exists() {
-        return Err(ProjectError::AlreadyExists(target.to_path_buf()));
-    }
-    restore_recursive(snapshot)
-}
-
-fn restore_recursive(snapshot: &FsSnapshot) -> Result<(), ProjectError> {
-    match snapshot {
-        FsSnapshot::File { path, bytes } => {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(path, bytes)?;
-        }
-        FsSnapshot::Dir { path, children } => {
-            fs::create_dir_all(path)?;
-            for child in children {
-                restore_recursive(child)?;
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Moves `from` to exact destination path `to` strictly within `project_root` (used by sidebar
 /// Undo/Redo for renames and moves).
 ///
+/// Symlinks are moved as symlinks without following their target.
+///
 /// # Errors
 ///
-/// Returns [`ProjectError::OutsideProjectRoot`], [`ProjectError::AlreadyExists`], or
-/// [`ProjectError::Io`].
+/// Returns [`ProjectError::OutsideProjectRoot`], [`ProjectError::InvalidDirectory`],
+/// [`ProjectError::AlreadyExists`], or [`ProjectError::Io`].
 pub fn move_entry_exact(from: &Path, to: &Path, project_root: &Path) -> Result<(), ProjectError> {
-    let canonical_root = project_root
-        .canonicalize()
-        .unwrap_or_else(|_| project_root.to_path_buf());
-    let canonical_from = from.canonicalize()?;
-    if canonical_from == canonical_root || !canonical_from.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_from));
+    let canonical_root = canonicalize_root(project_root);
+    let resolved_from = resolve_entry(from, &canonical_root)?;
+    let meta = fs::symlink_metadata(&resolved_from)?;
+    let resolved_to = resolve_destination_entry(to, &canonical_root)?;
+
+    if meta.is_dir() && resolved_to.starts_with(&resolved_from) {
+        return Err(ProjectError::InvalidDirectory(resolved_to));
     }
-    if !to.starts_with(&canonical_root) || to == canonical_root {
-        return Err(ProjectError::OutsideProjectRoot(to.to_path_buf()));
+    if entry_exists(&resolved_to) {
+        return Err(ProjectError::AlreadyExists(resolved_to));
     }
-    if to.exists() {
-        return Err(ProjectError::AlreadyExists(to.to_path_buf()));
-    }
-    if let Some(parent) = to.parent() {
+    if let Some(parent) = resolved_to.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::rename(&canonical_from, to)?;
+    fs::rename(&resolved_from, &resolved_to)?;
     Ok(())
 }
 
@@ -553,7 +556,9 @@ fn copy_dir_contents(source: &Path, target: &Path) -> Result<(), ProjectError> {
         let file_type = entry.file_type()?;
         let src_path = entry.path();
         let dst_path = target.join(entry.file_name());
-        if file_type.is_dir() {
+        if file_type.is_symlink() {
+            copy_symlink(&src_path, &dst_path)?;
+        } else if file_type.is_dir() {
             copy_dir_recursive(&src_path, &dst_path)?;
         } else if file_type.is_file() {
             fs::copy(&src_path, &dst_path)?;

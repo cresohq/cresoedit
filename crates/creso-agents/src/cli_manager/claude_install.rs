@@ -230,37 +230,37 @@ pub(super) fn install_from_archive(
 
 fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Result<(), String> {
     let path_env = enriched_path_env();
+    let archive_cmd = |program: &str| {
+        let mut cmd = Command::new(program);
+        creso_core::child_env::sanitize(&mut cmd);
+        cmd.env("PATH", &path_env).stdin(Stdio::null());
+        cmd
+    };
     let output = if asset_name.ends_with(".tar.gz") {
-        Command::new("tar")
+        archive_cmd("tar")
             .arg("-xzf")
             .arg(archive_path)
             .arg("-C")
             .arg(dest_dir)
-            .env("PATH", &path_env)
-            .stdin(Stdio::null())
             .output()
             .map_err(|err| format!("Failed to launch tar: {err}"))?
     } else if Path::new(asset_name)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
     {
-        match Command::new("unzip")
+        match archive_cmd("unzip")
             .arg("-oq")
             .arg(archive_path)
             .arg("-d")
             .arg(dest_dir)
-            .env("PATH", &path_env)
-            .stdin(Stdio::null())
             .output()
         {
             Ok(out) => out,
-            Err(_) => Command::new("tar")
+            Err(_) => archive_cmd("tar")
                 .arg("-xf")
                 .arg(archive_path)
                 .arg("-C")
                 .arg(dest_dir)
-                .env("PATH", &path_env)
-                .stdin(Stdio::null())
                 .output()
                 .map_err(|err| format!("Failed to extract zip archive with unzip or tar: {err}"))?,
         }

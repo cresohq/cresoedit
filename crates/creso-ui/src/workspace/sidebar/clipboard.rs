@@ -58,7 +58,10 @@ impl ExplorerPaste {
 fn paste_destination(root: &Path, selection: Option<&Path>) -> PathBuf {
     selection.map_or_else(
         || root.to_path_buf(),
-        |path| sidebar_drop_destination(path, path.is_dir()),
+        |path| {
+            let is_dir = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+            sidebar_drop_destination(path, is_dir)
+        },
     )
 }
 
@@ -224,6 +227,25 @@ mod tests {
         assert!(paste.import(&root, &root, &mut created).is_err());
         assert_eq!(created, [root.canonicalize()?.join("notes.txt")]);
         assert_eq!(fs::read_to_string(root.join("notes.txt"))?, "Finder notes");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn paste_destination_does_not_follow_directory_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("repo");
+        let real_dir = root.join("docs");
+        let outside_dir = temp.path().join("outside");
+        fs::create_dir_all(&real_dir)?;
+        fs::create_dir_all(&outside_dir)?;
+        let internal_link = root.join("docs_link");
+        let external_link = root.join("outside_link");
+        std::os::unix::fs::symlink(&real_dir, &internal_link)?;
+        std::os::unix::fs::symlink(&outside_dir, &external_link)?;
+        assert_eq!(paste_destination(&root, Some(&internal_link)), root);
+        assert_eq!(paste_destination(&root, Some(&external_link)), root);
         Ok(())
     }
 }

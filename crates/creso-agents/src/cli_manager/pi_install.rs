@@ -232,7 +232,9 @@ fn download_tarball(agent: &ureq::Agent, url: &str, dest: &Path) -> Result<(), S
 fn extract_npm_tarball(archive: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest)
         .map_err(|err| format!("Failed to create {}: {err}", dest.display()))?;
-    let output = Command::new("tar")
+    let mut cmd = Command::new("tar");
+    creso_core::child_env::sanitize(&mut cmd);
+    let output = cmd
         .arg("-xzf")
         .arg(archive)
         .arg("--strip-components=1")

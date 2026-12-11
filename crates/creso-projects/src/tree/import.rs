@@ -6,10 +6,16 @@ use std::path::{Path, PathBuf};
 
 use tempfile::{Builder, NamedTempFile};
 
-use super::{MAX_DUPLICATE_ATTEMPTS, copy_dir_contents, duplicate_path, validate_entry_name};
+use super::{
+    MAX_DUPLICATE_ATTEMPTS, copy_dir_contents, create_symlink, duplicate_path, entry_exists,
+    is_normal_final_component, parent_dir_or_cwd, validate_entry_name,
+};
 use crate::ProjectError;
 
-/// Copies a file or directory into the project, adding a copy suffix on name collisions.
+/// Copies a file, symlink, or directory into the project, adding a copy suffix on name collisions.
+///
+/// Symlinks (including symlinks to directories and dangling symlinks) are imported as symlinks
+/// preserving their raw link target rather than following them.
 ///
 /// # Errors
 ///
@@ -22,16 +28,26 @@ pub fn import_entry_into_dir(
 ) -> Result<PathBuf, ProjectError> {
     let root = project_root.canonicalize()?;
     let target_dir = import_directory(target_dir, &root)?;
-    let source = source.canonicalize()?;
-    let is_dir = source.is_dir();
-    if source == root || (is_dir && target_dir.starts_with(&source)) {
-        return Err(ProjectError::InvalidDirectory(source));
+    let source = resolve_import_source(source)?;
+    let meta = fs::symlink_metadata(&source)?;
+    let is_symlink = meta.file_type().is_symlink();
+    let is_dir = meta.is_dir();
+
+    if is_dir {
+        let canonical_source = source.canonicalize()?;
+        if canonical_source == root || target_dir.starts_with(&canonical_source) {
+            return Err(ProjectError::InvalidDirectory(canonical_source));
+        }
     }
+
     let name = source
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| ProjectError::InvalidEntryName(source.display().to_string()))?;
 
+    if is_symlink {
+        return import_symlink(&source, &target_dir, name);
+    }
     if is_dir {
         return import_directory_contents(&source, &target_dir, name);
     }
@@ -58,6 +74,30 @@ pub fn import_bytes_into_dir(
     let mut temp = import_temp_file(&target_dir)?;
     temp.write_all(bytes)?;
     persist_import(temp, &target_dir, name)
+}
+
+fn resolve_import_source(source: &Path) -> Result<PathBuf, ProjectError> {
+    if is_normal_final_component(source)
+        && let (Some(name), Some(parent)) = (source.file_name(), parent_dir_or_cwd(source))
+    {
+        return Ok(parent.canonicalize()?.join(name));
+    }
+    Ok(source.canonicalize()?)
+}
+
+fn import_symlink(source: &Path, target_dir: &Path, name: &str) -> Result<PathBuf, ProjectError> {
+    let link_target = fs::read_link(source)?;
+    for path in import_candidates(target_dir, name, false) {
+        if entry_exists(&path) {
+            continue;
+        }
+        match create_symlink(&link_target, &path) {
+            Ok(()) => return Ok(path),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Err(ProjectError::AlreadyExists(target_dir.join(name)))
 }
 
 fn import_directory(target_dir: &Path, root: &Path) -> Result<PathBuf, ProjectError> {
@@ -122,44 +162,4 @@ fn import_candidates<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clipboard_bytes_create_unique_files_and_stay_inside_the_project()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let temp = tempfile::tempdir()?;
-        let root = temp.path().join("repo").join("screens");
-        fs::create_dir_all(&root)?;
-        let first = import_bytes_into_dir(b"first", "Screenshot.png", &root, &root)?;
-        let second = import_bytes_into_dir(b"second", "Screenshot.png", &root, &root)?;
-
-        assert_eq!(first, root.canonicalize()?.join("Screenshot.png"));
-        assert_eq!(second, root.canonicalize()?.join("Screenshot copy.png"));
-        assert_eq!(fs::read(first)?, b"first");
-        assert_eq!(fs::read(second)?, b"second");
-        assert_eq!(fs::read_dir(&root)?.count(), 2);
-        assert!(import_bytes_into_dir(b"third", "../outside.png", &root, &root).is_err());
-        assert!(import_bytes_into_dir(b"third", "outside.png", temp.path(), &root).is_err());
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn importing_a_file_cannot_follow_a_dangling_destination_symlink()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let temp = tempfile::tempdir()?;
-        let root = temp.path().join("repo");
-        fs::create_dir(&root)?;
-        let outside_target = temp.path().join("outside.txt");
-        let source = temp.path().join("notes.txt");
-        fs::write(&source, "copied from Finder")?;
-        std::os::unix::fs::symlink(&outside_target, root.join("notes.txt"))?;
-
-        let copied = import_entry_into_dir(&source, &root, &root)?;
-        assert_eq!(copied, root.canonicalize()?.join("notes copy.txt"));
-        assert_eq!(fs::read_to_string(copied)?, "copied from Finder");
-        assert!(!outside_target.exists());
-        Ok(())
-    }
-}
+mod tests;

@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 async-channel.workspace = true
 base64 = "0.22"
+creso-core.workspace = true
 dirs.workspace = true
 hex.workspace = true
 image.workspace = true

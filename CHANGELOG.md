@@ -7,11 +7,13 @@ new version heading.
 
 ### Explorer
 
+- Deleting, moving, duplicating, copying, or undoing a symlink in the Explorer now acts on the symlink itself rather than its target, including symlinks to directories, external targets, and dangling links.
 - **New File** accepts relative paths and creates missing parent folders before opening the file.
 - On Linux, temporary Codex sandbox folders such as `.agents` and `.aws` no longer flash in the file sidebar.
 
 ### Agents
 
+- Approval mode **Auto** now checks structured tool kinds, workspace-bounded file paths, and a hardened shell command allowlist instead of matching keywords in tool titles or approving unverified paths and dangerous command flags.
 - Ordinary agent chats (on desktop and in the Remote Companion, as well as non-Pilot unattended runs like PR reviews) now automatically wait and send `continue` in the same chat when they hit a usage limit with a known reset time (from provider quota telemetry or parsed from the agent's error or reply). While waiting, both desktop and Companion show when the chat will continue with a button to cancel it, and the wait survives closing the project's window while CresoEdit runs. Configurable via **Continue after usage limit** in Settings → Agents (on by default).
 - Live account usage and rate-limit windows now appear in the chat footer (with reset countdowns and a manual refresh button — including on parked or restored chats, and for custom Claude Code `CLAUDE_CONFIG_DIR` Keychain profiles on macOS) for Antigravity (`agy -p /usage`), Claude Code, Cursor, GitHub Copilot, Grok, and OpenCode Go alongside Codex, and Codex now also displays multi-bucket model limits and Business spend caps.
 - Claude Code installs and updates its ACP adapter (`claude-agent-acp`) directly from official standalone GitHub releases instead of requiring `npm` / Node.js. When the `claude` CLI is already installed on your system, Settings → Agents detects your existing Claude sign-in immediately, lets you sign in via `claude`, and explains that only the ACP adapter needs to be installed.
@@ -37,7 +39,16 @@ new version heading.
 
 ### Terminal
 
+- In the Linux AppImage, shells, tasks, agents, formatters, and external terminals no longer inherit the AppImage runtime variables (`ARGV0`, `APPIMAGE`, `APPDIR`, `OWD`), so `cargo`, `rustc`, and other `argv[0]`-sensitive shims work properly in `zsh` and agent subshells while in-app AppImage updates continue to detect the running package.
 - With Linux Ctrl shortcuts, `Ctrl+V` (and `Shift+Insert`) now pastes into the integrated terminal, and `Ctrl+C` (plus `Ctrl+Insert`) copies when text is selected while still sending `SIGINT` when nothing is selected — so both standard `Ctrl+C`/`Ctrl+V` and desktop universal copy/paste shortcuts (like Omarchy's `Super+C`/`Super+V`) work alongside `Ctrl+Shift+C`/`Ctrl+Shift+V`.
+
+### Remote Companion
+
+- Turning off Remote Companion, changing its settings, or quitting CresoEdit no longer freezes the app when a client has an unanswered request or an incomplete HTTP connection.
+
+### Creso Pilot
+
+- Rapidly changing Creso Pilot settings no longer corrupts `settings.json` or overwrites newer settings with older ones.
 
 ### Extensions
 

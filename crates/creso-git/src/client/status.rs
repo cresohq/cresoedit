@@ -1,6 +1,6 @@
 use super::GitRepo;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::parser::parse_porcelain_v2_z;
 use crate::{GitError, RepoSummary};
@@ -22,7 +22,7 @@ impl GitRepo {
 
     /// Returns `true` when `git rev-parse -q --verify <rev>` succeeds.
     fn rev_exists(&self, rev: &str) -> bool {
-        Command::new("git")
+        super::new_git_command()
             .arg("-C")
             .arg(&self.root)
             .stdin(Stdio::null())
