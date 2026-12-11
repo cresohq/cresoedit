@@ -1745,6 +1745,7 @@ dependencies = [
  "anyhow",
  "creso-core",
  "creso-ui",
+ "tempfile",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

@@ -1,5 +1,6 @@
 //! Binary entrypoint for CresoEdit.
 
+mod logging;
 #[cfg(debug_assertions)]
 mod render_counts;
 
@@ -8,7 +9,6 @@ use std::panic;
 use std::sync::Arc;
 
 use anyhow::Result;
-use creso_core::bug_report::APP_LOG_NAME;
 use creso_core::{AppConfig, LogLevel, ensure_logs_dir, write_crash_report};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::EnvFilter;
@@ -36,15 +36,24 @@ fn init_logging(config_level: LogLevel) -> Option<WorkerGuard> {
         .with_target(true);
 
     let file_layer_and_guard = match ensure_logs_dir() {
-        Ok(dir) => {
-            let appender = tracing_appender::rolling::daily(dir, APP_LOG_NAME);
-            let (non_blocking, guard) = tracing_appender::non_blocking(appender);
-            let layer = tracing_subscriber::fmt::layer()
-                .with_writer(non_blocking)
-                .with_ansi(false)
-                .with_target(true);
-            Some((layer, guard))
-        }
+        Ok(dir) => match logging::build_file_appender(&dir) {
+            Ok(appender) => {
+                let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+                let layer = tracing_subscriber::fmt::layer()
+                    .with_writer(non_blocking)
+                    .with_ansi(false)
+                    .with_target(true);
+                Some((layer, guard))
+            }
+            Err(err) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "cresoedit: could not open log file in {}: {err}",
+                    dir.display()
+                );
+                None
+            }
+        },
         Err(err) => {
             let _ = writeln!(
                 io::stderr(),
@@ -87,10 +96,11 @@ fn install_panic_hook() {
 }
 
 fn main() -> Result<()> {
+    // Install the panic hook first so a failure during setup still leaves a crash report.
+    install_panic_hook();
     // Read once: the log level comes from it, and the UI starts with it.
     let loaded = AppConfig::load_default_or_default();
     let _log_guard = init_logging(loaded.config.log_level);
-    install_panic_hook();
     creso_ui::run(loaded)?;
     Ok(())
 }
