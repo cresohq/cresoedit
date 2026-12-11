@@ -15,6 +15,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - **New File** accepts relative paths and creates missing parent folders before opening the file.
 - On Linux, temporary Codex sandbox folders such as `.agents` and `.aws` no longer flash in the file sidebar.
 - On Linux, open tabs, the split layout, search history, and the project list are saved again when a file, folder, or project name is not valid UTF-8; only that one entry is left out.
+- A `projects.toml` that cannot be read no longer replaces your project list with an empty one: a damaged project is skipped while the others load, the damaged file is kept as `projects-recovery-*.toml` beside it, and a file that could not be read at all (for example a permission problem) is left untouched.
 
 ### Agents
 
