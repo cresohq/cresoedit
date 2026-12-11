@@ -10,7 +10,7 @@ fn stop_reason_prefers_cancel_then_total_then_stall() {
         cancel: Some(&token),
         stall_timeout: Some(Duration::from_secs(120)),
         total_timeout: Some(Duration::from_secs(600)),
-        network: true,
+        silent_steps: false,
     };
     let secs = Duration::from_secs;
     assert_eq!(watch.stop_reason(secs(30), secs(5)), None);
@@ -48,18 +48,25 @@ fn cancel_token_clones_share_the_flag() {
 
 #[test]
 fn stop_errors_carry_codes_and_messages() {
-    let cancelled = Stop::Cancelled.into_error(&["push", "--progress"], true);
+    let network = Watch::default();
+    let silent = Watch {
+        silent_steps: true,
+        ..Watch::default()
+    };
+    let cancelled = Stop::Cancelled.into_error(&["push", "--progress"], &network);
     assert!(cancelled.is_cancelled());
-    let stalled = Stop::Stalled(Duration::from_secs(120)).into_error(&["pull"], true);
+    let stalled = Stop::Stalled(Duration::from_secs(120)).into_error(&["pull"], &network);
     assert_eq!(stalled.code(), GitErrorCode::NetworkTimeout);
     assert!(stalled.to_string().contains("No progress for 2 minutes"));
-    let overall = Stop::TimedOut(Duration::from_mins(10)).into_error(&["push"], true);
-    assert_eq!(overall.code(), GitErrorCode::NetworkTimeout);
+    assert!(!stalled.to_string().contains("hooks"), "{stalled}");
+    let hooks = Stop::Stalled(Duration::from_mins(10)).into_error(&["push"], &silent);
+    assert_eq!(hooks.code(), GitErrorCode::NetworkTimeout);
     assert!(
-        overall.to_string().contains("within 10 minutes"),
-        "{overall}"
+        hooks.to_string().contains("No progress for 10 minutes")
+            && hooks.to_string().contains("Git hooks"),
+        "{hooks}"
     );
-    let background = Stop::TimedOut(Duration::from_secs(15)).into_error(&["fetch"], false);
+    let background = Stop::TimedOut(Duration::from_secs(15)).into_error(&["fetch"], &network);
     assert!(background.to_string().contains("timed out after 15s"));
 }
 
@@ -186,15 +193,17 @@ mod processes {
     }
 
     #[test]
-    fn hooks_and_lfs_switch_to_the_overall_limit() -> Result<(), Box<dyn Error>> {
+    fn hooks_and_lfs_switch_to_the_longer_stall_limit() -> Result<(), Box<dyn Error>> {
         let remote = FakeRemote::new("exit 1")?;
         let repo = &remote.repo;
+        let secs = Duration::from_secs;
         let observable = |watch: super::super::Watch<'_>| {
-            watch.stall_timeout.is_some() && watch.total_timeout.is_none()
+            watch.stall_timeout == Some(super::super::NETWORK_STALL_TIMEOUT)
+                && watch.total_timeout.is_none()
         };
-        let overall = |watch: super::super::Watch<'_>| {
-            watch.stall_timeout.is_none()
-                && watch.total_timeout == Some(super::super::NETWORK_TOTAL_TIMEOUT)
+        let silent = |watch: super::super::Watch<'_>| {
+            watch.stall_timeout == Some(super::super::NETWORK_TOTAL_TIMEOUT)
+                && watch.total_timeout.is_none()
         };
         // A fresh repository only has `*.sample` hooks: every transfer reports progress.
         for subcommand in ["fetch", "pull", "push"] {
@@ -208,11 +217,22 @@ mod processes {
 sleep 300
 ",
         )?;
-        assert!(overall(repo.network_watch("push")));
+        let push = repo.network_watch("push");
+        assert!(silent(push));
         assert!(observable(repo.network_watch("pull")));
+        // Regression (#196): a push that keeps printing progress runs past 10 minutes...
+        assert_eq!(push.stop_reason(secs(3600), secs(1)), None);
+        // ...while a hook that prints nothing still gets 10 minutes, not the 2-minute stall limit.
+        assert_eq!(push.stop_reason(secs(300), secs(300)), None);
+        assert_eq!(
+            push.stop_reason(secs(900), secs(600)),
+            Some(super::super::Stop::Stalled(secs(600)))
+        );
 
         fs::create_dir_all(git_dir.join("lfs"))?;
-        assert!(overall(repo.network_watch("pull")));
+        let pull = repo.network_watch("pull");
+        assert!(silent(pull));
+        assert_eq!(pull.stop_reason(secs(3600), secs(1)), None);
         assert!(observable(repo.network_watch("fetch")));
         Ok(())
     }
