@@ -469,8 +469,13 @@ impl CresoWorkspace {
         self.symbols.task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .spawn(async move {
-                    if let Ok(mut guard) = shared.write() {
-                        guard.update_files(&paths);
+                    // Read the disk under a read lock so Go to Definition and Quick Open stay
+                    // responsive while a renamed folder is walked; write only to apply.
+                    let changes = shared.read().ok().map(|index| index.scan_changes(&paths));
+                    if let Some(changes) = changes
+                        && let Ok(mut guard) = shared.write()
+                    {
+                        guard.apply_changes(changes);
                     }
                 })
                 .await;

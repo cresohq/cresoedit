@@ -8,13 +8,15 @@
 mod completion;
 mod composer;
 mod extract;
+mod incremental;
 mod resolve;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use creso_core::LanguageId;
 use ignore::{WalkBuilder, WalkState};
@@ -25,6 +27,7 @@ use composer::ComposerAutoload;
 
 pub use completion::{MAX_SYMBOL_COMPLETION_NAMES, MAX_SYMBOL_COMPLETION_SCAN, SymbolCompletion};
 pub use extract::{active_symbols_at_line, extract_file_symbols};
+pub use incremental::SymbolIndexChanges;
 pub use resolve::CursorToken;
 
 /// Skip source files larger than 512 KiB during background symbol indexing.
@@ -150,78 +153,17 @@ impl SymbolIndex {
     /// Builds a fresh symbol index for `root` by walking non-ignored source files in parallel.
     pub fn build_for_project(root: &Path) -> Self {
         let composer = ComposerAutoload::load(root);
-        let collected: Mutex<Vec<(PathBuf, Vec<SymbolDef>)>> = Mutex::new(Vec::new());
-        let file_count = std::sync::atomic::AtomicUsize::new(0);
-
-        let mut builder = WalkBuilder::new(root);
-        builder
-            .hidden(false)
-            .git_ignore(true)
-            .git_global(true)
-            .git_exclude(true)
-            .filter_entry(|entry| {
-                if entry.depth() == 0 {
-                    return true;
-                }
-                !is_always_skipped_entry_name(entry.file_name())
-            });
-
-        builder.build_parallel().run(|| {
-            let root = root.to_path_buf();
-            let collected = &collected;
-            let file_count = &file_count;
-            Box::new(move |entry| {
-                let Ok(entry) = entry else {
-                    return WalkState::Continue;
-                };
-                if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-                    return WalkState::Continue;
-                }
-                let path = entry.into_path();
-                let language = LanguageId::from_path(&path);
-                if !is_symbol_indexable_language(language) {
-                    return WalkState::Continue;
-                }
-                if file_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                    >= MAX_INDEXED_FILES
-                {
-                    return WalkState::Quit;
-                }
-                let Ok(meta) = fs::metadata(&path) else {
-                    return WalkState::Continue;
-                };
-                if meta.len() > MAX_SYMBOL_FILE_BYTES {
-                    return WalkState::Continue;
-                }
-                let Ok(source) = fs::read_to_string(&path) else {
-                    return WalkState::Continue;
-                };
-                let rel = relative_display_path(&path, &root);
-                let symbols = extract_file_symbols(&path, &rel, language, &source);
-                if !symbols.is_empty()
-                    && let Ok(mut guard) = collected.lock()
-                {
-                    guard.push((path, symbols));
-                }
-                WalkState::Continue
-            })
-        });
-
+        let entries = scan_symbol_files(root, None);
         let mut index = Self {
             root: root.to_path_buf(),
-            files: Vec::new(),
-            file_ids: HashMap::new(),
+            files: Vec::with_capacity(entries.len()),
+            file_ids: HashMap::with_capacity(entries.len()),
             free_file_ids: Vec::new(),
             by_folded_name: BTreeMap::new(),
             composer,
         };
-
-        if let Ok(entries) = collected.into_inner() {
-            index.files.reserve(entries.len());
-            index.file_ids.reserve(entries.len());
-            for (path, symbols) in entries {
-                index.insert_file_symbols(path, symbols);
-            }
+        for (path, symbols) in entries {
+            index.insert_file_symbols(path, symbols);
         }
         index
     }
@@ -230,42 +172,6 @@ impl SymbolIndex {
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
-    }
-
-    /// Re-indexes a batch of changed paths incrementally from disk (removing deleted ones).
-    pub fn update_files(&mut self, paths: &[PathBuf]) {
-        for path in paths {
-            self.update_file(path);
-        }
-    }
-
-    /// Re-indexes a single file from disk (or removes it if deleted/unreadable).
-    pub fn update_file(&mut self, path: &Path) {
-        self.remove_file(path);
-        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-            n == "composer.json" || n == "autoload_psr4.php" || n == "autoload_classmap.php"
-        }) {
-            self.composer = ComposerAutoload::load(&self.root);
-            return;
-        }
-        let language = LanguageId::from_path(path);
-        if !is_symbol_indexable_language(language) {
-            return;
-        }
-        let Ok(meta) = fs::metadata(path) else {
-            return;
-        };
-        if !meta.is_file() || meta.len() > MAX_SYMBOL_FILE_BYTES {
-            return;
-        }
-        let Ok(source) = fs::read_to_string(path) else {
-            return;
-        };
-        let rel = relative_display_path(path, &self.root);
-        let symbols = extract_file_symbols(path, &rel, language, &source);
-        if !symbols.is_empty() {
-            self.insert_file_symbols(path.to_path_buf(), symbols);
-        }
     }
 
     /// Removes all indexed symbols belonging to `path`.
@@ -408,6 +314,80 @@ impl SymbolIndex {
             *slot = Some(symbols);
         }
     }
+}
+
+/// Walks `root` in parallel and extracts the symbols of every indexable source file.
+///
+/// Applies `.gitignore`/`.ignore`/global/exclude rules, the always-skipped names, the file size
+/// cap, and [`MAX_INDEXED_FILES`]. With `targets`, the walk only enters the targets and their
+/// ancestors, so files at or below a target are judged by exactly the same rules as in a full walk.
+fn scan_symbol_files(
+    root: &Path,
+    targets: Option<Arc<[PathBuf]>>,
+) -> Vec<(PathBuf, Vec<SymbolDef>)> {
+    let collected: Mutex<Vec<(PathBuf, Vec<SymbolDef>)>> = Mutex::new(Vec::new());
+    let file_count = AtomicUsize::new(0);
+
+    let mut builder = WalkBuilder::new(root);
+    builder
+        .hidden(false)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .filter_entry(move |entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            if is_always_skipped_entry_name(entry.file_name()) {
+                return false;
+            }
+            targets.as_deref().is_none_or(|targets| {
+                let path = entry.path();
+                targets
+                    .iter()
+                    .any(|target| target.starts_with(path) || path.starts_with(target))
+            })
+        });
+
+    builder.build_parallel().run(|| {
+        let collected = &collected;
+        let file_count = &file_count;
+        Box::new(move |entry| {
+            let Ok(entry) = entry else {
+                return WalkState::Continue;
+            };
+            if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+                return WalkState::Continue;
+            }
+            let path = entry.into_path();
+            let language = LanguageId::from_path(&path);
+            if !is_symbol_indexable_language(language) {
+                return WalkState::Continue;
+            }
+            if file_count.fetch_add(1, Ordering::Relaxed) >= MAX_INDEXED_FILES {
+                return WalkState::Quit;
+            }
+            let Ok(meta) = fs::metadata(&path) else {
+                return WalkState::Continue;
+            };
+            if meta.len() > MAX_SYMBOL_FILE_BYTES {
+                return WalkState::Continue;
+            }
+            let Ok(source) = fs::read_to_string(&path) else {
+                return WalkState::Continue;
+            };
+            let rel = relative_display_path(&path, root);
+            let symbols = extract_file_symbols(&path, &rel, language, &source);
+            if !symbols.is_empty()
+                && let Ok(mut guard) = collected.lock()
+            {
+                guard.push((path, symbols));
+            }
+            WalkState::Continue
+        })
+    });
+
+    collected.into_inner().unwrap_or_default()
 }
 
 /// Case-folded lookup key of a symbol name (exact lookups compare the original name afterwards).
