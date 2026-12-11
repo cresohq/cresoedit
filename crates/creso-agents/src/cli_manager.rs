@@ -21,53 +21,6 @@ use crate::{
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
 const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// Builds a PATH string enriched with standard macOS / Unix CLI install locations so GUI-launched
-/// CresoEdit reliably discovers `~/.local/bin`, Homebrew, npm global bins, and Cargo bins.
-pub fn enriched_path_env() -> String {
-    let mut dirs_list: Vec<PathBuf> = Vec::new();
-    if let Some(home) = dirs::home_dir() {
-        for rel in [
-            ".local/bin",
-            ".npm-global/bin",
-            ".volta/bin",
-            ".bun/bin",
-            ".cargo/bin",
-            ".antigravity/bin",
-            ".opencode/bin",
-            ".grok/bin",
-            "bin",
-        ] {
-            let candidate = home.join(rel);
-            if candidate.is_dir() {
-                dirs_list.push(candidate);
-            }
-        }
-    }
-    for system_dir in [
-        "/opt/homebrew/bin",
-        "/opt/homebrew/sbin",
-        "/usr/local/bin",
-        "/usr/bin",
-        "/bin",
-    ] {
-        let candidate = PathBuf::from(system_dir);
-        if candidate.is_dir() && !dirs_list.contains(&candidate) {
-            dirs_list.push(candidate);
-        }
-    }
-    if let Some(existing) = env::var_os("PATH") {
-        for dir in env::split_paths(&existing) {
-            if !dir.as_os_str().is_empty() && !dirs_list.contains(&dir) {
-                dirs_list.push(dir);
-            }
-        }
-    }
-    env::join_paths(&dirs_list).map_or_else(
-        |_| env::var("PATH").unwrap_or_default(),
-        |joined| joined.to_string_lossy().into_owned(),
-    )
-}
-
 /// Resolves a provider binary path from custom overrides, environment variable, or enriched PATH.
 pub fn resolve_binary(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
     resolve_override(provider, custom_override).or_else(|| search_enriched_path(provider).path)
@@ -87,8 +40,11 @@ fn resolve_override(provider: ProviderId, custom_override: Option<&Path>) -> Opt
 }
 
 fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
-    let search_path = enriched_path_env();
-    binary_identity::search_dirs(provider, env::split_paths(&search_path), is_executable_file)
+    binary_identity::search_dirs(
+        provider,
+        creso_core::search_path::enriched_dirs(),
+        is_executable_file,
+    )
 }
 
 /// Probes a single provider CLI and returns its installation and version status.
@@ -521,7 +477,7 @@ fn build_cli_command(
     let mut cmd = Command::new(program);
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
-        .env("PATH", enriched_path_env())
+        .env("PATH", creso_core::search_path::enriched_path())
         .stdin(if piped_stdin {
             Stdio::piped()
         } else {

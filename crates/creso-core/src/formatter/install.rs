@@ -13,8 +13,6 @@ use std::time::Duration;
 use thiserror::Error;
 use wait_timeout::ChildExt as _;
 
-use super::{tool_search_dirs, tool_search_path};
-
 /// Lines of installer output kept for the error message (the end, where the error is).
 const OUTPUT_MAX_LINES: usize = 12;
 /// Characters of installer output kept for the error message.
@@ -192,7 +190,7 @@ pub enum InstallError {
 /// Full path of executable `name` in the directories formatters are searched in.
 #[must_use]
 pub fn find_program(name: &str) -> Option<PathBuf> {
-    find_program_in(name, &tool_search_dirs())
+    find_program_in(name, &crate::search_path::enriched_dirs())
 }
 
 fn find_program_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
@@ -242,9 +240,7 @@ fn run_installer(
         .env("HOMEBREW_NO_AUTO_UPDATE", "1")
         .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("NONINTERACTIVE", "1");
-    if let Some(path) = tool_search_path() {
-        command.env("PATH", path);
-    }
+    crate::search_path::apply(&mut command);
     if let Some(directory) = directory.filter(|directory| directory.is_dir()) {
         command.current_dir(directory);
     }

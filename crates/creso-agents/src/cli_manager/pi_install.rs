@@ -4,7 +4,6 @@
 //! works on machines that have `node` (and `pi`) installed without requiring `npm`.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::env;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -15,7 +14,7 @@ use std::time::Duration;
 use async_channel::Sender;
 use serde::Deserialize;
 
-use super::{detect_cli, enriched_path_env, is_executable_file};
+use super::{detect_cli, is_executable_file};
 use crate::{CliTaskEvent, ProviderId};
 
 /// Detail shown when the `pi` CLI is installed on `PATH` but `pi-acp` is missing.
@@ -35,8 +34,8 @@ pub fn find_standalone_pi_cli() -> Option<PathBuf> {
 }
 
 fn find_executable_on_enriched_path(name: &str) -> Option<PathBuf> {
-    let search_path = enriched_path_env();
-    env::split_paths(&search_path)
+    creso_core::search_path::enriched_dirs()
+        .into_iter()
         .map(|dir| dir.join(name))
         .find(|candidate| is_executable_file(candidate))
 }
@@ -240,7 +239,7 @@ fn extract_npm_tarball(archive: &Path, dest: &Path) -> Result<(), String> {
         .arg("--strip-components=1")
         .arg("-C")
         .arg(dest)
-        .env("PATH", enriched_path_env())
+        .env("PATH", creso_core::search_path::enriched_path())
         .stdin(Stdio::null())
         .output()
         .map_err(|err| format!("Failed to launch tar: {err}"))?;

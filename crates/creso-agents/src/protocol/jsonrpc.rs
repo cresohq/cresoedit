@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tracing::{debug, trace, warn};
 
 use crate::AgentError;
-use crate::cli_manager::enriched_path_env;
+use creso_core::search_path::enriched_path;
 
 /// Incoming server-initiated JSON-RPC messages and process lifecycle events.
 #[derive(Debug, Clone)]
@@ -394,7 +394,7 @@ fn build_command(
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
         .current_dir(cwd)
-        .env("PATH", enriched_path_env())
+        .env("PATH", enriched_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
