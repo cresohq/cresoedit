@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::{Component, Path};
 
-use super::GitRepo;
+use super::{GitRepo, literal_pathspec};
 use crate::GitError;
 use crate::parser::parse_porcelain_v2_z;
 use crate::types::{FileChangeKind, FileDiffStat};
@@ -32,10 +32,7 @@ impl GitRepo {
             return Ok(BTreeMap::new());
         }
 
-        let pathspecs: Vec<String> = safe_paths
-            .iter()
-            .map(|path| format!(":(top,literal){path}"))
-            .collect();
+        let pathspecs: Vec<String> = safe_paths.into_iter().map(literal_pathspec).collect();
 
         let mut status_args: Vec<&str> = vec![
             "status",
@@ -97,10 +94,7 @@ impl GitRepo {
                 });
         }
 
-        let tracked_specs: Vec<String> = stats
-            .keys()
-            .map(|path| format!(":(top,literal){path}"))
-            .collect();
+        let tracked_specs: Vec<String> = stats.keys().map(|path| literal_pathspec(path)).collect();
         if !tracked_specs.is_empty() {
             let numstat = self.read_tracked_numstat(&tracked_specs);
             for (path, (additions, deletions, is_binary)) in numstat {

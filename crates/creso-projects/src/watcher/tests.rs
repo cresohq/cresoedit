@@ -1,27 +1,54 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use notify::event::{CreateKind, DataChange, EventAttributes, Flag, ModifyKind, RenameMode};
 use notify::{Event, EventKind};
 
-use super::{ExplorerChanges, is_ignored_watch_path, is_relevant_tree_event};
+use super::{ExplorerChanges, ProjectWatcher, WatchRoots, is_relevant_tree_event};
+
+fn roots() -> WatchRoots {
+    WatchRoots {
+        given: PathBuf::from("/repo"),
+        canonical: None,
+    }
+}
 
 #[test]
 fn filters_noisy_build_and_git_paths() {
-    assert!(is_ignored_watch_path(Path::new("/repo/.git/index.lock")));
-    assert!(is_ignored_watch_path(Path::new("/repo/target/debug/app")));
-    assert!(is_ignored_watch_path(Path::new(
-        "/repo/node_modules/pkg/a.js"
-    )));
-    assert!(is_ignored_watch_path(Path::new(
-        "/repo/src/.main.rs.creso-tmp-1234-999"
-    )));
-    assert!(!is_ignored_watch_path(Path::new("/repo/src/main.rs")));
+    let roots = roots();
+    assert!(roots.is_ignored(Path::new("/repo/.git/index.lock")));
+    assert!(roots.is_ignored(Path::new("/repo/target/debug/app")));
+    assert!(roots.is_ignored(Path::new("/repo/node_modules/pkg/a.js")));
+    assert!(roots.is_ignored(Path::new("/repo/src/.main.rs.creso-tmp-1234-999")));
+    assert!(!roots.is_ignored(Path::new("/repo/src/main.rs")));
+}
+
+#[test]
+fn skip_rules_are_relative_to_both_spellings_of_the_watched_root() {
+    let roots = WatchRoots {
+        given: PathBuf::from("/build/link"),
+        canonical: Some(PathBuf::from("/dist/project")),
+    };
+    for base in ["/build/link", "/dist/project"] {
+        let root = Path::new(base);
+        assert!(!roots.is_ignored(root));
+        assert!(roots.is_ignored(&root.join("target/debug/app")));
+
+        let file = root.join("src/main.rs");
+        let event = Event::new(EventKind::Create(CreateKind::File)).add_path(file);
+        assert!(is_relevant_tree_event(&roots, &event));
+        let mut changes = ExplorerChanges::default();
+        changes.record(&roots, &event);
+        assert!(changes.affects_quick_open());
+    }
 }
 
 #[test]
 fn atomic_save_temps_do_not_dirty_explorer_listings() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Create(CreateKind::File))
             .add_path(PathBuf::from("/repo/src/.main.rs.creso-tmp-1234-999")),
     );
@@ -36,7 +63,7 @@ fn marks_regular_file_modifications_as_relevant() {
         paths: vec![PathBuf::from("/repo/src/main.rs")],
         attrs: EventAttributes::default(),
     };
-    assert!(is_relevant_tree_event(&event));
+    assert!(is_relevant_tree_event(&roots(), &event));
 }
 
 #[test]
@@ -46,13 +73,14 @@ fn ignores_only_noop_or_ignored_path_events() {
         paths: vec![PathBuf::from("/repo/target/debug/app")],
         attrs: EventAttributes::default(),
     };
-    assert!(!is_relevant_tree_event(&event));
+    assert!(!is_relevant_tree_event(&roots(), &event));
 }
 
 #[test]
 fn invalidates_both_rename_parents_and_any_cached_descendants() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
             .add_path(PathBuf::from("/repo/old/folder"))
             .add_path(PathBuf::from("/repo/new/folder")),
@@ -69,6 +97,7 @@ fn invalidates_both_rename_parents_and_any_cached_descendants() {
 fn tracks_build_root_changes_for_the_explorer() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Create(CreateKind::File))
             .add_path(PathBuf::from("/repo/target/debug/new")),
     );
@@ -81,10 +110,17 @@ fn tracks_build_root_changes_for_the_explorer() {
 fn regular_writes_keep_listings_but_ignore_rule_writes_invalidate_descendants() {
     let mut changes = ExplorerChanges::default();
     let write = EventKind::Modify(ModifyKind::Data(DataChange::Content));
-    changes.record(&Event::new(write).add_path(PathBuf::from("/repo/src/main.rs")));
+    let roots = roots();
+    changes.record(
+        &roots,
+        &Event::new(write).add_path(PathBuf::from("/repo/src/main.rs")),
+    );
     assert!(changes.is_empty());
 
-    changes.record(&Event::new(write).add_path(PathBuf::from("/repo/src/.gitignore")));
+    changes.record(
+        &roots,
+        &Event::new(write).add_path(PathBuf::from("/repo/src/.gitignore")),
+    );
     assert!(changes.affects_directory(Path::new("/repo/src/nested"), true));
     assert!(!changes.affects_directory(Path::new("/repo/src/nested"), false));
     assert!(!changes.affects_directory(Path::new("/repo/lib"), true));
@@ -94,7 +130,10 @@ fn regular_writes_keep_listings_but_ignore_rule_writes_invalidate_descendants() 
 #[test]
 fn dropped_events_request_a_full_refresh() {
     let mut changes = ExplorerChanges::default();
-    changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+    changes.record(
+        &roots(),
+        &Event::new(EventKind::Other).set_flag(Flag::Rescan),
+    );
     assert!(changes.affects_directory(Path::new("/repo/any"), true));
     assert!(changes.affects_quick_open());
 }
@@ -103,6 +142,7 @@ fn dropped_events_request_a_full_refresh() {
 fn git_directory_create_requests_rediscovery_only_without_repo() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Create(CreateKind::Folder)).add_path(PathBuf::from("/repo/.git")),
     );
     assert!(changes.needs_git_rediscovery(false));
@@ -114,6 +154,7 @@ fn git_directory_create_requests_rediscovery_only_without_repo() {
 fn nested_git_path_requests_rediscovery_only_without_repo() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Create(CreateKind::File)).add_path(PathBuf::from("/repo/.git/HEAD")),
     );
     assert!(changes.needs_git_rediscovery(false));
@@ -124,6 +165,7 @@ fn nested_git_path_requests_rediscovery_only_without_repo() {
 fn ordinary_file_changes_do_not_request_rediscovery() {
     let mut changes = ExplorerChanges::default();
     changes.record(
+        &roots(),
         &Event::new(EventKind::Create(CreateKind::File))
             .add_path(PathBuf::from("/repo/src/main.rs")),
     );
@@ -134,7 +176,10 @@ fn ordinary_file_changes_do_not_request_rediscovery() {
 #[test]
 fn rescan_without_repo_requests_rediscovery() {
     let mut changes = ExplorerChanges::default();
-    changes.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+    changes.record(
+        &roots(),
+        &Event::new(EventKind::Other).set_flag(Flag::Rescan),
+    );
     assert!(changes.needs_git_rediscovery(false));
     assert!(!changes.needs_git_rediscovery(true));
 }
@@ -142,15 +187,19 @@ fn rescan_without_repo_requests_rediscovery() {
 #[test]
 fn changed_paths_tracks_concrete_files_and_filters_ignored_paths() {
     let mut changes = super::ChangedPaths::default();
+    let roots = roots();
     changes.record(
+        &roots,
         &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(PathBuf::from("/repo/src/main.rs")),
     );
     changes.record(
+        &roots,
         &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(PathBuf::from("/repo/target/debug/cresoedit")),
     );
     changes.record(
+        &roots,
         &Event::new(EventKind::Create(CreateKind::File))
             .add_path(PathBuf::from("/repo/src/.main.rs.creso-tmp-1-2")),
     );
@@ -164,7 +213,9 @@ fn changed_paths_tracks_concrete_files_and_filters_ignored_paths() {
 #[test]
 fn changed_paths_escalates_to_rescan_on_gitignore_or_rescan_flag() {
     let mut ignore_change = super::ChangedPaths::default();
+    let roots = roots();
     ignore_change.record(
+        &roots,
         &Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(PathBuf::from("/repo/.gitignore")),
     );
@@ -173,6 +224,66 @@ fn changed_paths_escalates_to_rescan_on_gitignore_or_rescan_flag() {
     assert!(ignore_change.into_paths().is_none());
 
     let mut rescan_flag = super::ChangedPaths::default();
-    rescan_flag.record(&Event::new(EventKind::Other).set_flag(Flag::Rescan));
+    rescan_flag.record(&roots, &Event::new(EventKind::Other).set_flag(Flag::Rescan));
     assert!(rescan_flag.needs_rescan());
+}
+
+#[test]
+fn watcher_detects_edits_below_a_build_directory() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let work = observe_edit(&temp.path().join("work/project"))?;
+    let build = observe_edit(&temp.path().join("build/project"))?;
+    assert_eq!(build, work);
+    Ok(())
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ObservedEdit {
+    changed: HashSet<PathBuf>,
+    feed: HashSet<PathBuf>,
+}
+
+fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>> {
+    let relative_file = Path::new("src/main.rs");
+    let file = root.join(relative_file);
+    std::fs::create_dir_all(root.join("src"))?;
+    std::fs::write(&file, "old")?;
+    let canonical = root.canonicalize()?;
+    let relative = |path: PathBuf| {
+        path.strip_prefix(root)
+            .or_else(|_| path.strip_prefix(&canonical))
+            .map(Path::to_path_buf)
+    };
+    let watcher = ProjectWatcher::start(root)?;
+    let feed = watcher.change_feed();
+    feed.set_listening(true);
+    std::fs::write(file, "updated")?;
+
+    let mut observed = ObservedEdit::default();
+    let mut dirty = false;
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        dirty |= watcher.take_dirty();
+        let changed = watcher
+            .take_changed_paths()
+            .into_paths()
+            .ok_or("unexpected watcher rescan")?;
+        for path in changed {
+            observed.changed.insert(relative(path)?);
+        }
+        if let Some(batch) = feed.take() {
+            assert!(!batch.overflowed());
+            for (path, _) in batch.into_changes() {
+                observed.feed.insert(relative(path)?);
+            }
+        }
+        if dirty
+            && observed.changed.contains(relative_file)
+            && observed.feed.contains(relative_file)
+        {
+            return Ok(observed);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Err(format!("missing watcher events for {root:?}: dirty={dirty}, {observed:?}").into())
 }

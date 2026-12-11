@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 use notify::{Event, EventKind};
 
-use super::{MAX_PENDING_PATHS, is_ignored_watch_path};
+use super::{MAX_PENDING_PATHS, WatchRoots};
 
 /// Changed files since the last [`ChangeFeed::take`], with the time of their latest event.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl FeedBatch {
         self.changes.into_iter().collect()
     }
 
-    fn record(&mut self, event: &Event, now: SystemTime) {
+    fn record(&mut self, roots: &WatchRoots, event: &Event, now: SystemTime) {
         if self.overflowed {
             return;
         }
@@ -37,11 +37,7 @@ impl FeedBatch {
             self.overflow();
             return;
         }
-        for path in event
-            .paths
-            .iter()
-            .filter(|path| !is_ignored_watch_path(path))
-        {
+        for path in event.paths.iter().filter(|path| !roots.is_ignored(path)) {
             self.changes.insert(path.clone(), now);
         }
         if self.changes.len() > MAX_PENDING_PATHS {
@@ -89,7 +85,7 @@ impl ChangeFeed {
         Some(std::mem::take(&mut *batch))
     }
 
-    pub(super) fn record(&self, event: &Event, now: SystemTime) {
+    pub(super) fn record(&self, roots: &WatchRoots, event: &Event, now: SystemTime) {
         if !self.is_listening() {
             return;
         }
@@ -102,7 +98,7 @@ impl ChangeFeed {
         self.batch
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .record(event, now);
+            .record(roots, event, now);
         self.pending.store(true, Ordering::Release);
     }
 
@@ -126,7 +122,14 @@ mod tests {
     use notify::event::{CreateKind, Flag, ModifyKind};
     use notify::{Event, EventKind};
 
-    use super::ChangeFeed;
+    use super::{ChangeFeed, WatchRoots};
+
+    fn roots() -> WatchRoots {
+        WatchRoots {
+            given: PathBuf::from("/p"),
+            canonical: None,
+        }
+    }
 
     #[test]
     fn keeps_the_latest_event_time_and_skips_internal_paths() {
@@ -138,10 +141,12 @@ mod tests {
         let event = |path: &str| {
             Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from(path))
         };
-        feed.record(&event("/p/a.rs"), start);
-        feed.record(&event("/p/a.rs"), later);
-        feed.record(&event("/p/.git/index"), later);
+        let roots = roots();
+        feed.record(&roots, &event("/p/a.rs"), start);
+        feed.record(&roots, &event("/p/a.rs"), later);
+        feed.record(&roots, &event("/p/.git/index"), later);
         feed.record(
+            &roots,
             &Event::new(EventKind::Access(notify::event::AccessKind::Any)),
             later,
         );
@@ -160,7 +165,7 @@ mod tests {
         let rescan = Event::new(EventKind::Create(CreateKind::Any))
             .add_path(PathBuf::from("/p/a.rs"))
             .set_flag(Flag::Rescan);
-        feed.record(&rescan, SystemTime::UNIX_EPOCH);
+        feed.record(&roots(), &rescan, SystemTime::UNIX_EPOCH);
         assert!(feed.take().is_some_and(|batch| batch.overflowed()));
         feed.overflow();
         assert!(feed.take().is_some_and(|batch| batch.overflowed()));
@@ -170,12 +175,13 @@ mod tests {
     fn collects_nothing_while_nobody_listens() {
         let feed = ChangeFeed::default();
         let event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/p/a"));
-        feed.record(&event, SystemTime::UNIX_EPOCH);
+        let roots = roots();
+        feed.record(&roots, &event, SystemTime::UNIX_EPOCH);
         feed.overflow();
         assert_eq!(feed.take(), None);
 
         feed.set_listening(true);
-        feed.record(&event, SystemTime::UNIX_EPOCH);
+        feed.record(&roots, &event, SystemTime::UNIX_EPOCH);
         feed.set_listening(false);
         assert_eq!(feed.take(), None, "stopping drops collected events");
     }

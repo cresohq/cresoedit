@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::baseline::{GitBaseline, tests::git};
 use crate::{HistoryLimits, HistoryStore, Owner, TurnRef, VersionSource};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -216,21 +217,112 @@ impl Project {
 #[test]
 fn git_projects_use_head_for_files_first_changed_by_an_agent() -> TestResult {
     let p = Project::new()?;
-    crate::baseline::tests::git(&p.root, &["init", "-q"])?;
+    git(&p.root, &["init", "-q"])?;
     fs::write(p.path(".gitignore"), "*.log\n")?;
     fs::write(p.path("a.txt"), BASE)?;
-    crate::baseline::tests::git(&p.root, &["add", "."])?;
-    crate::baseline::tests::git(&p.root, &["commit", "-q", "-m", "init"])?;
+    git(&p.root, &["add", "."])?;
+    git(&p.root, &["commit", "-q", "-m", "init"])?;
     p.store.start_session()?;
 
     // The agent writes before its claim arrives; HEAD still provides the earlier content.
     p.write("a.txt", "1\nA\n3\n4\n5\n6\n", 1_100)?;
     p.claim("a", "a.txt", 1_000, 1_200)?;
+    p.write("new.txt", "created by the agent\n", 1_100)?;
+    p.claim("a", "new.txt", 1_000, 1_200)?;
     assert_eq!(p.write("debug.log", "ignored\n", 1_150)?, 0);
 
     let plan = p.store.plan_turn_revert(&turn("a"), &BTreeSet::new())?;
     p.store.apply_revert(plan, &BTreeSet::new());
     assert_eq!(p.read("a.txt")?, BASE);
+    assert!(!p.path("new.txt").exists());
+    Ok(())
+}
+
+#[test]
+fn undo_leaves_untracked_nested_repository_files_in_place() -> TestResult {
+    let key = "libs/dep/config.txt";
+    let p = project_with_nested_repo(key)?;
+    assert_nested_undo_is_safe(&p, key)
+}
+
+#[test]
+fn ignored_nested_repository_contents_have_unknown_baselines() -> TestResult {
+    let key = "libs/dep/config\tfile.txt";
+    let p = project_with_nested_repo(key)?;
+    fs::write(p.path(".git/info/exclude"), "libs/dep/\n")?;
+    let baseline = GitBaseline::capture(&p.root).ok_or("missing Git baseline")?;
+    assert_eq!(baseline.content(key, 1024), None);
+    Ok(())
+}
+
+fn project_with_nested_repo(key: &str) -> Result<Project, Box<dyn Error>> {
+    let p = Project::new()?;
+    git(&p.root, &["init", "-q"])?;
+    git(&p.root, &["commit", "-q", "--allow-empty", "-m", "init"])?;
+    let nested = p.path("libs/dep");
+    fs::create_dir_all(&nested)?;
+    git(&nested, &["init", "-q"])?;
+    fs::write(p.path(key), "pre-existing\n")?;
+    git(&nested, &["add", "."])?;
+    git(&nested, &["commit", "-q", "-m", "init"])?;
+
+    Ok(p)
+}
+
+#[test]
+fn undo_leaves_files_in_submodules_hidden_from_status_in_place() -> TestResult {
+    let p = Project::new()?;
+    let source = Project::new()?;
+    git(&source.root, &["init", "-q"])?;
+    fs::write(source.path("config.txt"), "pre-existing\n")?;
+    git(&source.root, &["add", "."])?;
+    git(&source.root, &["commit", "-q", "-m", "init"])?;
+
+    git(&p.root, &["init", "-q"])?;
+    let source_path = source.root.to_str().ok_or("invalid fixture path")?;
+    git(
+        &p.root,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            source_path,
+            "libs/dep",
+        ],
+    )?;
+    git(&p.root, &["commit", "-q", "-m", "add submodule"])?;
+    git(&p.root, &["config", "submodule.libs/dep.ignore", "all"])?;
+    fs::write(p.path("libs/dep/config.txt"), "dirty before startup\n")?;
+
+    assert_nested_undo_is_safe(&p, "libs/dep/config.txt")
+}
+
+fn assert_nested_undo_is_safe(p: &Project, key: &str) -> TestResult {
+    p.store.start_session()?;
+    // The edit can reach the watcher before the tool call reports its touched files.
+    assert_eq!(p.write(key, "edited by the agent\n", 1_100)?, 1);
+    p.claim("a", key, 1_000, 1_200)?;
+
+    let timeline = p.store.timeline(&p.path(key), 10)?;
+    assert_eq!(timeline.len(), 1);
+    assert_eq!(
+        timeline.first().map(|e| &e.owner),
+        Some(&Owner::Turn(turn("a")))
+    );
+    let protected = BTreeSet::new();
+    let plan = p.store.plan_turn_revert(&turn("a"), &protected)?;
+    assert_eq!(plan.file_count(), 0);
+    assert_eq!(plan.conflicts().len(), 1);
+    let conflict = plan.conflicts().first().ok_or("missing revert conflict")?;
+    assert_eq!(conflict.path, Path::new(key));
+    assert_eq!(conflict.reason, "No earlier version was recorded");
+    assert_eq!(
+        p.store.apply_revert(plan, &protected).restored,
+        Vec::<PathBuf>::new()
+    );
+    assert_eq!(p.read(key)?, "edited by the agent\n");
     Ok(())
 }
 
