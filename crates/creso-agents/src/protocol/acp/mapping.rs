@@ -186,10 +186,21 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         format_tool_kind_label,
     );
 
+    // Updates carry only the fields that changed. A missing status maps to `Pending`, which
+    // `ToolCallInfo::merge_update` treats as "keep the known status", so a title-only update
+    // neither starts a call that waits for permission nor reopens a finished one.
+    let missing_status = if matches!(
+        acp_update_kind(update),
+        "tool_call_update" | "toolCallUpdate"
+    ) {
+        "pending"
+    } else {
+        "in_progress"
+    };
     let status = match update
         .get("status")
         .and_then(Value::as_str)
-        .unwrap_or("in_progress")
+        .unwrap_or(missing_status)
     {
         "pending" => ToolCallStatus::Pending,
         "completed" | "done" | "success" => ToolCallStatus::Completed,

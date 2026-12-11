@@ -29,7 +29,7 @@ impl ChatSearchQuery {
     pub fn parse(input: &str) -> Option<Self> {
         let mut terms: Vec<String> = Vec::new();
         for word in input.split_whitespace() {
-            let term = word.to_lowercase();
+            let term: String = word.chars().flat_map(fold_char).collect();
             if !terms.contains(&term) {
                 terms.push(term);
             }
@@ -96,7 +96,7 @@ impl Folded {
         let mut folded = String::with_capacity(text.len());
         let mut origin = Vec::with_capacity(text.len());
         for (start, ch) in text.char_indices() {
-            for lower in ch.to_lowercase() {
+            for lower in fold_char(ch) {
                 folded.push(lower);
                 origin.resize(folded.len(), start);
             }
@@ -114,6 +114,13 @@ impl Folded {
         let last_len = text.get(last..)?.chars().next()?.len_utf8();
         Some(start..last + last_len)
     }
+}
+
+/// Lowercases one character the same way for queries and texts. A final sigma (`ς`) counts as
+/// `σ`, so a word matches whether it was written in upper or lower case.
+fn fold_char(ch: char) -> impl Iterator<Item = char> {
+    ch.to_lowercase()
+        .map(|lower| if lower == 'ς' { 'σ' } else { lower })
 }
 
 fn merge(sorted: Vec<Range<usize>>) -> Vec<Range<usize>> {

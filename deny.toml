@@ -15,7 +15,6 @@ all-features = false
 feature-depth = 1
 
 [advisories]
-db-path = "${CRESO_ADVISORY_DB:-$CARGO_HOME/advisory-dbs}"
 # RustSec advisories. Vulnerabilities always fail; unmaintained/unsound only for
 # crates we can actually act on (direct dependencies of workspace crates).
 unmaintained = "workspace"

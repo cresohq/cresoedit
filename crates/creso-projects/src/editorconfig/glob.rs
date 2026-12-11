@@ -46,7 +46,7 @@ impl Glob {
             _ => chars.as_slice(),
         };
         Self {
-            tokens: parse(chars),
+            tokens: parse(chars, 0),
             basename_only,
         }
     }
@@ -87,7 +87,11 @@ fn has_unescaped_slash(chars: &[char]) -> bool {
     false
 }
 
-fn parse(chars: &[char]) -> Vec<Token> {
+/// Brace groups nested deeper than this match their `{` literally. The parser recurses once per
+/// level, so an untrusted `[{{{{…}}}}]` would otherwise overflow the stack and abort the app.
+const MAX_BRACE_DEPTH: usize = 32;
+
+fn parse(chars: &[char], depth: usize) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut i = 0;
     while let Some(&ch) = chars.get(i) {
@@ -110,10 +114,10 @@ fn parse(chars: &[char]) -> Vec<Token> {
                 }
                 None => tokens.push(Token::Literal('[')),
             },
-            '{' => match closing_brace(chars, i) {
+            '{' if depth < MAX_BRACE_DEPTH => match closing_brace(chars, i) {
                 Some(close) => {
                     let inner = chars.get(i..close).unwrap_or_default();
-                    parse_braces(inner, &mut tokens);
+                    parse_braces(inner, depth + 1, &mut tokens);
                     i = close + 1;
                 }
                 None => tokens.push(Token::Literal('{')),
@@ -201,7 +205,7 @@ fn closing_brace(chars: &[char], start: usize) -> Option<usize> {
     None
 }
 
-fn parse_braces(inner: &[char], tokens: &mut Vec<Token>) {
+fn parse_braces(inner: &[char], depth: usize, tokens: &mut Vec<Token>) {
     if let Some((lo, hi)) = numeric_range(inner) {
         tokens.push(Token::Range(lo.min(hi), lo.max(hi)));
         return;
@@ -210,11 +214,13 @@ fn parse_braces(inner: &[char], tokens: &mut Vec<Token>) {
     if parts.len() < 2 {
         // `{single}` has no alternatives and matches literally.
         tokens.push(Token::Literal('{'));
-        tokens.extend(parse(inner));
+        tokens.extend(parse(inner, depth));
         tokens.push(Token::Literal('}'));
         return;
     }
-    tokens.push(Token::Alternatives(parts.into_iter().map(parse).collect()));
+    tokens.push(Token::Alternatives(
+        parts.into_iter().map(|part| parse(part, depth)).collect(),
+    ));
 }
 
 fn numeric_range(inner: &[char]) -> Option<(i64, i64)> {
@@ -265,55 +271,73 @@ struct Continuation<'a> {
 const MATCH_STEP_BUDGET: u32 = 100_000;
 
 fn match_tokens(
-    tokens: &[Token],
+    mut tokens: &[Token],
+    cont: Option<&Continuation<'_>>,
+    mut text: &[char],
+    budget: &mut u32,
+) -> bool {
+    // Single-character tokens advance in this loop instead of recursing, so a long literal
+    // glob matched against a long path cannot overflow the stack.
+    loop {
+        if *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        let Some((first, rest)) = tokens.split_first() else {
+            return cont.map_or(text.is_empty(), |cont| {
+                match_tokens(cont.tokens, cont.next, text, budget)
+            });
+        };
+        let single = |accept: &dyn Fn(char) -> bool| {
+            text.split_first()
+                .filter(|(ch, _)| accept(**ch))
+                .map(|(_, tail)| tail)
+        };
+        let tail = match first {
+            Token::Literal(expected) => single(&|ch| ch == *expected),
+            Token::AnyChar => single(&|ch| ch != '/'),
+            Token::Class { negated, ranges } => single(&|ch| {
+                let in_class = ranges.iter().any(|(lo, hi)| (*lo..=*hi).contains(&ch));
+                ch != '/' && in_class != *negated
+            }),
+            Token::Star => return match_run(rest, cont, text, false, budget),
+            Token::DoubleStar => return match_run(rest, cont, text, true, budget),
+            Token::AnyDirs => return match_any_dirs(rest, cont, text, budget),
+            Token::Alternatives(alternatives) => {
+                let after = Continuation {
+                    tokens: rest,
+                    next: cont,
+                };
+                return alternatives
+                    .iter()
+                    .any(|alt| match_tokens(alt, Some(&after), text, budget));
+            }
+            Token::Range(lo, hi) => return match_range((*lo, *hi), rest, cont, text, budget),
+        };
+        let Some(tail) = tail else {
+            return false;
+        };
+        tokens = rest;
+        text = tail;
+    }
+}
+
+/// `**/`: zero or more whole directories, then `rest`.
+fn match_any_dirs(
+    rest: &[Token],
     cont: Option<&Continuation<'_>>,
     text: &[char],
     budget: &mut u32,
 ) -> bool {
-    if *budget == 0 {
-        return false;
-    }
-    *budget -= 1;
-    let Some((first, rest)) = tokens.split_first() else {
-        return cont.map_or(text.is_empty(), |cont| {
-            match_tokens(cont.tokens, cont.next, text, budget)
-        });
-    };
-    match first {
-        Token::Literal(expected) => text
-            .split_first()
-            .is_some_and(|(ch, tail)| ch == expected && match_tokens(rest, cont, tail, budget)),
-        Token::AnyChar => text
-            .split_first()
-            .is_some_and(|(ch, tail)| *ch != '/' && match_tokens(rest, cont, tail, budget)),
-        Token::Class { negated, ranges } => text.split_first().is_some_and(|(ch, tail)| {
-            let in_class = ranges.iter().any(|(lo, hi)| (lo..=hi).contains(&ch));
-            *ch != '/' && in_class != *negated && match_tokens(rest, cont, tail, budget)
-        }),
-        Token::Star => match_run(rest, cont, text, false, budget),
-        Token::DoubleStar => match_run(rest, cont, text, true, budget),
-        Token::AnyDirs => {
-            let mut remaining = text;
-            loop {
-                if match_tokens(rest, cont, remaining, budget) {
-                    return true;
-                }
-                let Some(slash) = remaining.iter().position(|c| *c == '/') else {
-                    return false;
-                };
-                remaining = remaining.get(slash + 1..).unwrap_or_default();
-            }
+    let mut remaining = text;
+    loop {
+        if match_tokens(rest, cont, remaining, budget) {
+            return true;
         }
-        Token::Alternatives(alternatives) => {
-            let after = Continuation {
-                tokens: rest,
-                next: cont,
-            };
-            alternatives
-                .iter()
-                .any(|alt| match_tokens(alt, Some(&after), text, budget))
-        }
-        Token::Range(lo, hi) => match_range((*lo, *hi), rest, cont, text, budget),
+        let Some(slash) = remaining.iter().position(|c| *c == '/') else {
+            return false;
+        };
+        remaining = remaining.get(slash + 1..).unwrap_or_default();
     }
 }
 

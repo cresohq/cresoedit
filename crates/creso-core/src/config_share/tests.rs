@@ -151,3 +151,35 @@ fn local_history_settings_are_shared_and_round_trip() -> Result<(), Box<dyn Erro
     assert_eq!(partial.local_history.keep_days, 14);
     Ok(())
 }
+
+#[test]
+fn f32_settings_are_written_in_their_shortest_form() -> Result<(), Box<dyn Error>> {
+    let cfg = AppConfig {
+        ui_scale: 1.1,
+        font_size: 13.5,
+        sidebar_width: 300.0,
+        ..AppConfig::default()
+    };
+    let rendered = cfg.render_toml()?;
+    assert!(rendered.contains("ui_scale = 1.1\n"), "{rendered}");
+    assert!(rendered.contains("font_size = 13.5"), "{rendered}");
+    assert!(rendered.contains("sidebar_width = 300.0\n"), "{rendered}");
+    assert!(!rendered.contains("1.100000023841858"), "{rendered}");
+
+    let loaded: AppConfig = toml::from_str(&rendered)?;
+    assert_eq!(loaded.ui_scale.to_bits(), cfg.ui_scale.to_bits());
+    assert_eq!(loaded.font_size.to_bits(), cfg.font_size.to_bits());
+    assert_eq!(loaded.sidebar_width.to_bits(), cfg.sidebar_width.to_bits());
+    Ok(())
+}
+
+#[test]
+fn floats_that_are_not_an_f32_stay_unchanged() {
+    let precise = 0.1_f64;
+    assert_eq!(
+        super::shortest_f32_form(precise).to_bits(),
+        precise.to_bits()
+    );
+    assert!(super::shortest_f32_form(f64::NAN).is_nan());
+    assert_eq!(super::shortest_f32_form(f64::from(1.1_f32)), 1.1);
+}

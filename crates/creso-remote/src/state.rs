@@ -51,7 +51,7 @@ impl RemoteBridge {
     pub fn new(devices_store_path: PathBuf, allow_approvals: bool) -> Self {
         let (event_tx, _) = broadcast::channel(EVENT_BROADCAST_CAPACITY);
         let (cmd_tx, cmd_rx) = async_channel::unbounded();
-        let host_name = resolve_host_name();
+        let host_name = crate::host_name::resolve_host_name();
 
         Self {
             inner: Arc::new(RemoteBridgeInner {
@@ -675,15 +675,6 @@ fn build_notification_hint(
         });
     }
     None
-}
-
-fn resolve_host_name() -> String {
-    std::env::var("HOSTNAME")
-        .or_else(|_| std::env::var("COMPUTERNAME"))
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| String::from("CresoEdit"))
 }
 
 #[cfg(test)]

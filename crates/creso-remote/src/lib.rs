@@ -9,6 +9,7 @@ mod assets;
 mod auth;
 mod error;
 mod git_dto;
+mod host_name;
 mod pilot;
 mod protocol;
 mod qr;

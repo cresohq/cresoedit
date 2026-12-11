@@ -69,6 +69,19 @@ fn maps_lowercase_expansions_back_to_whole_characters() -> Result<(), String> {
 }
 
 #[test]
+fn a_word_ending_in_sigma_matches_in_any_case() -> Result<(), String> {
+    // `str::to_lowercase` turns a word-final `Σ` into `ς`, `char::to_lowercase` into `σ`.
+    let text = "ΟΔΟΣ, οδος, Οδός";
+    let found = query("ΟΔΟΣ")?.find(text).ok_or("no match")?;
+    assert_eq!(marked(text, &found), ["ΟΔΟΣ", "οδος"]);
+    let found = query("οδός")?.find(text).ok_or("no match")?;
+    assert_eq!(marked(text, &found), ["Οδός"]);
+    let found = query("σ")?.find(text).ok_or("no match")?;
+    assert_eq!(marked(text, &found), ["Σ", "ς", "ς"]);
+    Ok(())
+}
+
+#[test]
 fn a_non_ascii_word_never_matches_ascii_text() -> Result<(), String> {
     assert_eq!(query("straße")?.find("strasse"), None);
     Ok(())
