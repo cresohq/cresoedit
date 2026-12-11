@@ -75,6 +75,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - The Companion shows the computer's name instead of "CresoEdit", also when CresoEdit was started from Finder, the Dock, or a desktop launcher.
 - Pairing attempts from many different addresses no longer make memory use grow for as long as the app runs.
 - A web page served from another port of the same computer can no longer cancel turns, archive or restore chats, change queued or planned messages, or log out a paired device: actions that change something are now refused unless they come from the Companion itself or the configured public URL.
+- **Restore Chat to Active** in an archived Companion chat now shows an error when the restore fails (for example when the agent CLI is unavailable), and the button is disabled while the request runs so repeated taps send it only once.
 
 ### Creso Pilot
 

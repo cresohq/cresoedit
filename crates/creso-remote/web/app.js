@@ -14,6 +14,7 @@ import {
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
+import { runRestore } from "/restore.js";
 import { attachPlanToolbar } from "/schedule.js";
 import {
   readAloudKey,
@@ -1202,7 +1203,12 @@ function renderChatInto(container, showBackButton) {
     const footer = el("div", "composer");
     const restoreBtn = el("button", "btn btn-primary flex-1", "Restore Chat to Active");
     restoreBtn.addEventListener("click", async () => {
-      await api.restoreChat(workspaceId, chatId);
+      const restored = await runRestore(
+        restoreBtn,
+        () => api.restoreChat(workspaceId, chatId),
+        (message) => showToast(message, "error"),
+      );
+      if (!restored) return;
       state.activeTab = "chats";
       showToast("Restoring chat…", "turn_completed");
       setTimeout(async () => {
