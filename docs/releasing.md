@@ -97,6 +97,8 @@ Once the stable release is public, update `version` and `sha256` in the [CresoEd
 
 ## Update the AUR package
 
+> As of December 11, 2026, the initial publication of `cresoedit-bin` is on hold because the AUR has paused new account registrations. Check the [AUR registration page](https://aur.archlinux.org/register) before resuming the first submission.
+
 Once the stable release is public and its Linux packages are uploaded, update the AUR package `cresoedit-bin`. Its template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD); keep the copy in the AUR repository in step with it. In a clone of `ssh://aur@aur.archlinux.org/cresoedit-bin.git`, set `pkgver` to the new version and `pkgrel=1`, run `updpkgsums`, and check that the new `sha256sums_x86_64` and `sha256sums_aarch64` match the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files. Build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
 
 
