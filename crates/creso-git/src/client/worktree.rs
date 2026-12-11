@@ -83,11 +83,28 @@ impl GitRepo {
             return Ok(build_untracked_unified_patch(rel_path, &content));
         }
 
+        // `diff.external`, `GIT_EXTERNAL_DIFF`, and textconv drivers would replace the unified
+        // diff that the viewer parses and hunk staging applies back to the index.
         let pathspec = literal_pathspec(rel_path);
         let stdout = if staged {
-            self.run_git(&["diff", "--cached", "--no-color", "--", &pathspec])?
+            self.run_git(&[
+                "diff",
+                "--cached",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+                &pathspec,
+            ])?
         } else {
-            self.run_git(&["diff", "--no-color", "--", &pathspec])?
+            self.run_git(&[
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+                &pathspec,
+            ])?
         };
         Ok(decode(&stdout))
     }
@@ -106,7 +123,12 @@ impl GitRepo {
 
         let staged_stat =
             utf8_lossy_trim(&self.run_git(&["diff", "--cached", "--stat", "--no-color"])?);
-        let staged_diff = utf8_lossy_owned(&self.run_git(&["diff", "--cached", "--no-color"])?);
+        let staged_diff = utf8_lossy_owned(&self.run_git(&[
+            "diff",
+            "--cached",
+            "--no-color",
+            "--no-ext-diff",
+        ])?);
         if !staged_diff.trim().is_empty() || !staged_stat.is_empty() {
             append_commit_diff_section(
                 &mut combined,
@@ -119,7 +141,8 @@ impl GitRepo {
         }
 
         let unstaged_stat = utf8_lossy_trim(&self.run_git(&["diff", "--stat", "--no-color"])?);
-        let unstaged_diff = utf8_lossy_owned(&self.run_git(&["diff", "--no-color"])?);
+        let unstaged_diff =
+            utf8_lossy_owned(&self.run_git(&["diff", "--no-color", "--no-ext-diff"])?);
         if !unstaged_diff.trim().is_empty() || !unstaged_stat.is_empty() {
             append_commit_diff_section(
                 &mut combined,
