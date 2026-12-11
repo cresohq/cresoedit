@@ -81,6 +81,11 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 - On Linux, in-app updates now finish on slow connections: the package download is no longer cut off after a fixed total time, and only fails when the server sends nothing for 30 seconds.
 
+### Logs
+
+- CresoEdit now starts even when its log file cannot be created (for example a read-only or full logs folder); it then logs to the terminal only.
+- Only the last 14 daily log files are kept; older `cresoedit.log.*` files are deleted at startup and when the day changes.
+
 ### Creso Pilot
 
 - In the Pilot settings, long model or account names no longer push the reorder arrows and the remove button out of the provider box; the names are shortened with an ellipsis and shown in full on hover.
