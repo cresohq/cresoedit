@@ -1,5 +1,7 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
+use std::path::Path;
 
 use super::{import_bytes_into_dir, import_entry_into_dir};
 #[cfg(unix)]
@@ -153,5 +155,56 @@ fn importing_symlinks_preserves_links_without_following_targets() -> Result<(), 
         import_entry_into_dir(&file_link, &escape_dir, &root),
         Err(ProjectError::OutsideProjectRoot(_))
     ));
+    Ok(())
+}
+
+/// Duplicating, copying, and importing a folder recreates the symlinks inside it (#209).
+#[cfg(unix)]
+#[test]
+fn folder_copies_recreate_nested_symlinks() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    use crate::tree::{copy_entry_into_dir, duplicate_entry};
+
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("repo");
+    let folder = root.join("folder");
+    let dest = root.join("dest");
+    fs::create_dir_all(folder.join("nested"))?;
+    fs::create_dir_all(&dest)?;
+    fs::write(folder.join("real.txt"), "real")?;
+    symlink("real.txt", folder.join("file_link"))?;
+    symlink("../real.txt", folder.join("nested/up_link"))?;
+    symlink("missing.txt", folder.join("dangling"))?;
+
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(outside.join("ext"))?;
+    fs::write(outside.join("ext/real.txt"), "ext")?;
+    symlink("real.txt", outside.join("ext/file_link"))?;
+
+    let duplicated = duplicate_entry(&folder, &root)?;
+    let copied = copy_entry_into_dir(&folder, &dest, &root)?;
+    let imported = import_entry_into_dir(&outside.join("ext"), &dest, &root)?;
+
+    for copy in [&duplicated, &copied] {
+        assert_eq!(
+            fs::read_link(copy.join("file_link"))?,
+            Path::new("real.txt")
+        );
+        assert_eq!(fs::read_to_string(copy.join("file_link"))?, "real");
+        assert_eq!(
+            fs::read_link(copy.join("nested/up_link"))?,
+            Path::new("../real.txt")
+        );
+        assert_eq!(
+            fs::read_link(copy.join("dangling"))?,
+            Path::new("missing.txt")
+        );
+    }
+    assert_eq!(
+        fs::read_link(imported.join("file_link"))?,
+        Path::new("real.txt")
+    );
+    assert_eq!(fs::read_to_string(imported.join("file_link"))?, "ext");
     Ok(())
 }
