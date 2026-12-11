@@ -15,6 +15,7 @@ use std::process::{Command, Output};
 use tempfile::tempdir;
 
 use super::GitRepo;
+use super::test_support::commit;
 
 const CHILD_REPO_VAR: &str = "CRESO_HOOK_PATH_TEST_REPO";
 const CHILD_TEST: &str = "client::hook_path_tests::commit_in_child_process";
@@ -41,7 +42,10 @@ fn commit_in_child_process() -> Result<(), Box<dyn Error>> {
     let Some(repo) = env::var_os(CHILD_REPO_VAR) else {
         return Ok(());
     };
-    GitRepo::discover(Path::new(&repo))?.commit("Commit through a hook")?;
+    commit(
+        &GitRepo::discover(Path::new(&repo))?,
+        "Commit through a hook",
+    )?;
     Ok(())
 }
 

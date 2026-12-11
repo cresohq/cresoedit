@@ -103,8 +103,9 @@ impl GitRepo {
     /// Overrides how long a network operation may go without output before it is stopped.
     ///
     /// Defaults to [`NETWORK_STALL_TIMEOUT`].
+    #[cfg(test)]
     #[must_use]
-    pub const fn with_stall_timeout(mut self, timeout: Duration) -> Self {
+    pub(crate) const fn with_stall_timeout(mut self, timeout: Duration) -> Self {
         self.stall_timeout = timeout;
         self
     }
@@ -114,7 +115,7 @@ impl GitRepo {
         &self.root
     }
 
-    /// Converts an absolute file path inside this repo into a Git-relative forward-slash path.
+    /// Converts an absolute file path inside this repo into a Git-relative path.
     pub fn relative_path(&self, absolute: &Path) -> Option<String> {
         let canonical = absolute
             .canonicalize()
@@ -122,7 +123,7 @@ impl GitRepo {
         canonical
             .strip_prefix(&self.root)
             .ok()
-            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            .map(|rel| rel.to_string_lossy().into_owned())
     }
 
     /// Runs a Git command inside `self.root` with automatic backoff retries on transient lock errors.
@@ -232,5 +233,7 @@ impl GitRepo {
 
 #[cfg(test)]
 mod hook_path_tests;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;

@@ -49,7 +49,7 @@ pub use stop_reason::{
 pub use store::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
 pub use thinking::{
     PilotThinking, ThinkingChoice, config_with_thinking, model_thought_options, resolve_thinking,
-    thinking_choices, thinking_label,
+    thinking_choices,
 };
 
 /// Label the Pilot sets while it works on an issue.

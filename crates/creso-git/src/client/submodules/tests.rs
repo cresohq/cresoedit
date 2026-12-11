@@ -34,6 +34,21 @@ fn parses_gitmodules_null_output() {
 }
 
 #[test]
+fn keeps_backslashes_in_paths() -> Result<(), Box<dyn Error>> {
+    // On macOS and Linux a backslash is an ordinary file-name character, not a separator.
+    let raw = b"submodule.a\\b.path\na\\b.txt\0";
+    assert_eq!(parse_gitmodules_paths_z(raw), vec![r"a\b.txt"]);
+
+    let temp = tempfile::tempdir()?;
+    run_git_cmd(temp.path(), &["init", "-q", "-b", "main"])?;
+    let file = temp.path().join(r"a\b.txt");
+    fs::write(&file, "x\n")?;
+    let repo = GitRepo::discover(temp.path())?;
+    assert_eq!(repo.relative_path(&file).as_deref(), Some(r"a\b.txt"));
+    Ok(())
+}
+
+#[test]
 fn discovers_initialized_and_ignores_uninitialized_or_ignored_dirty_submodules()
 -> Result<(), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;

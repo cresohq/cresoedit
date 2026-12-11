@@ -75,20 +75,6 @@ impl GitRepo {
         Ok(())
     }
 
-    /// Lists the paths of all worktrees of this repository (main checkout first).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git worktree list` fails.
-    pub fn worktree_paths(&self) -> Result<Vec<std::path::PathBuf>, GitError> {
-        let out = self.run_git(&["worktree", "list", "--porcelain"])?;
-        Ok(String::from_utf8_lossy(&out)
-            .lines()
-            .filter_map(|line| line.strip_prefix("worktree "))
-            .map(std::path::PathBuf::from)
-            .collect())
-    }
-
     /// Number of commits on `HEAD` that are not on `upstream` (e.g. `origin/main`).
     ///
     /// # Errors

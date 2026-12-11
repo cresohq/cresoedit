@@ -5,4 +5,4 @@
 # - Entries may only shrink. Lower <max_lines> after every cut, never raise it.
 # - Once a file is <= 800 lines, delete its entry.
 # - New files must never be added here — split them into focused modules instead.
-crates/creso-git/src/client/tests.rs 838
+crates/creso-git/src/client/tests.rs 834

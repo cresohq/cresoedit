@@ -4,7 +4,6 @@ use creso_agents::{ConfigOption, ConfigOptionChoice};
 
 use super::{
     PilotThinking, config_with_thinking, model_thought_options, resolve_thinking, thinking_choices,
-    thinking_label,
 };
 
 fn option(id: &str, category: Option<&str>, values: &[&str]) -> ConfigOption {
@@ -56,25 +55,6 @@ fn choices_prefer_sources_that_ran_the_model() {
     assert_eq!(count(Some("haiku")), 3);
     assert_eq!(count(Some("sonnet")), 2);
     assert_eq!(model_thought_options(sources, Some("sonnet")).len(), 1);
-}
-
-#[test]
-fn labels_fall_back_to_value_and_default() {
-    let known = [option("effort", None, &["high"])];
-    let choices = thinking_choices(&known);
-    assert_eq!(thinking_label(None, &choices), "Default");
-    assert_eq!(
-        thinking_label(Some(&level("effort", "high")), &choices),
-        "HIGH"
-    );
-    assert_eq!(
-        thinking_label(Some(&level("other", "high")), &choices),
-        "HIGH"
-    );
-    assert_eq!(
-        thinking_label(Some(&level("effort", "max")), &choices),
-        "max"
-    );
 }
 
 #[test]

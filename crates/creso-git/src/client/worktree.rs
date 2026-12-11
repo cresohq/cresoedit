@@ -48,24 +48,9 @@ fn append_commit_diff_section(
 }
 
 impl GitRepo {
-    /// Returns a unified diff patch for `rel_path` (staged, unstaged, or untracked).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if Git diff or file reading fails.
-    pub fn diff_file(
-        &self,
-        rel_path: &str,
-        staged: bool,
-        untracked: bool,
-    ) -> Result<String, GitError> {
-        self.diff_file_with(rel_path, staged, untracked, |bytes| {
-            String::from_utf8_lossy(bytes).into_owned()
-        })
-    }
-
-    /// Like [`Self::diff_file`], but `decode` turns Git's raw diff output (or an untracked file's
-    /// raw content) into text, so files that are not UTF-8 show their own characters.
+    /// Returns a unified diff patch for `rel_path` (staged, unstaged, or untracked). `decode` turns
+    /// Git's raw diff output (or an untracked file's raw content) into text, so files that are not
+    /// UTF-8 show their own characters.
     ///
     /// # Errors
     ///
@@ -176,19 +161,6 @@ impl GitRepo {
 
         truncate_commit_diff(&mut combined, max_chars);
         Ok(combined)
-    }
-
-    /// Reads the `HEAD` revision content of `rel_path` for computing editor gutter markers.
-    ///
-    /// Returns `Ok(None)` if the file does not exist in `HEAD` (e.g., untracked or unborn repo).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError::Io`] if invoking `git` fails.
-    pub fn head_file_content(&self, rel_path: &str) -> Result<Option<String>, GitError> {
-        Ok(self
-            .head_file_bytes(rel_path)?
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     /// Reads the raw `HEAD` revision bytes of `rel_path`, for callers that decode them in the
@@ -334,38 +306,14 @@ impl GitRepo {
         Ok(())
     }
 
-    /// Discards all unstaged working-tree edits and removes untracked files.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if restoring tracked files or cleaning untracked files fails.
-    pub fn discard_all(&self) -> Result<(), GitError> {
-        self.run_git(&["restore", "--worktree", "--", "."])?;
-        self.run_git(&["clean", "-fd"])?;
-        Ok(())
-    }
-
     /// Parses hunks from a unified `patch` for `rel_path` (file headers are ignored).
     pub fn parse_diff_hunks(patch: &str) -> Vec<DiffHunk> {
         parse_unified_hunks(patch)
     }
 
-    /// Applies a single hunk via `git apply` according to `mode`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if the hunk is empty or `git apply` rejects the patch.
-    pub fn apply_hunk(
-        &self,
-        rel_path: &str,
-        hunk: &DiffHunk,
-        mode: HunkApplyMode,
-    ) -> Result<(), GitError> {
-        self.apply_hunk_encoded(rel_path, hunk, mode, |body| Ok(body.as_bytes().to_vec()))
-    }
-
-    /// Like [`Self::apply_hunk`], but `encode_body` turns the hunk's lines back into the file's
-    /// encoding (the hunk was decoded from it for display). Headers stay UTF-8.
+    /// Applies a single hunk via `git apply` according to `mode`. `encode_body` turns the hunk's
+    /// lines back into the file's encoding (the hunk was decoded from it for display). Headers stay
+    /// UTF-8.
     ///
     /// # Errors
     ///

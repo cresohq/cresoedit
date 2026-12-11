@@ -3,20 +3,6 @@ use crate::parser::parse_log_graph;
 use crate::{CommitNode, CommitOptions, GitError, GitErrorCode, GitIdentity};
 
 impl GitRepo {
-    /// Creates a commit from currently staged changes with `message`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError::EmptyCommitMessage`] or [`GitError::CommandFailed`].
-    pub fn commit(&self, message: &str) -> Result<String, GitError> {
-        let trimmed = message.trim();
-        if trimmed.is_empty() {
-            return Err(GitError::EmptyCommitMessage);
-        }
-        let stdout = self.run_git(&["commit", "-m", trimmed])?;
-        Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
-    }
-
     /// Creates a commit with VS Code / Cursor-compatible [`CommitOptions`].
     ///
     /// When `options.all` is `true`, stages all tracked and untracked changes first
@@ -177,30 +163,6 @@ impl GitRepo {
             trimmed,
         ])?;
         Ok(String::from_utf8_lossy(&stdout).into_owned())
-    }
-
-    /// Returns a short metadata header for `rev` (hash, author, subject, body).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git show` fails.
-    pub fn commit_summary(&self, rev: &str) -> Result<String, GitError> {
-        let trimmed = rev.trim();
-        if trimmed.is_empty() {
-            return Err(GitError::custom(
-                "show",
-                "empty revision",
-                GitErrorCode::Unknown,
-            ));
-        }
-        let stdout = self.run_git(&[
-            "show",
-            "--no-patch",
-            "--no-color",
-            "--pretty=format:%h %an <%ae>%n%ci%n%s%n%n%b",
-            trimmed,
-        ])?;
-        Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
     /// Amends `HEAD` with the currently staged index.

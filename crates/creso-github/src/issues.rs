@@ -139,16 +139,6 @@ pub fn parse_repo_info(json: &str) -> Result<RepoInfo, serde_json::Error> {
     })
 }
 
-/// Parses `gh issue list --json number` output into the set of numbers.
-fn parse_numbers(json: &str) -> Result<Vec<u64>, serde_json::Error> {
-    #[derive(Deserialize)]
-    struct Num {
-        number: u64,
-    }
-    let raw: Vec<Num> = serde_json::from_str(json)?;
-    Ok(raw.into_iter().map(|n| n.number).collect())
-}
-
 impl GhCli {
     /// Lists open issues carrying `label`.
     ///
@@ -182,18 +172,6 @@ impl GhCli {
                     .map_or(true, |issue| issue.state == IssueState::Open)
             })
             .collect()
-    }
-
-    /// Numbers of all open issues (used to check `Depends on #N`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GhError`] when `gh` fails or prints unexpected JSON.
-    pub fn open_issue_numbers(&self) -> Result<Vec<u64>, GhError> {
-        let out = self.run(&[
-            "issue", "list", "--state", "open", "--limit", "1000", "--json", "number",
-        ])?;
-        Ok(parse_numbers(&out)?)
     }
 
     /// Loads one issue.
@@ -279,7 +257,7 @@ impl GhCli {
 mod tests {
     use std::error::Error;
 
-    use super::{IssueState, parse_issue, parse_issue_list, parse_numbers, parse_repo_info};
+    use super::{IssueState, parse_issue, parse_issue_list, parse_repo_info};
 
     #[test]
     fn parses_issue_list_with_labels() -> Result<(), Box<dyn Error>> {
@@ -295,12 +273,11 @@ mod tests {
     }
 
     #[test]
-    fn parses_closed_issue_and_numbers() -> Result<(), Box<dyn Error>> {
+    fn parses_closed_issue() -> Result<(), Box<dyn Error>> {
         assert_eq!(
             parse_issue(r#"{"number":2,"state":"CLOSED"}"#)?.state,
             IssueState::Closed
         );
-        assert_eq!(parse_numbers(r#"[{"number":1},{"number":7}]"#)?, [1, 7]);
         Ok(())
     }
 

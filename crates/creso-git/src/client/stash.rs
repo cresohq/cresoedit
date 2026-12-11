@@ -2,19 +2,6 @@ use super::GitRepo;
 use crate::{GitError, GitErrorCode, StashEntry, StashOptions};
 
 impl GitRepo {
-    /// Stashes current working-tree and staged changes (including untracked files).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git stash push` fails.
-    pub fn stash_push(&self, message: Option<&str>) -> Result<(), GitError> {
-        self.stash_push_with(&StashOptions {
-            message: message.map(str::to_owned),
-            include_untracked: true,
-            staged_only: false,
-        })
-    }
-
     /// Stashes changes using explicit [`StashOptions`].
     ///
     /// # Errors
@@ -37,16 +24,6 @@ impl GitRepo {
             args.push(msg);
         }
         self.run_git(&args)?;
-        Ok(())
-    }
-
-    /// Drops all saved stashes (`git stash clear`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git stash clear` fails.
-    pub fn stash_drop_all(&self) -> Result<(), GitError> {
-        self.run_git(&["stash", "clear"])?;
         Ok(())
     }
 

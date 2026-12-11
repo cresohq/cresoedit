@@ -128,18 +128,6 @@ pub struct StashEntry {
     pub message: String,
 }
 
-/// How [`crate::GitRepo::pull_with`] should integrate remote commits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PullMode {
-    /// Pull and merge divergent histories.
-    #[default]
-    Merge,
-    /// Fast-forward only.
-    FfOnly,
-    /// Rebase local commits onto the upstream tip.
-    Rebase,
-}
-
 /// Options for [`crate::GitRepo::pull_with_options`], matching VS Code / Cursor `git pull`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullOptions {
