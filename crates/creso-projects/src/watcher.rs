@@ -18,11 +18,35 @@ use crate::skip::{is_atomic_save_temp_name, path_has_always_skipped_component};
 
 const MAX_PENDING_PATHS: usize = 4_096;
 
+struct WatchRoots {
+    given: PathBuf,
+    canonical: Option<PathBuf>,
+}
+
+impl WatchRoots {
+    fn new(root: &Path) -> Self {
+        // Watchers report absolute paths, and some backends resolve symlinks in the root.
+        let given = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+        let canonical = root.canonicalize().ok().filter(|path| *path != given);
+        Self { given, canonical }
+    }
+
+    fn is_ignored(&self, path: &Path) -> bool {
+        let relative = path.strip_prefix(&self.given).ok().or_else(|| {
+            self.canonical
+                .as_ref()
+                .and_then(|root| path.strip_prefix(root).ok())
+        });
+        path_has_always_skipped_component(relative.unwrap_or(path))
+    }
+}
+
 /// Coalesced filesystem changes that can affect directory listings.
 #[derive(Debug, Default)]
 pub struct ExplorerChanges {
     paths: HashSet<PathBuf>,
     rescan: bool,
+    quick_open_changed: bool,
 }
 
 impl ExplorerChanges {
@@ -40,12 +64,8 @@ impl ExplorerChanges {
     }
 
     /// Whether there is a change that can affect the bounded Quick Open index.
-    pub fn affects_quick_open(&self) -> bool {
-        self.rescan
-            || self
-                .paths
-                .iter()
-                .any(|path| !is_ignored_watch_path(path) || path.ends_with(".git/info/exclude"))
+    pub const fn affects_quick_open(&self) -> bool {
+        self.rescan || self.quick_open_changed
     }
 
     /// Whether the watcher received any changes to directory listings.
@@ -70,7 +90,7 @@ impl ExplorerChanges {
             })
     }
 
-    fn record(&mut self, event: &Event) {
+    fn record(&mut self, roots: &WatchRoots, event: &Event) {
         if self.rescan {
             return;
         }
@@ -95,6 +115,7 @@ impl ExplorerChanges {
                 continue;
             }
             if is_listing_event(event.kind) || affects_ignore_rules(path) {
+                self.quick_open_changed = self.quick_open_changed || !roots.is_ignored(path);
                 self.paths.insert(path.clone());
                 if self.paths.len() > MAX_PENDING_PATHS {
                     self.require_rescan();
@@ -183,7 +204,7 @@ impl ChangedPaths {
         }
     }
 
-    fn record(&mut self, event: &Event) {
+    fn record(&mut self, roots: &WatchRoots, event: &Event) {
         if self.rescan {
             return;
         }
@@ -203,7 +224,7 @@ impl ChangedPaths {
             return;
         }
         for path in &event.paths {
-            if is_ignored_watch_path(path) {
+            if roots.is_ignored(path) {
                 continue;
             }
             if affects_ignore_rules(path) {
@@ -261,6 +282,7 @@ impl ProjectWatcher {
         let pending_paths = Arc::clone(&changed_paths);
         let change_feed = Arc::new(ChangeFeed::default());
         let feed = Arc::clone(&change_feed);
+        let roots = WatchRoots::new(root);
         let mut watcher =
             notify::recommended_watcher(move |event: Result<Event, notify::Error>| {
                 let mut changes = pending
@@ -270,10 +292,10 @@ impl ProjectWatcher {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Ok(event) = event {
-                    changes.record(&event);
-                    file_changes.record(&event);
-                    feed.record(&event, std::time::SystemTime::now());
-                    if is_relevant_tree_event(&event) {
+                    changes.record(&roots, &event);
+                    file_changes.record(&roots, &event);
+                    feed.record(&roots, &event, std::time::SystemTime::now());
+                    if is_relevant_tree_event(&roots, &event) {
                         debug!(kind = ?event.kind, "Project filesystem change detected");
                         flag.store(true, Ordering::Release);
                     }
@@ -329,7 +351,7 @@ impl ProjectWatcher {
     }
 }
 
-fn is_relevant_tree_event(event: &Event) -> bool {
+fn is_relevant_tree_event(roots: &WatchRoots, event: &Event) -> bool {
     let relevant_kind = matches!(
         event.kind,
         EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
@@ -338,11 +360,7 @@ fn is_relevant_tree_event(event: &Event) -> bool {
         return false;
     }
 
-    event.paths.iter().any(|path| !is_ignored_watch_path(path))
-}
-
-fn is_ignored_watch_path(path: &Path) -> bool {
-    path_has_always_skipped_component(path)
+    event.paths.iter().any(|path| !roots.is_ignored(path))
 }
 
 #[cfg(test)]

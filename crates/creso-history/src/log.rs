@@ -1,7 +1,7 @@
 //! Append-only JSON-lines log of versions, agent claims, and turn ends.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -45,7 +45,7 @@ const fn default_true() -> bool {
     true
 }
 
-/// Reads every well-formed record. A torn last line after a crash is skipped.
+/// Reads every well-formed record, skipping malformed lines such as a torn write after a crash.
 pub(crate) fn load(path: &Path) -> io::Result<Vec<Record>> {
     let file = match File::open(path) {
         Ok(file) => file,
@@ -53,21 +53,39 @@ pub(crate) fn load(path: &Path) -> io::Result<Vec<Record>> {
         Err(err) => return Err(err),
     };
     let mut records = Vec::new();
-    for line in BufReader::new(file).lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+    let mut reader = BufReader::new(file);
+    let mut bytes = Vec::new();
+    while reader.read_until(b'\n', &mut bytes)? != 0 {
+        let line = std::str::from_utf8(&bytes);
+        match line {
+            Ok(line) if line.trim().is_empty() => {}
+            Ok(line) => match serde_json::from_str(line) {
+                Ok(record) => records.push(record),
+                Err(err) => warn!(?err, "Skipping unreadable local history record"),
+            },
+            Err(err) => warn!(?err, "Skipping local history record with invalid UTF-8"),
         }
-        match serde_json::from_str(&line) {
-            Ok(record) => records.push(record),
-            Err(err) => warn!(?err, "Skipping unreadable local history record"),
-        }
+        bytes.clear();
     }
     Ok(records)
 }
 
 pub(crate) fn open_append(path: &Path) -> io::Result<File> {
-    OpenOptions::new().create(true).append(true).open(path)
+    let mut file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .open(path)?;
+    if let Some(last_offset) = file.metadata()?.len().checked_sub(1) {
+        file.seek(SeekFrom::Start(last_offset))?;
+        let mut last_byte = [0];
+        file.read_exact(&mut last_byte)?;
+        if last_byte != *b"\n" {
+            // Separate future records from the existing line, including a partially written one.
+            file.write_all(b"\n")?;
+        }
+    }
+    Ok(file)
 }
 
 /// Appends a record with a single `write` so concurrent appenders never interleave lines.
@@ -137,6 +155,29 @@ mod tests {
 
         rewrite(&path, std::slice::from_ref(&version))?;
         assert_eq!(load(&path)?, vec![version]);
+        Ok(())
+    }
+
+    #[test]
+    fn recovers_existing_and_new_versions_around_a_torn_utf8_record() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("log.jsonl");
+        let version = |id| Record::Version {
+            id,
+            p: "src/grüße.rs".into(),
+            t: id,
+            b: None,
+            s: VersionSource::Disk,
+            c: false,
+        };
+        let mut file = open_append(&path)?;
+        append(&mut file, &version(1))?;
+        file.write_all(b"{\"k\":\"version\",\"p\":\"gr\xc3")?;
+        drop(file);
+
+        assert_eq!(load(&path)?, [version(1)]);
+        append(&mut open_append(&path)?, &version(2))?;
+        assert_eq!(load(&path)?, [version(1), version(2)]);
         Ok(())
     }
 

@@ -16,6 +16,17 @@ new version heading.
 ### Git
 
 - The Git profile picker now shows a **Save Current** button next to the active repository identity and pre-fills `user.name` and `user.email` when the current identity is not saved yet, so you can save it in one click without retyping your name and email (profile label is optional and defaults to your name).
+- Generating a commit message can now shorten a long diff that contains accented letters, emoji, or other multibyte characters without crashing.
+- Staging, unstaging, viewing diffs, and choosing a conflict side now affect only the selected file, even when its name contains Git wildcard characters like `[id].tsx`.
+
+### Editor
+
+- Projects inside folders named `build`, `dist`, or `target` now pick up disk changes in the editor, Quick Open, and local history.
+
+### Local history
+
+- Undoing an agent turn preserves existing files inside nested Git repositories and submodules when no earlier version was recorded.
+- Local history skips damaged log entries and keeps recording new versions after an interrupted write.
 
 ### Terminal
 

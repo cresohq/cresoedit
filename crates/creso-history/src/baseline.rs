@@ -6,6 +6,8 @@
 //! already modified are read immediately while seeding.
 
 use std::collections::HashSet;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use creso_git::GitRepo;
@@ -22,6 +24,8 @@ pub(crate) struct GitBaseline {
     prefix: String,
     /// Project-relative paths that differed from `commit` (or were untracked) when seeded.
     dirty: HashSet<String>,
+    /// Directories whose individual files were hidden from Git status.
+    unknown_subtrees: HashSet<String>,
 }
 
 impl GitBaseline {
@@ -42,20 +46,32 @@ impl GitBaseline {
         };
         let commit = repo.head_oid().ok()?;
         let status = repo.status().ok()?;
-        let dirty = status
+        let entries = status
             .staged
             .iter()
             .chain(&status.unstaged)
             .chain(&status.untracked)
-            .chain(&status.conflicted)
-            .flat_map(|entry| std::iter::once(&entry.path).chain(entry.original_path.as_ref()))
-            .filter_map(|path| path.strip_prefix(prefix.as_str()).map(str::to_owned))
-            .collect();
+            .chain(&status.conflicted);
+        let mut dirty = HashSet::new();
+        let mut unknown_subtrees = HashSet::new();
+        for entry in entries {
+            for path in std::iter::once(&entry.path).chain(entry.original_path.as_ref()) {
+                let Some(key) = path.strip_prefix(prefix.as_str()) else {
+                    continue;
+                };
+                if entry.is_submodule || key.ends_with('/') {
+                    unknown_subtrees.insert(key.trim_end_matches('/').to_owned());
+                } else {
+                    dirty.insert(key.to_owned());
+                }
+            }
+        }
         Some(Self {
             repo,
             commit,
             prefix,
             dirty,
+            unknown_subtrees,
         })
     }
 
@@ -66,27 +82,45 @@ impl GitBaseline {
 
     /// Content of a clean file at capture time, or `None` when unknown.
     pub(crate) fn content(&self, key: &str, max_bytes: u64) -> Option<DiskText> {
-        if self.dirty.contains(key) {
+        if self.dirty.contains(key)
+            || key
+                .match_indices('/')
+                .filter_map(|(end, _)| key.get(..end))
+                .any(|parent| self.unknown_subtrees.contains(parent))
+        {
             return None;
         }
+        let repo_path = format!("{}{key}", self.prefix);
         let Some(commit) = &self.commit else {
-            // Without commits every existing file was untracked, hence dirty.
-            return Some(DiskText::Missing);
+            return self.missing_content(&repo_path);
         };
-        match self
-            .repo
-            .worktree_blob(commit, &format!("{}{key}", self.prefix))
-        {
+        match self.repo.worktree_blob(commit, &repo_path) {
             Ok(Some(bytes)) => match text_from_bytes(bytes, max_bytes) {
                 DiskText::Untrackable => None,
                 text => Some(text),
             },
-            Ok(None) => Some(DiskText::Missing),
+            Ok(None) => self.missing_content(&repo_path),
             Err(err) => {
                 debug!(?err, key, "Could not read local history baseline from Git");
                 None
             }
         }
+    }
+
+    fn missing_content(&self, repo_path: &str) -> Option<DiskText> {
+        let root = self.repo.root();
+        let path = root.join(repo_path);
+        // A nested worktree may be hidden from status by ignore rules. Its files are outside
+        // the parent repository's baseline even when the parent confirms the path is untracked.
+        let nested_or_inaccessible = path
+            .ancestors()
+            .skip(1)
+            .take_while(|parent| *parent != root)
+            .any(|parent| match fs::symlink_metadata(parent.join(".git")) {
+                Ok(_) => true,
+                Err(err) => err.kind() != ErrorKind::NotFound,
+            });
+        (!nested_or_inaccessible).then_some(DiskText::Missing)
     }
 
     /// Removes keys Git ignores, so build output never fills the history.

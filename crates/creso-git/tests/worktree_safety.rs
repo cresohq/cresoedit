@@ -123,9 +123,10 @@ fn discard_uses_the_index_and_treats_paths_literally() -> Result<(), Box<dyn Err
     repo.stage_all()?;
     repo.commit("base")?;
     fs::write(root.join("one*.txt"), "staged\n")?;
-    git(root, &["--literal-pathspecs", "add", "--", "one*.txt"])?;
-    fs::write(root.join("one*.txt"), "unstaged\n")?;
     fs::write(root.join("one-other.txt"), "unrelated edit\n")?;
+    repo.stage_file("one*.txt")?;
+    assert_eq!(repo.status()?.staged.len(), 1);
+    fs::write(root.join("one*.txt"), "unstaged\n")?;
     repo.discard_file("one*.txt", true)?;
     assert_eq!(fs::read_to_string(root.join("one*.txt"))?, "unstaged\n");
     repo.discard_file("one*.txt", false)?;
@@ -153,6 +154,122 @@ fn discarding_a_symlink_removes_only_the_link() -> Result<(), Box<dyn Error>> {
     assert!(fs::symlink_metadata(root.join("link")).is_err());
     assert!(fs::symlink_metadata(root.join("dangling")).is_err());
     assert_eq!(fs::read_to_string(root.join("note.txt"))?, "target\n");
+    Ok(())
+}
+
+const LITERAL_PATHS: [&str; 3] = ["[id].txt", "a*.txt", ":(literal)i.txt"];
+const NEIGHBORS: [&str; 3] = ["i.txt", "d.txt", "ab.txt"];
+const FILE_COUNT: usize = LITERAL_PATHS.len() + NEIGHBORS.len();
+
+fn write_files(root: &Path, label: &str) -> std::io::Result<()> {
+    for path in LITERAL_PATHS.into_iter().chain(NEIGHBORS) {
+        fs::write(root.join(path), format!("{label} {path}\n"))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn per_file_stage_unstage_and_diff_treat_paths_literally() -> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    write_files(root, "base")?;
+    repo.stage_all()?;
+    repo.commit("base")?;
+    write_files(root, "edited")?;
+
+    assert!(repo.stage_file("").is_err());
+    assert_eq!(repo.status()?.staged, []);
+    for path in LITERAL_PATHS {
+        let relative = format!("./{path}");
+        let diff = repo.diff_file(&relative, false, false)?;
+        assert_eq!(diff.matches("diff --git ").count(), 1, "{diff}");
+        assert!(diff.contains(&format!("+edited {path}\n")), "{diff}");
+        repo.stage_file(&relative)?;
+        let staged = repo.status()?.staged;
+        assert_eq!(staged.len(), 1);
+        assert!(staged.iter().any(|entry| entry.path == path));
+        repo.unstage_file(&relative)?;
+        assert_eq!(repo.status()?.staged, []);
+    }
+
+    repo.stage_all()?;
+    assert!(repo.unstage_file("").is_err());
+    assert_eq!(repo.status()?.staged.len(), FILE_COUNT);
+    for path in LITERAL_PATHS {
+        let diff = repo.diff_file(path, true, false)?;
+        assert_eq!(diff.matches("diff --git ").count(), 1, "{diff}");
+        assert!(diff.contains(&format!("+edited {path}\n")), "{diff}");
+        repo.unstage_file(path)?;
+        let staged = repo.status()?.staged;
+        assert_eq!(staged.len(), FILE_COUNT - 1);
+        assert!(staged.iter().all(|entry| entry.path != path));
+        repo.stage_file(path)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn per_file_unstage_in_unborn_repo_treats_paths_literally() -> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    write_files(root, "new")?;
+    repo.stage_all()?;
+
+    for path in LITERAL_PATHS {
+        repo.unstage_file(path)?;
+        let staged = repo.status()?.staged;
+        assert_eq!(staged.len(), FILE_COUNT - 1);
+        assert!(staged.iter().all(|entry| entry.path != path));
+        assert_eq!(
+            fs::read_to_string(root.join(path))?,
+            format!("new {path}\n")
+        );
+        repo.stage_file(path)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn conflict_side_checkout_treats_paths_literally() -> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    write_files(root, "base")?;
+    repo.stage_all()?;
+    repo.commit("base")?;
+    repo.create_and_switch_branch("incoming")?;
+    write_files(root, "theirs")?;
+    repo.stage_all()?;
+    repo.commit("incoming changes")?;
+    repo.switch_branch("main")?;
+    write_files(root, "ours")?;
+    repo.stage_all()?;
+    repo.commit("local changes")?;
+    assert!(repo.merge_branch("incoming").is_err());
+    assert_eq!(repo.status()?.conflicted.len(), FILE_COUNT);
+
+    let neighbor_contents = NEIGHBORS
+        .map(|path| fs::read(root.join(path)))
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+    repo.checkout_ours("[id].txt")?;
+    repo.checkout_theirs("a*.txt")?;
+    repo.checkout_theirs(":(literal)i.txt")?;
+
+    assert_eq!(
+        fs::read_to_string(root.join("[id].txt"))?,
+        "ours [id].txt\n"
+    );
+    assert_eq!(fs::read_to_string(root.join("a*.txt"))?, "theirs a*.txt\n");
+    assert_eq!(
+        fs::read_to_string(root.join(":(literal)i.txt"))?,
+        "theirs :(literal)i.txt\n"
+    );
+    let conflicted = repo.status()?.conflicted;
+    assert_eq!(conflicted.len(), NEIGHBORS.len());
+    for (path, original) in NEIGHBORS.into_iter().zip(neighbor_contents) {
+        assert!(conflicted.iter().any(|entry| entry.path == path));
+        assert_eq!(fs::read(root.join(path))?, original);
+    }
     Ok(())
 }
 

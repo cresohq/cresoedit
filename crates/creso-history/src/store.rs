@@ -135,6 +135,7 @@ impl HistoryStore {
             log::rewrite(&path, &kept)?;
             records = kept;
         }
+        let log = log::open_append(&path)?;
         for record in records {
             apply_record(state, record);
         }
@@ -142,7 +143,7 @@ impl HistoryStore {
             .root
             .canonicalize()
             .unwrap_or_else(|_| self.root.clone());
-        state.log = Some(log::open_append(&path)?);
+        state.log = Some(log);
         state.loaded = true;
         Ok(())
     }

@@ -1,4 +1,4 @@
-use super::GitRepo;
+use super::{GitRepo, literal_pathspec};
 use std::fs;
 
 use crate::GitError;
@@ -10,7 +10,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if checkout or staging fails.
     pub fn checkout_ours(&self, rel_path: &str) -> Result<(), GitError> {
-        self.run_git(&["checkout", "--ours", "--", rel_path])?;
+        self.run_git(&["checkout", "--ours", "--", &literal_pathspec(rel_path)])?;
         self.stage_file(rel_path)?;
         Ok(())
     }
@@ -21,7 +21,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if checkout or staging fails.
     pub fn checkout_theirs(&self, rel_path: &str) -> Result<(), GitError> {
-        self.run_git(&["checkout", "--theirs", "--", rel_path])?;
+        self.run_git(&["checkout", "--theirs", "--", &literal_pathspec(rel_path)])?;
         self.stage_file(rel_path)?;
         Ok(())
     }
