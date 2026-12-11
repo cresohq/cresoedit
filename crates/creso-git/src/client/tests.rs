@@ -5,6 +5,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use super::GitRepo;
+use super::test_support::{commit, lossy, stash_options};
 use crate::compute_gutter_marks;
 
 fn run_setup_git(dir: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
@@ -32,13 +33,13 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
     let status = repo.status()?;
     assert_eq!(status.branch, "main");
     assert_eq!(status.untracked.len(), 1);
-    let untracked_diff = repo.diff_file("app.rs", false, true)?;
+    let untracked_diff = repo.diff_file_with("app.rs", false, true, lossy)?;
     assert!(untracked_diff.contains("+fn main()"));
 
     // 2. Stage & commit.
     repo.stage_file("app.rs")?;
     assert_eq!(repo.status()?.staged.len(), 1);
-    repo.commit("initial commit")?;
+    commit(&repo, "initial commit")?;
     assert_eq!(repo.status()?.total_changes(), 0);
 
     // 3. Modify -> unstaged diff + gutter marks against HEAD.
@@ -48,12 +49,13 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
     )?;
     let status = repo.status()?;
     assert_eq!(status.unstaged.len(), 1);
-    let diff = repo.diff_file("app.rs", false, false)?;
+    let diff = repo.diff_file_with("app.rs", false, false, lossy)?;
     assert!(diff.contains("-    println!(\"v1\");"));
     assert!(diff.contains("+    println!(\"v2\");"));
 
     let head_text = repo
-        .head_file_content("app.rs")?
+        .head_file_bytes("app.rs")?
+        .map(|bytes| lossy(&bytes))
         .ok_or("expected HEAD file")?;
     let current_text = fs::read_to_string(&file)?;
     let marks = compute_gutter_marks(&head_text, &current_text);
@@ -64,7 +66,7 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
     assert_eq!(repo.status()?.total_changes(), 0);
 
     // 5. Create & switch branch.
-    repo.create_and_switch_branch("feat/git-ui")?;
+    repo.create_and_switch_branch_from("feat/git-ui", None)?;
     assert_eq!(repo.status()?.branch, "feat/git-ui");
     let branches = repo.branches()?;
     assert!(
@@ -84,7 +86,7 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
     // 7. Undo last commit restores message and keeps changes staged.
     fs::write(&file, "fn main() {\n    println!(\"undo-me\");\n}\n")?;
     repo.stage_file("app.rs")?;
-    repo.commit("commit to undo")?;
+    commit(&repo, "commit to undo")?;
     let undone = repo.undo_last_commit(false)?;
     assert_eq!(undone, "commit to undo");
     assert_eq!(repo.status()?.staged.len(), 1);
@@ -107,7 +109,7 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
 
     // 11. Stash list / apply / drop.
     fs::write(&file, "fn main() {\n    println!(\"stash-me\");\n}\n")?;
-    repo.stash_push(Some("wip"))?;
+    repo.stash_push_with(&stash_options("wip"))?;
     assert_eq!(repo.status()?.total_changes(), 0);
     let stashes = repo.stash_list()?;
     assert_eq!(stashes.len(), 1);
@@ -121,10 +123,6 @@ fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
     repo.switch_branch("main")?;
     repo.delete_branch("feat/git-ui", false)?;
     assert!(!repo.branches()?.iter().any(|b| b.name == "feat/git-ui"));
-
-    // 13. Rename branch.
-    repo.rename_branch("from-main", "renamed-main")?;
-    assert!(repo.branches()?.iter().any(|b| b.name == "renamed-main"));
 
     Ok(())
 }
@@ -146,7 +144,7 @@ fn commits_stay_local_and_merge_checks_the_destination() -> Result<(), Box<dyn E
     for name in ["first.txt", "second.txt"] {
         fs::write(root.join(name), name)?;
         repo.stage_file(name)?;
-        repo.commit(name)?;
+        commit(&repo, name)?;
     }
     assert_eq!(repo.status()?.upstream, None);
     assert!(repo.merge_into_branch("refs/heads/work", "main").is_err());
@@ -154,7 +152,7 @@ fn commits_stay_local_and_merge_checks_the_destination() -> Result<(), Box<dyn E
     repo.switch_branch("work")?;
     assert_eq!(repo.undo_last_commit(false)?, "second.txt");
     assert_eq!(repo.status()?.staged.len(), 1);
-    repo.commit("Restored second local commit")?;
+    commit(&repo, "Restored second local commit")?;
     repo.switch_branch("main")?;
     repo.merge_into_branch("refs/heads/work", "main")?;
     assert_eq!(repo.status()?.branch, "main");
@@ -184,7 +182,7 @@ fn delete_remote_branch_removes_remote_and_tracking_ref() -> Result<(), Box<dyn 
     run_setup_git(root, &["commit", "--allow-empty", "-m", "Base"])?;
     repo.publish(None)?;
 
-    repo.create_and_switch_branch("feature/server")?;
+    repo.create_and_switch_branch_from("feature/server", None)?;
     repo.publish(None)?;
     repo.switch_branch("main")?;
     assert!(
@@ -222,14 +220,14 @@ fn confirms_stash_identity_before_drop() -> Result<(), Box<dyn Error>> {
     repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
     run_setup_git(root, &["commit", "--allow-empty", "-m", "Base"])?;
     fs::write(root.join("one"), "first")?;
-    repo.stash_push(Some("First stash"))?;
+    repo.stash_push_with(&stash_options("First stash"))?;
     let confirmed = repo
         .stash_list()?
         .into_iter()
         .next()
         .ok_or("first stash missing")?;
     fs::write(root.join("two"), "second")?;
-    repo.stash_push(Some("Second stash"))?;
+    repo.stash_push_with(&stash_options("Second stash"))?;
     assert!(repo.stash_drop_confirmed(&confirmed).is_err());
     assert_eq!(repo.stash_list()?.len(), 2);
     let newest = repo
@@ -254,14 +252,12 @@ fn commit_show_returns_patch_for_head() -> Result<(), Box<dyn Error>> {
     let file = root.join("note.txt");
     fs::write(&file, "one\n")?;
     repo.stage_file("note.txt")?;
-    repo.commit("first")?;
+    commit(&repo, "first")?;
     fs::write(&file, "two\n")?;
     repo.stage_file("note.txt")?;
-    repo.commit("second")?;
+    commit(&repo, "second")?;
     let patch = repo.commit_show("HEAD")?;
     assert!(patch.contains("-one") || patch.contains("+two") || patch.contains("two"));
-    let summary = repo.commit_summary("HEAD")?;
-    assert!(summary.contains("second"));
     Ok(())
 }
 
@@ -278,14 +274,14 @@ fn branch_switch_keeps_local_edits_and_overwrites_ignored() -> Result<(), Box<dy
     fs::write(root.join(".gitignore"), "local.env\n")?;
     repo.stage_file("tracked.txt")?;
     repo.stage_file(".gitignore")?;
-    repo.commit("Base")?;
+    commit(&repo, "Base")?;
 
-    repo.create_and_switch_branch("other")?;
+    repo.create_and_switch_branch_from("other", None)?;
     fs::write(&tracked, "other")?;
     fs::write(&ignored, "tracked on other")?;
     repo.stage_file("tracked.txt")?;
     run_setup_git(root, &["add", "-f", "local.env"])?;
-    repo.commit("Other")?;
+    commit(&repo, "Other")?;
     repo.switch_branch("main")?;
 
     fs::write(&tracked, "edited locally")?;
@@ -335,17 +331,16 @@ fn tracks_divergence_for_inactive_branches_and_can_pull_then_push() -> Result<()
     other_repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
     fs::write(other.path().join("remote.txt"), "remote data")?;
     other_repo.stage_file("remote.txt")?;
-    other_repo.commit("Remote change")?;
+    commit(&other_repo, "Remote change")?;
     other_repo.push()?;
 
     fs::write(root.join("local.txt"), "local data")?;
     repo.stage_file("local.txt")?;
-    repo.commit("Local change")?;
+    commit(&repo, "Local change")?;
     repo.fetch()?;
-    assert!(repo.pull_with(crate::PullMode::FfOnly).is_err());
     assert!(repo.push().is_err());
 
-    repo.create_and_switch_branch("feature/HEAD")?;
+    repo.create_and_switch_branch_from("feature/HEAD", None)?;
     let branches = repo.branches()?;
     assert_eq!(
         branches.first().map(|branch| branch.name.as_str()),
@@ -372,7 +367,7 @@ fn tracks_divergence_for_inactive_branches_and_can_pull_then_push() -> Result<()
     assert_eq!(repo.status()?.behind, 0);
     assert_eq!(repo.status()?.ahead, 0);
 
-    other_repo.create_and_switch_branch("feature/server")?;
+    other_repo.create_and_switch_branch_from("feature/server", None)?;
     other_repo.publish(None)?;
     repo.fetch()?;
     repo.switch_remote_branch("refs/remotes/origin/feature/server")?;
@@ -380,14 +375,14 @@ fn tracks_divergence_for_inactive_branches_and_can_pull_then_push() -> Result<()
 
     repo.switch_branch("main")?;
     other_repo.switch_branch("main")?;
-    other_repo.pull()?;
+    other_repo.pull_with_options(&crate::PullOptions::default())?;
     fs::write(other.path().join("local.txt"), "conflicting remote change")?;
     other_repo.stage_file("local.txt")?;
-    other_repo.commit("Conflicting remote change")?;
+    commit(&other_repo, "Conflicting remote change")?;
     other_repo.push()?;
     fs::write(root.join("local.txt"), "conflicting local change")?;
     repo.stage_file("local.txt")?;
-    repo.commit("Conflicting local change")?;
+    commit(&repo, "Conflicting local change")?;
     let error = repo
         .sync()
         .err()
@@ -413,7 +408,7 @@ fn commit_message_diff_prefers_staged_and_truncates() -> Result<(), Box<dyn Erro
     let file = root.join("app.rs");
     fs::write(&file, "fn main() {}\n")?;
     repo.stage_file("app.rs")?;
-    repo.commit("initial")?;
+    commit(&repo, "initial")?;
 
     fs::write(&file, "fn main() { /* unstaged */ }\n")?;
     let bulky = format!("pub fn staged() {{\n{}\n}}\n", "    // line\n".repeat(80));
@@ -446,7 +441,7 @@ fn commit_message_diff_falls_back_to_unstaged_and_untracked() -> Result<(), Box<
     let file = root.join("app.rs");
     fs::write(&file, "fn main() {}\n")?;
     repo.stage_file("app.rs")?;
-    repo.commit("initial")?;
+    commit(&repo, "initial")?;
 
     fs::write(&file, "fn main() { println!(\"hi\"); }\n")?;
     fs::write(root.join("new.rs"), "pub fn fresh() {}\n")?;
@@ -476,18 +471,18 @@ fn checkout_ours_and_theirs_resolves_conflict() -> Result<(), Box<dyn Error>> {
     let file = root.join("conflict.txt");
     fs::write(&file, "base\n")?;
     repo.stage_file("conflict.txt")?;
-    repo.commit("base")?;
+    commit(&repo, "base")?;
 
     run_setup_git(root, &["switch", "-c", "side-a"])?;
     fs::write(&file, "ours\n")?;
     repo.stage_file("conflict.txt")?;
-    repo.commit("ours")?;
+    commit(&repo, "ours")?;
 
     run_setup_git(root, &["switch", "main"])?;
     run_setup_git(root, &["switch", "-c", "side-b"])?;
     fs::write(&file, "theirs\n")?;
     repo.stage_file("conflict.txt")?;
-    repo.commit("theirs")?;
+    commit(&repo, "theirs")?;
 
     run_setup_git(root, &["switch", "main"])?;
     run_setup_git(root, &["merge", "side-a"])?;
@@ -731,7 +726,7 @@ fn image_diff_bytes_covers_untracked_modified_and_deleted() -> Result<(), Box<dy
     assert_eq!(untracked.new.as_deref(), Some(v1.as_slice()));
 
     repo.stage_file("icon.png")?;
-    repo.commit("add icon")?;
+    commit(&repo, "add icon")?;
 
     fs::write(&path, &v2)?;
     let unstaged = repo.image_diff_bytes("icon.png", false, false)?;
@@ -743,7 +738,7 @@ fn image_diff_bytes_covers_untracked_modified_and_deleted() -> Result<(), Box<dy
     assert_eq!(staged.old.as_deref(), Some(v1.as_slice()));
     assert_eq!(staged.new.as_deref(), Some(v2.as_slice()));
 
-    repo.commit("update icon")?;
+    commit(&repo, "update icon")?;
     fs::remove_file(&path)?;
     let deleted = repo.image_diff_bytes("icon.png", false, false)?;
     assert_eq!(deleted.old.as_deref(), Some(v2.as_slice()));
@@ -797,12 +792,12 @@ fn blame_head_file_returns_commit_metadata_and_handles_untracked_files()
     assert!(repo.blame_head_file("notes.txt")?.is_none());
 
     repo.stage_file("notes.txt")?;
-    repo.commit("First commit")?;
+    commit(&repo, "First commit")?;
 
     repo.set_local_identity("Grace Hopper", "grace@cresoedit.dev")?;
     fs::write(&file, "line one\nline two\nline three\n")?;
     repo.stage_file("notes.txt")?;
-    repo.commit("Add third line")?;
+    commit(&repo, "Add third line")?;
 
     let blame = repo
         .blame_head_file("notes.txt")?
@@ -824,7 +819,8 @@ fn blame_head_file_returns_commit_metadata_and_handles_untracked_files()
 
     // Remapping against a modified working copy marks edited lines as uncommitted.
     let head_text = repo
-        .head_file_content("notes.txt")?
+        .head_file_bytes("notes.txt")?
+        .map(|bytes| lossy(&bytes))
         .ok_or("expected HEAD text")?;
     let remapped = blame.remap_to_text(&head_text, "line one\nline two edited\nline three\n");
     assert_eq!(remapped.line(1), Some(crate::LineBlame::Uncommitted));

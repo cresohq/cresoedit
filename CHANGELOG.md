@@ -40,6 +40,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - A large push, pull, or fetch in a repository with a Git hook (such as the `pre-push` hook Git LFS and husky install) or Git LFS is no longer stopped after 10 minutes with "Did not finish within 10 minutes" while it is still making progress. It now stops only after 10 minutes without any output, so a quiet hook still gets 10 minutes.
 - Saving a resolved merge conflict or opening blame now refuses file paths that lead outside the repository, such as `missing/../../file` or a path through a symlink that points elsewhere, instead of writing or reading outside the project.
 - The pull request file list now shows the diff of files whose names contain accented letters, quotes, tabs, or backslashes, and of renamed files whose old name contains ` b/`.
+- Gutter change markers, blame, and the agent's changed-file diffs now work for files whose names contain a backslash (such as `a\b.txt`), and submodules with a backslash in their path are found, instead of looking up a wrong path like `a/b.txt`.
 
 ### Editor
 

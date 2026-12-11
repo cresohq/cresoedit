@@ -48,15 +48,6 @@ impl GitRepo {
         Ok(())
     }
 
-    /// Creates a new local branch at HEAD and switches to it immediately.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if the branch name is invalid or already exists.
-    pub fn create_and_switch_branch(&self, branch: &str) -> Result<(), GitError> {
-        self.create_and_switch_branch_from(branch, None)
-    }
-
     /// Creates a new local branch from `start_point` (or `HEAD` when `None`) and switches to it.
     ///
     /// `start_point` may be a local branch, remote-tracking ref (`origin/main`), or commit hash.
@@ -143,24 +134,6 @@ impl GitRepo {
             .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect())
-    }
-
-    /// Renames a local branch (`git branch -m`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if either name is invalid or rename fails.
-    pub fn rename_branch(&self, from: &str, to: &str) -> Result<(), GitError> {
-        let from = from.trim();
-        let to = to.trim();
-        if from.is_empty() || from.contains(' ') {
-            return Err(GitError::InvalidBranchName(from.to_owned()));
-        }
-        if to.is_empty() || to.contains(' ') {
-            return Err(GitError::InvalidBranchName(to.to_owned()));
-        }
-        self.run_git(&["branch", "-m", from, to])?;
-        Ok(())
     }
 }
 

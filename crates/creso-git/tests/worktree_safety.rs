@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use creso_git::{GitRepo, HunkApplyMode};
+use creso_git::{CommitOptions, GitError, GitRepo, HunkApplyMode, StashOptions, SyncOptions};
 use tempfile::{TempDir, tempdir};
 
 fn git(root: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -18,6 +18,17 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
 }
 
+fn commit(repo: &GitRepo, message: &str) -> Result<String, GitError> {
+    repo.commit_with_options(&CommitOptions {
+        message: message.to_owned(),
+        ..CommitOptions::default()
+    })
+}
+
+fn lossy(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 fn repository() -> Result<(TempDir, GitRepo), Box<dyn Error>> {
     let dir = tempdir()?;
     git(dir.path(), &["init", "-b", "main"])?;
@@ -30,7 +41,7 @@ fn repository() -> Result<(TempDir, GitRepo), Box<dyn Error>> {
 fn commit_file(repo: &GitRepo, text: &str) -> Result<(), Box<dyn Error>> {
     fs::write(repo.root().join("note.txt"), text)?;
     repo.stage_file("note.txt")?;
-    repo.commit(text.trim())?;
+    commit(repo, text.trim())?;
     Ok(())
 }
 
@@ -38,7 +49,7 @@ fn commit_file(repo: &GitRepo, text: &str) -> Result<(), Box<dyn Error>> {
 fn checkout_and_merge_refuse_to_replace_local_edits() -> Result<(), Box<dyn Error>> {
     let (_dir, repo) = repository()?;
     commit_file(&repo, "base\n")?;
-    repo.create_and_switch_branch("incoming")?;
+    repo.create_and_switch_branch_from("incoming", None)?;
     commit_file(&repo, "incoming\n")?;
     repo.switch_branch("main")?;
     let base = git(repo.root(), &["rev-parse", "HEAD"])?;
@@ -91,7 +102,10 @@ fn sync_preserves_local_files_and_does_not_push_after_a_failed_merge() -> Result
 
     let original_head = git(root, &["rev-parse", "HEAD"])?;
     git(root, &["branch", "different-branch"])?;
-    assert!(repo.sync_branch("different-branch").is_err());
+    assert!(
+        repo.sync_with_options(&SyncOptions::default(), Some("different-branch"))
+            .is_err()
+    );
     assert_eq!(git(root, &["rev-parse", "HEAD"])?, original_head);
 
     fs::write(root.join("note.txt"), "local edits\n")?;
@@ -108,7 +122,7 @@ fn sync_preserves_local_files_and_does_not_push_after_a_failed_merge() -> Result
     assert!(!repo.status()?.in_merge);
 
     fs::remove_file(root.join("settings.local"))?;
-    repo.sync_branch("main")?;
+    repo.sync_with_options(&SyncOptions::default(), Some("main"))?;
     assert_eq!(git(root, &["rev-parse", "HEAD"])?, remote_head);
     Ok(())
 }
@@ -121,7 +135,7 @@ fn discard_uses_the_index_and_treats_paths_literally() -> Result<(), Box<dyn Err
         fs::write(root.join(path), "base\n")?;
     }
     repo.stage_all()?;
-    repo.commit("base")?;
+    commit(&repo, "base")?;
     fs::write(root.join("one*.txt"), "staged\n")?;
     fs::write(root.join("one-other.txt"), "unrelated edit\n")?;
     repo.stage_file("one*.txt")?;
@@ -174,14 +188,14 @@ fn per_file_stage_unstage_and_diff_treat_paths_literally() -> Result<(), Box<dyn
     let root = repo.root();
     write_files(root, "base")?;
     repo.stage_all()?;
-    repo.commit("base")?;
+    commit(&repo, "base")?;
     write_files(root, "edited")?;
 
     assert!(repo.stage_file("").is_err());
     assert_eq!(repo.status()?.staged, []);
     for path in LITERAL_PATHS {
         let relative = format!("./{path}");
-        let diff = repo.diff_file(&relative, false, false)?;
+        let diff = repo.diff_file_with(&relative, false, false, lossy)?;
         assert_eq!(diff.matches("diff --git ").count(), 1, "{diff}");
         assert!(diff.contains(&format!("+edited {path}\n")), "{diff}");
         repo.stage_file(&relative)?;
@@ -196,7 +210,7 @@ fn per_file_stage_unstage_and_diff_treat_paths_literally() -> Result<(), Box<dyn
     assert!(repo.unstage_file("").is_err());
     assert_eq!(repo.status()?.staged.len(), FILE_COUNT);
     for path in LITERAL_PATHS {
-        let diff = repo.diff_file(path, true, false)?;
+        let diff = repo.diff_file_with(path, true, false, lossy)?;
         assert_eq!(diff.matches("diff --git ").count(), 1, "{diff}");
         assert!(diff.contains(&format!("+edited {path}\n")), "{diff}");
         repo.unstage_file(path)?;
@@ -235,15 +249,15 @@ fn conflict_side_checkout_treats_paths_literally() -> Result<(), Box<dyn Error>>
     let root = repo.root();
     write_files(root, "base")?;
     repo.stage_all()?;
-    repo.commit("base")?;
-    repo.create_and_switch_branch("incoming")?;
+    commit(&repo, "base")?;
+    repo.create_and_switch_branch_from("incoming", None)?;
     write_files(root, "theirs")?;
     repo.stage_all()?;
-    repo.commit("incoming changes")?;
+    commit(&repo, "incoming changes")?;
     repo.switch_branch("main")?;
     write_files(root, "ours")?;
     repo.stage_all()?;
-    repo.commit("local changes")?;
+    commit(&repo, "local changes")?;
     assert!(repo.merge_branch("incoming").is_err());
     assert_eq!(repo.status()?.conflicted.len(), FILE_COUNT);
 
@@ -279,23 +293,29 @@ fn stale_hunk_leaves_index_and_worktree_intact() -> Result<(), Box<dyn Error>> {
     commit_file(&repo, "base\ncontext\n")?;
     let path = repo.root().join("note.txt");
     fs::write(&path, "first edit\ncontext\n")?;
-    let diff = repo.diff_file("note.txt", false, false)?;
+    let diff = repo.diff_file_with("note.txt", false, false, lossy)?;
     let hunks = GitRepo::parse_diff_hunks(&diff);
     let hunk = hunks.first().ok_or("missing hunk")?;
     fs::write(&path, "new edit\ncontext\n")?;
     assert!(
-        repo.apply_hunk("note.txt", hunk, HunkApplyMode::Discard)
+        repo.apply_hunk_encoded("note.txt", hunk, HunkApplyMode::Discard, |body| Ok(body
+            .as_bytes()
+            .to_vec()))
             .is_err()
     );
     assert_eq!(fs::read_to_string(&path)?, "new edit\ncontext\n");
 
     repo.stage_file("note.txt")?;
     assert!(
-        repo.apply_hunk("note.txt", hunk, HunkApplyMode::Stage)
+        repo.apply_hunk_encoded("note.txt", hunk, HunkApplyMode::Stage, |body| Ok(body
+            .as_bytes()
+            .to_vec()))
             .is_err()
     );
     assert!(
-        repo.apply_hunk("note.txt", hunk, HunkApplyMode::Unstage)
+        repo.apply_hunk_encoded("note.txt", hunk, HunkApplyMode::Unstage, |body| Ok(body
+            .as_bytes()
+            .to_vec()))
             .is_err()
     );
     assert_eq!(
@@ -311,7 +331,10 @@ fn conflicting_stash_pop_keeps_the_stash_available() -> Result<(), Box<dyn Error
     let (_dir, repo) = repository()?;
     commit_file(&repo, "base\n")?;
     fs::write(repo.root().join("note.txt"), "stashed\n")?;
-    repo.stash_push(Some("work in progress"))?;
+    repo.stash_push_with(&StashOptions {
+        message: Some("work in progress".into()),
+        ..StashOptions::default()
+    })?;
     let before = git(repo.root(), &["rev-parse", "refs/stash"])?;
     commit_file(&repo, "current\n")?;
     assert!(repo.stash_pop().is_err());
@@ -332,16 +355,16 @@ fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
     // Base branch (`develop`) tracks a generated manifest file (`mix-manifest.json`).
     fs::write(root.join("mix-manifest.json"), "{\"app.js\":\"v1\"}\n")?;
     repo.stage_file("mix-manifest.json")?;
-    repo.commit("Track mix-manifest on develop")?;
-    repo.rename_branch("main", "develop")?;
+    commit(&repo, "Track mix-manifest on develop")?;
+    git(repo.root(), &["branch", "-m", "main", "develop"])?;
 
     // Feature branch adds `mix-manifest.json` to `.gitignore` and removes it from Git
     // while keeping/regenerating the ignored build artifact on disk.
-    repo.create_and_switch_branch("feature/ignore-manifest")?;
+    repo.create_and_switch_branch_from("feature/ignore-manifest", None)?;
     fs::write(root.join(".gitignore"), "mix-manifest.json\n")?;
     git(root, &["rm", "--cached", "mix-manifest.json"])?;
     repo.stage_file(".gitignore")?;
-    repo.commit("Ignore mix-manifest.json")?;
+    commit(&repo, "Ignore mix-manifest.json")?;
     fs::write(
         root.join("mix-manifest.json"),
         "{\"app.js\":\"local-build\"}\n",
@@ -374,7 +397,7 @@ fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
     repo.switch_branch("develop")?;
     fs::write(root.join("mix-manifest.json"), "{\"app.js\":\"v2\"}\n")?;
     repo.stage_file("mix-manifest.json")?;
-    repo.commit("Update mix-manifest on develop")?;
+    commit(&repo, "Update mix-manifest on develop")?;
     repo.switch_branch("feature/ignore-manifest")?;
     fs::write(
         root.join("mix-manifest.json"),
@@ -384,7 +407,7 @@ fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
     repo.switch_branch("develop")?;
     fs::write(root.join("untracked-collision.txt"), "tracked on develop\n")?;
     repo.stage_file("untracked-collision.txt")?;
-    repo.commit("Add tracked file on develop")?;
+    commit(&repo, "Add tracked file on develop")?;
 
     repo.switch_branch("feature/ignore-manifest")?;
     fs::write(root.join("untracked-collision.txt"), "my unsaved draft\n")?;
@@ -399,14 +422,14 @@ fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
     // Removing the non-ignored collision allows merging a branch that tracks an ignored file.
     fs::remove_file(root.join("untracked-collision.txt"))?;
     repo.switch_branch("develop")?;
-    repo.create_and_switch_branch("feature/ignored-merge")?;
+    repo.create_and_switch_branch_from("feature/ignored-merge", None)?;
     fs::write(root.join(".gitignore"), "generated.json\n")?;
     repo.stage_file(".gitignore")?;
-    repo.commit("Ignore generated.json")?;
-    repo.create_and_switch_branch("feature/tracks-generated")?;
+    commit(&repo, "Ignore generated.json")?;
+    repo.create_and_switch_branch_from("feature/tracks-generated", None)?;
     fs::write(root.join("generated.json"), "{\"from\":\"branch\"}\n")?;
     git(root, &["add", "-f", "generated.json"])?;
-    repo.commit("Force-track generated.json")?;
+    commit(&repo, "Force-track generated.json")?;
     repo.switch_branch("feature/ignored-merge")?;
     fs::write(root.join("generated.json"), "{\"from\":\"local-build\"}\n")?;
     repo.merge_branch("feature/tracks-generated")?;

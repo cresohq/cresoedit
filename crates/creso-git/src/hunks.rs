@@ -110,13 +110,8 @@ pub fn parse_unified_hunks(patch: &str) -> Vec<DiffHunk> {
     hunks
 }
 
-/// Builds a minimal unified patch containing only `hunk` for `rel_path`.
-pub fn build_single_hunk_patch(rel_path: &str, hunk: &DiffHunk) -> String {
-    let body = hunk.body.trim_end_matches('\n');
-    format!("{}{body}\n", single_hunk_patch_header(rel_path, hunk))
-}
-
-/// The file headers and `@@` line of [`build_single_hunk_patch`], up to the hunk's body.
+/// The file headers and `@@` line of a patch that applies only `hunk` to `rel_path`, up to the
+/// hunk's body.
 pub(crate) fn single_hunk_patch_header(rel_path: &str, hunk: &DiffHunk) -> String {
     format!(
         "diff --git a/{rel_path} b/{rel_path}\n--- a/{rel_path}\n+++ b/{rel_path}\n{}\n",
@@ -177,7 +172,7 @@ pub fn ensure_hunk_body(hunk: &DiffHunk) -> Result<(), GitError> {
 mod tests {
     use std::error::Error;
 
-    use super::{build_single_hunk_patch, find_hunk_for_line, parse_unified_hunks};
+    use super::{find_hunk_for_line, parse_unified_hunks, single_hunk_patch_header};
 
     #[test]
     fn parses_multiple_hunks_and_ranges() -> Result<(), Box<dyn Error>> {
@@ -204,7 +199,7 @@ diff --git a/app.rs b/app.rs
         assert_eq!(first.new_count, 4);
         assert!(first.body.contains("-    println!(\"v1\");"));
         assert!(find_hunk_for_line(&hunks, true, 2).is_some());
-        let patch_one = build_single_hunk_patch("app.rs", first);
+        let patch_one = single_hunk_patch_header("app.rs", first);
         assert!(patch_one.contains("@@ -1,3 +1,4 @@"));
         assert!(patch_one.contains("diff --git a/app.rs b/app.rs"));
         Ok(())

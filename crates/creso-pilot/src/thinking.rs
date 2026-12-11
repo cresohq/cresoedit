@@ -85,18 +85,6 @@ pub fn thinking_choices<'a>(
     out
 }
 
-/// Display label of `thinking` (`None` = "Default"): the matching choice's label, else its value.
-pub fn thinking_label(thinking: Option<&PilotThinking>, choices: &[ThinkingChoice]) -> String {
-    let Some(thinking) = thinking else {
-        return String::from("Default");
-    };
-    choices
-        .iter()
-        .find(|c| &c.thinking == thinking)
-        .or_else(|| choices.iter().find(|c| c.thinking.value == thinking.value))
-        .map_or_else(|| thinking.value.clone(), |c| c.label.clone())
-}
-
 /// `thinking` as a provider whose CLI reported `known` options understands it: unchanged when
 /// nothing is known about the provider or it has the same option and value; mapped onto another
 /// thought option that offers the same value (a level chosen for another provider); `None` when

@@ -2,8 +2,7 @@ use std::time::Duration;
 
 use super::GitRepo;
 use crate::{
-    FetchOptions, ForcePushMode, GitError, GitErrorCode, PullMode, PullOptions, PushOptions,
-    SyncOptions,
+    FetchOptions, ForcePushMode, GitError, GitErrorCode, PullOptions, PushOptions, SyncOptions,
 };
 
 impl GitRepo {
@@ -74,31 +73,6 @@ impl GitRepo {
         Ok(())
     }
 
-    /// Pulls updates for the current branch using Git's configured pull strategy.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git pull` fails.
-    pub fn pull(&self) -> Result<String, GitError> {
-        self.pull_with_options(&PullOptions::default())
-    }
-
-    /// Pulls updates for the current branch using `mode`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git pull` fails.
-    pub fn pull_with(&self, mode: PullMode) -> Result<String, GitError> {
-        let stdout = match mode {
-            PullMode::Merge => {
-                self.run_git_network(&["pull", "--no-rebase", "--ff", "--no-edit"])?
-            }
-            PullMode::FfOnly => self.run_git_network(&["pull", "--ff-only"])?,
-            PullMode::Rebase => self.run_git_network(&["pull", "--rebase"])?,
-        };
-        Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
-    }
-
     /// Pulls updates using VS Code / Cursor-compatible [`PullOptions`].
     ///
     /// Runs `git pull [--tags] [--autostash] [-r | --no-rebase] [<remote> <branch>]`
@@ -156,15 +130,6 @@ impl GitRepo {
     /// Returns [`GitError`] if pulling, publishing, or pushing fails.
     pub fn sync(&self) -> Result<(), GitError> {
         self.sync_with_options(&SyncOptions::default(), None)
-    }
-
-    /// Syncs only if `expected` is still the checked-out branch, using default [`SyncOptions`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if the branch differs or syncing fails.
-    pub fn sync_branch(&self, expected: &str) -> Result<(), GitError> {
-        self.sync_with_options(&SyncOptions::default(), Some(expected))
     }
 
     /// Synchronizes the current branch matching VS Code / Cursor behavior:
@@ -271,20 +236,6 @@ impl GitRepo {
             Err(GitError::CommandFailed { .. }) => Ok(false),
             Err(other) => Err(other),
         }
-    }
-
-    /// Deletes a local Git tag (`git tag -d <tag>`), used for tag-conflict recovery during pull.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if deleting the tag fails.
-    pub fn delete_local_tag(&self, tag: &str) -> Result<(), GitError> {
-        let trimmed = tag.trim();
-        if trimmed.is_empty() {
-            return Err(GitError::InvalidBranchName(tag.to_owned()));
-        }
-        self.run_git(&["tag", "-d", trimmed])?;
-        Ok(())
     }
 
     /// Pushes the current branch to its configured upstream.

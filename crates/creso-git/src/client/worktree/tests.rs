@@ -7,6 +7,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use super::truncate_commit_diff;
+use crate::client::test_support::{commit, lossy};
 use crate::{GitRepo, HunkApplyMode};
 
 #[test]
@@ -68,31 +69,37 @@ fn apply_partial_hunks(line_ending: &str) -> Result<(), Box<dyn Error>> {
     let baseline = contents("line1", "line20");
     fs::write(&file, &baseline)?;
     repo.stage_file("lines.txt")?;
-    repo.commit("baseline for hunks")?;
+    commit(&repo, "baseline for hunks")?;
 
     let edited = contents("CHANGED-A", "CHANGED-B");
     let first_change = contents("CHANGED-A", "line20");
     fs::write(&file, &edited)?;
-    let patch = repo.diff_file("lines.txt", false, false)?;
+    let patch = repo.diff_file_with("lines.txt", false, false, lossy)?;
     let hunks = GitRepo::parse_diff_hunks(&patch);
     assert_eq!(hunks.len(), 2, "{patch}");
     let first = hunks.first().ok_or("expected first hunk")?;
     assert!(first.body.contains(&format!("+CHANGED-A{line_ending}")));
 
-    repo.apply_hunk("lines.txt", first, HunkApplyMode::Stage)?;
+    repo.apply_hunk_encoded("lines.txt", first, HunkApplyMode::Stage, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
     assert_eq!(git(root, &["show", ":lines.txt"])?, first_change.as_bytes());
     assert_eq!(fs::read(&file)?, edited.as_bytes());
 
-    let staged_patch = repo.diff_file("lines.txt", true, false)?;
+    let staged_patch = repo.diff_file_with("lines.txt", true, false, lossy)?;
     let staged_hunks = GitRepo::parse_diff_hunks(&staged_patch);
     assert_eq!(staged_hunks.len(), 1, "{staged_patch}");
     let staged = staged_hunks.first().ok_or("expected staged hunk")?;
-    repo.apply_hunk("lines.txt", staged, HunkApplyMode::Unstage)?;
+    repo.apply_hunk_encoded("lines.txt", staged, HunkApplyMode::Unstage, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
     assert_eq!(git(root, &["show", ":lines.txt"])?, baseline.as_bytes());
     assert_eq!(fs::read(&file)?, edited.as_bytes());
 
     let second = hunks.get(1).ok_or("expected second hunk")?;
-    repo.apply_hunk("lines.txt", second, HunkApplyMode::Discard)?;
+    repo.apply_hunk_encoded("lines.txt", second, HunkApplyMode::Discard, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
     assert_eq!(git(root, &["show", ":lines.txt"])?, baseline.as_bytes());
     assert_eq!(fs::read(&file)?, first_change.as_bytes());
     Ok(())
@@ -123,7 +130,7 @@ fn latin1_hunks_show_their_characters_and_stage_their_bytes() -> Result<(), Box<
     }
     fs::write(&file, &baseline)?;
     repo.stage_file("menu.txt")?;
-    repo.commit("baseline")?;
+    commit(&repo, "baseline")?;
 
     let mut edited = baseline.clone();
     edited.splice(..4, b"cr\xE8me".iter().copied());
@@ -183,16 +190,18 @@ fn diff_file_ignores_external_diff_and_textconv() -> Result<(), Box<dyn Error>> 
     assert!(plain.contains("EXTERNAL-DIFF-OUTPUT"), "{plain}");
 
     let repo = GitRepo::discover(root)?;
-    let patch = repo.diff_file("x.txt", false, false)?;
+    let patch = repo.diff_file_with("x.txt", false, false, lossy)?;
     assert!(!patch.contains("EXTERNAL-DIFF-OUTPUT"), "{patch}");
     assert!(patch.contains("-two\n+changed\n"), "{patch}");
     let hunks = GitRepo::parse_diff_hunks(&patch);
     let hunk = hunks.first().ok_or("expected a parsed hunk")?;
     assert_eq!(hunks.len(), 1);
 
-    repo.apply_hunk("x.txt", hunk, HunkApplyMode::Stage)?;
+    repo.apply_hunk_encoded("x.txt", hunk, HunkApplyMode::Stage, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
     assert_eq!(git(root, &["show", ":x.txt"])?, b"one\nchanged\nthree\n");
-    let staged = repo.diff_file("x.txt", true, false)?;
+    let staged = repo.diff_file_with("x.txt", true, false, lossy)?;
     assert!(staged.contains("-two\n+changed\n"), "{staged}");
     assert_eq!(GitRepo::parse_diff_hunks(&staged).len(), 1);
     Ok(())

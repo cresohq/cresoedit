@@ -110,7 +110,6 @@ pub(crate) fn parse_gitmodules_paths_z(raw: &[u8]) -> Vec<String> {
 
 fn normalize_submodule_rel_path(raw: &str) -> String {
     raw.trim()
-        .replace('\\', "/")
         .trim_start_matches("./")
         .trim_end_matches('/')
         .to_owned()
