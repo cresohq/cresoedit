@@ -13,6 +13,7 @@ new version heading.
 
 ### Agents
 
+- On Linux, dictation no longer fails with "speech input is not supported" after a restart when the speech engine in the config is set to **System** (for example a `config.toml` shared with a Mac); it now uses Local Whisper right away.
 - Approval mode **Auto** now checks structured tool kinds, workspace-bounded file paths, and a hardened shell command allowlist instead of matching keywords in tool titles or approving unverified paths and dangerous command flags.
 - Ordinary agent chats (on desktop and in the Remote Companion, as well as non-Pilot unattended runs like PR reviews) now automatically wait and send `continue` in the same chat when they hit a usage limit with a known reset time (from provider quota telemetry or parsed from the agent's error or reply). While waiting, both desktop and Companion show when the chat will continue with a button to cancel it, and the wait survives closing the project's window while CresoEdit runs. Configurable via **Continue after usage limit** in Settings → Agents (on by default).
 - Live account usage and rate-limit windows now appear in the chat footer (with reset countdowns and a manual refresh button — including on parked or restored chats, and for custom Claude Code `CLAUDE_CONFIG_DIR` Keychain profiles on macOS) for Antigravity (`agy -p /usage`), Claude Code, Cursor, GitHub Copilot, Grok, and OpenCode Go alongside Codex, and Codex now also displays multi-bucket model limits and Business spend caps.
