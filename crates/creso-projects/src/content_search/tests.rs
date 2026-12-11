@@ -203,6 +203,43 @@ fn applies_gitignore_by_default_and_can_show_ignored_files() -> Result<(), Box<d
 }
 
 #[test]
+fn search_and_replace_apply_dot_ignore_only_when_respecting_ignore_rules()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let root = dir.path();
+    fs::write(root.join(".ignore"), "notes.log\n")?;
+    fs::write(root.join("a.md"), "needle\n")?;
+    fs::write(root.join("notes.log"), "needle\n")?;
+    let filters = |respect_gitignore| SearchFileFilters {
+        include: "",
+        exclude: "",
+        respect_gitignore,
+    };
+    let searched = |respect: bool| -> Result<Vec<String>, Box<dyn Error>> {
+        let result = search_project_text_with_filters(root, "needle", false, 10, filters(respect))?;
+        let mut paths: Vec<String> = result
+            .hits
+            .into_iter()
+            .map(|hit| hit.relative_path)
+            .collect();
+        paths.sort();
+        Ok(paths)
+    };
+    assert_eq!(searched(true)?, ["a.md"]);
+    assert_eq!(searched(false)?, ["a.md", "notes.log"]);
+
+    let pattern = SearchPattern::literal("needle", false);
+    let skip: HashSet<std::path::PathBuf> = HashSet::new();
+    let respected = replace_project_text(root, &pattern, "pin", filters(true), &skip)?;
+    assert_eq!(respected.files_changed, 1);
+    assert_eq!(fs::read_to_string(root.join("notes.log"))?, "needle\n");
+    let showing_ignored = replace_project_text(root, &pattern, "pin", filters(false), &skip)?;
+    assert_eq!(showing_ignored.files_changed, 1);
+    assert_eq!(fs::read_to_string(root.join("notes.log"))?, "pin\n");
+    Ok(())
+}
+
+#[test]
 fn never_searches_heavy_build_dirs_even_when_gitignore_disabled() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let root = dir.path();

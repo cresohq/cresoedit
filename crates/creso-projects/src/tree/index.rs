@@ -128,6 +128,7 @@ fn collect_project_files(
         let walker = WalkBuilder::new(root)
             .hidden(false)
             .require_git(false)
+            .ignore(respect_gitignore)
             .git_ignore(respect_gitignore)
             .git_global(respect_gitignore)
             .git_exclude(respect_gitignore)

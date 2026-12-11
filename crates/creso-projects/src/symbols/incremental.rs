@@ -67,7 +67,7 @@ impl SymbolIndex {
         let files = if targets.is_empty() || self.root.as_os_str().is_empty() {
             Vec::new()
         } else {
-            scan_symbol_files(&self.root, Some(Arc::from(targets)))
+            scan_symbol_files(&self.root, Some(Arc::from(targets)), self.include_ignored)
         };
         SymbolIndexChanges {
             root: self.root.clone(),

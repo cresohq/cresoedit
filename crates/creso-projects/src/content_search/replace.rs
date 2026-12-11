@@ -183,6 +183,7 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
     WalkBuilder::new(shared.root.as_path())
         .hidden(false)
         .require_git(false)
+        .ignore(filters.respect_gitignore)
         .git_ignore(filters.respect_gitignore)
         .git_global(filters.respect_gitignore)
         .git_exclude(filters.respect_gitignore)
