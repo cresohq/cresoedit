@@ -243,3 +243,41 @@ fn dropping_a_session_kills_the_process_and_removes_the_snapshot() -> TestResult
     session.close();
     Ok(())
 }
+
+#[test]
+fn save_as_gives_new_files_the_default_mode_and_keeps_replaced_permissions() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir()?;
+    let ordinary = dir.path().join("ordinary");
+    fs::write(&ordinary, b"x")?;
+    let default_mode = fs::metadata(&ordinary)?.permissions().mode() & 0o777;
+    let mut session = open(dir.path(), b"%PDF fake")?;
+    let pages = vec![SavePage {
+        source: 0,
+        rotation: PageRotation::None,
+    }];
+
+    // Regression: a new file used to keep the temp file's owner-only mode (0o600).
+    let copy = dir.path().join("copy.pdf");
+    let new_file = SaveTarget::SaveAs {
+        path: copy.clone(),
+        overwrite: false,
+    };
+    session.save(pages.clone(), Vec::new(), &new_file)?;
+    assert_eq!(
+        fs::metadata(&copy)?.permissions().mode() & 0o777,
+        default_mode
+    );
+
+    let existing = dir.path().join("existing.pdf");
+    fs::write(&existing, b"%PDF old")?;
+    fs::set_permissions(&existing, fs::Permissions::from_mode(0o640))?;
+    let replace = SaveTarget::SaveAs {
+        path: existing.clone(),
+        overwrite: true,
+    };
+    session.save(pages, Vec::new(), &replace)?;
+    assert!(fs::read(&existing)?.starts_with(b"%PDF fake"));
+    assert_eq!(fs::metadata(&existing)?.permissions().mode() & 0o777, 0o640);
+    Ok(())
+}

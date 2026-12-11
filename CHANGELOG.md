@@ -100,6 +100,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 - The **Install all** button in the Extensions **Languages** section is now always shown instead of only when filtering by `type:language`.
 - The Color Picker no longer slows down on files with many non-ASCII characters, such as Chinese, Japanese, or German text.
+- Files written by PDF **Save As…** and the Image Editor's **Save Copy** are now readable by other users like any other new file, instead of only by you. Saving over an existing PDF keeps that file's permissions.
 
 ## 2.7.0
 

@@ -7,6 +7,7 @@ mod host;
 pub mod image_api;
 pub mod paged_api;
 mod spawn;
+mod staging;
 pub use creso_extension_api::protocol;
 
 pub use host::{Catalog, Extension, ExtensionError, ExtensionIcon, ExtensionStore};

@@ -78,3 +78,28 @@ fn exports_the_prepared_snapshot_without_replacing_files() -> Result<(), Extensi
     assert_eq!(fs::read(resized)?, b"smaller");
     Ok(())
 }
+
+#[test]
+fn copies_get_the_mode_of_an_ordinary_new_file() -> Result<(), ExtensionError> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("original.png");
+    fs::write(&source, b"snapshot")?;
+    let default_mode = fs::metadata(&source)?.permissions().mode() & 0o777;
+    let preview = ImageTool::from_binary(TEST_TOOL)?.prepare(&source, RasterFormat::Png)?;
+    let target = dir.path().join("copy.png");
+    let selection = ImageOperation::Selection(ImageSelection {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 3,
+    });
+
+    // Regression: the copy used to keep the temp file's owner-only mode (0o600).
+    preview.export("crop".into(), selection, &target)?;
+    assert_eq!(
+        fs::metadata(&target)?.permissions().mode() & 0o777,
+        default_mode
+    );
+    Ok(())
+}
