@@ -65,4 +65,5 @@ pub use profiles::{
     WorkspaceAgentPrefs,
 };
 pub use prompt_format::format_history_handoff;
+pub use quota::QuotaProbeSpec;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};

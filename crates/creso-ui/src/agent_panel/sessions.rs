@@ -44,6 +44,7 @@ impl CresoWorkspace {
         });
         self.refresh_active_chat_changed_files_stats(false, window, cx);
         AgentRegistry::park_idle_subprocesses(None, cx);
+        AgentRegistry::ensure_usage_probed(local_id, cx);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }

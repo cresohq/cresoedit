@@ -27,6 +27,17 @@ use crate::local_history::{TurnActivity, edit_claim};
 /// prompts a brief moment to complete while ensuring zero idle CLI processes remain in RAM.
 pub(super) const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
 
+fn queue_desktop_update(
+    pending: &mut BTreeMap<PathBuf, DesktopUpdateBatch>,
+    cwd: PathBuf,
+    update: DesktopUpdateBatch,
+) {
+    pending
+        .entry(cwd)
+        .and_modify(|existing| *existing = existing.merge(update))
+        .or_insert(update);
+}
+
 impl AgentRegistry {
     /// Applies a drained batch of hub events on the UI thread, coalescing desktop window
     /// notifications per workspace so streaming bursts never flood `cx.defer` or starve frames.
@@ -75,7 +86,11 @@ impl AgentRegistry {
             );
             let claim = edit_claim(&event);
             let commands_reported = matches!(event, AgentEvent::CommandsUpdated { .. });
-            let (effect, history) = cx.update_global::<Self, _>(|reg, _| {
+            let quota_updated = matches!(
+                event,
+                AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
+            );
+            let (effect, history, synced_cwds) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
                     .get_mut(&canonical_cwd)
@@ -97,7 +112,12 @@ impl AgentRegistry {
                 if commands_reported && let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) {
                     runtime.remember_commands(local_id);
                 }
-                (effect, history)
+                let synced_cwds = if quota_updated {
+                    super::quota::sync_sibling_quota(&mut reg.workspaces, &canonical_cwd, local_id)
+                } else {
+                    Vec::new()
+                };
+                (effect, history, synced_cwds)
             });
             if let Some(history) = history {
                 history.record(&canonical_cwd, cx);
@@ -112,10 +132,14 @@ impl AgentRegistry {
                 _ => DesktopUpdateBatch::session(),
             };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
-            pending_notifications
-                .entry(canonical_cwd)
-                .and_modify(|existing| *existing = existing.merge(update))
-                .or_insert(update);
+            queue_desktop_update(&mut pending_notifications, canonical_cwd, update);
+            for synced_cwd in synced_cwds {
+                queue_desktop_update(
+                    &mut pending_notifications,
+                    synced_cwd,
+                    DesktopUpdateBatch::stream(),
+                );
+            }
         }
 
         for (canonical_cwd, update) in pending_notifications {

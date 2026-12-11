@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
+use tracing::{debug, warn};
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
@@ -24,16 +25,29 @@ pub(super) struct ClaudeLogin {
 
 pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
     let Some(claude_dir) = resolve_claude_dir(spec) else {
+        debug!("Claude quota probe skipped: could not resolve config directory");
         return ProbeOutcome::Unavailable;
     };
     let Some(login) = load_claude_login(&claude_dir) else {
+        debug!(
+            claude_dir = %claude_dir.display(),
+            "Claude quota probe skipped: no OAuth credentials found"
+        );
         return ProbeOutcome::Unavailable;
     };
     if login.access_token.is_empty() {
+        debug!(
+            claude_dir = %claude_dir.display(),
+            "Claude quota probe skipped: empty OAuth access token"
+        );
         return ProbeOutcome::Unavailable;
     }
     let now_ms = now_unix_secs().saturating_mul(1000);
     if login.expires_at_ms > 0 && login.expires_at_ms <= now_ms {
+        debug!(
+            claude_dir = %claude_dir.display(),
+            "Claude quota probe skipped: OAuth access token expired"
+        );
         return ProbeOutcome::Unavailable;
     }
 
@@ -45,13 +59,31 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
     ];
 
     match get_json(USAGE_ENDPOINT, &headers) {
-        HttpJsonResult::Ok(payload) => parse_claude_usage(&payload, &login)
-            .map_or(ProbeOutcome::Unavailable, ProbeOutcome::Success),
+        HttpJsonResult::Ok(payload) => parse_claude_usage(&payload, &login).map_or_else(
+            || {
+                debug!("Claude quota response contained no recognizable usage windows");
+                ProbeOutcome::Unavailable
+            },
+            ProbeOutcome::Success,
+        ),
         HttpJsonResult::Status {
             code: 429,
             retry_after_secs,
-        } => ProbeOutcome::RateLimited { retry_after_secs },
-        HttpJsonResult::Status { .. } | HttpJsonResult::TransportError => ProbeOutcome::Unavailable,
+        } => {
+            warn!(
+                ?retry_after_secs,
+                "Claude quota endpoint rate-limited (HTTP 429)"
+            );
+            ProbeOutcome::RateLimited { retry_after_secs }
+        }
+        HttpJsonResult::Status { code, .. } => {
+            warn!(status = code, "Claude quota endpoint returned error status");
+            ProbeOutcome::Unavailable
+        }
+        HttpJsonResult::TransportError => {
+            warn!("Claude quota endpoint transport or JSON parse error");
+            ProbeOutcome::Unavailable
+        }
     }
 }
 
@@ -122,10 +154,9 @@ fn read_credentials_json(claude_dir: &Path) -> Option<Value> {
     }
     #[cfg(target_os = "macos")]
     {
-        if is_default_claude_dir(claude_dir) {
-            return read_macos_keychain_credentials();
-        }
+        read_macos_keychain_credentials(claude_dir)
     }
+    #[cfg(not(target_os = "macos"))]
     None
 }
 
@@ -134,20 +165,86 @@ fn is_default_claude_dir(claude_dir: &Path) -> bool {
     dirs::home_dir().is_some_and(|home| home.join(".claude") == claude_dir)
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn keychain_service_names(claude_dir: &Path, is_default: bool) -> Vec<String> {
+    use sha2::{Digest as _, Sha256};
+
+    const BASE_SERVICE: &str = "Claude Code-credentials";
+
+    let mut services = Vec::new();
+    if is_default {
+        services.push(String::from(BASE_SERVICE));
+    }
+
+    let push_hashed = |services: &mut Vec<String>, path: &Path| {
+        let raw = path.to_string_lossy();
+        let trimmed = raw.trim_end_matches('/');
+        let key_path = if trimmed.is_empty() { "/" } else { trimmed };
+        let digest = Sha256::digest(key_path.as_bytes());
+        let hex_digest = hex::encode(digest);
+        if let Some(prefix) = hex_digest.get(..8) {
+            let service = format!("{BASE_SERVICE}-{prefix}");
+            if !services.contains(&service) {
+                services.push(service);
+            }
+        }
+    };
+
+    push_hashed(&mut services, claude_dir);
+    if let Ok(canonical) = std::fs::canonicalize(claude_dir)
+        && canonical != claude_dir
+    {
+        push_hashed(&mut services, &canonical);
+    }
+    services
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn parse_keychain_secret_json(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(val) = serde_json::from_str(trimmed) {
+        return Some(val);
+    }
+    if !trimmed.len().is_multiple_of(2) || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let bytes = hex::decode(trimmed).ok()?;
+    let trimmed_bytes = bytes
+        .iter()
+        .rposition(|&b| b != 0)
+        .map_or(&[][..], |last| bytes.get(..=last).unwrap_or_default());
+    serde_json::from_slice(trimmed_bytes).ok()
+}
+
 #[cfg(target_os = "macos")]
-fn read_macos_keychain_credentials() -> Option<Value> {
+fn read_macos_keychain_credentials(claude_dir: &Path) -> Option<Value> {
     use std::process::Command;
     use std::time::Duration;
 
-    let mut cmd = Command::new("security");
-    cmd.args([
-        "find-generic-password",
-        "-s",
-        "Claude Code-credentials",
-        "-w",
-    ]);
-    let raw = super::http::run_stdout_with_timeout(&mut cmd, Duration::from_secs(4))?;
-    serde_json::from_str(raw.trim()).ok()
+    let services = keychain_service_names(claude_dir, is_default_claude_dir(claude_dir));
+    for service in &services {
+        let mut cmd = Command::new("/usr/bin/security");
+        cmd.args(["find-generic-password", "-s", service.as_str(), "-w"]);
+        let Some(raw) = super::http::run_stdout_with_timeout(&mut cmd, Duration::from_secs(4))
+        else {
+            continue;
+        };
+        if let Some(parsed) = parse_keychain_secret_json(&raw) {
+            return Some(parsed);
+        }
+        warn!(
+            service = service.as_str(),
+            "Claude macOS Keychain entry was not valid JSON"
+        );
+    }
+    debug!(
+        ?services,
+        "No readable Claude OAuth entry found in macOS Keychain"
+    );
+    None
 }
 
 fn read_profile_account(claude_dir: &Path) -> Option<Value> {
