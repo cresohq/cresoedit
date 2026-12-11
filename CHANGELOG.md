@@ -37,6 +37,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - Staging, unstaging, viewing diffs, and choosing a conflict side now affect only the selected file, even when its name contains Git wildcard characters like `[id].tsx`.
 - When CresoEdit is started from Finder, the Dock, or a desktop launcher, Git hooks, Git LFS, `gpg` for signed commits, and credential helpers installed with Homebrew, Nix, or in `~/.local/bin` are now found, just like in a terminal. The GitHub CLI, agent CLIs, and formatters also keep the tool you put first in your `PATH` instead of preferring the common install folders.
 - The diff view, hunk staging, commit diffs, and generated commit messages now work when Git is set up with an external diff tool (`diff.external` or `GIT_EXTERNAL_DIFF`, such as difftastic). Hunks of files with a textconv driver can be staged and discarded again.
+- Saving a resolved merge conflict or opening blame now refuses file paths that lead outside the repository, such as `missing/../../file` or a path through a symlink that points elsewhere, instead of writing or reading outside the project.
 
 ### Editor
 

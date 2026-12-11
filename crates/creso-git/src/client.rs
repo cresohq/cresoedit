@@ -4,6 +4,7 @@ mod blame;
 mod branches;
 mod commit;
 mod history;
+mod inside_repo;
 mod merge;
 mod numstat;
 mod stash;
@@ -212,23 +213,6 @@ impl GitRepo {
             return Err(GitError::command_failed(args, stdout, stderr));
         }
         Ok(output.stdout)
-    }
-
-    /// Ensures `rel_path` resolves inside this repository and returns the absolute path.
-    fn resolve_inside_repo(&self, rel_path: &str) -> Result<PathBuf, GitError> {
-        let full = self.root.join(rel_path);
-        let canonical_parent = full.parent().map_or_else(
-            || self.root.clone(),
-            |parent| {
-                parent
-                    .canonicalize()
-                    .unwrap_or_else(|_| parent.to_path_buf())
-            },
-        );
-        if !canonical_parent.starts_with(&self.root) {
-            return Err(GitError::OutsideRepository(full));
-        }
-        Ok(full)
     }
 
     /// Reads a single Git config value, returning an empty string when the key is unset.
