@@ -26,7 +26,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     Anchor, App, Bounds, Context, Div, Entity, Image, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage,
-    TextRun, Window, black, canvas, div, img, px, relative, rems,
+    TextRun, WeakEntity, Window, black, canvas, div, img, px, relative, rems,
 };
 
 impl CresoWorkspace {
@@ -129,7 +129,7 @@ impl CresoWorkspace {
                 // Clicking a menu item can clear the diff selection after the menu opens.
                 let selection = state
                     .as_ref()
-                    .and_then(|state| state.upgrade())
+                    .and_then(WeakEntity::upgrade)
                     .and_then(|state| state.read(cx).selected_lines());
                 for &action in &hidden {
                     let workspace = workspace.clone();
