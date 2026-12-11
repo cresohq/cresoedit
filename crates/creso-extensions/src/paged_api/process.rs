@@ -98,7 +98,7 @@ impl Process {
     /// Writes one request line.
     pub(super) fn send(&mut self, request: &PagedRequest) -> Result<(), ExtensionError> {
         let stdin = self.stdin.as_mut().ok_or(ExtensionError::InvalidResponse)?;
-        let mut line = serde_json::to_vec(request)?;
+        let mut line = serde_json::to_vec(request).map_err(ExtensionError::Request)?;
         line.push(b'\n');
         match stdin.write_all(&line).and_then(|()| stdin.flush()) {
             Ok(()) => Ok(()),

@@ -1,7 +1,8 @@
 //! Writing an edited paged document: temp output next to the destination, then atomic rename.
+//! A destination path that is not valid UTF-8 is staged in the session's scratch directory first.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use creso_extension_api::paged::{
@@ -87,11 +88,23 @@ impl PagedSession {
             Some(permissions) => permissions,
             None => staged.as_file().metadata()?.permissions(),
         };
-        let output = staged.path().to_owned();
+        // Paths travel as JSON strings. When the destination's path is not valid UTF-8, the
+        // extension writes into the session's scratch directory and the host copies the result.
+        let scratch = match staged.path().to_str() {
+            Some(_) => None,
+            None => Some(
+                tempfile::Builder::new()
+                    .prefix("save-")
+                    .suffix(".pdf")
+                    .tempfile_in(self.scratch_dir()?)?
+                    .into_temp_path(),
+            ),
+        };
+        let output = scratch.as_deref().unwrap_or_else(|| staged.path());
         let response = self.call(
             |id| PagedRequest::Save {
                 id,
-                output,
+                output: output.to_owned(),
                 pages,
                 markup,
             },
@@ -101,9 +114,12 @@ impl PagedSession {
             self.fail();
             return Err(ExtensionError::InvalidResponse);
         }
-        let written = fs::symlink_metadata(staged.path())?;
+        let written = fs::symlink_metadata(output)?;
         if !written.is_file() || written.len() == 0 || written.len() > MAX_DOCUMENT_BYTES {
             return Err(ExtensionError::InvalidResponse);
+        }
+        if let Some(scratch) = scratch {
+            copy_into(&scratch, staged.as_file(), written.len())?;
         }
         fs::set_permissions(staged.path(), permissions)?;
         staged.as_file().sync_all()?;
@@ -150,6 +166,16 @@ fn publish(
         Ok(_) => Ok(()),
         Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Err(name_taken()),
         Err(error) => Err(error.error.into()),
+    }
+}
+
+/// Copies the `len` bytes the extension wrote at `source` into the empty staged file.
+fn copy_into(source: &Path, mut staged: &fs::File, len: u64) -> Result<(), ExtensionError> {
+    let copied = io::copy(&mut fs::File::open(source)?.take(len), &mut staged)?;
+    if copied == len {
+        Ok(())
+    } else {
+        Err(ExtensionError::InvalidResponse)
     }
 }
 

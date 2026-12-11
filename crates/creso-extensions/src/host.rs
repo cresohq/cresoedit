@@ -35,6 +35,9 @@ pub enum ExtensionError {
     ResponseTooLarge,
     #[error("The extension returned invalid JSON")]
     Protocol(#[from] serde_json::Error),
+    /// The host could not encode its own request, e.g. for a path that is not valid UTF-8.
+    #[error("Could not send the request to the extension: {0}")]
+    Request(serde_json::Error),
     #[error("The extension returned invalid data")]
     InvalidResponse,
     #[error("The file changed on disk after it was opened. Use Save As… to keep your changes")]
@@ -319,7 +322,7 @@ pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
     timeout: Duration,
 ) -> Result<T, ExtensionError> {
     let mut input = tempfile::tempfile()?;
-    serde_json::to_writer(&mut input, request)?;
+    serde_json::to_writer(&mut input, request).map_err(ExtensionError::Request)?;
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
     command

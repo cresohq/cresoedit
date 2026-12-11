@@ -281,3 +281,35 @@ fn save_as_gives_new_files_the_default_mode_and_keeps_replaced_permissions() -> 
     assert_eq!(fs::metadata(&existing)?.permissions().mode() & 0o777, 0o640);
     Ok(())
 }
+
+/// Regression: a save into a folder whose name is not valid UTF-8 failed with "The extension
+/// returned invalid JSON" because the staged path could not be encoded. (Such names cannot exist
+/// on macOS.)
+#[cfg(target_os = "linux")]
+#[test]
+fn saves_in_a_folder_whose_name_is_not_utf8() -> TestResult {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join(OsStr::from_bytes(b"caf\xe9"));
+    fs::create_dir(&dir)?;
+    let mut session = open(&dir, b"%PDF fake")?;
+    let pages = vec![SavePage {
+        source: 1,
+        rotation: PageRotation::None,
+    }];
+    let written = session.save(pages.clone(), Vec::new(), &SaveTarget::InPlace)?;
+    assert_eq!(written, dir.join("doc.pdf"));
+    assert_eq!(fs::read(&written)?, b"%PDF fake|saved 1 pages");
+
+    let copy = dir.join(OsStr::from_bytes(b"copy-\xff.pdf"));
+    let save_as = SaveTarget::SaveAs {
+        path: copy.clone(),
+        overwrite: false,
+    };
+    assert_eq!(session.save(pages, Vec::new(), &save_as)?, copy);
+    assert!(fs::read(&copy)?.starts_with(b"%PDF fake|saved 1 pages"));
+    // No staged leftovers next to the documents.
+    assert_eq!(fs::read_dir(&dir)?.count(), 2);
+    Ok(())
+}
