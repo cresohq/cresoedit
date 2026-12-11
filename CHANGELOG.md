@@ -46,6 +46,8 @@ new version heading.
 ### Remote Companion
 
 - Turning off Remote Companion, changing its settings, or quitting CresoEdit no longer freezes the app when a client has an unanswered request or an incomplete HTTP connection.
+- Plan messages for later from the phone: while you type in a chat, a **Plan for later** button above the keyboard lets you pick a time, and Send then plans the message instead of sending it now. Planned messages appear in the chat's scheduled strip and follow **Planned messages** in Settings → Agents.
+- A project whose only pending work is a planned message stays in the Companion until the message is sent or removed, and the message is sent on time while CresoEdit runs, even with no window open for that project and no Creso Pilot queue running.
 
 ### Creso Pilot
 

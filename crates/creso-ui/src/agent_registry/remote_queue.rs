@@ -1,13 +1,15 @@
-//! Removing queued prompts from the Remote Companion.
+//! Removing queued prompts and planning prompts for later from the Remote Companion.
 
 use std::path::Path;
+use std::time::SystemTime;
 
-use creso_remote::QueuedPromptEditError;
+use creso_remote::{QueuedPromptEditError, SchedulePromptError, SchedulePromptRequest};
 use gpui_kit::App;
 
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
+use crate::app_state::AppState;
 
 impl AgentRegistry {
     /// Removes queued prompt `prompt_id` of `chat_id` like the desktop trash button: closes a
@@ -34,6 +36,43 @@ impl AgentRegistry {
         }
         Ok(())
     }
+
+    /// Plans a prompt from the companion like the desktop composer clock: the chat keeps it until
+    /// `send_at`, and the registry timer sends it with or without an open window.
+    pub(super) fn schedule_remote_prompt(
+        cwd: &Path,
+        chat_id: &str,
+        request: &SchedulePromptRequest,
+        cx: &mut App,
+    ) -> Result<(), SchedulePromptError> {
+        let enabled = cx
+            .try_global::<AppState>()
+            .is_none_or(|app| app.config.planned_messages_enabled);
+        let canonical = normalize_workspace_path(cwd);
+        let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
+            .ok_or(SchedulePromptError::Missing)?;
+        Self::with_session_mut(&canonical, local_id, true, cx, |session| {
+            plan_prompt(session, enabled, request, SystemTime::now())
+        })
+        .unwrap_or(Err(SchedulePromptError::Missing))?;
+        Self::persist_live_session(&canonical, local_id, cx);
+        Self::ensure_working_timer_running(cx);
+        Ok(())
+    }
+}
+
+/// Adds a planned prompt to `session` when planned messages are on and the request is valid.
+fn plan_prompt(
+    session: &mut AgentSessionState,
+    enabled: bool,
+    request: &SchedulePromptRequest,
+    now: SystemTime,
+) -> Result<u64, SchedulePromptError> {
+    if !enabled {
+        return Err(SchedulePromptError::Disabled);
+    }
+    let (text, send_at) = request.validate(now)?;
+    Ok(session.scheduled_prompts.enqueue(text, Vec::new(), send_at))
 }
 
 /// Removes a queued prompt unless it is gone or already on its way out, the same rules as a
@@ -57,14 +96,14 @@ fn remove_unsent_prompt(
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::time::{Duration, UNIX_EPOCH};
 
     use creso_agents::ProviderId;
 
     use super::*;
 
-    #[test]
-    fn removes_only_waiting_prompts() {
-        let mut session = AgentSessionState::new(
+    fn session() -> AgentSessionState {
+        AgentSessionState::new(
             1,
             "chat".into(),
             PathBuf::from("/workspace"),
@@ -72,7 +111,45 @@ mod tests {
             None,
             None,
             "New chat".into(),
+        )
+    }
+
+    #[test]
+    fn plans_prompts_only_when_enabled_and_valid() {
+        let mut session = session();
+        let now = UNIX_EPOCH + Duration::from_secs(10_000);
+        let request = SchedulePromptRequest {
+            text: String::from(" later "),
+            send_at_secs: 10_600,
+        };
+        assert_eq!(
+            plan_prompt(&mut session, false, &request, now),
+            Err(SchedulePromptError::Disabled)
         );
+        let past = SchedulePromptRequest {
+            send_at_secs: 1,
+            ..request.clone()
+        };
+        assert_eq!(
+            plan_prompt(&mut session, true, &past, now),
+            Err(SchedulePromptError::InvalidTime)
+        );
+        assert!(session.scheduled_prompts.is_empty());
+
+        let id = plan_prompt(&mut session, true, &request, now);
+        let planned = session.scheduled_prompts.iter().next();
+        assert_eq!(planned.map(|item| item.id), id.ok());
+        assert_eq!(planned.map(|item| item.text.as_str()), Some("later"));
+        assert_eq!(
+            session.scheduled_prompts.next_send_at(),
+            Some(UNIX_EPOCH + Duration::from_secs(10_600))
+        );
+        assert!(session.prompt_queue.is_empty());
+    }
+
+    #[test]
+    fn removes_only_waiting_prompts() {
+        let mut session = session();
         let first = session.prompt_queue.enqueue("First".into(), Vec::new());
         let second = session.prompt_queue.enqueue("Second".into(), Vec::new());
         session.send_now = Some(second);

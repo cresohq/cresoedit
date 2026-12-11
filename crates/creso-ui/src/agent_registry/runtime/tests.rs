@@ -68,6 +68,49 @@ fn background_work_keeps_a_windowless_workspace_in_the_companion()
 }
 
 #[test]
+fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cwd = PathBuf::from("/nonexistent/creso-planned-only");
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    rt.load_state = StoreLoadState::Loaded;
+    rt.sessions.push(make_session(1, "codex-1", &cwd));
+    assert!(rt.should_evict());
+    assert!(!rt.needs_registry_timer());
+    assert!(!rt.listed_in_companion());
+
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    let id = session.scheduled_prompts.enqueue(
+        String::from("later"),
+        Vec::new(),
+        std::time::SystemTime::UNIX_EPOCH,
+    );
+    assert!(rt.needs_registry_timer());
+    assert!(!rt.should_evict());
+    assert!(rt.shows_without_window());
+    assert!(rt.listed_in_companion());
+
+    // A deleted folder drops out of the companion unless a window still shows it.
+    rt.root_dir_exists = false;
+    assert!(!rt.listed_in_companion());
+    rt.attached_windows.insert(3);
+    assert!(rt.listed_in_companion());
+    rt.attached_windows.clear();
+    rt.root_dir_exists = true;
+
+    // Once sent or removed, the project is as cheap as before.
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    assert!(session.scheduled_prompts.remove(id).is_some());
+    assert!(!rt.needs_registry_timer());
+    assert!(rt.should_evict());
+    assert!(!rt.listed_in_companion());
+
+    // A pinned project stays listed with or without planned messages.
+    rt.pinned_for_remote = true;
+    assert!(rt.listed_in_companion());
+    Ok(())
+}
+
+#[test]
 fn should_evict_respects_pin_windows_and_active_work() {
     let cwd = PathBuf::from("/nonexistent/creso-evict");
     let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
