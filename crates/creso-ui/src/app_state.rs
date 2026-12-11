@@ -180,9 +180,11 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     crate::tts_models::TtsModels::init(cx);
     crate::tts_player::TtsPlayer::init(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
+    let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     crate::agent_registry::SharedCliState::init(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
+    crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
     crate::updater::register(cx);
     crate::bug_report::register(cx);
     install_app_menus(cx);

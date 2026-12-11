@@ -5,6 +5,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use creso_agents::{PromptQueue, ScheduledPromptQueue};
 use serde::{Deserialize, Serialize};
 
+/// Request payload for sending a prompt via REST or WebSocket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendPromptRequest {
+    /// Prompt text.
+    pub prompt: String,
+}
+
 /// A waiting prompt with its stable queue identifier and send state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueuedPromptDto {

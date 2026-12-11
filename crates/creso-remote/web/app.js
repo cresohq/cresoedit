@@ -14,6 +14,7 @@ import {
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
+import { attachPlanToolbar } from "/schedule.js";
 import {
   readAloudKey,
   readAloudSupported,
@@ -217,6 +218,7 @@ async function resyncAfterReconnect() {
   if (seq !== state.resyncSeq || !state.authed) return;
   const approvalsChanged = Boolean(me) && me.allow_approvals !== state.me?.allow_approvals;
   if (me) state.me = me;
+  if (me && composerPlan) composerPlan.sync();
 
   const current = state.openChat;
   const sameChat =
@@ -318,6 +320,8 @@ function handleServerEvent(ev) {
     case "host_settings_updated": {
       if (state.me) {
         state.me.allow_approvals = Boolean(ev.allow_approvals);
+        state.me.planned_messages = Boolean(ev.planned_messages);
+        if (composerPlan?.sync) composerPlan.sync();
         if (state.openChat) {
           renderChatTimelineOnly();
         }
@@ -2288,6 +2292,9 @@ function openQueuedPromptEditor(chat, item) {
   input.focus();
 }
 
+/** "Plan for later" controller of the composer on screen, refreshed when host settings change. */
+let composerPlan = null;
+
 function buildComposer(workspaceId, chatId, detail) {
   const form = el("form", "composer");
   const textarea = document.createElement("textarea");
@@ -2322,20 +2329,35 @@ function buildComposer(workspaceId, chatId, detail) {
 
   const sendBtn = el("button", "btn btn-primary", "Send");
   sendBtn.type = "submit";
+  const plan = attachPlanToolbar(form, textarea, sendBtn, () => state.me?.planned_messages === true);
+  composerPlan = plan;
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const prompt = textarea.value.trim();
     if (!prompt) return;
+    const planning = plan.isOpen();
+    const sendAtSecs = plan.sendAtSecs();
+    if (planning && sendAtSecs == null) {
+      showToast("Pick a time to plan the message.", "error");
+      return;
+    }
     textarea.value = "";
     state.draftByChat.delete(chatId);
-    state.chatAutoScroll = true;
+    state.chatAutoScroll = !planning;
     resize();
     try {
-      await api.sendPrompt(workspaceId, chatId, prompt);
+      if (planning) {
+        await api.schedulePrompt(workspaceId, chatId, prompt, sendAtSecs);
+        plan.close();
+        showToast(`Planned for ${formatScheduledSendAt(sendAtSecs)}`, "turn_completed");
+      } else {
+        await api.sendPrompt(workspaceId, chatId, prompt);
+      }
     } catch (err) {
       state.draftByChat.set(chatId, prompt);
       textarea.value = prompt;
+      resize();
       showToast(err.message, "error");
     }
   });

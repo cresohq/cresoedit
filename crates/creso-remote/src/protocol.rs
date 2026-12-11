@@ -5,6 +5,7 @@ mod archive;
 mod background;
 mod new_chat;
 mod queue;
+mod schedule;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,8 +26,9 @@ pub use new_chat::{
 };
 pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
-    ScheduledPromptDto,
+    ScheduledPromptDto, SendPromptRequest,
 };
+pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -318,6 +320,8 @@ pub struct MeResponse {
     pub device_label: String,
     /// Whether remote permission/plan approvals are permitted by host settings.
     pub allow_approvals: bool,
+    /// Whether the host's Planned messages setting allows planning prompts for later.
+    pub planned_messages: bool,
     /// Host machine display name.
     pub host_name: String,
 }
@@ -356,13 +360,6 @@ pub struct WorkspaceChatsResponse {
     /// Creso Pilot overview, when the Pilot was used in this workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pilot: Option<crate::pilot::PilotStatusDto>,
-}
-
-/// Request payload for sending a prompt via REST or WebSocket.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SendPromptRequest {
-    /// Prompt text.
-    pub prompt: String,
 }
 
 /// Request payload for changing a model or config option.
@@ -461,6 +458,8 @@ pub enum ServerEvent {
     HostSettingsUpdated {
         /// Whether remote approvals are permitted.
         allow_approvals: bool,
+        /// Whether planning prompts for later is allowed.
+        planned_messages: bool,
     },
     /// Command rejected or failed.
     CommandError {
@@ -557,6 +556,17 @@ pub enum RemoteCommand {
         chat_id: String,
         /// Stable scheduled prompt ID.
         prompt_id: u64,
+    },
+    /// Plans a prompt for later and reports the result to the companion.
+    SchedulePrompt {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Text and send time.
+        request: SchedulePromptRequest,
+        /// Pending HTTP response.
+        reply: SchedulePromptReply,
     },
     /// Removes one planned prompt from the host schedule list.
     RemoveScheduledPrompt {

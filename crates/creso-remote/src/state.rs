@@ -34,6 +34,8 @@ struct RemoteBridgeInner {
     auth: RwLock<AuthManager>,
     status: RwLock<RemoteServerStatus>,
     allow_approvals: AtomicBool,
+    /// Mirrors the host's Planned messages setting (Settings → Agents).
+    planned_messages: AtomicBool,
     connected_clients: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
     /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
@@ -58,6 +60,7 @@ impl RemoteBridge {
                 auth: RwLock::new(AuthManager::load_or_empty(devices_store_path)),
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
+                planned_messages: AtomicBool::new(true),
                 connected_clients: AtomicUsize::new(0),
                 event_tx,
                 revocations: watch::Sender::new(0),
@@ -114,10 +117,29 @@ impl RemoteBridge {
     pub fn set_allow_approvals(&self, allow: bool) {
         let prev = self.inner.allow_approvals.swap(allow, Ordering::Relaxed);
         if prev != allow {
-            self.broadcast(ServerEvent::HostSettingsUpdated {
-                allow_approvals: allow,
-            });
+            self.broadcast_host_settings();
         }
+    }
+
+    /// Returns whether the host allows planning prompts for later.
+    #[must_use]
+    pub fn planned_messages_enabled(&self) -> bool {
+        self.inner.planned_messages.load(Ordering::Relaxed)
+    }
+
+    /// Mirrors the host's Planned messages setting and notifies clients when it changes.
+    pub fn set_planned_messages_enabled(&self, enabled: bool) {
+        let prev = self.inner.planned_messages.swap(enabled, Ordering::Relaxed);
+        if prev != enabled {
+            self.broadcast_host_settings();
+        }
+    }
+
+    fn broadcast_host_settings(&self) {
+        self.broadcast(ServerEvent::HostSettingsUpdated {
+            allow_approvals: self.allow_approvals(),
+            planned_messages: self.planned_messages_enabled(),
+        });
     }
 
     /// Returns the current server runtime status.

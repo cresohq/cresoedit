@@ -5,6 +5,7 @@ mod chat_detail;
 mod new_chat;
 mod origin;
 mod queue;
+mod schedule;
 mod session;
 mod usage_limit;
 
@@ -41,6 +42,7 @@ use queue::{
     handle_edit_queued_prompt, handle_remove_queued_prompt, handle_remove_scheduled_prompt,
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
+use schedule::handle_schedule_prompt;
 use session::{authenticate, handle_logout, handle_pair};
 use usage_limit::handle_cancel_usage_limit_continue;
 
@@ -334,6 +336,10 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_steer_queued_prompt),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/scheduled",
+            post(handle_schedule_prompt),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/scheduled/{prompt_id}/send",
             post(handle_send_scheduled_prompt_now),
         )
@@ -399,6 +405,7 @@ async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap)
         device_id: device.id,
         device_label: device.label,
         allow_approvals: state.bridge.allow_approvals(),
+        planned_messages: state.bridge.planned_messages_enabled(),
         host_name: state.bridge.host_name().to_owned(),
     })
     .into_response()
@@ -636,6 +643,9 @@ fn not_found_response(msg: &str) -> Response {
 
 #[cfg(test)]
 mod queue_tests;
+
+#[cfg(test)]
+mod schedule_tests;
 
 #[cfg(test)]
 mod shutdown_tests;

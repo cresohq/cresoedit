@@ -116,12 +116,23 @@ impl WorkspaceAgentRuntime {
     }
 
     /// True if the Remote Companion lists this workspace although no window shows it.
+    ///
+    /// Planned messages count like other keep-alive work, so a project that only waits to send
+    /// one stays on the phone until it has been sent or removed.
     #[must_use]
     pub(crate) fn shows_without_window(&self) -> bool {
         self.pinned_for_remote
             || self.has_active_work()
             || self.has_background_work()
             || self.has_usage_limit_continues()
+            || self.has_scheduled_prompts()
+    }
+
+    /// True if Remote Companion snapshots include this workspace: an open window always counts;
+    /// otherwise its folder must still exist and something must keep it listed.
+    #[must_use]
+    pub(crate) fn listed_in_companion(&self) -> bool {
+        self.is_window_open() || (self.root_dir_exists && self.shows_without_window())
     }
 
     /// True if any session still has in-memory planned messages waiting for a wall-clock send.

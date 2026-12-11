@@ -98,6 +98,12 @@ export const api = {
       { method: "DELETE" },
     );
   },
+  schedulePrompt(workspaceId, chatId, text, sendAtSecs) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/scheduled`,
+      { method: "POST", body: { text, send_at_secs: sendAtSecs } },
+    );
+  },
   sendScheduledPromptNow(workspaceId, chatId, promptId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/scheduled/${encodeURIComponent(promptId)}/send`,

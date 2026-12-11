@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
-    RemoteCommand, git_overview_from_summary,
+    RemoteCommand, SchedulePromptError, git_overview_from_summary,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
@@ -29,6 +29,9 @@ impl AgentRegistry {
                 | RemoteCommand::RemoveQueuedPrompt { reply, .. } => {
                     reply.respond_with(|| Err(QueuedPromptEditError::Missing));
                 }
+                RemoteCommand::SchedulePrompt { reply, .. } => {
+                    reply.respond_with(|| Err(SchedulePromptError::Missing));
+                }
                 RemoteCommand::RestoreArchivedChat {
                     reply: Some(reply), ..
                 } => {
@@ -51,6 +54,7 @@ impl AgentRegistry {
             | RemoteCommand::RemoveQueuedPrompt { .. }
             | RemoteCommand::SendQueuedPromptNow { .. }
             | RemoteCommand::SteerQueuedPrompt { .. }
+            | RemoteCommand::SchedulePrompt { .. }
             | RemoteCommand::SendScheduledPromptNow { .. }
             | RemoteCommand::RemoveScheduledPrompt { .. }) => {
                 Self::dispatch_remote_queue_command(cwd, cmd, cx);
@@ -161,6 +165,12 @@ impl AgentRegistry {
             RemoteCommand::SteerQueuedPrompt {
                 chat_id, prompt_id, ..
             } => Self::steer_remote_queued_prompt(cwd, &chat_id, prompt_id, cx),
+            RemoteCommand::SchedulePrompt {
+                chat_id,
+                request,
+                reply,
+                ..
+            } => reply.respond_with(|| Self::schedule_remote_prompt(cwd, &chat_id, &request, cx)),
             RemoteCommand::SendScheduledPromptNow {
                 chat_id, prompt_id, ..
             } => Self::send_remote_scheduled_prompt_now(cwd, &chat_id, prompt_id, cx),
@@ -524,6 +534,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::SteerQueuedPrompt { workspace_id, .. }
         | RemoteCommand::EditQueuedPrompt { workspace_id, .. }
         | RemoteCommand::RemoveQueuedPrompt { workspace_id, .. }
+        | RemoteCommand::SchedulePrompt { workspace_id, .. }
         | RemoteCommand::SendScheduledPromptNow { workspace_id, .. }
         | RemoteCommand::RemoveScheduledPrompt { workspace_id, .. }
         | RemoteCommand::StopBackgroundTask { workspace_id, .. }

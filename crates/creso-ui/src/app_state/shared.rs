@@ -60,6 +60,10 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
         });
 
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
+    crate::remote_bridge::RemoteService::set_planned_messages_enabled(
+        config.planned_messages_enabled,
+        cx,
+    );
 
     if siblings.is_empty() {
         return;
