@@ -81,7 +81,7 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter = { version = "0.26.13", features = ["wasm"] }
-ureq = "3.1"
+ureq = "3.5"
 rodio = "0.20"
 vt100 = "0.18"
 tempfile = "3"

@@ -11,8 +11,9 @@ use crate::release::Asset;
 
 /// Timeout for small requests.
 const BASE_TIMEOUT: Duration = Duration::from_secs(30);
-/// Slowest download rate a package download still has to tolerate.
-const MIN_DOWNLOAD_BYTES_PER_SECOND: u64 = 256 * 1024;
+/// Longest a package download may wait for the server without receiving anything. A slow
+/// download that keeps receiving data is never aborted; only a stalled one is.
+const STALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// No package is anywhere near this size; a larger one is a mistake in the release.
 const MAX_PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const CHUNK: usize = 64 * 1024;
@@ -53,27 +54,43 @@ pub(crate) fn download(
     asset: &Asset,
     dest: &Path,
 ) -> Result<Sha256Digest, UpdateError> {
+    download_with_stall_timeout(agent, asset, dest, STALL_TIMEOUT)
+}
+
+fn download_with_stall_timeout(
+    agent: &ureq::Agent,
+    asset: &Asset,
+    dest: &Path,
+    stall: Duration,
+) -> Result<Sha256Digest, UpdateError> {
     if asset.size == 0 || asset.size > MAX_PACKAGE_BYTES {
         return Err(UpdateError::SizeMismatch);
     }
-    let result = download_to(agent, asset, dest);
+    let result = download_to(agent, asset, dest, stall);
     if result.is_err() {
         let _ = fs::remove_file(dest);
     }
     result
 }
 
+/// Downloads with stall timeouts instead of a total deadline: every phase up to the response
+/// headers and every read of the body may take at most `stall`, however long the whole
+/// download takes.
 fn download_to(
     agent: &ureq::Agent,
     asset: &Asset,
     dest: &Path,
+    stall: Duration,
 ) -> Result<Sha256Digest, UpdateError> {
-    let timeout =
-        BASE_TIMEOUT + Duration::from_secs(asset.size.div_ceil(MIN_DOWNLOAD_BYTES_PER_SECOND));
     let mut response = agent
         .get(&asset.url)
         .config()
-        .timeout_global(Some(timeout))
+        .timeout_global(None)
+        .timeout_resolve(Some(stall))
+        .timeout_connect(Some(stall))
+        .timeout_send_request(Some(stall))
+        .timeout_recv_response(Some(stall))
+        .timeout_per_read(Some(stall))
         .build()
         .header("User-Agent", "CresoEdit")
         .call()
@@ -112,31 +129,4 @@ pub(crate) fn copy_hashed(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn copies_and_hashes_exactly_the_announced_size() -> Result<(), UpdateError> {
-        let data = vec![7_u8; CHUNK * 2 + 123];
-        let mut out = Vec::new();
-        let digest = copy_hashed(data.as_slice(), &mut out, data.len() as u64)?;
-        assert_eq!(out, data);
-
-        let mut hasher = Hasher::default();
-        hasher.update(&data);
-        assert_eq!(digest, hasher.finish());
-        Ok(())
-    }
-
-    #[test]
-    fn a_shorter_or_longer_download_is_rejected() {
-        let data = [1_u8; 100];
-        for expected in [99, 101, 0] {
-            let result = copy_hashed(data.as_slice(), Vec::new(), expected);
-            assert!(
-                matches!(result, Err(UpdateError::SizeMismatch)),
-                "{expected}"
-            );
-        }
-    }
-}
+mod tests;
