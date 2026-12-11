@@ -19,7 +19,7 @@ use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{
     ActiveTheme, Sizable as _,
     button::{Button, ButtonVariants as _},
-    diff::{Diff, DiffLineRange, DiffMode, DiffState},
+    diff::{Diff, DiffLineRange, DiffMode},
     menu::{DropdownMenu as _, PopupMenuItem},
     tooltip::Tooltip,
 };
@@ -116,8 +116,8 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let workspace = cx.weak_entity();
+        let state_id = diff.state.as_ref().map(Entity::entity_id);
         let state = diff.state.as_ref().map(Entity::downgrade);
-        let state_id = state.as_ref().map(WeakEntity::entity_id);
         let fingerprint = diff.content_fingerprint;
         Button::new("diff-header-more")
             .debug_selector(|| "diff-header-more".into())
