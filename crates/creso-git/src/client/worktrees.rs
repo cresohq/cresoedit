@@ -8,14 +8,17 @@ use crate::GitError;
 impl GitRepo {
     /// Fetches one branch from `remote` so `remote/branch` is current.
     ///
+    /// Runs as a watched network command: the cancel token stops it, and so does a remote that
+    /// sends nothing for the stall timeout.
+    ///
     /// # Errors
     ///
-    /// Returns [`GitError`] if the fetch fails.
+    /// Returns [`GitError`] if the fetch fails, stalls, or is cancelled.
     pub fn fetch_branch(&self, remote: &str, branch: &str) -> Result<(), GitError> {
         if branch.trim().is_empty() || branch.starts_with('-') {
             return Err(GitError::InvalidBranchName(branch.to_owned()));
         }
-        self.run_git(&["fetch", "--quiet", "--", remote, branch])?;
+        self.run_git_network(&["fetch", "--quiet", "--", remote, branch])?;
         Ok(())
     }
 
@@ -99,15 +102,17 @@ impl GitRepo {
 
     /// Pushes `HEAD` to `remote` as `branch` (`git push <remote> HEAD:refs/heads/<branch>`).
     ///
+    /// Runs as a watched network command, like [`Self::fetch_branch`].
+    ///
     /// # Errors
     ///
-    /// Returns [`GitError`] if the push is rejected or fails.
+    /// Returns [`GitError`] if the push is rejected, fails, stalls, or is cancelled.
     pub fn push_head_to(&self, remote: &str, branch: &str) -> Result<(), GitError> {
         if branch.trim().is_empty() || branch.starts_with('-') {
             return Err(GitError::InvalidBranchName(branch.to_owned()));
         }
         let refspec = format!("HEAD:refs/heads/{branch}");
-        self.run_git(&["push", "--", remote, refspec.as_str()])?;
+        self.run_git_network(&["push", "--", remote, refspec.as_str()])?;
         Ok(())
     }
 }
