@@ -99,3 +99,32 @@ fn initial_effort_prefers_saved_reasoning_value() {
     spec.oneshot_text = true;
     assert_eq!(resolve_codex_initial_effort(&spec), "low");
 }
+
+#[test]
+fn config_read_params_carry_the_cwd_as_a_string() {
+    let params = codex_config_read_params(Path::new("/project"));
+    assert_eq!(params.get("cwd").and_then(Value::as_str), Some("/project"));
+    assert_eq!(
+        params.get("includeLayers").and_then(Value::as_bool),
+        Some(false)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn config_read_params_accept_a_non_utf8_cwd() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let cwd = Path::new(OsStr::from_bytes(b"/tmp/caf\xe9"));
+    let params = codex_config_read_params(cwd);
+    assert_eq!(
+        params.get("cwd").and_then(Value::as_str),
+        Some("/tmp/caf\u{fffd}")
+    );
+    let thread = codex_thread_start_params(cwd, false, false);
+    assert_eq!(
+        thread.get("cwd").and_then(Value::as_str),
+        Some("/tmp/caf\u{fffd}")
+    );
+}

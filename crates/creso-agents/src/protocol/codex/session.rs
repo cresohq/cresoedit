@@ -30,7 +30,10 @@ use crate::{
     AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
     ModelInfo, ProviderId, SessionSummary, UsageSnapshot,
 };
-use policy::{codex_approval_policy, codex_sandbox_policy, codex_thread_start_params};
+use policy::{
+    codex_approval_policy, codex_config_read_params, codex_sandbox_policy,
+    codex_thread_start_params,
+};
 
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
 const REWIND_INSTRUCTIONS: &str = "Prefer apply_patch for direct changes to workspace files, including simple appends. CresoEdit uses the resulting file edit records to restore files when rewinding a message. Use shell commands when the task calls for them, such as running a formatter or generator.";
@@ -338,7 +341,7 @@ fn open_or_resume_codex_thread(
     if !spec.oneshot_text
         && let Ok(effective) = rpc.call(
             "config/read",
-            &json!({ "cwd": spec.cwd, "includeLayers": false }),
+            &codex_config_read_params(&spec.cwd),
             Duration::from_secs(3),
         )
         && let Some(config) = effective.get("config").and_then(Value::as_object)
