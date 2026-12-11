@@ -203,6 +203,8 @@ pub struct AppConfig {
     pub agent_input_font_size: f32,
     /// Whether the agent composer shows Planned Messages (schedule a prompt for later).
     pub planned_messages_enabled: bool,
+    /// Whether ordinary agent chats automatically send `continue` after a usage limit resets.
+    pub continue_after_usage_limit: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
     /// Whether a PR review by an agent posts its findings to the pull request through `gh`.
@@ -343,6 +345,7 @@ impl Default for AppConfig {
             agent_dock_width: DEFAULT_AGENT_DOCK_WIDTH,
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
+            continue_after_usage_limit: true,
             agent_file_mentions: true,
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,

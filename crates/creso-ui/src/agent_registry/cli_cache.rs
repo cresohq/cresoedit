@@ -348,10 +348,10 @@ impl SharedCliState {
                     login_profile_id
                 });
                 if success
-                    && provider == ProviderId::Codex
+                    && provider.supports_quota()
                     && let Some(profile_id) = login_profile_id
                 {
-                    AgentRegistry::refresh_codex_usage_for_profile(&profile_id, cx);
+                    AgentRegistry::refresh_usage_for_profile(provider, &profile_id, cx);
                 }
                 Self::broadcast_status_notice(success, &message, cx);
                 Self::refresh_async(None, cx);

@@ -15,9 +15,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::{
     AccountProfile, AgentCommand, AgentPlan, AgentRunState, BackgroundWork, ChatMessage,
-    ChatMessageRole, ConfigOption, ContextAttachment, LocalSessionId, ModelInfo, PermissionRequest,
-    PlanDecision, PromptQueue, ProviderId, QueuedPrompt, ScheduledPromptQueue, StoredChat,
-    StoredPromptQueue, ToolCallStatus, UsageSnapshot, collect_chat_edited_files,
+    ChatMessageRole, ConfigOption, ContextAttachment, LocalSessionId, ModelInfo,
+    PendingUsageLimitContinue, PermissionRequest, PlanDecision, PromptQueue, ProviderId,
+    QueuedPrompt, ScheduledPromptQueue, StoredChat, StoredPromptQueue, ToolCallStatus,
+    UsageSnapshot, collect_chat_edited_files,
 };
 
 use crate::agent_registry::open_order::now_epoch_ms;
@@ -75,6 +76,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) steered_turn: Option<SteeredTurn>,
     /// Prompts waiting for a wall-clock send time, saved with the chat.
     pub(crate) scheduled_prompts: ScheduledPromptQueue,
+    /// Automatic `continue` waiting for a known usage-limit reset while CresoEdit runs.
+    pub(crate) usage_limit_continue: Option<PendingUsageLimitContinue>,
     pub(crate) send_now: Option<u64>,
     pub(crate) text_needs_break: bool,
     pub(crate) turn_started_at: Option<Instant>,
@@ -183,6 +186,7 @@ impl AgentSessionState {
             pending_steers: Vec::new(),
             steered_turn: None,
             scheduled_prompts: ScheduledPromptQueue::default(),
+            usage_limit_continue: None,
             send_now: None,
             text_needs_break: false,
             turn_started_at: Some(Instant::now()),
@@ -251,6 +255,7 @@ impl AgentSessionState {
             pending_steers: Vec::new(),
             steered_turn: None,
             scheduled_prompts: ScheduledPromptQueue::from_prompts(stored.queue.scheduled),
+            usage_limit_continue: None,
             send_now: None,
             text_needs_break: false,
             turn_started_at: hub_connected.then(Instant::now),
@@ -310,6 +315,7 @@ impl AgentSessionState {
             "Failed to reconnect under “{}”: {err}",
             profile.label
         ));
+        self.usage_limit_continue = None;
         self.run_state = AgentRunState::Error;
     }
 
@@ -552,7 +558,10 @@ impl AgentSessionState {
             .map(|message| message.text.as_str())
     }
 
-    pub(super) fn activity_label(&self) -> &str {
+    pub(crate) fn activity_label(&self) -> &str {
+        if self.usage_limit_continue.is_some() {
+            return "Waiting for usage limit reset";
+        }
         match self.run_state {
             AgentRunState::Idle if self.has_background_work() => "Running in background",
             AgentRunState::Idle => "Ready",

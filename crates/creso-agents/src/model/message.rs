@@ -47,6 +47,18 @@ impl PromptQueue {
         id
     }
 
+    /// Inserts a prompt at the front of the queue and returns its assigned local ID.
+    pub fn enqueue_front(&mut self, text: String, attachments: Vec<ContextAttachment>) -> u64 {
+        self.next_id = self.next_id.saturating_add(1);
+        let id = self.next_id;
+        self.items.push_front(QueuedPrompt {
+            id,
+            text,
+            attachments,
+        });
+        id
+    }
+
     /// Removes and returns the oldest queued prompt in FIFO order.
     pub fn pop_next(&mut self) -> Option<QueuedPrompt> {
         self.items.pop_front()

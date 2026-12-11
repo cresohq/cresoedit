@@ -89,6 +89,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
             last_error: None,
             background_task_count: 0,
             background_wakeup: None,
+            usage_limit_continue_at_secs: None,
         },
         messages: vec![Arc::clone(&shared_msg)],
         models: Vec::new(),

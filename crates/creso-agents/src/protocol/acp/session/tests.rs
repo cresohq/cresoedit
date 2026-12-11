@@ -46,7 +46,10 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
         codex_network_access: false,
         oneshot_text: false,
         unattended: false,
-        extra_env: Vec::new(),
+        extra_env: vec![(
+            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
+            String::from("1"),
+        )],
         restore_cwd: None,
     }
 }

@@ -161,3 +161,13 @@ fn requeued_prompt_goes_first_and_keeps_its_id() {
     assert_eq!(order, [second, first]);
     assert!(queue.enqueue("Third".into(), Vec::new()) > second);
 }
+
+#[test]
+fn enqueue_front_places_new_prompt_ahead_of_existing_items() {
+    let mut queue = PromptQueue::default();
+    let first = queue.enqueue("Follow up".into(), Vec::new());
+    let front = queue.enqueue_front("continue".into(), Vec::new());
+    assert!(front > first);
+    let texts: Vec<&str> = queue.iter().map(|item| item.text.as_str()).collect();
+    assert_eq!(texts, ["continue", "Follow up"]);
+}

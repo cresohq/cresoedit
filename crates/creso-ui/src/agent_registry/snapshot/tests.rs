@@ -26,6 +26,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
             last_error: None,
             background_task_count: 0,
             background_wakeup: None,
+            usage_limit_continue_at_secs: None,
         },
         messages: Vec::new(),
         models: Vec::new(),
@@ -212,4 +213,63 @@ fn snapshot_shares_arc_messages_and_fingerprint_tracks_streaming_tail() {
     }
     let after = fp(&rt);
     assert_ne!(before, after);
+}
+
+#[test]
+fn snapshot_exposes_usage_limit_continue_and_suppresses_error_count() {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::Hasher;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use creso_agents::{AgentRunState, PendingUsageLimitContinue, ResetTimeSource};
+
+    let cwd = Path::new("/nonexistent/usage-limit");
+    let mut rt = WorkspaceAgentRuntime::new(cwd, true);
+    let mut session = crate::agent_panel::AgentSessionState::new(
+        1,
+        String::from("claude-1"),
+        cwd.to_path_buf(),
+        ProviderId::Claude,
+        None,
+        None,
+        String::from("#1"),
+    );
+    session.run_state = AgentRunState::Error;
+    session.last_error = Some(String::from("You've hit your usage limit."));
+    rt.sessions.push(session);
+
+    let profiles = AgentProfilesConfig::default();
+    let fp = |rt: &WorkspaceAgentRuntime| {
+        let mut h = DefaultHasher::new();
+        super::hash_workspace_remote_state(rt, &profiles, &BTreeMap::new(), None, &mut h);
+        h.finish()
+    };
+
+    let before_fp = fp(&rt);
+    let snap_err = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+    assert_eq!(snap_err.overview.as_ref().map(|o| o.error_count), Some(1));
+    assert_eq!(
+        snap_err
+            .active_chats
+            .first()
+            .and_then(|c| c.summary.usage_limit_continue_at_secs),
+        None
+    );
+
+    if let Some(s) = rt.sessions.first_mut() {
+        s.usage_limit_continue = Some(PendingUsageLimitContinue {
+            send_at: UNIX_EPOCH + Duration::from_secs(1_800_000_030),
+            source: ResetTimeSource::MessageText,
+        });
+    }
+    assert_ne!(before_fp, fp(&rt));
+    let snap_wait = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+    assert_eq!(snap_wait.overview.as_ref().map(|o| o.error_count), Some(0));
+    assert_eq!(
+        snap_wait
+            .active_chats
+            .first()
+            .and_then(|c| c.summary.usage_limit_continue_at_secs),
+        Some(1_800_000_030)
+    );
 }

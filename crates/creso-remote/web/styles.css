@@ -1152,6 +1152,50 @@ button {
   gap: 8px;
 }
 
+/* Usage-Limit Auto-Continue Strip */
+.usage-limit-strip {
+  margin: 0 12px 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  font-size: 12px;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.usage-limit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.usage-limit-detail {
+  margin-top: 3px;
+  color: var(--text);
+}
+
+.usage-limit-error {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  word-break: break-word;
+}
+
+.usage-limit-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* Background Work Strip (tasks the agent still runs, pending wake-up) */
 .background-strip {
   margin: 0 12px 6px;
@@ -1572,6 +1616,7 @@ button {
 
   .desktop-main .msg,
   .desktop-main .approval-bar,
+  .desktop-main .usage-limit-strip,
   .desktop-main .background-strip,
   .desktop-main .queue-strip {
     max-width: 860px;

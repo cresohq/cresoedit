@@ -373,7 +373,7 @@ impl PilotProject {
         cx: &mut Context<'_, Self>,
     ) {
         let pilot = cx.weak_entity();
-        AgentRegistry::watch_turn_end(
+        AgentRegistry::watch_pilot_turn_end(
             chat_id.clone(),
             move |end, cx| {
                 let _ = pilot.update(cx, |pilot, cx| pilot.on_turn_end(end, cx));

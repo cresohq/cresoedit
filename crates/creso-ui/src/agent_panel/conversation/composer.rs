@@ -84,12 +84,17 @@ impl AgentPanelView {
                 })),
         );
 
-        if is_busy {
+        let waiting_usage_limit = session.state.usage_limit_continue.is_some();
+        if is_busy || waiting_usage_limit {
             controls_right = controls_right.child(
                 Button::new(("agent-stop-turn-btn", local_id))
                     .xsmall()
                     .icon(Icon::new(LucideIcon::Square).xsmall())
-                    .tooltip("Stop turn")
+                    .tooltip(if is_busy {
+                        "Stop turn"
+                    } else {
+                        "Cancel automatic continue"
+                    })
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.cancel_agent_turn(local_id, cx);
                     })),

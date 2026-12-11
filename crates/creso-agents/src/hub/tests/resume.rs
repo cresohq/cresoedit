@@ -23,7 +23,10 @@ fn connected_after_resume(
         codex_network_access: true,
         oneshot_text: false,
         unattended: false,
-        extra_env: Vec::new(),
+        extra_env: vec![(
+            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
+            String::from("1"),
+        )],
         restore_cwd: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);

@@ -58,6 +58,7 @@ globset = "0.4"
 ignore = "0.4"
 memchr = "2"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+jiff = "1.0"
 lsp-types = { version = "0.97", features = ["proposed"] }
 notify = "8"
 num-traits = "0.2"

@@ -12,6 +12,7 @@ mod settings;
 mod subagent;
 mod tool_call;
 mod usage;
+mod usage_limit;
 
 pub use background::{
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ScheduledWakeup,
@@ -32,4 +33,12 @@ pub use subagent::{
 pub use tool_call::{
     PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo, ToolCallStatus,
 };
+pub(crate) use usage::parse_reset_epoch_secs;
 pub use usage::{UsageSnapshot, UsageWindow};
+pub use usage_limit::{
+    PendingUsageLimitContinue, ResetTimeSource, USAGE_LIMIT_CONTINUE_PROMPT,
+    USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,
+    UsageLimitDecision, UsageLimitTurnInput, decide_usage_limit_continue,
+    extract_usage_limit_notice, is_usage_limit_error, parse_reset_time_from_text,
+    resolve_reset_time,
+};

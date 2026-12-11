@@ -15,6 +15,7 @@ mod oneshot;
 pub mod profiles;
 mod prompt_format;
 mod protocol;
+mod quota;
 mod rewind;
 #[cfg(all(test, unix))]
 mod test_support;
@@ -43,11 +44,15 @@ pub use model::{
     ALL_PROVIDERS, AccountProfile, AgentCommand, AgentPlan, AgentRunState, ApprovalMode,
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ChatMessage,
     ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
-    ModelInfo, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
-    PlanTodo, PlanTodoStatus, PromptQueue, ProviderId, QueuedPrompt, ScheduledPrompt,
-    ScheduledPromptQueue, ScheduledWakeup, SessionSummary, SubagentInfo, SubagentState,
-    ToolCallEntry, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
-    WakeupChange, collect_chat_edited_files, group_tool_calls, place_in_launch_message,
+    ModelInfo, PendingUsageLimitContinue, PermissionOption, PermissionOptionKind,
+    PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, PromptQueue, ProviderId,
+    QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue, ScheduledWakeup,
+    SessionSummary, SubagentInfo, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,
+    USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS,
+    USAGE_LIMIT_RESET_MARGIN_SECS, UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot,
+    UsageWindow, WAKEUP_GRACE, WakeupChange, collect_chat_edited_files,
+    decide_usage_limit_continue, extract_usage_limit_notice, group_tool_calls,
+    is_usage_limit_error, parse_reset_time_from_text, place_in_launch_message, resolve_reset_time,
     subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};

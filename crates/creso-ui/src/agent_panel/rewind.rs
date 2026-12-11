@@ -252,6 +252,7 @@ impl CresoWorkspace {
             s.messages.len()
         })
         .unwrap_or(0);
+        AgentRegistry::clear_usage_limit_continue(&cwd, local_id, cx);
         self.update_agent_ui(local_id, cx, |ui| {
             ui.timeline.sync_message_count(new_len);
             ui.rewind_edit = None;

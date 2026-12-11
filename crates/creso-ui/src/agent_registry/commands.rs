@@ -244,18 +244,16 @@ impl AgentRegistry {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let (ok, chat_id) = cx.update_global::<Self, _>(|reg, cx| {
-            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                return (false, None);
-            };
-            let Some(s) = rt.session_mut(local_id) else {
-                return (false, None);
-            };
+        let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
+            let s = reg
+                .workspaces
+                .get_mut(&canonical_cwd)
+                .and_then(|rt| rt.session_mut(local_id))?;
             if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
                 s.last_error = Some(String::from(
                     "This agent does not accept image attachments.",
                 ));
-                return (false, None);
+                return None;
             }
             // Only the wire prompt includes history. Keep the local message and its chips intact.
             let mut wire_attachments = attachments.to_vec();
@@ -268,13 +266,13 @@ impl AgentRegistry {
             } else {
                 prompt.to_owned()
             };
-            let send_res = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments);
-            if let Err(err) = send_res {
+            if let Err(err) = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments) {
                 s.run_state = AgentRunState::Error;
                 s.turn_started_at = None;
                 s.last_error = Some(err.to_string());
-                return (false, None);
+                return None;
             }
+            let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
             s.push_message(
                 ChatMessageRole::User,
@@ -289,20 +287,22 @@ impl AgentRegistry {
             s.last_error = None;
             let chat_id = s.chat_id.clone();
             reg.persist_live_session_inner(&canonical_cwd, local_id, cx);
-            (true, Some(chat_id))
-        });
+            Some((chat_id, cleared_usage_limit))
+        }) else {
+            Self::notify_workspace_windows(&canonical_cwd, cx);
+            return false;
+        };
 
-        if ok {
-            Self::ensure_working_timer_running(cx);
-            if let Some(chat_id) = chat_id {
-                Self::pin_windows_timeline_to_bottom(&canonical_cwd, &chat_id, cx);
-            }
+        if cleared_usage_limit {
+            Self::reschedule_usage_limit_timer(cx);
         }
+        Self::ensure_working_timer_running(cx);
+        Self::pin_windows_timeline_to_bottom(&canonical_cwd, &chat_id, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
-        ok
+        true
     }
 
-    /// Cancels the active turn on `local_id`.
+    /// Cancels the active turn on `local_id`, or cancels a waiting usage-limit continue.
     pub(crate) fn cancel_turn(
         cwd: &Path,
         local_id: LocalSessionId,
@@ -312,6 +312,9 @@ impl AgentRegistry {
             return Ok(());
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        if Self::cancel_usage_limit_continue_if_idle(&canonical_cwd, local_id, cx) {
+            return Ok(());
+        }
         let res = cx.global::<Self>().hub.cancel_turn(local_id);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
@@ -596,6 +599,8 @@ impl AgentRegistry {
         }
         let canonical_cwd = normalize_workspace_path(cwd);
         for &local_id in local_ids {
+            // Clear any waiting continue first so non-Pilot turn watchers fire on close.
+            Self::clear_usage_limit_continue(&canonical_cwd, local_id, cx);
             let closed = Some(String::from("The chat was closed."));
             Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
         }
@@ -637,6 +642,7 @@ impl AgentRegistry {
             }
             titles
         });
+        Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         archived_titles

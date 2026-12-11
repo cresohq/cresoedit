@@ -107,10 +107,21 @@ impl WorkspaceAgentRuntime {
             .any(|session| session.background.keeps_alive(now))
     }
 
+    /// True if any session is waiting for a usage-limit reset to auto-continue.
+    #[must_use]
+    pub(crate) fn has_usage_limit_continues(&self) -> bool {
+        self.sessions
+            .iter()
+            .any(|session| session.usage_limit_continue.is_some())
+    }
+
     /// True if the Remote Companion lists this workspace although no window shows it.
     #[must_use]
     pub(crate) fn shows_without_window(&self) -> bool {
-        self.pinned_for_remote || self.has_active_work() || self.has_background_work()
+        self.pinned_for_remote
+            || self.has_active_work()
+            || self.has_background_work()
+            || self.has_usage_limit_continues()
     }
 
     /// True if any session still has in-memory planned messages waiting for a wall-clock send.
@@ -140,6 +151,7 @@ impl WorkspaceAgentRuntime {
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
             && !self.has_scheduled_prompts()
+            && !self.has_usage_limit_continues()
     }
 
     /// Returns `(working_or_connecting, waiting_for_approval)` counts for timer and badge updates.

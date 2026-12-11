@@ -192,6 +192,9 @@ pub struct ChatSummaryDto {
     /// Wake-up the agent scheduled for itself, while it is pending.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_wakeup: Option<BackgroundWakeupDto>,
+    /// Unix timestamp (seconds) when the host will send `continue` after a usage limit resets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_limit_continue_at_secs: Option<u64>,
 }
 
 #[expect(
@@ -572,6 +575,13 @@ pub enum RemoteCommand {
         chat_id: String,
         /// Agent-assigned task ID.
         task_id: String,
+    },
+    /// Cancel a pending automatic `continue` scheduled after a usage limit reset.
+    CancelUsageLimitContinue {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
     },
     /// Cancel the active turn in the target chat.
     CancelTurn {
