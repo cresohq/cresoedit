@@ -144,7 +144,7 @@ impl CresoWorkspace {
                     async move {
                         let mut created = Vec::new();
                         for src in sources {
-                            if src.exists() {
+                            if std::fs::symlink_metadata(&src).is_ok() {
                                 created.push(import_entry_into_dir(&src, &target_dir, &root)?);
                             }
                         }
@@ -202,23 +202,46 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
-                        let canonical =
-                            |path: &PathBuf| path.canonicalize().unwrap_or_else(|_| path.clone());
-                        let canonical_sources: Vec<PathBuf> =
-                            sources.iter().map(canonical).collect();
-                        // Symlinks can hide a folder-into-itself drop from the UI check.
-                        if drop_lands_in_dragged_entry(&canonical_sources, &canonical(&target_dir))
+                        let resolve_entry_path = |path: &Path| {
+                            let Some(name) = path.file_name() else {
+                                return path.to_path_buf();
+                            };
+                            let Some(parent) = path.parent() else {
+                                return path.to_path_buf();
+                            };
+                            let parent = if parent.as_os_str().is_empty() {
+                                Path::new(".")
+                            } else {
+                                parent
+                            };
+                            parent
+                                .canonicalize()
+                                .map_or_else(|_| path.to_path_buf(), |p| p.join(name))
+                        };
+                        let resolved_sources: Vec<PathBuf> = sources
+                            .iter()
+                            .map(PathBuf::as_path)
+                            .map(resolve_entry_path)
+                            .collect();
+                        let canonical_target_dir = target_dir
+                            .canonicalize()
+                            .unwrap_or_else(|_| target_dir.clone());
+                        let resolved_target_dir = resolve_entry_path(&target_dir);
+                        // Symlinks in ancestor directories can hide a folder-into-itself drop from
+                        // the UI check, while dragged symlinks themselves are moved as links.
+                        if drop_lands_in_dragged_entry(&resolved_sources, &canonical_target_dir)
+                            || drop_lands_in_dragged_entry(&resolved_sources, &resolved_target_dir)
                         {
                             return SidebarMoveOutcome::default();
                         }
                         let mut outcome = SidebarMoveOutcome::default();
-                        for (src, canonical_src) in sources.into_iter().zip(canonical_sources) {
-                            if !src.exists() {
+                        for (src, resolved_src) in sources.into_iter().zip(resolved_sources) {
+                            if std::fs::symlink_metadata(&src).is_err() {
                                 continue;
                             }
                             match move_entry_into_dir(&src, &target_dir, &root) {
-                                Ok(new_path) if new_path != canonical_src => {
-                                    outcome.moved.push((canonical_src, new_path));
+                                Ok(new_path) if new_path != resolved_src => {
+                                    outcome.moved.push((resolved_src, new_path));
                                 }
                                 Ok(_) => {}
                                 Err(err) => {
@@ -549,7 +572,7 @@ impl CresoWorkspace {
                         let mut snapshots = Vec::new();
                         let mut deleted_paths = Vec::new();
                         for target in targets {
-                            if target.exists() {
+                            if std::fs::symlink_metadata(&target).is_ok() {
                                 if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
                                     snapshots.push(snap);
                                 }
@@ -623,7 +646,7 @@ impl CresoWorkspace {
                     async move {
                         let mut created = Vec::new();
                         for src in sources {
-                            if src.exists() {
+                            if std::fs::symlink_metadata(&src).is_ok() {
                                 created.push(duplicate_entry(&src, &root)?);
                             }
                         }

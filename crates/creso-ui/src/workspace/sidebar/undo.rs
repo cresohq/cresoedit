@@ -113,7 +113,7 @@ fn execute_sidebar_history_op(
         SidebarUndoOp::Created(paths) => {
             let mut snapshots = Vec::new();
             for path in paths.into_iter().rev() {
-                if path.exists() {
+                if std::fs::symlink_metadata(&path).is_ok() {
                     if let Ok(Some(snap)) = snapshot_entry(&path, root) {
                         snapshots.push(snap);
                     }

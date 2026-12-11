@@ -1,7 +1,10 @@
+mod permission;
+
 use std::path::PathBuf;
 
 use serde_json::Value;
 
+pub(super) use self::permission::map_permission_request;
 use super::commands::parse_available_commands;
 pub(super) use super::plan::{
     cursor_create_plan_result, cursor_todos_event, parse_cursor_create_plan, parse_plan_todos,
@@ -9,9 +12,8 @@ pub(super) use super::plan::{
 };
 use crate::protocol::{tool_output_preview, truncate_preview};
 use crate::{
-    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, PermissionOption,
-    PermissionOptionKind, PermissionRequest, ProviderId, SessionSummary, ToolCallInfo,
-    ToolCallStatus, UsageSnapshot, clamp_chat_title,
+    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ProviderId,
+    SessionSummary, ToolCallInfo, ToolCallStatus, UsageSnapshot, clamp_chat_title,
 };
 
 pub(super) fn map_session_update(
@@ -109,87 +111,6 @@ pub(super) fn acp_title(value: &Value) -> Option<&str> {
         .as_str()
         .map(str::trim)
         .filter(|title| !title.is_empty())
-}
-
-pub(super) fn map_permission_request(request_id: String, params: &Value) -> PermissionRequest {
-    let tool = params.get("toolCall").or_else(|| params.get("tool_call"));
-    let title = tool
-        .and_then(|t| t.get("title"))
-        .and_then(Value::as_str)
-        .unwrap_or("Agent requests permission")
-        .to_owned();
-    let tool_name = tool
-        .and_then(|t| t.get("kind").or_else(|| t.get("name")))
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned);
-    let detail = tool
-        .and_then(|t| t.get("rawInput").or_else(|| t.get("raw_input")))
-        .map_or_default(|v| v.as_str().map_or_else(|| v.to_string(), ToOwned::to_owned));
-
-    let mut options = Vec::new();
-    if let Some(arr) = params.get("options").and_then(Value::as_array) {
-        for item in arr {
-            let option_id = item
-                .get("optionId")
-                .or_else(|| item.get("option_id"))
-                .or_else(|| item.get("id"))
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let label = item
-                .get("name")
-                .or_else(|| item.get("label"))
-                .and_then(Value::as_str)
-                .unwrap_or(&option_id)
-                .to_owned();
-            let kind_str = item
-                .get("kind")
-                .and_then(Value::as_str)
-                .unwrap_or("allow_once");
-            let kind = match kind_str {
-                "allow_always" | "allow-always" => PermissionOptionKind::AllowAlways,
-                "reject_once" | "reject-once" => PermissionOptionKind::RejectOnce,
-                "reject_always" | "reject-always" => PermissionOptionKind::RejectAlways,
-                _ => PermissionOptionKind::AllowOnce,
-            };
-            if !option_id.is_empty() {
-                options.push(PermissionOption {
-                    option_id,
-                    label,
-                    kind,
-                });
-            }
-        }
-    }
-    if options.is_empty() {
-        options = vec![
-            PermissionOption {
-                option_id: String::from("allow-once"),
-                label: String::from("Allow once"),
-                kind: PermissionOptionKind::AllowOnce,
-            },
-            PermissionOption {
-                option_id: String::from("allow-always"),
-                label: String::from("Always allow"),
-                kind: PermissionOptionKind::AllowAlways,
-            },
-            PermissionOption {
-                option_id: String::from("reject-once"),
-                label: String::from("Deny"),
-                kind: PermissionOptionKind::RejectOnce,
-            },
-        ];
-    }
-    PermissionRequest {
-        request_id,
-        title,
-        detail,
-        tool_name,
-        command: None,
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        options,
-    }
 }
 
 fn extract_content_text(update: &Value) -> Option<String> {

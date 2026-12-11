@@ -180,7 +180,9 @@ fn collect_project_files(
 /// Lists forward-slash relative paths from `git ls-files -z`, or an empty list when Git is
 /// unavailable / the directory is not a repository.
 fn git_tracked_relative_paths(root: &Path) -> Vec<String> {
-    let output = match Command::new("git")
+    let mut command = Command::new("git");
+    creso_core::child_env::sanitize(&mut command);
+    let output = match command
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z"])

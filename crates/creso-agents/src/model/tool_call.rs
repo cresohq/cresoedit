@@ -1,6 +1,10 @@
+mod shell;
+
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use self::shell::is_safe_shell_command;
 
 /// Execution status of a single agent tool call rendered in the chat timeline.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,248 +142,220 @@ impl PermissionRequest {
 
     /// Evaluates whether this request is safe to approve automatically in [`ApprovalMode::Auto`](super::ApprovalMode::Auto).
     ///
-    /// Allows read-only inspection, workspace-scoped file edits (excluding sensitive secret files),
-    /// and standard local build/test/inspect commands while still prompting for destructive,
-    /// privileged, network-mutating, or out-of-workspace operations.
+    /// Decides strictly on the structured tool kind (`tool_name`), extracted `command`, and
+    /// `file_path` — never on free-form `title` or `detail` text. Allows read-only inspection,
+    /// single-file workspace edits (excluding sensitive files and symlinks escaping the
+    /// workspace), and allowlisted read/build/test commands without dangerous flags or shell
+    /// redirections.
     pub fn is_safe_for_auto(&self, workspace_root: &Path) -> bool {
-        let title_lower = self.title.to_ascii_lowercase();
-        let tool_lower = self
+        let Some(raw_kind) = self
             .tool_name
             .as_deref()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-
-        if let Some(cmd) = self
-            .command
-            .as_deref()
             .map(str::trim)
-            .filter(|c| !c.is_empty())
-        {
-            return is_safe_shell_command(cmd);
-        }
+            .filter(|name| !name.is_empty())
+        else {
+            if let Some(cmd) = self.command.as_deref() {
+                let trimmed = cmd.trim();
+                return !trimmed.is_empty() && is_safe_shell_command(trimmed);
+            }
+            return self
+                .file_path
+                .as_deref()
+                .is_some_and(|path| is_safe_workspace_path(path, workspace_root));
+        };
 
-        if tool_lower.contains("command")
-            || title_lower.contains("command")
-            || title_lower.contains("shell")
-        {
-            let detail = self.detail.trim();
-            return !detail.is_empty() && is_safe_shell_command(detail);
+        match classify_tool_kind(raw_kind) {
+            PermissionToolKind::ReadOnly => true,
+            PermissionToolKind::FileEdit => self
+                .file_path
+                .as_deref()
+                .is_some_and(|path| is_safe_workspace_path(path, workspace_root)),
+            PermissionToolKind::Execute => self
+                .command
+                .as_deref()
+                .map(str::trim)
+                .filter(|cmd| !cmd.is_empty())
+                .is_some_and(is_safe_shell_command),
+            PermissionToolKind::Unknown => false,
         }
-
-        if let Some(path) = &self.file_path {
-            return is_safe_workspace_path(path, workspace_root);
-        }
-
-        let is_read_or_search = [
-            "read", "search", "grep", "glob", "find", "list", "inspect", "view", "fetch", "think",
-        ]
-        .iter()
-        .any(|kw| tool_lower.contains(kw) || title_lower.contains(kw));
-        if is_read_or_search {
-            return true;
-        }
-
-        let is_workspace_file_edit = tool_lower.contains("file")
-            || tool_lower.contains("edit")
-            || tool_lower.contains("write")
-            || tool_lower.contains("patch")
-            || title_lower.contains("edit file")
-            || title_lower.contains("write file");
-        if is_workspace_file_edit {
-            let detail_lower = self.detail.to_ascii_lowercase();
-            return !detail_lower.contains(".env")
-                && !detail_lower.contains("/etc/")
-                && !detail_lower.contains(".ssh")
-                && !detail_lower.contains("..");
-        }
-
-        false
     }
 }
 
+/// Structured tool category recognized by [`PermissionRequest::is_safe_for_auto`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PermissionToolKind {
+    ReadOnly,
+    FileEdit,
+    Execute,
+    Unknown,
+}
+
+/// Maps a structured tool kind or tool name to a [`PermissionToolKind`].
+fn classify_tool_kind(tool_name: &str) -> PermissionToolKind {
+    match tool_name.trim().to_ascii_lowercase().as_str() {
+        "read" | "read_file" | "search" | "grep" | "glob" | "find" | "think" | "fetch" => {
+            PermissionToolKind::ReadOnly
+        }
+        "edit"
+        | "delete"
+        | "move"
+        | "edit_file"
+        | "write"
+        | "write_file"
+        | "delete_file"
+        | "move_file"
+        | "patch"
+        | "apply_patch"
+        | "str_replace"
+        | "replace_file_content"
+        | "write_to_file"
+        | "notebook_edit"
+        | "file_change"
+        | "filechange"
+        | "item/filechange/requestapproval" => PermissionToolKind::FileEdit,
+        "execute"
+        | "exec"
+        | "command"
+        | "shell"
+        | "bash"
+        | "run_command"
+        | "run_shell_command"
+        | "commandexecution"
+        | "command_execution"
+        | "item/commandexecution/requestapproval" => PermissionToolKind::Execute,
+        _ => PermissionToolKind::Unknown,
+    }
+}
+
+/// Returns `true` if `path` resolves strictly inside `workspace_root` and is not a sensitive file.
 fn is_safe_workspace_path(path: &Path, workspace_root: &Path) -> bool {
-    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+    if path.as_os_str().is_empty() || workspace_root.as_os_str().is_empty() {
         return false;
     }
-    let resolved = if path.is_absolute() {
+    if has_disallowed_path_syntax(path) {
+        return false;
+    }
+
+    let norm_root = normalize_lexical_path(workspace_root);
+    if norm_root.as_os_str().is_empty() {
+        return false;
+    }
+
+    let joined = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        workspace_root.join(path)
+        norm_root.join(path)
     };
-    if !resolved.starts_with(workspace_root) {
+    let norm_resolved = normalize_lexical_path(&joined);
+
+    if let Ok(canon_root) = std::fs::canonicalize(&norm_root) {
+        let Some(checked_target) = resolve_target_within_root(&norm_resolved, &canon_root) else {
+            return false;
+        };
+        if is_sensitive_path(&checked_target) {
+            return false;
+        }
+    } else if !norm_resolved.starts_with(&norm_root) || norm_resolved == norm_root {
         return false;
     }
-    let is_env_file = resolved
+
+    !is_sensitive_path(&norm_resolved)
+}
+
+/// Rejects NUL bytes, `..` traversal components, and unexpanded leading `~` home prefixes.
+fn has_disallowed_path_syntax(path: &Path) -> bool {
+    if path.to_string_lossy().contains('\0') {
+        return true;
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return true;
+    }
+    matches!(
+        path.components().find(|c| !matches!(c, Component::CurDir)),
+        Some(Component::Normal(first)) if first.to_string_lossy().starts_with('~')
+    )
+}
+
+/// Lexically normalizes `.` and `..` components without touching the filesystem.
+fn normalize_lexical_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else {
+                    out.push(component.as_os_str());
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Resolves `target` against a canonical `canon_root`, rejecting symlinks that escape the root
+/// or dangle to unknown destinations.
+fn resolve_target_within_root(target: &Path, canon_root: &Path) -> Option<PathBuf> {
+    let mut cursor = target;
+    let mut tail = Vec::new();
+    loop {
+        if let Ok(canon_anc) = std::fs::canonicalize(cursor) {
+            if !canon_anc.starts_with(canon_root) {
+                return None;
+            }
+            if tail.is_empty() {
+                return (canon_anc != canon_root).then_some(canon_anc);
+            }
+            let mut rebuilt = canon_anc;
+            for part in tail.into_iter().rev() {
+                rebuilt.push(part);
+            }
+            return (rebuilt.starts_with(canon_root) && rebuilt != canon_root).then_some(rebuilt);
+        }
+        // Dangling symlinks fail `canonicalize()` while still showing up in `symlink_metadata()`.
+        if std::fs::symlink_metadata(cursor).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return None;
+        }
+        let file_name = cursor.file_name()?;
+        tail.push(file_name.to_os_string());
+        cursor = cursor.parent()?;
+    }
+}
+
+/// Returns `true` if `path` targets a sensitive secret, system, or repository-control location.
+fn is_sensitive_path(path: &Path) -> bool {
+    let is_env_file = path
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|name| {
-            name.eq_ignore_ascii_case(".env") || name.to_ascii_lowercase().starts_with(".env.")
+            let lower = name.to_ascii_lowercase();
+            lower == ".env" || lower.starts_with(".env.") || lower == ".envrc"
         });
-    let lower = resolved.to_string_lossy().to_ascii_lowercase();
-    !is_env_file
-        && !lower.contains("/.git/config")
-        && !lower.contains(".ssh/")
-        && !lower.contains("credentials")
-}
-
-fn is_safe_shell_command(command: &str) -> bool {
-    let trimmed = command.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    let forbidden_tokens = [
-        "rm ",
-        "rm\t",
-        "rmdir",
-        "sudo",
-        "su ",
-        "chmod",
-        "chown",
-        "kill ",
-        "pkill",
-        "killall",
-        "dd ",
-        "mkfs",
-        "shutdown",
-        "reboot",
-        "git push",
-        "git reset --hard",
-        "git clean",
-        "git checkout --",
-        "git rebase",
-        "git merge",
-        "curl ",
-        "wget ",
-        "ssh ",
-        "scp ",
-        "rsync ",
-        "docker ",
-        "kubectl ",
-        "terraform ",
-        "npm publish",
-        "cargo publish",
-        "brew install",
-        "brew uninstall",
-        "pip install",
-        "|",
-        ">",
-        "$(",
-        "`",
-    ];
-    if forbidden_tokens.iter().any(|tok| lower.contains(tok)) {
-        return false;
+    if is_env_file {
+        return true;
     }
 
-    // Split chained commands (`&&`, `||`, `;`) and require every segment to be safe.
-    for segment in split_shell_segments(trimmed) {
-        let seg = segment.trim();
-        if seg.is_empty() {
-            continue;
-        }
-        if !is_safe_single_command(seg) {
-            return false;
-        }
-    }
-    true
-}
-
-fn split_shell_segments(command: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let bytes = command.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let is_sep = bytes.get(i) == Some(&b';')
-            || (bytes.get(i) == Some(&b'&') && bytes.get(i + 1) == Some(&b'&'))
-            || (bytes.get(i) == Some(&b'|') && bytes.get(i + 1) == Some(&b'|'));
-        if is_sep {
-            if let Some(slice) = command.get(start..i) {
-                parts.push(slice);
+    for component in path.components() {
+        if let Component::Normal(part) = component {
+            let lower = part.to_string_lossy().to_ascii_lowercase();
+            if matches!(lower.as_str(), ".git" | ".ssh") {
+                return true;
             }
-            i += if bytes.get(i) == Some(&b';') { 1 } else { 2 };
-            start = i;
-        } else {
-            i += 1;
         }
     }
-    if let Some(tail) = command.get(start..) {
-        parts.push(tail);
-    }
-    parts
-}
 
-fn is_safe_single_command(segment: &str) -> bool {
-    let mut tokens = segment.split_whitespace();
-    let Some(first) = tokens.next() else {
-        return false;
-    };
-    let bin = Path::new(first)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(first);
-    match bin {
-        "ls" | "pwd" | "cat" | "head" | "tail" | "wc" | "rg" | "grep" | "find" | "fd" | "tree"
-        | "which" | "echo" | "printf" | "stat" | "file" | "diff" | "sort" | "uniq" | "cd"
-        | "pytest" | "vitest" | "jest" | "check.sh" => true,
-        "git" => matches!(
-            tokens.next(),
-            Some("status" | "diff" | "log" | "show" | "branch" | "rev-parse" | "ls-files")
-        ),
-        "cargo" => matches!(
-            tokens.next(),
-            Some("check" | "test" | "clippy" | "fmt" | "build" | "doc" | "metadata" | "tree")
-        ),
-        "npm" | "pnpm" | "yarn" | "bun" => matches!(
-            tokens.next(),
-            Some("test" | "run" | "lint" | "typecheck" | "check" | "build")
-        ),
-        "go" => matches!(tokens.next(), Some("test" | "vet" | "build" | "list")),
-        _ => false,
-    }
+    let normalized = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    normalized == "/etc"
+        || normalized.starts_with("/etc/")
+        || normalized == "/private/etc"
+        || normalized.starts_with("/private/etc/")
+        || normalized.contains("credentials")
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn auto_mode_approves_safe_actions_and_blocks_risky_ones() {
-        let root = Path::new("/tmp/project");
-        let safe_cmd = PermissionRequest {
-            request_id: String::from("1"),
-            title: String::from("Run command"),
-            detail: String::from("cargo test --workspace && git status"),
-            tool_name: Some(String::from("command")),
-            command: Some(String::from("cargo test --workspace && git status")),
-            file_path: None,
-            crosses_sandbox_boundary: false,
-            options: Vec::new(),
-        };
-        assert!(safe_cmd.is_safe_for_auto(root));
-
-        let risky_cmd = PermissionRequest {
-            command: Some(String::from("rm -rf target && git push --force")),
-            ..safe_cmd
-        };
-        assert!(!risky_cmd.is_safe_for_auto(root));
-
-        let safe_edit = PermissionRequest {
-            request_id: String::from("2"),
-            title: String::from("Edit file"),
-            detail: String::from("src/main.rs"),
-            tool_name: Some(String::from("edit_file")),
-            command: None,
-            file_path: Some(PathBuf::from("/tmp/project/src/main.rs")),
-            crosses_sandbox_boundary: false,
-            options: Vec::new(),
-        };
-        assert!(safe_edit.is_safe_for_auto(root));
-
-        let outside_edit = PermissionRequest {
-            file_path: Some(PathBuf::from("/etc/hosts")),
-            ..safe_edit
-        };
-        assert!(!outside_edit.is_safe_for_auto(root));
-    }
-}
+mod tests;

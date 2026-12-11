@@ -11,6 +11,7 @@ description = "In-app updates for the Linux packages of CresoEdit (no UI)"
 workspace = true
 
 [dependencies]
+creso-core.workspace = true
 semver = "1"
 serde = { workspace = true }
 serde_json.workspace = true

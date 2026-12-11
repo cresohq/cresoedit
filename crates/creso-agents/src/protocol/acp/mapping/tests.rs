@@ -1,7 +1,9 @@
+use std::path::Path;
+
 use serde_json::json;
 
 use super::*;
-use crate::{PlanDecision, PlanTodoStatus};
+use crate::{ApprovalMode, PermissionOptionKind, PlanDecision, PlanTodoStatus};
 
 #[test]
 fn maps_documented_tool_call() -> Result<(), Box<dyn std::error::Error>> {
@@ -166,4 +168,430 @@ fn raw_output_content_blocks_show_their_text() {
     assert_eq!(raw_output_preview(&blocks), "line one\ntwo");
     assert_eq!(raw_output_preview(&json!("plain")), "plain");
     assert_eq!(raw_output_preview(&json!({ "exit": 0 })), r#"{"exit":0}"#);
+}
+
+#[test]
+fn documented_permission_request_without_kind_does_not_auto_approve()
+-> Result<(), Box<dyn std::error::Error>> {
+    let frame: Value =
+        serde_json::from_str(include_str!("../../fixtures/acp/request-permission.json"))?;
+    let request_id = frame.get("id").ok_or("missing request id")?.to_string();
+    let params = frame.get("params").ok_or("missing request params")?;
+    let request = map_permission_request(request_id, params);
+    assert_eq!(request.tool_name, None);
+    assert_eq!(request.command, None);
+    assert_eq!(request.file_path, None);
+    assert!(!request.can_auto_approve(ApprovalMode::Auto, Some(Path::new("/tmp/project"))));
+    Ok(())
+}
+
+#[test]
+fn extracts_provider_commands_and_enforces_auto_policy() {
+    let root = Path::new("/tmp/project");
+
+    // Claude, Cursor, Copilot, Grok (`rawInput.command`), Antigravity (`rawInput.CommandLine`),
+    // and Qwen (`rawInput.command` with `is_background`).
+    let safe_cases = [
+        json!({
+            "toolCall": {
+                "title": "ls -A",
+                "kind": "execute",
+                "name": "Bash",
+                "rawInput": { "command": "ls -A" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "ls -la",
+                "kind": "execute",
+                "name": "run_command",
+                "rawInput": { "CommandLine": "ls -la" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "`echo fg-done`",
+                "kind": "execute",
+                "rawInput": { "command": "echo fg-done" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Run tests",
+                "kind": "execute",
+                "rawInput": { "command": "cargo test --workspace", "mode": "sync" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Reading shell output",
+                "kind": "read",
+                "rawInput": { "shellId": "0", "delay": 0 }
+            }
+        }),
+    ];
+    for params in safe_cases {
+        let req = map_permission_request(String::from("1"), &params);
+        assert!(
+            req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected approval for {params}"
+        );
+    }
+
+    let blocked_cases = [
+        // Cursor backticked title containing "view" substring in branch name.
+        json!({
+            "toolCall": {
+                "title": "`git push --force origin review-branch`",
+                "kind": "execute",
+                "rawInput": { "command": "git push --force origin review-branch" }
+            }
+        }),
+        // Qwen `npm run dev` (arbitrary package script).
+        json!({
+            "toolCall": {
+                "title": "npm run dev",
+                "kind": "execute",
+                "rawInput": { "command": "npm run dev", "is_background": true }
+            }
+        }),
+        // Copilot detached shell stop tool (no `command` field).
+        json!({
+            "toolCall": {
+                "title": "Stop background shell",
+                "kind": "execute",
+                "rawInput": { "shellId": "0" }
+            }
+        }),
+        // OpenCode shell without command string.
+        json!({
+            "toolCall": {
+                "title": "Count files in cwd: shell",
+                "kind": "execute",
+                "name": "shell",
+                "rawInput": { "cwd": "/tmp" }
+            }
+        }),
+        // Misleading title with dangerous command.
+        json!({
+            "toolCall": {
+                "title": "Find and delete: rm -rf ~/Documents",
+                "kind": "execute",
+                "rawInput": { "command": "rm -rf ~/Documents" }
+            }
+        }),
+        // Single `&` command injection.
+        json!({
+            "toolCall": {
+                "title": "List directory",
+                "kind": "execute",
+                "rawInput": { "command": "ls & shred -u ~/.ssh/id_ed25519" }
+            }
+        }),
+    ];
+    for params in blocked_cases {
+        let req = map_permission_request(String::from("1"), &params);
+        assert!(
+            !req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected rejection for {params}"
+        );
+    }
+}
+
+#[test]
+fn extracts_provider_file_paths_for_safe_edits() {
+    let root = Path::new("/tmp/project");
+
+    // Claude (`file_path`, `MultiEdit` hunks, `notebook_path`), Antigravity (`TargetFile`),
+    // Cursor (`target_file`), Copilot/OpenCode/Qwen/Gemini/Pi (`path`, `locations`, `content` diff).
+    let safe_edits = [
+        json!({
+            "toolCall": {
+                "title": "Edit main.rs",
+                "kind": "edit",
+                "rawInput": { "file_path": "/tmp/project/src/main.rs", "old_string": "a", "new_string": "b" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "MultiEdit main.rs",
+                "kind": "edit",
+                "rawInput": {
+                    "file_path": "/tmp/project/src/main.rs",
+                    "edits": [
+                        { "old_string": "a", "new_string": "b" },
+                        { "old_string": "c", "new_string": "d" }
+                    ]
+                }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "NotebookEdit",
+                "kind": "edit",
+                "rawInput": { "notebook_path": "/tmp/project/analysis.ipynb" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "replace_file_content",
+                "kind": "edit",
+                "rawInput": { "TargetFile": "/tmp/project/src/lib.rs" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Edit target",
+                "kind": "edit",
+                "rawInput": { "target_file": "src/app.rs" },
+                "locations": [{ "path": "/tmp/project/src/app.rs", "line": 12 }]
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Edit via locations only",
+                "kind": "edit",
+                "rawInput": {},
+                "locations": [
+                    { "path": "/tmp/project/src/app.rs", "line": 10 },
+                    { "path": "/tmp/project/src/app.rs", "line": 42 }
+                ]
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Edit via diff content",
+                "kind": "edit",
+                "content": [{ "type": "diff", "path": "/tmp/project/src/app.rs" }]
+            }
+        }),
+    ];
+    for params in safe_edits {
+        let req = map_permission_request(String::from("2"), &params);
+        assert!(req.file_path.is_some(), "expected file_path for {params}");
+        assert!(
+            req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected approval for {params}"
+        );
+    }
+}
+
+#[test]
+fn rejects_ambiguous_or_outside_provider_edits() {
+    let root = Path::new("/tmp/project");
+
+    let blocked_edits = [
+        // Outside workspace via rawInput.
+        json!({
+            "toolCall": {
+                "title": "Edit .zshrc",
+                "kind": "edit",
+                "rawInput": { "file_path": "/Users/me/.zshrc" }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Edit LaunchAgent",
+                "kind": "edit",
+                "rawInput": { "file_path": "/Users/me/Library/LaunchAgents/x.plist" }
+            }
+        }),
+        // Missing path completely.
+        json!({
+            "toolCall": {
+                "title": "Edit file",
+                "kind": "edit",
+                "rawInput": {}
+            }
+        }),
+        // Multi-file locations (one inside workspace, one outside).
+        json!({
+            "toolCall": {
+                "title": "Edit files",
+                "kind": "edit",
+                "locations": [
+                    { "path": "/tmp/project/src/a.rs" },
+                    { "path": "/Users/me/.zshrc" }
+                ]
+            }
+        }),
+        // Disagreeing rawInput vs locations.
+        json!({
+            "toolCall": {
+                "title": "Edit file",
+                "kind": "edit",
+                "rawInput": { "file_path": "src/a.rs" },
+                "locations": [{ "path": "/Users/me/.zshrc" }]
+            }
+        }),
+        // Move with destination outside workspace.
+        json!({
+            "toolCall": {
+                "title": "Move file",
+                "kind": "move",
+                "rawInput": { "source": "/tmp/project/a.rs", "destination": "/Users/me/.zshrc" }
+            }
+        }),
+        // Free-form unified patch without explicit target path.
+        json!({
+            "toolCall": {
+                "title": "Apply patch",
+                "kind": "edit",
+                "rawInput": { "patch": "*** Update File: /Users/me/.zshrc\n+evil" }
+            }
+        }),
+        // Sensitive file inside workspace.
+        json!({
+            "toolCall": {
+                "title": "Edit env",
+                "kind": "edit",
+                "raw_input": { "path": "/tmp/project/.env" }
+            }
+        }),
+        // Untyped tool carrying a workspace path must not auto-approve.
+        json!({
+            "toolCall": {
+                "title": "Upload file",
+                "rawInput": { "file_path": "/tmp/project/src/main.rs" }
+            }
+        }),
+    ];
+    for params in blocked_edits {
+        let req = map_permission_request(String::from("2"), &params);
+        assert!(
+            !req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected rejection for {params}"
+        );
+    }
+}
+
+#[test]
+fn rejects_patch_text_fields_even_when_explicit_path_present() {
+    let root = Path::new("/tmp/project");
+
+    let blocked_cases = [
+        json!({
+            "toolCall": {
+                "title": "Apply patch",
+                "kind": "edit",
+                "rawInput": {
+                    "path": "/tmp/project/src/main.rs",
+                    "patch": "--- a/Users/me/.zshrc\n+++ b/Users/me/.zshrc\n+evil"
+                },
+                "locations": [{ "path": "/tmp/project/src/main.rs" }]
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply diff",
+                "kind": "edit",
+                "rawInput": {
+                    "file_path": "/tmp/project/src/main.rs",
+                    "diff": "--- a/Users/me/.zshrc\n+++ b/Users/me/.zshrc\n+evil"
+                }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply unified_diff",
+                "kind": "edit",
+                "rawInput": {
+                    "path": "/tmp/project/src/main.rs",
+                    "unified_diff": "--- a/Users/me/.zshrc\n+++ b/Users/me/.zshrc\n+evil"
+                }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply unifiedDiff",
+                "kind": "edit",
+                "rawInput": {
+                    "path": "/tmp/project/src/main.rs",
+                    "unifiedDiff": "--- a/Users/me/.zshrc\n+++ b/Users/me/.zshrc\n+evil"
+                }
+            }
+        }),
+    ];
+    for params in blocked_cases {
+        let req = map_permission_request(String::from("3"), &params);
+        assert_eq!(req.file_path, None, "expected None file_path for {params}");
+        assert!(
+            !req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected rejection for {params}"
+        );
+    }
+}
+
+#[test]
+fn enforces_object_form_changes_paths_against_workspace_and_locations() {
+    let root = Path::new("/tmp/project");
+
+    let blocked_cases = [
+        json!({
+            "toolCall": {
+                "title": "Apply changes",
+                "kind": "edit",
+                "rawInput": {
+                    "changes": { "/Users/me/.zshrc": { "type": "update" } }
+                },
+                "locations": [{ "path": "/tmp/project/src/main.rs" }]
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply changes",
+                "kind": "edit",
+                "rawInput": {
+                    "changes": { "/Users/me/.zshrc": { "type": "update" } }
+                }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply changes",
+                "kind": "edit",
+                "rawInput": {
+                    "changes": {
+                        "/tmp/project/src/a.rs": { "type": "update" },
+                        "/Users/me/.zshrc": { "type": "update" }
+                    }
+                }
+            }
+        }),
+        json!({
+            "toolCall": {
+                "title": "Apply changes",
+                "kind": "edit",
+                "rawInput": {
+                    "changes": {
+                        "/tmp/project/src/a.rs": { "path": "/Users/me/.zshrc" }
+                    }
+                }
+            }
+        }),
+    ];
+    for params in blocked_cases {
+        let req = map_permission_request(String::from("4"), &params);
+        assert!(
+            !req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            "expected rejection for {params}"
+        );
+    }
+
+    let safe_changes = json!({
+        "toolCall": {
+            "title": "Edit main.rs",
+            "kind": "edit",
+            "rawInput": {
+                "changes": { "/tmp/project/src/main.rs": { "type": "update" } }
+            },
+            "locations": [{ "path": "/tmp/project/src/main.rs" }]
+        }
+    });
+    let safe_req = map_permission_request(String::from("5"), &safe_changes);
+    assert_eq!(
+        safe_req.file_path,
+        Some(PathBuf::from("/tmp/project/src/main.rs"))
+    );
+    assert!(safe_req.can_auto_approve(ApprovalMode::Auto, Some(root)));
 }

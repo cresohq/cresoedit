@@ -194,3 +194,28 @@ printf '%s\n' '{"loggedIn":true,"email":"direct@example.com"}'
     );
     Ok(())
 }
+
+#[test]
+fn cli_manager_commands_strip_appimage_vars() {
+    use std::collections::HashMap;
+    use std::ffi::OsStr;
+
+    let overrides = [(String::from("CRESO_CLI_KEEP"), String::from("1"))];
+    for cmd in [
+        build_cli_command(Path::new("/bin/sh"), &["-c", "echo ok"], false, &overrides),
+        build_cli_command(Path::new("claude"), &["--version"], false, &overrides),
+    ] {
+        let envs: HashMap<_, _> = cmd.get_envs().collect();
+        for var in creso_core::child_env::APPIMAGE_VARS {
+            assert_eq!(
+                envs.get(OsStr::new(var)),
+                Some(&None),
+                "{var} must be removed from CLI manager subprocess env"
+            );
+        }
+        assert_eq!(
+            envs.get(OsStr::new("CRESO_CLI_KEEP")),
+            Some(&Some(OsStr::new("1")))
+        );
+    }
+}

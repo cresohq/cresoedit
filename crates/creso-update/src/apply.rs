@@ -150,7 +150,9 @@ fn install_appimage(partial: &Path, image: &Path) -> Result<(), UpdateError> {
 /// Unpacks `archive` in `staging` and swaps its `lib/cresoedit` with `payload`. The old folder
 /// comes back when the swap fails.
 fn replace_payload(archive: &Path, staging: &Path, payload: &Path) -> Result<(), UpdateError> {
-    let output = Command::new("tar")
+    let mut command = Command::new("tar");
+    creso_core::child_env::sanitize(&mut command);
+    let output = command
         .arg("-xzf")
         .arg(archive)
         .arg("--no-same-owner")

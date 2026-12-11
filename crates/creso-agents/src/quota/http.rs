@@ -92,6 +92,7 @@ pub(crate) fn parse_retry_after_secs(raw: &str) -> Option<u64> {
 
 /// Runs a subprocess with `stdin` closed and returns stdout if it exits with status 0 before `timeout`.
 pub(crate) fn run_stdout_with_timeout(cmd: &mut Command, timeout: Duration) -> Option<String> {
+    creso_core::child_env::sanitize(cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -189,4 +190,38 @@ pub(crate) fn normalize_reset_value(value: Option<&Value>) -> Option<String> {
         return Some(format!("{f:.0}"));
     }
     None
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::process::Command;
+    use std::time::Duration;
+
+    use super::run_stdout_with_timeout;
+
+    #[test]
+    fn run_stdout_with_timeout_strips_appimage_vars() -> Result<(), Box<dyn std::error::Error>> {
+        let script = "for v in ARGV0 APPIMAGE APPDIR OWD CRESO_KEEP; do \
+                      eval \"val=\\${$v-__UNSET__}\"; \
+                      printf '%s=%s\\n' \"$v\" \"$val\"; \
+                      done";
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", script]);
+        for var in creso_core::child_env::APPIMAGE_VARS {
+            cmd.env(var, "/tmp/CresoEdit.AppImage");
+        }
+        cmd.env("CRESO_KEEP", "ok");
+
+        let stdout = run_stdout_with_timeout(&mut cmd, Duration::from_secs(5))
+            .ok_or("probe command failed")?;
+        for var in creso_core::child_env::APPIMAGE_VARS {
+            let expected = format!("{var}=__UNSET__");
+            assert!(
+                stdout.lines().any(|line| line == expected),
+                "expected `{expected}` in probe output:\n{stdout}"
+            );
+        }
+        assert!(stdout.lines().any(|line| line == "CRESO_KEEP=ok"));
+        Ok(())
+    }
 }

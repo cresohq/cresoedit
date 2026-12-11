@@ -112,17 +112,7 @@ impl JsonRpcProcess {
         cwd: &Path,
         env_overrides: &[(String, String)],
     ) -> Result<(Self, Receiver<IncomingRpc>), AgentError> {
-        let mut cmd = Command::new(binary);
-        cmd.args(args)
-            .current_dir(cwd)
-            .env("PATH", enriched_path_env())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        for (key, value) in env_overrides {
-            cmd.env(key, value);
-        }
-
+        let mut cmd = build_command(binary, args, cwd, env_overrides);
         let mut child = cmd.spawn()?;
         let stdin = child.stdin.take();
         let stdout = child
@@ -392,6 +382,26 @@ fn read_stdout_loop<R: std::io::Read>(
             }
         }
     }
+}
+
+fn build_command(
+    binary: &Path,
+    args: &[&str],
+    cwd: &Path,
+    env_overrides: &[(String, String)],
+) -> Command {
+    let mut cmd = Command::new(binary);
+    creso_core::child_env::sanitize(&mut cmd);
+    cmd.args(args)
+        .current_dir(cwd)
+        .env("PATH", enriched_path_env())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in env_overrides {
+        cmd.env(key, value);
+    }
+    cmd
 }
 
 fn wait_child_exit(child_arc: &Arc<Mutex<Option<Child>>>) -> Option<i32> {

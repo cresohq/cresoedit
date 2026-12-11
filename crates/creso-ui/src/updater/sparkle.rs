@@ -49,6 +49,7 @@ pub(super) fn sparkle_paths() -> Result<(PathBuf, PathBuf), UpdateError> {
 
 fn sparkle_command(sparkle: &Path, bundle: &Path, mode: SparkleMode) -> Command {
     let mut command = Command::new(sparkle);
+    creso_core::child_env::sanitize(&mut command);
     command.args([
         "--user-agent-name",
         "CresoEdit",

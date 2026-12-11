@@ -10,7 +10,9 @@ use axum::response::{IntoResponse, Response};
 use creso_agents::ProviderId;
 use serde_json::json;
 
-use super::{AppRouterState, authenticate, dispatch_command, unauthorized_response};
+use super::{
+    AppRouterState, authenticate, dispatch_command, shutting_down_response, unauthorized_response,
+};
 
 #[cfg(test)]
 mod tests;
@@ -60,14 +62,20 @@ pub(super) async fn handle_provider_models(
             reply,
         });
     let (status, error) = match sent {
-        Ok(()) => match tokio::time::timeout(MODELS_TIMEOUT, result.recv()).await {
-            Ok(Ok(models)) => return Json(models).into_response(),
-            Ok(Err(_)) => (StatusCode::NOT_FOUND, "Workspace not found"),
-            Err(_) => (
-                StatusCode::GATEWAY_TIMEOUT,
-                "The provider took too long to list its models.",
-            ),
-        },
+        Ok(()) => {
+            tokio::select! {
+                biased;
+                () = state.wait_for_shutdown() => return shutting_down_response(),
+                outcome = tokio::time::timeout(MODELS_TIMEOUT, result.recv()) => match outcome {
+                    Ok(Ok(models)) => return Json(models).into_response(),
+                    Ok(Err(_)) => (StatusCode::NOT_FOUND, "Workspace not found"),
+                    Err(_) => (
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "The provider took too long to list its models.",
+                    ),
+                }
+            }
+        }
         Err(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "CresoEdit is not reachable.",

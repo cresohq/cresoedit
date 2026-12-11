@@ -112,7 +112,7 @@ impl GitRepo {
     }
 
     fn git_command(&self) -> Command {
-        let mut command = Command::new("git");
+        let mut command = super::new_git_command();
         command
             .arg("-C")
             .arg(&self.root)

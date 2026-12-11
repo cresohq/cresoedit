@@ -139,6 +139,7 @@ fn run_formatter(
     let mut stdout = tempfile::tempfile()?;
     let mut stderr = tempfile::tempfile()?;
 
+    crate::child_env::sanitize(command);
     if let Some(path) = tool_search_path() {
         command.env("PATH", path);
     }

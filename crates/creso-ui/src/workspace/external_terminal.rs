@@ -27,6 +27,7 @@ pub(crate) fn terminal_cwd_for_entry(path: &Path, is_dir: bool) -> PathBuf {
 #[cfg(target_os = "macos")]
 pub(crate) fn mac_open_terminal_command(cwd: &Path) -> Command {
     let mut command = Command::new("open");
+    creso_core::child_env::sanitize(&mut command);
     command.arg("-a").arg("Terminal").arg(cwd);
     command
 }

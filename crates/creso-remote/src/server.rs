@@ -11,24 +11,24 @@ mod usage_limit;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{ConnectInfo, Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::watch;
 use tracing::{info, warn};
 
 use crate::RemoteError;
 use crate::assets::serve_asset;
-use crate::auth::PairFailure;
 use crate::protocol::{
-    API_VERSION, MeResponse, PairRequest, PairResponse, RemoteCommand, RemoteServerStatus,
-    RespondPermissionRequest, RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
+    API_VERSION, MeResponse, RemoteCommand, RemoteServerStatus, RespondPermissionRequest,
+    RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
@@ -41,8 +41,16 @@ use queue::{
     handle_edit_queued_prompt, handle_remove_queued_prompt, handle_remove_scheduled_prompt,
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
-use session::{authenticate, build_clear_cookie, build_session_cookie, is_https_request};
+use session::{authenticate, handle_logout, handle_pair};
 use usage_limit::handle_cancel_usage_limit_continue;
+
+/// Maximum time `axum::serve` waits for in-flight HTTP connections to drain after shutdown is
+/// signalled before forcing the server down.
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Maximum time the server's Tokio runtime waits for blocking pool tasks to exit after the HTTP
+/// server finishes.
+const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Runtime parameters for starting the remote companion HTTP/WS server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +70,16 @@ struct AppRouterState {
     public_url_is_https: bool,
     /// Configured public URL as `scheme://authority`, accepted as WebSocket `Origin`.
     public_origin: Option<String>,
+    /// Flips to `true` when the server begins shutting down so in-flight host waits can abort.
+    shutdown: watch::Receiver<bool>,
+}
+
+impl AppRouterState {
+    /// Resolves once server shutdown has been signalled (or the shutdown sender is dropped).
+    pub(super) async fn wait_for_shutdown(&self) {
+        let mut rx = self.shutdown.clone();
+        let _ = rx.wait_for(|&stopped| stopped).await;
+    }
 }
 
 /// Handle to a running background remote companion server thread.
@@ -73,7 +91,7 @@ pub struct RemoteServerHandle {
     bound_addr: SocketAddr,
     access_url: String,
     bridge: RemoteBridge,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    shutdown_tx: watch::Sender<bool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -98,7 +116,7 @@ impl RemoteServerHandle {
             .is_some_and(|u| u.trim().to_ascii_lowercase().starts_with("https://"));
 
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<SocketAddr, RemoteError>>();
-        let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
         let thread_cfg = config.clone();
         let thread_bridge = bridge.clone();
@@ -132,7 +150,7 @@ impl RemoteServerHandle {
             bound_addr,
             access_url,
             bridge,
-            shutdown_tx: Some(shutdown_tx),
+            shutdown_tx,
             thread: Some(join),
         })
     }
@@ -149,19 +167,22 @@ impl RemoteServerHandle {
         &self.access_url
     }
 
+    /// Signals the server to begin shutting down without waiting for its thread to exit.
+    pub fn signal_shutdown(&self) {
+        let _ = self.shutdown_tx.send_replace(true);
+    }
+
     /// Gracefully stops the server and waits for its runtime thread to exit.
     pub fn stop(mut self) {
         self.stop_inner();
     }
 
     fn stop_inner(&mut self) {
-        if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
-        }
+        self.signal_shutdown();
         if let Some(handle) = self.thread.take() {
             let _ = handle.join();
+            self.bridge.set_server_status(RemoteServerStatus::Stopped);
         }
-        self.bridge.set_server_status(RemoteServerStatus::Stopped);
     }
 }
 
@@ -177,7 +198,7 @@ fn run_server_thread(
     public_url_is_https: bool,
     bridge: RemoteBridge,
     ready_tx: std::sync::mpsc::Sender<Result<SocketAddr, RemoteError>>,
-    shutdown_rx: oneshot::Receiver<()>,
+    shutdown_rx: watch::Receiver<bool>,
 ) {
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -238,24 +259,47 @@ fn run_server_thread(
             bridge: bridge.clone(),
             public_url_is_https,
             public_origin: config.public_url.as_deref().and_then(normalize_origin),
+            shutdown: shutdown_rx.clone(),
         });
 
+        let mut serve_shutdown = shutdown_rx.clone();
+        let mut deadline_shutdown = shutdown_rx;
         let server = axum::serve(
             listener,
             router.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(async move {
-            let _ = shutdown_rx.await;
+            let _ = serve_shutdown.wait_for(|&stopped| stopped).await;
         });
 
-        if let Err(err) = server.await {
-            warn!(?err, "Remote companion server exited with error");
-            bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
-        } else {
-            bridge.set_server_status(RemoteServerStatus::Stopped);
-            info!("CresoEdit remote companion server stopped");
+        let outcome = tokio::select! {
+            result = server => Some(result),
+            () = async move {
+                let _ = deadline_shutdown.wait_for(|&stopped| stopped).await;
+                tokio::time::sleep(GRACEFUL_SHUTDOWN_TIMEOUT).await;
+            } => None,
+        };
+
+        match outcome {
+            Some(Err(err)) => {
+                warn!(?err, "Remote companion server exited with error");
+                bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
+            }
+            Some(Ok(())) => {
+                bridge.set_server_status(RemoteServerStatus::Stopped);
+                info!("CresoEdit remote companion server stopped");
+            }
+            None => {
+                warn!(
+                    timeout_secs = GRACEFUL_SHUTDOWN_TIMEOUT.as_secs(),
+                    "Remote companion server graceful shutdown timed out; forcing close"
+                );
+                bridge.set_server_status(RemoteServerStatus::Stopped);
+            }
         }
     });
+
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
 }
 
 fn build_router(state: AppRouterState) -> Router {
@@ -344,61 +388,6 @@ fn build_router(state: AppRouterState) -> Router {
 
 async fn handle_health() -> impl IntoResponse {
     Json(json!({ "ok": true, "api_version": API_VERSION }))
-}
-
-async fn handle_pair(
-    State(state): State<Arc<AppRouterState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    Json(req): Json<PairRequest>,
-) -> Response {
-    let client_ip = resolve_client_ip(peer.ip(), &headers);
-    let label = req
-        .device_label
-        .as_deref()
-        .or_else(|| infer_device_label_from_ua(&headers));
-
-    match state.bridge.redeem_pairing(client_ip, &req.code, label) {
-        Ok((device, token)) => {
-            let secure = is_https_request(&headers, state.public_url_is_https);
-            let cookie = build_session_cookie(&token, secure);
-            let body = PairResponse {
-                device_id: device.id,
-                device_label: device.label,
-                token,
-            };
-            let mut resp = (StatusCode::OK, Json(body)).into_response();
-            if let Ok(val) = HeaderValue::from_str(&cookie) {
-                resp.headers_mut().insert(header::SET_COOKIE, val);
-            }
-            resp
-        }
-        Err(PairFailure::RateLimited) => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({ "error": "Too many pairing attempts. Please wait a minute." })),
-        )
-            .into_response(),
-        Err(PairFailure::InvalidOrExpired) => (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "Invalid or expired pairing code." })),
-        )
-            .into_response(),
-    }
-}
-
-/// Unpairs the calling device (its token stops working and its open sockets close) and deletes
-/// the session cookie.
-async fn handle_logout(State(state): State<Arc<AppRouterState>>, headers: HeaderMap) -> Response {
-    if let Some(device) = authenticate(&state.bridge, &headers) {
-        state.bridge.revoke_device(&device.id);
-    }
-    let secure = is_https_request(&headers, state.public_url_is_https);
-    let clear_cookie = build_clear_cookie(secure);
-    let mut resp = (StatusCode::OK, Json(json!({ "ok": true }))).into_response();
-    if let Ok(val) = HeaderValue::from_str(&clear_cookie) {
-        resp.headers_mut().insert(header::SET_COOKIE, val);
-    }
-    resp
 }
 
 async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap) -> Response {
@@ -593,7 +582,8 @@ async fn handle_ws(
         return unauthorized_response();
     };
     let bridge = state.bridge.clone();
-    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device))
+    let shutdown = state.shutdown.clone();
+    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, shutdown))
 }
 
 async fn handle_static(uri: Uri) -> Response {
@@ -611,42 +601,19 @@ fn dispatch_command(bridge: &RemoteBridge, cmd: RemoteCommand) -> Response {
     }
 }
 
-fn resolve_client_ip(peer_ip: IpAddr, headers: &HeaderMap) -> IpAddr {
-    // Only trust X-Forwarded-For when the immediate peer is localhost (local reverse proxy like nginx).
-    if peer_ip.is_loopback()
-        && let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(last_hop) = xff.rsplit(',').next()
-        && let Ok(parsed) = last_hop.trim().parse::<IpAddr>()
-    {
-        return parsed;
-    }
-    peer_ip
-}
-
-fn infer_device_label_from_ua(headers: &HeaderMap) -> Option<&'static str> {
-    let ua = headers.get(header::USER_AGENT)?.to_str().ok()?;
-    let lower = ua.to_ascii_lowercase();
-    if lower.contains("android") {
-        Some("Android Phone")
-    } else if lower.contains("iphone") {
-        Some("iPhone")
-    } else if lower.contains("ipad") {
-        Some("iPad")
-    } else if lower.contains("macintosh") {
-        Some("Mac Browser")
-    } else if lower.contains("windows") {
-        Some("Windows Browser")
-    } else if lower.contains("linux") {
-        Some("Linux Browser")
-    } else {
-        None
-    }
-}
-
 fn unauthorized_response() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         Json(json!({ "error": "Authentication required" })),
+    )
+        .into_response()
+}
+
+/// Error response returned when a handler is interrupted by server shutdown.
+pub(super) fn shutting_down_response() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({ "error": "CresoEdit remote server is shutting down." })),
     )
         .into_response()
 }
@@ -669,6 +636,9 @@ fn not_found_response(msg: &str) -> Response {
 
 #[cfg(test)]
 mod queue_tests;
+
+#[cfg(test)]
+mod shutdown_tests;
 
 #[cfg(test)]
 mod tests;

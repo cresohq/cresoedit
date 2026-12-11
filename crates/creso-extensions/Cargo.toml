@@ -18,6 +18,7 @@ doc = false
 bench = false
 
 [dependencies]
+creso-core.workspace = true
 creso-extension-api.workspace = true
 dirs.workspace = true
 ring = "0.17"

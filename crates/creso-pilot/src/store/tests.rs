@@ -1,11 +1,14 @@
 use std::error::Error;
+use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 
 use creso_github::MergeMethod;
 use tempfile::tempdir;
 
-use super::{IssueResult, MAX_RESULTS, PilotStore, ResultKind};
-use crate::{ArchiveOp, ManualTestList, PilotSettings};
+use super::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
+use crate::{ArchiveOp, EnvVar, ManualTestList, ManualTestOp, PilotSettings};
 
 #[test]
 fn folder_name_is_stable_and_outside_the_project() {
@@ -150,5 +153,128 @@ fn archived_results_persist_and_can_be_restored() -> Result<(), Box<dyn Error>> 
     assert_eq!(results, vec![failed, merged]);
     assert_eq!(archive.len(), 0);
     assert_eq!(reopened.load_archive()?, Vec::new());
+    Ok(())
+}
+
+fn unpack_join<T>(result: thread::Result<T>) -> Result<T, Box<dyn Error>> {
+    result.map_err(|_| io::Error::other("worker thread panicked").into())
+}
+
+#[test]
+fn concurrent_settings_saves_never_fail_or_corrupt() -> Result<(), Box<dyn Error>> {
+    const ITERATIONS: u32 = 500;
+
+    let temp = tempdir()?;
+    let store = PilotStore::in_base(temp.path(), Path::new("/p"));
+    store.save_settings(&PilotSettings::default())?;
+
+    let done = AtomicBool::new(false);
+    let reads = thread::scope(|scope| -> Result<usize, Box<dyn Error>> {
+        let reader = scope.spawn(|| -> Result<usize, StoreError> {
+            let mut count = 0_usize;
+            while !done.load(Ordering::Acquire) {
+                let loaded = store.load_settings()?;
+                assert!(loaded.is_some());
+                count += 1;
+            }
+            let loaded = store.load_settings()?;
+            assert!(loaded.is_some());
+            count += 1;
+            Ok(count)
+        });
+
+        let writer_a = scope.spawn(|| -> Result<(), StoreError> {
+            for i in 0..ITERATIONS {
+                let settings = PilotSettings {
+                    pickup_label: format!("a-{i}"),
+                    retry_minutes: i + 1,
+                    notifications: i.is_multiple_of(2),
+                    ..PilotSettings::default()
+                };
+                store.save_settings(&settings)?;
+            }
+            Ok(())
+        });
+
+        let writer_b = scope.spawn(|| -> Result<(), StoreError> {
+            for i in 0..ITERATIONS {
+                let settings = PilotSettings {
+                    pickup_label: format!("b-{i}"),
+                    base_branch: Some(format!("release/{i}")),
+                    retry_minutes: 10_000 + i,
+                    full_auto_confirmed: !i.is_multiple_of(2),
+                    env: vec![
+                        EnvVar {
+                            key: String::from("CARGO_TARGET_DIR"),
+                            value: format!("{{project}}/target-{i}"),
+                        },
+                        EnvVar {
+                            key: String::from("RUST_LOG"),
+                            value: String::from("info,creso_pilot=debug"),
+                        },
+                    ],
+                    ..PilotSettings::default()
+                };
+                store.save_settings(&settings)?;
+            }
+            Ok(())
+        });
+
+        let res_a = writer_a.join();
+        let res_b = writer_b.join();
+        done.store(true, Ordering::Release);
+        let read_count = unpack_join(reader.join())??;
+        unpack_join(res_a)??;
+        unpack_join(res_b)??;
+        Ok(read_count)
+    })?;
+
+    assert!(reads > 0);
+    assert!(store.load_settings()?.is_some());
+
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(store.dir())? {
+        entries.push(entry?.file_name());
+    }
+    assert_eq!(entries, vec![std::ffi::OsString::from("settings.json")]);
+    Ok(())
+}
+
+#[test]
+fn concurrent_manual_test_updates_keep_every_append() -> Result<(), Box<dyn Error>> {
+    const PER_THREAD: usize = 25;
+
+    let temp = tempdir()?;
+    let store = PilotStore::in_base(temp.path(), Path::new("/p"));
+
+    thread::scope(|scope| -> Result<(), Box<dyn Error>> {
+        let first = scope.spawn(|| -> Result<(), StoreError> {
+            for i in 0..PER_THREAD {
+                store.update_manual_tests(&ManualTestOp::Append {
+                    section: format!("## #{} First {i}\n1. check", i + 1),
+                    fallback_heading: format!("#{}", i + 1),
+                })?;
+            }
+            Ok(())
+        });
+        let second = scope.spawn(|| -> Result<(), StoreError> {
+            for i in 0..PER_THREAD {
+                store.update_manual_tests(&ManualTestOp::Append {
+                    section: format!("## #{} Second {i}\n1. check", 100 + i),
+                    fallback_heading: format!("#{}", 100 + i),
+                })?;
+            }
+            Ok(())
+        });
+
+        let res_first = first.join();
+        let res_second = second.join();
+        unpack_join(res_first)??;
+        unpack_join(res_second)??;
+        Ok(())
+    })?;
+
+    let list = store.load_manual_tests()?;
+    assert_eq!(list.entries.len(), PER_THREAD * 2);
     Ok(())
 }

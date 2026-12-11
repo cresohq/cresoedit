@@ -232,6 +232,7 @@ fn run_installer(
     let mut stdout = tempfile::tempfile()?;
     let mut stderr = tempfile::tempfile()?;
     let mut command = Command::new(installer);
+    crate::child_env::sanitize(&mut command);
     command
         .args(spec.args)
         .stdin(Stdio::null())

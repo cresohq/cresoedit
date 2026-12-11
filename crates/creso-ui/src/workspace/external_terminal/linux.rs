@@ -189,7 +189,9 @@ pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
     let terminal_env = std::env::var("TERMINAL").ok();
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
     for candidate in terminal_candidates(terminal_env.as_deref(), desktop.as_deref(), cwd) {
-        let spawned = Command::new(&candidate.program)
+        let mut command = Command::new(&candidate.program);
+        creso_core::child_env::sanitize(&mut command);
+        let spawned = command
             .args(&candidate.args)
             .current_dir(cwd)
             .stdin(Stdio::null())

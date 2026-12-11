@@ -160,10 +160,9 @@ fn needs_admin(err: &io::Error) -> bool {
 /// [`ShellCommandError::Cancelled`] when the user cancels the prompt, otherwise when the command
 /// cannot be started or fails.
 pub fn run_as_admin(shell: &str) -> Result<(), ShellCommandError> {
-    let output = Command::new("/usr/bin/osascript")
-        .arg("-e")
-        .arg(admin_applescript(shell))
-        .output()?;
+    let mut command = Command::new("/usr/bin/osascript");
+    crate::child_env::sanitize(&mut command);
+    let output = command.arg("-e").arg(admin_applescript(shell)).output()?;
     if output.status.success() {
         return Ok(());
     }

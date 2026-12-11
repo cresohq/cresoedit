@@ -39,6 +39,13 @@ fn literal_pathspec(rel_path: &str) -> String {
     format!(":(literal){rel_path}")
 }
 
+/// Builds a `git` command with `AppImage` runtime variables stripped from its environment.
+fn new_git_command() -> Command {
+    let mut command = Command::new("git");
+    creso_core::child_env::sanitize(&mut command);
+    command
+}
+
 /// Handle to a discovered Git repository working tree.
 #[derive(Debug, Clone)]
 pub struct GitRepo {
@@ -56,7 +63,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError::NotARepository`] if `path` is not inside a Git working tree.
     pub fn discover(path: &Path) -> Result<Self, GitError> {
-        let output = Command::new("git")
+        let output = new_git_command()
             .arg("-C")
             .arg(path)
             .stdin(Stdio::null())
@@ -150,7 +157,7 @@ impl GitRepo {
 
     /// Builds a `git` command for `self.root` that never waits on a terminal or an editor.
     fn base_command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new("git");
+        let mut command = new_git_command();
         // Keep machine-readable tracking messages stable and never block waiting on a terminal.
         command
             .arg("-C")
@@ -223,7 +230,7 @@ impl GitRepo {
 
     /// Reads a single Git config value, returning an empty string when the key is unset.
     fn config_value(&self, key: &str) -> Result<String, GitError> {
-        let output = Command::new("git")
+        let output = new_git_command()
             .arg("-C")
             .arg(&self.root)
             .stdin(Stdio::null())

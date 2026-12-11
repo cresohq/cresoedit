@@ -5,6 +5,7 @@
 
 pub mod bracket_depth;
 pub mod bug_report;
+pub mod child_env;
 pub mod comment;
 pub mod completion;
 pub mod config;

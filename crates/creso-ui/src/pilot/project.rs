@@ -20,6 +20,7 @@ use gpui_kit::{Context, EventEmitter, Task};
 use super::archive::ArchiveState;
 use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
+use super::save_queue::CoalescedSave;
 use crate::pull_requests::gh_status::SharedGhStatus;
 
 /// The issue being worked on.
@@ -65,6 +66,10 @@ pub(crate) struct PilotProject {
     pub(crate) store: PilotStore,
     /// `None` until loaded from disk.
     pub(crate) settings: Option<PilotSettings>,
+    /// Coalesces rapid settings edits so at most one save runs at a time and the newest lands last.
+    settings_saves: CoalescedSave<PilotSettings>,
+    /// Active background save for `settings.json`.
+    settings_save: Option<Task<()>>,
     pub(crate) state: PilotState,
     pub(crate) queue: Vec<QueueEntry>,
     pub(crate) queue_loading: bool,
@@ -86,6 +91,10 @@ pub(crate) struct PilotProject {
     pub(crate) manual_tests: ManualTestList,
     /// Display text of `manual_tests`, built once per load and reused on every render.
     pub(crate) manual_test_texts: Vec<ManualTestText>,
+    /// Manual test edits not saved yet, applied one after another in click order.
+    manual_test_ops: VecDeque<ManualTestOp>,
+    /// Saves the front of `manual_test_ops`.
+    manual_test_save: Option<Task<()>>,
     pub(crate) error: Option<String>,
     /// Why the last Play stopped right away; kept until the next Play or a queue change.
     pub(crate) stop_notice: Option<StopReason>,
@@ -117,6 +126,8 @@ impl PilotProject {
             project,
             store,
             settings: None,
+            settings_saves: CoalescedSave::new(),
+            settings_save: None,
             state: PilotState::Idle,
             queue: Vec::new(),
             queue_loading: false,
@@ -130,6 +141,8 @@ impl PilotProject {
             retries: BTreeMap::new(),
             manual_tests: ManualTestList::default(),
             manual_test_texts: Vec::new(),
+            manual_test_ops: VecDeque::new(),
+            manual_test_save: None,
             error: None,
             stop_notice: None,
             retry_at: None,
@@ -189,27 +202,39 @@ impl PilotProject {
         .detach();
     }
 
-    /// Saves settings (in memory now, on disk in the background).
+    /// Saves settings (in memory now, serialized and coalesced on disk in the background).
     pub(crate) fn save_settings(&mut self, settings: PilotSettings, cx: &mut Context<'_, Self>) {
         if self.settings.as_ref() == Some(&settings) {
             return;
         }
-        let store = self.store.clone();
         let to_save = settings.clone();
         self.settings = Some(settings);
+        if let Some(next) = self.settings_saves.enqueue(to_save) {
+            self.start_settings_save(next, cx);
+        }
+        self.changed(cx);
+    }
+
+    /// Writes `settings` on the background executor, then starts the newest queued save if any.
+    fn start_settings_save(&mut self, settings: PilotSettings, cx: &Context<'_, Self>) {
+        let store = self.store.clone();
         let task = cx
             .background_executor()
-            .spawn(async move { store.save_settings(&to_save) });
-        cx.spawn(async move |this, cx| {
-            if let Err(err) = task.await {
-                let _ = this.update(cx, |pilot, cx| {
+            .spawn(async move { store.save_settings(&settings) });
+        self.settings_save = Some(cx.spawn(async move |this, cx| {
+            let saved = task.await;
+            let _ = this.update(cx, |pilot, cx| {
+                if let Err(err) = saved {
                     pilot.error = Some(err.to_string());
                     pilot.changed(cx);
-                });
-            }
-        })
-        .detach();
-        self.changed(cx);
+                }
+                if let Some(next) = pilot.settings_saves.finish() {
+                    pilot.start_settings_save(next, cx);
+                } else {
+                    pilot.settings_save = None;
+                }
+            });
+        }));
     }
 
     /// Edits settings in place and saves them.
@@ -304,13 +329,25 @@ impl PilotProject {
     }
 
     /// Applies a change to the manual test list file (re-read first, so edits made in the
-    /// editor are kept) and shows the result.
-    pub(crate) fn edit_manual_tests(&self, op: ManualTestOp, cx: &Context<'_, Self>) {
+    /// editor are kept) and shows the result. Rapid edits run one after another in order.
+    pub(crate) fn edit_manual_tests(&mut self, op: ManualTestOp, cx: &Context<'_, Self>) {
+        self.manual_test_ops.push_back(op);
+        if self.manual_test_save.is_none() {
+            self.save_next_manual_test_op(cx);
+        }
+    }
+
+    /// Runs the oldest queued manual test edit; the next one starts when it is done.
+    fn save_next_manual_test_op(&mut self, cx: &Context<'_, Self>) {
+        let Some(op) = self.manual_test_ops.pop_front() else {
+            self.manual_test_save = None;
+            return;
+        };
         let store = self.store.clone();
         let task = cx
             .background_executor()
             .spawn(async move { store.update_manual_tests(&op) });
-        cx.spawn(async move |this, cx| {
+        self.manual_test_save = Some(cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 match result {
@@ -318,9 +355,9 @@ impl PilotProject {
                     Err(err) => pilot.error = Some(err.to_string()),
                 }
                 pilot.changed(cx);
+                pilot.save_next_manual_test_op(cx);
             });
-        })
-        .detach();
+        }));
     }
 
     /// Re-reads the manual test list (view opened; the file may have been edited).

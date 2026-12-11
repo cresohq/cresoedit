@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::{
     AppRouterState, approvals_denied, authenticate, dispatch_command, not_found_response,
-    unauthorized_response,
+    shutting_down_response, unauthorized_response,
 };
 use crate::protocol::{
     EditQueuedPromptRequest, QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand,
@@ -82,10 +82,14 @@ async fn await_queued_prompt_reply(
         )
             .into_response();
     }
-    let (status, error) = match tokio::time::timeout(Duration::from_secs(5), result.recv()).await {
-        Ok(Ok(Ok(()))) => return Json(json!({ "ok": true })).into_response(),
-        Ok(Ok(Err(err))) => queued_prompt_error(err),
-        _ => (StatusCode::SERVICE_UNAVAILABLE, timeout_error),
+    let (status, error) = tokio::select! {
+        biased;
+        () = state.wait_for_shutdown() => return shutting_down_response(),
+        outcome = tokio::time::timeout(Duration::from_secs(5), result.recv()) => match outcome {
+            Ok(Ok(Ok(()))) => return Json(json!({ "ok": true })).into_response(),
+            Ok(Ok(Err(err))) => queued_prompt_error(err),
+            _ => (StatusCode::SERVICE_UNAVAILABLE, timeout_error),
+        }
     };
     (status, Json(json!({ "error": error }))).into_response()
 }

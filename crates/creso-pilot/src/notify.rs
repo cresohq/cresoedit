@@ -36,7 +36,9 @@ fn applescript_escape(text: &str) -> String {
 /// Shows a desktop notification. Blocking until the helper exits: call off the UI thread.
 pub fn send_desktop_notification(title: &str, body: &str) {
     let (program, args) = notification_command(title, body);
-    let result = Command::new(&program)
+    let mut command = Command::new(&program);
+    creso_core::child_env::sanitize(&mut command);
+    let result = command
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

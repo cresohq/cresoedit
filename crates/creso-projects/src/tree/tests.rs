@@ -4,11 +4,15 @@ use std::fs;
 
 use tempfile::tempdir;
 
+#[cfg(unix)]
+use super::FsSnapshot;
 use super::{
     copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
     flatten_visible_rows, import_entry_into_dir, move_entry_exact, move_entry_into_dir,
     relative_display_path, rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
 };
+#[cfg(unix)]
+use crate::ProjectError;
 
 #[test]
 fn compact_folders_stop_at_files_and_branches() -> Result<(), Box<dyn Error>> {
@@ -265,5 +269,402 @@ fn snapshot_restore_and_exact_move_support_sidebar_undo() -> Result<(), Box<dyn 
     move_entry_exact(&file, &renamed, &root)?;
     assert!(renamed.exists());
     assert!(!file.exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_entry_removes_symlinks_without_touching_targets() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().join("repo");
+    let real_dir = root.join("real_dir");
+    let real_file = real_dir.join("keep.txt");
+    fs::create_dir_all(&real_dir)?;
+    fs::write(&real_file, "do not delete")?;
+
+    let outside_dir = temp.path().join("outside_dir");
+    let outside_file = temp.path().join("outside.txt");
+    fs::create_dir_all(&outside_dir)?;
+    fs::write(&outside_file, "external file")?;
+    fs::write(outside_dir.join("secret.txt"), "external secret")?;
+
+    // 1. Symlink to a directory inside the project: removes only the link.
+    let dir_link = root.join("dir_link");
+    symlink(&real_dir, &dir_link)?;
+    delete_entry(&dir_link, &root)?;
+    assert!(fs::symlink_metadata(&dir_link).is_err());
+    assert!(real_dir.is_dir());
+    assert_eq!(fs::read_to_string(&real_file)?, "do not delete");
+
+    // 2. Symlink to a file outside the project: removes only the link.
+    let outside_link = root.join("outside_link.txt");
+    symlink(&outside_file, &outside_link)?;
+    delete_entry(&outside_link, &root)?;
+    assert!(fs::symlink_metadata(&outside_link).is_err());
+    assert_eq!(fs::read_to_string(&outside_file)?, "external file");
+
+    // 3. Dangling symlink inside the project: removes the dangling link cleanly.
+    let dangling = root.join("dangling_link");
+    symlink(temp.path().join("missing_target"), &dangling)?;
+    delete_entry(&dangling, &root)?;
+    assert!(fs::symlink_metadata(&dangling).is_err());
+
+    // 4. Deleting a file through a symlinked directory pointing outside root is refused.
+    let outside_dir_link = root.join("outside_dir_link");
+    symlink(&outside_dir, &outside_dir_link)?;
+    assert!(matches!(
+        delete_entry(&outside_dir_link.join("secret.txt"), &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert_eq!(
+        fs::read_to_string(outside_dir.join("secret.txt"))?,
+        "external secret"
+    );
+
+    // 5. Deleting root via `.` or `..` traversal is refused.
+    assert!(matches!(
+        delete_entry(&root.join("."), &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert!(matches!(
+        delete_entry(&real_dir.join(".."), &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert!(real_dir.is_dir());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn duplicate_and_copy_preserve_symlinks_as_links() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().join("repo");
+    let real_dir = root.join("real_dir");
+    let dest = root.join("dest");
+    fs::create_dir_all(&real_dir)?;
+    fs::create_dir_all(&dest)?;
+    fs::write(real_dir.join("a.txt"), "inside")?;
+
+    let outside = temp.path().join("outside.txt");
+    fs::write(&outside, "external")?;
+
+    let dir_link = root.join("dir_link");
+    symlink("real_dir", &dir_link)?;
+    let outside_link = root.join("ext.txt");
+    symlink(&outside, &outside_link)?;
+    let dangling = root.join("broken.txt");
+    symlink("does_not_exist.txt", &dangling)?;
+
+    // Duplicating symlinks creates sibling symlinks with the same raw target.
+    let dup_dir = duplicate_entry(&dir_link, &root)?;
+    assert_eq!(
+        dup_dir.file_name().and_then(|n| n.to_str()),
+        Some("dir_link copy")
+    );
+    assert!(fs::symlink_metadata(&dup_dir)?.file_type().is_symlink());
+    assert_eq!(fs::read_link(&dup_dir)?, std::path::Path::new("real_dir"));
+
+    let dup_outside = duplicate_entry(&outside_link, &root)?;
+    assert!(fs::symlink_metadata(&dup_outside)?.file_type().is_symlink());
+    assert_eq!(fs::read_link(&dup_outside)?, outside);
+    assert_eq!(fs::read_to_string(&outside)?, "external");
+
+    let dup_dangling = duplicate_entry(&dangling, &root)?;
+    assert!(
+        fs::symlink_metadata(&dup_dangling)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_link(&dup_dangling)?,
+        std::path::Path::new("does_not_exist.txt")
+    );
+
+    // Copying symlinks into another directory (including into the link's own target dir) copies
+    // the link itself without copying the target.
+    let copied_dir_link = copy_entry_into_dir(&dir_link, &real_dir, &root)?;
+    assert!(
+        fs::symlink_metadata(&copied_dir_link)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_link(&copied_dir_link)?,
+        std::path::Path::new("real_dir")
+    );
+
+    let copied_outside = copy_entry_into_dir(&outside_link, &dest, &root)?;
+    assert!(
+        fs::symlink_metadata(&copied_outside)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&copied_outside)?, outside);
+
+    let copied_dangling = copy_entry_into_dir(&dangling, &dest, &root)?;
+    assert!(
+        fs::symlink_metadata(&copied_dangling)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_link(&copied_dangling)?,
+        std::path::Path::new("does_not_exist.txt")
+    );
+
+    // Copying a real file onto a directory that already has a dangling symlink with that name
+    // allocates a copy suffix instead of following the dangling link.
+    let escape_target = temp.path().join("should_not_be_created.txt");
+    symlink(&escape_target, dest.join("plain.txt"))?;
+    let plain = root.join("plain.txt");
+    fs::write(&plain, "hello")?;
+    let copied_plain = copy_entry_into_dir(&plain, &dest, &root)?;
+    assert_eq!(
+        copied_plain.file_name().and_then(|n| n.to_str()),
+        Some("plain copy.txt")
+    );
+    assert!(!escape_target.exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn move_operations_move_symlinks_themselves_and_preserve_targets() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().join("repo");
+    let real_dir = root.join("real_dir");
+    let dest = root.join("dest");
+    fs::create_dir_all(&real_dir)?;
+    fs::create_dir_all(&dest)?;
+    fs::write(real_dir.join("item.txt"), "stay here")?;
+
+    let outside = temp.path().join("outside.txt");
+    fs::write(&outside, "external")?;
+
+    let dir_link = root.join("dir_link");
+    symlink(&real_dir, &dir_link)?;
+    let outside_link = root.join("outside_link");
+    symlink(&outside, &outside_link)?;
+    let dangling = root.join("dangling_link");
+    symlink(temp.path().join("missing"), &dangling)?;
+
+    // Move symlink to directory into dest (target dir stays in place).
+    let moved_dir_link = move_entry_into_dir(&dir_link, &dest, &root)?;
+    assert!(fs::symlink_metadata(&dir_link).is_err());
+    assert!(
+        fs::symlink_metadata(&moved_dir_link)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&moved_dir_link)?, real_dir);
+    assert_eq!(fs::read_to_string(real_dir.join("item.txt"))?, "stay here");
+
+    // Moving a symlink into its own parent is a no-op returning the link path.
+    let same = move_entry_into_dir(&moved_dir_link, &dest, &root)?;
+    assert_eq!(same, moved_dir_link);
+
+    // Move symlink to outside file and dangling symlink.
+    let moved_outside = move_entry_into_dir(&outside_link, &dest, &root)?;
+    assert!(
+        fs::symlink_metadata(&moved_outside)?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&moved_outside)?, outside);
+    assert_eq!(fs::read_to_string(&outside)?, "external");
+
+    let moved_dangling = move_entry_into_dir(&dangling, &dest, &root)?;
+    assert!(
+        fs::symlink_metadata(&moved_dangling)?
+            .file_type()
+            .is_symlink()
+    );
+
+    // Exact move (used by Undo/Redo) moves symlinks and dangling symlinks back without following
+    // targets, and refuses to overwrite a dangling symlink at the destination.
+    let restored_link = root.canonicalize()?.join("restored_sub/dangling_link");
+    move_entry_exact(&moved_dangling, &restored_link, &root)?;
+    assert!(fs::symlink_metadata(&moved_dangling).is_err());
+    assert!(
+        fs::symlink_metadata(&restored_link)?
+            .file_type()
+            .is_symlink()
+    );
+    assert!(matches!(
+        move_entry_exact(&moved_outside, &restored_link, &root),
+        Err(ProjectError::AlreadyExists(_))
+    ));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn snapshot_and_restore_round_trip_symlinks_and_directories_with_symlinks()
+-> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().join("repo");
+    let real_dir = root.join("real_dir");
+    fs::create_dir_all(&real_dir)?;
+    fs::write(real_dir.join("keep.txt"), "keep")?;
+
+    let outside = temp.path().join("outside.txt");
+    fs::write(&outside, "external")?;
+
+    // Symlink to inside dir, symlink to outside file, and dangling symlink.
+    for (name, target) in [
+        ("dir_link", real_dir.clone()),
+        ("outside_link", outside.clone()),
+        ("dangling_link", temp.path().join("missing.txt")),
+    ] {
+        let link = root.join(name);
+        symlink(&target, &link)?;
+        let snap = snapshot_entry(&link, &root)?.ok_or("expected symlink snapshot")?;
+        assert!(matches!(&snap, FsSnapshot::Symlink { target: t, .. } if *t == target));
+        delete_entry(&link, &root)?;
+        assert!(fs::symlink_metadata(&link).is_err());
+
+        restore_snapshot(&snap, &root)?;
+        assert!(fs::symlink_metadata(&link)?.file_type().is_symlink());
+        assert_eq!(fs::read_link(&link)?, target);
+    }
+    assert_eq!(fs::read_to_string(real_dir.join("keep.txt"))?, "keep");
+    assert_eq!(fs::read_to_string(&outside)?, "external");
+
+    // Directory containing a symlink snapshots and restores both regular files and symlinks.
+    let folder = root.join("bundle");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("doc.txt"), "notes")?;
+    symlink("../outside.txt", folder.join("ref"))?;
+    let folder_snap = snapshot_entry(&folder, &root)?.ok_or("expected folder snapshot")?;
+    delete_entry(&folder, &root)?;
+    assert!(!folder.exists());
+
+    restore_snapshot(&folder_snap, &root)?;
+    assert_eq!(fs::read_to_string(folder.join("doc.txt"))?, "notes");
+    assert!(
+        fs::symlink_metadata(folder.join("ref"))?
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_link(folder.join("ref"))?,
+        std::path::Path::new("../outside.txt")
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn create_file_and_rename_refuse_dangling_symlinks_and_existing_files() -> Result<(), Box<dyn Error>>
+{
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?.join("repo");
+    fs::create_dir_all(&root)?;
+
+    let existing = root.join("existing.txt");
+    fs::write(&existing, "precious")?;
+    assert!(matches!(
+        create_file(&root, "existing.txt", &root),
+        Err(ProjectError::AlreadyExists(_))
+    ));
+    assert_eq!(fs::read_to_string(&existing)?, "precious");
+
+    let escape = temp.path().join("escape.txt");
+    let dangling = root.join("dangling.txt");
+    symlink(&escape, &dangling)?;
+    assert!(matches!(
+        create_file(&root, "dangling.txt", &root),
+        Err(ProjectError::AlreadyExists(_))
+    ));
+    assert!(!escape.exists());
+    assert!(fs::symlink_metadata(&dangling)?.file_type().is_symlink());
+
+    assert!(matches!(
+        create_directory(&root, "dangling.txt"),
+        Err(ProjectError::AlreadyExists(_))
+    ));
+    assert!(matches!(
+        rename_entry(&existing, "dangling.txt"),
+        Err(ProjectError::AlreadyExists(_))
+    ));
+    assert_eq!(fs::read_to_string(&existing)?, "precious");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempdir()?;
+    let root = temp.path().join("repo");
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(root.join("sub/deep/bundle"))?;
+    fs::create_dir_all(&outside)?;
+
+    let file = root.join("sub/secret.txt");
+    fs::write(&file, "undo payload")?;
+    let file_snap = snapshot_entry(&file, &root)?.ok_or("expected file snapshot")?;
+
+    let bundle = root.join("sub/deep/bundle");
+    fs::write(bundle.join("note.txt"), "nested payload")?;
+    let dir_snap = snapshot_entry(&bundle, &root)?.ok_or("expected dir snapshot")?;
+
+    // Remove the ancestor directory and replace it with a symlink pointing outside root.
+    delete_entry(&root.join("sub"), &root)?;
+    symlink(&outside, root.join("sub"))?;
+
+    assert!(matches!(
+        restore_snapshot(&file_snap, &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert!(!outside.join("secret.txt").exists());
+
+    assert!(matches!(
+        restore_snapshot(&dir_snap, &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert!(!outside.join("deep").exists());
+
+    // Replacing the ancestor with a dangling symlink is also rejected without creating targets.
+    fs::remove_file(root.join("sub"))?;
+    let missing = temp.path().join("nonexistent_dir");
+    symlink(&missing, root.join("sub"))?;
+    assert!(matches!(
+        restore_snapshot(&file_snap, &root),
+        Err(ProjectError::InvalidDirectory(_))
+    ));
+    assert!(!missing.exists());
+
+    // A directory snapshot cannot create an escaping symlink and then write through it.
+    let canonical_root = root.canonicalize()?;
+    let crafted = FsSnapshot::Dir {
+        path: canonical_root.join("crafted"),
+        children: vec![
+            FsSnapshot::Symlink {
+                path: canonical_root.join("crafted/escape"),
+                target: outside.clone(),
+            },
+            FsSnapshot::File {
+                path: canonical_root.join("crafted/escape/escaped.txt"),
+                bytes: b"nope".to_vec(),
+            },
+        ],
+    };
+    assert!(matches!(
+        restore_snapshot(&crafted, &root),
+        Err(ProjectError::OutsideProjectRoot(_))
+    ));
+    assert!(!outside.join("escaped.txt").exists());
     Ok(())
 }

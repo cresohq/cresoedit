@@ -319,3 +319,60 @@ fn paste_wraps_text_while_the_program_has_bracketed_paste_on()
     session.terminate();
     Ok(())
 }
+
+#[test]
+fn configure_pty_command_strips_appimage_vars() {
+    let mut cmd = CommandBuilder::new("sh");
+    for var in creso_core::child_env::APPIMAGE_VARS {
+        cmd.env(var, "/tmp/CresoEdit.AppImage");
+    }
+    cmd.env("CRESO_KEEP", "yes");
+
+    configure_pty_command(&mut cmd);
+
+    for var in creso_core::child_env::APPIMAGE_VARS {
+        assert_eq!(cmd.get_env(var), None, "{var} should be stripped");
+    }
+    assert_eq!(cmd.get_env("CRESO_KEEP"), Some(OsStr::new("yes")));
+    assert_eq!(cmd.get_env("TERM"), Some(OsStr::new("xterm-256color")));
+    assert_eq!(cmd.get_env("COLORTERM"), Some(OsStr::new("truecolor")));
+}
+
+#[cfg(unix)]
+#[test]
+fn pty_session_strips_appimage_vars_from_child_env() -> Result<(), Box<dyn std::error::Error>> {
+    let script = "for v in ARGV0 APPIMAGE APPDIR OWD CRESO_KEEP; do \
+                  eval \"val=\\${$v-__UNSET__}\"; \
+                  printf '%s=%s\\n' \"$v\" \"$val\"; \
+                  done";
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.args(["-c", script]);
+    for var in creso_core::child_env::APPIMAGE_VARS {
+        cmd.env(var, "/tmp/CresoEdit.AppImage");
+    }
+    cmd.env("CRESO_KEEP", "preserved");
+
+    let session = match TerminalSession::spawn_with(cmd, None, 24, 80, true) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping AppImage env PTY test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+
+    assert!(wait_until_ended(&session), "PTY env probe did not end");
+    let text = snapshot_text(&session);
+    for var in creso_core::child_env::APPIMAGE_VARS {
+        let expected = format!("{var}=__UNSET__");
+        assert!(
+            text.contains(&expected),
+            "expected `{expected}` in PTY output:\n{text}"
+        );
+    }
+    assert!(
+        text.contains("CRESO_KEEP=preserved"),
+        "expected CRESO_KEEP to be preserved in PTY output:\n{text}"
+    );
+    Ok(())
+}

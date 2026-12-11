@@ -16,6 +16,7 @@ pub(crate) mod project;
 pub(crate) mod remote;
 mod restore;
 mod retry;
+mod save_queue;
 mod settings_render;
 mod thinking_menu;
 mod view;
