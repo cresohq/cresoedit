@@ -64,6 +64,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 ### Creso Pilot
 
 - Rapidly changing Creso Pilot settings no longer corrupts `settings.json` or overwrites newer settings with older ones.
+- On Linux, when `notify-send` is not installed, Creso Pilot notifications now log a warning that says which package to install. The `.deb` recommends `libnotify-bin` and the AUR package lists `libnotify` as an optional dependency.
 
 ### Extensions
 
