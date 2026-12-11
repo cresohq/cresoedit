@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.8.1
+
 - Fixed a crash (`SIGILL`) when transcribing voice dictation with Local Whisper in packaged builds on CPUs without the build machine's newer instruction sets (for example Intel Core / Core Ultra and AMD Zen 1–3 CPUs without AVX-512 on Linux, or older Apple Silicon Macs when built on newer hardware).
 - On Linux, the **What's Changed** dialog with the release notes now opens on the first launch after an update, like on macOS (AppImage, `.tar.gz`, `.deb`, and distribution packages).
 - Renaming a file or folder in the Explorer only in letter case (for example `readme.md` to `README.md`) now works on macOS and other case-insensitive volumes instead of failing with "already exists", and undoing the rename works too.
