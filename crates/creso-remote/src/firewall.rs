@@ -81,6 +81,13 @@ impl LinuxFirewallHint {
 /// Performs filesystem reads and (for `firewalld`) a quick `systemctl is-active` check, so callers
 /// in UI crates must invoke this on a background thread. Always returns `None` on non-Linux hosts.
 #[must_use]
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "only the non-Linux stub is const-eligible; the Linux body does I/O"
+    )
+)]
 pub fn detect_linux_firewall_hint(port: u16) -> Option<LinuxFirewallHint> {
     #[cfg(target_os = "linux")]
     {
