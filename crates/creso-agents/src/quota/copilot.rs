@@ -10,7 +10,7 @@ use super::http::{
     HttpJsonResult, env_var, get_json, normalize_reset_value, run_stdout_with_timeout,
 };
 use crate::UsageWindow;
-use crate::cli_manager::enriched_path_env;
+use creso_core::search_path::enriched_path;
 
 const QUOTA_URL: &str = "https://api.github.com/copilot_internal/user";
 const GH_TOKEN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,7 +45,7 @@ fn resolve_github_token(spec: &QuotaProbeSpec) -> Option<String> {
     }
     let mut cmd = Command::new("gh");
     cmd.args(["auth", "token", "--hostname", "github.com"]);
-    let path = enriched_path_env();
+    let path = enriched_path();
     if !path.is_empty() {
         cmd.env("PATH", path);
     }

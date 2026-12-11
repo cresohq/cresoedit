@@ -17,14 +17,6 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Network calls (`pr list`, `pr merge`, `api`).
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
 
-/// Folders GUI-launched apps usually miss on `PATH`.
-const EXTRA_BIN_DIRS: [&str; 4] = [
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    "/home/linuxbrew/.linuxbrew/bin",
-    "/usr/bin",
-];
-
 /// Install and sign-in state of the GitHub CLI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GhStatus {
@@ -76,27 +68,6 @@ impl GhStatus {
     }
 }
 
-/// Builds the search path used for `gh` (environment `PATH` plus common install folders).
-fn search_path() -> String {
-    let mut dirs_list: Vec<PathBuf> = Vec::new();
-    if let Some(home) = dirs::home_dir() {
-        dirs_list.push(home.join(".local/bin"));
-        dirs_list.push(home.join("bin"));
-    }
-    dirs_list.extend(EXTRA_BIN_DIRS.iter().map(PathBuf::from));
-    if let Some(existing) = env::var_os("PATH") {
-        for dir in env::split_paths(&existing) {
-            if !dir.as_os_str().is_empty() && !dirs_list.contains(&dir) {
-                dirs_list.push(dir);
-            }
-        }
-    }
-    env::join_paths(&dirs_list).map_or_else(
-        |_| env::var("PATH").unwrap_or_default(),
-        |joined| joined.to_string_lossy().into_owned(),
-    )
-}
-
 /// Finds the `gh` executable (`GH_BIN` override first).
 pub fn resolve_gh() -> Option<PathBuf> {
     if let Ok(custom) = env::var("GH_BIN") {
@@ -105,14 +76,17 @@ pub fn resolve_gh() -> Option<PathBuf> {
             return Some(path);
         }
     }
-    env::split_paths(&search_path())
+    creso_core::search_path::enriched_dirs()
+        .into_iter()
         .map(|dir| dir.join("gh"))
         .find(|candidate| candidate.is_file())
 }
 
 /// Returns `true` when Homebrew is available for installing `gh`.
 pub fn homebrew_available() -> bool {
-    env::split_paths(&search_path()).any(|dir| dir.join("brew").is_file())
+    creso_core::search_path::enriched_dirs()
+        .into_iter()
+        .any(|dir| dir.join("brew").is_file())
 }
 
 /// Shell command that installs `gh` (Homebrew where available).
@@ -256,7 +230,7 @@ impl GhCli {
         }
         let mut child = command
             .args(args)
-            .env("PATH", search_path())
+            .env("PATH", creso_core::search_path::enriched_path())
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1")
             .env("GH_PAGER", "cat")

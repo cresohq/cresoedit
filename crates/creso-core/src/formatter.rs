@@ -1,9 +1,7 @@
 //! Format open buffers through language-specific tools that read from standard input.
 
-use std::env;
-use std::ffi::OsString;
 use std::io::{self, Read as _, Seek as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -106,26 +104,6 @@ pub fn format_document_within(
     Ok(FormattedText { tool, text })
 }
 
-/// Directories searched for formatter tools and their installers: `PATH` plus the usual Cargo,
-/// Homebrew and Go locations that a GUI app launched from Finder does not inherit.
-fn tool_search_dirs() -> Vec<PathBuf> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let home_bins = dirs::home_dir()
-        .into_iter()
-        .flat_map(|home| [home.join(".cargo/bin"), home.join(".local/bin")]);
-    let system_bins = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin"];
-    env::split_paths(&path)
-        .filter(|path| path.is_absolute())
-        .chain(home_bins)
-        .chain(system_bins.map(PathBuf::from))
-        .collect()
-}
-
-/// [`tool_search_dirs`] joined into a `PATH` value.
-fn tool_search_path() -> Option<OsString> {
-    env::join_paths(tool_search_dirs()).ok()
-}
-
 fn run_formatter(
     tool: &'static str,
     command: &mut Command,
@@ -140,9 +118,7 @@ fn run_formatter(
     let mut stderr = tempfile::tempfile()?;
 
     crate::child_env::sanitize(command);
-    if let Some(path) = tool_search_path() {
-        command.env("PATH", path);
-    }
+    crate::search_path::apply(command);
     let mut child = command
         .stdin(stdin)
         .stdout(stdout.try_clone()?)

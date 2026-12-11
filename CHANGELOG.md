@@ -35,6 +35,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - The Git profile picker now shows a **Save Current** button next to the active repository identity and pre-fills `user.name` and `user.email` when the current identity is not saved yet, so you can save it in one click without retyping your name and email (profile label is optional and defaults to your name).
 - Generating a commit message can now shorten a long diff that contains accented letters, emoji, or other multibyte characters without crashing.
 - Staging, unstaging, viewing diffs, and choosing a conflict side now affect only the selected file, even when its name contains Git wildcard characters like `[id].tsx`.
+- When CresoEdit is started from Finder, the Dock, or a desktop launcher, Git hooks, Git LFS, `gpg` for signed commits, and credential helpers installed with Homebrew, Nix, or in `~/.local/bin` are now found, just like in a terminal. The GitHub CLI, agent CLIs, and formatters also keep the tool you put first in your `PATH` instead of preferring the common install folders.
 
 ### Editor
 

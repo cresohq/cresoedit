@@ -62,7 +62,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
   - `spawn_streaming_shell_task` runs every install/update/login command through `Command::new("/bin/sh")`. Use PowerShell or `cmd.exe` on Windows.
   - The commands themselves are Unix shell: `curl … | sh`/`bash` installers (Antigravity, Codex, Cursor, OpenCode), `npm install -g --prefix "$HOME/.npm-global"` (Claude ACP adapter, Pi), `brew upgrade` (Codex), and single-quote escaping in `shell_quote`. Provide Windows commands (PowerShell installers where the vendors publish them, `npm` without the `$HOME` prefix, `winget`) or hide install/update when none exists.
   - `resolve_binary` / `is_executable_file`: on non-Unix every existing file counts as executable, and `ProviderId::binary_names()` has no extensions. Resolve `.exe`, `.cmd`, and `.bat` shims (npm installs `claude-agent-acp.cmd` and similar), and spawn `.cmd`/`.bat` files through `cmd /c`, because `Command::new` cannot run them directly.
-  - `enriched_path_env` only adds Unix directories (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, …). Add `%APPDATA%\npm`, `%LOCALAPPDATA%\Programs`, `%USERPROFILE%\.cargo\bin`, and similar.
+  - `creso_core::search_path::enriched_path` only adds Unix directories (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, …). Add `%APPDATA%\npm`, `%LOCALAPPDATA%\Programs`, `%USERPROFILE%\.cargo\bin`, and similar.
   - `infer_install_method` matches `/opt/homebrew/` and `/Cellar/` with forward slashes; add Windows install paths.
   - Extend `antigravity_manifest_platform()` if a Windows binary is published (it returns `None` for anything but macOS and Linux).
 - [ ] **Formatter lookup on Windows**

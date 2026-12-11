@@ -182,6 +182,7 @@ fn collect_project_files(
 fn git_tracked_relative_paths(root: &Path) -> Vec<String> {
     let mut command = Command::new("git");
     creso_core::child_env::sanitize(&mut command);
+    creso_core::search_path::apply(&mut command);
     let output = match command
         .arg("-C")
         .arg(root)

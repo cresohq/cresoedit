@@ -39,10 +39,13 @@ fn literal_pathspec(rel_path: &str) -> String {
     format!(":(literal){rel_path}")
 }
 
-/// Builds a `git` command with `AppImage` runtime variables stripped from its environment.
+/// Builds a `git` command with `AppImage` runtime variables stripped from its environment and
+/// the common install folders appended to `PATH`, so hooks, Git LFS, `gpg`, and credential
+/// helpers are found when CresoEdit was started from Finder or a desktop launcher.
 fn new_git_command() -> Command {
     let mut command = Command::new("git");
     creso_core::child_env::sanitize(&mut command);
+    creso_core::search_path::apply(&mut command);
     command
 }
 
@@ -243,5 +246,7 @@ impl GitRepo {
     }
 }
 
+#[cfg(test)]
+mod hook_path_tests;
 #[cfg(test)]
 mod tests;

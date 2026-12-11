@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use async_channel::Sender;
 
-use super::{detect_cli, enriched_path_env};
+use super::detect_cli;
 use crate::{CliTaskEvent, ProviderId};
 
 /// Base URL for the latest GitHub Release assets of `claude-agent-acp`.
@@ -26,8 +26,8 @@ pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
 
 /// Searches the enriched PATH for the standalone `claude` CLI executable.
 pub fn find_standalone_claude_cli() -> Option<PathBuf> {
-    let search_path = enriched_path_env();
-    env::split_paths(&search_path)
+    creso_core::search_path::enriched_dirs()
+        .into_iter()
         .map(|dir| dir.join("claude"))
         .find(|candidate| super::is_executable_file(candidate))
 }
@@ -229,7 +229,7 @@ pub(super) fn install_from_archive(
 }
 
 fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Result<(), String> {
-    let path_env = enriched_path_env();
+    let path_env = creso_core::search_path::enriched_path();
     let archive_cmd = |program: &str| {
         let mut cmd = Command::new(program);
         creso_core::child_env::sanitize(&mut cmd);

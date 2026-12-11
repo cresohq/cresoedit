@@ -1,0 +1,103 @@
+//! `PATH` for child processes, enriched with the usual install folders.
+//!
+//! A GUI app started from Finder, the Dock, or a desktop launcher gets a bare `PATH`
+//! (`/usr/bin:/bin:/usr/sbin:/sbin` on macOS). Every child process inherits it: Git hooks,
+//! Git LFS, `gpg`, credential helpers, `gh`, formatters, and agent CLIs then fail with
+//! "command not found" although they work in a terminal.
+//!
+//! [`enriched_path`] keeps the entries of the process `PATH` first, in their order, and appends
+//! the common install folders that exist and are not already listed. A tool the user put first
+//! in `PATH` (nix profile, asdf/mise shims, a custom build) therefore still wins.
+
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Install folders below the home directory, appended in this order.
+pub const HOME_BIN_DIRS: [&str; 10] = [
+    ".local/bin",
+    "bin",
+    ".cargo/bin",
+    ".npm-global/bin",
+    ".volta/bin",
+    ".bun/bin",
+    ".nix-profile/bin",
+    ".antigravity/bin",
+    ".opencode/bin",
+    ".grok/bin",
+];
+
+/// System-wide install folders, appended in this order after [`HOME_BIN_DIRS`].
+pub const SYSTEM_BIN_DIRS: [&str; 13] = [
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/home/linuxbrew/.linuxbrew/bin",
+    "/nix/var/nix/profiles/default/bin",
+    "/run/current-system/sw/bin",
+    "/usr/local/go/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+    "/snap/bin",
+];
+
+/// Folders of the process `PATH` followed by the existing install folders it is missing.
+///
+/// Blocking (checks which install folders exist): call it off the UI thread.
+pub fn enriched_dirs() -> Vec<PathBuf> {
+    let existing = env::var_os("PATH");
+    enriched_dirs_from(existing.as_deref(), dirs::home_dir().as_deref(), |dir| {
+        dir.is_dir()
+    })
+}
+
+/// [`enriched_dirs`] joined into a `PATH` value.
+///
+/// Falls back to the unchanged process `PATH` when the folders cannot be joined (a home
+/// directory containing the path separator).
+pub fn enriched_path() -> OsString {
+    env::join_paths(enriched_dirs()).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
+}
+
+/// Sets `command`'s `PATH` to [`enriched_path`].
+pub fn apply(command: &mut Command) {
+    command.env("PATH", enriched_path());
+}
+
+/// Pure core of [`enriched_dirs`].
+///
+/// Keeps the absolute entries of `existing` in order (dropping empty, relative, and duplicate
+/// entries, which would resolve against the child's working directory), then appends every
+/// install folder for which `exists` returns `true` and that is not listed yet.
+pub fn enriched_dirs_from(
+    existing: Option<&OsStr>,
+    home: Option<&Path>,
+    exists: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let mut dirs_list: Vec<PathBuf> = Vec::new();
+    let mut push_unique = |dir: PathBuf| {
+        if !dirs_list.contains(&dir) {
+            dirs_list.push(dir);
+        }
+    };
+    if let Some(existing) = existing {
+        env::split_paths(existing)
+            .filter(|dir| dir.is_absolute())
+            .for_each(&mut push_unique);
+    }
+    let home_dirs = home
+        .into_iter()
+        .flat_map(|home| HOME_BIN_DIRS.map(|rel| home.join(rel)));
+    home_dirs
+        .chain(SYSTEM_BIN_DIRS.map(PathBuf::from))
+        .filter(|dir| exists(dir))
+        .for_each(&mut push_unique);
+    dirs_list
+}
+
+#[cfg(test)]
+mod tests;

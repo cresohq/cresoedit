@@ -8,7 +8,7 @@ use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
 use super::http::{normalize_reset_value, run_stdout_with_timeout};
 use crate::UsageWindow;
-use crate::cli_manager::enriched_path_env;
+use creso_core::search_path::enriched_path;
 
 const AGY_USAGE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -65,7 +65,7 @@ fn suppress_browser_opener(cmd: &mut Command) -> Option<tempfile::TempDir> {
     let _ = symlink(true_bin, dir.path().join("open"));
 
     let mut path = dir.path().as_os_str().to_os_string();
-    let existing = enriched_path_env();
+    let existing = enriched_path();
     if !existing.is_empty() {
         path.push(":");
         path.push(existing);
