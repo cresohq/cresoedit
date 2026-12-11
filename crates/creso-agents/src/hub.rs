@@ -13,9 +13,10 @@ pub use cwd::CwdRestore;
 
 use crate::protocol::acp::{list_acp_sessions_once, run_acp_session};
 use crate::protocol::codex::{list_codex_threads_once, run_codex_session};
+use crate::quota::{QuotaProbeSpec, apply_cached_quota_report, probe_detached};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ApprovalMode, ContextAttachment, LocalSessionId,
-    ProviderId,
+    ProviderId, UsageSnapshot,
 };
 
 /// Commands sent from the UI/caller into a live background agent session thread.
@@ -325,6 +326,31 @@ impl AgentHub {
     /// Returns [`AgentError::UnknownSession`] or [`AgentError::ProcessExited`].
     pub fn refresh_usage(&self, local_id: LocalSessionId) -> Result<(), AgentError> {
         self.send_command(local_id, SessionCommand::RefreshUsage)
+    }
+
+    /// Seeds `usage` from the process-wide quota cache for `(provider, profile)` without I/O.
+    ///
+    /// Returns the cached account label when available.
+    pub fn apply_cached_quota(
+        provider: ProviderId,
+        profile: Option<&AccountProfile>,
+        usage: &mut UsageSnapshot,
+    ) -> Option<String> {
+        apply_cached_quota_report(provider, profile, usage)
+    }
+
+    /// Probes account quota off-thread for a parked or restored ACP session without spawning its CLI.
+    ///
+    /// Reuses the process-wide quota cache (respecting TTL and HTTP 429 backoff) and emits
+    /// [`AgentEvent::AccountUpdated`] or [`AgentEvent::UsageUpdated`] for `local_id` when ready.
+    pub fn probe_quota_async(
+        &self,
+        local_id: LocalSessionId,
+        spec: QuotaProbeSpec,
+        base_usage: UsageSnapshot,
+        force: bool,
+    ) {
+        probe_detached(local_id, spec, base_usage, self.event_tx.clone(), force);
     }
 
     /// Triggers an asynchronous session-history query for a provider/profile.

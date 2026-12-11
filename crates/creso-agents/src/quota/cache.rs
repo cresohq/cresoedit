@@ -25,6 +25,17 @@ pub(crate) enum ProbeOutcome {
     Unavailable,
 }
 
+impl ProbeOutcome {
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Success(_) => "success",
+            Self::NoPlan => "no_plan",
+            Self::RateLimited { .. } => "rate_limited",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
 const AUTO_CACHE_TTL: Duration = Duration::from_secs(60);
 const FORCE_MIN_INTERVAL: Duration = Duration::from_secs(3);
 const NO_PLAN_COOLDOWN: Duration = Duration::from_secs(3600);
@@ -69,6 +80,17 @@ pub(crate) enum CacheDecision {
 }
 
 impl QuotaCache {
+    /// Returns the last known report for `key` without probing, resetting elapsed windows.
+    pub(crate) fn peek(&self, key: &CacheKey) -> Option<QuotaReport> {
+        self.entries
+            .lock()
+            .ok()?
+            .get(key)?
+            .last_good
+            .as_ref()
+            .map(open_report)
+    }
+
     /// Checks whether a cached answer should be reused or claims the in-flight probe slot.
     pub(crate) fn begin(&self, key: &CacheKey, force: bool, now: Instant) -> CacheDecision {
         let Ok(mut guard) = self.entries.lock() else {

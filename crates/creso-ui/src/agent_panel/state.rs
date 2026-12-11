@@ -154,6 +154,9 @@ impl AgentSessionState {
         initial_model: Option<String>,
         title: String,
     ) -> Self {
+        let mut usage = UsageSnapshot::default();
+        let cached_account =
+            creso_agents::AgentHub::apply_cached_quota(provider, profile, &mut usage);
         Self {
             local_id,
             chat_id,
@@ -161,7 +164,9 @@ impl AgentSessionState {
             provider,
             profile_id: profile.map(|p| p.id.clone()),
             profile_label: profile.map_or_else(|| String::from("Default"), |p| p.label.clone()),
-            account_label: profile.and_then(|p| p.account_hint.clone()),
+            account_label: profile
+                .and_then(|p| p.account_hint.clone())
+                .or(cached_account),
             remote_session_id: None,
             previous_remote_session_id: None,
             hub_connected: true,
@@ -172,7 +177,7 @@ impl AgentSessionState {
             models: Vec::new(),
             config_options: Vec::new(),
             commands: None,
-            usage: UsageSnapshot::default(),
+            usage,
             messages: Vec::new(),
             next_message_id: 1,
             pending_permission: None,

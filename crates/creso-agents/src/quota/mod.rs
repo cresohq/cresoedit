@@ -32,11 +32,15 @@ pub(crate) const DISABLE_QUOTA_PROBE_ENV: &str = "CRESO_DISABLE_QUOTA_PROBE";
 
 /// Owned subset of [`SessionLaunchSpec`] required to probe account quota off-thread.
 #[derive(Debug, Clone)]
-pub(crate) struct QuotaProbeSpec {
-    pub(crate) provider: ProviderId,
-    pub(crate) binary: PathBuf,
-    pub(crate) profile: Option<AccountProfile>,
-    pub(crate) extra_env: Vec<(String, String)>,
+pub struct QuotaProbeSpec {
+    /// Target agent provider.
+    pub provider: ProviderId,
+    /// Resolved provider CLI binary path (used by CLI-backed probes such as Antigravity).
+    pub binary: PathBuf,
+    /// Optional account profile whose config directory scopes credentials and cache keys.
+    pub profile: Option<AccountProfile>,
+    /// Extra environment variables forwarded when looking up config paths or credentials.
+    pub extra_env: Vec<(String, String)>,
 }
 
 impl QuotaProbeSpec {
@@ -50,21 +54,60 @@ impl QuotaProbeSpec {
     }
 
     fn cache_key(&self) -> CacheKey {
-        let scope = self
-            .profile
-            .as_ref()
-            .and_then(|profile| profile.config_dir.as_ref())
-            .map_or_else(|| String::from("default"), |dir| dir.display().to_string());
-        CacheKey {
-            provider: self.provider,
-            scope,
-        }
+        cache_key_for(self.provider, self.profile.as_ref())
     }
 
     fn is_disabled(&self) -> bool {
         http::env_var(&self.extra_env, DISABLE_QUOTA_PROBE_ENV)
             .is_some_and(|val| matches!(val.as_str(), "1" | "true" | "TRUE" | "yes"))
     }
+}
+
+fn cache_key_for(provider: ProviderId, profile: Option<&AccountProfile>) -> CacheKey {
+    let scope = profile
+        .and_then(|profile| profile.config_dir.as_ref())
+        .map_or_else(|| String::from("default"), |dir| dir.display().to_string());
+    CacheKey { provider, scope }
+}
+
+/// Applies the last known process-wide cached quota for `(provider, profile)` onto `usage`
+/// without doing any I/O or network calls. Returns the cached account label, if any.
+pub(crate) fn apply_cached_quota_report(
+    provider: ProviderId,
+    profile: Option<&AccountProfile>,
+    usage: &mut UsageSnapshot,
+) -> Option<String> {
+    if !provider.supports_quota() || provider == ProviderId::Codex {
+        return None;
+    }
+    let report = global_cache().peek(&cache_key_for(provider, profile))?;
+    if usage.quota_windows.is_empty() && !report.windows.is_empty() {
+        usage.quota_windows = report.windows;
+    }
+    if usage.plan_label.is_none() {
+        usage.plan_label = report.plan_label;
+    }
+    report.account_label
+}
+
+/// Runs a non-blocking out-of-band ACP quota probe for a parked or restored session (no live CLI).
+pub(crate) fn probe_detached(
+    local_id: LocalSessionId,
+    spec: QuotaProbeSpec,
+    base_usage: UsageSnapshot,
+    event_tx: Sender<AgentEvent>,
+    force: bool,
+) {
+    if !spec.provider.supports_quota() || spec.provider == ProviderId::Codex || spec.is_disabled() {
+        return;
+    }
+    let thread_name = format!("creso-quota-{}-{local_id}", spec.provider.as_str());
+    let _ = thread::Builder::new().name(thread_name).spawn(move || {
+        if let Some(report) = probe_provider_quota(&spec, force) {
+            let usage = Mutex::new(base_usage);
+            apply_report_and_emit(local_id, report, &usage, &event_tx, force);
+        }
+    });
 }
 
 /// Per-session handle for non-blocking ACP quota refreshes.
@@ -160,6 +203,7 @@ pub(crate) fn probe_provider_quota(spec: &QuotaProbeSpec, force: bool) -> Option
             debug!(
                 provider = spec.provider.as_str(),
                 force,
+                outcome = outcome.as_str(),
                 succeeded = matches!(outcome, ProbeOutcome::Success(_)),
                 "Finished ACP quota probe"
             );
@@ -208,5 +252,7 @@ fn apply_report_and_emit(
     }
 }
 
+#[cfg(test)]
+mod claude_tests;
 #[cfg(test)]
 mod tests;

@@ -16,6 +16,7 @@ pub(crate) mod events;
 pub(crate) mod open_order;
 pub(crate) mod persistence;
 mod provider_switch;
+mod quota;
 mod reconnect;
 mod remote_models;
 pub(crate) mod remote_ops;
@@ -366,12 +367,12 @@ impl AgentRegistry {
                 if !cx.has_global::<Self>() {
                     return;
                 }
-                let resume_queues = cx.update_global::<Self, _>(|reg, cx| {
+                let (resume_queues, newly_added_ids) = cx.update_global::<Self, _>(|reg, cx| {
                     let mut next_dormant = reg.dormant_seq;
                     let mut newly_added_ids = Vec::new();
                     let changed = {
                         let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                            return Vec::new();
+                            return (Vec::new(), Vec::new());
                         };
                         rt.root_dir_exists = dir_exists;
                         let before_len = rt.sessions.len();
@@ -398,7 +399,7 @@ impl AgentRegistry {
                             .persist_async(canonical_cwd.clone(), snapshot, cx);
                     }
                     let Some(rt) = reg.workspaces.get(&canonical_cwd) else {
-                        return Vec::new();
+                        return (Vec::new(), newly_added_ids);
                     };
                     let resume = rt.sessions_resuming_queue(&newly_added_ids);
                     tracing::info!(
@@ -408,8 +409,9 @@ impl AgentRegistry {
                         resuming_chats = resume.len(),
                         "Restored agent chat queues"
                     );
-                    resume
+                    (resume, newly_added_ids)
                 });
+                Self::seed_cached_quota_for_sessions(&canonical_cwd, &newly_added_ids, cx);
                 for local_id in resume_queues {
                     Self::start_prompt_queue(&canonical_cwd, local_id, cx);
                 }
@@ -524,35 +526,6 @@ impl AgentRegistry {
             cx.global::<Self>()
                 .hub
                 .set_codex_network_access_all(enabled);
-        }
-    }
-
-    /// Triggers a usage refresh on connected sessions matching `provider` and `profile_id`.
-    pub(crate) fn refresh_usage_for_profile(
-        provider: creso_agents::ProviderId,
-        profile_id: &str,
-        cx: &App,
-    ) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        let reg = cx.global::<Self>();
-        for rt in reg.workspaces.values() {
-            for s in &rt.sessions {
-                if s.hub_connected
-                    && s.provider == provider
-                    && s.profile_id.as_deref() == Some(profile_id)
-                {
-                    let _ = reg.hub.refresh_usage(s.local_id);
-                }
-            }
-        }
-    }
-
-    /// Triggers a usage refresh on a single live session.
-    pub(crate) fn refresh_usage(local_id: LocalSessionId, cx: &App) {
-        if cx.has_global::<Self>() {
-            let _ = cx.global::<Self>().hub.refresh_usage(local_id);
         }
     }
 

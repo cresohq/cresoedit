@@ -49,7 +49,7 @@ mkdir -p "${sandbox}/run"
 chmod 700 "${sandbox}/run"
 
 echo "==> Checking render counts (${baseline})"
-HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" \
+HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
     XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
     XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
     XDG_RUNTIME_DIR="${sandbox}/run" \
