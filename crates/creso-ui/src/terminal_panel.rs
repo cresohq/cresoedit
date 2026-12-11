@@ -556,9 +556,14 @@ impl TerminalView {
     ) {
         let ks = &event.keystroke;
         let style = crate::actions::KeyStyle::current();
-        match terminal_command(&ks.key, ks.modifiers, style) {
+        let has_selection = self.selection.is_some_and(|sel| !sel.is_empty());
+        match terminal_command(&ks.key, ks.modifiers, style, has_selection) {
             Some(TerminalCommand::Copy) => {
                 if self.copy_selection(cx) {
+                    if ks.modifiers.control && !ks.modifiers.shift && !ks.modifiers.platform {
+                        self.clear_selection();
+                        cx.notify();
+                    }
                     window.prevent_default();
                     cx.stop_propagation();
                 }

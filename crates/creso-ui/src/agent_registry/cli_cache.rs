@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use creso_agents::{
     AccountLogin, AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis,
-    probe_account_hint, spawn_account_login, spawn_install_cli, spawn_update_cli,
+    find_standalone_claude_cli, probe_account_hint, spawn_account_login, spawn_install_cli,
+    spawn_update_cli,
 };
 use gpui_kit::{App, BorrowAppContext, Global, Task};
 
@@ -25,6 +26,8 @@ const CLI_REFRESH_INTERVAL: Duration = Duration::from_hours(4);
 pub(crate) struct SharedCliState {
     pub(crate) cli_statuses: BTreeMap<ProviderId, CliStatus>,
     pub(crate) cli_tasks: BTreeMap<ProviderId, CliTaskProgress>,
+    /// Standalone `claude` CLI found on `PATH`, used for auth status/login before the ACP adapter is installed.
+    pub(crate) claude_cli_path: Option<PathBuf>,
     pub(crate) detecting: bool,
     cli_task_tx: async_channel::Sender<CliTaskEvent>,
     _pump_task: Task<()>,
@@ -58,6 +61,7 @@ impl SharedCliState {
         cx.set_global(Self {
             cli_statuses: BTreeMap::new(),
             cli_tasks: BTreeMap::new(),
+            claude_cli_path: None,
             detecting: true,
             cli_task_tx,
             _pump_task: pump_task,
@@ -147,6 +151,7 @@ impl SharedCliState {
                 .background_executor()
                 .spawn(async move {
                     let statuses = detect_all_clis(&custom_binaries);
+                    let claude_cli_path = find_standalone_claude_cli();
                     let mut hints = Vec::new();
                     for profile in profiles {
                         if !profile.provider.supports_isolated_profiles() {
@@ -155,7 +160,12 @@ impl SharedCliState {
                         let binary = statuses
                             .iter()
                             .find(|status| status.provider == profile.provider)
-                            .and_then(|status| status.binary_path.as_deref());
+                            .and_then(|status| status.binary_path.as_deref())
+                            .or_else(|| {
+                                (profile.provider == ProviderId::Claude)
+                                    .then_some(claude_cli_path.as_deref())
+                                    .flatten()
+                            });
                         if let Some(bin) = binary
                             && let Ok(hint) =
                                 probe_account_hint(profile.provider, bin, &profile, &cwd)
@@ -163,15 +173,16 @@ impl SharedCliState {
                             hints.push((profile, hint));
                         }
                     }
-                    (statuses, hints)
+                    (statuses, claude_cli_path, hints)
                 })
                 .await;
 
             cx.update(|cx| {
-                let (statuses, hints) = result;
+                let (statuses, claude_cli_path, hints) = result;
                 if cx.has_global::<Self>() {
                     cx.update_global::<Self, _>(|state, _| {
                         state.detecting = false;
+                        state.claude_cli_path = claude_cli_path;
                         for status in statuses {
                             state.cli_statuses.insert(status.provider, status);
                         }
@@ -272,7 +283,11 @@ impl SharedCliState {
         }
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let custom = profiles.custom_binaries.get(&provider).cloned();
-        let Some(binary) = Self::resolve_binary(provider, &profiles, cx) else {
+        let Some(binary) = Self::resolve_binary(provider, &profiles, cx).or_else(|| {
+            (provider == ProviderId::Claude)
+                .then(|| cx.global::<Self>().claude_cli_path.clone())
+                .flatten()
+        }) else {
             return Err(format!(
                 "{} CLI is not installed yet.",
                 provider.display_name()

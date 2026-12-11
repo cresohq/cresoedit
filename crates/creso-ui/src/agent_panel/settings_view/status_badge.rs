@@ -1,6 +1,6 @@
-//! Status line shown next to each provider CLI in the agent settings.
+//! Status line and install/update command preview shown for each provider CLI in agent settings.
 
-use creso_agents::CliStatus;
+use creso_agents::{CliStatus, InstallMethod, ProviderId, update_shell_command};
 
 use crate::agent_panel::CliTaskProgress;
 
@@ -17,7 +17,7 @@ pub(super) fn format_cli_status_badge(
         && st.is_installed()
     {
         let ver = st.version.as_deref().unwrap_or("installed");
-        let method = st.install_method.map_or("", |m| m.display_name());
+        let method = st.install_method.map_or("", InstallMethod::display_name);
         let base = if method.is_empty() {
             ver.to_owned()
         } else {
@@ -34,16 +34,58 @@ pub(super) fn format_cli_status_badge(
             base
         };
     }
+    if let Some(detail) = status
+        .and_then(|st| st.detail.as_deref())
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty() && *detail != "Not installed")
+    {
+        return detail.to_owned();
+    }
     String::from("Not installed")
+}
+
+/// Formats the install or update description shown under a provider's status header.
+pub(super) fn cli_command_preview(provider: ProviderId, status: Option<&CliStatus>) -> String {
+    if let Some(st) = status.filter(|s| s.is_installed()) {
+        if st.can_update_in_app() {
+            if provider == ProviderId::Claude && st.install_method != Some(InstallMethod::Npm) {
+                return String::from(
+                    "Updates standalone claude-agent-acp from GitHub Releases (no npm required).",
+                );
+            }
+            if provider == ProviderId::Pi && st.install_method != Some(InstallMethod::Npm) {
+                return String::from(
+                    "Updates standalone pi-acp adapter from the npm registry (no npm required).",
+                );
+            }
+            return format!("Update cmd: {}", update_shell_command(provider, Some(st)));
+        }
+        return if st.install_method == Some(InstallMethod::SystemPackage) {
+            String::from("Managed by your system package manager — update it outside CresoEdit.")
+        } else {
+            String::from("Update this installation outside CresoEdit.")
+        };
+    }
+    if provider == ProviderId::Claude {
+        return String::from(
+            "Installs standalone claude-agent-acp from GitHub Releases (no npm required).",
+        );
+    }
+    if provider == ProviderId::Pi {
+        return String::from(
+            "Installs standalone pi-acp adapter from the npm registry (no npm required).",
+        );
+    }
+    format!("Install cmd: {}", provider.install_shell_command())
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use creso_agents::{CliStatus, InstallMethod, ProviderId};
+    use creso_agents::{CLAUDE_CLI_DETECTED_DETAIL, CliStatus, InstallMethod, ProviderId};
 
-    use super::format_cli_status_badge;
+    use super::{cli_command_preview, format_cli_status_badge};
 
     #[test]
     fn describes_version_method_and_update_state() {
@@ -71,6 +113,31 @@ mod tests {
             format_cli_status_badge(Some(&status), None, false),
             "Not installed"
         );
+        status.detail = Some(String::from(CLAUDE_CLI_DETECTED_DETAIL));
+        assert_eq!(
+            format_cli_status_badge(Some(&status), None, false),
+            CLAUDE_CLI_DETECTED_DETAIL
+        );
         assert_eq!(format_cli_status_badge(None, None, true), "Working…");
+    }
+
+    #[test]
+    fn describes_system_package_and_claude_standalone_previews() {
+        let agy_sys = CliStatus {
+            provider: ProviderId::Antigravity,
+            binary_path: Some(PathBuf::from("/usr/bin/agy")),
+            version: Some(String::from("1.5.28")),
+            latest_version: Some(String::from("1.5.29")),
+            update_available: Some(true),
+            install_method: Some(InstallMethod::SystemPackage),
+            healthy: true,
+            detail: None,
+        };
+        assert!(!agy_sys.can_update_in_app());
+        assert!(
+            cli_command_preview(ProviderId::Antigravity, Some(&agy_sys))
+                .contains("system package manager")
+        );
+        assert!(cli_command_preview(ProviderId::Claude, None).contains("no npm required"));
     }
 }

@@ -116,14 +116,15 @@ impl ProviderId {
         }
     }
 
-    /// Official shell installer command executed by the in-app CLI installer.
+    /// Official shell installer command or release source shown in setup and executed by the
+    /// in-app CLI installer.
     pub const fn install_shell_command(self) -> &'static str {
         match self {
             Self::Antigravity => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             Self::Codex => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
             Self::Cursor => "curl -fsS https://cursor.com/install | bash",
             Self::Claude => {
-                r#"npm install -g --prefix "$HOME/.npm-global" @agentclientprotocol/claude-agent-acp"#
+                "https://github.com/agentclientprotocol/claude-agent-acp/releases/latest"
             }
             Self::OpenCode => {
                 "bash -o pipefail -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'"
@@ -256,6 +257,8 @@ pub enum InstallMethod {
     Homebrew,
     /// Installed globally via npm / pnpm / bun.
     Npm,
+    /// Managed by an OS system package manager (e.g. `/usr/bin` via pacman, apt, dnf, Nix, Snap).
+    SystemPackage,
     /// User-configured or custom path.
     Custom,
 }
@@ -267,6 +270,7 @@ impl InstallMethod {
             Self::Standalone => "Official Installer",
             Self::Homebrew => "Homebrew",
             Self::Npm => "npm",
+            Self::SystemPackage => "System Package",
             Self::Custom => "Custom Path",
         }
     }
@@ -301,16 +305,19 @@ impl CliStatus {
 
     /// Whether this installation can be updated from the app.
     pub fn can_update_in_app(&self) -> bool {
-        self.is_installed()
-            && match self.provider {
-                ProviderId::Claude | ProviderId::Pi => {
-                    self.install_method == Some(InstallMethod::Npm)
-                }
-                ProviderId::OpenCode | ProviderId::Qwen => {
-                    self.install_method != Some(InstallMethod::Custom)
-                }
-                _ => true,
+        if !self.is_installed() || self.install_method == Some(InstallMethod::SystemPackage) {
+            return false;
+        }
+        match self.provider {
+            ProviderId::Claude | ProviderId::Pi => matches!(
+                self.install_method,
+                Some(InstallMethod::Npm | InstallMethod::Standalone)
+            ),
+            ProviderId::OpenCode | ProviderId::Qwen => {
+                self.install_method != Some(InstallMethod::Custom)
             }
+            _ => true,
+        }
     }
 
     /// Returns `true` when a newer CLI version is known to be available.

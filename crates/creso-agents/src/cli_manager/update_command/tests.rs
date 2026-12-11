@@ -102,4 +102,36 @@ fn copilot_qwen_and_grok_update_through_the_detected_method() {
             provider.install_shell_command()
         );
     }
+
+    let system_agy = status(
+        ProviderId::Antigravity,
+        "/usr/bin/agy",
+        InstallMethod::SystemPackage,
+    );
+    assert!(!system_agy.can_update_in_app());
+
+    let claude_standalone = status(
+        ProviderId::Claude,
+        "/home/test/.local/bin/claude-agent-acp",
+        InstallMethod::Standalone,
+    );
+    assert!(claude_standalone.can_update_in_app());
+
+    let claude_npm = status(
+        ProviderId::Claude,
+        "/home/test/.npm-global/bin/claude-agent-acp",
+        InstallMethod::Npm,
+    );
+    assert!(claude_npm.can_update_in_app());
+    assert_eq!(
+        update_shell_command(ProviderId::Claude, Some(&claude_npm)),
+        "npm install -g --prefix '/home/test/.npm-global' @agentclientprotocol/claude-agent-acp"
+    );
+
+    let claude_system = status(
+        ProviderId::Claude,
+        "/usr/bin/claude-agent-acp",
+        InstallMethod::SystemPackage,
+    );
+    assert!(!claude_system.can_update_in_app());
 }

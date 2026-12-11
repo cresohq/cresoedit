@@ -40,6 +40,18 @@ fn infers_install_methods_from_path() {
         ),
         InstallMethod::Npm
     );
+    assert_eq!(
+        infer_install_method(Path::new("/usr/bin/agy"), false),
+        InstallMethod::SystemPackage
+    );
+    assert_eq!(
+        infer_install_method(Path::new("/usr/lib/claude-code/claude"), false),
+        InstallMethod::SystemPackage
+    );
+    assert_eq!(
+        infer_install_method(Path::new("/nix/store/abc123-agy/bin/agy"), false),
+        InstallMethod::SystemPackage
+    );
 }
 
 #[test]
@@ -141,4 +153,44 @@ fn cleans_account_hint_prefixes() {
         Some(String::from("Alice"))
     );
     assert_eq!(parse_account_hint_line("Not logged in"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn probes_claude_account_via_adapter_or_direct_claude_cli() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let adapter = dir.path().join("claude-agent-acp");
+    crate::test_support::write_script(
+        &adapter,
+        r#"#!/bin/sh
+[ "$1" = "--cli" ] && [ "$2" = "auth" ] && [ "$3" = "status" ] || exit 2
+printf '%s\n' '{"loggedIn":true,"email":"adapter@example.com"}'
+"#,
+    )?;
+    let direct = dir.path().join("claude");
+    crate::test_support::write_script(
+        &direct,
+        r#"#!/bin/sh
+[ "$1" = "auth" ] && [ "$2" = "status" ] || exit 2
+printf '%s\n' '{"loggedIn":true,"email":"direct@example.com"}'
+"#,
+    )?;
+    let profile = AccountProfile {
+        id: String::from("claude-default"),
+        provider: ProviderId::Claude,
+        label: String::from("Default"),
+        config_dir: None,
+        account_hint: None,
+        is_default: true,
+    };
+    assert_eq!(
+        probe_account_hint(ProviderId::Claude, &adapter, &profile, dir.path())?.as_deref(),
+        Some("adapter@example.com")
+    );
+    assert_eq!(
+        probe_account_hint(ProviderId::Claude, &direct, &profile, dir.path())?.as_deref(),
+        Some("direct@example.com")
+    );
+    Ok(())
 }

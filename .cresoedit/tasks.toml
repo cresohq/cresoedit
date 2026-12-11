@@ -1,0 +1,7 @@
+# CresoEdit tasks for this project. Run them with Run Task.
+# Each [[task]] has a name, a command (run through your shell), an optional
+# cwd (relative to the project root) and an optional [task.env] table.
+
+[[task]]
+name = "cresobuild"
+command = "cresoedit-build"
