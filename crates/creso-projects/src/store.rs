@@ -206,14 +206,39 @@ impl ProjectStore {
         if let Some(parent) = self.store_path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let payload = StoredProjectsFile {
-            active_project: self.active_project.clone(),
-            projects: self.projects.clone(),
-            commit_messages: self.commit_messages.clone(),
-        };
+        let payload = self.writable_payload();
         let toml_text = toml::to_string_pretty(&payload)?;
         atomic_write(&self.store_path, toml_text.as_bytes())?;
         Ok(())
+    }
+
+    /// The catalog as it is written to disk: TOML only stores UTF-8 paths, so projects,
+    /// commit-message keys, tabs, and expanded directories with a non-UTF-8 path are left out
+    /// instead of failing the whole file.
+    fn writable_payload(&self) -> StoredProjectsFile {
+        let projects = self
+            .projects
+            .iter()
+            .filter(|entry| is_utf8(&entry.root_path))
+            .map(|entry| {
+                let mut entry = entry.clone();
+                entry.open_files.retain(|path| is_utf8(path));
+                entry.expanded_dirs.retain(|path| is_utf8(path));
+                entry.editor.retain_utf8_paths();
+                entry
+            })
+            .collect();
+        let commit_messages = self
+            .commit_messages
+            .iter()
+            .filter(|(root, _)| is_utf8(root))
+            .map(|(root, messages)| (root.clone(), messages.clone()))
+            .collect();
+        StoredProjectsFile {
+            active_project: self.active_project.clone().filter(|path| is_utf8(path)),
+            projects,
+            commit_messages,
+        }
     }
 
     /// Returns the path of the backing `projects.toml` file.
@@ -478,6 +503,11 @@ fn clamp_history_list(entries: &mut Vec<String>) {
         let drop_count = entries.len() - MAX_SEARCH_HISTORY;
         entries.drain(..drop_count);
     }
+}
+
+/// Whether `path` can be written to `projects.toml`.
+fn is_utf8(path: &Path) -> bool {
+    path.to_str().is_some()
 }
 
 fn canonicalize_or_owned(path: &Path) -> PathBuf {
