@@ -609,7 +609,9 @@ pub(crate) fn provider_icon(provider: ProviderId) -> Div {
 /// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
 /// works in the background gets the background accent instead of the muted Ready color.
 pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> gpui_kit::Hsla {
-    if session.has_background_work() {
+    if session.usage_limit_continue.is_some() {
+        cx.theme().warning
+    } else if session.has_background_work() {
         super::conversation::background_accent(cx)
     } else {
         run_state_color(session.run_state, cx)

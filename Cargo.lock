@@ -1723,6 +1723,7 @@ dependencies = [
  "base64 0.22.1",
  "dirs 6.0.0",
  "image",
+ "jiff",
  "num-traits",
  "proptest",
  "serde",

@@ -80,6 +80,36 @@ fn rate_limits_clamp_before_narrowing_and_keep_fractional_percentages() {
 }
 
 #[test]
+fn parses_multi_bucket_codex_rate_limits_and_spend_cap() {
+    let payload = serde_json::json!({
+        "rateLimitsByLimitId": {
+            "gpt-5-pro": {
+                "limitName": "GPT-5 Pro",
+                "primary": { "usedPercent": 60, "windowDurationMins": 300, "resetsAt": 1_730_948_100 }
+            },
+            "codex": {
+                "primary": { "usedPercent": 20, "windowDurationMins": 300, "resetsAt": 1_730_948_100 },
+                "secondary": { "usedPercent": 45, "windowDurationMins": 10_080, "resetsAt": 1_731_552_900 },
+                "individualLimit": { "used": 25.0, "limit": 100.0, "resetsAt": 1_733_011_200 }
+            }
+        }
+    });
+    let windows = parse_codex_rate_limits(&payload);
+    assert_eq!(windows.len(), 4);
+    assert_eq!(windows.first().map(|w| w.label.as_str()), Some("5h Window"));
+    assert_eq!(windows.get(1).map(|w| w.label.as_str()), Some("7d Limit"));
+    assert_eq!(
+        windows.get(2).map(|w| w.label.as_str()),
+        Some("GPT-5 Pro 5h")
+    );
+    assert_eq!(
+        windows.get(3).map(|w| w.label.as_str()),
+        Some("Spend Limit")
+    );
+    assert_eq!(windows.get(3).map(|w| w.used_percent), Some(25.0));
+}
+
+#[test]
 fn maps_command_approval_details_and_decisions() {
     let params = serde_json::json!({
         "itemId": "item_789",

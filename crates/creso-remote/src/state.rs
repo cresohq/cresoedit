@@ -637,6 +637,7 @@ fn build_notification_hint(
     }
     if prev.summary.run_state != RemoteRunState::Error
         && next_chat.summary.run_state == RemoteRunState::Error
+        && next_chat.summary.usage_limit_continue_at_secs.is_none()
     {
         return Some(ServerEvent::NotificationHint {
             workspace_id: ws_id.to_owned(),

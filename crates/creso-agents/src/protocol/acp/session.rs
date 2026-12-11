@@ -25,6 +25,7 @@ use super::transport::spawn;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
+use crate::quota::AcpQuotaRefresher;
 use crate::{
     AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
 };
@@ -41,6 +42,7 @@ struct AcpSession {
 struct AcpEventLoopState {
     pending_permissions: HashMap<String, Value>,
     usage: Arc<Mutex<UsageSnapshot>>,
+    quota: AcpQuotaRefresher,
     /// `session/prompt` request IDs whose response has not arrived yet.
     prompts_in_flight: HashSet<u64>,
     /// Background tasks and the turn the agent started on its own.
@@ -115,6 +117,9 @@ fn run_acp_event_loop(
         subagents: SubagentRouter::for_provider(spec.provider),
         ..AcpEventLoopState::default()
     };
+    state
+        .quota
+        .refresh(local_id, spec, &state.usage, event_tx, false);
     let mut stderr_tail: Vec<String> = Vec::new();
 
     while let Ok(item) = mux_rx.recv_blocking() {
@@ -149,6 +154,9 @@ fn run_acp_event_loop(
                 if state.prompts_in_flight.remove(&id) {
                     state.subagents.end_turn();
                     finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
+                    state
+                        .quota
+                        .refresh(local_id, spec, &state.usage, event_tx, false);
                 } else if let Some(prompt_id) = state.steers.remove(&id) {
                     if let Err(message) = &outcome {
                         debug!(
@@ -274,12 +282,9 @@ fn handle_acp_command(
         }
         SessionCommand::RefreshSessions => emit_acp_session_list(spec, rpc, event_tx),
         SessionCommand::RefreshUsage => {
-            if let Ok(guard) = state.usage.lock() {
-                let _ = event_tx.send_blocking(AgentEvent::UsageUpdated {
-                    local_id,
-                    usage: guard.clone(),
-                });
-            }
+            state
+                .quota
+                .refresh(local_id, spec, &state.usage, event_tx, true);
         }
         SessionCommand::Close => {
             rpc.shutdown();

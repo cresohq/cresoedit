@@ -182,6 +182,7 @@ impl AgentRegistry {
             }
             Effect::AccountUpdated => Self::sync_account_hint(canonical_cwd, local_id, cx),
             Effect::TurnStarted => {
+                Self::clear_usage_limit_continue(canonical_cwd, local_id, cx);
                 Self::handle_autonomous_turn_started(canonical_cwd, local_id, cx);
             }
             Effect::BackgroundChanged => {
@@ -198,14 +199,7 @@ impl AgentRegistry {
                 cx,
             ),
             Effect::Error(message) => {
-                Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
-                Self::deliver_ephemeral_error(
-                    canonical_cwd,
-                    local_id,
-                    EphemeralFailure::Error(message),
-                    cx,
-                );
-                Self::evict_if_unused(canonical_cwd, cx);
+                Self::handle_session_error(canonical_cwd, local_id, message, cx);
             }
             Effect::SteerFinished { requeued } => {
                 Self::handle_steer_finished(canonical_cwd, local_id, requeued, cx);
@@ -230,6 +224,23 @@ impl AgentRegistry {
                 Self::evict_if_unused(canonical_cwd, cx);
             }
         }
+    }
+
+    fn handle_session_error(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        message: String,
+        cx: &mut App,
+    ) {
+        Self::maybe_arm_usage_limit_continue_on_error(canonical_cwd, local_id, &message, cx);
+        Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
+        Self::deliver_ephemeral_error(
+            canonical_cwd,
+            local_id,
+            EphemeralFailure::Error(message),
+            cx,
+        );
+        Self::evict_if_unused(canonical_cwd, cx);
     }
 
     fn handle_steer_finished(
@@ -280,11 +291,19 @@ impl AgentRegistry {
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(canonical_cwd, local_id, cx);
         });
-        if !Self::dispatch_plan_continue_if_needed(canonical_cwd, local_id, cx) {
+        let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
+        let waiting_usage_limit = if outcome == TurnOutcome::Finished && !cancelled {
+            Self::maybe_arm_usage_limit_continue_on_completed(canonical_cwd, local_id, cx)
+                || Self::has_usage_limit_continue(canonical_cwd, local_id, cx)
+        } else {
+            Self::has_usage_limit_continue(canonical_cwd, local_id, cx)
+        };
+        if !waiting_usage_limit
+            && !Self::dispatch_plan_continue_if_needed(canonical_cwd, local_id, cx)
+        {
             Self::continue_prompt_queue(canonical_cwd, local_id, stop_reason, cx);
         }
         if outcome == TurnOutcome::Finished {
-            let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
             Self::fire_turn_watcher(canonical_cwd, local_id, None, cancelled, cx);
         }
         let is_headless = cx

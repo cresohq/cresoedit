@@ -6,6 +6,7 @@ mod new_chat;
 mod origin;
 mod queue;
 mod session;
+mod usage_limit;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -41,6 +42,7 @@ use queue::{
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
 use session::{authenticate, build_clear_cookie, build_session_cookie, is_https_request};
+use usage_limit::handle_cancel_usage_limit_continue;
 
 /// Runtime parameters for starting the remote companion HTTP/WS server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -302,6 +304,10 @@ fn build_router(state: AppRouterState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/background/stop",
             post(handle_stop_background_task),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/usage-limit/cancel",
+            post(handle_cancel_usage_limit_continue),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/permission",

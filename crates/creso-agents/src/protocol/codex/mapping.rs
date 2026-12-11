@@ -205,19 +205,110 @@ pub(super) fn parse_codex_account(val: &Value, usage: &mut UsageSnapshot) -> Opt
 }
 
 pub(super) fn parse_codex_rate_limits(val: &Value) -> Vec<UsageWindow> {
+    let mut windows = Vec::new();
+    let buckets = codex_rate_limit_buckets(val);
+    let bucket_count = buckets.len();
+    for (limit_id, bucket) in &buckets {
+        let general = *limit_id == "codex"
+            || (bucket_count == 1
+                && bucket
+                    .get("limitName")
+                    .or_else(|| bucket.get("limit_name"))
+                    .and_then(Value::as_str)
+                    .is_none_or(|name| name.trim().is_empty()));
+        let scope_name = bucket
+            .get("limitName")
+            .or_else(|| bucket.get("limit_name"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(limit_id);
+        for (key, fallback_label) in [("primary", "5h Window"), ("secondary", "7d Limit")] {
+            if let Some(win) = bucket.get(key)
+                && let Some(mut parsed) = parse_single_rate_window(win, fallback_label)
+            {
+                if !general {
+                    parsed.label = format!("{scope_name} {}", parsed.short_label());
+                }
+                windows.push(parsed);
+            }
+        }
+    }
+    if let Some(spend) = parse_codex_individual_spend_limit(&buckets, val) {
+        windows.push(spend);
+    }
+    windows
+}
+
+fn codex_rate_limit_buckets(val: &Value) -> Vec<(&str, &Value)> {
+    if let Some(map) = val
+        .get("rateLimitsByLimitId")
+        .or_else(|| val.get("rate_limits_by_limit_id"))
+        .and_then(Value::as_object)
+    {
+        let mut entries: Vec<(&str, &Value)> = map
+            .iter()
+            .filter(|(_, bucket)| bucket.is_object())
+            .map(|(id, bucket)| (id.as_str(), bucket))
+            .collect();
+        if !entries.is_empty() {
+            entries.sort_by_key(|(id, _)| (*id != "codex", *id));
+            return entries;
+        }
+    }
     let root = val
         .get("rateLimits")
         .or_else(|| val.get("rate_limits"))
         .unwrap_or(val);
-    let mut windows = Vec::new();
-    for (key, fallback_label) in [("primary", "5h Window"), ("secondary", "7d Limit")] {
-        if let Some(win) = root.get(key)
-            && let Some(parsed) = parse_single_rate_window(win, fallback_label)
-        {
-            windows.push(parsed);
-        }
+    if root.is_object() {
+        vec![("codex", root)]
+    } else {
+        Vec::new()
     }
-    windows
+}
+
+fn parse_codex_individual_spend_limit(
+    buckets: &[(&str, &Value)],
+    val: &Value,
+) -> Option<UsageWindow> {
+    let legacy = val.get("rateLimits").or_else(|| val.get("rate_limits"));
+    let snapshot = buckets
+        .iter()
+        .map(|(_, bucket)| *bucket)
+        .chain(legacy)
+        .find_map(|bucket| {
+            bucket
+                .get("individualLimit")
+                .or_else(|| bucket.get("individual_limit"))
+                .filter(|item| item.is_object())
+        })?;
+    let cap = snapshot
+        .get("limit")
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite() && *value > 0.0);
+    let used = snapshot
+        .get("used")
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite() && *value >= 0.0);
+    let used_percent: f32 = if let (Some(used), Some(cap)) = (used, cap) {
+        ((used / cap) * 100.0).clamp(0.0, 100.0).as_()
+    } else {
+        let remaining = snapshot
+            .get("remainingPercent")
+            .or_else(|| snapshot.get("remaining_percent"))
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite())?;
+        (100.0 - remaining).clamp(0.0, 100.0).as_()
+    };
+    let reset_at = snapshot
+        .get("resetsAt")
+        .or_else(|| snapshot.get("resets_at"))
+        .map(|v| v.as_str().map_or_else(|| v.to_string(), ToOwned::to_owned));
+    Some(UsageWindow {
+        label: String::from("Spend Limit"),
+        used_percent,
+        reset_at,
+    })
 }
 
 fn parse_single_rate_window(win: &Value, fallback_label: &str) -> Option<UsageWindow> {

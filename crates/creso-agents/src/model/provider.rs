@@ -194,9 +194,19 @@ impl ProviderId {
         !matches!(self, Self::Pi)
     }
 
-    /// Whether the CLI exposes live account quota/rate-limit windows natively over its protocol.
-    pub const fn supports_native_quota(self) -> bool {
-        matches!(self, Self::Codex)
+    /// Whether CresoEdit can retrieve live account quota/rate-limit windows for this provider
+    /// (natively over Codex RPC, via `agy -p /usage`, or via the provider's usage endpoint).
+    pub const fn supports_quota(self) -> bool {
+        matches!(
+            self,
+            Self::Antigravity
+                | Self::Codex
+                | Self::Cursor
+                | Self::Claude
+                | Self::OpenCode
+                | Self::Copilot
+                | Self::Grok
+        )
     }
 
     /// Web dashboard URL where the user can inspect full billing and usage details.

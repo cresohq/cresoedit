@@ -56,6 +56,19 @@ impl CresoWorkspace {
             |label| self.render_planned_messages_setting_row(label, cx),
         );
         section.row(
+            "Continue after usage limit",
+            &[
+                "usage limit",
+                "rate limit",
+                "quota",
+                "reset",
+                "continue",
+                "auto",
+                "retry",
+            ],
+            |label| self.render_continue_after_usage_limit_setting_row(label, cx),
+        );
+        section.row(
             "Commit message agent",
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
@@ -92,6 +105,28 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Schedule agent prompts for a later time (on by default)",
+            switch,
+            cx,
+        )
+    }
+
+    fn render_continue_after_usage_limit_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let enabled = self.config.continue_after_usage_limit;
+        let switch = Switch::new("settings-continue-after-usage-limit")
+            .small()
+            .checked(enabled)
+            .accessibility_label(String::from("Continue after usage limit"))
+            .tooltip("Wait until a known quota reset time and send `continue` in the same chat.")
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.set_continue_after_usage_limit(*enabled, cx);
+            }));
+        self.render_setting_row(
+            label,
+            "Wait for a known quota reset and send continue in the same chat (on by default)",
             switch,
             cx,
         )
@@ -397,6 +432,23 @@ impl CresoWorkspace {
             "Planned messages: On"
         } else {
             "Planned messages: Off"
+        });
+        cx.notify();
+    }
+
+    fn set_continue_after_usage_limit(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        if self.config.continue_after_usage_limit == enabled {
+            return;
+        }
+        self.config.continue_after_usage_limit = enabled;
+        if !enabled {
+            crate::agent_registry::AgentRegistry::cancel_all_usage_limit_continues(cx);
+        }
+        self.persist_config_async(cx);
+        self.set_info(if enabled {
+            "Continue after usage limit: On"
+        } else {
+            "Continue after usage limit: Off"
         });
         cx.notify();
     }

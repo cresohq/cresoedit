@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ArchivedChat, BackgroundWork, CliStatus,
-    ProviderId, WorkspaceChatStore, resolve_binary,
+    PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
 };
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
@@ -51,7 +51,9 @@ pub(crate) fn build_workspace_snapshot(
                 approval_count = approval_count.saturating_add(1);
             }
             AgentRunState::Error => {
-                error_count = error_count.saturating_add(1);
+                if session.usage_limit_continue.is_none() {
+                    error_count = error_count.saturating_add(1);
+                }
             }
             AgentRunState::Idle => {}
         }
@@ -331,6 +333,11 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.usage.context_used_tokens.hash(hasher);
     session.usage.context_window_tokens.hash(hasher);
     session.usage.total_tokens().hash(hasher);
+    session
+        .usage_limit_continue
+        .as_ref()
+        .map(|pending| pending.send_at)
+        .hash(hasher);
     hash_background_remote_state(&session.background, hasher);
 }
 
@@ -445,6 +452,10 @@ fn session_to_chat_detail(
         last_error: st.last_error.clone(),
         background_task_count: background_tasks.len(),
         background_wakeup: BackgroundWakeupDto::from_work(&st.background, SystemTime::now()),
+        usage_limit_continue_at_secs: st
+            .usage_limit_continue
+            .as_ref()
+            .and_then(PendingUsageLimitContinue::send_at_secs),
     };
 
     ChatDetailDto {
@@ -483,6 +494,7 @@ fn archived_chat_snapshot(workspace_id: &str, stored: &ArchivedChat) -> Archived
         last_error: None,
         background_task_count: 0,
         background_wakeup: None,
+        usage_limit_continue_at_secs: None,
     };
 
     ArchivedChatSnapshot {

@@ -66,6 +66,7 @@ fn seed_chat(
             last_error: None,
             background_task_count: 0,
             background_wakeup: None,
+            usage_limit_continue_at_secs: None,
         },
         messages: Vec::new(),
         models: Vec::new(),

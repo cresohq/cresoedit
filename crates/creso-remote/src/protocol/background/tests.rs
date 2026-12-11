@@ -46,6 +46,7 @@ fn chat(
             last_error: None,
             background_task_count: background_tasks.len(),
             background_wakeup: wakeup,
+            usage_limit_continue_at_secs: None,
         },
         messages: Vec::new(),
         models: Vec::new(),

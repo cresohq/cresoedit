@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
-    AgentRunState, BackgroundTask, BackgroundTaskState, ChatMessageRole, ProviderId,
-    ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
+    AgentRunState, BackgroundTask, BackgroundTaskState, ChatMessageRole, PendingUsageLimitContinue,
+    ProviderId, ResetTimeSource, ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
 };
 
 use super::{turn_end_of, wakeup_only_deadline};
@@ -46,17 +46,17 @@ fn turn_end_waits_while_the_agent_has_background_work() {
     let now = SystemTime::now();
     let mut session = idle_session();
     session.background.apply_task(running_task());
-    assert!(turn_end_of(&session, None, false, now).is_none());
+    assert!(turn_end_of(&session, None, false, false, now).is_none());
 
     // Errors and a user stop still end the run right away.
-    assert!(turn_end_of(&session, Some("CLI exited".into()), false, now).is_some());
-    let stopped = turn_end_of(&session, None, true, now).map(|(_, end)| end.cancelled);
+    assert!(turn_end_of(&session, Some("CLI exited".into()), false, false, now).is_some());
+    let stopped = turn_end_of(&session, None, true, false, now).map(|(_, end)| end.cancelled);
     assert_eq!(stopped, Some(true));
 
     let mut done = running_task();
     done.state = BackgroundTaskState::Completed;
     session.background.apply_task(done);
-    let end = turn_end_of(&session, None, false, now).map(|(chat, end)| (chat, end.ok));
+    let end = turn_end_of(&session, None, false, false, now).map(|(chat, end)| (chat, end.ok));
     assert_eq!(end, Some(("pilot-chat".into(), true)));
 }
 
@@ -71,11 +71,31 @@ fn turn_end_waits_for_a_pending_wakeup_until_it_stops_counting() {
             at,
             reason: "check CI".into(),
         }));
-    assert!(turn_end_of(&session, None, false, now).is_none());
+    assert!(turn_end_of(&session, None, false, false, now).is_none());
     assert_eq!(wakeup_only_deadline(&session, now), Some(at + WAKEUP_GRACE));
-    assert!(turn_end_of(&session, None, false, at + WAKEUP_GRACE).is_some());
+    assert!(turn_end_of(&session, None, false, false, at + WAKEUP_GRACE).is_some());
 
     // With a running task the task's end is the signal, not a deadline.
     session.background.apply_task(running_task());
     assert_eq!(wakeup_only_deadline(&session, now), None);
+}
+
+#[test]
+fn non_pilot_turn_watcher_waits_for_usage_limit_continue_while_pilot_fires() {
+    let now = SystemTime::now();
+    let mut session = idle_session();
+    session.run_state = AgentRunState::Error;
+    session.last_error = Some(String::from("You've hit your usage limit."));
+    session.usage_limit_continue = Some(PendingUsageLimitContinue {
+        send_at: now + Duration::from_secs(600),
+        source: ResetTimeSource::MessageText,
+    });
+
+    // Non-Pilot watcher stays pending on error while waiting to continue.
+    assert!(turn_end_of(&session, session.last_error.clone(), false, false, now).is_none());
+    // Cancelling the wait fires the non-Pilot watcher as cancelled.
+    let cancelled = turn_end_of(&session, None, true, false, now).map(|(_, end)| end.cancelled);
+    assert_eq!(cancelled, Some(true));
+    // Pilot watchers manage usage limits themselves and fire immediately.
+    assert!(turn_end_of(&session, session.last_error.clone(), false, true, now).is_some());
 }

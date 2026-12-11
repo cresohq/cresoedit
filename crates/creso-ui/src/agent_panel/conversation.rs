@@ -16,6 +16,7 @@ mod scheduled;
 mod subagents;
 mod timeline;
 mod tools;
+mod usage_limit;
 mod user_markdown;
 
 pub(super) use background::background_accent;
@@ -83,7 +84,9 @@ impl AgentPanelView {
             // The timeline view renders the active chat, which is the one shown here.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()));
 
-        if let Some(error_msg) = &session.state.last_error {
+        if let Some(pending) = &session.state.usage_limit_continue {
+            root = root.child(self.render_usage_limit_continue_banner(session, pending, cx));
+        } else if let Some(error_msg) = &session.state.last_error {
             root = root.child(self.render_session_error_banner(session, error_msg, cx));
         }
         if let Some(perm) = &session.state.pending_permission {
@@ -137,18 +140,25 @@ impl AgentPanelView {
                 )
             })
             .flatten();
-        let base_state_label = match (session.state.run_state, session.state.elapsed_label()) {
-            (AgentRunState::Idle, _) if let Some(label) = background_label => label,
-            (AgentRunState::Working, Some(elapsed)) => format!("Working · {elapsed}"),
-            (AgentRunState::Connecting, Some(elapsed)) => format!("Connecting · {elapsed}"),
-            (AgentRunState::WaitingForApproval, Some(elapsed)) => format!("Approval · {elapsed}"),
-            (AgentRunState::Idle, Some(elapsed)) => format!("Ready · {elapsed}"),
-            (AgentRunState::Idle, None) => String::from("Ready"),
-            (AgentRunState::Connecting, None) => String::from("Connecting…"),
-            (AgentRunState::Working, None) => String::from("Working…"),
-            (AgentRunState::WaitingForApproval, None) => String::from("Approval Needed"),
-            (AgentRunState::Error, _) => String::from("Error"),
-        };
+        let usage_limit_label = session.state.usage_limit_continue.as_ref().map(|pending| {
+            usage_limit::usage_limit_status_label(pending, &jiff::ZonedDateTime::now())
+        });
+        let base_state_label = usage_limit_label.unwrap_or_else(|| {
+            match (session.state.run_state, session.state.elapsed_label()) {
+                (AgentRunState::Idle, _) if let Some(label) = background_label => label,
+                (AgentRunState::Working, Some(elapsed)) => format!("Working · {elapsed}"),
+                (AgentRunState::Connecting, Some(elapsed)) => format!("Connecting · {elapsed}"),
+                (AgentRunState::WaitingForApproval, Some(elapsed)) => {
+                    format!("Approval · {elapsed}")
+                }
+                (AgentRunState::Idle, Some(elapsed)) => format!("Ready · {elapsed}"),
+                (AgentRunState::Idle, None) => String::from("Ready"),
+                (AgentRunState::Connecting, None) => String::from("Connecting…"),
+                (AgentRunState::Working, None) => String::from("Working…"),
+                (AgentRunState::WaitingForApproval, None) => String::from("Approval Needed"),
+                (AgentRunState::Error, _) => String::from("Error"),
+            }
+        });
         let state_label = if queued_count == 0 {
             base_state_label
         } else {
@@ -273,7 +283,7 @@ impl AgentPanelView {
         let total_num = usage.total_tokens();
         let has_tokens = total_num > 0 || usage.context_fill_percent().is_some();
         let has_limits = !usage.quota_windows.is_empty();
-        if !has_tokens && !has_limits && !session.state.provider.supports_native_quota() {
+        if !has_tokens && !has_limits && !session.state.provider.supports_quota() {
             return None;
         }
 
@@ -338,7 +348,7 @@ impl AgentPanelView {
             .px_1()
             .child(left);
 
-        if session.state.provider.supports_native_quota() {
+        if session.state.provider.supports_quota() {
             row = row.child(
                 Button::new(("session-refresh-usage", local_id))
                     .xsmall()

@@ -269,7 +269,10 @@ fn spawn_mock_session(
         codex_network_access: true,
         oneshot_text: false,
         unattended: false,
-        extra_env: Vec::new(),
+        extra_env: vec![(
+            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
+            String::from("1"),
+        )],
         restore_cwd: None,
     })
 }
@@ -491,7 +494,10 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
             codex_network_access: true,
             oneshot_text: false,
             unattended: false,
-            extra_env: Vec::new(),
+            extra_env: vec![(
+                String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
+                String::from("1"),
+            )],
             restore_cwd: None,
         })?;
 
@@ -576,7 +582,10 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         codex_network_access: true,
         oneshot_text: false,
         unattended: false,
-        extra_env: Vec::new(),
+        extra_env: vec![(
+            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
+            String::from("1"),
+        )],
         restore_cwd: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);

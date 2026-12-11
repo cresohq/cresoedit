@@ -122,6 +122,12 @@ export const api = {
       { method: "POST", body: { task_id: taskId } },
     );
   },
+  cancelUsageLimitContinue(workspaceId, chatId) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/usage-limit/cancel`,
+      { method: "POST" },
+    );
+  },
   respondPermission(workspaceId, chatId, requestId, optionId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/permission`,

@@ -15,9 +15,19 @@ pub struct UsageWindow {
 }
 
 impl UsageWindow {
-    /// Returns a compact short window tag (`"5h"`, `"7d"`, etc.) for the chat footer.
+    /// Returns a compact short window tag (`"5h"`, `"7d"`, `"Opus 7d"`, etc.) for the chat footer.
     pub fn short_label(&self) -> &str {
-        self.label.split_whitespace().next().unwrap_or(&self.label)
+        let trimmed = self.label.trim();
+        let stripped = trimmed
+            .strip_suffix(" Window")
+            .or_else(|| trimmed.strip_suffix(" Limit"))
+            .unwrap_or(trimmed)
+            .trim();
+        if stripped.is_empty() {
+            trimmed
+        } else {
+            stripped
+        }
     }
 
     /// Reset time as Unix seconds, when the provider reported a parseable one.
@@ -65,7 +75,7 @@ impl UsageWindow {
     }
 }
 
-fn parse_reset_epoch_secs(raw: &str) -> Option<u64> {
+pub(crate) fn parse_reset_epoch_secs(raw: &str) -> Option<u64> {
     if let Some(num) = raw
         .parse::<u64>()
         .ok()
@@ -89,32 +99,61 @@ fn fractional_epoch_seconds(value: f64) -> Option<u64> {
     Some(value.to_u64().unwrap_or(u64::MAX))
 }
 
-/// Parses an RFC-3339 / ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ` or with fractional seconds).
+/// Parses an RFC-3339 / ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SSZ`, fractional seconds,
+/// or explicit `+HH:MM` / `-HH:MM` / `+HHMM` / `-HHMM` UTC offset).
 fn parse_iso8601_utc_secs(raw: &str) -> Option<u64> {
-    let trimmed = raw.strip_suffix('Z').or_else(|| raw.strip_suffix('z'))?;
-    let (date_part, time_full) = trimmed
-        .split_once('T')
-        .or_else(|| trimmed.split_once(' '))?;
-    let time_part = time_full.split('.').next()?;
+    let (date_part, time_with_tz) = raw.split_once('T').or_else(|| raw.split_once(' '))?;
+    let (time_and_frac, tz_offset_secs) = split_iso8601_timezone(time_with_tz)?;
+    let time_part = time_and_frac.split('.').next()?;
     let mut date_it = date_part.split('-');
     let year: i64 = date_it.next()?.parse().ok()?;
     let month: u32 = date_it.next()?.parse().ok()?;
     let day: u32 = date_it.next()?.parse().ok()?;
     let mut time_it = time_part.split(':');
-    let hour: u64 = time_it.next()?.parse().ok()?;
-    let minute: u64 = time_it.next()?.parse().ok()?;
-    let second: u64 = time_it.next()?.parse().ok()?;
+    let hour: i64 = time_it.next()?.parse().ok()?;
+    let minute: i64 = time_it.next()?.parse().ok()?;
+    let second: i64 = time_it.next()?.parse().ok()?;
     if !(1..=12).contains(&month)
         || !(1..=31).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 60
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=60).contains(&second)
     {
         return None;
     }
     let days_since_epoch = civil_days_from_unix_epoch(year, month, day)?;
-    let secs = u64::try_from(days_since_epoch).ok()?;
-    Some(secs * 86_400 + hour * 3600 + minute * 60 + second)
+    let local_secs = days_since_epoch
+        .checked_mul(86_400)?
+        .checked_add(hour * 3600 + minute * 60 + second)?;
+    let utc_secs = local_secs.checked_sub(tz_offset_secs)?;
+    u64::try_from(utc_secs).ok()
+}
+
+fn split_iso8601_timezone(time_with_tz: &str) -> Option<(&str, i64)> {
+    if let Some(stripped) = time_with_tz
+        .strip_suffix('Z')
+        .or_else(|| time_with_tz.strip_suffix('z'))
+    {
+        return Some((stripped, 0));
+    }
+    let sign_pos = time_with_tz.rfind(['+', '-'])?;
+    let (time_part, tz_part) = time_with_tz.split_at(sign_pos);
+    let sign = if tz_part.starts_with('-') { -1 } else { 1 };
+    let digits = tz_part.get(1..)?;
+    let (hours, minutes) = if let Some((h, m)) = digits.split_once(':') {
+        (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?)
+    } else if digits.len() == 4 {
+        (
+            digits.get(0..2)?.parse::<i64>().ok()?,
+            digits.get(2..4)?.parse::<i64>().ok()?,
+        )
+    } else {
+        return None;
+    };
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    Some((time_part, sign * (hours * 3600 + minutes * 60)))
 }
 
 /// Howard Hinnant's civil-from-days inverse algorithm (days since 1970-01-01).
@@ -146,7 +185,7 @@ pub struct UsageSnapshot {
     pub context_window_tokens: Option<u64>,
     /// Active subscription plan / tier label, if reported.
     pub plan_label: Option<String>,
-    /// Account-level rolling quota windows (populated natively by Codex).
+    /// Account-level rolling quota windows (Codex RPC, Antigravity CLI, Claude/Cursor/Copilot/Grok/OpenCode APIs).
     pub quota_windows: Vec<UsageWindow>,
 }
 
@@ -207,96 +246,4 @@ fn format_scaled_tokens(tokens: u64, scale: f64, suffix: char) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exhausted_until_uses_full_windows_only() {
-        let window = |used: f32, reset: &str| UsageWindow {
-            label: String::from("5h"),
-            used_percent: used,
-            reset_at: Some(reset.to_owned()),
-        };
-        let mut usage = UsageSnapshot {
-            quota_windows: vec![window(100.0, "1700000000"), window(40.0, "1800000000")],
-            ..UsageSnapshot::default()
-        };
-        assert_eq!(usage.exhausted_until(), Some(1_700_000_000));
-        usage.quota_windows.clear();
-        assert_eq!(usage.exhausted_until(), None);
-    }
-
-    #[test]
-    fn formats_rate_limit_reset_countdowns_from_epoch_and_iso() {
-        let win_epoch = UsageWindow {
-            label: String::from("5h Window"),
-            used_percent: 25.0,
-            reset_at: Some(String::from("1700007200")),
-        };
-        assert_eq!(win_epoch.short_label(), "5h");
-        assert_eq!(
-            win_epoch.format_reset_countdown_from(1_700_000_000),
-            Some(String::from("2h"))
-        );
-
-        let win_iso = UsageWindow {
-            label: String::from("7d Limit"),
-            used_percent: 40.0,
-            reset_at: Some(String::from("1970-01-03T04:00:00Z")),
-        };
-        assert_eq!(
-            win_iso.format_reset_countdown_from(0),
-            Some(String::from("2d 4h"))
-        );
-    }
-
-    #[test]
-    fn parses_numeric_timestamps_with_fractional_values_and_saturation() {
-        assert_eq!(parse_reset_epoch_secs("1700007200.75"), Some(1_700_007_200));
-        assert_eq!(
-            parse_reset_epoch_secs("1.700007200123e12"),
-            Some(1_700_007_200)
-        );
-        assert_eq!(parse_reset_epoch_secs("32503680000"), Some(32_503_680_000));
-        assert_eq!(parse_reset_epoch_secs("0.5"), Some(0));
-        assert_eq!(parse_reset_epoch_secs("1e30"), Some(u64::MAX / 1000));
-        for invalid in ["-1.5", "-0.0", "NaN", "inf", "not a timestamp"] {
-            assert_eq!(parse_reset_epoch_secs(invalid), None);
-        }
-    }
-
-    #[test]
-    fn context_fill_prefers_active_usage_and_caps_the_percentage() {
-        let mut usage = UsageSnapshot {
-            input_tokens: 20,
-            output_tokens: 5,
-            context_window_tokens: Some(100),
-            ..UsageSnapshot::default()
-        };
-        assert_eq!(
-            usage.context_fill_percent().map(f32::to_bits),
-            Some(25.0_f32.to_bits())
-        );
-        usage.context_used_tokens = Some(50);
-        assert_eq!(
-            usage.context_fill_percent().map(f32::to_bits),
-            Some(50.0_f32.to_bits())
-        );
-        usage.context_used_tokens = Some(u64::MAX);
-        assert_eq!(
-            usage.context_fill_percent().map(f32::to_bits),
-            Some(100.0_f32.to_bits())
-        );
-        usage.context_window_tokens = Some(0);
-        assert_eq!(usage.context_fill_percent(), None);
-    }
-
-    #[test]
-    fn formats_token_counts_at_unit_boundaries() {
-        assert_eq!(UsageSnapshot::format_tokens(999), "999");
-        assert_eq!(UsageSnapshot::format_tokens(1_000), "1.0k");
-        assert_eq!(UsageSnapshot::format_tokens(12_449), "12.4k");
-        assert_eq!(UsageSnapshot::format_tokens(1_000_000), "1.0M");
-        assert_eq!(UsageSnapshot::format_tokens(u64::MAX), "18446744073709.6M");
-    }
-}
+mod tests;

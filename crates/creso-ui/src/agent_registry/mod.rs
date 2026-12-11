@@ -24,6 +24,7 @@ pub(crate) mod runtime;
 mod scheduled;
 pub(crate) mod snapshot;
 pub(crate) mod unattended;
+mod usage_limit;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -65,6 +66,7 @@ pub(crate) struct AgentRegistry {
     dormant_seq: u64,
     pump_task: Option<Task<()>>,
     timer_task: Option<Task<()>>,
+    usage_limit_timer_task: Option<Task<()>>,
     desktop_panels: HashMap<u64, WeakEntity<AgentPanelView>>,
     /// Terminal tabs that follow a background command, waiting for its end.
     pub(super) background_follows: BackgroundFollows,
@@ -110,6 +112,7 @@ impl AgentRegistry {
             dormant_seq: 1_000_000,
             pump_task: Some(pump_task),
             timer_task: None,
+            usage_limit_timer_task: None,
             desktop_panels: HashMap::new(),
             background_follows: BackgroundFollows::default(),
         });
@@ -218,6 +221,7 @@ impl AgentRegistry {
                 }
             }
         });
+        Self::reschedule_usage_limit_timer(cx);
         Self::ensure_working_timer_running(cx);
         Self::notify_workspace_windows(&canonical, cx);
         res
@@ -523,15 +527,22 @@ impl AgentRegistry {
         }
     }
 
-    /// Triggers a usage refresh on connected Codex sessions matching `profile_id`.
-    pub(crate) fn refresh_codex_usage_for_profile(profile_id: &str, cx: &App) {
+    /// Triggers a usage refresh on connected sessions matching `provider` and `profile_id`.
+    pub(crate) fn refresh_usage_for_profile(
+        provider: creso_agents::ProviderId,
+        profile_id: &str,
+        cx: &App,
+    ) {
         if !cx.has_global::<Self>() {
             return;
         }
         let reg = cx.global::<Self>();
         for rt in reg.workspaces.values() {
             for s in &rt.sessions {
-                if s.hub_connected && s.profile_id.as_deref() == Some(profile_id) {
+                if s.hub_connected
+                    && s.provider == provider
+                    && s.profile_id.as_deref() == Some(profile_id)
+                {
                     let _ = reg.hub.refresh_usage(s.local_id);
                 }
             }
@@ -572,6 +583,7 @@ impl AgentRegistry {
             reg.persistence.flush_pending();
             reg.pump_task = None;
             reg.timer_task = None;
+            reg.usage_limit_timer_task = None;
             reg.hub.shutdown_all();
             reg.archive_connections.clear();
             reg.workspaces.clear();

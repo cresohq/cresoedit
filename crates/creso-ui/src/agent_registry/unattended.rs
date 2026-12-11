@@ -40,10 +40,17 @@ pub(crate) struct TurnEnd {
 
 type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut App)>;
 
+struct TurnWatcher {
+    callback: TurnCallback,
+    /// Creso Pilot runs its own usage-limit retry/fallback machine instead of ordinary chat
+    /// wait-and-`continue`.
+    handles_usage_limit: bool,
+}
+
 /// One-shot callbacks keyed by chat id. Only exists once a feature registered a watcher.
 #[derive(Default)]
 pub(crate) struct TurnWatchers {
-    by_chat: HashMap<String, TurnCallback>,
+    by_chat: HashMap<String, TurnWatcher>,
 }
 
 impl Global for TurnWatchers {}
@@ -298,8 +305,30 @@ impl AgentRegistry {
     }
 
     /// Calls `callback` once when the chat's turn ends (finished, failed, or CLI exited).
+    ///
+    /// Non-Pilot callers (e.g. PR review, PR merge fix) share the ordinary usage-limit
+    /// wait-and-`continue` path and stay registered until the continued turn finishes.
     pub(crate) fn watch_turn_end(
         chat_id: String,
+        callback: impl FnOnce(TurnEnd, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        Self::register_turn_watcher(chat_id, false, callback, cx);
+    }
+
+    /// Calls `callback` once when a Creso Pilot chat's turn ends. Pilot manages its own
+    /// usage-limit retry and provider fallback, so ordinary chat auto-continue stays out of it.
+    pub(crate) fn watch_pilot_turn_end(
+        chat_id: String,
+        callback: impl FnOnce(TurnEnd, &mut App) + 'static,
+        cx: &mut App,
+    ) {
+        Self::register_turn_watcher(chat_id, true, callback, cx);
+    }
+
+    fn register_turn_watcher(
+        chat_id: String,
+        handles_usage_limit: bool,
         callback: impl FnOnce(TurnEnd, &mut App) + 'static,
         cx: &mut App,
     ) {
@@ -307,8 +336,21 @@ impl AgentRegistry {
             cx.set_global(TurnWatchers::default());
         }
         cx.update_global::<TurnWatchers, _>(|watchers, _| {
-            watchers.by_chat.insert(chat_id, Box::new(callback));
+            watchers.by_chat.insert(
+                chat_id,
+                TurnWatcher {
+                    callback: Box::new(callback),
+                    handles_usage_limit,
+                },
+            );
         });
+    }
+
+    /// `true` when `chat_id` is currently watched by Creso Pilot's own retry machine.
+    pub(super) fn is_pilot_watched_chat(chat_id: &str, cx: &App) -> bool {
+        cx.try_global::<TurnWatchers>()
+            .and_then(|watchers| watchers.by_chat.get(chat_id))
+            .is_some_and(|watcher| watcher.handles_usage_limit)
     }
 
     /// Drops a pending turn callback.
@@ -338,21 +380,22 @@ impl AgentRegistry {
             return;
         }
         let now = SystemTime::now();
-        let Some(session) = cx
+        let Some((session, handles_usage_limit)) = cx
             .global::<Self>()
             .workspaces
             .get(canonical_cwd)
             .and_then(|rt| rt.session(local_id))
-            .filter(|session| {
+            .and_then(|session| {
                 cx.global::<TurnWatchers>()
                     .by_chat
-                    .contains_key(&session.chat_id)
+                    .get(&session.chat_id)
+                    .map(|watcher| (session, watcher.handles_usage_limit))
             })
         else {
             return;
         };
         let wakeup_deadline = wakeup_only_deadline(session, now);
-        let Some(end) = turn_end_of(session, error, cancelled, now) else {
+        let Some(end) = turn_end_of(session, error, cancelled, handles_usage_limit, now) else {
             // The agent waits for its own wake-up: check again once that wake-up stops counting,
             // so the watcher fires even if the wake-up never comes.
             if let Some(deadline) = wakeup_deadline {
@@ -361,10 +404,10 @@ impl AgentRegistry {
             return;
         };
         let (chat_id, end) = end;
-        let callback =
+        let watcher =
             cx.update_global::<TurnWatchers, _>(|watchers, _| watchers.by_chat.remove(&chat_id));
-        if let Some(callback) = callback {
-            callback(end, cx);
+        if let Some(watcher) = watcher {
+            (watcher.callback)(end, cx);
         }
     }
 
@@ -407,8 +450,13 @@ fn turn_end_of(
     session: &AgentSessionState,
     error: Option<String>,
     cancelled: bool,
+    handles_usage_limit: bool,
     now: SystemTime,
 ) -> Option<(String, TurnEnd)> {
+    // Non-Pilot watched chats (e.g. PR review) stay pending while waiting for a usage-limit reset.
+    if !handles_usage_limit && session.usage_limit_continue.is_some() && !cancelled {
+        return None;
+    }
     let failed = error.is_some() || session.run_state == AgentRunState::Error;
     let waiting = session.run_state.is_busy() || session.background.keeps_alive(now);
     if waiting && !failed && !cancelled {

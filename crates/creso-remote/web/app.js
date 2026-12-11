@@ -897,10 +897,11 @@ function renderChatList(container, chats, isArchive) {
       `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}`,
     );
 
+    const waitingUsageLimit = !isArchive && chat.usage_limit_continue_at_secs != null;
     const top = el("div", "chat-card-top");
     top.append(el("div", "chat-card-title", chat.title || "Untitled chat"));
     if (!isArchive) {
-      top.append(buildRunStatePill(chat.run_state, needsApproval));
+      top.append(buildRunStatePill(chat.run_state, needsApproval, waitingUsageLimit));
     }
 
     const meta = el("div", "chat-card-meta");
@@ -909,11 +910,20 @@ function renderChatList(container, chats, isArchive) {
       meta.append(el("span", "chip", chat.selected_model));
     }
     meta.append(el("span", "", `${chat.message_count} msg`));
+    if (waitingUsageLimit) {
+      meta.append(
+        el(
+          "span",
+          "usage-limit-badge",
+          `Continues ${formatScheduledSendAt(chat.usage_limit_continue_at_secs)}`,
+        ),
+      );
+    }
     const background = isArchive ? null : buildBackgroundBadge(chat);
     if (background) meta.append(background);
 
     card.append(top, meta);
-    if (chat.last_error) {
+    if (chat.last_error && !waitingUsageLimit) {
       card.append(el("div", "error-banner", chat.last_error));
     }
     card.addEventListener("click", () => openChatView(chat.workspace_id, chat.chat_id));
@@ -1083,7 +1093,13 @@ function renderChatInto(container, showBackButton) {
 
   const actions = el("div", "top-bar-actions");
   if (!isArchived) {
-    actions.append(buildRunStatePill(summary.run_state, needsApproval));
+    actions.append(
+      buildRunStatePill(
+        summary.run_state,
+        needsApproval,
+        summary.usage_limit_continue_at_secs != null,
+      ),
+    );
     const optBtn = el("button", "icon-btn");
     optBtn.append(svgIcon("sliders"));
     optBtn.title = "Model & Options";
@@ -1154,6 +1170,12 @@ function renderChatInto(container, showBackButton) {
   fillApprovalSlot(approvalContainer, workspaceId, chatId, detail);
   container.append(approvalContainer);
 
+  // Usage-limit auto-continue strip (empty when not waiting)
+  const usageLimitSlot = el("div");
+  usageLimitSlot.id = "chat-usage-limit-slot";
+  if (!isArchived) fillUsageLimitSlot(usageLimitSlot, detail);
+  container.append(usageLimitSlot);
+
   // Background tasks and wake-up of the agent (empty when there are none)
   const backgroundSlot = el("div");
   backgroundSlot.id = "chat-background-slot";
@@ -1205,6 +1227,11 @@ function renderChatTimelineOnly() {
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
 
+  const usageLimitSlot = document.getElementById("chat-usage-limit-slot");
+  if (usageLimitSlot && !detail.summary.archived) {
+    fillUsageLimitSlot(usageLimitSlot, detail);
+  }
+
   const backgroundSlot = document.getElementById("chat-background-slot");
   if (backgroundSlot && !detail.summary.archived) {
     fillBackgroundSlot(backgroundSlot, detail, backgroundActions());
@@ -1219,7 +1246,13 @@ function renderChatTimelineOnly() {
   const pill = document.querySelector(".top-bar .status-pill");
   if (pill) {
     const needsApproval = Boolean(detail.pending_permission || detail.pending_plan);
-    pill.replaceWith(buildRunStatePill(detail.summary.run_state, needsApproval));
+    pill.replaceWith(
+      buildRunStatePill(
+        detail.summary.run_state,
+        needsApproval,
+        detail.summary.usage_limit_continue_at_secs != null,
+      ),
+    );
   }
   const subtitle = document.querySelector(".top-bar-subtitle");
   if (subtitle) {
@@ -1229,7 +1262,9 @@ function renderChatTimelineOnly() {
   }
   const cancelBtn = document.getElementById("composer-cancel-btn");
   if (cancelBtn) {
-    cancelBtn.hidden = !isBusyState(detail.summary.run_state);
+    cancelBtn.hidden =
+      !isBusyState(detail.summary.run_state) &&
+      detail.summary.usage_limit_continue_at_secs == null;
   }
 
   if (state.chatAutoScroll) {
@@ -1244,7 +1279,12 @@ function fillChatTimeline(container, detail) {
   container.replaceChildren();
   const messages = detail.messages || [];
   const connectingPrompt = detail.queue_items?.find((item) => item.id === detail.connecting_prompt_id);
-  if (messages.length === 0 && !connectingPrompt && !detail.summary.last_error) {
+  if (
+    messages.length === 0 &&
+    !connectingPrompt &&
+    !detail.summary.last_error &&
+    detail.summary.usage_limit_continue_at_secs == null
+  ) {
     container.append(el("div", "empty-state", "Send a prompt below to start chatting."));
     return;
   }
@@ -1356,7 +1396,7 @@ function fillChatTimeline(container, detail) {
   if (connectingPrompt) {
     container.append(buildConnectingPrompt(connectingPrompt));
   }
-  if (detail.summary.last_error) {
+  if (detail.summary.last_error && detail.summary.usage_limit_continue_at_secs == null) {
     container.append(el("div", "error-banner", detail.summary.last_error));
   }
 }
@@ -1948,6 +1988,59 @@ function fillQueueSlot(container, detail) {
   strip.scrollTop = scrollTop;
 }
 
+function fillUsageLimitSlot(container, detail) {
+  const chat = state.openChat;
+  const continueAtSecs = detail.summary?.usage_limit_continue_at_secs ?? null;
+  const lastError = detail.summary?.last_error || "";
+  const cancelling = Boolean(chat?.cancellingUsageLimit);
+  const key = JSON.stringify([continueAtSecs, lastError, cancelling]);
+  if (queueRenderKeys.get(container) === key) return;
+  queueRenderKeys.set(container, key);
+
+  container.replaceChildren();
+  if (continueAtSecs == null) {
+    if (chat) chat.cancellingUsageLimit = false;
+    return;
+  }
+
+  const strip = el("div", "usage-limit-strip");
+  strip.setAttribute("role", "status");
+  const header = el("div", "usage-limit-header");
+  header.append(el("span", "", "Usage limit reached"));
+
+  const cancel = el(
+    "button",
+    "btn btn-sm btn-secondary queue-action",
+    cancelling ? "Cancelling…" : "Cancel",
+  );
+  cancel.type = "button";
+  cancel.disabled = cancelling;
+  cancel.setAttribute("aria-label", "Cancel automatic continue after usage limit reset");
+  cancel.addEventListener("click", async () => {
+    if (!chat || chat.cancellingUsageLimit) return;
+    chat.cancellingUsageLimit = true;
+    fillUsageLimitSlot(container, chat.detail);
+    try {
+      await api.cancelUsageLimitContinue(chat.workspaceId, chat.chatId);
+    } catch (err) {
+      chat.cancellingUsageLimit = false;
+      if (state.openChat === chat) {
+        fillUsageLimitSlot(container, chat.detail);
+      }
+      showToast(err.message, "error");
+    }
+  });
+  header.append(cancel);
+  strip.append(header);
+
+  const when = formatScheduledSendAt(continueAtSecs);
+  strip.append(el("div", "usage-limit-detail", `Will send continue after ${when}.`));
+  if (lastError) {
+    strip.append(el("div", "usage-limit-error", lastError));
+  }
+  container.append(strip);
+}
+
 function fillScheduledSlot(container, detail) {
   const chat = state.openChat;
   const items = detail.scheduled_items || [];
@@ -2220,7 +2313,9 @@ function buildComposer(workspaceId, chatId, detail) {
   const cancelBtn = el("button", "btn btn-danger", "Stop");
   cancelBtn.id = "composer-cancel-btn";
   cancelBtn.type = "button";
-  cancelBtn.hidden = !isBusyState(detail.summary.run_state);
+  cancelBtn.hidden =
+    !isBusyState(detail.summary.run_state) &&
+    detail.summary.usage_limit_continue_at_secs == null;
   cancelBtn.addEventListener("click", async () => {
     await api.cancelTurn(workspaceId, chatId).catch((err) => showToast(err.message, "error"));
   });
@@ -2589,18 +2684,24 @@ function updateConnDot() {
   }
 }
 
-function buildRunStatePill(runState, needsApproval) {
-  const effective = needsApproval ? "waiting_for_approval" : runState || "idle";
+function buildRunStatePill(runState, needsApproval, waitingUsageLimit = false) {
+  const effective = needsApproval
+    ? "waiting_for_approval"
+    : waitingUsageLimit
+      ? "waiting_for_approval"
+      : runState || "idle";
   const label =
-    effective === "waiting_for_approval"
+    needsApproval
       ? "Approval"
-      : effective === "working"
-        ? "Working"
-        : effective === "connecting"
-          ? "Starting"
-          : effective === "error"
-            ? "Error"
-            : "Idle";
+      : waitingUsageLimit
+        ? "Waiting"
+        : effective === "working"
+          ? "Working"
+          : effective === "connecting"
+            ? "Starting"
+            : effective === "error"
+              ? "Error"
+              : "Idle";
   const pill = el("span", `status-pill ${effective}`);
   pill.append(el("span", "status-dot"), el("span", "", label));
   return pill;
