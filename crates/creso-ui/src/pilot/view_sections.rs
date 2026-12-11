@@ -20,6 +20,8 @@ use crate::pull_requests::model::Tone;
 use crate::pull_requests::ui::{badge, card, hint_row, muted, section_title};
 
 const RESULTS_SHOWN: usize = 20;
+/// Queued issues listed at first and added per "Show more".
+pub(super) const QUEUE_PAGE: usize = 25;
 
 const RETRY_TOOLTIP: &str =
     "Queue again, first in line: the agent continues its chat, finishes the issue, and reports";
@@ -163,9 +165,25 @@ impl PilotView {
             return section.child(muted(text, cx));
         }
         let settings = pilot.settings.clone().unwrap_or_default();
-        for entry in &pilot.queue {
+        let shown = self.queue_shown.min(pilot.queue.len());
+        for entry in pilot.queue.iter().take(shown) {
             let retry = pilot.retries.contains_key(&entry.issue.number);
             section = section.child(self.render_queue_row(entry, &settings, retry, cx));
+        }
+        let more = pilot.queue.len() - shown;
+        if more > 0 {
+            section = section.child(
+                div().flex().flex_row().child(
+                    Button::new("pilot-queue-more")
+                        .xsmall()
+                        .ghost()
+                        .label(format!("Show more ({more})"))
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.queue_shown += QUEUE_PAGE;
+                            cx.notify();
+                        })),
+                ),
+            );
         }
         section
     }

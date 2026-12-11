@@ -1,8 +1,39 @@
 //! Desktop notifications through the OS (`osascript` on macOS, `notify-send` elsewhere).
 
+use std::io;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use tracing::debug;
+use tracing::{debug, warn};
+
+/// Set once a missing notification program has been reported at `warn`.
+static MISSING_PROGRAM_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// How a failed start of the notification program is logged.
+#[derive(Debug, PartialEq, Eq)]
+enum FailureLog {
+    /// First time the program was not found: tell the user how to get it.
+    WarnMissing,
+    /// Already reported, or another error: `debug` only.
+    Debug,
+}
+
+fn failure_log(kind: io::ErrorKind, warned: &AtomicBool) -> FailureLog {
+    if kind == io::ErrorKind::NotFound && !warned.swap(true, Ordering::Relaxed) {
+        FailureLog::WarnMissing
+    } else {
+        FailureLog::Debug
+    }
+}
+
+/// Hint for installing the notification program on this OS.
+const fn install_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "osascript is part of macOS"
+    } else {
+        "install libnotify-bin (Debian/Ubuntu) or libnotify (Arch, Fedora)"
+    }
+}
 
 /// Program and arguments that show a notification on this OS.
 pub(crate) fn notification_command(title: &str, body: &str) -> (String, Vec<String>) {
@@ -45,13 +76,47 @@ pub fn send_desktop_notification(title: &str, body: &str) {
         .stderr(Stdio::null())
         .status();
     if let Err(err) = result {
-        debug!(%err, program, "Desktop notification failed");
+        match failure_log(err.kind(), &MISSING_PROGRAM_WARNED) {
+            FailureLog::WarnMissing => warn!(
+                program,
+                hint = install_hint(),
+                "Desktop notifications are off: the notification program was not found"
+            ),
+            FailureLog::Debug => debug!(%err, program, "Desktop notification failed"),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{applescript_escape, notification_command};
+    use std::io::ErrorKind;
+    use std::sync::atomic::AtomicBool;
+
+    use super::{FailureLog, applescript_escape, failure_log, notification_command};
+
+    #[test]
+    fn warns_about_a_missing_program_only_once() {
+        let warned = AtomicBool::new(false);
+        assert_eq!(
+            failure_log(ErrorKind::NotFound, &warned),
+            FailureLog::WarnMissing
+        );
+        assert_eq!(failure_log(ErrorKind::NotFound, &warned), FailureLog::Debug);
+        assert_eq!(failure_log(ErrorKind::NotFound, &warned), FailureLog::Debug);
+    }
+
+    #[test]
+    fn other_errors_stay_at_debug_and_keep_the_warning() {
+        let warned = AtomicBool::new(false);
+        assert_eq!(
+            failure_log(ErrorKind::PermissionDenied, &warned),
+            FailureLog::Debug
+        );
+        assert_eq!(
+            failure_log(ErrorKind::NotFound, &warned),
+            FailureLog::WarnMissing
+        );
+    }
 
     #[test]
     fn escapes_quotes_and_backslashes() {
