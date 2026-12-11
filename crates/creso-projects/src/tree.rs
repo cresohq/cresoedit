@@ -1,5 +1,6 @@
 //! Quick Open file indexing, Explorer directory listings, and safe filesystem operations.
 
+mod case_rename;
 mod explorer;
 mod file_create;
 mod import;
@@ -203,6 +204,9 @@ pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, Projec
 
 /// Renames an existing file, symlink, or directory within the same parent folder.
 ///
+/// A rename that only changes the letter case (`readme.md` -> `README.md`) is allowed on
+/// case-insensitive volumes, where the new spelling already resolves to the same entry.
+///
 /// # Errors
 ///
 /// Returns [`ProjectError`] if `new_name` is invalid, target exists, or rename fails.
@@ -212,7 +216,7 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
         .parent()
         .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;
     let target = parent.join(clean);
-    if entry_exists(&target) {
+    if entry_exists(&target) && !case_rename::is_case_only_rename(from, &target) {
         return Err(ProjectError::AlreadyExists(target));
     }
     fs::rename(from, &target)?;
@@ -385,7 +389,8 @@ fn duplicate_path(parent: &Path, source_name: &str, is_dir: bool, attempt: usize
 /// Moves `from` to exact destination path `to` strictly within `project_root` (used by sidebar
 /// Undo/Redo for renames and moves).
 ///
-/// Symlinks are moved as symlinks without following their target.
+/// Symlinks are moved as symlinks without following their target. A move that only changes the
+/// letter case of the name in the same folder is allowed on case-insensitive volumes.
 ///
 /// # Errors
 ///
@@ -400,7 +405,8 @@ pub fn move_entry_exact(from: &Path, to: &Path, project_root: &Path) -> Result<(
     if meta.is_dir() && resolved_to.starts_with(&resolved_from) {
         return Err(ProjectError::InvalidDirectory(resolved_to));
     }
-    if entry_exists(&resolved_to) {
+    if entry_exists(&resolved_to) && !case_rename::is_case_only_rename(&resolved_from, &resolved_to)
+    {
         return Err(ProjectError::AlreadyExists(resolved_to));
     }
     if let Some(parent) = resolved_to.parent() {

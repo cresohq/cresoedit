@@ -552,3 +552,79 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
     assert!(!outside.join("escaped.txt").exists());
     Ok(())
 }
+
+/// Returns `true` when `dir` lives on a case-insensitive volume (the macOS default).
+fn is_case_insensitive(dir: &std::path::Path) -> Result<bool, Box<dyn Error>> {
+    let probe = dir.join("case-probe.txt");
+    fs::write(&probe, "")?;
+    let insensitive = fs::symlink_metadata(dir.join("CASE-PROBE.txt")).is_ok();
+    fs::remove_file(&probe)?;
+    Ok(insensitive)
+}
+
+fn listed_names(dir: &std::path::Path) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut names = fs::read_dir(dir)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<Vec<_>, std::io::Error>>()?;
+    names.sort();
+    Ok(names)
+}
+
+#[test]
+fn case_only_rename_and_its_undo_work_on_case_insensitive_volumes() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?.join("repo");
+    fs::create_dir_all(root.join("src"))?;
+    if !is_case_insensitive(&root)? {
+        // A case-sensitive volume never sees the new spelling as an existing entry.
+        return Ok(());
+    }
+    let lower = root.join("readme.md");
+    fs::write(&lower, "hello")?;
+
+    let renamed = rename_entry(&lower, "README.md")?;
+    assert_eq!(renamed, root.join("README.md"));
+    assert_eq!(listed_names(&root)?, ["README.md", "src"]);
+    assert_eq!(fs::read_to_string(&renamed)?, "hello");
+
+    // Sidebar undo moves the entry back to its exact old spelling.
+    move_entry_exact(&renamed, &lower, &root)?;
+    assert_eq!(listed_names(&root)?, ["readme.md", "src"]);
+
+    // Folders rename the same way.
+    let dir = rename_entry(&root.join("src"), "Src")?;
+    assert_eq!(listed_names(&root)?, ["Src", "readme.md"]);
+    move_entry_exact(&dir, &root.join("src"), &root)?;
+    assert_eq!(listed_names(&root)?, ["readme.md", "src"]);
+    Ok(())
+}
+
+#[test]
+fn rename_onto_a_different_existing_entry_is_still_rejected() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?.join("repo");
+    fs::create_dir_all(&root)?;
+    let notes = root.join("notes.md");
+    let readme = root.join("readme.md");
+    fs::write(&notes, "notes")?;
+    fs::write(&readme, "readme")?;
+
+    assert!(matches!(
+        rename_entry(&notes, "readme.md"),
+        Err(crate::ProjectError::AlreadyExists(_))
+    ));
+    if is_case_insensitive(&root)? {
+        // `README.md` resolves to `readme.md`, which is a different file than `notes.md`.
+        assert!(matches!(
+            rename_entry(&notes, "README.md"),
+            Err(crate::ProjectError::AlreadyExists(_))
+        ));
+    }
+    assert!(matches!(
+        move_entry_exact(&notes, &readme, &root),
+        Err(crate::ProjectError::AlreadyExists(_))
+    ));
+    assert_eq!(fs::read_to_string(&notes)?, "notes");
+    assert_eq!(fs::read_to_string(&readme)?, "readme");
+    Ok(())
+}
