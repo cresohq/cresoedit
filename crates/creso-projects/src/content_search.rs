@@ -21,8 +21,7 @@ use filters::compile_patterns;
 pub use filters::{SearchFileFilters, SearchPathFilterError};
 pub use pattern::{SearchOptions, SearchPattern, SearchPatternError};
 pub use replace::{
-    ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, replace_all_in_text,
-    replace_project_text,
+    ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, replace_project_text,
 };
 
 /// Skip files larger than 2 MiB to keep global project search instantaneous.
@@ -32,7 +31,7 @@ const BINARY_PROBE_BYTES: usize = 4096;
 /// Maximum preview characters returned per matching line.
 const MAX_PREVIEW_CHARS: usize = 120;
 
-/// A single matching line discovered by [`search_project_text`].
+/// A single matching line discovered by [`search_project_text_with_progress`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextSearchHit {
     /// Absolute path to the file containing the match.
@@ -67,75 +66,13 @@ struct SearchRun<'a> {
     respect_gitignore: bool,
 }
 
-/// Searches all non-ignored UTF-8 text files under `root` for `query`.
-pub fn search_project_text(
-    root: &Path,
-    query: &str,
-    case_sensitive: bool,
-    max_results: usize,
-) -> TextSearchResult {
-    search_text(
-        SearchRun {
-            root,
-            pattern: SearchPattern::literal(query.trim(), case_sensitive),
-            max_results,
-            include: &GlobSet::empty(),
-            exclude: GlobSet::empty(),
-            respect_gitignore: true,
-        },
-        |_| true,
-    )
-}
-
-/// Searches files matching the include list and none of the exclude list.
+/// Searches the UTF-8 text files under `root` that pass `filters` for `pattern`, invoking
+/// `on_batch` as matches are found.
 ///
-/// Lists are comma-separated globs. Patterns apply at every depth unless prefixed with `./`.
-/// Matching a directory also matches its descendants.
-/// A bare extension such as `.md` is shorthand for `*.md`.
-/// A line number appended to a literal filename, such as `features.md:23`, is optional.
-///
-/// # Errors
-///
-/// Returns the corresponding field error if an include or exclude glob cannot be compiled.
-pub fn search_project_text_filtered(
-    root: &Path,
-    query: &str,
-    case_sensitive: bool,
-    max_results: usize,
-    include: &str,
-    exclude: &str,
-) -> Result<TextSearchResult, SearchPathFilterError> {
-    search_project_text_with_filters(
-        root,
-        query,
-        case_sensitive,
-        max_results,
-        SearchFileFilters {
-            include,
-            exclude,
-            ..SearchFileFilters::default()
-        },
-    )
-}
-
-/// Searches within the specified file patterns and optionally applies Git ignore rules.
-///
-/// # Errors
-///
-/// Returns the corresponding field error if an include or exclude glob cannot be compiled.
-pub fn search_project_text_with_filters(
-    root: &Path,
-    query: &str,
-    case_sensitive: bool,
-    max_results: usize,
-    filters: SearchFileFilters<'_>,
-) -> Result<TextSearchResult, SearchPathFilterError> {
-    let pattern = SearchPattern::literal(query.trim(), case_sensitive);
-    search_project_text_with_progress(root, &pattern, max_results, filters, |_| true)
-}
-
-/// Searches for `pattern` like [`search_project_text_with_filters`], but invokes `on_batch` as
-/// matches are found.
+/// Include and exclude lists are comma-separated globs. Patterns apply at every depth unless
+/// prefixed with `./`. Matching a directory also matches its descendants. A bare extension such
+/// as `.md` is shorthand for `*.md`. A line number appended to a literal filename, such as
+/// `features.md:23`, is optional.
 ///
 /// `on_batch` may be called from walk worker threads. Return `false` to cancel the search early.
 ///

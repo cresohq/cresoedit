@@ -131,11 +131,11 @@ See the [1.4.0 changelog](../CHANGELOG.md#140) for the changes behind these numb
 
 | Operation | Local measurement |
 | --- | ---: |
-| Index the CresoEdit workspace, about 2,000 files with gitignore | ≈81 ms |
-| Search the workspace for `fn scan_project_tree` | ≈104 ms |
-| Read and count lines in a 50 MiB text file | ≈73 ms |
+| Build the Quick Open file list of the CresoEdit workspace with gitignore | ≈18 ms |
+| Search the workspace for `fn scan_project_files` | ≈8 ms |
+| Search a generated tree of 2,000 files (about 64 MiB) | ≈9 ms |
 
-These are debug-build measurements from November 29, 2026; release builds are typically faster. Timings vary with the project, machine, and filesystem cache. Reproduce them with:
+These are debug-build measurements from December 11, 2026 on Linux; release builds are typically faster. Timings vary with the project, machine, and filesystem cache. Reproduce them with:
 
 ```bash
 cargo test --locked -p creso-projects --test perf_smoke -- --ignored --test-threads=1

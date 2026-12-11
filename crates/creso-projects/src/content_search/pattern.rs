@@ -214,8 +214,8 @@ impl SearchPattern {
 
     /// Replaces every match in `text`. Returns the new text and the number of replacements.
     ///
-    /// Without regex and whole-word matching this is [`super::replace_all_in_text`] on the query
-    /// as compiled (not trimmed again).
+    /// Without regex and whole-word matching this is a plain literal replacement of the query as
+    /// compiled (not trimmed again).
     #[must_use]
     pub fn replace_all(&self, text: &str, replacement: &str) -> (String, usize) {
         if let Matcher::Literal {

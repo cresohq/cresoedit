@@ -12,11 +12,11 @@ use tracing::{debug, warn};
 
 use crate::baseline::{GitBaseline, retain_unignored_plain};
 use crate::blobs::BlobStore;
+use crate::compact;
 use crate::error::HistoryError;
 use crate::fsutil::{DiskText, is_untracked_key, read_text, relative_key};
 use crate::log::{self, Record};
 use crate::model::{ClaimSpan, TurnInfo, TurnRef, Version, VersionSource, to_ms};
-use crate::{attribution, compact};
 
 const LOG_FILE: &str = "log.jsonl";
 /// Dirty files beyond this count are not read while seeding (they stay "unknown").
@@ -102,7 +102,7 @@ impl HistoryStore {
     }
 
     /// Limits in effect now (see [`Self::apply_limits`]).
-    pub fn limits(&self) -> HistoryLimits {
+    fn limits(&self) -> HistoryLimits {
         *self.limits.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -378,26 +378,6 @@ impl HistoryStore {
         append(&mut state, &record)?;
         apply_record(&mut state, record);
         Ok(())
-    }
-
-    /// Whether any recorded change is attributed to `turn`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the history cannot be loaded.
-    pub fn turn_has_changes(&self, turn: &TurnRef) -> Result<bool, HistoryError> {
-        let state = self.lock()?;
-        let Some(info) = state.turns.get(turn) else {
-            return Ok(false);
-        };
-        Ok(info.paths.keys().any(|key| {
-            state.files.get(key).is_some_and(|versions| {
-                versions.iter().any(|version| {
-                    attribution::owner(key, version, &state.turns)
-                        == crate::Owner::Turn(turn.clone())
-                })
-            })
-        }))
     }
 
     /// Absolute path of a history key.

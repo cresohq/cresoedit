@@ -19,18 +19,7 @@ use crate::skip::is_always_skipped_entry_name;
 
 /// Counts and applies a literal project-search replacement inside one buffer.
 ///
-/// Case folding matches [`super::search_project_text`]: ASCII-only when `case_sensitive` is false.
-#[must_use]
-pub fn replace_all_in_text(
-    text: &str,
-    query: &str,
-    replacement: &str,
-    case_sensitive: bool,
-) -> (String, usize) {
-    replace_literal(text, query.trim(), replacement, case_sensitive)
-}
-
-/// [`replace_all_in_text`] without trimming `query`.
+/// Case folding is ASCII-only when `case_sensitive` is false, like the search itself.
 pub(super) fn replace_literal(
     text: &str,
     query: &str,

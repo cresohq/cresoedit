@@ -64,12 +64,6 @@ impl EditorConfigFile {
         }
         file
     }
-
-    /// Number of `[glob]` sections.
-    #[must_use]
-    pub const fn section_count(&self) -> usize {
-        self.sections.len()
-    }
 }
 
 #[cfg(test)]
@@ -82,7 +76,7 @@ mod tests {
             "\u{feff}# comment\nroot = TRUE\n\n[*]\nindent_style = Space\n; note\n[*.md]\ntrim_trailing_whitespace=false\n",
         );
         assert!(file.root);
-        assert_eq!(file.section_count(), 2);
+        assert_eq!(file.sections.len(), 2);
         let first = file.sections.first().map(|s| s.properties.clone());
         assert_eq!(
             first,
@@ -104,7 +98,7 @@ mod tests {
         let fits = "b".repeat(super::MAX_SECTION_NAME_CHARS);
         let text = format!("[*]\nindent_size = 2\n[{long}]\nindent_size = 8\n[{fits}]\nx = y\n");
         let file = EditorConfigFile::parse(&text);
-        assert_eq!(file.section_count(), 2);
+        assert_eq!(file.sections.len(), 2);
         assert_eq!(file.sections.first().map(|s| s.properties.len()), Some(1));
         assert!(file.sections.get(1).is_some_and(|s| s.glob.matches(&fits)));
     }

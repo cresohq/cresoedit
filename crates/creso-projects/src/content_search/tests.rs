@@ -7,11 +7,43 @@ use tempfile::tempdir;
 
 use std::collections::HashSet;
 
+use super::replace::replace_literal;
 use super::{
     ReplaceFailureReason, SearchFileFilters, SearchOptions, SearchPathFilterError, SearchPattern,
-    replace_all_in_text, replace_project_text, search_project_text, search_project_text_filtered,
-    search_project_text_with_filters, search_project_text_with_progress,
+    TextSearchResult, replace_project_text, search_project_text_with_progress,
 };
+
+/// Literal search like the project search panel, without progress callbacks.
+fn search_with_filters(
+    root: &Path,
+    query: &str,
+    case_sensitive: bool,
+    max_results: usize,
+    filters: SearchFileFilters<'_>,
+) -> Result<TextSearchResult, SearchPathFilterError> {
+    let pattern = SearchPattern::literal(query.trim(), case_sensitive);
+    search_project_text_with_progress(root, &pattern, max_results, filters, |_| true)
+}
+
+fn search_filtered(
+    root: &Path,
+    query: &str,
+    case_sensitive: bool,
+    max_results: usize,
+    include: &str,
+    exclude: &str,
+) -> Result<TextSearchResult, SearchPathFilterError> {
+    let filters = SearchFileFilters {
+        include,
+        exclude,
+        ..SearchFileFilters::default()
+    };
+    search_with_filters(root, query, case_sensitive, max_results, filters)
+}
+
+fn search(root: &Path, query: &str, case_sensitive: bool, max_results: usize) -> TextSearchResult {
+    search_filtered(root, query, case_sensitive, max_results, "", "").unwrap_or_default()
+}
 
 #[test]
 fn finds_matches_with_line_and_column_and_skips_binary() -> Result<(), Box<dyn Error>> {
@@ -25,13 +57,13 @@ fn finds_matches_with_line_and_column_and_skips_binary() -> Result<(), Box<dyn E
     )?;
     fs::write(root.join("src/binary.bin"), b"\0\x01hello\0\x02")?;
 
-    let insensitive = search_project_text(root, "hello", false, 50);
+    let insensitive = search(root, "hello", false, 50);
     assert_eq!(insensitive.hits.len(), 2);
     assert!(!insensitive.truncated);
     assert_eq!(insensitive.hits.first().map(|h| h.line_number), Some(1));
     assert_eq!(insensitive.hits.first().map(|h| h.column), Some(8));
 
-    let sensitive = search_project_text(root, "Hello", true, 50);
+    let sensitive = search(root, "Hello", true, 50);
     assert_eq!(sensitive.hits.len(), 1);
     assert_eq!(sensitive.hits.first().map(|h| h.line_number), Some(2));
     Ok(())
@@ -42,7 +74,7 @@ fn respects_max_results_cap() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     fs::write(dir.path().join("many.txt"), "match\nmatch\nmatch\n")?;
 
-    let res = search_project_text(dir.path(), "match", false, 2);
+    let res = search(dir.path(), "match", false, 2);
     assert_eq!(res.hits.len(), 2);
     assert!(res.truncated);
     Ok(())
@@ -68,7 +100,7 @@ fn filters_globs_and_directories_before_counting_hits() -> Result<(), Box<dyn Er
         fs::write(path, "match\n")?;
     }
 
-    let result = search_project_text_filtered(
+    let result = search_filtered(
         root,
         "match",
         false,
@@ -88,10 +120,10 @@ fn filters_globs_and_directories_before_counting_hits() -> Result<(), Box<dyn Er
     );
     assert!(!result.truncated);
 
-    let result = search_project_text_filtered(root, "match", false, 50, "*.rs", "")?;
+    let result = search_filtered(root, "match", false, 50, "*.rs", "")?;
     assert_eq!(result.hits.len(), 3);
 
-    let result = search_project_text_filtered(root, "match", false, 50, "", "src")?;
+    let result = search_filtered(root, "match", false, 50, "", "src")?;
     assert_eq!(result.hits.len(), 3);
     assert!(
         result
@@ -106,11 +138,11 @@ fn filters_globs_and_directories_before_counting_hits() -> Result<(), Box<dyn Er
 fn reports_the_field_with_an_invalid_glob() {
     let root = Path::new(".");
     assert!(matches!(
-        search_project_text_filtered(root, "match", false, 5, "*.{rs,txt", ""),
+        search_filtered(root, "match", false, 5, "*.{rs,txt", ""),
         Err(SearchPathFilterError::Include(_))
     ));
     assert!(matches!(
-        search_project_text_filtered(root, "match", false, 5, "", "file["),
+        search_filtered(root, "match", false, 5, "", "file["),
         Err(SearchPathFilterError::Exclude(_))
     ));
 }
@@ -129,7 +161,7 @@ fn accepts_bare_extensions_in_both_filters() -> Result<(), Box<dyn Error>> {
         fs::write(root.join(path), "match\n")?;
     }
 
-    let result = search_project_text_filtered(root, "match", false, 10, ".md, .ts", ".d.ts")?;
+    let result = search_filtered(root, "match", false, 10, ".md, .ts", ".d.ts")?;
     let mut paths: Vec<_> = result
         .hits
         .iter()
@@ -147,7 +179,7 @@ fn accepts_result_paths_with_line_numbers_in_both_filters() -> Result<(), Box<dy
     fs::write(root.join("features.md"), "one\nmatch\n")?;
     fs::write(root.join("README.md"), "match\n")?;
 
-    let included = search_project_text_filtered(root, "match", false, 10, "features.md:2", "")?;
+    let included = search_filtered(root, "match", false, 10, "features.md:2", "")?;
     assert_eq!(included.hits.len(), 1);
     assert_eq!(
         included.hits.first().map(|hit| hit.relative_path.as_str()),
@@ -155,7 +187,7 @@ fn accepts_result_paths_with_line_numbers_in_both_filters() -> Result<(), Box<dy
     );
     assert_eq!(included.hits.first().map(|hit| hit.line_number), Some(2));
 
-    let excluded = search_project_text_filtered(root, "match", false, 10, "", "features.md:2")?;
+    let excluded = search_filtered(root, "match", false, 10, "", "features.md:2")?;
     assert_eq!(excluded.hits.len(), 1);
     assert_eq!(
         excluded.hits.first().map(|hit| hit.relative_path.as_str()),
@@ -174,14 +206,14 @@ fn applies_gitignore_by_default_and_can_show_ignored_files() -> Result<(), Box<d
     fs::write(root.join("ignored/excluded.md"), "match\n")?;
     fs::write(root.join("README.md"), "match\n")?;
 
-    let default = search_project_text_filtered(root, "match", false, 10, "*.md", "")?;
+    let default = search_filtered(root, "match", false, 10, "*.md", "")?;
     assert_eq!(default.hits.len(), 1);
     assert_eq!(
         default.hits.first().map(|hit| hit.relative_path.as_str()),
         Some("README.md")
     );
 
-    let showing_ignored = search_project_text_with_filters(
+    let showing_ignored = search_with_filters(
         root,
         "match",
         false,
@@ -216,7 +248,7 @@ fn search_and_replace_apply_dot_ignore_only_when_respecting_ignore_rules()
         respect_gitignore,
     };
     let searched = |respect: bool| -> Result<Vec<String>, Box<dyn Error>> {
-        let result = search_project_text_with_filters(root, "needle", false, 10, filters(respect))?;
+        let result = search_with_filters(root, "needle", false, 10, filters(respect))?;
         let mut paths: Vec<String> = result
             .hits
             .into_iter()
@@ -248,7 +280,7 @@ fn never_searches_heavy_build_dirs_even_when_gitignore_disabled() -> Result<(), 
     fs::write(root.join("target/debug/hit.md"), "needle\n")?;
     fs::write(root.join("src.md"), "needle\n")?;
 
-    let result = search_project_text_with_filters(
+    let result = search_with_filters(
         root,
         "needle",
         false,
@@ -308,12 +340,12 @@ fn progress_callback_streams_batches_and_can_cancel() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn replace_all_in_text_respects_case_folding() {
-    let (sensitive, count) = replace_all_in_text("Foo foo FOO", "foo", "bar", true);
+fn replace_literal_respects_case_folding() {
+    let (sensitive, count) = replace_literal("Foo foo FOO", "foo", "bar", true);
     assert_eq!(sensitive, "Foo bar FOO");
     assert_eq!(count, 1);
 
-    let (insensitive, count) = replace_all_in_text("Foo foo FOO", "foo", "bar", false);
+    let (insensitive, count) = replace_literal("Foo foo FOO", "foo", "bar", false);
     assert_eq!(insensitive, "bar bar bar");
     assert_eq!(count, 3);
 }

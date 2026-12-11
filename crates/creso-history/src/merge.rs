@@ -10,7 +10,7 @@ const DIFF_DEADLINE: Duration = Duration::from_secs(2);
 
 /// Both sides changed the same lines differently, so the merge needs a human decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MergeConflict;
+pub(crate) struct MergeConflict;
 
 /// A changed region: `base` lines replaced by `new` lines of the other text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +43,7 @@ impl Hunk {
 /// # Errors
 ///
 /// Returns [`MergeConflict`] on overlapping, different edits.
-pub fn merge3(base: &str, ours: &str, theirs: &str) -> Result<String, MergeConflict> {
+pub(crate) fn merge3(base: &str, ours: &str, theirs: &str) -> Result<String, MergeConflict> {
     if ours == theirs || base == theirs {
         return Ok(ours.to_owned());
     }

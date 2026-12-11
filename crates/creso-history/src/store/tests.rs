@@ -98,7 +98,6 @@ fn undoes_one_agent_and_keeps_the_parallel_agent_and_user_edits() -> TestResult 
         timeline.last().map(|e| e.source),
         Some(VersionSource::Baseline)
     );
-    assert!(p.store.turn_has_changes(&turn("a"))?);
 
     let plan = p.store.plan_turn_revert(&turn("a"), &BTreeSet::new())?;
     assert_eq!(plan.file_count(), 1);
@@ -337,7 +336,6 @@ fn unknown_turns_and_foreign_paths_are_harmless() -> TestResult {
             .file_count(),
         0
     );
-    assert!(!p.store.turn_has_changes(&turn("x"))?);
     p.store.record_turn_end(&turn("x"), ms(1))?;
     assert!(
         p.store

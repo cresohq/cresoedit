@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 
@@ -7,41 +6,12 @@ use tempfile::tempdir;
 #[cfg(unix)]
 use super::FsSnapshot;
 use super::{
-    copy_entry_into_dir, create_directory, create_file, delete_entry, duplicate_entry,
-    flatten_visible_rows, import_entry_into_dir, move_entry_exact, move_entry_into_dir,
-    relative_display_path, rename_entry, restore_snapshot, scan_project_tree, snapshot_entry,
+    create_directory, create_file, delete_entry, duplicate_entry, import_entry_into_dir,
+    move_entry_exact, move_entry_into_dir, relative_display_path, rename_entry, restore_snapshot,
+    snapshot_entry,
 };
 #[cfg(unix)]
 use crate::ProjectError;
-
-#[test]
-fn compact_folders_stop_at_files_and_branches() -> Result<(), Box<dyn Error>> {
-    let temp = tempdir()?;
-    let leaf = temp.path().join("a/b/c");
-    fs::create_dir_all(leaf.join("d/e"))?;
-    fs::write(leaf.join("file"), "")?;
-    let index = scan_project_tree(temp.path(), 100, true)?;
-    let closed = flatten_visible_rows(&index.root, &HashSet::new());
-    let [row] = closed.as_slice() else {
-        return Err("expected one compact folder".into());
-    };
-    assert_eq!(row.name, "a/b/c");
-    assert_eq!(
-        row.segments
-            .iter()
-            .map(|seg| seg.name.as_str())
-            .collect::<Vec<_>>(),
-        ["a", "b", "c"]
-    );
-    let open = flatten_visible_rows(&index.root, &HashSet::from([row.path.clone()]));
-    assert_eq!(
-        open.iter()
-            .map(|r| (r.name.as_str(), r.depth))
-            .collect::<Vec<_>>(),
-        [("a/b/c", 0), ("d/e", 1), ("file", 1)]
-    );
-    Ok(())
-}
 
 #[test]
 fn move_entry_into_dir_moves_into_intermediate_compact_folder_safely() -> Result<(), Box<dyn Error>>
@@ -155,47 +125,6 @@ fn duplicate_entry_creates_unique_copies_and_respects_root_boundary() -> Result<
     // Reject duplicating the project root or paths outside the project root.
     assert!(duplicate_entry(&outside, &root).is_err());
     assert!(duplicate_entry(&root, &root).is_err());
-    Ok(())
-}
-
-#[test]
-fn copy_entry_into_dir_copies_files_and_dirs_safely() -> Result<(), Box<dyn Error>> {
-    let temp = tempdir()?;
-    let root = temp.path().join("repo");
-    let outside = temp.path().join("outside.txt");
-    let dest = root.join("dest");
-    fs::create_dir_all(&dest)?;
-    fs::write(&outside, "external")?;
-
-    let source = root.join("hello.rs");
-    fs::write(&source, "fn hello() {}\n")?;
-
-    // First copy into empty dest keeps original filename.
-    let first = copy_entry_into_dir(&source, &dest, &root)?;
-    assert_eq!(first.file_name().and_then(|n| n.to_str()), Some("hello.rs"));
-    assert_eq!(fs::read_to_string(&first)?, "fn hello() {}\n");
-
-    // Second copy into same dest creates a collision-free `copy` suffix.
-    let second = copy_entry_into_dir(&source, &dest, &root)?;
-    assert_eq!(
-        second.file_name().and_then(|n| n.to_str()),
-        Some("hello copy.rs")
-    );
-
-    // Recursive directory copy into another folder.
-    let folder = root.join("pkg");
-    fs::create_dir_all(folder.join("sub"))?;
-    fs::write(folder.join("sub/lib.rs"), "pub fn ok() {}\n")?;
-    let folder_copy = copy_entry_into_dir(&folder, &dest, &root)?;
-    assert_eq!(
-        fs::read_to_string(folder_copy.join("sub/lib.rs"))?,
-        "pub fn ok() {}\n"
-    );
-
-    // Reject copying a directory into itself or outside project root.
-    assert!(copy_entry_into_dir(&folder, &folder.join("sub"), &root).is_err());
-    assert!(copy_entry_into_dir(&outside, &dest, &root).is_err());
-    assert!(copy_entry_into_dir(&source, temp.path(), &root).is_err());
     Ok(())
 }
 
@@ -338,15 +267,13 @@ fn delete_entry_removes_symlinks_without_touching_targets() -> Result<(), Box<dy
 
 #[cfg(unix)]
 #[test]
-fn duplicate_and_copy_preserve_symlinks_as_links() -> Result<(), Box<dyn Error>> {
+fn duplicate_preserves_symlinks_as_links() -> Result<(), Box<dyn Error>> {
     use std::os::unix::fs::symlink;
 
     let temp = tempdir()?;
     let root = temp.path().join("repo");
     let real_dir = root.join("real_dir");
-    let dest = root.join("dest");
     fs::create_dir_all(&real_dir)?;
-    fs::create_dir_all(&dest)?;
     fs::write(real_dir.join("a.txt"), "inside")?;
 
     let outside = temp.path().join("outside.txt");
@@ -383,51 +310,6 @@ fn duplicate_and_copy_preserve_symlinks_as_links() -> Result<(), Box<dyn Error>>
         fs::read_link(&dup_dangling)?,
         std::path::Path::new("does_not_exist.txt")
     );
-
-    // Copying symlinks into another directory (including into the link's own target dir) copies
-    // the link itself without copying the target.
-    let copied_dir_link = copy_entry_into_dir(&dir_link, &real_dir, &root)?;
-    assert!(
-        fs::symlink_metadata(&copied_dir_link)?
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(
-        fs::read_link(&copied_dir_link)?,
-        std::path::Path::new("real_dir")
-    );
-
-    let copied_outside = copy_entry_into_dir(&outside_link, &dest, &root)?;
-    assert!(
-        fs::symlink_metadata(&copied_outside)?
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(fs::read_link(&copied_outside)?, outside);
-
-    let copied_dangling = copy_entry_into_dir(&dangling, &dest, &root)?;
-    assert!(
-        fs::symlink_metadata(&copied_dangling)?
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(
-        fs::read_link(&copied_dangling)?,
-        std::path::Path::new("does_not_exist.txt")
-    );
-
-    // Copying a real file onto a directory that already has a dangling symlink with that name
-    // allocates a copy suffix instead of following the dangling link.
-    let escape_target = temp.path().join("should_not_be_created.txt");
-    symlink(&escape_target, dest.join("plain.txt"))?;
-    let plain = root.join("plain.txt");
-    fs::write(&plain, "hello")?;
-    let copied_plain = copy_entry_into_dir(&plain, &dest, &root)?;
-    assert_eq!(
-        copied_plain.file_name().and_then(|n| n.to_str()),
-        Some("plain copy.txt")
-    );
-    assert!(!escape_target.exists());
     Ok(())
 }
 

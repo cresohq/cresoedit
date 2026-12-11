@@ -24,7 +24,6 @@ mod store;
 mod timeline;
 
 pub use error::HistoryError;
-pub use merge::{MergeConflict, merge3};
 pub use model::{Owner, TimelineEntry, TurnRef, VersionSource};
 pub use patch::unified_patch;
 pub use revert::{RevertConflict, RevertOutcome, RevertPlan};

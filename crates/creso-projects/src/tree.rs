@@ -1,4 +1,4 @@
-//! Fast `.gitignore`-aware project file tree indexing, flattening, and safe filesystem operations.
+//! Quick Open file indexing, Explorer directory listings, and safe filesystem operations.
 
 mod explorer;
 mod file_create;
@@ -6,7 +6,6 @@ mod import;
 mod index;
 mod snapshot;
 
-use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -18,25 +17,10 @@ pub use explorer::{
 };
 pub use file_create::create_file;
 pub use import::{import_bytes_into_dir, import_entry_into_dir};
-pub use index::{
-    DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, ProjectIndex, scan_project_files, scan_project_tree,
-};
+pub use index::{DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, scan_project_files};
 pub use snapshot::{FsSnapshot, restore_snapshot, snapshot_entry};
 
 use crate::ProjectError;
-
-/// A node in the hierarchical project file tree.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TreeNode {
-    /// Absolute path on disk.
-    pub path: PathBuf,
-    /// Display basename.
-    pub name: String,
-    /// `true` if this node is a directory.
-    pub is_dir: bool,
-    /// Direct child nodes (always empty for files).
-    pub children: Vec<Self>,
-}
 
 /// One directory segment inside a compacted folder chain (e.g., `a` and `b` in `a/b`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,70 +48,6 @@ pub struct FlatTreeRow {
     pub is_expanded: bool,
     /// Detected source language (or [`LanguageId::PlainText`] for directories).
     pub language: LanguageId,
-}
-
-/// Flattens the visible portion of `root` according to `expanded_dirs`.
-pub fn flatten_visible_rows<S: std::hash::BuildHasher>(
-    root: &TreeNode,
-    expanded_dirs: &HashSet<PathBuf, S>,
-) -> Vec<FlatTreeRow> {
-    let mut rows = Vec::new();
-    for child in &root.children {
-        push_visible_rows(child, 0, expanded_dirs, &mut rows);
-    }
-    rows
-}
-
-fn push_visible_rows<S: std::hash::BuildHasher>(
-    node: &TreeNode,
-    depth: usize,
-    expanded_dirs: &HashSet<PathBuf, S>,
-    rows: &mut Vec<FlatTreeRow>,
-) {
-    let mut node = node;
-    let mut name = node.name.clone();
-    let mut segments = if node.is_dir {
-        vec![CompactSegment {
-            name: node.name.clone(),
-            path: node.path.clone(),
-        }]
-    } else {
-        Vec::new()
-    };
-    while let [child] = node.children.as_slice() {
-        if !child.is_dir {
-            break;
-        }
-        name.push('/');
-        name.push_str(&child.name);
-        segments.push(CompactSegment {
-            name: child.name.clone(),
-            path: child.path.clone(),
-        });
-        node = child;
-    }
-    let is_expanded = node.is_dir && expanded_dirs.contains(&node.path);
-    let language = if node.is_dir {
-        LanguageId::PlainText
-    } else {
-        LanguageId::from_path(&node.path)
-    };
-
-    rows.push(FlatTreeRow {
-        path: node.path.clone(),
-        name,
-        segments,
-        depth,
-        is_dir: node.is_dir,
-        is_expanded,
-        language,
-    });
-
-    if is_expanded {
-        for child in &node.children {
-            push_visible_rows(child, depth + 1, expanded_dirs, rows);
-        }
-    }
 }
 
 /// Validates a single filename segment (rejecting empty names, slashes, and `..`).
@@ -371,61 +291,6 @@ pub fn duplicate_entry(source: &Path, project_root: &Path) -> Result<PathBuf, Pr
     let is_dir = meta.is_dir();
 
     let target = next_duplicate_path(parent, source_name, is_dir)?;
-    if is_symlink {
-        copy_symlink(&resolved_source, &target)?;
-    } else if is_dir {
-        copy_dir_recursive(&resolved_source, &target)?;
-    } else {
-        fs::copy(&resolved_source, &target)?;
-    }
-    Ok(target)
-}
-
-/// Copies a file, symlink, or directory `source` into `target_dir` inside `project_root`,
-/// allocating a unique filename (`name copy`, `name copy 2`, …) if a collision exists.
-///
-/// Symlinks are copied as symlinks preserving their raw link target rather than copying the
-/// target entry.
-///
-/// # Errors
-///
-/// Returns [`ProjectError::OutsideProjectRoot`] if `source` or `target_dir` resolves outside
-/// `project_root`, [`ProjectError::InvalidDirectory`] if `target_dir` is not a directory or would
-/// copy a directory into itself, or [`ProjectError::Io`] on filesystem failure.
-pub fn copy_entry_into_dir(
-    source: &Path,
-    target_dir: &Path,
-    project_root: &Path,
-) -> Result<PathBuf, ProjectError> {
-    let canonical_root = canonicalize_root(project_root);
-    let resolved_source = resolve_entry(source, &canonical_root)?;
-    let meta = fs::symlink_metadata(&resolved_source)?;
-    let canonical_target_dir = target_dir.canonicalize()?;
-
-    if !canonical_target_dir.starts_with(&canonical_root) {
-        return Err(ProjectError::OutsideProjectRoot(canonical_target_dir));
-    }
-    if !canonical_target_dir.is_dir() {
-        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
-    }
-    let is_symlink = meta.file_type().is_symlink();
-    let is_dir = meta.is_dir();
-    if is_dir && canonical_target_dir.starts_with(&resolved_source) {
-        return Err(ProjectError::InvalidDirectory(canonical_target_dir));
-    }
-
-    let source_name = resolved_source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| ProjectError::InvalidEntryName(resolved_source.display().to_string()))?;
-
-    let direct_target = canonical_target_dir.join(source_name);
-    let target = if entry_exists(&direct_target) {
-        next_duplicate_path(&canonical_target_dir, source_name, is_dir)?
-    } else {
-        direct_target
-    };
-
     if is_symlink {
         copy_symlink(&resolved_source, &target)?;
     } else if is_dir {

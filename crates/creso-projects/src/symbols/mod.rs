@@ -206,7 +206,8 @@ impl SymbolIndex {
     }
 
     /// Returns the total number of indexed symbol definitions across the project.
-    pub fn total_symbols(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn total_symbols(&self) -> usize {
         self.files.iter().flatten().map(Vec::len).sum()
     }
 
