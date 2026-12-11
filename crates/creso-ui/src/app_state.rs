@@ -110,7 +110,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     let config = loaded.config;
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
-    #[cfg(target_os = "macos")]
     let has_previous_session = !saved_session.windows.is_empty();
     let notice = StartupNotice::pick(loaded.notice, creso_core::take_pending_crash_notice());
     // User themes load asynchronously via [`crate::theme::watch_themes_app`] (background FS).
@@ -210,7 +209,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     }
 
     cx.activate(true);
-    #[cfg(target_os = "macos")]
     crate::updater::show_release_notes_on_launch(has_previous_session, cx);
 }
 

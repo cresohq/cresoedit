@@ -116,7 +116,19 @@ fn num_threads() -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::SpeechLanguage;
+    use std::path::Path;
+
+    use crate::{SpeechError, model_installed, model_path, model_spec};
+
+    use super::{SpeechLanguage, transcribe_i16};
+
+    /// Short non-silent 16 kHz burst surrounded by silence so it passes the silence gate.
+    fn non_silent_tone() -> Vec<i16> {
+        let mut samples = vec![0_i16; 4_000];
+        samples.extend((0..8_000).map(|i| if (i / 18) % 2 == 0 { 4_000 } else { -4_000 }));
+        samples.extend(std::iter::repeat_n(0_i16, 4_000));
+        samples
+    }
 
     #[test]
     fn locale_mapping() {
@@ -129,5 +141,29 @@ mod tests {
             SpeechLanguage::English
         );
         assert_eq!(SpeechLanguage::from_locale(None), SpeechLanguage::Auto);
+    }
+
+    #[test]
+    fn missing_model_returns_transcribe_error() {
+        let samples = non_silent_tone();
+        let err = transcribe_i16(
+            Path::new("/nonexistent/cresoedit-missing-whisper.bin"),
+            &samples,
+            SpeechLanguage::Auto,
+        );
+        assert!(matches!(err, Err(SpeechError::Transcribe(_))));
+    }
+
+    #[test]
+    #[ignore = "needs an installed Whisper model"]
+    fn installed_model_runs_without_crashing() -> Result<(), Box<dyn std::error::Error>> {
+        let spec = ["small-q5_1", crate::DEFAULT_MODEL_ID]
+            .into_iter()
+            .find(|id| model_installed(id))
+            .and_then(model_spec)
+            .ok_or("no Whisper model installed")?;
+        let samples = non_silent_tone();
+        let _text = transcribe_i16(&model_path(spec), &samples, SpeechLanguage::Auto)?;
+        Ok(())
     }
 }

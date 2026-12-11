@@ -62,7 +62,7 @@ fn unix_now() -> u64 {
 }
 
 /// How the running build was installed. Reads a marker file: background only.
-fn installation() -> Option<Installation> {
+pub(super) fn installation() -> Option<Installation> {
     let exe = std::env::current_exe().ok()?;
     let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
     Installation::detect(&exe, appimage.as_deref())

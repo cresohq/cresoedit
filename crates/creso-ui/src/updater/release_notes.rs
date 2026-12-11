@@ -1,4 +1,4 @@
-//! Presents the installed release notes once after a macOS app upgrade.
+//! Presents the installed release notes once after an app upgrade (macOS and Linux).
 
 use std::{fs, io, path::Path};
 
@@ -14,13 +14,13 @@ use tracing::warn;
 
 use crate::app_state::AppState;
 
-use super::sparkle::sparkle_paths;
+use super::{linux, sparkle::sparkle_paths};
 
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 
 pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
     let task = cx.background_executor().spawn(async move {
-        if sparkle_paths().is_err() {
+        if !is_packaged_build() {
             return Ok(false);
         }
         record_release_launch(&app_support_dir(), APP_VERSION, has_previous_session)
@@ -42,6 +42,16 @@ pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App)
         Err(error) => warn!(%error, "Could not record CresoEdit release launch"),
     })
     .detach();
+}
+
+/// Whether a package installed the running build, so `cargo run` builds show no notes.
+/// Background only.
+fn is_packaged_build() -> bool {
+    if cfg!(target_os = "macos") {
+        sparkle_paths().is_ok()
+    } else {
+        linux::installation().is_some()
+    }
 }
 
 fn open_release_notes(window: &mut Window, cx: &mut App) {
