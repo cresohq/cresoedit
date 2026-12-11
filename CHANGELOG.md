@@ -63,6 +63,10 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 ### Creso Pilot
 
+- In the Pilot settings, long model or account names no longer push the reorder arrows and the remove button out of the provider box; the names are shortened with an ellipsis and shown in full on hover.
+- The Pilot settings now show **Cancel** and **Save** at the top as well, so saving no longer needs scrolling to the end.
+- **Play**, **Pause**, and **Stop** are hidden while the Pilot settings are open, so the queue can no longer be started from the settings by accident.
+- A long Pilot queue now lists the first 25 issues with a **Show more** button instead of every issue at once.
 - Rapidly changing Creso Pilot settings no longer corrupts `settings.json` or overwrites newer settings with older ones.
 
 ### Extensions

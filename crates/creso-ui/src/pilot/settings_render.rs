@@ -95,6 +95,7 @@ impl PilotView {
                     .flex()
                     .flex_row()
                     .items_center()
+                    .gap_2()
                     .child(
                         div()
                             .flex_1()
@@ -102,7 +103,8 @@ impl PilotView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("Settings for {project}")),
                     )
-                    .child(docs_button("pilot-settings-docs")),
+                    .child(docs_button("pilot-settings-docs"))
+                    .child(Self::save_buttons("pilot-settings-top", cx)),
             )
             .child(Self::render_providers(form, cx))
             .child(self.render_issue_settings(form, cx))
@@ -113,23 +115,31 @@ impl PilotView {
                     .flex()
                     .flex_row()
                     .justify_end()
-                    .gap_1()
-                    .child(
-                        Button::new("pilot-settings-cancel")
-                            .small()
-                            .ghost()
-                            .label("Cancel")
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.toggle_settings(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("pilot-settings-save")
-                            .small()
-                            .primary()
-                            .label("Save")
-                            .on_click(cx.listener(|view, _, _, cx| view.save_form(cx))),
-                    ),
+                    .child(Self::save_buttons("pilot-settings-bottom", cx)),
+            )
+    }
+
+    /// Cancel and Save, shown above and below the settings so saving needs no scrolling.
+    fn save_buttons(id: &'static str, cx: &Context<'_, Self>) -> Div {
+        div()
+            .flex()
+            .flex_row()
+            .gap_1()
+            .child(
+                Button::new((id, 0_usize))
+                    .small()
+                    .ghost()
+                    .label("Cancel")
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.toggle_settings(window, cx);
+                    })),
+            )
+            .child(
+                Button::new((id, 1_usize))
+                    .small()
+                    .primary()
+                    .label("Save")
+                    .on_click(cx.listener(|view, _, _, cx| view.save_form(cx))),
             )
     }
 
@@ -174,6 +184,7 @@ impl PilotView {
                             .flex()
                             .flex_row()
                             .flex_1()
+                            .min_w(px(0.0))
                             .gap_1()
                             .child(Self::account_menu(index, entry, cx))
                             .child(Self::model_menu(index, entry, cx))
@@ -484,8 +495,10 @@ impl PilotView {
         Button::new(("pilot-provider-account", index))
             .xsmall()
             .outline()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .label(format!("{label} ▾"))
-            .tooltip("Account used for this provider's runs")
+            .tooltip(format!("Account used for this provider's runs: {label}"))
             .dropdown_menu(move |mut menu, _, _| {
                 let choices = std::iter::once((None, String::from("Active account"))).chain(
                     profiles
@@ -526,6 +539,9 @@ impl PilotView {
         Button::new(("pilot-provider-model", index))
             .xsmall()
             .outline()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
+            .tooltip(format!("Model: {label}"))
             .label(format!("{label} ▾"))
             .dropdown_menu(move |mut menu, _, cx| {
                 let known = ModelCatalog::menu(provider, cx);
