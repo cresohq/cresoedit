@@ -296,3 +296,46 @@ fn caret_moves_alone_do_not_change_the_tracked_window_snapshot() {
         .collect();
     assert_eq!(kept, vec![path("b.rs")]);
 }
+
+#[cfg(unix)]
+#[test]
+fn retain_utf8_paths_drops_only_non_utf8_tabs_and_positions() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let bad = PathBuf::from("/project").join(OsStr::from_bytes(b"bad\xff.rs"));
+    let mut session = EditorSession {
+        layout: vec![
+            LayoutNode::split(SavedAxis::Horizontal, 0.5),
+            LayoutNode::pane(vec![path("a.rs"), bad.clone()], Some(bad.clone())),
+            LayoutNode::pane(vec![path("b.rs")], Some(path("b.rs"))),
+        ],
+        focused_pane: 1,
+        files: vec![
+            FileView {
+                path: bad,
+                line: 2,
+                ..FileView::default()
+            },
+            FileView {
+                path: path("b.rs"),
+                line: 7,
+                ..FileView::default()
+            },
+        ],
+    };
+    session.retain_utf8_paths();
+    assert_eq!(
+        session.layout,
+        vec![
+            LayoutNode::split(SavedAxis::Horizontal, 0.5),
+            LayoutNode::pane(vec![path("a.rs")], None),
+            LayoutNode::pane(vec![path("b.rs")], Some(path("b.rs"))),
+        ]
+    );
+    assert_eq!(session.files.len(), 1);
+    assert_eq!(
+        session.files.first().map(|view| view.path.clone()),
+        Some(path("b.rs"))
+    );
+}

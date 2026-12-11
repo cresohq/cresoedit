@@ -174,6 +174,24 @@ impl EditorSession {
     pub fn same_layout(&self, other: &Self) -> bool {
         self.layout == other.layout && self.focused_pane == other.focused_pane
     }
+
+    /// Leaves out every tab, active tab, and file position whose path is not valid UTF-8.
+    ///
+    /// Text formats such as TOML can only store UTF-8 paths; dropping the few that are not keeps
+    /// the rest of the session writable.
+    pub fn retain_utf8_paths(&mut self) {
+        for node in &mut self.layout {
+            node.tabs.retain(|path| path.to_str().is_some());
+            if node
+                .active
+                .as_deref()
+                .is_some_and(|path| path.to_str().is_none())
+            {
+                node.active = None;
+            }
+        }
+        self.files.retain(|view| view.path.to_str().is_some());
+    }
 }
 
 /// Reads a field written by any version: a value that does not parse reads as the default, so a

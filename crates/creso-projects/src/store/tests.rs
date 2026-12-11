@@ -357,3 +357,67 @@ fn find_histories_are_clamped_when_saved() -> Result<(), Box<dyn Error>> {
     );
     Ok(())
 }
+
+/// Regression for #205: a single non-UTF-8 path used to fail the whole `projects.toml` write.
+#[cfg(unix)]
+#[test]
+fn non_utf8_paths_are_left_out_and_everything_else_is_saved() -> Result<(), Box<dyn Error>> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    let proj = temp.path().join("demo");
+    fs::create_dir_all(&proj)?;
+    let bad_name = OsStr::from_bytes(b"bad\xff.rs");
+    let bad_file = proj.join(bad_name);
+    let bad_dir = proj.join(OsStr::from_bytes(b"dir\xfe"));
+    let bad_root = temp.path().join(OsStr::from_bytes(b"root\xff"));
+
+    let mut store = ProjectStore::load(store_path.clone())?;
+    let good = store.add_or_open(&proj)?;
+    let mut editor = sample_editor(&proj);
+    if let Some(pane) = editor.layout.get_mut(2) {
+        pane.tabs.push(bad_file.clone());
+        pane.active = Some(bad_file.clone());
+    }
+    editor.files.push(FileView {
+        path: bad_file.clone(),
+        line: 3,
+        ..FileView::default()
+    });
+    let session = ProjectSession {
+        open_files: vec![proj.join("a.rs"), bad_file],
+        expanded_dirs: vec![bad_dir, proj.join("src")],
+        editor,
+        ..ProjectSession::default()
+    };
+    assert!(store.update_session(&proj, session));
+    store.projects.push(super::ProjectEntry {
+        name: String::from("bad root"),
+        root_path: bad_root.clone(),
+        ..good
+    });
+    store.active_project = Some(bad_root.clone());
+    assert!(store.remember_commit_message(&bad_root, "lost"));
+    assert!(store.remember_commit_message(&proj, "kept"));
+
+    store.save()?;
+
+    let reloaded = ProjectStore::load(store_path)?;
+    assert_eq!(reloaded.sorted_projects().len(), 1);
+    assert!(reloaded.active_project_path().is_none());
+    let entry = reloaded.get(&proj).ok_or("project missing")?;
+    assert_eq!(entry.open_files, vec![proj.join("a.rs")]);
+    assert_eq!(entry.expanded_dirs, vec![proj.join("src")]);
+    assert_eq!(entry.editor, sample_editor(&proj));
+    assert_eq!(reloaded.commit_messages(&proj), ["kept"]);
+    assert!(
+        reloaded.commit_messages(&bad_root).is_empty(),
+        "lost messages were written"
+    );
+    // The in-memory store keeps the paths it could not write.
+    assert_eq!(store.sorted_projects().len(), 2);
+    assert_eq!(store.commit_messages(&bad_root), ["lost"]);
+    Ok(())
+}
