@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use tempfile::{NamedTempFile, TempDir, TempPath};
 
+use crate::staging::staged_file_in;
 use crate::{ExtensionError, host};
 
 pub use creso_extension_api::image::{
@@ -206,7 +207,7 @@ impl PreparedImage {
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let mut staged = NamedTempFile::new_in(parent)?;
+        let mut staged = staged_file_in(parent, ".creso-copy-", ".tmp")?;
         check_file(output.path())?;
         let bytes = copy_bounded(output.path(), staged.as_file_mut())?;
         staged.as_file().sync_all()?;

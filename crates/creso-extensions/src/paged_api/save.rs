@@ -12,6 +12,9 @@ use tempfile::NamedTempFile;
 use super::session::PagedSession;
 use super::{Fingerprint, MAX_DOCUMENT_BYTES};
 use crate::ExtensionError;
+use crate::staging::staged_file_in;
+
+const STAGED_PREFIX: &str = ".creso-save-";
 
 /// Where a save goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,17 +59,34 @@ impl PagedSession {
                 if !overwrite && fs::symlink_metadata(path).is_ok() {
                     return Err(name_taken());
                 }
-                (path.clone(), None)
+                // Replacing a file keeps its permissions; a new file gets the default mode.
+                let existing = fs::metadata(path)
+                    .ok()
+                    .filter(|metadata| *overwrite && metadata.is_file())
+                    .map(|metadata| metadata.permissions());
+                (path.clone(), existing)
             }
         };
         let parent = destination
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let staged = tempfile::Builder::new()
-            .prefix(".creso-save-")
-            .suffix(".pdf")
-            .tempfile_in(parent)?;
+        // A file that is replaced stays owner-only until it gets the old permissions back, so a
+        // private document is never readable by others in between.
+        let staged = if permissions.is_some() {
+            tempfile::Builder::new()
+                .prefix(STAGED_PREFIX)
+                .suffix(".pdf")
+                .tempfile_in(parent)?
+        } else {
+            staged_file_in(parent, STAGED_PREFIX, ".pdf")?
+        };
+        // The extension may replace the staged file instead of writing into it, so the mode is
+        // set again after it finished.
+        let permissions = match permissions {
+            Some(permissions) => permissions,
+            None => staged.as_file().metadata()?.permissions(),
+        };
         let output = staged.path().to_owned();
         let response = self.call(
             |id| PagedRequest::Save {
@@ -85,9 +105,7 @@ impl PagedSession {
         if !written.is_file() || written.len() == 0 || written.len() > MAX_DOCUMENT_BYTES {
             return Err(ExtensionError::InvalidResponse);
         }
-        if let Some(permissions) = permissions {
-            fs::set_permissions(staged.path(), permissions)?;
-        }
+        fs::set_permissions(staged.path(), permissions)?;
         staged.as_file().sync_all()?;
         if *target == SaveTarget::InPlace {
             // The extension may run for a while; check again right before replacing the file.
