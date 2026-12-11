@@ -31,6 +31,8 @@ pub(crate) struct PilotView {
     pub(super) archive_open: bool,
     /// How many archived results are listed (newest first).
     pub(super) archive_shown: usize,
+    /// How many queued issues are listed (in queue order).
+    pub(super) queue_shown: usize,
     /// The repository's labels for the pickup label picker (fetched when the picker opens).
     pub(super) label_list: Entity<LabelList>,
     /// The pickup label picker, created when it first opens.
@@ -55,6 +57,7 @@ impl PilotView {
             confirming_archive_all: false,
             archive_open: false,
             archive_shown: super::view_archive::ARCHIVE_PAGE,
+            queue_shown: super::view_sections::QUEUE_PAGE,
             label_list,
             label_picker: None,
             _observe: [observe, observe_labels],
@@ -164,49 +167,52 @@ impl PilotView {
             .child(muted(project_name, cx))
             .child(badge(state.label(), tone, cx))
             .child(div().flex_1())
-            .child(
-                Button::new("pilot-play")
-                    .small()
-                    .primary()
-                    .icon(Icon::new(LucideIcon::Play).xsmall())
-                    .label(if matches!(state, PilotState::Waiting { .. }) {
-                        "Retry now"
-                    } else {
-                        "Play"
-                    })
-                    .tooltip(blocker.unwrap_or("Work through the queue, one issue at a time"))
-                    .disabled(!can_play || blocker.is_some())
-                    .on_click(cx.listener(|view, _, _, cx| view.play(cx))),
-            )
-            .child(
-                Button::new("pilot-pause")
-                    .small()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::Pause).xsmall())
-                    .label("Pause")
-                    .tooltip("Finish the current issue, then stop picking new ones")
-                    .disabled(matches!(
-                        state,
-                        PilotState::Idle | PilotState::Paused | PilotState::Stopping { .. }
-                    ))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.pilot
-                            .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Pause, cx));
-                    })),
-            )
-            .child(
-                Button::new("pilot-stop")
-                    .small()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::Square).xsmall())
-                    .label("Stop")
-                    .tooltip("Cancel the current issue and give it back to the queue")
-                    .disabled(state == PilotState::Idle)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.pilot
-                            .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx));
-                    })),
-            )
+            // Run controls belong to the queue, not to the settings form.
+            .when(self.form.is_none(), |header| {
+                header            .child(
+                    Button::new("pilot-play")
+                        .small()
+                        .primary()
+                        .icon(Icon::new(LucideIcon::Play).xsmall())
+                        .label(if matches!(state, PilotState::Waiting { .. }) {
+                            "Retry now"
+                        } else {
+                            "Play"
+                        })
+                        .tooltip(blocker.unwrap_or("Work through the queue, one issue at a time"))
+                        .disabled(!can_play || blocker.is_some())
+                        .on_click(cx.listener(|view, _, _, cx| view.play(cx))),
+                )
+                .child(
+                    Button::new("pilot-pause")
+                        .small()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Pause).xsmall())
+                        .label("Pause")
+                        .tooltip("Finish the current issue, then stop picking new ones")
+                        .disabled(matches!(
+                            state,
+                            PilotState::Idle | PilotState::Paused | PilotState::Stopping { .. }
+                        ))
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.pilot
+                                .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Pause, cx));
+                        })),
+                )
+                .child(
+                    Button::new("pilot-stop")
+                        .small()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Square).xsmall())
+                        .label("Stop")
+                        .tooltip("Cancel the current issue and give it back to the queue")
+                        .disabled(state == PilotState::Idle)
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.pilot
+                                .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx));
+                        })),
+                )
+            })
             .child(super::docs_button("pilot-docs"))
             .child(
                 Button::new("pilot-settings")

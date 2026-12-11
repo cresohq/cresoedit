@@ -283,7 +283,7 @@ Architecture: ${DEB_ARCH}
 Maintainer: CresoEdit <cresohq@users.noreply.github.com>
 Installed-Size: $(du -sk "${root}" | cut -f1)
 Depends: libc6 (>= ${GLIBC_VERSION}), libgcc-s1, libstdc++6, libasound2, libxcb1, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1
-Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, pipewire-alsa | libasound2-plugins, xdg-desktop-portal, xdg-utils, git
+Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, pipewire-alsa | libasound2-plugins, xdg-desktop-portal, xdg-utils, git, libnotify-bin
 Section: editors
 Priority: optional
 Homepage: https://github.com/cresohq/cresoedit
