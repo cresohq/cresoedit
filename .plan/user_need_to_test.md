@@ -3,7 +3,7 @@
 ## #188 — CRLF hunks on macOS
 
 1. In a scratch repository with `core.autocrlf=false`, commit a CRLF text file and edit two lines far enough apart to produce two hunks.
-2. In CresoEdit, stage the first hunk, unstage it from the staged diff, then discard the second hunk from the unstaged diff. Each action should affect only the chosen hunk. The file should keep its CRLF line endings.
+2. In CresoEdit, click the second hunk’s line number in the diff gutter and stage it. Unstage it from the staged diff, then select and discard the second hunk from the unstaged diff. Each action should affect only that hunk. Narrow the diff pane and repeat using the overflow menu. The file should keep its CRLF line endings.
 
 ## #192 — An authenticated older GitHub CLI
 
