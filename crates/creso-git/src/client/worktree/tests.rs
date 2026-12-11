@@ -1,4 +1,4 @@
-//! Tests for diffs and hunk staging of files that are not UTF-8.
+//! Tests for diff encoding, truncation, and hunk staging.
 
 use std::error::Error;
 use std::fs;
@@ -6,7 +6,28 @@ use std::process::Command;
 
 use tempfile::tempdir;
 
+use super::truncate_commit_diff;
 use crate::{GitRepo, HunkApplyMode};
+
+#[test]
+fn truncates_multibyte_diff_at_the_last_boundary_within_the_limit() -> Result<(), &'static str> {
+    let diff = "+Grüße aus München 📝\n".repeat(16);
+    for limit in 256..300 {
+        let mut truncated = diff.clone();
+        truncate_commit_diff(&mut truncated, limit);
+        let prefix = truncated
+            .strip_suffix("\n…(truncated)…\n")
+            .ok_or("expected truncation marker")?;
+        assert!(diff.starts_with(prefix));
+        assert!(prefix.len() <= limit);
+        let next = diff
+            .get(prefix.len()..)
+            .and_then(|rest| rest.chars().next())
+            .ok_or("expected more diff text")?;
+        assert!(prefix.len() + next.len_utf8() > limit);
+    }
+    Ok(())
+}
 
 fn git(dir: &std::path::Path, args: &[&str]) -> Result<Vec<u8>, Box<dyn Error>> {
     let output = Command::new("git").arg("-C").arg(dir).args(args).output()?;

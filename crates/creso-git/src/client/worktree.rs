@@ -1,4 +1,4 @@
-use super::GitRepo;
+use super::{GitRepo, literal_pathspec};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Component, Path};
@@ -19,11 +19,11 @@ fn utf8_lossy_trim(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
-fn truncate_commit_diff(combined: &mut String, max_chars: usize) {
-    if combined.len() <= max_chars {
+fn truncate_commit_diff(combined: &mut String, max_bytes: usize) {
+    if combined.len() <= max_bytes {
         return;
     }
-    combined.truncate(max_chars);
+    combined.truncate(combined.floor_char_boundary(max_bytes));
     combined.push_str("\n…(truncated)…\n");
 }
 
@@ -84,10 +84,11 @@ impl GitRepo {
             return Ok(build_untracked_unified_patch(rel_path, &content));
         }
 
+        let pathspec = literal_pathspec(rel_path);
         let stdout = if staged {
-            self.run_git(&["diff", "--cached", "--no-color", "--", rel_path])?
+            self.run_git(&["diff", "--cached", "--no-color", "--", &pathspec])?
         } else {
-            self.run_git(&["diff", "--no-color", "--", rel_path])?
+            self.run_git(&["diff", "--no-color", "--", &pathspec])?
         };
         Ok(decode(&stdout))
     }
@@ -247,7 +248,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git add` fails.
     pub fn stage_file(&self, rel_path: &str) -> Result<(), GitError> {
-        self.run_git(&["add", "--", rel_path])?;
+        self.run_git(&["add", "--", &literal_pathspec(rel_path)])?;
         Ok(())
     }
 
@@ -267,12 +268,13 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
     pub fn unstage_file(&self, rel_path: &str) -> Result<(), GitError> {
+        let pathspec = literal_pathspec(rel_path);
         if self
-            .run_git(&["restore", "--staged", "--", rel_path])
+            .run_git(&["restore", "--staged", "--", &pathspec])
             .is_err()
         {
             // Unborn repository (no HEAD yet): fall back to removing from index.
-            self.run_git(&["rm", "--cached", "--", rel_path])?;
+            self.run_git(&["rm", "--cached", "--", &pathspec])?;
         }
         Ok(())
     }
@@ -301,7 +303,7 @@ impl GitRepo {
         {
             return Err(GitError::OutsideRepository(self.root.join(path)));
         }
-        let pathspec = format!(":(top,literal){rel_path}");
+        let pathspec = literal_pathspec(rel_path);
         if untracked {
             self.run_git(&["clean", "-fd", "--", &pathspec])?;
         } else {

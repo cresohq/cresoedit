@@ -31,6 +31,14 @@ pub use watch::{GitCancelToken, NETWORK_STALL_TIMEOUT, NETWORK_TOTAL_TIMEOUT};
 /// Mirrors VS Code / Cursor's `Repository.retryRun` backoff (`50ms * i^2`, up to 10 retries).
 const MAX_LOCK_RETRIES: u64 = 10;
 
+fn literal_pathspec(rel_path: &str) -> String {
+    // Keep an empty path invalid: the magic prefix alone matches all files.
+    if rel_path.is_empty() {
+        return String::new();
+    }
+    format!(":(literal){rel_path}")
+}
+
 /// Handle to a discovered Git repository working tree.
 #[derive(Debug, Clone)]
 pub struct GitRepo {
@@ -150,6 +158,11 @@ impl GitRepo {
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_EDITOR", "true")
+            // These process-wide overrides can reinterpret the pathspecs we pass explicitly.
+            .env_remove("GIT_LITERAL_PATHSPECS")
+            .env_remove("GIT_GLOB_PATHSPECS")
+            .env_remove("GIT_NOGLOB_PATHSPECS")
+            .env_remove("GIT_ICASE_PATHSPECS")
             .args(args);
         command
     }
