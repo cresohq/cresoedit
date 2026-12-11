@@ -98,7 +98,7 @@
     "render_agent_conversation": 2,
     "render_file_tree_section": 1,
     "status_bar": 1,
-    "timeline_row": 4
+    "timeline_row": 3
   },
   "typing_a_file_mention": {
     "AgentPanelView": 6,
