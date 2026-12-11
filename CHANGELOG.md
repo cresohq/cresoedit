@@ -62,6 +62,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 ### Terminal
 
+- Resizing the terminal panel, sidebar, or window no longer drops the colors and bold, italic, underline, or inverse text of earlier output. The cursor stays where it was (also when a program put it above the last line), a hidden cursor stays hidden, and a color the program set before the resize still applies to the next text it prints.
 - In the Linux AppImage, shells, tasks, agents, formatters, and external terminals no longer inherit the AppImage runtime variables (`ARGV0`, `APPIMAGE`, `APPDIR`, `OWD`), so `cargo`, `rustc`, and other `argv[0]`-sensitive shims work properly in `zsh` and agent subshells while in-app AppImage updates continue to detect the running package.
 - With Linux Ctrl shortcuts, `Ctrl+V` (and `Shift+Insert`) now pastes into the integrated terminal, and `Ctrl+C` (plus `Ctrl+Insert`) copies when text is selected while still sending `SIGINT` when nothing is selected — so both standard `Ctrl+C`/`Ctrl+V` and desktop universal copy/paste shortcuts (like Omarchy's `Super+C`/`Super+V`) work alongside `Ctrl+Shift+C`/`Ctrl+Shift+V`.
 
