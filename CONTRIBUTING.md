@@ -55,7 +55,7 @@ The complete rules are in [AGENTS.md](AGENTS.md). In short:
 ./scripts/check.sh
 ```
 
-It runs `rustfmt`, Clippy with `-D warnings`, the test suite, rustdoc, `cargo deny`, and the file-size, asset, and anti-shortcut guards. Only a final `CHECKS PASSED.` line means everything is green.
+It runs `rustfmt`, Clippy with `-D warnings`, the test suite, rustdoc, `cargo deny`, the Remote Companion JavaScript tests (`node --test`, skipped with a warning when Node is not installed), and the file-size, asset, and anti-shortcut guards. Only a final `CHECKS PASSED.` line means everything is green.
 
 Keep pull requests focused on one change and describe what a user notices.
 

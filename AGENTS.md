@@ -94,6 +94,7 @@ A task is complete only when:
    - `cargo test --locked --workspace`
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
    - Render-count check (`./scripts/perf-check.sh`, §3.3)
+   - Remote Companion JavaScript tests (`node --test crates/creso-remote/tests/*.test.mjs`; skipped with a warning without `node` locally, required in CI)
    - Anti-shortcut audit, embedded asset budget guard, and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
