@@ -147,3 +147,77 @@ fn latin1_hunks_show_their_characters_and_stage_their_bytes() -> Result<(), Box<
     assert!(patch.contains("+été"), "{patch}");
     Ok(())
 }
+
+/// Repo with one committed, then modified `x.txt`, an external diff tool, and a textconv driver
+/// that would both replace Git's unified diff if they were honoured.
+#[cfg(unix)]
+fn repo_with_external_diff_tools() -> Result<tempfile::TempDir, Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempdir()?;
+    let root = temp.path();
+    git(root, &["init", "-b", "main"])?;
+    git(root, &["config", "user.name", "Creso Test"])?;
+    git(root, &["config", "user.email", "test@cresoedit.dev"])?;
+    let tool = root.join(".git").join("external-diff.sh");
+    fs::write(&tool, "#!/bin/sh\necho \"EXTERNAL-DIFF-OUTPUT $1\"\n")?;
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755))?;
+    let tool = tool.to_str().ok_or("temp path is not UTF-8")?;
+    git(root, &["config", "diff.external", tool])?;
+    git(root, &["config", "diff.upper.textconv", "tr a-z A-Z <"])?;
+    fs::write(root.join(".gitattributes"), "x.txt diff=upper\n")?;
+    fs::write(root.join("x.txt"), "one\ntwo\nthree\n")?;
+    git(root, &["add", "."])?;
+    git(root, &["commit", "-m", "base"])?;
+    fs::write(root.join("x.txt"), "one\nchanged\nthree\n")?;
+    Ok(temp)
+}
+
+#[cfg(unix)]
+#[test]
+fn diff_file_ignores_external_diff_and_textconv() -> Result<(), Box<dyn Error>> {
+    let temp = repo_with_external_diff_tools()?;
+    let root = temp.path();
+    // Sanity check: plain `git diff` really runs the external tool in this repo.
+    let plain = String::from_utf8(git(root, &["diff"])?)?;
+    assert!(plain.contains("EXTERNAL-DIFF-OUTPUT"), "{plain}");
+
+    let repo = GitRepo::discover(root)?;
+    let patch = repo.diff_file("x.txt", false, false)?;
+    assert!(!patch.contains("EXTERNAL-DIFF-OUTPUT"), "{patch}");
+    assert!(patch.contains("-two\n+changed\n"), "{patch}");
+    let hunks = GitRepo::parse_diff_hunks(&patch);
+    let hunk = hunks.first().ok_or("expected a parsed hunk")?;
+    assert_eq!(hunks.len(), 1);
+
+    repo.apply_hunk("x.txt", hunk, HunkApplyMode::Stage)?;
+    assert_eq!(git(root, &["show", ":x.txt"])?, b"one\nchanged\nthree\n");
+    let staged = repo.diff_file("x.txt", true, false)?;
+    assert!(staged.contains("-two\n+changed\n"), "{staged}");
+    assert_eq!(GitRepo::parse_diff_hunks(&staged).len(), 1);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn commit_message_and_commit_diffs_ignore_external_diff() -> Result<(), Box<dyn Error>> {
+    let temp = repo_with_external_diff_tools()?;
+    let root = temp.path();
+    let repo = GitRepo::discover(root)?;
+
+    let unstaged = repo.commit_message_diff(4096)?;
+    assert!(!unstaged.contains("EXTERNAL-DIFF-OUTPUT"), "{unstaged}");
+    // The commit-message diff keeps textconv (readable summaries), so compare case-insensitively.
+    assert!(unstaged.to_lowercase().contains("+changed"), "{unstaged}");
+
+    git(root, &["add", "x.txt"])?;
+    let staged = repo.commit_message_diff(4096)?;
+    assert!(!staged.contains("EXTERNAL-DIFF-OUTPUT"), "{staged}");
+    assert!(staged.to_lowercase().contains("+changed"), "{staged}");
+
+    git(root, &["commit", "-m", "change"])?;
+    let shown = repo.commit_show("HEAD")?;
+    assert!(!shown.contains("EXTERNAL-DIFF-OUTPUT"), "{shown}");
+    assert!(shown.to_lowercase().contains("+changed"), "{shown}");
+    Ok(())
+}

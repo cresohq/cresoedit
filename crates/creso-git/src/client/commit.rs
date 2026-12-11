@@ -172,6 +172,7 @@ impl GitRepo {
             "--no-color",
             "--format=",
             "--patch",
+            "--no-ext-diff",
             "--find-renames",
             trimmed,
         ])?;
