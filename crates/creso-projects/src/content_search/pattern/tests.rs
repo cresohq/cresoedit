@@ -2,7 +2,7 @@ use std::error::Error;
 
 use proptest::prelude::*;
 
-use super::super::replace_all_in_text;
+use super::super::replace::replace_literal;
 use super::{SearchOptions, SearchPattern};
 
 const REGEX: SearchOptions = SearchOptions {
@@ -182,7 +182,7 @@ proptest! {
             .map_err(|err| TestCaseError::fail(err.to_string()))?;
         prop_assert_eq!(
             pattern.replace_all(&text, &replacement),
-            replace_all_in_text(&text, &query, &replacement, case_sensitive)
+            replace_literal(&text, &query, &replacement, case_sensitive)
         );
     }
 

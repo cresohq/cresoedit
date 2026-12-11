@@ -235,7 +235,6 @@ fn changed_paths_escalates_to_rescan_on_gitignore_or_rescan_flag() {
     );
     assert!(ignore_change.needs_rescan());
     assert!(ignore_change.affects_path(Path::new("/repo/any/file.rs")));
-    assert!(ignore_change.into_paths().is_none());
 
     let mut rescan_flag = super::ChangedPaths::default();
     rescan_flag.record(&roots, &Event::new(EventKind::Other).set_flag(Flag::Rescan));
@@ -278,11 +277,11 @@ fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>>
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(5) {
         dirty |= watcher.take_dirty();
-        let changed = watcher
-            .take_changed_paths()
-            .into_paths()
-            .ok_or("unexpected watcher rescan")?;
-        for path in changed {
+        let changed = watcher.take_changed_paths();
+        if changed.needs_rescan() {
+            return Err("unexpected watcher rescan".into());
+        }
+        for path in changed.paths().iter().cloned() {
             observed.changed.insert(relative(path)?);
         }
         if let Some(batch) = feed.take() {

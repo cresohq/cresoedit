@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
 use tempfile::tempdir;
 
-use super::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files, scan_project_tree};
-use crate::tree::flatten_visible_rows;
+use super::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files};
 
-fn git(root: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
+fn git(root: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     let status = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -26,14 +26,21 @@ fn git(root: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn init_git_repo(root: &std::path::Path) -> Result<(), Box<dyn Error>> {
+fn init_git_repo(root: &Path) -> Result<(), Box<dyn Error>> {
     git(root, &["init", "-q"])?;
     git(root, &["config", "core.autocrlf", "false"])?;
     Ok(())
 }
 
+fn relative_paths(root: &Path, max_entries: usize, respect_gitignore: bool) -> Vec<String> {
+    scan_project_files(root, max_entries, respect_gitignore)
+        .into_iter()
+        .map(|file| file.relative_path)
+        .collect()
+}
+
 #[test]
-fn scans_directories_first_and_respects_gitignore() -> Result<(), Box<dyn Error>> {
+fn scan_respects_gitignore_and_sorts_paths() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();
 
@@ -48,33 +55,9 @@ fn scans_directories_first_and_respects_gitignore() -> Result<(), Box<dyn Error>
     fs::write(root.join("src/main.rs"), "fn main() {}\n")?;
     fs::write(root.join("Cargo.toml"), "[package]\n")?;
 
-    let index = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, true)?;
-    let rel_paths: Vec<&str> = index
-        .files
-        .iter()
-        .map(|f| f.relative_path.as_str())
-        .collect();
-
-    assert!(rel_paths.contains(&"src/main.rs"));
-    assert!(rel_paths.contains(&"Cargo.toml"));
-    assert!(!rel_paths.contains(&"debug.log"));
-    assert!(!rel_paths.contains(&"ignored_dir/secret.rs"));
-
-    // Directories must sort ahead of files.
-    let first_child = index.root.children.first().ok_or("expected child")?;
-    assert!(first_child.is_dir);
-    assert_eq!(first_child.name, "src");
-
-    // Flattening collapsed vs expanded.
-    let mut expanded = HashSet::new();
-    let collapsed = flatten_visible_rows(&index.root, &expanded);
-    assert!(!collapsed.iter().any(|row| row.name == "main.rs"));
-
-    expanded.insert(first_child.path.clone());
-    let open = flatten_visible_rows(&index.root, &expanded);
-    assert!(
-        open.iter()
-            .any(|row| row.name == "main.rs" && row.depth == 1)
+    assert_eq!(
+        relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, true),
+        [".gitignore", "Cargo.toml", "src/main.rs"]
     );
     Ok(())
 }
@@ -86,14 +69,10 @@ fn scan_skips_internal_autosave_temp_files() -> Result<(), Box<dyn Error>> {
     fs::write(root.join("main.rs"), "fn main() {}\n")?;
     fs::write(root.join(".main.rs.creso-tmp-999-123456"), "tmp\n")?;
 
-    let index = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, true)?;
-    let names: Vec<&str> = index
-        .root
-        .children
-        .iter()
-        .map(|c| c.name.as_str())
-        .collect();
-    assert_eq!(names, ["main.rs"]);
+    assert_eq!(
+        relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, true),
+        ["main.rs"]
+    );
     Ok(())
 }
 
@@ -109,22 +88,16 @@ fn scan_can_include_gitignored_entries_when_requested() -> Result<(), Box<dyn Er
         "fn x() {}\n",
     )?;
 
-    let respected = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, true)?;
-    let ignored = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, false)?;
-
+    let ignored_path = "ignored/visible_when_unignored.rs";
     assert!(
-        !respected
-            .files
+        !relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, true)
             .iter()
-            .map(|f| f.relative_path.as_str())
-            .any(|path| path == "ignored/visible_when_unignored.rs")
+            .any(|path| path == ignored_path)
     );
     assert!(
-        ignored
-            .files
+        relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, false)
             .iter()
-            .map(|f| f.relative_path.as_str())
-            .any(|path| path == "ignored/visible_when_unignored.rs")
+            .any(|path| path == ignored_path)
     );
     Ok(())
 }
@@ -164,27 +137,9 @@ fn scan_still_skips_heavy_dirs_when_gitignore_disabled() -> Result<(), Box<dyn E
     fs::write(root.join("secret/token.env"), "TOKEN=1\n")?;
     fs::write(root.join("src.rs"), "")?;
 
-    let index = scan_project_tree(root, DEFAULT_MAX_INDEX_ENTRIES, false)?;
-    let rel_paths: Vec<&str> = index
-        .files
-        .iter()
-        .map(|f| f.relative_path.as_str())
-        .collect();
-
-    assert!(rel_paths.contains(&"src.rs"));
-    assert!(rel_paths.contains(&"secret/token.env"));
-    assert!(!rel_paths.iter().any(|path| path.starts_with("target/")));
-    assert!(
-        !rel_paths
-            .iter()
-            .any(|path| path.starts_with("node_modules/"))
-    );
-    assert!(
-        !index
-            .root
-            .children
-            .iter()
-            .any(|node| node.name == "target" || node.name == "node_modules")
+    assert_eq!(
+        relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, false),
+        [".gitignore", "secret/token.env", "src.rs"]
     );
     Ok(())
 }
@@ -199,11 +154,10 @@ fn scan_caps_files_and_stops_walking() -> Result<(), Box<dyn Error>> {
     }
 
     let started = Instant::now();
-    let index = scan_project_tree(root, 50, false)?;
+    let files = scan_project_files(root, 50, false);
     let elapsed = started.elapsed();
 
-    assert!(index.truncated);
-    assert_eq!(index.files.len(), 50);
+    assert_eq!(files.len(), 50);
     // Cap must abort the walk; a full 400-file scan of this tiny tree is well under 50ms,
     // so a generous budget still guards against regressions that keep walking forever.
     assert!(
@@ -214,7 +168,7 @@ fn scan_caps_files_and_stops_walking() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn scan_caps_files_but_keeps_directory_structure() -> Result<(), Box<dyn Error>> {
+fn scan_cap_counts_files_in_nested_directories() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();
     fs::create_dir_all(root.join("a/deep"))?;
@@ -222,24 +176,14 @@ fn scan_caps_files_but_keeps_directory_structure() -> Result<(), Box<dyn Error>>
     fs::write(root.join("a/deep/first.rs"), "")?;
     fs::write(root.join("z/second.rs"), "")?;
 
-    let index = scan_project_tree(root, 1, false)?;
-    assert!(index.truncated);
-    let [file] = index.files.as_slice() else {
-        return Err("expected one indexed file".into());
-    };
-    assert!(matches!(
-        file.relative_path.as_str(),
-        "a/deep/first.rs" | "z/second.rs"
-    ));
-    // Early walk stop may leave later sibling dirs undiscovered once the file cap hits.
-    assert!(
-        index
-            .root
-            .children
-            .iter()
-            .any(|node| { matches!(node.name.as_str(), "a" | "z") && node.is_dir })
+    let [file] = relative_paths(root, 1, false)
+        .try_into()
+        .map_err(|_| "expected one file")?;
+    assert!(matches!(file.as_str(), "a/deep/first.rs" | "z/second.rs"));
+    assert_eq!(
+        relative_paths(root, 2, false),
+        ["a/deep/first.rs", "z/second.rs"]
     );
-    assert!(!scan_project_tree(root, 2, false)?.truncated);
     Ok(())
 }
 

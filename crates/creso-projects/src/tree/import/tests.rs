@@ -158,13 +158,13 @@ fn importing_symlinks_preserves_links_without_following_targets() -> Result<(), 
     Ok(())
 }
 
-/// Duplicating, copying, and importing a folder recreates the symlinks inside it (#209).
+/// Duplicating and importing a folder recreates the symlinks inside it (#209).
 #[cfg(unix)]
 #[test]
 fn folder_copies_recreate_nested_symlinks() -> Result<(), Box<dyn Error>> {
     use std::os::unix::fs::symlink;
 
-    use crate::tree::{copy_entry_into_dir, duplicate_entry};
+    use crate::tree::duplicate_entry;
 
     let temp = tempfile::tempdir()?;
     let root = temp.path().join("repo");
@@ -183,24 +183,21 @@ fn folder_copies_recreate_nested_symlinks() -> Result<(), Box<dyn Error>> {
     symlink("real.txt", outside.join("ext/file_link"))?;
 
     let duplicated = duplicate_entry(&folder, &root)?;
-    let copied = copy_entry_into_dir(&folder, &dest, &root)?;
     let imported = import_entry_into_dir(&outside.join("ext"), &dest, &root)?;
 
-    for copy in [&duplicated, &copied] {
-        assert_eq!(
-            fs::read_link(copy.join("file_link"))?,
-            Path::new("real.txt")
-        );
-        assert_eq!(fs::read_to_string(copy.join("file_link"))?, "real");
-        assert_eq!(
-            fs::read_link(copy.join("nested/up_link"))?,
-            Path::new("../real.txt")
-        );
-        assert_eq!(
-            fs::read_link(copy.join("dangling"))?,
-            Path::new("missing.txt")
-        );
-    }
+    assert_eq!(
+        fs::read_link(duplicated.join("file_link"))?,
+        Path::new("real.txt")
+    );
+    assert_eq!(fs::read_to_string(duplicated.join("file_link"))?, "real");
+    assert_eq!(
+        fs::read_link(duplicated.join("nested/up_link"))?,
+        Path::new("../real.txt")
+    );
+    assert_eq!(
+        fs::read_link(duplicated.join("dangling"))?,
+        Path::new("missing.txt")
+    );
     assert_eq!(
         fs::read_link(imported.join("file_link"))?,
         Path::new("real.txt")

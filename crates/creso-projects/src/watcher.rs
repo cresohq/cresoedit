@@ -203,17 +203,6 @@ impl ChangedPaths {
                 .any(|changed| path.starts_with(changed) || changed.starts_with(path))
     }
 
-    /// Consumes the batch into a sorted-free `Vec<PathBuf>`, or `None` when a full rescan is
-    /// required.
-    #[must_use]
-    pub fn into_paths(self) -> Option<Vec<PathBuf>> {
-        if self.rescan {
-            None
-        } else {
-            Some(self.paths.into_iter().collect())
-        }
-    }
-
     fn record(&mut self, roots: &WatchRoots, event: &Event) {
         if self.rescan {
             return;
@@ -348,11 +337,6 @@ impl ProjectWatcher {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         std::mem::take(&mut *pending)
-    }
-
-    /// Returns a shareable handle that flips to `true` whenever a relevant change occurs.
-    pub fn dirty_flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.dirty)
     }
 
     /// Consumes and resets the dirty flag, returning `true` if changes occurred since the last check.
