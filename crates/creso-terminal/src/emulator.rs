@@ -4,7 +4,9 @@ use std::fmt;
 use std::num::NonZeroU16;
 
 use crate::mouse::{MouseEncoding, MouseMode, TerminalInputModes};
-use crate::reflow::{PhysicalRow, logical_lines, trim_trailing_blank_rows};
+use crate::reflow::{
+    CellAttrs, CursorPlacement, PhysicalCursor, PhysicalRow, StyledRow, plan_reflow,
+};
 use crate::search::{TerminalText, TextRow};
 use crate::snapshot::{
     TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan, TerminalTextStyle,
@@ -126,13 +128,24 @@ impl TerminalEmulator {
         self.parser.set_size(rows, cols);
     }
 
-    /// Captures primary-screen history, rebuilds the parser at `rows`×`cols`, and replays
-    /// logical lines so soft wraps adapt to the new width.
+    /// Captures primary-screen history with cell attributes, rebuilds the parser at
+    /// `rows`×`cols`, and replays logical lines so soft wraps adapt to the new width.
+    ///
+    /// Colors and text attributes of every cell, the cursor position (mapped through the
+    /// reflow), cursor visibility, and the pending drawing attributes survive the rebuild.
     fn reflow_primary_screen(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
-        let physical = trim_trailing_blank_rows(self.capture_physical_rows());
-        let lines = logical_lines(&physical);
+        let screen = self.parser.screen();
+        let input_modes = screen.input_mode_formatted();
+        let pending_attrs = screen.attributes_formatted();
+        let hide_cursor = screen.hide_cursor();
+        let (cursor_row, cursor_col) = screen.cursor_position();
+        let cursor = PhysicalCursor {
+            row: screen.scrollback_len() + usize::from(cursor_row),
+            col: cursor_col,
+        };
         let title = self.parser.callbacks().title.clone();
-        let input_modes = self.parser.screen().input_mode_formatted();
+        let plan = plan_reflow(self.capture_rows(read_styled_row), cursor, cols.get());
+
         self.parser = vt100::Parser::new_with_callbacks(
             rows,
             cols,
@@ -140,19 +153,31 @@ impl TerminalEmulator {
             TerminalCallbacks { title },
         );
         self.parser.process(input_modes.as_bytes());
-        for (idx, line) in lines.iter().enumerate() {
-            if !line.is_empty() {
-                self.parser.process(line.as_bytes());
+        self.parser.process(plan.replay.as_bytes());
+        if let CursorPlacement::Moved {
+            rows_above_end,
+            col,
+            redraw,
+        } = plan.cursor
+        {
+            let (end_row, _) = self.parser.screen().cursor_position();
+            let above = u16::try_from(rows_above_end).unwrap_or(u16::MAX);
+            let row = end_row.saturating_sub(above);
+            let cup = format!("\x1b[{};{}H", u32::from(row) + 1, u32::from(col) + 1);
+            self.parser.process(cup.as_bytes());
+            if let Some(redraw) = redraw {
+                self.parser.process(redraw.as_bytes());
             }
-            if idx + 1 < lines.len() {
-                self.parser.process(b"\r\n");
-            }
+        }
+        self.parser.process(pending_attrs.as_bytes());
+        if hide_cursor {
+            self.parser.process(b"\x1b[?25l");
         }
     }
 
-    /// Walks scrollback (oldest first) then the live viewport, collecting plain text rows
-    /// and soft-wrap flags via the public `vt100` screen API.
-    fn capture_physical_rows(&mut self) -> Vec<PhysicalRow> {
+    /// Walks scrollback (oldest first) then the live viewport and reads every physical row
+    /// with `read_row` via the public `vt100` screen API. The scroll position is restored.
+    fn capture_rows<R>(&mut self, read_row: fn(&vt100::Screen, u16, u16) -> R) -> Vec<R> {
         let screen = self.parser.screen_mut();
         let scrollback_len = screen.scrollback_len();
         let (num_rows_nz, num_cols_nz) = screen.size();
@@ -168,14 +193,14 @@ impl TerminalEmulator {
             let take = usize::from(num_rows).min(remaining);
             for row_idx in 0..take {
                 let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
-                rows.push(read_physical_row(screen, row_u16, num_cols));
+                rows.push(read_row(screen, row_u16, num_cols));
             }
             remaining -= take;
         }
 
         screen.set_scrollback(0);
         for row_idx in 0..num_rows {
-            rows.push(read_physical_row(screen, row_idx, num_cols));
+            rows.push(read_row(screen, row_idx, num_cols));
         }
 
         screen.set_scrollback(saved_offset);
@@ -187,7 +212,7 @@ impl TerminalEmulator {
     /// The scroll position is left as it was.
     pub fn text(&mut self, revision: u64) -> TerminalText {
         let rows = self
-            .capture_physical_rows()
+            .capture_rows(read_physical_row)
             .into_iter()
             .map(|row| TextRow {
                 text: row.text,
@@ -319,6 +344,37 @@ fn read_physical_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> Phy
     PhysicalRow {
         text,
         soft_wrapped: screen.row_wrapped(row_idx),
+    }
+}
+
+/// Reads one visible row with each cell's attributes for width reflow.
+fn read_styled_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> StyledRow {
+    let mut row = StyledRow::default();
+    for col_idx in 0..num_cols {
+        let Some(cell) = screen.cell(row_idx, col_idx) else {
+            continue;
+        };
+        if cell.is_wide_continuation() {
+            continue;
+        }
+        let contents = cell.has_contents().then(|| cell.contents());
+        row.push_cell(contents, cell.is_wide(), cell_attrs(cell));
+    }
+    row.soft_wrapped = screen.row_wrapped(row_idx);
+    row.trim_trailing_blanks();
+    row
+}
+
+/// Converts the drawing attributes of a `vt100::Cell` for the reflow replay.
+fn cell_attrs(cell: &vt100::Cell) -> CellAttrs {
+    CellAttrs {
+        fg: convert_color(cell.fgcolor()),
+        bg: convert_color(cell.bgcolor()),
+        bold: cell.bold(),
+        dim: cell.dim(),
+        italic: cell.italic(),
+        underline: cell.underline(),
+        inverse: cell.inverse(),
     }
 }
 

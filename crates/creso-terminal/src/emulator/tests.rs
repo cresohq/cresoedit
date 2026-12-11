@@ -353,3 +353,177 @@ fn input_modes_follow_the_program() {
     assert_eq!(modes.mouse_mode, MouseMode::Off);
     assert!(!modes.alternate_screen);
 }
+
+/// Text, foreground, background, and bold flag of every span on `row_idx`.
+fn row_spans(
+    snapshot: &TerminalSnapshot,
+    row_idx: usize,
+) -> Vec<(String, TerminalColor, TerminalColor, bool)> {
+    snapshot.rows.get(row_idx).map_or_default(|row| {
+        row.spans
+            .iter()
+            .map(|span| (span.text.clone(), span.fg, span.bg, span.text_style.bold))
+            .collect()
+    })
+}
+
+#[test]
+fn width_reflow_keeps_colors_and_hidden_cursor() {
+    let mut emu = TerminalEmulator::new(6, 40, 100);
+    emu.process(b"\x1b[1;31mERROR\x1b[0m plain\x1b[?25l");
+    let before = emu.snapshot(true, 1);
+    assert!(!before.cursor_visible);
+
+    emu.resize(6, 41);
+    let after = emu.snapshot(true, 2);
+    assert_eq!(
+        row_spans(&after, 0),
+        vec![
+            (
+                "ERROR".to_owned(),
+                TerminalColor::Indexed(1),
+                TerminalColor::Default,
+                true
+            ),
+            (
+                " plain".to_owned(),
+                TerminalColor::Default,
+                TerminalColor::Default,
+                false
+            ),
+        ]
+    );
+    assert!(!after.cursor_visible);
+    assert_eq!((after.cursor_row, after.cursor_col), (0, 11));
+}
+
+#[test]
+fn width_reflow_keeps_cursor_above_last_line_and_pending_background() {
+    let mut emu = TerminalEmulator::new(6, 40, 100);
+    emu.process(b"line1\r\nline2\r\nline3\x1b[1;3H\x1b[44m");
+
+    emu.resize(6, 41);
+    let after = emu.snapshot(true, 1);
+    assert_eq!((after.cursor_row, after.cursor_col), (0, 2));
+
+    emu.process(b"X");
+    let typed = emu.snapshot(true, 2);
+    assert_eq!(row_text(&typed, 0), "liXe1");
+    assert_eq!(row_text(&typed, 2), "line3");
+    let x_bg = typed
+        .rows
+        .first()
+        .and_then(|row| row.spans.iter().find(|span| span.text == "X"))
+        .map(|span| span.bg);
+    assert_eq!(x_bg, Some(TerminalColor::Indexed(4)));
+}
+
+#[test]
+fn width_reflow_maps_cursor_through_soft_wraps() {
+    let mut emu = TerminalEmulator::new(4, 20, 100);
+    // "X" is the 24th character: row 1, column 3 at 20 columns.
+    emu.process(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ\r\nnext\x1b[2;4H");
+
+    emu.resize(4, 10);
+    let narrow = emu.snapshot(true, 1);
+    assert_eq!(row_text(&narrow, 2), "UVWXYZ");
+    assert_eq!(row_text(&narrow, 3), "next");
+    assert_eq!((narrow.cursor_row, narrow.cursor_col), (2, 3));
+
+    emu.resize(4, 20);
+    let wide = emu.snapshot(true, 2);
+    assert_eq!((wide.cursor_row, wide.cursor_col), (1, 3));
+}
+
+#[test]
+fn width_reflow_keeps_cursor_on_empty_line_below_output() {
+    let mut emu = TerminalEmulator::new(6, 20, 100);
+    emu.process(b"output\r\n");
+
+    emu.resize(6, 30);
+    let after = emu.snapshot(true, 1);
+    assert_eq!((after.cursor_row, after.cursor_col), (1, 0));
+    emu.process(b"$");
+    assert_eq!(row_text(&emu.snapshot(true, 2), 1), "$");
+}
+
+#[test]
+fn width_reflow_extends_background_filled_rows_to_the_new_width() {
+    let mut emu = TerminalEmulator::new(4, 20, 100);
+    emu.process(b"\x1b[44m\x1b[Kbar\x1b[m\r\nnext");
+
+    emu.resize(4, 30);
+    let after = emu.snapshot(true, 1);
+    assert_eq!(row_text(&after, 0).len(), 30);
+    assert!(after.rows.first().is_some_and(|row| {
+        row.spans
+            .iter()
+            .all(|span| span.bg == TerminalColor::Indexed(4))
+    }));
+    assert_eq!(row_text(&after, 1), "next");
+}
+
+#[test]
+fn width_reflow_keeps_colors_in_scrollback() {
+    let mut emu = TerminalEmulator::new(2, 20, 100);
+    emu.process(b"\x1b[32mgreen\x1b[m\r\none\r\ntwo");
+
+    emu.resize(2, 30);
+    emu.set_scrollback(1);
+    let history = emu.snapshot(true, 1);
+    assert_eq!(
+        row_spans(&history, 0),
+        vec![(
+            "green".to_owned(),
+            TerminalColor::Indexed(2),
+            TerminalColor::Default,
+            false
+        )]
+    );
+}
+
+#[test]
+fn width_reflow_keeps_cursor_after_text_that_ends_on_the_last_column() {
+    let mut emu = TerminalEmulator::new(6, 20, 100);
+    emu.process(b"ABCDEFGHIJ\r\nnext\x1b[1;11H");
+
+    emu.resize(6, 10);
+    emu.process(b"K");
+    let after = emu.snapshot(true, 1);
+    assert_eq!(row_text(&after, 0), "ABCDEFGHIJ");
+    // The cursor waits after "J" (pending wrap), so "K" starts the next row.
+    assert_eq!(row_text(&after, 1), "Kext");
+}
+
+proptest::proptest! {
+    #[test]
+    fn narrowing_and_widening_restores_the_styled_screen(
+        lines in proptest::collection::vec(
+            proptest::collection::vec((0u8..9, "[a-z ]{0,12}"), 0..4),
+            1..5,
+        ),
+        narrow in 10u16..40,
+    ) {
+        let mut emu = TerminalEmulator::new(30, 20, 100);
+        for (idx, segments) in lines.iter().enumerate() {
+            if idx > 0 {
+                emu.process(b"\r\n");
+            }
+            for (color, text) in segments {
+                let sgr = if *color == 8 { "\x1b[m".to_owned() } else { format!("\x1b[1;3{color}m") };
+                emu.process(sgr.as_bytes());
+                emu.process(text.as_bytes());
+            }
+        }
+        let before = emu.snapshot(true, 1);
+
+        emu.resize(30, narrow);
+        emu.resize(30, 20);
+        let after = emu.snapshot(true, 2);
+        proptest::prop_assert_eq!(&after.rows, &before.rows);
+        proptest::prop_assert_eq!(
+            (after.cursor_row, after.cursor_col),
+            (before.cursor_row, before.cursor_col)
+        );
+    }
+}
