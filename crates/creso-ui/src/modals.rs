@@ -291,6 +291,72 @@ impl CresoWorkspace {
             )
     }
 
+    fn render_git_profile_current_row(&self, cx: &Context<'_, Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let body_text = theme.popover_foreground;
+        let cta_surface = theme.primary;
+        let cta_text = theme.primary_foreground;
+        let current_identity = self.git.identity.as_ref().map_or_else(
+            || String::from("No identity"),
+            creso_git::GitIdentity::display_label,
+        );
+        let can_save_current = self.git.identity.as_ref().is_some_and(|identity| {
+            identity.is_complete()
+                && crate::workspace::git_profiles::find_matching_git_profile(
+                    identity,
+                    &self.config.git_profiles,
+                )
+                .is_none()
+        });
+
+        let mut row = div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_xs()
+                    .text_color(body_text)
+                    .child(format!("Current: {current_identity}")),
+            );
+        if can_save_current {
+            row = row.child(
+                div()
+                    .id("git-profile-save-current")
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_sm()
+                    .bg(cta_surface)
+                    .text_xs()
+                    .text_color(cta_text)
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let label =
+                            if let Some(ActiveModal::GitProfilePicker { label_input, .. }) =
+                                &this.modal.active
+                            {
+                                label_input.read(cx).value().to_string()
+                            } else {
+                                String::new()
+                            };
+                        this.dismiss_modal(window, cx);
+                        this.save_current_git_identity(Some(&label), window, cx);
+                    }))
+                    .child("Save Current"),
+            );
+        }
+        row
+    }
+
     fn render_git_profile_picker_card(
         &self,
         label_input: &Entity<InputState>,
@@ -305,11 +371,6 @@ impl CresoWorkspace {
         let muted_text = theme.muted_foreground;
         let cta_surface = theme.primary;
         let cta_text = theme.primary_foreground;
-
-        let current_identity = self.git.identity.as_ref().map_or_else(
-            || String::from("No identity"),
-            creso_git::GitIdentity::display_label,
-        );
 
         div()
             .id("git-profile-picker-card")
@@ -330,12 +391,7 @@ impl CresoWorkspace {
                     .text_color(muted_text)
                     .child("GIT PROFILE (per repository)"),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(body_text)
-                    .child(format!("Current: {current_identity}")),
-            )
+            .child(self.render_git_profile_current_row(cx))
             .child(self.render_git_profile_list(cx))
             .child(div().text_xs().text_color(muted_text).child("Add profile"))
             .child(Input::new(label_input))
@@ -380,12 +436,28 @@ impl CresoWorkspace {
         let muted_text = theme.muted_foreground;
         let hover = theme.sidebar_accent;
         let danger = theme.danger;
-        let active_id = self.git.repo.as_ref().and_then(|repo| {
-            self.config
-                .git_profile_bindings
-                .get(&repo.root().to_string_lossy().to_string())
-                .cloned()
-        });
+        let active_id = self
+            .git
+            .repo
+            .as_ref()
+            .and_then(|repo| {
+                self.config
+                    .git_profile_bindings
+                    .get(&repo.root().to_string_lossy().to_string())
+                    .cloned()
+            })
+            .or_else(|| {
+                self.git
+                    .identity
+                    .as_ref()
+                    .and_then(|identity| {
+                        crate::workspace::git_profiles::find_matching_git_profile(
+                            identity,
+                            &self.config.git_profiles,
+                        )
+                    })
+                    .map(|profile| profile.id.clone())
+            });
 
         let mut list = div()
             .id("git-profile-list")
@@ -412,10 +484,13 @@ impl CresoWorkspace {
                 list = list.child(
                     div()
                         .id(("git-profile-row", idx))
+                        .w_full()
+                        .min_w_0()
                         .flex()
                         .flex_row()
                         .items_center()
                         .justify_between()
+                        .gap_2()
                         .px_2()
                         .py_1p5()
                         .rounded_md()
@@ -425,20 +500,24 @@ impl CresoWorkspace {
                             div()
                                 .id(("git-profile-apply", idx))
                                 .flex_1()
+                                .min_w_0()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.dismiss_modal(window, cx);
                                     this.apply_git_profile(&id, window, cx);
                                 }))
-                                .child(div().text_xs().text_color(body_text).child(if is_active {
-                                    format!("● {title}")
-                                } else {
-                                    title
-                                })),
+                                .child(div().truncate().text_xs().text_color(body_text).child(
+                                    if is_active {
+                                        format!("● {title}")
+                                    } else {
+                                        title
+                                    },
+                                )),
                         )
                         .child(
                             div()
                                 .id(("git-profile-delete", idx))
+                                .flex_shrink_0()
                                 .px_1()
                                 .text_xs()
                                 .text_color(danger)

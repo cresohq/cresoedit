@@ -5,6 +5,24 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Claude Code installs and updates its ACP adapter (`claude-agent-acp`) directly from official standalone GitHub releases instead of requiring `npm` / Node.js. When the `claude` CLI is already installed on your system, Settings → Agents detects your existing Claude sign-in immediately, lets you sign in via `claude`, and explains that only the ACP adapter needs to be installed.
+- Pi installs and updates its `pi-acp` adapter directly from the npm registry without requiring `npm` (using `node` and your existing `pi` CLI when installed), and shows when `pi` is already detected.
+- Agent CLIs installed through an OS system package manager (such as `/usr/bin/agy` on Linux/Omarchy) are now recognized as **System Package** installations instead of failing with permission errors when clicking Update or Update All.
+
+### Git
+
+- The Git profile picker now shows a **Save Current** button next to the active repository identity and pre-fills `user.name` and `user.email` when the current identity is not saved yet, so you can save it in one click without retyping your name and email (profile label is optional and defaults to your name).
+
+### Terminal
+
+- With Linux Ctrl shortcuts, `Ctrl+V` (and `Shift+Insert`) now pastes into the integrated terminal, and `Ctrl+C` (plus `Ctrl+Insert`) copies when text is selected while still sending `SIGINT` when nothing is selected — so both standard `Ctrl+C`/`Ctrl+V` and desktop universal copy/paste shortcuts (like Omarchy's `Super+C`/`Super+V`) work alongside `Ctrl+Shift+C`/`Ctrl+Shift+V`.
+
+### Extensions
+
+- The **Install all** button in the Extensions **Languages** section is now always shown instead of only when filtering by `type:language`.
+
 ## 2.7.0
 
 ### Shortcuts

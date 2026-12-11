@@ -60,14 +60,14 @@ impl CresoWorkspace {
                     .text_color(theme.foreground)
                     .child("Languages"),
             )
-            .children((filter == "type:language").then(|| {
+            .child(
                 Button::new("extensions-install-all-languages")
                     .xsmall()
                     .label("Install all")
                     .accessibility_label("Install all languages")
                     .disabled(!cx.global::<LanguageAddons>().can_install_all())
-                    .on_click(|_, _, cx| LanguageAddons::install_all(cx))
-            }));
+                    .on_click(|_, _, cx| LanguageAddons::install_all(cx)),
+            );
 
         Some(
             div()

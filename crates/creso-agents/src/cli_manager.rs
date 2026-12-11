@@ -91,27 +91,6 @@ fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
     binary_identity::search_dirs(provider, env::split_paths(&search_path), is_executable_file)
 }
 
-/// Infers how a CLI binary was installed based on its canonical path.
-pub fn infer_install_method(path: &Path, is_custom: bool) -> InstallMethod {
-    if is_custom {
-        return InstallMethod::Custom;
-    }
-    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let text = resolved.to_string_lossy();
-    // Homebrew formulas of npm packages (e.g. `qwen-code`) keep a `node_modules` tree in the Cellar.
-    if text.contains("/Cellar/") || text.contains("/Caskroom/") {
-        InstallMethod::Homebrew
-    } else if text.contains("node_modules") {
-        InstallMethod::Npm
-    } else if text.contains("/opt/homebrew/") {
-        InstallMethod::Homebrew
-    } else if text.contains(".npm") || text.contains(".nvm") {
-        InstallMethod::Npm
-    } else {
-        InstallMethod::Standalone
-    }
-}
-
 /// Probes a single provider CLI and returns its installation and version status.
 pub fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
     let custom_matched = custom_override.is_some_and(is_executable_file);
@@ -122,6 +101,16 @@ pub fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliSt
     let mut status = probe_detected_cli(provider, search.path, false);
     if let (false, Some(skipped)) = (status.is_installed(), search.skipped) {
         status.detail = Some(skipped.to_owned());
+    } else if provider == ProviderId::Claude
+        && !status.is_installed()
+        && find_standalone_claude_cli().is_some()
+    {
+        status.detail = Some(String::from(CLAUDE_CLI_DETECTED_DETAIL));
+    } else if provider == ProviderId::Pi
+        && !status.is_installed()
+        && find_standalone_pi_cli().is_some()
+    {
+        status.detail = Some(String::from(PI_CLI_DETECTED_DETAIL));
     }
     status
 }
@@ -190,16 +179,21 @@ fn probe_cli_version(provider: ProviderId, binary: &Path) -> Result<Option<Strin
 }
 
 mod binary_identity;
+mod claude_install;
 #[cfg(test)]
 mod detection_tests;
 mod login_input;
+mod pi_install;
 mod update_check;
 mod update_command;
 
+use claude_install::is_direct_claude_cli;
 use update_check::enrich_update_availability;
 
+pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli};
 pub use login_input::AccountLogin;
-pub use update_command::update_shell_command;
+pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
+pub use update_command::{infer_install_method, update_shell_command};
 
 /// Probes all built-in CLI providers in order.
 pub fn detect_all_clis(custom_binaries: &BTreeMap<ProviderId, PathBuf>) -> Vec<CliStatus> {
@@ -221,6 +215,18 @@ pub fn spawn_install_cli(
     custom_override: Option<PathBuf>,
     tx: Sender<CliTaskEvent>,
 ) {
+    if provider == ProviderId::Claude {
+        claude_install::spawn_standalone_install(
+            custom_override,
+            ("Installed", "Install failed"),
+            tx,
+        );
+        return;
+    }
+    if provider == ProviderId::Pi {
+        pi_install::spawn_standalone_install(custom_override, ("Installed", "Install failed"), tx);
+        return;
+    }
     let command = provider.install_shell_command().to_owned();
     let _ = spawn_streaming_shell_task(
         provider,
@@ -240,6 +246,18 @@ pub fn spawn_update_cli(
     custom_override: Option<PathBuf>,
     tx: Sender<CliTaskEvent>,
 ) {
+    if provider == ProviderId::Claude
+        && current_status.and_then(|s| s.install_method) != Some(InstallMethod::Npm)
+    {
+        claude_install::spawn_standalone_install(custom_override, ("Updated", "Update failed"), tx);
+        return;
+    }
+    if provider == ProviderId::Pi
+        && current_status.and_then(|s| s.install_method) != Some(InstallMethod::Npm)
+    {
+        pi_install::spawn_standalone_install(custom_override, ("Updated", "Update failed"), tx);
+        return;
+    }
     let command = update_shell_command(provider, current_status);
     let _ = spawn_streaming_shell_task(
         provider,
@@ -268,6 +286,7 @@ pub fn spawn_account_login(
     let quoted = shell_quote(&binary_path.display().to_string());
     let command = match provider {
         ProviderId::Antigravity => format!("exec {quoted} acp --login"),
+        ProviderId::Claude if is_direct_claude_cli(binary_path) => format!("{quoted} auth login"),
         ProviderId::Claude => format!("{quoted} --cli auth login"),
         ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => format!("{quoted} login"),
         ProviderId::Grok => format!("{quoted} login || {quoted} login --device-auth"),
@@ -334,8 +353,12 @@ pub fn probe_account_hint(
         }
         ProviderId::Claude => {
             let env = AgentProfilesConfig::env_overrides_for_profile(Some(profile));
-            let output =
-                run_probe_with_exit(binary_path, &["--cli", "auth", "status"], &env, Some(1))?;
+            let args: &[&str] = if is_direct_claude_cli(binary_path) {
+                &["auth", "status"]
+            } else {
+                &["--cli", "auth", "status"]
+            };
+            let output = run_probe_with_exit(binary_path, args, &env, Some(1))?;
             parse_claude_account_hint(&output)
         }
         ProviderId::Antigravity

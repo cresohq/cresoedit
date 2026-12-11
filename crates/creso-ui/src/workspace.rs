@@ -29,7 +29,7 @@ mod git_commit_history;
 mod git_diff;
 mod git_image_diff;
 mod git_ops;
-mod git_profiles;
+pub(crate) mod git_profiles;
 mod git_queue;
 mod git_remote;
 mod git_selection;

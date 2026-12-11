@@ -15,6 +15,80 @@ use crate::modals::ActiveModal;
 /// Soft cap for the diff embedded in the commit-message agent prompt.
 const AI_COMMIT_DIFF_MAX_CHARS: usize = 8_000;
 
+/// Returns the saved profile matching `identity` (`user.name` exact after trim, `user.email`
+/// case-insensitive after trim), if any.
+#[must_use]
+pub(crate) fn find_matching_git_profile<'a>(
+    identity: &GitIdentity,
+    profiles: &'a [GitProfile],
+) -> Option<&'a GitProfile> {
+    if !identity.is_complete() {
+        return None;
+    }
+    let name = identity.name.trim();
+    let email = identity.email.trim();
+    profiles.iter().find(|profile| {
+        profile.name.trim() == name && profile.email.trim().eq_ignore_ascii_case(email)
+    })
+}
+
+/// Derives a unique default profile label for `identity` when the user does not enter one.
+#[must_use]
+pub(crate) fn default_git_profile_label(identity: &GitIdentity, existing: &[GitProfile]) -> String {
+    let name = identity.name.trim();
+    let email = identity.email.trim();
+    let base = if !name.is_empty() {
+        name
+    } else if !email.is_empty() {
+        email
+    } else {
+        "Default"
+    };
+    let taken = |candidate: &str| {
+        existing
+            .iter()
+            .any(|profile| profile.label.trim().eq_ignore_ascii_case(candidate))
+    };
+    if !taken(base) {
+        return base.to_owned();
+    }
+    if !name.is_empty() && !email.is_empty() {
+        let with_email = format!("{name} ({email})");
+        if !taken(&with_email) {
+            return with_email;
+        }
+    }
+    for suffix in 2u32..=u32::MAX {
+        let candidate = format!("{base} {suffix}");
+        if !taken(&candidate) {
+            return candidate;
+        }
+    }
+    base.to_owned()
+}
+
+/// Initial `(user.name, user.email)` values pre-filled when opening the Git profile picker.
+///
+/// Pre-fills the active repository identity when it is not yet saved as a profile, so the user
+/// does not have to retype their own name and email.
+#[must_use]
+pub(crate) fn initial_git_profile_inputs(
+    identity: Option<&GitIdentity>,
+    profiles: &[GitProfile],
+) -> (String, String) {
+    let Some(identity) = identity else {
+        return (String::new(), String::new());
+    };
+    let name = identity.name.trim();
+    let email = identity.email.trim();
+    if (name.is_empty() && email.is_empty())
+        || find_matching_git_profile(identity, profiles).is_some()
+    {
+        return (String::new(), String::new());
+    }
+    (name.to_owned(), email.to_owned())
+}
+
 impl CresoWorkspace {
     pub(crate) fn apply_git_profile(
         &mut self,
@@ -80,12 +154,23 @@ impl CresoWorkspace {
         let label = label.trim();
         let name = name.trim();
         let email = email.trim();
-        if label.is_empty() || name.is_empty() || email.is_empty() {
-            self.set_error("Label, name, and email are required for a Git profile.");
+        if name.is_empty() || email.is_empty() {
+            self.set_error("Name and email are required for a Git profile.");
             cx.notify();
             return;
         }
-        let profile = GitProfile::new(label, name, email);
+        let resolved_label = if label.is_empty() {
+            default_git_profile_label(
+                &GitIdentity {
+                    name: name.to_owned(),
+                    email: email.to_owned(),
+                },
+                &self.config.git_profiles,
+            )
+        } else {
+            label.to_owned()
+        };
+        let profile = GitProfile::new(resolved_label, name, email);
         let id = profile.id.clone();
         self.config.git_profiles.push(profile);
         self.persist_config_async(cx);
@@ -95,6 +180,31 @@ impl CresoWorkspace {
             self.set_info("Git profile saved");
             cx.notify();
         }
+    }
+    pub(crate) fn save_current_git_identity(
+        &mut self,
+        custom_label: Option<&str>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(identity) = self.git.identity.clone().filter(GitIdentity::is_complete) else {
+            self.set_error("No active Git identity (user.name and user.email) to save.");
+            cx.notify();
+            return;
+        };
+        if let Some(existing) = find_matching_git_profile(&identity, &self.config.git_profiles) {
+            let id = existing.id.clone();
+            self.apply_git_profile(&id, window, cx);
+            return;
+        }
+        let label = custom_label
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map_or_else(
+                || default_git_profile_label(&identity, &self.config.git_profiles),
+                ToOwned::to_owned,
+            );
+        self.add_git_profile(&label, &identity.name, &identity.email, true, window, cx);
     }
     pub(crate) fn remove_git_profile(&mut self, profile_id: &str, cx: &mut Context<'_, Self>) {
         self.config.git_profiles.retain(|p| p.id != profile_id);
@@ -117,6 +227,14 @@ impl CresoWorkspace {
                 return profile.label.clone();
             }
         }
+        if let Some(profile) = self
+            .git
+            .identity
+            .as_ref()
+            .and_then(|identity| find_matching_git_profile(identity, &self.config.git_profiles))
+        {
+            return profile.label.clone();
+        }
         self.git
             .identity
             .as_ref()
@@ -127,9 +245,21 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let label = cx.new(|cx| InputState::new(window, cx).placeholder("Profile label (Work)"));
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder("user.name"));
-        let email = cx.new(|cx| InputState::new(window, cx).placeholder("user.email"));
+        let (initial_name, initial_email) =
+            initial_git_profile_inputs(self.git.identity.as_ref(), &self.config.git_profiles);
+        let label = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Profile label (e.g. Work, optional)")
+        });
+        let name = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("user.name")
+                .default_value(initial_name)
+        });
+        let email = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("user.email")
+                .default_value(initial_email)
+        });
         label.update(cx, |state, cx| state.focus(window, cx));
         self.cancel_theme_preview(window, cx);
         self.modal.active = Some(ActiveModal::GitProfilePicker {
@@ -223,5 +353,78 @@ impl CresoWorkspace {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_core::GitProfile;
+    use creso_git::GitIdentity;
+
+    use super::{default_git_profile_label, find_matching_git_profile, initial_git_profile_inputs};
+
+    fn identity(name: &str, email: &str) -> GitIdentity {
+        GitIdentity {
+            name: name.to_owned(),
+            email: email.to_owned(),
+        }
+    }
+
+    #[test]
+    fn matches_saved_profile_ignoring_email_case_and_whitespace() {
+        let profiles = vec![GitProfile::new("Work", "Ada Lovelace", "ada@example.com")];
+        let matched =
+            find_matching_git_profile(&identity(" Ada Lovelace ", "ADA@EXAMPLE.COM"), &profiles);
+        assert_eq!(matched.map(|p| p.label.as_str()), Some("Work"));
+        assert!(find_matching_git_profile(&identity("Ada Lovelace", ""), &profiles).is_none());
+        assert!(
+            find_matching_git_profile(&identity("Grace", "grace@example.com"), &profiles).is_none()
+        );
+    }
+
+    #[test]
+    fn derives_unique_default_label_for_active_identity() {
+        let id = identity("Ada Lovelace", "ada@work.dev");
+        assert_eq!(default_git_profile_label(&id, &[]), "Ada Lovelace");
+
+        let existing = vec![GitProfile::new(
+            "ada lovelace",
+            "Ada Lovelace",
+            "ada@home.dev",
+        )];
+        assert_eq!(
+            default_git_profile_label(&id, &existing),
+            "Ada Lovelace (ada@work.dev)"
+        );
+
+        let mut both_taken = existing;
+        both_taken.push(GitProfile::new(
+            "Ada Lovelace (ada@work.dev)",
+            "Other",
+            "other@work.dev",
+        ));
+        assert_eq!(
+            default_git_profile_label(&id, &both_taken),
+            "Ada Lovelace 2"
+        );
+    }
+
+    #[test]
+    fn prefills_unsaved_active_identity_and_clears_when_already_saved() {
+        let active = identity(" Ada ", " ada@example.com ");
+        assert_eq!(
+            initial_git_profile_inputs(Some(&active), &[]),
+            (String::from("Ada"), String::from("ada@example.com"))
+        );
+
+        let saved = vec![GitProfile::new("Work", "Ada", "ada@example.com")];
+        assert_eq!(
+            initial_git_profile_inputs(Some(&active), &saved),
+            (String::new(), String::new())
+        );
+        assert_eq!(
+            initial_git_profile_inputs(None, &saved),
+            (String::new(), String::new())
+        );
     }
 }

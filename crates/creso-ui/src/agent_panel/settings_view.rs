@@ -1,7 +1,10 @@
 //! `Settings → Agents` tab: CLI status detection, 1-click install & update, live logs,
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
-use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId, update_shell_command};
+use creso_agents::{
+    ALL_PROVIDERS, AccountProfile, CLAUDE_CLI_DETECTED_DETAIL, CliStatus, PI_CLI_DETECTED_DETAIL,
+    ProviderId,
+};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::{Sizable, input::Input, switch::Switch};
 use gpui_kit::{
@@ -16,7 +19,7 @@ use crate::workspace::CresoWorkspace;
 mod account_hint;
 mod status_badge;
 
-use status_badge::format_cli_status_badge;
+use status_badge::{cli_command_preview, format_cli_status_badge};
 
 const CODEX_NETWORK_LABEL: &str = "Codex network access";
 const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
@@ -153,7 +156,12 @@ impl CresoWorkspace {
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_statuses.get(&provider));
         let installed = status.is_some_and(CliStatus::is_installed);
-        let needs_update = status.is_some_and(CliStatus::needs_update);
+        let needs_in_app_update = status.is_some_and(|s| s.needs_update() && s.can_update_in_app());
+        let can_sign_in = installed
+            || (provider == ProviderId::Claude
+                && cx
+                    .try_global::<SharedCliState>()
+                    .is_some_and(|cli| cli.claude_cli_path.is_some()));
         let task = cx
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider));
@@ -162,7 +170,7 @@ impl CresoWorkspace {
         let status_badge = format_cli_status_badge(status, task, running);
         let dot_color = if running {
             theme.primary
-        } else if needs_update {
+        } else if needs_in_app_update {
             theme.warning
         } else if installed {
             theme.success
@@ -179,7 +187,7 @@ impl CresoWorkspace {
             .rounded_md()
             .bg(theme.secondary.opacity(0.45))
             .border_1()
-            .border_color(if needs_update {
+            .border_color(if needs_in_app_update {
                 theme.warning
             } else {
                 theme.border
@@ -236,7 +244,7 @@ impl CresoWorkspace {
         if provider == ProviderId::Codex {
             card = card.child(self.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
         }
-        card = card.child(self.render_provider_accounts_block(provider, installed, cx));
+        card = card.child(self.render_provider_accounts_block(provider, can_sign_in, cx));
 
         if let Some(t) = task
             && (!t.logs.is_empty() || t.last_result.is_some())
@@ -335,6 +343,7 @@ impl CresoWorkspace {
                         .child("New Chat")
                 }))
         } else {
+            let install_label = install_button_label(provider, status, running);
             row.child(
                 div()
                     .id(("settings-cli-install", provider as usize))
@@ -348,11 +357,7 @@ impl CresoWorkspace {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.install_agent_cli(provider, cx);
                     }))
-                    .child(if running {
-                        "Installing…"
-                    } else {
-                        "Install CLI"
-                    }),
+                    .child(install_label),
             )
         }
     }
@@ -659,12 +664,20 @@ impl CresoWorkspace {
     }
 }
 
-fn cli_command_preview(provider: ProviderId, status: Option<&CliStatus>) -> String {
-    if status.is_some_and(CliStatus::can_update_in_app) {
-        format!("Update cmd: {}", update_shell_command(provider, status))
-    } else if status.is_some_and(CliStatus::is_installed) {
-        String::from("Update this installation outside CresoEdit.")
+fn install_button_label(
+    provider: ProviderId,
+    status: Option<&CliStatus>,
+    running: bool,
+) -> &'static str {
+    if running {
+        "Installing…"
+    } else if (provider == ProviderId::Claude
+        && status.and_then(|s| s.detail.as_deref()) == Some(CLAUDE_CLI_DETECTED_DETAIL))
+        || (provider == ProviderId::Pi
+            && status.and_then(|s| s.detail.as_deref()) == Some(PI_CLI_DETECTED_DETAIL))
+    {
+        "Install Adapter"
     } else {
-        format!("Install cmd: {}", provider.install_shell_command())
+        "Install CLI"
     }
 }
