@@ -26,6 +26,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - Agent CLIs installed through an OS system package manager (such as `/usr/bin/agy` on Linux/Omarchy) are now recognized as **System Package** installations instead of failing with permission errors when clicking Update or Update All.
 - Chat search now finds upper-case Greek words that end in a sigma (such as `ΟΔΟΣ`).
 - A tool call that waits for permission or has already finished no longer jumps back to **Running** when the agent only updates its title or content.
+- On Linux, a Codex chat in a folder whose name is not valid UTF-8 no longer hangs at the start.
 
 ### Git
 
