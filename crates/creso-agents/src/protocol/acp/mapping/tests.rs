@@ -146,6 +146,97 @@ fn extracts_acp_diff_content_paths_as_edits() {
 }
 
 #[test]
+fn updates_without_a_status_keep_the_known_status() {
+    let started = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_1",
+        "title": "Run tests",
+    }));
+    assert_eq!(started.status, ToolCallStatus::Running);
+
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_1",
+        "status": "completed",
+    }));
+    assert_eq!(call.status, ToolCallStatus::Completed);
+
+    let late = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_1",
+        "title": "Run all tests",
+    }));
+    assert_eq!(late.status, ToolCallStatus::Pending);
+    call.merge_update(late);
+    assert_eq!(call.status, ToolCallStatus::Completed);
+    assert_eq!(call.summary, "Run all tests");
+
+    let mut waiting = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_2",
+        "status": "pending",
+    }));
+    waiting.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_2",
+        "content": [{ "type": "content", "content": { "type": "text", "text": "…" } }],
+    })));
+    assert_eq!(waiting.status, ToolCallStatus::Pending);
+}
+
+/// Replays recorded tool call updates and checks that every update without a `status` keeps
+/// the status the call already had. Returns the merged calls.
+fn replay_status_less_updates(updates: &[Value]) -> Vec<ToolCallInfo> {
+    let mut calls: Vec<ToolCallInfo> = Vec::new();
+    let mut status_less = 0;
+    for update in updates {
+        let incoming = parse_acp_tool_call(update);
+        let Some(known) = calls.iter_mut().find(|c| c.call_id == incoming.call_id) else {
+            calls.push(incoming);
+            continue;
+        };
+        let before = known.status;
+        known.merge_update(incoming);
+        if update.get("status").is_none() {
+            status_less += 1;
+            assert_eq!(known.status, before, "status-less update changed {update}");
+        }
+    }
+    assert!(status_less > 0, "the fixture has no status-less update");
+    calls
+}
+
+#[test]
+fn recorded_status_less_updates_keep_the_known_status() -> Result<(), Box<dyn std::error::Error>> {
+    let copilot: Vec<Value> = serde_json::from_str(include_str!(
+        "../../fixtures/acp/copilot-background-shell.json"
+    ))?;
+    let claude: Vec<Value> =
+        serde_json::from_str(include_str!("../../fixtures/acp/subagents/claude.json"))?;
+    let claude: Vec<Value> = claude
+        .iter()
+        .filter_map(|frame| frame.get("update").cloned())
+        .filter(|update| acp_update_kind(update).starts_with("tool_call"))
+        .collect();
+    for updates in [copilot, claude] {
+        let mut calls = replay_status_less_updates(&updates);
+        assert!(
+            calls.iter().all(|c| c.status == ToolCallStatus::Completed),
+            "{calls:?}"
+        );
+        // A late update without a status after `completed` keeps the call finished.
+        let first = calls.first_mut().ok_or("no tool calls")?;
+        first.merge_update(parse_acp_tool_call(&json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": first.call_id.clone(),
+            "title": "Late title",
+        })));
+        assert_eq!(first.status, ToolCallStatus::Completed);
+    }
+    Ok(())
+}
+
+#[test]
 fn maps_available_commands_update() -> Result<(), Box<dyn std::error::Error>> {
     let frame: Value = serde_json::from_str(include_str!(
         "../../fixtures/acp/available-commands-update.json"

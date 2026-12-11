@@ -20,6 +20,8 @@ new version heading.
 - Claude Code installs and updates its ACP adapter (`claude-agent-acp`) directly from official standalone GitHub releases instead of requiring `npm` / Node.js. When the `claude` CLI is already installed on your system, Settings → Agents detects your existing Claude sign-in immediately, lets you sign in via `claude`, and explains that only the ACP adapter needs to be installed.
 - Pi installs and updates its `pi-acp` adapter directly from the npm registry without requiring `npm` (using `node` and your existing `pi` CLI when installed), and shows when `pi` is already detected.
 - Agent CLIs installed through an OS system package manager (such as `/usr/bin/agy` on Linux/Omarchy) are now recognized as **System Package** installations instead of failing with permission errors when clicking Update or Update All.
+- Chat search now finds upper-case Greek words that end in a sigma (such as `ΟΔΟΣ`).
+- A tool call that waits for permission or has already finished no longer jumps back to **Running** when the agent only updates its title or content.
 
 ### Git
 
@@ -32,6 +34,8 @@ new version heading.
 ### Editor
 
 - Projects inside folders named `build`, `dist`, or `target` now pick up disk changes in the editor, Quick Open, and local history.
+- `config.toml` now stores settings such as `ui_scale = 1.1` instead of `1.100000023841858`.
+- An `.editorconfig` with very deeply nested braces in a section name no longer crashes CresoEdit.
 
 ### Local history
 
@@ -48,6 +52,8 @@ new version heading.
 - Turning off Remote Companion, changing its settings, or quitting CresoEdit no longer freezes the app when a client has an unanswered request or an incomplete HTTP connection.
 - Plan messages for later from the phone: while you type in a chat, a **Plan for later** button above the keyboard lets you pick a time, and Send then plans the message instead of sending it now. Planned messages appear in the chat's scheduled strip and follow **Planned messages** in Settings → Agents.
 - A project whose only pending work is a planned message stays in the Companion until the message is sent or removed, and the message is sent on time while CresoEdit runs, even with no window open for that project and no Creso Pilot queue running.
+- The Companion shows the computer's name instead of "CresoEdit", also when CresoEdit was started from Finder, the Dock, or a desktop launcher.
+- Pairing attempts from many different addresses no longer make memory use grow for as long as the app runs.
 
 ### Creso Pilot
 
@@ -56,6 +62,7 @@ new version heading.
 ### Extensions
 
 - The **Install all** button in the Extensions **Languages** section is now always shown instead of only when filtering by `type:language`.
+- The Color Picker no longer slows down on files with many non-ASCII characters, such as Chinese, Japanese, or German text.
 
 ## 2.7.0
 

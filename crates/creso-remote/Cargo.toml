@@ -20,6 +20,7 @@ getrandom.workspace = true
 hex.workspace = true
 qrcode.workspace = true
 rust-embed.workspace = true
+rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

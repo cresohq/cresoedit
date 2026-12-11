@@ -327,7 +327,16 @@ impl AuthManager {
     }
 
     fn check_rate_limit(&mut self, ip: IpAddr) -> bool {
-        let now = Instant::now();
+        self.check_rate_limit_at(ip, Instant::now())
+    }
+
+    fn check_rate_limit_at(&mut self, ip: IpAddr, now: Instant) -> bool {
+        // Forget addresses whose newest attempt left the window, so clients that rotate
+        // (IPv6) source addresses cannot grow the table for as long as the app runs.
+        self.rate_limit.retain(|_, hits| {
+            hits.back()
+                .is_some_and(|last| now.saturating_duration_since(*last) <= RATE_LIMIT_WINDOW)
+        });
         let entries = self.rate_limit.entry(ip).or_default();
         while let Some(&front) = entries.front() {
             if now.saturating_duration_since(front) > RATE_LIMIT_WINDOW {
@@ -421,80 +430,4 @@ fn now_unix_secs() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::net::{IpAddr, Ipv4Addr};
-
-    use super::{AuthManager, PairFailure};
-
-    #[test]
-    fn pairing_issues_verifiable_token_and_persists_hash_only()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("remote-devices.json");
-        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
-
-        let mut mgr = AuthManager::load_or_empty(path.clone());
-        let challenge = mgr.start_pairing()?;
-        assert_eq!(challenge.code.len(), 14);
-
-        // Wrong code fails.
-        assert_eq!(
-            mgr.redeem_pairing(ip, "WRONG-CODE-0000", Some("Phone")),
-            Err(PairFailure::InvalidOrExpired)
-        );
-
-        // Correct code succeeds even without dashes and lowercase.
-        let compact = challenge.code.replace('-', "").to_lowercase();
-        let (device, token) = mgr
-            .redeem_pairing(ip, &compact, Some("Pixel 9"))
-            .map_err(|err| format!("pair failed: {err:?}"))?;
-        assert_eq!(device.label, "Pixel 9");
-        assert_eq!(token.len(), 64);
-
-        // Single-use: second redeem must fail.
-        assert_eq!(
-            mgr.redeem_pairing(ip, &challenge.code, Some("Replay")),
-            Err(PairFailure::InvalidOrExpired)
-        );
-
-        // Raw token must never appear on disk.
-        let disk = std::fs::read_to_string(&path)?;
-        assert!(!disk.contains(&token));
-
-        // Reloading from disk still authenticates the token.
-        let mut reloaded = AuthManager::load_or_empty(path);
-        let auth = reloaded
-            .verify_token(&token)
-            .ok_or("reloaded token should verify")?;
-        assert_eq!(auth.id, device.id);
-        assert_eq!(auth.label, "Pixel 9");
-
-        // Revocation invalidates the token.
-        assert!(reloaded.has_device(&device.id));
-        assert!(reloaded.revoke_device(&device.id));
-        assert!(!reloaded.has_device(&device.id));
-        assert!(reloaded.verify_token(&token).is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn pairing_rate_limits_repeated_attempts() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("remote-devices.json");
-        let ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 50));
-
-        let mut mgr = AuthManager::load_or_empty(path);
-        let _ = mgr.start_pairing()?;
-        for _ in 0..8 {
-            assert_eq!(
-                mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None),
-                Err(PairFailure::InvalidOrExpired)
-            );
-        }
-        assert_eq!(
-            mgr.redeem_pairing(ip, "AAAA-BBBB-CCCC", None),
-            Err(PairFailure::RateLimited)
-        );
-        Ok(())
-    }
-}
+mod tests;

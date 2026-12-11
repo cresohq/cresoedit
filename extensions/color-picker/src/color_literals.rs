@@ -133,15 +133,19 @@ fn try_hex_at(text: &str, bytes: &[u8], start: usize) -> Option<ColorLiteral> {
 }
 
 fn try_fn_at(text: &str, bytes: &[u8], start: usize) -> Option<ColorLiteral> {
-    let rest = text.get(start..)?;
-    let lower = rest.get(..12).unwrap_or(rest).to_ascii_lowercase();
-    let (name, alpha_name) = if lower.starts_with("rgba") {
+    // Compares bytes in place: this runs at every offset of a scan, so it must not copy text.
+    let head = bytes.get(start..)?;
+    let starts = |name: &str| {
+        head.get(..name.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(name.as_bytes()))
+    };
+    let (name, alpha_name) = if starts("rgba") {
         ("rgba", true)
-    } else if lower.starts_with("hsla") {
+    } else if starts("hsla") {
         ("hsla", true)
-    } else if lower.starts_with("rgb") {
+    } else if starts("rgb") {
         ("rgb", false)
-    } else if lower.starts_with("hsl") {
+    } else if starts("hsl") {
         ("hsl", false)
     } else {
         return None;
@@ -462,97 +466,4 @@ fn hsl_to_rgb(hue: f32, sat: f32, light: f32) -> (u8, u8, u8) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finds_hex_variants() -> Result<(), String> {
-        let hits = find_color_literals(r##"a: "#f00", b: "#ff0000", c: "#00ff00aa""##);
-        assert_eq!(hits.len(), 3);
-        let first = hits.first().ok_or("missing first")?;
-        assert_eq!(
-            (first.red, first.green, first.blue, first.alpha),
-            (255, 0, 0, 255)
-        );
-        let second = hits.get(1).ok_or("missing second")?;
-        assert_eq!((second.red, second.green, second.blue), (255, 0, 0));
-        let third = hits.get(2).ok_or("missing third")?;
-        assert_eq!(third.alpha, 0xaa);
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_define_false_positive() {
-        assert_eq!(find_color_literals("#define FOO").len(), 0);
-        assert_eq!(find_color_literals("call(#abcdef0)").len(), 0);
-    }
-
-    #[test]
-    fn finds_rgb_and_hsl() -> Result<(), String> {
-        let hits = find_color_literals("rgb(255, 0, 0) rgba(0,128,255,0.5) hsl(120, 100%, 50%)");
-        assert_eq!(hits.len(), 3);
-        let first = hits.first().ok_or("missing first")?;
-        assert_eq!((first.red, first.green, first.blue), (255, 0, 0));
-        let second = hits.get(1).ok_or("missing second")?;
-        assert_eq!(second.alpha, 128);
-        let third = hits.get(2).ok_or("missing third")?;
-        assert_eq!((third.red, third.green, third.blue), (0, 255, 0));
-        Ok(())
-    }
-
-    #[test]
-    fn format_preserves_style() -> Result<(), String> {
-        let lit = find_color_literals("#F00")
-            .into_iter()
-            .next()
-            .ok_or("missing hex")?;
-        assert_eq!(lit.format_color(0, 255, 0, 255), "#0F0");
-        let lit = find_color_literals("rgba(1, 2, 3, 0.5)")
-            .into_iter()
-            .next()
-            .ok_or("missing rgba")?;
-        assert_eq!(lit.format_color(10, 20, 30, 128), "rgba(10, 20, 30, 0.502)");
-        Ok(())
-    }
-
-    #[test]
-    fn byte_conversion_rounds_and_saturates() {
-        for (value, expected) in [
-            (f32::NEG_INFINITY, 0),
-            (-1.0, 0),
-            (12.49, 12),
-            (12.5, 13),
-            (255.5, 255),
-            (f32::INFINITY, 255),
-            (f32::NAN, 0),
-        ] {
-            assert_eq!(channel_from_f32(value), expected);
-        }
-    }
-
-    #[test]
-    fn hex_rewrite_keeps_alpha_and_expands_shorthand_for_non_repeated_bytes()
-    -> Result<(), &'static str> {
-        let hits = find_color_literals("#A0F #a0f8 #aabbcc");
-        let [upper, with_alpha, long] = hits.as_slice() else {
-            return Err("expected three hex colors");
-        };
-        assert_eq!(upper.format_color(0xaa, 0, 0xff, 0x88), "#A0F8");
-        assert_eq!(upper.format_color(0xaa, 0, 0xfe, 0x88), "#AA00FE88");
-        assert_eq!(with_alpha.format_color(0xaa, 0, 0xff, 255), "#a0ff");
-        assert_eq!(long.format_color(0xaa, 0, 0xff, 255), "#aa00ff");
-        Ok(())
-    }
-
-    #[test]
-    fn modern_space_separated_rgb() -> Result<(), String> {
-        let hits = find_color_literals("rgb(255 0 0 / 50%)");
-        assert_eq!(hits.len(), 1);
-        let first = hits.first().ok_or("missing first")?;
-        assert_eq!(
-            (first.red, first.green, first.blue, first.alpha),
-            (255, 0, 0, 128)
-        );
-        Ok(())
-    }
-}
+mod tests;

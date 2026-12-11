@@ -2,6 +2,11 @@
 
 use super::glob::Glob;
 
+/// Longest section name read, in characters (the limit of the EditorConfig reference
+/// implementation). Longer sections and their properties are skipped, which also bounds the
+/// glob parser's work on untrusted files.
+const MAX_SECTION_NAME_CHARS: usize = 4096;
+
 /// One `[glob]` section with its `key = value` pairs in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Section {
@@ -24,12 +29,19 @@ impl EditorConfigFile {
     pub fn parse(text: &str) -> Self {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let mut file = Self::default();
+        // Inside a section whose name was too long: its properties belong to nothing.
+        let mut skipping = false;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
                 continue;
             }
             if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                skipping = name.chars().nth(MAX_SECTION_NAME_CHARS).is_some();
+                if skipping {
+                    tracing::warn!("EditorConfig section name too long; section skipped");
+                    continue;
+                }
                 file.sections.push(Section {
                     glob: Glob::new(name),
                     properties: Vec::new(),
@@ -41,7 +53,7 @@ impl EditorConfigFile {
             };
             let key = key.trim().to_ascii_lowercase();
             let value = value.trim().to_ascii_lowercase();
-            if key.is_empty() {
+            if key.is_empty() || skipping {
                 continue;
             }
             match file.sections.last_mut() {
@@ -84,6 +96,17 @@ mod tests {
         let file = EditorConfigFile::parse("garbage\n= nokey\n[*]\nroot = true\n");
         assert!(!file.root);
         assert_eq!(file.sections.first().map(|s| s.properties.len()), Some(1));
+    }
+
+    #[test]
+    fn sections_with_overlong_names_are_skipped_with_their_properties() {
+        let long = "a".repeat(super::MAX_SECTION_NAME_CHARS + 1);
+        let fits = "b".repeat(super::MAX_SECTION_NAME_CHARS);
+        let text = format!("[*]\nindent_size = 2\n[{long}]\nindent_size = 8\n[{fits}]\nx = y\n");
+        let file = EditorConfigFile::parse(&text);
+        assert_eq!(file.section_count(), 2);
+        assert_eq!(file.sections.first().map(|s| s.properties.len()), Some(1));
+        assert!(file.sections.get(1).is_some_and(|s| s.glob.matches(&fits)));
     }
 
     #[test]

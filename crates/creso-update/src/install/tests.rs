@@ -77,27 +77,3 @@ fn the_marker_next_to_the_binary_names_the_package() -> Result<(), Box<dyn Error
     }
     Ok(())
 }
-
-#[test]
-fn only_replaced_installations_restart_by_themselves() {
-    let at = |kind, target: &str| Installation {
-        kind,
-        target: PathBuf::from(target),
-    };
-    assert_eq!(
-        at(PackageKind::AppImage, "/a/CresoEdit.AppImage").restart_path(),
-        Some(PathBuf::from("/a/CresoEdit.AppImage"))
-    );
-    assert_eq!(
-        at(PackageKind::Tarball, "/opt/cresoedit/lib/cresoedit").restart_path(),
-        Some(PathBuf::from("/opt/cresoedit/lib/cresoedit/cresoedit"))
-    );
-    assert_eq!(
-        at(PackageKind::Deb, "/usr/lib/cresoedit").restart_path(),
-        None
-    );
-    assert_eq!(
-        at(PackageKind::System, "/opt/cresoedit/lib/cresoedit").restart_path(),
-        None
-    );
-}

@@ -99,6 +99,37 @@ fn pathological_globs_give_up_quickly() {
     assert!(glob.matches("aaaaaaaaaaaab"));
 }
 
+#[test]
+fn deeply_nested_braces_do_not_overflow_the_stack() -> Result<(), String> {
+    let depth = 100_000;
+    let pattern = format!("{}a,b{}", "{".repeat(depth), "}".repeat(depth));
+    let worker = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            let glob = Glob::new(&pattern);
+            glob.matches("a")
+        })
+        .map_err(|err| err.to_string())?;
+    let matched = worker.join().map_err(|_| "parser thread crashed")?;
+    // Beyond the nesting limit `{` is literal, so the plain name does not match.
+    assert!(!matched);
+    Ok(())
+}
+
+#[test]
+fn braces_up_to_the_nesting_limit_still_work() {
+    // `{{a,b}}` is a literal pair around the alternatives, so depth `d` matches `{…b…}`.
+    let nested = |depth: usize| format!("{}a,b{}.txt", "{".repeat(depth), "}".repeat(depth));
+    let name = |depth: usize, inner: &str| {
+        format!("{}{inner}{}.txt", "{".repeat(depth), "}".repeat(depth))
+    };
+    let limit = super::MAX_BRACE_DEPTH;
+    assert!(matches(&nested(limit), &name(limit - 1, "b")));
+    // One level deeper, the innermost group is plain text.
+    assert!(!matches(&nested(limit + 1), &name(limit, "b")));
+    assert!(matches(&nested(limit + 1), &name(limit + 1, "a,b")));
+}
+
 proptest! {
     #[test]
     fn escaped_literals_match_only_themselves(name in "[a-zA-Z0-9_.*?{},\\[\\]-]{1,16}") {

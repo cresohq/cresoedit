@@ -113,16 +113,6 @@ impl Installation {
         };
         Some(Self { kind, target })
     }
-
-    /// What to start after an update was put in place. `None` when the system installs it.
-    #[must_use]
-    pub fn restart_path(&self) -> Option<PathBuf> {
-        match self.kind {
-            PackageKind::AppImage => Some(self.target.clone()),
-            PackageKind::Tarball => Some(self.target.join("cresoedit")),
-            PackageKind::Deb | PackageKind::System => None,
-        }
-    }
 }
 
 #[cfg(test)]

@@ -288,10 +288,38 @@ fn render_local_body(config: &AppConfig) -> Result<String, CoreError> {
 }
 
 fn value_table(value: impl Serialize) -> Result<toml::Table, CoreError> {
-    match Value::try_from(value).map_err(CoreError::ConfigSerialize)? {
+    let mut value = Value::try_from(value).map_err(CoreError::ConfigSerialize)?;
+    shorten_floats(&mut value);
+    match value {
         Value::Table(table) => Ok(table),
         other => Ok(toml::Table::from_iter([("value".into(), other)])),
     }
+}
+
+/// Rewrites every float that came from an `f32` field in its shortest `f32` form.
+///
+/// `toml` widens `f32` to `f64`, so `1.1_f32` would be written as `1.100000023841858`.
+fn shorten_floats(value: &mut Value) {
+    match value {
+        Value::Float(float) => *float = shortest_f32_form(*float),
+        Value::Array(items) => items.iter_mut().for_each(shorten_floats),
+        Value::Table(table) => table.iter_mut().for_each(|(_, item)| shorten_floats(item)),
+        _ => {}
+    }
+}
+
+/// The `f64` whose shortest text equals that of the `f32` it was widened from. Values that are
+/// not exactly an `f32` stay unchanged.
+fn shortest_f32_form(float: f64) -> f64 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "checked below: only values that are exactly an f32 are rewritten"
+    )]
+    let narrow = float as f32;
+    if f64::from(narrow).to_bits() != float.to_bits() {
+        return float;
+    }
+    narrow.to_string().parse().unwrap_or(float)
 }
 
 /// Emits a table using `key = { ... }` for nested tables so no `[section]` headers appear.
