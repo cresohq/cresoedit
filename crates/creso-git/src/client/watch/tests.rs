@@ -301,4 +301,90 @@ sleep 300
         let pid = wait_for_pid(&remote.pid_file())?;
         assert_process_gone(&pid)
     }
+
+    /// Gives the fake repository one commit, so a push has something to send.
+    fn commit_once(remote: &FakeRemote) -> Result<(), Box<dyn Error>> {
+        let root = remote.temp.path().join("repo");
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "-m",
+                "init",
+            ])
+            .status()?;
+        if !status.success() {
+            return Err("git commit failed".into());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cancel_stops_a_branch_fetch_that_never_finishes() -> Result<(), Box<dyn Error>> {
+        // Regression (#195): the Pilot's `fetch_branch` waited forever on a dead remote.
+        let remote = FakeRemote::new("exec sleep 300")?;
+        let token = GitCancelToken::new();
+        let repo = remote.repo.clone().with_cancel_token(token.clone());
+        let pid_file = remote.pid_file();
+        let canceller = thread::spawn(move || {
+            let pid = wait_for_pid(&pid_file).map_err(|err| err.to_string());
+            token.cancel();
+            pid
+        });
+
+        let started = Instant::now();
+        let result = repo.fetch_branch("origin", "main");
+        let pid = canceller.join().map_err(|_| "canceller panicked")??;
+
+        let err = result.err().ok_or("fetch should have been cancelled")?;
+        assert!(err.is_cancelled(), "unexpected error: {err}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+        assert_process_gone(&pid)
+    }
+
+    #[test]
+    fn stall_timeout_stops_a_silent_push_head_to() -> Result<(), Box<dyn Error>> {
+        let remote = FakeRemote::new("exec sleep 300")?;
+        commit_once(&remote)?;
+        let repo = remote
+            .repo
+            .clone()
+            .with_stall_timeout(Duration::from_secs(1));
+
+        let started = Instant::now();
+        let err = repo
+            .push_head_to("origin", "pilot/1-test")
+            .err()
+            .ok_or("push should have timed out")?;
+        assert_eq!(err.code(), GitErrorCode::NetworkTimeout, "{err}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+        let pid = wait_for_pid(&remote.pid_file())?;
+        assert_process_gone(&pid)
+    }
+
+    #[test]
+    fn stall_timeout_stops_a_silent_remote_branch_delete() -> Result<(), Box<dyn Error>> {
+        let remote = FakeRemote::new("exec sleep 300")?;
+        let repo = remote
+            .repo
+            .clone()
+            .with_stall_timeout(Duration::from_secs(1));
+
+        let started = Instant::now();
+        let err = repo
+            .delete_remote_branch("origin/feature")
+            .err()
+            .ok_or("delete should have timed out")?;
+        assert_eq!(err.code(), GitErrorCode::NetworkTimeout, "{err}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+        let pid = wait_for_pid(&remote.pid_file())?;
+        assert_process_gone(&pid)
+    }
 }

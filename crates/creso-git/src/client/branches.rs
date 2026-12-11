@@ -112,7 +112,8 @@ impl GitRepo {
     /// # Errors
     ///
     /// Returns [`GitError`] when the name is invalid, no matching remote is
-    /// configured, or the push fails.
+    /// configured, or the push fails, stalls, or is cancelled (it runs as a
+    /// watched network command).
     pub fn delete_remote_branch(&self, remote_branch: &str) -> Result<(), GitError> {
         let trimmed = remote_branch.trim();
         if trimmed.is_empty() || trimmed.contains(' ') {
@@ -125,7 +126,7 @@ impl GitRepo {
         if branch == "HEAD" {
             return Err(GitError::InvalidBranchName(remote_branch.to_owned()));
         }
-        self.run_git(&["push", "--delete", "--", remote, branch])?;
+        self.run_git_network(&["push", "--delete", "--", remote, branch])?;
         Ok(())
     }
 
