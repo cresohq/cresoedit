@@ -2,7 +2,6 @@ use super::{GitRepo, literal_pathspec};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Component, Path};
-use std::process::Command;
 
 use crate::GitError;
 use crate::hunks::{
@@ -189,7 +188,7 @@ impl GitRepo {
     ///
     /// Returns [`GitError::Io`] if invoking `git` fails at the OS level.
     pub fn show_blob_bytes(&self, spec: &str) -> Result<Option<Vec<u8>>, GitError> {
-        let output = Command::new("git")
+        let output = super::new_git_command()
             .arg("-C")
             .arg(&self.root)
             .args(["show", spec])

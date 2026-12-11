@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -27,6 +27,8 @@ const ARCHIVE_FILE: &str = "results-archive.json";
 
 /// Serializes read-modify-write of the results files (a run finishing while the user archives).
 static RESULTS_LOCK: Mutex<()> = Mutex::new(());
+/// Serializes read-modify-write of `manual-tests.md`.
+static MANUAL_TESTS_LOCK: Mutex<()> = Mutex::new(());
 
 /// Storage failure.
 #[derive(Debug, Error)]
@@ -248,6 +250,9 @@ impl PilotStore {
         &self,
         op: &crate::manual_tests::ManualTestOp,
     ) -> Result<ManualTestList, StoreError> {
+        let _guard = MANUAL_TESTS_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut list = self.load_manual_tests()?;
         if list.apply(op) {
             self.save_manual_tests(&list)?;
@@ -351,13 +356,18 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     write_atomic(path, &serde_json::to_vec_pretty(value)?)
 }
 
+/// Atomically writes `bytes` to `path` via a unique temp file in the same directory, synced to
+/// disk before renaming.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)?;
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .ok_or_else(|| io::Error::other("invalid Pilot storage path"))?;
+    fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|err| err.error)?;
     Ok(())
 }
 

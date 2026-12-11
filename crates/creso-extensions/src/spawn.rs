@@ -7,7 +7,8 @@ use std::time::Duration;
 /// Attempts after the first one. The delays double from 1 ms, so the wait is at most ~250 ms.
 const BUSY_RETRIES: u32 = 8;
 
-/// Spawns `command`, retrying while the kernel reports the executable as busy (`ETXTBSY`).
+/// Spawns `command`, retrying while the kernel reports the executable as busy (`ETXTBSY`),
+/// after stripping `AppImage` runtime variables from its environment.
 ///
 /// Linux refuses to execute a file that any process still has open for writing. Extension
 /// binaries are written to a temporary file right before they start. When another thread forks
@@ -15,6 +16,7 @@ const BUSY_RETRIES: u32 = 8;
 /// this process has closed the file. The handle goes away within milliseconds, so a short retry
 /// is enough. Every other error, and the last busy one, is returned as is.
 pub(crate) fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
+    creso_core::child_env::sanitize(command);
     let mut delay = Duration::from_millis(1);
     for _ in 0..BUSY_RETRIES {
         match command.spawn() {

@@ -171,3 +171,21 @@ fn writes_one_line_per_message_and_flushes_to_subprocess() -> Result<(), Box<dyn
     ));
     Ok(())
 }
+
+#[test]
+fn build_command_strips_appimage_vars_and_keeps_overrides() {
+    let overrides = [(String::from("CRESO_AGENT_KEEP"), String::from("ok"))];
+    let cmd = build_command(Path::new("agent"), &["--acp"], Path::new("."), &overrides);
+    let envs: HashMap<_, _> = cmd.get_envs().collect();
+    for var in creso_core::child_env::APPIMAGE_VARS {
+        assert_eq!(
+            envs.get(std::ffi::OsStr::new(var)),
+            Some(&None),
+            "{var} must be removed from agent subprocess env"
+        );
+    }
+    assert_eq!(
+        envs.get(std::ffi::OsStr::new("CRESO_AGENT_KEEP")),
+        Some(&Some(std::ffi::OsStr::new("ok")))
+    );
+}

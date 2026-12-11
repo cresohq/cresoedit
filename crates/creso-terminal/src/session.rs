@@ -143,8 +143,7 @@ impl TerminalSession {
             })
             .map_err(|err| TerminalError::PtyOpen(err.to_string()))?;
 
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
+        configure_pty_command(&mut cmd);
 
         let effective_cwd = cwd.filter(|dir| dir.is_dir()).map(Path::to_path_buf);
         // A task must not silently run somewhere else when its directory is missing.
@@ -454,6 +453,13 @@ fn stop_and_reap(mut child: Box<dyn Child + Send + Sync>) {
 /// Acquires a mutex without panicking if a prior holder panicked.
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Strips `AppImage` runtime variables and sets terminal capability hints on `cmd`.
+fn configure_pty_command(cmd: &mut CommandBuilder) {
+    creso_core::child_env::sanitize_with(|var| cmd.env_remove(var));
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
 }
 
 /// Resolves the user's preferred shell from `$SHELL`, falling back to platform defaults.

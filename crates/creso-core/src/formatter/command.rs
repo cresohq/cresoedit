@@ -74,6 +74,7 @@ pub(super) fn formatter_command(
         ),
         _ => Command::new(tool),
     };
+    crate::child_env::sanitize(&mut command);
     match tool {
         "rustfmt" => {
             command.args(["--emit", "stdout", "--edition", &rust_edition(directory)]);

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use futures_util::{SinkExt, StreamExt};
+use tokio::sync::watch;
 use tracing::debug;
 
 use crate::auth::AuthenticatedDevice;
@@ -40,14 +41,18 @@ const fn revoked_close() -> Message {
     }))
 }
 
-/// Runs an authenticated bidirectional WebSocket session until close, error, or until the
-/// device is revoked.
+/// Runs an authenticated bidirectional WebSocket session until close, error, server shutdown,
+/// or until the device is revoked.
 pub(crate) async fn run_ws_session(
     socket: WebSocket,
     bridge: RemoteBridge,
     device: AuthenticatedDevice,
+    mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let _client = ClientGuard::new(&bridge);
+    if *shutdown_rx.borrow() {
+        return;
+    }
     debug!(device_id = %device.id, device_label = %device.label, "Remote WebSocket connected");
 
     let (mut ws_tx, mut ws_rx) = socket.split();
@@ -69,8 +74,19 @@ pub(crate) async fn run_ws_session(
 
     loop {
         tokio::select! {
-            // Checked first, so no event or command is handled once a revoke was announced.
+            // Checked first, so server shutdown or device revocation preempts further work.
             biased;
+            () = async {
+                let _ = shutdown_rx.wait_for(|&stopped| stopped).await;
+            } => {
+                debug!(device_id = %device.id, "Closing Remote WebSocket on server shutdown");
+                let _ = tokio::time::timeout(
+                    Duration::from_millis(200),
+                    ws_tx.send(Message::Close(None)),
+                )
+                .await;
+                break;
+            }
             changed = revoked_rx.changed() => {
                 if changed.is_err() || !bridge.is_device_paired(&device.id) {
                     debug!(device_id = %device.id, "Closing Remote WebSocket of a revoked device");

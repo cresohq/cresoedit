@@ -425,20 +425,12 @@ fn spawn_streaming_shell_task(
                 line: format!("$ {shell_command}"),
             });
 
-            let mut cmd = Command::new("/bin/sh");
-            cmd.arg("-c")
-                .arg(&shell_command)
-                .env("PATH", enriched_path_env())
-                .stdin(if input.is_some() {
-                    Stdio::piped()
-                } else {
-                    Stdio::null()
-                })
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-            for (k, v) in &env_overrides {
-                cmd.env(k, v);
-            }
+            let mut cmd = build_cli_command(
+                Path::new("/bin/sh"),
+                &["-c", &shell_command],
+                input.is_some(),
+                &env_overrides,
+            );
 
             let mut child = match cmd.spawn() {
                 Ok(child) => child,
@@ -520,6 +512,29 @@ fn spawn_streaming_shell_task(
         .map(|_| ())
 }
 
+fn build_cli_command(
+    program: &Path,
+    args: &[&str],
+    piped_stdin: bool,
+    env_overrides: &[(String, String)],
+) -> Command {
+    let mut cmd = Command::new(program);
+    creso_core::child_env::sanitize(&mut cmd);
+    cmd.args(args)
+        .env("PATH", enriched_path_env())
+        .stdin(if piped_stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in env_overrides {
+        cmd.env(k, v);
+    }
+    cmd
+}
+
 fn run_probe_command(
     binary: &Path,
     args: &[&str],
@@ -534,15 +549,7 @@ fn run_probe_with_exit(
     env_overrides: &[(String, String)],
     accepted_exit: Option<i32>,
 ) -> Result<String, String> {
-    let mut cmd = Command::new(binary);
-    cmd.args(args)
-        .env("PATH", enriched_path_env())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (k, v) in env_overrides {
-        cmd.env(k, v);
-    }
+    let mut cmd = build_cli_command(binary, args, false, env_overrides);
 
     let mut child = cmd
         .spawn()

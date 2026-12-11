@@ -8,7 +8,9 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use tracing::warn;
 
-use super::{AppRouterState, authenticate, not_found_response, unauthorized_response};
+use super::{
+    AppRouterState, authenticate, not_found_response, shutting_down_response, unauthorized_response,
+};
 use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
 
 #[cfg(test)]
@@ -31,7 +33,11 @@ pub(super) async fn handle_chat_detail(
 
     let transcript = chat.transcript;
     let source = transcript.clone();
-    let loaded = tokio::task::spawn_blocking(move || source.load_for_workspace(&cwd)).await;
+    let loaded = tokio::select! {
+        biased;
+        () = state.wait_for_shutdown() => return shutting_down_response(),
+        loaded = tokio::task::spawn_blocking(move || source.load_for_workspace(&cwd)) => loaded,
+    };
     if let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) {
         return Json(detail).into_response();
     }
@@ -94,16 +100,22 @@ pub(super) async fn handle_restore_chat(
             chat_id,
             reply: Some(reply),
         }) {
-        Ok(()) => match tokio::time::timeout(Duration::from_secs(90), result.recv()).await {
-            Ok(Ok(Ok(()))) => {
-                return (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response();
+        Ok(()) => {
+            tokio::select! {
+                biased;
+                () = state.wait_for_shutdown() => return shutting_down_response(),
+                outcome = tokio::time::timeout(Duration::from_secs(90), result.recv()) => match outcome {
+                    Ok(Ok(Ok(()))) => {
+                        return (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response();
+                    }
+                    Ok(Ok(Err(err))) => (StatusCode::CONFLICT, err),
+                    _ => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        String::from("CresoEdit took too long to restore the chat."),
+                    ),
+                }
             }
-            Ok(Ok(Err(err))) => (StatusCode::CONFLICT, err),
-            _ => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                String::from("CresoEdit took too long to restore the chat."),
-            ),
-        },
+        }
         Err(err) => (StatusCode::SERVICE_UNAVAILABLE, err),
     };
     (status, Json(json!({ "error": error }))).into_response()

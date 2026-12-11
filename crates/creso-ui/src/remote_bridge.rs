@@ -1,14 +1,18 @@
 //! Process-wide GPUI service managing the optional CresoEdit Remote Companion server and
 //! synchronizing all open and pinned workspace runtimes with connected mobile clients.
 
+mod lifecycle;
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use creso_core::RemoteAccessConfig;
 use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerHandle, RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
+    RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
 use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Global, Task, WeakEntity};
 use tracing::{info, warn};
@@ -16,6 +20,7 @@ use tracing::{info, warn};
 use crate::agent_registry::AgentRegistry;
 use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
+use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
 
 /// Snapshot sync cadence while remote server is running and at least one client is connected.
 const ACTIVE_SYNC_INTERVAL: Duration = Duration::from_millis(200);
@@ -32,12 +37,18 @@ const MAX_BIND_RETRIES: usize = 3;
 /// Application-wide service coordinating the background `creso-remote` HTTP/WebSocket server.
 pub(crate) struct RemoteService {
     bridge: RemoteBridge,
-    server: Option<RemoteServerHandle>,
+    /// Whether a server instance for the current generation is running and syncing.
+    running: bool,
+    /// Monotonic counter bumped on every start/stop/shutdown so stale background transitions are
+    /// ignored.
+    generation: Arc<AtomicU64>,
     active_config: RemoteAccessConfig,
     last_sync_fingerprint: Option<u64>,
     /// What the Creso Pilot overview last sent per project was built from.
     pilot_sent: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
     sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
+    lifecycle_tx: Option<async_channel::Sender<ServerLifecycleCmd>>,
+    lifecycle_event_task: Option<Task<()>>,
     sync_task: Option<Task<()>>,
     command_task: Option<Task<()>>,
     retry_task: Option<Task<()>>,
@@ -71,11 +82,14 @@ impl RemoteService {
         let sync_writer = spawn_remote_snapshot_writer(bridge.clone(), cx);
         cx.set_global(Self {
             bridge,
-            server: None,
+            running: false,
+            generation: Arc::new(AtomicU64::new(0)),
             active_config: RemoteAccessConfig::default(),
             last_sync_fingerprint: None,
             pilot_sent: HashMap::new(),
             sync_writer,
+            lifecycle_tx: None,
+            lifecycle_event_task: None,
             sync_task: None,
             command_task: None,
             retry_task: None,
@@ -126,9 +140,8 @@ impl RemoteService {
     }
 
     fn start_or_stop_server(normalized: &RemoteAccessConfig, prev_enabled: bool, cx: &mut App) {
-        Self::stop_server(cx);
-
         if !normalized.enabled {
+            let _ = Self::stop_server(None, cx);
             if prev_enabled {
                 info!("Remote companion disabled by user settings");
             }
@@ -136,36 +149,58 @@ impl RemoteService {
             return;
         }
 
-        let bridge = cx.global::<Self>().bridge.clone();
+        let generation = Self::begin_transition(cx);
         let server_cfg = RemoteServerConfig {
             bind_addr: normalized.bind_mode.bind_addr().to_owned(),
             port: normalized.port,
             public_url: normalized.normalized_public_url(),
         };
-
-        if let Err(err) = Self::try_start_once(&server_cfg, &bridge, cx) {
-            warn!(?err, "Could not start remote companion server");
-            bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
-            if is_addr_in_use(&err) {
-                let retry = spawn_bind_retry(server_cfg, bridge, cx);
-                cx.update_global::<Self, _>(|svc, _| {
-                    svc.retry_task = Some(retry);
-                });
-            }
+        let tx = Self::ensure_lifecycle_worker(cx);
+        if tx
+            .try_send(ServerLifecycleCmd::Start {
+                generation,
+                config: server_cfg,
+                attempt: 0,
+            })
+            .is_err()
+        {
+            warn!("Remote lifecycle worker stopped");
         }
         Self::notify_all_windows(cx);
     }
 
-    fn try_start_once(
-        server_cfg: &RemoteServerConfig,
-        bridge: &RemoteBridge,
-        cx: &mut App,
-    ) -> Result<(), creso_remote::RemoteError> {
-        let handle = RemoteServerHandle::start(server_cfg, bridge.clone())?;
-        let sync_task = spawn_sync_loop(cx);
-        let command_task = spawn_command_loop(bridge, cx);
+    fn ensure_lifecycle_worker(cx: &mut App) -> async_channel::Sender<ServerLifecycleCmd> {
+        if let Some(tx) = cx.global::<Self>().lifecycle_tx.clone() {
+            return tx;
+        }
+        let (bridge, generation) = {
+            let svc = cx.global::<Self>();
+            (svc.bridge.clone(), svc.generation.clone())
+        };
+        let (cmd_tx, event_rx) = spawn_lifecycle_worker(bridge, generation, cx);
+        let event_task = spawn_lifecycle_event_loop(event_rx, cx);
         cx.update_global::<Self, _>(|svc, _| {
-            svc.server = Some(handle);
+            svc.lifecycle_tx = Some(cmd_tx.clone());
+            svc.lifecycle_event_task = Some(event_task);
+        });
+        cmd_tx
+    }
+
+    fn handle_server_started(generation: u64, cx: &mut App) {
+        let (is_current, bridge) = {
+            let svc = cx.global::<Self>();
+            (
+                svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled,
+                svc.bridge.clone(),
+            )
+        };
+        if !is_current {
+            return;
+        }
+        let sync_task = spawn_sync_loop(cx);
+        let command_task = spawn_command_loop(&bridge, cx);
+        cx.update_global::<Self, _>(|svc, _| {
+            svc.running = true;
             svc.last_sync_fingerprint = None;
             svc.pilot_sent.clear();
             svc.sync_task = Some(sync_task);
@@ -173,15 +208,49 @@ impl RemoteService {
             svc.retry_task = None;
         });
         sync_all_workspaces_if_needed(true, cx);
-        Ok(())
+        Self::notify_all_windows(cx);
     }
 
-    /// Gracefully shuts down the background server during app quit.
-    pub(crate) fn shutdown(cx: &mut App) {
-        if !cx.has_global::<Self>() {
+    fn handle_server_failed(
+        generation: u64,
+        config: RemoteServerConfig,
+        attempt: usize,
+        addr_in_use: bool,
+        cx: &mut App,
+    ) {
+        let is_current = {
+            let svc = cx.global::<Self>();
+            svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled
+        };
+        if !is_current {
             return;
         }
-        Self::stop_server(cx);
+        if addr_in_use && attempt < MAX_BIND_RETRIES {
+            let retry = spawn_bind_retry(generation, config, attempt + 1, cx);
+            cx.update_global::<Self, _>(|svc, _| {
+                svc.retry_task = Some(retry);
+            });
+        }
+        Self::notify_all_windows(cx);
+    }
+
+    /// Signals the background server to shut down asynchronously during app quit.
+    ///
+    /// Returns a channel that closes once the server thread has exited, or `None` if no server
+    /// was ever started.
+    pub(crate) fn shutdown(cx: &mut App) -> Option<async_channel::Receiver<()>> {
+        if !cx.has_global::<Self>() {
+            return None;
+        }
+        cx.update_global::<Self, _>(|svc, _| {
+            svc.active_config.enabled = false;
+        });
+        let (done_tx, done_rx) = async_channel::bounded::<()>(1);
+        let sent = Self::stop_server(Some(done_tx), cx);
+        // Drop the foreground event loop now; GPUI forbids spawning UI tasks after `on_app_quit`.
+        let event_task = cx.update_global::<Self, _>(|svc, _| svc.lifecycle_event_task.take());
+        drop(event_task);
+        sent.then_some(done_rx)
     }
 
     /// Current runtime status of the remote server.
@@ -262,15 +331,18 @@ impl RemoteService {
         Self::notify_all_windows(cx);
     }
 
-    fn stop_server(cx: &mut App) {
-        let (server, sync_task, command_task, retry_task) =
+    fn begin_transition(cx: &mut App) -> u64 {
+        let (generation, sync_task, command_task, retry_task) =
             cx.update_global::<Self, _>(|svc, _| {
+                let generation = svc.generation.fetch_add(1, Ordering::AcqRel) + 1;
+                svc.running = false;
                 svc.bridge.cancel_pairing();
                 svc.bridge.clear_workspaces();
+                svc.bridge.set_server_status(RemoteServerStatus::Stopped);
                 svc.last_sync_fingerprint = None;
                 svc.pilot_sent.clear();
                 (
-                    svc.server.take(),
+                    generation,
                     svc.sync_task.take(),
                     svc.command_task.take(),
                     svc.retry_task.take(),
@@ -279,9 +351,15 @@ impl RemoteService {
         drop(retry_task);
         drop(sync_task);
         drop(command_task);
-        if let Some(handle) = server {
-            handle.stop();
-        }
+        generation
+    }
+
+    fn stop_server(done_tx: Option<async_channel::Sender<()>>, cx: &mut App) -> bool {
+        let _ = Self::begin_transition(cx);
+        let Some(tx) = cx.global::<Self>().lifecycle_tx.clone() else {
+            return false;
+        };
+        tx.try_send(ServerLifecycleCmd::Stop { done_tx }).is_ok()
     }
 
     fn notify_all_windows(cx: &mut App) {
@@ -304,42 +382,70 @@ impl RemoteService {
     }
 }
 
-fn is_addr_in_use(err: &creso_remote::RemoteError) -> bool {
-    matches!(
-        err,
-        creso_remote::RemoteError::Bind { source, .. }
-            if source.kind() == std::io::ErrorKind::AddrInUse
-    )
-}
-
-fn spawn_bind_retry(server_cfg: RemoteServerConfig, bridge: RemoteBridge, cx: &App) -> Task<()> {
+fn spawn_lifecycle_event_loop(
+    event_rx: async_channel::Receiver<ServerLifecycleEvent>,
+    cx: &App,
+) -> Task<()> {
     cx.spawn(async move |cx| {
-        for _ in 0..MAX_BIND_RETRIES {
-            cx.background_executor().timer(BIND_RETRY_DELAY).await;
-            let done = cx.update(|cx| {
+        while let Ok(event) = event_rx.recv().await {
+            cx.update(|cx| {
                 if !cx.has_global::<RemoteService>() {
-                    return true;
+                    return;
                 }
-                let enabled = cx.global::<RemoteService>().active_config.enabled;
-                if !enabled || cx.global::<RemoteService>().server.is_some() {
-                    return true;
-                }
-                match RemoteService::try_start_once(&server_cfg, &bridge, cx) {
-                    Ok(()) => {
-                        RemoteService::notify_all_windows(cx);
-                        true
+                match event {
+                    ServerLifecycleEvent::Started { generation } => {
+                        RemoteService::handle_server_started(generation, cx);
                     }
-                    Err(err) => {
-                        bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
-                        RemoteService::notify_all_windows(cx);
-                        !is_addr_in_use(&err)
+                    ServerLifecycleEvent::Failed {
+                        generation,
+                        config,
+                        attempt,
+                        addr_in_use,
+                    } => {
+                        RemoteService::handle_server_failed(
+                            generation,
+                            config,
+                            attempt,
+                            addr_in_use,
+                            cx,
+                        );
                     }
                 }
             });
-            if done {
-                break;
-            }
         }
+    })
+}
+
+fn spawn_bind_retry(
+    generation: u64,
+    server_cfg: RemoteServerConfig,
+    next_attempt: usize,
+    cx: &App,
+) -> Task<()> {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(BIND_RETRY_DELAY).await;
+        cx.update(|cx| {
+            if !cx.has_global::<RemoteService>() {
+                return;
+            }
+            let tx = {
+                let svc = cx.global::<RemoteService>();
+                let still_current = svc.generation.load(Ordering::Acquire) == generation
+                    && svc.active_config.enabled
+                    && !svc.running;
+                if !still_current {
+                    return;
+                }
+                svc.lifecycle_tx.clone()
+            };
+            if let Some(tx) = tx {
+                let _ = tx.try_send(ServerLifecycleCmd::Start {
+                    generation,
+                    config: server_cfg,
+                    attempt: next_attempt,
+                });
+            }
+        });
     })
 }
 
@@ -352,7 +458,9 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                 }
                 let (clients, has_pairing, has_devices) = {
                     let svc = cx.global::<RemoteService>();
-                    svc.server.as_ref()?;
+                    if !svc.running {
+                        return None;
+                    }
                     (
                         svc.bridge.connected_clients(),
                         svc.bridge.active_pairing().is_some(),
@@ -402,11 +510,8 @@ fn sync_all_workspaces_now(cx: &mut App) {
     sync_all_workspaces_if_needed(true, cx);
 }
 
-fn collect_open_window_git(
-    cx: &mut App,
-) -> HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>> {
-    let mut open_window_git: HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>> =
-        HashMap::new();
+fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, Arc<creso_git::RepoSummary>> {
+    let mut open_window_git: HashMap<PathBuf, Arc<creso_git::RepoSummary>> = HashMap::new();
     if cx.has_global::<AppState>() {
         let tracked: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
             .global::<AppState>()
