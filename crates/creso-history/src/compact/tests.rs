@@ -83,7 +83,7 @@ fn runs_again_only_when_the_limits_change() -> std::io::Result<()> {
         younger_than: Duration::ZERO,
     };
     assert_eq!(
-        super::run_if_due(dir.path(), &blobs, &[], limits, &keep),
+        super::run_if_due(dir.path(), &blobs, &[], limits, &keep, |_| Ok(()))?,
         None
     );
     assert!(blobs.get(&kept).is_ok());
@@ -91,7 +91,7 @@ fn runs_again_only_when_the_limits_change() -> std::io::Result<()> {
 
     let orphan = blobs.put("orphan")?;
     assert_eq!(
-        super::run_if_due(dir.path(), &blobs, &[], limits, &keep),
+        super::run_if_due(dir.path(), &blobs, &[], limits, &keep, |_| Ok(()))?,
         None
     );
     assert!(
@@ -104,9 +104,43 @@ fn runs_again_only_when_the_limits_change() -> std::io::Result<()> {
         ..limits
     };
     assert_eq!(
-        super::run_if_due(dir.path(), &blobs, &[], smaller, &keep),
+        super::run_if_due(dir.path(), &blobs, &[], smaller, &keep, |_| Ok(()))?,
         None
     );
     assert!(blobs.get(&orphan).is_err(), "changed limits compact again");
+    Ok(())
+}
+
+#[test]
+fn a_failed_log_rewrite_prunes_nothing_and_stays_due() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let blobs = crate::blobs::BlobStore::new(dir.path());
+    let old = blobs.put("old")?;
+    let orphan = blobs.put("orphan")?;
+    let records = vec![version(1, 1, &old)];
+    let tiny = HistoryLimits {
+        max_total_bytes: 0,
+        ..HistoryLimits::default()
+    };
+    let keep = super::Keep::default();
+    let failed = super::run_if_due(dir.path(), &blobs, &records, tiny, &keep, |_| {
+        Err(std::io::Error::other("disk full"))
+    });
+    assert!(failed.is_err());
+    assert!(
+        blobs.get(&old).is_ok(),
+        "the unchanged log still references it"
+    );
+    assert!(blobs.get(&orphan).is_ok());
+
+    let mut written = None;
+    let kept = super::run_if_due(dir.path(), &blobs, &records, tiny, &keep, |kept| {
+        written = Some(kept.to_vec());
+        Ok(())
+    })?;
+    assert_eq!(kept, Some(Vec::new()), "still due after the failure");
+    assert_eq!(written, Some(Vec::new()));
+    assert!(blobs.get(&old).is_err());
+    assert!(blobs.get(&orphan).is_err());
     Ok(())
 }

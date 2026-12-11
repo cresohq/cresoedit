@@ -55,6 +55,7 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 - Undoing an agent turn preserves existing files inside nested Git repositories and submodules when no earlier version was recorded.
 - Local history skips damaged log entries and keeps recording new versions after an interrupted write.
+- Local history keeps saving new versions after changing its size or age limits fails (for example on a read-only disk) instead of losing them on restart, and a stored version damaged by a crash becomes restorable again once the same content is saved again.
 - Local history no longer keeps ignored files (such as build output) whose names contain quotes, backslashes, or tabs, or when another changed path lies behind a symlink or inside a submodule.
 
 ### Terminal
