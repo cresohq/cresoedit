@@ -55,6 +55,16 @@ impl ExplorerChanges {
         self.rescan
             || self.paths.iter().any(|path| {
                 let parent = path.parent();
+                #[cfg(target_os = "linux")]
+                if parent.is_some_and(|parent| {
+                    parent.parent() == Some(directory)
+                        && parent
+                            .file_name()
+                            .is_some_and(crate::sandbox_placeholders::is_protected_name)
+                }) {
+                    // Adding or removing a child can change whether a mount point is hidden.
+                    return true;
+                }
                 parent == Some(directory)
                     || directory.starts_with(path)
                     || (respect_gitignore

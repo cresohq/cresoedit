@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Explorer
+
+- On Linux, temporary Codex sandbox folders such as `.agents` and `.aws` no longer flash in the file sidebar.
+
 ### Agents
 
 - Ordinary agent chats (on desktop and in the Remote Companion, as well as non-Pilot unattended runs like PR reviews) now automatically wait and send `continue` in the same chat when they hit a usage limit with a known reset time (from provider quota telemetry or parsed from the agent's error or reply). While waiting, both desktop and Companion show when the chat will continue with a button to cancel it, and the wait survives closing the project's window while CresoEdit runs. Configurable via **Continue after usage limit** in Settings → Agents (on by default).

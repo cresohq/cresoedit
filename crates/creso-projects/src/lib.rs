@@ -8,6 +8,8 @@ pub mod disk_probe;
 pub mod editorconfig;
 pub mod error;
 pub mod mention;
+#[cfg(target_os = "linux")]
+mod sandbox_placeholders;
 pub mod search;
 pub mod skip;
 pub mod store;
