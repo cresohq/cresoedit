@@ -64,3 +64,25 @@ fn archives_are_extracted_only_on_first_use() -> Result<(), ExtensionError> {
     assert!(Arc::ptr_eq(&first, &second));
     Ok(())
 }
+
+#[test]
+fn requests_that_cannot_be_encoded_get_their_own_error() -> Result<(), Box<dyn std::error::Error>> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use creso_extension_api::paged::PagedRequest;
+
+    let mut process = process::Process::spawn(Path::new("/bin/cat"))?;
+    let request = PagedRequest::Save {
+        id: 1,
+        output: Path::new(OsStr::from_bytes(b"/home/u/caf\xe9/.creso-save-x.pdf")).to_owned(),
+        pages: Vec::new(),
+        markup: Vec::new(),
+    };
+    let error = process.send(&request).err();
+    process.abandon().wait()?;
+    let error = error.ok_or("encoding a non-UTF-8 path succeeded")?;
+    assert!(matches!(error, ExtensionError::Request(_)), "{error:?}");
+    assert!(!error.to_string().contains("invalid JSON"));
+    Ok(())
+}

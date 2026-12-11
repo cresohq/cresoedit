@@ -202,6 +202,8 @@ impl PagedSession {
         match process.call(&request, timeout) {
             Ok(PagedResponse::Error { message, .. }) => Err(ExtensionError::Provider(message)),
             Ok(response) => Ok(response),
+            // Nothing was sent, so the process is still in step with the host.
+            Err(error @ ExtensionError::Request(_)) => Err(error),
             Err(error) => {
                 self.fail();
                 Err(error)
@@ -219,7 +221,7 @@ impl PagedSession {
         }
     }
 
-    fn scratch_dir(&self) -> Result<&Path, ExtensionError> {
+    pub(super) fn scratch_dir(&self) -> Result<&Path, ExtensionError> {
         self.directory
             .as_ref()
             .map(TempDir::path)
