@@ -106,6 +106,20 @@ fn tracks_build_root_changes_for_the_explorer() {
     assert!(!changes.affects_quick_open());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn changes_inside_a_possible_placeholder_also_refresh_its_parent_listing() {
+    let mut changes = ExplorerChanges::default();
+    changes.record(
+        &roots(),
+        &Event::new(EventKind::Create(CreateKind::File))
+            .add_path(PathBuf::from("/repo/tools/.agents/config")),
+    );
+    assert!(changes.affects_directory(Path::new("/repo/tools/.agents"), false));
+    assert!(changes.affects_directory(Path::new("/repo/tools"), false));
+    assert!(!changes.affects_directory(Path::new("/repo"), false));
+}
+
 #[test]
 fn regular_writes_keep_listings_but_ignore_rule_writes_invalidate_descendants() {
     let mut changes = ExplorerChanges::default();

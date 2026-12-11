@@ -54,9 +54,17 @@ pub fn read_explorer_directory(dir: &Path, respect_gitignore: bool) -> ExplorerL
         if is_atomic_save_temp_name(entry.file_name()) {
             continue;
         }
+        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+        #[cfg(target_os = "linux")]
+        if is_dir
+            && crate::sandbox_placeholders::is_protected_name(entry.file_name())
+            && crate::sandbox_placeholders::hide_placeholder(entry.path())
+        {
+            continue;
+        }
         entries.push(ExplorerEntry {
             name: entry.file_name().to_string_lossy().into_owned(),
-            is_dir: entry.file_type().is_some_and(|kind| kind.is_dir()),
+            is_dir,
             path: entry.into_path(),
         });
     }
