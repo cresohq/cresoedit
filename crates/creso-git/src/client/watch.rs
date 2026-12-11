@@ -20,8 +20,10 @@ use crate::{GitError, GitErrorCode};
 /// that keeps moving is never cut off; only a connection that stopped answering hits this limit.
 pub const NETWORK_STALL_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Overall limit for a network operation whose progress cannot be observed: a Git hook or a
-/// Git LFS transfer may run during it and legitimately print nothing for minutes.
+/// How long a network operation may print nothing while a Git hook or Git LFS may run during it.
+///
+/// Hooks and LFS transfers can legitimately print nothing for minutes. A transfer that keeps
+/// printing progress is never cut off, however long it takes.
 pub const NETWORK_TOTAL_TIMEOUT: Duration = Duration::from_mins(10);
 
 /// Hooks that can run during `git push` without printing anything.
@@ -98,8 +100,8 @@ struct Watch<'a> {
     stall_timeout: Option<Duration>,
     /// Stop after this much wall-clock time, output or not.
     total_timeout: Option<Duration>,
-    /// A user network operation (fetch, pull, push), as opposed to a background fetch.
-    network: bool,
+    /// A Git hook or Git LFS may run without printing anything during the operation.
+    silent_steps: bool,
 }
 
 /// Why a watched process was stopped.
@@ -131,28 +133,26 @@ impl Watch<'_> {
 }
 
 impl Stop {
-    fn into_error(self, args: &[&str], network: bool) -> GitError {
+    fn into_error(self, args: &[&str], watch: &Watch<'_>) -> GitError {
         let subcommand = args.first().copied().unwrap_or("git");
         match self {
             Self::Cancelled => GitError::custom(subcommand, "Cancelled.", GitErrorCode::Cancelled),
-            Self::Stalled(limit) => GitError::custom(
-                subcommand,
-                format!(
-                    "No progress for {}, so it was stopped. Check your network connection, VPN, \
-                     or SSH setup and try again.",
-                    describe_duration(limit)
-                ),
-                GitErrorCode::NetworkTimeout,
-            ),
-            Self::TimedOut(limit) if network => GitError::custom(
-                subcommand,
-                format!(
-                    "Did not finish within {}, so it was stopped. Check your network connection, \
-                     VPN, or SSH setup, and any Git hooks that run during this operation.",
-                    describe_duration(limit)
-                ),
-                GitErrorCode::NetworkTimeout,
-            ),
+            Self::Stalled(limit) => {
+                let hint = if watch.silent_steps {
+                    "Check your network connection, VPN, or SSH setup, and any Git hooks or Git \
+                     LFS transfers that run during this operation."
+                } else {
+                    "Check your network connection, VPN, or SSH setup and try again."
+                };
+                GitError::custom(
+                    subcommand,
+                    format!(
+                        "No progress for {}, so it was stopped. {hint}",
+                        describe_duration(limit)
+                    ),
+                    GitErrorCode::NetworkTimeout,
+                )
+            }
             Self::TimedOut(limit) => GitError::command_failed(
                 args,
                 String::new(),
@@ -179,8 +179,9 @@ impl GitRepo {
         })
     }
 
-    /// Picks the limits for a network `subcommand`: the stall timeout while its progress can be
-    /// observed, otherwise (hooks or Git LFS may run silently) [`NETWORK_TOTAL_TIMEOUT`].
+    /// Picks the limits for a network `subcommand`: the stall timeout while every step reports
+    /// progress, otherwise (hooks or Git LFS may run silently) the longer
+    /// [`NETWORK_TOTAL_TIMEOUT`] since the last output. Neither caps the total run time.
     fn network_watch(&self, subcommand: &str) -> Watch<'_> {
         let silent_steps = match subcommand {
             "push" => self.has_hook(PUSH_HOOKS),
@@ -188,16 +189,16 @@ impl GitRepo {
             "fetch" => self.has_hook(FETCH_HOOKS),
             _ => false,
         };
-        let (stall_timeout, total_timeout) = if silent_steps {
-            (None, Some(NETWORK_TOTAL_TIMEOUT))
+        let stall_timeout = if silent_steps {
+            self.stall_timeout.max(NETWORK_TOTAL_TIMEOUT)
         } else {
-            (Some(self.stall_timeout), None)
+            self.stall_timeout
         };
         Watch {
             cancel: self.cancel.as_ref(),
-            stall_timeout,
-            total_timeout,
-            network: true,
+            stall_timeout: Some(stall_timeout),
+            total_timeout: None,
+            silent_steps,
         }
     }
 
@@ -240,7 +241,7 @@ impl GitRepo {
 
     fn run_git_watched(&self, args: &[&str], watch: Watch<'_>) -> Result<Vec<u8>, GitError> {
         if watch.cancel.is_some_and(GitCancelToken::is_cancelled) {
-            return Err(Stop::Cancelled.into_error(args, watch.network));
+            return Err(Stop::Cancelled.into_error(args, &watch));
         }
         debug!(repo = %self.root.display(), ?args, ?watch, "Executing git (watched)");
         let mut command = self.base_command(args);
@@ -281,7 +282,7 @@ impl GitRepo {
                 terminate(&mut child);
                 // The readers are not joined: a helper that left the group could keep the pipes
                 // open forever. They end on their own once the pipes close.
-                return Err(stop.into_error(args, watch.network));
+                return Err(stop.into_error(args, &watch));
             }
             thread::sleep(POLL_INTERVAL);
         };
