@@ -13,12 +13,10 @@ use thiserror::Error;
 use tracing::{info, warn};
 
 mod linux;
-#[cfg(target_os = "macos")]
 mod release_notes;
 mod sparkle;
 mod toast;
 
-#[cfg(target_os = "macos")]
 pub(crate) use release_notes::show_release_notes_on_launch;
 pub(crate) use toast::{UpdateAction, render_toast_card};
 

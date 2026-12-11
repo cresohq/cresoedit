@@ -157,11 +157,11 @@ if [ -z "${BINARY}" ]; then
     cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
         --package "${APP_PACKAGE}" --bin "${BIN_NAME}" \
         --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" >"${messages}"
-    # Cargo names the binary and the folder espeak-ng was built in.
+    # Cargo names the binary, espeak-ng's data folder, and whisper-rs-sys's build folder.
     build_info="$(python3 - "${messages}" "${BIN_NAME}" <<'PY'
 import json, sys
 
-binary = data = ""
+binary = data = whisper_out = ""
 with open(sys.argv[1], encoding="utf-8") as messages:
     for line in messages:
         try:
@@ -172,14 +172,34 @@ with open(sys.argv[1], encoding="utf-8") as messages:
         if reason == "compiler-artifact" and message.get("executable"):
             if message["target"]["name"] == sys.argv[2]:
                 binary = message["executable"]
-        elif reason == "build-script-executed" and "espeak-rs-sys" in message["package_id"]:
-            data = message["out_dir"] + "/share/espeak-ng-data"
+        elif reason == "build-script-executed":
+            pkg = message["package_id"]
+            if "espeak-rs-sys" in pkg:
+                data = message["out_dir"] + "/share/espeak-ng-data"
+            elif "whisper-rs-sys" in pkg:
+                whisper_out = message["out_dir"]
 print(binary)
 print(data)
+print(whisper_out)
 PY
 )"
-    BINARY="${build_info%%$'\n'*}"
-    ESPEAK_DATA="${build_info#*$'\n'}"
+    {
+        IFS= read -r BINARY
+        IFS= read -r ESPEAK_DATA
+        IFS= read -r WHISPER_OUT
+    } <<<"${build_info}"
+    whisper_cache="${WHISPER_OUT}/build/CMakeCache.txt"
+    if [ ! -f "${whisper_cache}" ] || ! grep -qx 'GGML_NATIVE:BOOL=OFF' "${whisper_cache}"; then
+        echo "whisper-rs-sys must be built with GGML_NATIVE=OFF (portable CPU baseline); check .cargo/config.toml." >&2
+        exit 1
+    fi
+    if [ "${ARCH}" = "x86_64" ]; then
+        if ! grep -qx 'GGML_AVX512:BOOL=OFF' "${whisper_cache}" \
+            || ! grep -qx 'GGML_AVX_VNNI:BOOL=OFF' "${whisper_cache}"; then
+            echo "whisper-rs-sys on x86_64 must disable AVX-512 and AVX-VNNI to avoid SIGILL on CPUs without them." >&2
+            exit 1
+        fi
+    fi
 fi
 if [ ! -x "${BINARY}" ]; then
     echo "No binary at '${BINARY}'." >&2

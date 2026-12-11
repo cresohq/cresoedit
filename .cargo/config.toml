@@ -1,8 +1,29 @@
 # Build settings that Cargo passes to build scripts as environment variables.
 #
 # The `cmake` crate reads CMAKE_TOOLCHAIN_FILE_<target triple>. On Linux it points at a file that
-# pins options of bundled C/C++ dependencies (see the comments there). macOS builds are not
-# affected.
+# pins options of bundled C/C++ dependencies (see the comments there).
+#
+# `whisper-rs-sys` forwards every `GGML_*` variable to whisper.cpp's CMake build. Leaving
+# `GGML_NATIVE=ON` (ggml's default) passes `-march=native` / `-mcpu=native`, which bakes
+# build-machine-only instructions (such as AVX-512 on GitHub Actions x86_64 runners, SVE/i8mm on
+# ARM64 runners, or newer Apple Silicon extensions on M2/M3/M4 Macs) into `libggml-cpu.a` and
+# crashes other CPUs with SIGILL when Whisper initializes. Pin a portable baseline everywhere:
+# - x86_64: AVX2 + FMA + F16C + BMI2 + SSE4.2 (x86-64-v3), explicitly without AVX-512 / AVX-VNNI
+#   (also deterministic when SOURCE_DATE_EPOCH is set).
+# - aarch64 (Linux & macOS): compiler baseline (armv8-a on Linux, arm64-apple-macos13.0 on macOS);
+#   the x86 GGML_* flags below are ignored on ARM.
 [env]
 CMAKE_TOOLCHAIN_FILE_x86_64_unknown_linux_gnu = { value = "scripts/cmake/linux-bundled-deps.cmake", relative = true }
 CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_gnu = { value = "scripts/cmake/linux-bundled-deps.cmake", relative = true }
+GGML_NATIVE = "OFF"
+GGML_SSE42 = "ON"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_BMI2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_AVX512 = "OFF"
+GGML_AVX512_VBMI = "OFF"
+GGML_AVX512_VNNI = "OFF"
+GGML_AVX512_BF16 = "OFF"
+GGML_AVX_VNNI = "OFF"
