@@ -46,8 +46,8 @@ gpui-fast-linux = { version = "0.1.20", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard", "NSPasteboardItem"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDateFormatter", "NSLocale", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSCell", "NSControl", "NSDockTile", "NSImage", "NSImageView", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSView"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSDateFormatter", "NSGeometry", "NSLocale", "NSString", "NSURL"] }
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

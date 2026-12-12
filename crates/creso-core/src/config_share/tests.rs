@@ -87,6 +87,7 @@ fn render_shareable_toml_omits_identities_and_paths() -> Result<(), Box<dyn Erro
     assert!(!shareable.contains(DONT_SHARE_BANNER));
     assert!(shareable.contains("creso-daylight"));
     assert!(shareable.contains("show_whitespace = true"));
+    assert!(shareable.contains("app_icon = \"creso-sand\""));
     assert!(!shareable.contains("ada@example.com"));
     assert!(!shareable.contains("git_profiles"));
     assert!(!shareable.contains("/Users/ada/code"));

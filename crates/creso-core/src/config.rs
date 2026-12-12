@@ -30,6 +30,7 @@ pub use types::{
 
 use crate::{
     LanguageId,
+    app_icon::AppIconChoice,
     icon_pack::FolderIconStyle,
     theme::{DARK_DEFAULT, LIGHT_DEFAULT},
 };
@@ -119,6 +120,8 @@ pub struct AppConfig {
     pub editor_font_family: String,
     pub icon_pack: String,
     pub folder_icon_style: FolderIconStyle,
+    /// App icon in the Dock (macOS) and inside the app: one icon, or the active theme's.
+    pub app_icon: AppIconChoice,
     /// Editor monospace font size in logical pixels.
     pub font_size: f32,
     /// Number of spaces per indentation level.
@@ -313,6 +316,7 @@ impl Default for AppConfig {
             editor_font_family: "Geist Mono".into(),
             icon_pack: "vscode-icons-mac".into(),
             folder_icon_style: FolderIconStyle::Uniform,
+            app_icon: AppIconChoice::default(),
             font_size: DEFAULT_FONT_SIZE,
             tab_size: 4,
             soft_wrap: false,

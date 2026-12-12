@@ -235,8 +235,17 @@ impl CresoWorkspace {
         &self.config.theme_id
     }
 
+    /// The app icon picked in the settings for the active theme, as an image of `size`.
+    pub(crate) fn app_icon_image(&self, size: gpui_kit::Rems) -> Option<gpui_kit::Img> {
+        crate::app_icons::resolve(&self.config.app_icon, self.active_theme_id()).map(|icon| {
+            use gpui_kit::Styled as _;
+            gpui_kit::img(icon.path.clone()).size(size).flex_shrink_0()
+        })
+    }
+
     pub(crate) fn refresh_appearance(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let theme_id = self.active_theme_id();
+        crate::dock_icon::apply(crate::app_icons::resolve(&self.config.app_icon, theme_id));
         if let Some(scheme_config) = app_state::themes(cx).scheme_config(theme_id) {
             ThemeCatalog::apply_scheme_and_font(&scheme_config, theme_id, &self.config, window, cx);
         }

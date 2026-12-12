@@ -3,11 +3,12 @@ use gpui_kit::{AssetSource, Result, SharedString, assets::Assets};
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
 
-pub(crate) const APP_ICON_PATH: &str = "CresoEdit-rounded-xl.png";
+/// Folder of the embedded app icons, see [`crate::app_icons`].
+pub(crate) const APP_ICONS_DIR: &str = "app-icons/";
 
 #[derive(RustEmbed)]
 #[folder = "assets"]
-struct PackAssets;
+pub(crate) struct PackAssets;
 
 gpui_kit::assets::icon_assets!(
     MinimalAssets,
@@ -41,7 +42,7 @@ pub(crate) struct CresoAssets;
 
 impl AssetSource for CresoAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if path == APP_ICON_PATH
+        if path.starts_with(APP_ICONS_DIR)
             || path.starts_with("icon-packs/")
             || path.starts_with("sidebar/")
             || path.starts_with("agents/")

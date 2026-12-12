@@ -10,7 +10,7 @@ use gpui_kit::component::input::Search;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{
     Context, Div, ParentElement, Pixels, Point, StatefulInteractiveElement, Styled, Window, div,
-    img, px, rems,
+    px, rems,
 };
 
 use super::{CresoWorkspace, ExplorerPromptKind};
@@ -23,7 +23,6 @@ use crate::actions::{
     ToggleStatusBarNotice, ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme,
     ToggleStatusBarZoom, ToggleTabCloseButton, ToggleTabIcons,
 };
-use crate::assets::APP_ICON_PATH;
 use crate::git_panel::{GitPanelSection, SidebarTab};
 
 impl CresoWorkspace {
@@ -140,7 +139,7 @@ impl CresoWorkspace {
                     .w_full()
                     .max_w(rems(28.0))
                     .min_w(px(0.0))
-                    .child(img(APP_ICON_PATH).size(rems(5.0)).flex_shrink_0())
+                    .children(self.app_icon_image(rems(5.0)))
                     .child(
                         div()
                             .text_2xl()
