@@ -219,3 +219,19 @@ Do **not**:
 - pass `--author` (or other flags) that override commit identity
 - export `GIT_AUTHOR_*` / `GIT_COMMITTER_*` to any identity other than the resolved active profile
 - use the global Git config when it differs from the active workspace profile
+
+### Private plans (`.plans/`)
+`.plans/` is ignored by this repo. On the maintainer's machines it is its own private Git repository, so plans and hand-over notes (marketing, manual tests, drafts) stay in sync between macOS and Linux. Put untracked planning or hand-over files there, not in the repo root. Skip this section when `.plans/.git` does not exist.
+
+- **Before reading or editing anything in `.plans/`:** `git -C .plans pull --rebase --autostash`
+- **After changing files there** (in the same session, without asking):
+  ```bash
+  git -C .plans config user.name "$(./scripts/resolve-git-identity.py | cut -f1)"
+  git -C .plans config user.email "$(./scripts/resolve-git-identity.py | cut -f2)"
+  git -C .plans add -A
+  git -C .plans commit -m "<what changed>"
+  git -C .plans push
+  ```
+  If the push is rejected, run the pull again and push once more. On a merge conflict, keep both versions' content and tell the user.
+- Agent worktrees have no `.plans/`: read and write it in the main checkout.
+- Never copy `.plans/` content into tracked files, issues, or PRs unless the user asks.
