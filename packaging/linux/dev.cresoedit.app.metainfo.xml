@@ -20,10 +20,10 @@
     </p>
   </description>
   <launchable type="desktop-id">cresoedit.desktop</launchable>
-  <url type="homepage">https://github.com/cresohq/cresoedit</url>
+  <url type="homepage">https://edit.creso.dev/</url>
   <url type="bugtracker">https://github.com/cresohq/cresoedit/issues</url>
   <url type="vcs-browser">https://github.com/cresohq/cresoedit</url>
-  <url type="help">https://github.com/cresohq/cresoedit#readme</url>
+  <url type="help">https://edit.creso.dev/docs/</url>
   <url type="contribute">https://github.com/cresohq/cresoedit/blob/main/CONTRIBUTING.md</url>
   <categories>
     <category>Development</category>
