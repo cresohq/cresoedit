@@ -13,6 +13,12 @@ pub const APP_LOG_NAME: &str = "cresoedit.log";
 const APP_LOG_BYTES: u64 = 128 * 1024;
 const CRASH_LOG_BYTES: u64 = 1024;
 const MAX_EVENTS: usize = 30;
+/// INFO messages exported as timestamp, level and area only. Their fields
+/// (bound address, access URL) are private, and the message is left out too.
+const AREA_ONLY_INFO: [(&str, &str); 2] = [
+    ("creso_remote", "CresoEdit remote companion server started"),
+    ("creso_remote", "CresoEdit remote companion server stopped"),
+];
 
 /// Initial Markdown draft, with the environment of the running application.
 pub fn draft() -> String {
@@ -143,18 +149,29 @@ fn app_event(line: &str) -> Option<String> {
         "PTY reader stopped on I/O error",
     ]
     .into_iter()
-    .find(|message| {
-        fields
-            .strip_prefix(message)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-    });
+    .find(|message| starts_with_message(fields, message));
     match (level, message) {
         ("ERROR" | "WARN" | "INFO", Some(message)) => {
             Some(format!("{timestamp} {level} {area} — {message}"))
         }
         ("ERROR" | "WARN", None) => Some(format!("{timestamp} {level} {area}")),
+        ("INFO", None)
+            if AREA_ONLY_INFO.iter().any(|&(krate, message)| {
+                krate == crate_name && starts_with_message(fields, message)
+            }) =>
+        {
+            Some(format!("{timestamp} INFO {area}"))
+        }
         _ => None,
     }
+}
+
+/// Whether the log fields start with exactly `message`, followed by nothing or
+/// by further space-separated fields.
+fn starts_with_message(fields: &str, message: &str) -> bool {
+    fields
+        .strip_prefix(message)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
 fn is_date(date: &str) -> bool {

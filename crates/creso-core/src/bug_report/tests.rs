@@ -105,3 +105,43 @@ fn maps_every_workspace_crate_to_an_area() {
         );
     }
 }
+
+#[test]
+fn exports_remote_companion_start_and_stop_without_details() -> io::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let log = "\
+2026-12-02T10:20:30.100Z  INFO creso_remote::server: CresoEdit remote companion server started local_addr=192.168.1.23:8742 access_url=https://secret-host.example/pair?token=secret-token
+2026-12-02T10:20:31.000Z  INFO creso_ui::workspace: Opened /Users/private/project
+2026-12-02T10:20:32.000Z  INFO creso_remote::server: Paired device secret-device
+2026-12-02T10:20:33.000Z  INFO creso_ui: CresoEdit remote companion server started local_addr=10.0.0.1:1
+2026-12-02T10:20:34.000Z  INFO creso_remote::server: CresoEdit remote companion server startedish secret
+2026-12-02T10:20:35.000Z ERROR creso_remote::server: Remote failure secret-token
+2026-12-02T10:20:36.200Z  INFO creso_remote::server: CresoEdit remote companion server stopped extra=secret-trailer
+";
+    fs::write(tmp.path().join("cresoedit.log.2026-12-02"), log)?;
+
+    let summary = diagnostics_in(tmp.path(), None).unwrap_or_default();
+    let events: Vec<_> = summary
+        .lines()
+        .filter(|line| line.starts_with("2026-"))
+        .collect();
+    assert_eq!(
+        events,
+        [
+            "2026-12-02T10:20:30.100Z INFO Remote",
+            "2026-12-02T10:20:35.000Z ERROR Remote",
+            "2026-12-02T10:20:36.200Z INFO Remote",
+        ]
+    );
+    for private in [
+        "remote companion",
+        "192.168",
+        "secret",
+        "access_url",
+        "local_addr",
+        "/Users",
+    ] {
+        assert!(!summary.contains(private), "{private}");
+    }
+    Ok(())
+}
