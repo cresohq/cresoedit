@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+## 2.9.0
+
 ### Appearance
 
 - CresoEdit has a new app icon, "Impasto": a hand-painted C on a light sand tile. Every built-in theme has its own version of it. Under **Settings → Appearance → App icon** you pick one icon for every theme, choose **Match theme** so the icon changes along with the theme, or go back to **Legacy**, the previous `</>` icon. A theme without its own icon shows Impasto. The choice shows on the welcome screen and in onboarding, on macOS in the Dock while CresoEdit runs, and on Linux in the app launcher and taskbar: CresoEdit points the `Icon=` of its desktop entry at the picked icon (a copy in `~/.local/share/applications` when the entry is installed system-wide), and back to Impasto when you pick Impasto Sand again (a copy for a system-wide install is removed then). This also replaces the old `</>` icon an AppImage integration extracted once and never updated. Some bars only show the new icon after CresoEdit or the bar restarts.
