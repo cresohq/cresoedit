@@ -117,7 +117,7 @@ pub fn toggle_line_comment(
             .unwrap_or(0)
     };
 
-    // Track cumulative signed byte shift applied to lines strictly before `offset`.
+    // Cumulative signed byte shift of the edits before each selection end.
     let mut lo_shift: isize = 0;
     let mut hi_shift: isize = 0;
 
@@ -136,7 +136,7 @@ pub fn toggle_line_comment(
             continue;
         }
 
-        let (updated_line, edit_col, delta) = match syntax {
+        let (updated_line, splices) = match syntax {
             CommentSyntax::Line(prefix) => {
                 if should_uncomment {
                     uncomment_line(line.content, prefix)
@@ -158,12 +158,15 @@ pub fn toggle_line_comment(
             }
         };
 
-        let edit_pos = line.start.saturating_add(edit_col);
-        if edit_pos <= lo {
-            lo_shift += delta;
-        }
-        if edit_pos <= hi {
-            hi_shift += delta;
+        // Edits on lines after an offset leave it alone; on earlier lines its column is past
+        // every edit, so the whole change applies.
+        for splice in &splices {
+            if let Some(col) = lo.checked_sub(line.start) {
+                lo_shift += splice.shift_for(col);
+            }
+            if let Some(col) = hi.checked_sub(line.start) {
+                hi_shift += splice.shift_for(col);
+            }
         }
 
         out.push_str(&updated_line);
@@ -212,70 +215,119 @@ fn should_uncomment_block(
     }
 }
 
-fn comment_line(line: &str, prefix: &str, indent: usize) -> (String, usize, isize) {
+/// One edit on a line: `removed` bytes at column `at` are replaced by `inserted` bytes.
+#[derive(Debug, Clone, Copy, Default)]
+struct Splice {
+    at: usize,
+    removed: usize,
+    inserted: usize,
+    /// Whether a caret exactly at `at` ends up after an insertion there (opening delimiters) or
+    /// stays before it (closing delimiters).
+    pushes_caret: bool,
+}
+
+impl Splice {
+    const fn insert(at: usize, inserted: usize, pushes_caret: bool) -> Self {
+        Self {
+            at,
+            removed: 0,
+            inserted,
+            pushes_caret,
+        }
+    }
+
+    const fn remove(at: usize, removed: usize) -> Self {
+        Self {
+            at,
+            removed,
+            inserted: 0,
+            pushes_caret: false,
+        }
+    }
+
+    /// Signed shift this edit applies to an offset `col` bytes after the line start (past the
+    /// line's end for offsets on later lines).
+    ///
+    /// An offset inside the removed text moves to the start of that text, so it never leaves
+    /// its line.
+    fn shift_for(self, col: usize) -> isize {
+        let end = self.at.saturating_add(self.removed);
+        let past = end < col || (end == col && (self.removed > 0 || self.pushes_caret));
+        if past {
+            signed(self.inserted) - signed(self.removed)
+        } else if self.at < col {
+            -signed(col - self.at)
+        } else {
+            0
+        }
+    }
+}
+
+fn signed(len: usize) -> isize {
+    isize::try_from(len).unwrap_or(isize::MAX)
+}
+
+fn comment_line(line: &str, prefix: &str, indent: usize) -> (String, [Splice; 2]) {
     let col = clamp_to_char_boundary(line, indent.min(line.len()));
     let head = line.get(..col).unwrap_or("");
     let tail = line.get(col..).unwrap_or("");
     let insert = format!("{prefix} ");
-    let delta = isize::try_from(insert.len()).unwrap_or(0);
-    (format!("{head}{insert}{tail}"), col, delta)
+    let splice = Splice::insert(col, insert.len(), true);
+    (format!("{head}{insert}{tail}"), [splice, Splice::default()])
 }
 
-fn uncomment_line(line: &str, prefix: &str) -> (String, usize, isize) {
+fn uncomment_line(line: &str, prefix: &str) -> (String, [Splice; 2]) {
     let indent = leading_whitespace_bytes(line);
     let head = line.get(..indent).unwrap_or("");
     let rest = line.get(indent..).unwrap_or("");
     let Some(after_prefix) = rest.strip_prefix(prefix) else {
-        return (line.to_owned(), indent, 0);
+        return (line.to_owned(), [Splice::default(); 2]);
     };
     let (trimmed, removed) = after_prefix
         .strip_prefix(' ')
         .map_or((after_prefix, prefix.len()), |after_space| {
             (after_space, prefix.len() + 1)
         });
-    let delta = -isize::try_from(removed).unwrap_or(0);
-    (format!("{head}{trimmed}"), indent, delta)
+    let splice = Splice::remove(indent, removed);
+    (format!("{head}{trimmed}"), [splice, Splice::default()])
 }
 
-fn comment_block_line(
-    line: &str,
-    open: &str,
-    close: &str,
-    indent: usize,
-) -> (String, usize, isize) {
+/// Wraps `line` from column `indent` as `open text close`. A caret before the text keeps its
+/// character; a caret at the end of the text stays before the closing delimiter.
+fn comment_block_line(line: &str, open: &str, close: &str, indent: usize) -> (String, [Splice; 2]) {
     let col = clamp_to_char_boundary(line, indent.min(line.len()));
     let head = line.get(..col).unwrap_or("");
     let tail = line.get(col..).unwrap_or("");
-    let updated = if tail.is_empty() {
-        format!("{head}{open} {close}")
-    } else {
-        format!("{head}{open} {tail} {close}")
-    };
-    let delta = isize::try_from(updated.len())
-        .unwrap_or(0)
-        .saturating_sub(isize::try_from(line.len()).unwrap_or(0));
-    (updated, col, delta)
+    let opening = Splice::insert(col, open.len() + 1, true);
+    if tail.is_empty() {
+        let closing = Splice::insert(col, close.len(), false);
+        return (format!("{head}{open} {close}"), [opening, closing]);
+    }
+    let closing = Splice::insert(line.len(), close.len() + 1, false);
+    (format!("{head}{open} {tail} {close}"), [opening, closing])
 }
 
-fn uncomment_block_line(line: &str, open: &str, close: &str) -> (String, usize, isize) {
+/// Removes `open` (plus one space) and `close` (plus one space before it) from a line wrapped
+/// in a block comment, keeping its indentation and trailing whitespace.
+fn uncomment_block_line(line: &str, open: &str, close: &str) -> (String, [Splice; 2]) {
+    let unchanged = || (line.to_owned(), [Splice::default(); 2]);
     let indent = leading_whitespace_bytes(line);
     let head = line.get(..indent).unwrap_or("");
     let rest = line.get(indent..).unwrap_or("");
     let trimmed_end = rest.trim_end();
     let trailing_ws = rest.get(trimmed_end.len()..).unwrap_or("");
     let Some(without_open) = trimmed_end.strip_prefix(open) else {
-        return (line.to_owned(), indent, 0);
+        return unchanged();
     };
     let Some(inner) = without_open.strip_suffix(close) else {
-        return (line.to_owned(), indent, 0);
+        return unchanged();
     };
-    let inner = inner.strip_prefix(' ').unwrap_or(inner);
-    let inner = inner.strip_suffix(' ').unwrap_or(inner);
-    let updated = format!("{head}{inner}{trailing_ws}");
-    let delta = isize::try_from(updated.len())
-        .unwrap_or(0)
-        .saturating_sub(isize::try_from(line.len()).unwrap_or(0));
-    (updated, indent, delta)
+    let (inner, open_space) = inner.strip_prefix(' ').map_or((inner, 0), |s| (s, 1));
+    let (inner, close_space) = inner.strip_suffix(' ').map_or((inner, 0), |s| (s, 1));
+    let opening = Splice::remove(indent, open.len() + open_space);
+    let inner_end = indent + open.len() + open_space + inner.len();
+    let closing = Splice::remove(inner_end, close_space + close.len());
+    (format!("{head}{inner}{trailing_ws}"), [opening, closing])
 }
 
 fn leading_whitespace_bytes(line: &str) -> usize {

@@ -15,13 +15,6 @@ use crate::{
     move_lines, toggle_line_comment,
 };
 
-/// Bytes the window reaches back before the first selected line.
-///
-/// Uncommenting can shift the selection start back by the removed delimiters (at most
-/// `"<!--"`, `"-->"`, and two spaces), so the window must hold that many bytes before the
-/// selection for the result to match the whole-document version exactly.
-const BYTES_BEFORE_SELECTION: usize = 32;
-
 /// Lines the window reaches past the last selected line. Moving a block down needs the line
 /// below it and the start of the one after that.
 const LINES_AFTER_SELECTION: usize = 2;
@@ -118,8 +111,9 @@ struct LineWindow {
 }
 
 impl LineWindow {
-    /// Copies the lines from one line (and [`BYTES_BEFORE_SELECTION`]) before the selection to
-    /// [`LINES_AFTER_SELECTION`] lines after it.
+    /// Copies the lines from one line before the selection to [`LINES_AFTER_SELECTION`] lines
+    /// after it. Moving a block up needs the line above it; no command moves the selection
+    /// further back than that.
     fn around(rope: &Rope, selection_start: usize, selection_end: usize) -> Option<Self> {
         let len = rope.len();
         let lo = rope.floor_char_boundary(selection_start.min(selection_end).min(len));
@@ -127,13 +121,7 @@ impl LineWindow {
         let lines = rope.len_lines(LineType::LF);
         let last_line = lines.saturating_sub(1);
 
-        let first = rope.byte_to_line_idx(lo, LineType::LF);
-        let first_start = rope.line_to_byte_idx(first, LineType::LF);
-        let back_line = rope.byte_to_line_idx(
-            first_start.saturating_sub(BYTES_BEFORE_SELECTION),
-            LineType::LF,
-        );
-        let window_first = back_line.min(first.saturating_sub(1));
+        let window_first = rope.byte_to_line_idx(lo, LineType::LF).saturating_sub(1);
         let window_last = rope
             .byte_to_line_idx(hi, LineType::LF)
             .saturating_add(LINES_AFTER_SELECTION)
