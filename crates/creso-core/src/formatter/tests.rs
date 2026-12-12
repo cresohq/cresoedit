@@ -209,7 +209,12 @@ fn files_outside_the_project_search_only_up_to_their_git_root_or_home() -> TestR
     let dirs: Vec<_> = binary_search_dirs_below(Some(&src), elsewhere, None).collect();
     assert_eq!(dirs, [src.as_path()]);
 
+    // An empty `.git` folder is not a repository and does not widen the search.
     fs::create_dir(repo.join(".git"))?;
+    let dirs: Vec<_> = binary_search_dirs_below(Some(&src), elsewhere, None).collect();
+    assert_eq!(dirs, [src.as_path()]);
+
+    fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n")?;
     let dirs: Vec<_> = binary_search_dirs_below(Some(&src), elsewhere, None).collect();
     assert_eq!(dirs, [src.as_path(), repo.as_path()]);
     assert_eq!(find_local_prettier(Some(&src), elsewhere), None);

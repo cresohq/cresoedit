@@ -104,8 +104,11 @@ fn dirs_up_to<'a>(
         })
 }
 
+/// Whether `dir` holds a Git repository: a `.git` file (worktree or submodule) or a `.git`
+/// folder with a `HEAD`. A stray empty `.git` folder (for example in `/tmp`) does not count.
 fn is_git_root(dir: &Path) -> bool {
-    dir.join(".git").exists()
+    let dot_git = dir.join(".git");
+    dot_git.is_file() || dot_git.join("HEAD").is_file()
 }
 
 /// Picks Biome or Prettier from the nearest config file; Biome when neither is configured.
