@@ -6,6 +6,15 @@ the anti-shortcut audit do not apply to them. Keep every change minimal, marked 
 `CresoEdit patch` comment, and listed here, so the crate can be re-synced with (or upstreamed to)
 a newer release.
 
+When re-vendoring, copy the release's files without `Cargo.lock`, `.cargo-ok`,
+`.cargo_vcs_info.json` and `Cargo.toml.orig`. `Cargo.toml.orig` is the manifest before `cargo
+package` normalized it; Cargo never reads it and it would not carry our manifest changes, so it
+is not kept.
+
+Delete a vendored crate only when **every** row of its table below is either in the new release
+or no longer used by CresoEdit. A patch that only exists here (marked *local only* or *not
+proposed upstream*) has to be re-applied, not dropped.
+
 ## `espeak-rs` 0.2.0 (`thewh1teagle/piper-rs`, MIT)
 
 Safe bindings to espeak-ng, which phonemizes text for the Piper read-aloud voices
@@ -33,9 +42,9 @@ By hand: read aloud works in the macOS bundle and the Linux packages, also when 
 folder that contains an empty `espeak-ng-data` directory.
 
 **Upgrading:** copy the new release over `vendor/espeak-rs` (without `Cargo.lock`, `.cargo-ok`,
-`.cargo_vcs_info.json`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
-If the new release takes an explicit data path and no longer searches the working directory,
-delete the directory, the `[patch.crates-io]` entry, the `exclude` entry and this section instead.
+`.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the hunks marked
+`CresoEdit patch`. If the new release takes an explicit data path and no longer searches the
+working directory, delete the directory, the `[patch.crates-io]` entry, the `exclude` entry and this section instead.
 
 ## `gpui-base` 0.12.0 (`longbridge/gpui-kit`, Apache-2.0)
 
@@ -151,18 +160,29 @@ cargo test --locked -p creso-ui --lib vendor_patch_tests
 By hand: buttons show their pressed look while held; clicks, double clicks, drags (tabs, files),
 text selection, menus, and tooltips work as before.
 
-**Upstream:** merged as [longbridge/gpui-fast#246](https://github.com/longbridge/gpui-fast/pull/246)
-on 2026-12-10 (after `v0.1.22`, logic in `fast/press.rs`). Once a release contains it, drop this patch.
+**Upstream:**
+
+- Press patch (`div.rs`): merged as [longbridge/gpui-fast#246](https://github.com/longbridge/gpui-fast/pull/246)
+  on 2026-12-10 (after `v0.1.22`, logic in `fast/press.rs`). Once a release contains it, drop
+  only this row.
+- Scroll state patch (`splice.rs`, `forget_states_read_only_in_gaps`): local only, not proposed
+  upstream. Re-apply it on every upgrade. Dropping it does not break the build; it only shows up
+  as a render-count regression (`SidebarView` 1 instead of 0 in the scroll scenarios of
+  `./scripts/perf-check.sh`).
+- Exact `=` pins in `Cargo.toml`: local only, needed as long as the crate is vendored.
 
 **Upgrading:** `gpui-kit`, `gpui-base`, and `gpui-component` depend on `gpui-fast`; the vendored copy
 must have exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast is not
 used" otherwise). Copy the new release over `vendor/gpui-fast` (without `Cargo.lock`, `.cargo-ok`,
-`.cargo_vcs_info.json`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
+`.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the hunks marked
+`CresoEdit patch` (both the press and the scroll state patch).
 Pin the `gpui-fast-*` requirements in `Cargo.toml` to the new exact version again
 (`./scripts/check.sh` fails with "the gpui-fast crates in Cargo.lock have mixed versions" when a
 sibling drifts).
-If the new release no longer refreshes the window on presses, delete the directory, the
-`[patch.crates-io]` entry, the `exclude` entry and this section instead.
+Delete the directory, the `[patch.crates-io]` entry, the `exclude` entry and this section only when
+the new release no longer refreshes the window on presses **and** keeps a cached view's scroll and
+list states the way `forget_states_read_only_in_gaps` does (the scroll scenarios of
+`./scripts/perf-check.sh` pass without it). Otherwise keep the scroll state patch.
 
 ## `gpui-component` 0.12.0 (`longbridge/gpui-kit`, Apache-2.0)
 
@@ -183,9 +203,9 @@ when the pointer moves away.
 on 2026-12-09. Drop this patch with the first `gpui-kit` release that contains it.
 
 **Upgrading:** `gpui-component`, `gpui-kit` and the vendored `gpui-base` must have the same version
-(see the checklist below). Copy the new release over `vendor/gpui-component`, commit it
-unmodified, then re-apply the hunks marked `CresoEdit patch`, or drop the patch when upstream no
-longer notifies on a tooltip press.
+(see the checklist below). Copy the new release over `vendor/gpui-component` (without the
+files listed at the top), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`,
+or drop the patch when upstream no longer notifies on a tooltip press.
 
 ## `gpui-fast-linux` 0.1.20 (`longbridge/gpui-fast`, Apache-2.0)
 
@@ -200,7 +220,6 @@ The Linux platform layer of GPUI (Wayland and X11). Files that differ from the p
 | `src/linux/x11/client.rs` | `write_to_clipboard` calls `set_text_and_files` instead of `set_text`. |
 | `src/linux.rs` | Module registration. |
 | `Cargo.toml` (`gpui`, `gpui_wgpu`) | `gpui-fast` and `gpui-fast-wgpu` are required as `=0.1.20` instead of `^0.1.20`, like the siblings in `vendor/gpui-fast` (#261). |
-
 | `src/linux/keyboard_shortcuts_inhibit.rs` (new) | Public API, re-exported from the crate root: `set_enabled` (the application's switch, a thread-local flag) and `support` (`Available` / `Unsupported` / `NotWayland`). |
 | `src/linux/wayland/shortcuts_inhibit_state.rs` (new) | Pure rules for when to request and release inhibitors (requested when a surface gains focus while enabled and supported; released when the feature is turned off or the surface is destroyed, not on focus loss, so GNOME's permission prompt is not cancelled), with unit tests. |
 | `src/linux/wayland/shortcuts_inhibit.rs` (new) | Wayland glue for `zwp_keyboard_shortcuts_inhibit_manager_v1`: requests inhibitors for focused surfaces and destroys them; registers the live connection so `set_enabled` applies on the next idle turn of the event loop. |
@@ -255,20 +274,32 @@ changes) and is open there: [zed-industries/zed#66625](https://github.com/zed-in
 **Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
 exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux
 is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (without `Cargo.lock`,
-`.cargo-ok`, `.cargo_vcs_info.json`), commit it unmodified, then re-apply the files above. Pin
-its `gpui-fast-*` requirements to the new exact version again. If
-the new release reads `text/uri-list` from the clipboard itself, delete the directory, the
-`[patch.crates-io]` entry, the `exclude` entry and this section instead, unless it still lacks
-the keyboard shortcuts inhibit (then drop only the clipboard rows).
+`.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the
+files above. Pin its `gpui-fast-*` requirements to the new exact version again. The clipboard,
+keyboard shortcuts inhibit and external activation patches are independent: when the new release reads `text/uri-list` from the clipboard itself,
+drop only the clipboard rows. The keyboard shortcuts inhibit and the external activation are not
+proposed upstream and must be re-applied. Delete the directory, the `[patch.crates-io]` entry,
+the `exclude` entry and this section only when every row of the table is in the release or no
+longer used.
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 
-1. **Check whether the patch is still needed.** If the target `gpui-base` release contains
-   #4348 *and* an O(1) way to create an editor from a `Rope`, delete `vendor/gpui-base`, the
-   `[patch.crates-io]` entry and the `exclude` line in the root `Cargo.toml`, and this section.
-2. **Otherwise re-vendor:** copy the new release over `vendor/gpui-base` (without
-   `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`) and commit that copy unmodified first, so
-   the patch stays a reviewable diff. Then re-apply the files listed above
+1. **Check which patches are still needed.** Go through every row of the `gpui-base` table
+   above, not only the line windowing (#4348): a row can go when the target release contains it
+   (see **Upstream**) or CresoEdit no longer uses it. Delete `vendor/gpui-base`, the
+   `[patch.crates-io]` entry and the `exclude` line in the root `Cargo.toml`, and this section
+   only when **no** row is left. Patches that are local only must be re-applied, among them:
+   `default_rope` (O(1) editor from a `Rope`), `syntax_styles`, the public
+   `MAX_SYNC_FULL_REPLACE_BYTES`, the indent guide color and `indent_guide_size`, the
+   `same_width` / `ASCII_ADVANCE_CHARS` follow-up, and every row without an upstream PR (sticky
+   scroll, surround selection, `VisibleStyleProvider`, `SearchQueryMatcher`,
+   `completion_insert_handler`, the host-managed hover tooltips and immediate links).
+   Removing an API patch breaks the build at its callers; removing a behavior patch (windowing,
+   `char_widths.rs`, `monospace.rs`) only shows up as slower drawing, so check those against
+   the release's source.
+2. **Re-vendor:** copy the new release over `vendor/gpui-base` (without `Cargo.lock`,
+   `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`) and commit that copy unmodified first,
+   so the patch stays a reviewable diff. Then re-apply the files listed above
    (`git diff <pristine-commit> <patched-commit> -- vendor/gpui-base` of the previous upgrade is
    the patch; `git apply --reject` and resolving the `.rej` hunks by hand usually suffices).
 3. **Bump the versions together.** `gpui-kit`, `gpui-component` and the vendored `gpui-base`
