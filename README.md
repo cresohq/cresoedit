@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/32c74e51-f473-48f7-9e3d-ea640fb0672a
 
 ## Creso Pilot
 
-**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
+**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`, `Ctrl+I` on Linux) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
 
 ![The Creso Pilot view with three agent:ready issues in the queue, each with its provider order and thinking level, and the Play button ready to start.](docs/media/creso-pilot.webp)
 
@@ -71,7 +71,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 ## Agents
 
-**Two ways to work with an agent.** Open the dock with `⌘L` to keep the chat next to your code, or press `⌘I` to give the agent the whole window. Attach the current file or a selection with `⌘⇧L`.
+**Two ways to work with an agent.** Open the dock with `⌘L` (`Ctrl+L` on Linux) to keep the chat next to your code, or press `⌘I` (`Ctrl+I`) to give the agent the whole window. Attach the current file or a selection with `⌘⇧L` (`Ctrl+Shift+L`).
 
 **Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
@@ -113,20 +113,20 @@ Available models, permissions, and account features depend on the provider.
 
 ## Editor
 
-- **Quick Open does more than files.** Press `⌘T` and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
-- **Go to definition without a language server.** `⌘`-click or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview.
-- **Fast everyday editing.** Multi-cursor with `⌘D` and Select All Occurrences, comments with `⌘/`, folding, snippets, and Format on save.
+- **Quick Open does more than files.** Press `⌘T` (`Ctrl+T` on Linux) and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, or `>` for commands.
+- **Go to definition without a language server.** `⌘`-click (`Ctrl`-click on Linux) or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview.
+- **Fast everyday editing.** Multi-cursor with `⌘D` (`Ctrl+D` on Linux) and Select All Occurrences, comments with `⌘/` (`Ctrl+/`), folding, snippets, and Format on save.
 - **See the whole file.** Outline, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
-- **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B`; read inline blame; and let your agent write the commit message.
-- **Terminal and tasks.** `⌘`-click a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R`.
+- **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B` (`Ctrl+Shift+B` on Linux); read inline blame; and let your agent write the commit message.
+- **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`).
 - **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, and file icons.
 
 ![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
 
 ## Themes
 
-**19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
+**19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` (`Ctrl+Shift+K` on Linux) to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
 
 ![All 19 CresoEdit themes side by side: Daylight, Paper, Matcha Light, Linen, Mist, Sage, Dusk Rose, E-Ink, Sand, One Dark, Obsidian, Espresso, Forest, Arctic, Abyssal, Neon Noir, Sakura Night, Graphite, and Carbon High Contrast.](docs/media/themes-overview.webp)
 
@@ -265,25 +265,25 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 
 ## Keyboard shortcuts
 
-| Shortcut | Action |
-| --- | --- |
-| `⌘P` / `⌘T` | Quick Open (files, `:line`, `@symbol`, `#symbol`, `>` commands) |
-| `⌘⇧F` | Search project contents |
-| `⌘⇧B` | Open the Git branch switcher |
-| `⌘\` | Toggle split view |
-| `⌘L` | Toggle the agent dock or return to it from the full-window agent workspace |
-| `⌘I` | Toggle the full-window agent workspace |
-| `⌘⌥P` | Open Creso Pilot (again: close the agent workspace) |
-| `⌘Y` | Toggle the terminal |
-| `⌘⌥R` | Run a saved project task |
-| `⌘D` | Select the next occurrence |
-| `⌘/` | Toggle line comment |
-| `F12` / `⌘`-click | Go to definition |
-| `⌘⇧W` | Reopen closed tab |
-| `⌘⇧K` | Preview and select a theme |
-| `⌘,` | Open settings |
+| macOS | Linux | Action |
+| --- | --- | --- |
+| `⌘P` / `⌘T` | `Ctrl+P` / `Ctrl+T` | Quick Open (files, `:line`, `@symbol`, `#symbol`, `>` commands) |
+| `⌘⇧F` | `Ctrl+Shift+F` | Search project contents |
+| `⌘⇧B` | `Ctrl+Shift+B` | Open the Git branch switcher |
+| `⌘\` | `Ctrl+\` | Toggle split view |
+| `⌘L` | `Ctrl+L` | Toggle the agent dock or return to it from the full-window agent workspace |
+| `⌘I` | `Ctrl+I` | Toggle the full-window agent workspace |
+| `⌘⌥P` | `Ctrl+Alt+P` | Open Creso Pilot (again: close the agent workspace) |
+| `⌘Y` | `Ctrl+J` | Toggle the terminal |
+| `⌘⌥R` | `Ctrl+Alt+R` | Run a saved project task |
+| `⌘D` | `Ctrl+D` | Select the next occurrence |
+| `⌘/` | `Ctrl+/` | Toggle line comment |
+| `F12` / `⌘`-click | `F12` / `Ctrl`-click | Go to definition |
+| `⌘⇧W` | `Ctrl+Shift+W` | Reopen closed tab |
+| `⌘⇧K` | `Ctrl+Shift+K` | Preview and select a theme |
+| `⌘,` | `Ctrl+,` | Open settings |
 
-See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. Cursor movement and basic editing keys can be changed there too, and **Keymap preset → Emacs** adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s`, `C-x o`, and `M-x` (command search) without taking away the Cmd shortcuts; terminal panes keep sending these keys to the shell. On Linux, `⌘` is Ctrl (or Super with the macOS shortcut style), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
+See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. Cursor movement and basic editing keys can be changed there too, and **Keymap preset → Emacs** adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s`, `C-x o`, and `M-x` (command search) without taking away the Cmd shortcuts; terminal panes keep sending these keys to the shell. The Linux column shows the usual Linux shortcuts on Ctrl. With the macOS shortcut style, Linux uses the macOS keys with Super in place of `⌘` (and `⌥` as Alt), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
 
 ## Build from source
 
