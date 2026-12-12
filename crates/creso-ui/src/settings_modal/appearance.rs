@@ -131,7 +131,7 @@ impl CresoWorkspace {
         }
         self.render_setting_row(
             label,
-            "One icon for every theme, or the icon of the active theme. Shown in the Dock (macOS) and on the welcome screen",
+            "One icon for every theme, or the icon of the active theme. Shown on the welcome screen, in the Dock (macOS), and in the launcher and taskbar (Linux)",
             tiles,
             cx,
         )
