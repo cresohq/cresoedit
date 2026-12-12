@@ -1,7 +1,7 @@
 //! Pure-Rust newline-delimited JSON-RPC 2.0 transport over subprocess `stdin`/`stdout`.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tracing::{debug, trace, warn};
 
 use crate::AgentError;
+use crate::lossy_lines::lossy_lines;
 use creso_core::search_path::enriched_path;
 
 /// Incoming server-initiated JSON-RPC messages and process lifecycle events.
@@ -130,7 +131,7 @@ impl JsonRpcProcess {
             let _ = thread::Builder::new()
                 .name(String::from("creso-rpc-stderr"))
                 .spawn(move || {
-                    for line in BufReader::new(stderr_pipe).lines().map_while(Result::ok) {
+                    for line in lossy_lines(stderr_pipe) {
                         trace!(stderr = %line, "agent stderr");
                         let _ = tx_err.send_blocking(IncomingRpc::StderrLine(line));
                     }
@@ -306,7 +307,7 @@ fn read_stdout_loop<R: std::io::Read>(
     pending: &PendingMap,
     incoming_tx: &Sender<IncomingRpc>,
 ) {
-    for raw_line in BufReader::new(stdout).lines().map_while(Result::ok) {
+    for raw_line in lossy_lines(stdout) {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() {
             continue;

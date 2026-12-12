@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -13,6 +12,7 @@ use serde::Deserialize;
 use tracing::{debug, warn};
 use wait_timeout::ChildExt;
 
+use crate::lossy_lines::lossy_lines;
 use crate::{
     ALL_PROVIDERS, AccountProfile, AgentError, AgentProfilesConfig, CliStatus, CliTaskEvent,
     InstallMethod, ModelInfo, ProviderId,
@@ -405,7 +405,7 @@ fn spawn_streaming_shell_task(
             let stdout_handle = child.stdout.take().map(|stdout| {
                 let tx_out = tx.clone();
                 thread::spawn(move || {
-                    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    for line in lossy_lines(stdout) {
                         let _ = tx_out.send_blocking(CliTaskEvent::LogLine { provider, line });
                     }
                 })
@@ -413,7 +413,7 @@ fn spawn_streaming_shell_task(
             let stderr_handle = child.stderr.take().map(|stderr| {
                 let tx_err = tx.clone();
                 thread::spawn(move || {
-                    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    for line in lossy_lines(stderr) {
                         let _ = tx_err.send_blocking(CliTaskEvent::LogLine { provider, line });
                     }
                 })
