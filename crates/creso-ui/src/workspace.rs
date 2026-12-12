@@ -58,6 +58,7 @@ pub(crate) mod sidebar;
 mod tab_selection;
 mod toasts;
 mod unsaved;
+pub(crate) mod video_view;
 
 pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
@@ -196,6 +197,7 @@ impl Render for CresoWorkspace {
         }
         self.flush_pending_ai_commit_message(window, cx);
         self.sync_pane_views(cx);
+        video_view::release_retired(cx);
         if !cx.has_active_drag() && self.tab_bar.drag_hover.is_some() {
             self.tab_bar.drag_hover = None;
             // Panes are retained views: they only redraw (dropping the overlay) when notified.

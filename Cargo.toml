@@ -14,6 +14,7 @@ members = [
     "crates/creso-speech",
     "crates/creso-remote",
     "crates/creso-update",
+    "crates/creso-media",
     "crates/creso-ui",
     "crates/creso-app",
     "extensions/joplin",
@@ -51,6 +52,7 @@ creso-extension-api = { path = "crates/creso-extension-api" }
 creso-speech = { path = "crates/creso-speech" }
 creso-remote = { path = "crates/creso-remote" }
 creso-update = { path = "crates/creso-update" }
+creso-media = { path = "crates/creso-media" }
 creso-ui = { path = "crates/creso-ui" }
 
 gpui-kit = { version = "0.12", features = ["gpui-fast", "speech", "tree-sitter"] }

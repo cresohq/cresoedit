@@ -45,6 +45,10 @@ impl CresoWorkspace {
                     return self.render_pdf_document(doc_id, cx);
                 }
 
+                if self.tabs.document(doc_id).is_some_and(Document::is_video) {
+                    return self.render_video_document(doc_id);
+                }
+
                 if self.tabs.document(doc_id).is_some_and(Document::is_image) {
                     return self.render_image_document(pane_id, doc_id, cx);
                 }

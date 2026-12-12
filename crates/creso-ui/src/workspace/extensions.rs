@@ -5,12 +5,16 @@ mod panel;
 mod store;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use creso_core::{Document, DocumentId, LanguageId, LineEnding};
 use creso_extensions::protocol::{Action, Item, Response};
 use creso_extensions::{Catalog, Extension, ExtensionError, ExtensionStore};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
+use gpui_kit::{
+    AnyElement, App, AppContext, Context, Entity, Focusable as _, IntoElement as _,
+    StyleRefinement, Styled as _, Subscription, Window,
+};
 
 use super::{CresoWorkspace, SidebarTab};
 
@@ -87,6 +91,8 @@ pub(super) struct ExtensionSidebar {
     documents: HashMap<DocumentId, ExtensionDocument>,
     /// PDF tabs, opened through the paged-document extension, and their bitmap cache.
     pub(super) pdf: super::pdf_view::PdfTabs,
+    /// Video tabs (built in, next to the PDF tabs: both are viewers without a text buffer).
+    pub(super) videos: super::video_view::VideoTabs,
 }
 
 impl ExtensionSidebar {
@@ -125,6 +131,7 @@ impl ExtensionSidebar {
             _search_sub: search_sub,
             documents: HashMap::new(),
             pdf: super::pdf_view::PdfTabs::default(),
+            videos: super::video_view::VideoTabs::default(),
         }
     }
 
@@ -563,5 +570,87 @@ impl CresoWorkspace {
             self.update_window_title(window, cx);
             cx.notify();
         }
+    }
+}
+
+// Video tabs live next to the PDF tabs: both are viewers without a text buffer.
+impl CresoWorkspace {
+    /// Creates the video tab's view (nothing decodes until it is drawn).
+    pub(in crate::workspace) fn attach_video_view(
+        &mut self,
+        doc_id: DocumentId,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(path) = self
+            .tabs
+            .document(doc_id)
+            .and_then(|doc| doc.path().map(PathBuf::from))
+        else {
+            return;
+        };
+        let autoplay = self.config.autoplay_videos;
+        let view = self.extensions.videos.ensure(doc_id, path, autoplay, cx);
+        if focus {
+            let handle = view.read(cx).focus_handle(cx);
+            handle.focus(window, cx);
+        }
+    }
+
+    /// The video tab's own view, reused between frames unless it changed.
+    pub(crate) fn render_video_document(&self, doc_id: DocumentId) -> AnyElement {
+        self.extensions.videos.view(doc_id).map_or_else(
+            || gpui_kit::div().into_any_element(),
+            |view| {
+                view.clone()
+                    .cached(StyleRefinement::default().size_full())
+                    .into_any_element()
+            },
+        )
+    }
+
+    /// The focus handle of a PDF or video tab, for focusing the active tab.
+    pub(in crate::workspace) fn viewer_focus(
+        &self,
+        doc_id: DocumentId,
+        cx: &App,
+    ) -> Option<gpui_kit::FocusHandle> {
+        if let Some(view) = self.pdf_view(doc_id) {
+            return Some(view.read(cx).focus_handle(cx));
+        }
+        self.extensions
+            .videos
+            .view(doc_id)
+            .map(|view| view.read(cx).focus_handle(cx))
+    }
+
+    /// Drops the viewer state (image, PDF, video) of a document that left every pane.
+    pub(in crate::workspace) fn forget_viewers(&mut self, doc_id: DocumentId) {
+        self.image_viewers.remove(&doc_id);
+        self.extensions.pdf.remove(doc_id);
+        self.extensions.videos.remove(doc_id);
+    }
+
+    /// The file of a video tab changed on disk: the tab starts over.
+    pub(in crate::workspace) fn reload_video_from_disk(&self, doc_id: DocumentId, cx: &mut App) {
+        if let Some(view) = self.extensions.videos.view(doc_id) {
+            view.update(cx, super::video_view::VideoView::reload_from_disk);
+        }
+    }
+
+    /// Turns starting videos at once on or off; tabs that already started keep playing or not.
+    pub(crate) fn toggle_autoplay_videos(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.autoplay_videos = !self.config.autoplay_videos;
+        self.extensions
+            .videos
+            .set_autoplay(self.config.autoplay_videos, cx);
+        self.persist_config_async(cx);
+        self.set_info(if self.config.autoplay_videos {
+            "Autoplay videos: On"
+        } else {
+            "Autoplay videos: Off"
+        });
+        cx.notify();
     }
 }

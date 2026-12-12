@@ -1878,6 +1878,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-media"
+version = "2.9.0"
+dependencies = [
+ "creso-core",
+ "proptest",
+ "rodio",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "creso-pdf-viewer"
 version = "1.0.0"
 dependencies = [
@@ -1995,6 +2009,7 @@ dependencies = [
  "creso-git",
  "creso-github",
  "creso-history",
+ "creso-media",
  "creso-pilot",
  "creso-projects",
  "creso-remote",
