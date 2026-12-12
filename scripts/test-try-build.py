@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Tests for scripts/try-build.sh. Run with python3 -I.
+
+The script runs with stub `uname`, `cargo`, and `git` commands first on PATH, so no real build
+starts and the operating system can be faked.
+"""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parent / "try-build.sh"
+
+
+def write_stub(folder, name, body):
+    path = folder / name
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+class TryBuildTests(unittest.TestCase):
+    def run_script(self, system):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            stubs = tmp / "bin"
+            stubs.mkdir()
+            calls = tmp / "calls"
+            write_stub(stubs, "uname", f"echo {system}")
+            write_stub(stubs, "cargo", f'echo cargo "$@" >> "{calls}"\nexit 42')
+            write_stub(stubs, "cmake", "exit 0")
+            env = dict(os.environ)
+            env["PATH"] = f"{stubs}{os.pathsep}{env.get('PATH', '')}"
+            env["CARGO_TARGET_DIR"] = str(tmp / "target")
+            result = subprocess.run(
+                ["bash", str(SCRIPT), "--no-pull"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            called = calls.read_text(encoding="utf-8") if calls.exists() else ""
+            return result, called
+
+    def test_syntax_is_valid(self):
+        result = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_macos_stops_before_building(self):
+        result, called = self.run_script("Darwin")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(called, "")
+        self.assertIn("bundle-macos.sh", result.stderr)
+        self.assertIn("CRESO_BUNDLE_DIR", result.stderr)
+        self.assertNotIn("Started", result.stdout)
+
+    def test_linux_reaches_the_build(self):
+        result, called = self.run_script("Linux")
+        self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertIn("cargo build", called)
+        self.assertNotIn("Started", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
