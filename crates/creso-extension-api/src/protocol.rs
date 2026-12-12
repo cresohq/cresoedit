@@ -33,7 +33,7 @@ pub enum Action {
         parent: Option<String>,
         /// Free-text filter supplied by the host UI.
         query: String,
-        /// Zero-based page index for paginated listings.
+        /// One-based page number for paginated listings (the first page is 1).
         page: u32,
     },
     /// Open a document by provider-specific id.

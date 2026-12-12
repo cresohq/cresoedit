@@ -28,7 +28,7 @@ pub(crate) fn bind() -> Result<Pdfium, Box<dyn Error>> {
     match bind_from_memory() {
         Ok(pdfium) => Ok(pdfium),
         Err(error) => bind_from_temporary_file().map_err(|fallback| {
-            format!("PDFium could not be loaded ({error}; temporary file: {fallback})").into()
+            format!("in-memory copy: {error}; temporary file: {fallback}").into()
         }),
     }
 }
