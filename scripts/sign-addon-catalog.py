@@ -50,6 +50,18 @@ def add_entry(indexed, entry):
         raise ValueError("The published version points to a different archive")
 
 
+def next_serial(catalog):
+    """Raise the signed `serial`, so clients can refuse an older catalog served after this one.
+
+    Catalogs signed before the field existed count as serial 0.
+    """
+    serial = catalog.get("serial", 0)
+    if type(serial) is not int or serial < 0:
+        raise ValueError("Invalid add-on catalog serial")
+    catalog["serial"] = serial + 1
+    return catalog
+
+
 def merge(catalog, entries):
     """Merge release entries from package-addon.py into a catalog payload (schema 1)."""
     indexed = {
@@ -116,6 +128,7 @@ def publish(entries, previous, output, key, expected_public_key):
                 raise ValueError("Unsupported add-on catalog schema")
 
         merge(catalog, entries)
+        next_serial(catalog)
 
         payload = json.dumps(catalog, separators=(",", ":"), ensure_ascii=False)
         payload_path.write_bytes(payload.encode("utf-8"))

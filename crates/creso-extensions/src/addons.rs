@@ -81,6 +81,16 @@ pub enum AddonError {
     /// The signature or package digest could not be verified.
     #[error("Add-on verification failed")]
     Verification,
+    /// The signed catalog is older than one this machine already accepted.
+    #[error(
+        "The add-on catalog is out of date (version {serial}, but version {accepted} was already seen). Try again later"
+    )]
+    OutdatedCatalog {
+        /// Serial of the catalog that was received.
+        serial: u64,
+        /// Highest serial accepted before.
+        accepted: u64,
+    },
     /// The manifest, release or archive structure was invalid.
     #[error("Invalid add-on: {0}")]
     Invalid(&'static str),
