@@ -146,8 +146,9 @@ version = "0.3.34"
 version = "7.7.1"
 optional = true
 
+# CresoEdit patch: exact version, released in lockstep with the vendored core.
 [dependencies.gpui_macros]
-version = "^0.1.20"
+version = "=0.1.20"
 package = "gpui-fast-macros"
 
 [dependencies.gpui_shared_string]
@@ -275,8 +276,9 @@ features = [
 ]
 default-features = false
 
+# CresoEdit patch: exact version, released in lockstep with the vendored core.
 [dependencies.scheduler]
-version = "^0.1.20"
+version = "=0.1.20"
 package = "gpui-fast-scheduler"
 
 [dependencies.schemars]

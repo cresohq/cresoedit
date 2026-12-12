@@ -88,6 +88,20 @@ check_vendor_patches() {
             return 1
         fi
     done
+
+    # The gpui-fast family is released in lockstep; a lock refresh must not move a sibling
+    # (macros, scheduler, wgpu, …) away from the vendored core's version.
+    local fast_versions
+    fast_versions="$(awk '
+        /^name = "gpui-fast(-[a-z]+)?"$/ { getline; gsub(/^version = "|"$/, ""); print }
+    ' Cargo.lock | sort -u)"
+    if [ "$(printf '%s\n' "$fast_versions" | wc -l | tr -d ' ')" != "1" ]; then
+        echo "ERROR: the gpui-fast crates in Cargo.lock have mixed versions:" >&2
+        printf '       %s\n' "$fast_versions" | tr '\n' ' ' >&2
+        echo >&2
+        echo "       Pin every gpui-fast-* requirement in vendor/ exactly (see vendor/README.md)." >&2
+        return 1
+    fi
 }
 
 lint() {

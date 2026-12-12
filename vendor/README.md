@@ -124,6 +124,7 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | File | Change |
 |---|---|
 | `src/elements/div.rs` (`paint_mouse_listeners`) | A press and its release no longer call `window.refresh()`. The pending press of an element with click or drag listeners is not painted, so it redraws nothing; a hover listener is told on release whether the pointer is still over it (what the refreshed frame's paint used to tell it). The pressed state (`clicked_state`) redraws only the element's own view and the retained subtrees around it (`ActiveRedraw`, the same invalidation a hover style uses), and only when the element has an `active` or `group_active` style. |
+| `Cargo.toml` (`gpui_macros`, `scheduler`) | `gpui-fast-macros` and `gpui-fast-scheduler` are required as `=0.1.20` instead of `^0.1.20`. The family is released in lockstep, and these two do not depend on `gpui-fast`, so a plain `cargo update` moved them to a newer release than the vendored core (#261). |
 | `src/fast/splice.rs` (`forget_states_read_only_in_gaps`) | A view drawn from the last frame around nested views that are built again no longer keeps a scroll or list state as it was before, when only those nested views read it. It takes the state as they read it in this frame. A state the view read itself, or that a nested view that is copied read, is kept as before. |
 
 **Why:** a frame drawn after `window.refresh()` bypasses every retained view, so each press and
@@ -157,6 +158,9 @@ on 2026-12-10 (after `v0.1.22`, logic in `fast/press.rs`). Once a release contai
 must have exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast is not
 used" otherwise). Copy the new release over `vendor/gpui-fast` (without `Cargo.lock`, `.cargo-ok`,
 `.cargo_vcs_info.json`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
+Pin the `gpui-fast-*` requirements in `Cargo.toml` to the new exact version again
+(`./scripts/check.sh` fails with "the gpui-fast crates in Cargo.lock have mixed versions" when a
+sibling drifts).
 If the new release no longer refreshes the window on presses, delete the directory, the
 `[patch.crates-io]` entry, the `exclude` entry and this section instead.
 
@@ -195,6 +199,7 @@ The Linux platform layer of GPUI (Wayland and X11). Files that differ from the p
 | `src/linux/x11/clipboard.rs` | The same for X11: `URI_LIST` / `GNOME_COPIED_FILES` atoms, `Inner::read_file_list`, and `get_any` wraps the upstream reader (now `get_text_or_image`). The file list is asked for on a connection of its own, which costs one more `TARGETS` request per read; sharing it would mean changing the upstream `read`. `Clipboard::set_text_and_files` stores the encoded files next to the text, so `TARGETS` lists them and requests for them are served. |
 | `src/linux/x11/client.rs` | `write_to_clipboard` calls `set_text_and_files` instead of `set_text`. |
 | `src/linux.rs` | Module registration. |
+| `Cargo.toml` (`gpui`, `gpui_wgpu`) | `gpui-fast` and `gpui-fast-wgpu` are required as `=0.1.20` instead of `^0.1.20`, like the siblings in `vendor/gpui-fast` (#261). |
 
 | `src/linux/keyboard_shortcuts_inhibit.rs` (new) | Public API, re-exported from the crate root: `set_enabled` (the application's switch, a thread-local flag) and `support` (`Available` / `Unsupported` / `NotWayland`). |
 | `src/linux/wayland/shortcuts_inhibit_state.rs` (new) | Pure rules for when to request and release inhibitors (requested when a surface gains focus while enabled and supported; released when the feature is turned off or the surface is destroyed, not on focus loss, so GNOME's permission prompt is not cancelled), with unit tests. |
@@ -240,7 +245,8 @@ changes) and is open there: [zed-industries/zed#66625](https://github.com/zed-in
 **Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
 exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux
 is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (without `Cargo.lock`,
-`.cargo-ok`, `.cargo_vcs_info.json`), commit it unmodified, then re-apply the files above. If
+`.cargo-ok`, `.cargo_vcs_info.json`), commit it unmodified, then re-apply the files above. Pin
+its `gpui-fast-*` requirements to the new exact version again. If
 the new release reads `text/uri-list` from the clipboard itself, delete the directory, the
 `[patch.crates-io]` entry, the `exclude` entry and this section instead, unless it still lacks
 the keyboard shortcuts inhibit (then drop only the clipboard rows).
