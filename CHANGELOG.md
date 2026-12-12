@@ -13,6 +13,7 @@ new version heading.
 
 - On macOS, the Dock now shows the app icon you pick in the settings, including Impasto Sand. Before, after an update the Dock could keep showing the previous `</>` icon while the default icon was selected.
 - The Impasto app icons are now centered: the painted C sat too far to the left and a little high on its tile, and the tile itself was slightly off-center. This applies to every theme's icon, the Linux launcher icon, and the macOS app icon.
+- The new-chat buttons for Claude, Cursor, Codex, and the other agents in the Agent sidebar are now all the same size, and their icons are no longer cut off at the top and bottom. The Claude icon now sits on a dark tile like the others, and the Cursor mark is a little larger, so Cursor no longer looks smaller than Claude.
 
 ## 2.9.0
 
