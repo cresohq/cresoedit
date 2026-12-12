@@ -6,6 +6,7 @@ new version heading.
 ## Unreleased
 
 - Read aloud no longer loads espeak-ng data from a folder named `espeak-ng-data` in the directory CresoEdit was started from (for example `cresoedit .` inside a cloned repository). It always uses the data that ships with the app, so such a folder can no longer break or change the voices.
+- Native extensions (Color Picker, Image Editor, PDF Viewer, Joplin) now run on systems where `/tmp` is mounted `noexec`, and keep working after a temp cleaner deletes old files while CresoEdit runs for days. Their programs now live in a private folder in the user's cache (`~/Library/Caches/cresoedit/extension-bin` on macOS, `~/.cache/cresoedit/extension-bin` on Linux) and are extracted again automatically when they go missing.
 - Downloading a Local Whisper model or a Piper voice no longer fails after 10 minutes on slow connections: a download that keeps receiving data runs until it is done, and only one that stops receiving data for 30 seconds is cancelled. A failed download no longer leaves a partial file of up to 190 MB in the models folder, and downloading the same model twice at once no longer breaks both downloads.
 
 ## 2.8.1

@@ -14,13 +14,12 @@ mod tests;
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use tempfile::TempPath;
-
-use crate::addons::AddonError;
-use crate::{ExtensionError, host};
+use crate::ExtensionError;
+use crate::addons::AddonManifest;
+use crate::native_binary::{NativeBinary, Source};
 
 pub use creso_extension_api::paged::render_output_size;
 pub use creso_extension_api::paged::{
@@ -57,43 +56,30 @@ impl Default for Timeouts {
     }
 }
 
-#[derive(Debug)]
-enum Source {
-    /// Installed package; the executable is extracted on the first open.
-    Archive { path: PathBuf, id: String },
-    /// Executable bytes already in memory.
-    Binary(Arc<[u8]>),
-}
-
-#[derive(Debug)]
-struct ToolInner {
-    source: Source,
-    executable: Mutex<Option<Arc<TempPath>>>,
-}
-
 /// An installed paged-document extension.
 #[derive(Debug, Clone)]
 pub struct PagedDocumentTool {
-    inner: Arc<ToolInner>,
+    /// Shared by clones; the executable is extracted on the first open.
+    binary: Arc<NativeBinary>,
     timeouts: Timeouts,
 }
 
 impl PagedDocumentTool {
-    pub(crate) fn from_archive(path: PathBuf, id: String) -> Self {
-        Self::new(Source::Archive { path, id })
+    pub(crate) fn from_archive(path: PathBuf, manifest: AddonManifest) -> Self {
+        Self::new(Arc::new(NativeBinary::new(Source::Archive {
+            path,
+            manifest: Box::new(manifest),
+        })))
     }
 
     /// Uses executable bytes directly (tests and freshly installed packages).
     pub fn from_binary(bytes: impl Into<Arc<[u8]>>) -> Self {
-        Self::new(Source::Binary(bytes.into()))
+        Self::new(Arc::new(NativeBinary::new(Source::Bytes(bytes.into()))))
     }
 
-    fn new(source: Source) -> Self {
+    pub(crate) fn new(binary: Arc<NativeBinary>) -> Self {
         Self {
-            inner: Arc::new(ToolInner {
-                source,
-                executable: Mutex::new(None),
-            }),
+            binary,
             timeouts: Timeouts::default(),
         }
     }
@@ -126,32 +112,9 @@ impl PagedDocumentTool {
         self.timeouts
     }
 
-    /// The extracted executable, extracting it on first use.
-    pub(crate) fn executable(&self) -> Result<Arc<TempPath>, ExtensionError> {
-        let mut slot = self
-            .inner
-            .executable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(executable) = slot.as_ref() {
-            return Ok(executable.clone());
-        }
-        let executable = Arc::new(match &self.inner.source {
-            Source::Binary(bytes) => host::temporary_executable(bytes)?,
-            Source::Archive { path, id } => {
-                let bytes = crate::addons::paged_executable(path, id).map_err(addon_error)?;
-                host::temporary_executable(&bytes)?
-            }
-        });
-        *slot = Some(executable.clone());
-        Ok(executable)
-    }
-}
-
-fn addon_error(error: AddonError) -> ExtensionError {
-    match error {
-        AddonError::Io(error) => ExtensionError::Io(error),
-        other => ExtensionError::Provider(format!("Reinstall the extension: {other}")),
+    /// The executable, shared by all clones and extracted on the first open.
+    pub(crate) fn binary(&self) -> &NativeBinary {
+        &self.binary
     }
 }
 

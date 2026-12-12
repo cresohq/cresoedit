@@ -1,10 +1,13 @@
 use std::io::{Cursor, Read, Seek};
+use std::path::Path;
+use std::sync::Arc;
 
 use zip::ZipArchive;
 
 use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_PAGED_PACKAGE, read_limited};
 use crate::color_api::ColorProvider;
 use crate::editor_api::EditorPlugin;
+use crate::native_binary::{NativeBinary, Source};
 
 const MANIFEST_FILE: &str = "extension.toml";
 const MODULE_FILE: &str = "plugin.wasm";
@@ -65,21 +68,31 @@ impl Package {
         self.manifest.check_compatibility()
     }
 
-    pub(super) fn activate(&self) -> Result<AddonRuntime, AddonError> {
+    /// Creates the runtime. Native executables are extracted on first use: from `archive`
+    /// (the installed package this was read from) when given, otherwise from memory.
+    pub(super) fn activate(&self, archive: Option<&Path>) -> Result<AddonRuntime, AddonError> {
+        let binary = || {
+            let source = archive.map_or_else(
+                || Source::Bytes(self.payload.as_slice().into()),
+                |path| Source::Archive {
+                    path: path.to_owned(),
+                    manifest: Box::new(self.manifest.clone()),
+                },
+            );
+            Arc::new(NativeBinary::new(source))
+        };
         match self.manifest.kind {
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
             AddonKind::DocumentProvider => Ok(AddonRuntime::DocumentProvider(
-                crate::host::managed_joplin(&self.payload)?,
+                crate::host::managed_joplin(binary())?,
             )),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
-            AddonKind::ImageTool => Ok(AddonRuntime::ImageTool(
-                crate::image_api::ImageTool::from_binary(&self.payload)?,
-            )),
-            AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::from_binary(
-                &self.payload,
-            )?)),
+            AddonKind::ImageTool => Ok(AddonRuntime::ImageTool(crate::image_api::ImageTool::new(
+                binary(),
+            ))),
+            AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::new(binary()))),
             AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
-                crate::paged_api::PagedDocumentTool::from_binary(self.payload.clone()),
+                crate::paged_api::PagedDocumentTool::new(binary()),
             )),
         }
     }

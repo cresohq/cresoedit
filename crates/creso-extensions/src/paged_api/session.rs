@@ -151,8 +151,7 @@ impl PagedSession {
     /// Starts the process and opens the snapshot if no process is running.
     fn ensure_process(&mut self) -> Result<&mut Process, ExtensionError> {
         if self.process.is_none() {
-            let executable = self.tool.executable()?;
-            let mut process = Process::spawn(&executable)?;
+            let mut process = Process::start(self.tool.binary())?;
             let id = self.next_id();
             let request = PagedRequest::Open {
                 id,

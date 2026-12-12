@@ -9,6 +9,7 @@ use serde::Deserialize;
 use thiserror::Error;
 use wait_timeout::ChildExt;
 
+use crate::native_binary::NativeBinary;
 use crate::protocol::{Action, Request, Response, VERSION};
 
 const MANIFEST: &str = "extension.toml";
@@ -78,8 +79,16 @@ pub struct Extension {
     pub icon: ExtensionIcon,
     pub search_placeholder: Option<String>,
     pub credential_help: Option<String>,
-    executable: PathBuf,
-    _managed_binary: Option<Arc<tempfile::TempPath>>,
+    program: Program,
+}
+
+/// Where an extension's executable lives.
+#[derive(Debug, Clone)]
+enum Program {
+    /// Inside a package in the user's extensions folder.
+    Installed(PathBuf),
+    /// Extracted from a managed add-on on first use.
+    Managed(Arc<NativeBinary>),
 }
 
 /// Discovered packages and validation errors from individual folders.
@@ -261,49 +270,33 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
         icon: manifest.icon,
         search_placeholder: manifest.search_placeholder,
         credential_help: manifest.credential_help,
-        executable,
-        _managed_binary: None,
+        program: Program::Installed(executable),
     })
 }
 
-pub(crate) fn managed_joplin(bytes: &[u8]) -> Result<Extension, ExtensionError> {
+pub(crate) fn managed_joplin(binary: Arc<NativeBinary>) -> Result<Extension, ExtensionError> {
     let spec: Manifest = toml::from_str(include_str!("../../../extensions/joplin/extension.toml"))
         .map_err(|error| ExtensionError::Manifest(error.to_string()))?;
-    let binary = temporary_executable(bytes)?;
-    let executable = <tempfile::TempPath as AsRef<Path>>::as_ref(&binary).to_owned();
     Ok(Extension {
         id: spec.id,
         name: spec.name,
         icon: spec.icon,
         search_placeholder: spec.search_placeholder,
         credential_help: spec.credential_help,
-        executable,
-        _managed_binary: Some(Arc::new(binary)),
+        program: Program::Managed(binary),
     })
 }
 
-pub(crate) fn temporary_executable(bytes: &[u8]) -> io::Result<tempfile::TempPath> {
-    let mut binary = tempfile::Builder::new()
-        .prefix("creso-extension-")
-        .suffix(std::env::consts::EXE_SUFFIX)
-        .tempfile()?;
-    binary.write_all(bytes)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        binary
-            .as_file()
-            .set_permissions(fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(binary.into_temp_path())
-}
-
 fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionError> {
-    let mut command = Command::new(&extension.executable);
-    if let Some(directory) = extension.executable.parent() {
+    let (executable, binary) = match &extension.program {
+        Program::Installed(executable) => (executable.clone(), None),
+        Program::Managed(binary) => (binary.path()?, Some(binary.as_ref())),
+    };
+    let mut command = Command::new(&executable);
+    if let Some(directory) = executable.parent() {
         command.current_dir(directory);
     }
-    match run_json(command, request, TIMEOUT)? {
+    match run_json(command, binary, request, TIMEOUT)? {
         Response::Error {
             message,
             needs_credentials: true,
@@ -316,8 +309,11 @@ fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionEr
     }
 }
 
+/// Runs `command` with `request` on stdin and decodes its stdout. A command for a managed
+/// executable is spawned through `binary`, which repairs a missing or unusable executable.
 pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
     mut command: Command,
+    binary: Option<&NativeBinary>,
     request: &impl serde::Serialize,
     timeout: Duration,
 ) -> Result<T, ExtensionError> {
@@ -329,7 +325,10 @@ pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
         .stdin(input)
         .stdout(File::try_clone(&output)?)
         .stderr(Stdio::null());
-    let mut child = crate::spawn::spawn_retrying_busy(&mut command)?;
+    let mut child = match binary {
+        Some(binary) => binary.spawn(&mut command)?,
+        None => crate::spawn::spawn_retrying_busy(&mut command)?,
+    };
     let status = match child.wait_timeout(timeout) {
         Ok(Some(status)) => status,
         result => {
@@ -369,14 +368,16 @@ mod tests {
             store.credentials.join(crate::addons::JOPLIN),
             "existing-token",
         )?;
-        let extension = managed_joplin(
-            br#"#!/bin/sh
+        let extension = managed_joplin(Arc::new(NativeBinary::new(
+            crate::native_binary::Source::Bytes(Arc::from(
+                &br#"#!/bin/sh
 case "$(cat)" in
   *existing-token*) printf '%s' '{"type":"list","items":[]}' ;;
   *) exit 1 ;;
 esac
-"#,
-        )?;
+"#[..],
+            )),
+        )))?;
         let request = Action::List {
             parent: None,
             query: String::new(),

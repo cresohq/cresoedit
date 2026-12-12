@@ -3,12 +3,12 @@
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tempfile::{NamedTempFile, TempDir, TempPath};
+use tempfile::{NamedTempFile, TempDir};
 
+use crate::native_binary::NativeBinary;
 use crate::staging::staged_file_in;
 use crate::{ExtensionError, host};
 
@@ -23,11 +23,18 @@ const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Executable from an approved image tool package.
 #[derive(Debug, Clone)]
-pub struct ImageTool(Arc<TempPath>);
+pub struct ImageTool(Arc<NativeBinary>);
 
 impl ImageTool {
-    pub(crate) fn from_binary(bytes: &[u8]) -> Result<Self, ExtensionError> {
-        Ok(Self(Arc::new(host::temporary_executable(bytes)?)))
+    pub(crate) const fn new(binary: Arc<NativeBinary>) -> Self {
+        Self(binary)
+    }
+
+    #[cfg(all(test, unix))]
+    pub(crate) fn from_binary(bytes: &[u8]) -> Self {
+        Self::new(Arc::new(NativeBinary::new(
+            crate::native_binary::Source::Bytes(bytes.into()),
+        )))
     }
 
     /// Takes a bounded snapshot and generates its preview. Call off the UI thread.
@@ -74,9 +81,9 @@ impl ImageTool {
     }
 
     fn call(&self, request: &ImageRequest) -> Result<ImageResponse, ExtensionError> {
-        let mut command = Command::new(self.0.as_ref() as &Path);
+        let mut command = self.0.command()?;
         command.env_clear();
-        match host::run_json(command, request, TIMEOUT)? {
+        match host::run_json(command, Some(&self.0), request, TIMEOUT)? {
             ImageResponse::Error { message } => Err(ExtensionError::Provider(message)),
             response => Ok(response),
         }

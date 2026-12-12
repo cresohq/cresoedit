@@ -5,6 +5,7 @@ pub mod color_api;
 pub mod editor_api;
 mod host;
 pub mod image_api;
+mod native_binary;
 pub mod paged_api;
 mod spawn;
 mod staging;
