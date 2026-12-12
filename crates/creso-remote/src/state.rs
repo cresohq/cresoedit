@@ -39,6 +39,8 @@ struct RemoteBridgeInner {
     planned_messages: AtomicBool,
     /// Colors of the desktop's active theme, once the desktop sent them.
     host_theme: RwLock<Option<HostThemeDto>>,
+    /// Every theme installed in CresoEdit, for choosing one on the phone.
+    themes: RwLock<Arc<Vec<HostThemeDto>>>,
     connected_clients: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
     /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
@@ -65,6 +67,7 @@ impl RemoteBridge {
                 allow_approvals: AtomicBool::new(allow_approvals),
                 planned_messages: AtomicBool::new(true),
                 host_theme: RwLock::new(None),
+                themes: RwLock::new(Arc::new(Vec::new())),
                 connected_clients: AtomicUsize::new(0),
                 event_tx,
                 revocations: watch::Sender::new(0),

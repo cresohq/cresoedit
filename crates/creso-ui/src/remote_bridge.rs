@@ -216,6 +216,7 @@ impl RemoteService {
             svc.retry_task = None;
         });
         sync_all_workspaces_if_needed(true, cx);
+        Self::sync_themes(cx);
         Self::notify_all_windows(cx);
     }
 

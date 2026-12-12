@@ -125,6 +125,17 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
             assert!(ws_resp.starts_with("HTTP/1.1 200"));
             assert!(ws_resp.contains("cresoedit"));
 
+            let themes_unauth = http_request(
+                addr,
+                "GET /api/v1/themes HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .await?;
+            assert!(themes_unauth.starts_with("HTTP/1.1 401"));
+            let themes_req = ws_req.replace("/api/v1/workspaces", "/api/v1/themes");
+            let themes_resp = http_request(addr, &themes_req).await?;
+            assert!(themes_resp.starts_with("HTTP/1.1 200"), "{themes_resp}");
+            assert!(themes_resp.ends_with(r#"{"themes":[]}"#), "{themes_resp}");
+
             let prompt_body = r#"{"prompt":"Hello from phone"}"#;
             let prompt_req = format!(
                 "POST /api/v1/workspaces/ws-1/chats/chat-1/prompt HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{prompt_body}",

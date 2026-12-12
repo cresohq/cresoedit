@@ -7,6 +7,7 @@ mod origin;
 mod queue;
 mod schedule;
 mod session;
+mod themes;
 mod usage_limit;
 
 use std::net::{IpAddr, SocketAddr};
@@ -311,6 +312,7 @@ fn build_router(state: AppRouterState) -> Router {
         .route("/api/v1/pair", post(handle_pair))
         .route("/api/v1/logout", post(handle_logout))
         .route("/api/v1/me", get(handle_me))
+        .route("/api/v1/themes", get(themes::handle_themes))
         .route("/api/v1/workspaces", get(handle_workspaces))
         .route(
             "/api/v1/workspaces/{workspace_id}/chats",

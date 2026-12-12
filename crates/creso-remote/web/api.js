@@ -46,6 +46,9 @@ export const api = {
   me() {
     return requestJson("/api/v1/me");
   },
+  themes() {
+    return requestJson("/api/v1/themes");
+  },
   workspaces() {
     return requestJson("/api/v1/workspaces");
   },

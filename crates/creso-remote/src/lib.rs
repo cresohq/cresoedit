@@ -41,8 +41,9 @@ pub use protocol::{
     QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SchedulePromptError, SchedulePromptReply,
     SchedulePromptRequest, ScheduledPromptDto, SendPromptRequest, ServerEvent,
-    SetConfigOptionRequest, StopBackgroundTaskRequest, ThinkingOptionDto, WorkspaceChatsResponse,
-    WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
+    SetConfigOptionRequest, StopBackgroundTaskRequest, ThemeListResponse, ThinkingOptionDto,
+    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color,
+    workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use server::{RemoteServerConfig, RemoteServerHandle};

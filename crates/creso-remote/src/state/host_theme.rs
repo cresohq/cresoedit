@@ -1,5 +1,7 @@
 //! The desktop's theme colors, mirrored to companion clients.
 
+use std::sync::Arc;
+
 use tracing::warn;
 
 use super::RemoteBridge;
@@ -34,6 +36,28 @@ impl RemoteBridge {
         drop(guard);
         self.broadcast(ServerEvent::HostThemeUpdated { theme });
     }
+
+    /// Returns every theme installed in CresoEdit (empty until the desktop sent them).
+    #[must_use]
+    pub fn themes(&self) -> Arc<Vec<HostThemeDto>> {
+        self.inner
+            .themes
+            .read()
+            .map_or_else(|_| Arc::new(Vec::new()), |guard| Arc::clone(&guard))
+    }
+
+    /// Replaces the list of installed themes, leaving out themes with invalid colors.
+    pub fn set_themes(&self, themes: Vec<HostThemeDto>) {
+        let valid: Vec<HostThemeDto> = themes
+            .into_iter()
+            .filter(HostThemeDto::has_valid_colors)
+            .collect();
+        if let Ok(mut guard) = self.inner.themes.write()
+            && **guard != valid
+        {
+            *guard = Arc::new(valid);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -44,6 +68,7 @@ mod tests {
 
     fn theme(accent: &str) -> HostThemeDto {
         HostThemeDto {
+            id: "test".into(),
             name: "Test".into(),
             dark: true,
             background: "#000000".into(),
@@ -90,6 +115,17 @@ mod tests {
             events.try_recv()?,
             ServerEvent::HostThemeUpdated { theme: t } if t.accent == "#4f46e5"
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn theme_list_drops_invalid_themes() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+        assert!(bridge.themes().is_empty());
+        bridge.set_themes(vec![theme("#38bdf8"), theme("blue"), theme("#4f46e5")]);
+        let accents: Vec<String> = bridge.themes().iter().map(|t| t.accent.clone()).collect();
+        assert_eq!(accents, ["#38bdf8", "#4f46e5"]);
         Ok(())
     }
 }

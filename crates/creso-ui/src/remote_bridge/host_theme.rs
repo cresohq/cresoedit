@@ -1,7 +1,9 @@
 //! Sends the desktop's theme colors to the Remote Companion, so the phone can match them.
 
+use std::rc::Rc;
+
 use creso_remote::HostThemeDto;
-use gpui_kit::component::{ActiveTheme as _, Colorize as _, ThemeColor};
+use gpui_kit::component::{ActiveTheme as _, Colorize as _, Theme, ThemeColor, ThemeConfig};
 use gpui_kit::{App, Hsla};
 
 use super::RemoteService;
@@ -10,6 +12,7 @@ use super::RemoteService;
 ///
 /// `accent` is the theme's active-tab accent; themes without one use the focus ring color.
 pub(crate) fn host_theme_from_colors(
+    id: &str,
     name: &str,
     dark: bool,
     colors: &ThemeColor,
@@ -17,6 +20,7 @@ pub(crate) fn host_theme_from_colors(
 ) -> HostThemeDto {
     let accent = accent.unwrap_or(colors.ring);
     HostThemeDto {
+        id: id.to_owned(),
         name: name.to_owned(),
         dark,
         background: colors.sidebar.to_hex(),
@@ -32,6 +36,23 @@ pub(crate) fn host_theme_from_colors(
         warn: colors.warning.to_hex(),
         danger: colors.danger.to_hex(),
     }
+}
+
+/// Resolves a theme the way the desktop would show it, without applying it.
+fn host_theme_from_config(
+    id: &str,
+    config: &Rc<ThemeConfig>,
+    accent: Option<Hsla>,
+) -> HostThemeDto {
+    let mut theme = Theme::default();
+    theme.apply_config(config);
+    host_theme_from_colors(
+        id,
+        &config.name,
+        config.mode.is_dark(),
+        &theme.colors,
+        accent,
+    )
 }
 
 /// Black or white, whichever reads better on `background`.
@@ -59,23 +80,43 @@ fn text_on(background: Hsla) -> &'static str {
 impl RemoteService {
     /// Sends the theme that was just applied to the companion. Clients only hear about it when
     /// the colors changed.
-    pub(crate) fn sync_host_theme(accent: Option<Hsla>, cx: &App) {
+    pub(crate) fn sync_host_theme(theme_id: &str, cx: &App) {
         let Some(svc) = cx.try_global::<Self>() else {
             return;
         };
+        let accent = crate::app_state::themes(cx).accent(theme_id);
         let theme = cx.theme();
         svc.bridge.set_host_theme(host_theme_from_colors(
+            theme_id,
             theme.theme_name(),
             theme.is_dark(),
             &theme.colors,
             accent,
         ));
     }
+
+    /// Sends every installed theme to the companion, so one can be chosen on the phone. Does
+    /// nothing while the server is off.
+    pub(crate) fn sync_themes(cx: &App) {
+        let Some(svc) = cx.try_global::<Self>() else {
+            return;
+        };
+        if !svc.running {
+            return;
+        }
+        let themes = crate::app_state::themes(cx)
+            .matching("")
+            .into_iter()
+            .map(|(id, scheme)| host_theme_from_config(id, &scheme.config, scheme.accent))
+            .collect();
+        svc.bridge.set_themes(themes);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use creso_remote::is_hex_color;
+    use gpui_kit::component::ThemeSet;
     use gpui_kit::rgb;
 
     use super::*;
@@ -86,7 +127,8 @@ mod tests {
         colors.sidebar = rgb(0x21_252b).into();
         colors.background = rgb(0x28_2c34).into();
         colors.ring = rgb(0x61_afef).into();
-        let theme = host_theme_from_colors("One Dark", true, &colors, None);
+        let theme = host_theme_from_colors("one-dark", "One Dark", true, &colors, None);
+        assert_eq!(theme.id, "one-dark");
         assert_eq!(theme.background, "#21252B");
         assert_eq!(theme.surface, "#282C34");
         assert_eq!(theme.accent, "#61AFEF");
@@ -94,9 +136,28 @@ mod tests {
         assert!(theme.has_valid_colors());
         assert!(is_hex_color(&theme.accent_text));
 
-        let accented =
-            host_theme_from_colors("One Dark", true, &colors, Some(rgb(0x4f_46e5).into()));
+        let accented = host_theme_from_colors(
+            "one-dark",
+            "One Dark",
+            true,
+            &colors,
+            Some(rgb(0x4f_46e5).into()),
+        );
         assert_eq!(accented.accent, "#4F46E5");
+    }
+
+    #[test]
+    fn resolves_a_built_in_theme_file() -> Result<(), serde_json::Error> {
+        let set: ThemeSet = serde_json::from_str(include_str!("../../themes/creso-daylight.json"))?;
+        let config = set.themes.into_iter().next().map(Rc::new);
+        let theme = config.map(|config| host_theme_from_config("creso-daylight", &config, None));
+        assert!(
+            theme
+                .as_ref()
+                .is_some_and(|t| !t.dark && t.has_valid_colors())
+        );
+        assert_eq!(theme.map(|t| t.surface), Some("#FFFFFF".to_owned()));
+        Ok(())
     }
 
     #[test]
