@@ -28,7 +28,7 @@ use crate::{
     AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
 };
 
-use setup::initialize_acp_session;
+use setup::{STDERR_TAIL_LINES, initialize_acp_session};
 
 struct AcpSession {
     remote_id: String,
@@ -89,7 +89,9 @@ pub(crate) fn run_acp_session(
         }
     };
 
-    let Some(session) = initialize_acp_session(local_id, spec, &rpc, &incoming_rx, event_tx) else {
+    let Some((session, replayed)) =
+        initialize_acp_session(local_id, spec, &rpc, &incoming_rx, event_tx)
+    else {
         rpc.shutdown();
         let _ = event_tx.send_blocking(AgentEvent::Exited {
             local_id,
@@ -99,14 +101,16 @@ pub(crate) fn run_acp_session(
     };
 
     let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
-    run_acp_event_loop(local_id, spec, &session, &rpc, &mux_rx, event_tx);
+    run_acp_event_loop(local_id, spec, &session, &rpc, replayed, &mux_rx, event_tx);
 }
 
+/// Handles `replayed` (frames that arrived while the chat was restored) first, then `mux_rx`.
 fn run_acp_event_loop(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     session: &AcpSession,
     rpc: &JsonRpcProcess,
+    replayed: Vec<IncomingRpc>,
     mux_rx: &Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
 ) {
@@ -120,7 +124,8 @@ fn run_acp_event_loop(
         .refresh(local_id, spec, &state.usage, event_tx, false);
     let mut stderr_tail: Vec<String> = Vec::new();
 
-    while let Ok(item) = mux_rx.recv_blocking() {
+    let replayed = replayed.into_iter().map(SessionInput::Rpc);
+    for item in replayed.chain(std::iter::from_fn(|| mux_rx.recv_blocking().ok())) {
         match item {
             SessionInput::Command(cmd) => {
                 if handle_acp_command(local_id, spec, session, rpc, cmd, &mut state, event_tx) {
@@ -175,7 +180,7 @@ fn run_acp_event_loop(
                 }
             }
             SessionInput::Rpc(IncomingRpc::StderrLine(line)) => {
-                if stderr_tail.len() >= 12 {
+                if stderr_tail.len() >= STDERR_TAIL_LINES {
                     stderr_tail.remove(0);
                 }
                 stderr_tail.push(line);
