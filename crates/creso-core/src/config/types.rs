@@ -173,12 +173,15 @@ impl LogLevel {
     }
 
     /// Default `EnvFilter` directives for Creso crates at this level.
+    ///
+    /// `EnvFilter` matches targets by prefix, so `creso` covers every
+    /// workspace crate (`creso_*` libraries and the `cresoedit` binary),
+    /// including crates added later. Other crates stay off, and so do the
+    /// per-render `creso_render` spans, which are opt-in through
+    /// `CRESO_LOG`/`RUST_LOG` (`docs/performance.md`).
     #[must_use]
     pub fn default_env_filter(self) -> String {
-        let level = self.as_filter_str();
-        format!(
-            "creso_app={level},creso_ui={level},creso_core={level},creso_projects={level},creso_git={level},creso_terminal={level},creso_agents={level},creso_extensions={level},creso_speech={level}"
-        )
+        format!("creso={},creso_render=off", self.as_filter_str())
     }
 }
 
