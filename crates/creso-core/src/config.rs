@@ -298,6 +298,9 @@ pub struct AppConfig {
     /// shortcuts to a focused CresoEdit window. Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub capture_desktop_shortcuts: bool,
+    /// Per project folder: whether its own formatter (`node_modules/.bin/prettier`) may run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub local_formatters: crate::formatter::LocalFormatterChoices,
 }
 
 impl Default for AppConfig {
@@ -381,6 +384,7 @@ impl Default for AppConfig {
             onboarding_completed: false,
             shortcut_style: ShortcutStyle::default(),
             capture_desktop_shortcuts: false,
+            local_formatters: BTreeMap::new(),
         }
     }
 }

@@ -18,6 +18,7 @@ use crate::{
     KeymapPreset, LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle,
     SidebarPosition, SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
     config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
+    formatter::LocalFormatterChoices,
     icon_pack::FolderIconStyle,
     prompt_skills::PromptSkills,
 };
@@ -135,6 +136,9 @@ struct LocalConfig<'a> {
     /// Depends on the desktop (Linux, Wayland only), so it is not shared.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     capture_desktop_shortcuts: bool,
+    /// Project folders are machine paths, and trusting a project's code is a local decision.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    local_formatters: &'a LocalFormatterChoices,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -227,6 +231,7 @@ impl<'a> LocalConfig<'a> {
             onboarding_completed: config.onboarding_completed,
             shortcut_style: config.shortcut_style,
             capture_desktop_shortcuts: config.capture_desktop_shortcuts,
+            local_formatters: &config.local_formatters,
         }
     }
 }

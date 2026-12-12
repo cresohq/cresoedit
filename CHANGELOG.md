@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Formatting a CSS, HTML, Markdown, YAML, or Prettier-configured JavaScript file no longer runs a project's own `node_modules/.bin/prettier` without asking. The first time, CresoEdit asks whether to run that project's Prettier: **Allow** uses it, **Don't Allow** formats with the Prettier installed on your computer, and the answer is remembered per project (in the local, not shared, part of `config.toml`). For a file outside the open project, CresoEdit only looks for a project Prettier up to the file's Git root or your home folder, so a `node_modules` in a shared folder such as `/tmp` is never used.
 - After going back to an older CresoEdit version, the windows, projects, and tabs of the last session now still restore when the newer version saved a window mode the older one does not know (that window opens as a normal window). A single window that cannot be read is left out instead of dropping the whole session.
 - The Image Editor keeps the color profile of the original image when it saves a cropped, annotated, or resized copy. Photos and macOS screenshots in Display P3 no longer look washed out after an edit.
 - The extension store now refuses an online catalog that is older than one it already accepted, so a stale mirror or an intercepting proxy can no longer hide extension updates or offer old versions for a fresh install. A single broken entry in the catalog now hides only that extension version instead of the whole store.

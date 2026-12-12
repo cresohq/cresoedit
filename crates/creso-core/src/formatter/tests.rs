@@ -4,11 +4,37 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use super::command::{formatter_command, rust_edition};
-use super::project_lookup::{JsFormatter, find_local_prettier, js_formatter, search_dirs};
-use super::{FORMAT_TIMEOUT, FormatError, LanguageId, formatter_tool, run_formatter};
+use super::command::{formatter_command as command_with_choices, rust_edition};
+use super::project_lookup::{
+    JsFormatter, LocalTool, binary_search_dirs_below, find_local_prettier, js_formatter,
+    search_dirs,
+};
+use super::{
+    FORMAT_TIMEOUT, FormatError, LanguageId, LocalFormatterChoice, LocalFormatterChoices,
+    formatter_tool, local_formatter_key, run_formatter,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+/// The command for a project whose own formatter the user has not decided on yet.
+fn formatter_command(
+    language: LanguageId,
+    path: Option<&Path>,
+    directory: Option<&Path>,
+    project_root: Option<&Path>,
+) -> Result<(&'static str, Command), FormatError> {
+    command_with_choices(
+        language,
+        path,
+        directory,
+        project_root,
+        &LocalFormatterChoices::new(),
+    )
+}
+
+fn choices(scope: &Path, choice: LocalFormatterChoice) -> LocalFormatterChoices {
+    LocalFormatterChoices::from([(local_formatter_key(scope), choice)])
+}
 
 fn args(command: &Command) -> Vec<&OsStr> {
     command.get_args().collect()
@@ -93,26 +119,58 @@ fn formats_web_documents_with_prettier_and_the_file_name() -> TestResult {
 }
 
 #[test]
-fn prefers_project_prettier_over_path() -> TestResult {
+fn runs_project_prettier_only_when_the_user_allowed_it() -> TestResult {
     let project = tempfile::tempdir()?;
-    let nested = project.path().join("packages/web/src");
+    let root = project.path();
+    let nested = root.join("packages/web/src");
     fs::create_dir_all(&nested)?;
-    let (_, command) =
-        formatter_command(LanguageId::Css, None, Some(&nested), Some(project.path()))?;
+    let (_, command) = formatter_command(LanguageId::Css, None, Some(&nested), Some(root))?;
     assert_eq!(command.get_program(), "prettier");
 
-    let bin = project.path().join("node_modules/.bin");
+    let bin = root.join("node_modules/.bin");
     fs::create_dir_all(&bin)?;
     fs::write(bin.join("prettier"), "")?;
-    let local = find_local_prettier(Some(&nested), Some(project.path()));
-    assert_eq!(local.as_deref(), Some(bin.join("prettier").as_path()));
+    let local = find_local_prettier(Some(&nested), Some(root));
+    let expected = LocalTool {
+        binary: bin.join("prettier"),
+        scope: fs::canonicalize(root)?,
+    };
+    assert_eq!(local, Some(expected));
 
-    let package_bin = project.path().join("packages/web/node_modules/.bin");
+    // Not decided yet: nothing runs, and the error names the binary and the project.
+    let package_bin = root.join("packages/web/node_modules/.bin");
     fs::create_dir_all(&package_bin)?;
     fs::write(package_bin.join("prettier"), "")?;
-    let (_, command) =
-        formatter_command(LanguageId::Css, None, Some(&nested), Some(project.path()))?;
-    assert_eq!(command.get_program(), package_bin.join("prettier"));
+    let undecided = formatter_command(LanguageId::Css, None, Some(&nested), Some(root));
+    let Err(FormatError::LocalToolNotAllowed {
+        tool,
+        binary,
+        scope,
+    }) = undecided
+    else {
+        return Err("an undecided project formatter must not run".into());
+    };
+    assert_eq!(tool, "prettier");
+    assert_eq!(binary, package_bin.join("prettier"));
+    // The choice covers the whole project, not only the package that holds the binary.
+    assert_eq!(scope, fs::canonicalize(root)?);
+
+    let run = |choice| {
+        command_with_choices(
+            LanguageId::Css,
+            None,
+            Some(&nested),
+            Some(root),
+            &choices(&scope, choice),
+        )
+    };
+    let (_, allowed) = run(LocalFormatterChoice::Allow)?;
+    assert_eq!(allowed.get_program(), package_bin.join("prettier"));
+    let (_, denied) = run(LocalFormatterChoice::Deny)?;
+    assert_eq!(denied.get_program(), "prettier");
+    // Formatters other than Prettier never look for a project copy.
+    let (_, rust) = formatter_command(LanguageId::Rust, None, Some(&nested), Some(root))?;
+    assert_eq!(rust.get_program(), "rustfmt");
     Ok(())
 }
 
@@ -128,8 +186,67 @@ fn local_prettier_search_stops_at_the_project_root() -> TestResult {
     assert_eq!(find_local_prettier(Some(&src), Some(&project)), None);
     let dirs: Vec<_> = search_dirs(Some(&src), Some(&project)).collect();
     assert_eq!(dirs, [src.as_path(), project.as_path()]);
-    // Outside the project root, every ancestor is searched.
-    assert!(find_local_prettier(Some(&src), Some(Path::new("/elsewhere"))).is_some());
+    // Outside the project root, configs are looked up in every ancestor (they only pick the
+    // tool); binaries are not (see the next test).
+    let outside: Vec<_> = search_dirs(Some(&src), Some(Path::new("/elsewhere"))).collect();
+    assert_eq!(outside.last(), Some(&Path::new("/")));
+    Ok(())
+}
+
+#[test]
+fn files_outside_the_project_search_only_up_to_their_git_root_or_home() -> TestResult {
+    // A shared parent (like `/tmp`) holds a Prettier that must never run.
+    let shared = tempfile::tempdir()?;
+    let bin = shared.path().join("node_modules/.bin");
+    fs::create_dir_all(&bin)?;
+    fs::write(bin.join("prettier"), "")?;
+    let repo = shared.path().join("clone");
+    let src = repo.join("src");
+    fs::create_dir_all(&src)?;
+    let elsewhere = Some(Path::new("/elsewhere"));
+
+    // Without a Git root or the home directory above it, only the file's folder is searched.
+    let dirs: Vec<_> = binary_search_dirs_below(Some(&src), elsewhere, None).collect();
+    assert_eq!(dirs, [src.as_path()]);
+
+    fs::create_dir(repo.join(".git"))?;
+    let dirs: Vec<_> = binary_search_dirs_below(Some(&src), elsewhere, None).collect();
+    assert_eq!(dirs, [src.as_path(), repo.as_path()]);
+    assert_eq!(find_local_prettier(Some(&src), elsewhere), None);
+    assert_eq!(find_local_prettier(Some(&src), None), None);
+
+    // The home directory ends the search before a Git root further up.
+    let home = repo.join("home");
+    let notes = home.join("notes");
+    fs::create_dir_all(&notes)?;
+    let dirs: Vec<_> = binary_search_dirs_below(Some(&notes), None, Some(&home)).collect();
+    assert_eq!(dirs, [notes.as_path(), home.as_path()]);
+
+    // A Prettier inside the file's own repository is found; its folder is the project.
+    let repo_bin = repo.join("node_modules/.bin");
+    fs::create_dir_all(&repo_bin)?;
+    fs::write(repo_bin.join("prettier"), "")?;
+    let expected = LocalTool {
+        binary: repo_bin.join("prettier"),
+        scope: fs::canonicalize(&repo)?,
+    };
+    assert_eq!(find_local_prettier(Some(&src), elsewhere), Some(expected));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_opened_through_a_symlink_shares_the_choice() -> TestResult {
+    let outer = tempfile::tempdir()?;
+    let project = outer.path().join("project");
+    let bin = project.join("node_modules/.bin");
+    fs::create_dir_all(&bin)?;
+    fs::write(bin.join("prettier"), "")?;
+    let link = outer.path().join("link");
+    std::os::unix::fs::symlink(&project, &link)?;
+    let direct = find_local_prettier(Some(&project), Some(&project)).ok_or("no prettier")?;
+    let linked = find_local_prettier(Some(&link), Some(&link)).ok_or("no prettier")?;
+    assert_eq!(direct.scope, linked.scope);
     Ok(())
 }
 

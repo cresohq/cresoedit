@@ -3,20 +3,23 @@
 
 mod install_modal;
 mod policy;
+mod trust_modal;
 
 use std::path::PathBuf;
 
-use creso_core::formatter::{FormatError, format_document_within};
+use creso_core::formatter::{FormatError, LocalFormatterChoices, format_document_within};
 use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minimal_edit};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
 
 pub(crate) use self::install_modal::{remember_formatter_install_choice, reset_formatter_prompts};
 use self::policy::{
-    FormatMessage, FormatProblem, FormatResult, InstallPrompt, check_formatter, install_prompt,
-    merge_trigger, plan_outcome,
+    FormatMessage, FormatProblem, FormatResult, InstallPrompt, asks_about_local_tool,
+    check_formatter, install_prompt, merge_trigger, plan_outcome,
 };
 pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, SaveNote, saved_message};
+pub(crate) use self::trust_modal::{LocalFormatterPrompt, render_local_formatter_card};
+use self::trust_modal::{LocalToolRequest, open_local_formatter_prompt};
 use super::CresoWorkspace;
 use crate::actions::FormatDocument;
 use crate::user_error::ErrorDomain;
@@ -33,6 +36,8 @@ struct FormatRun {
     path: Option<PathBuf>,
     snapshot: Rope,
     tool: &'static str,
+    /// The user's choices about running projects' own formatters.
+    local_tools: LocalFormatterChoices,
     /// The request that started the run (later requests merge into the slot's trigger).
     requested: FormatTrigger,
 }
@@ -163,6 +168,7 @@ impl CresoWorkspace {
             path,
             snapshot: slot.state.read(cx).text().clone(),
             tool,
+            local_tools: self.config.local_formatters.clone(),
             requested: trigger,
         };
         let timeout = trigger.timeout();
@@ -176,6 +182,7 @@ impl CresoWorkspace {
                         run.language,
                         run.path.as_deref(),
                         project_root.as_deref(),
+                        &run.local_tools,
                         &source,
                         timeout,
                     )
@@ -273,6 +280,26 @@ impl CresoWorkspace {
             } if self.modal.active.is_none() => Some((tool, offer_dismiss)),
             _ => None,
         };
+        let new_note = self
+            .editors
+            .get(&doc_id)
+            .is_some_and(|slot| slot.save_format_notes.is_new(result));
+        let trust_request = match &error {
+            Some(FormatError::LocalToolNotAllowed {
+                tool,
+                binary,
+                scope,
+            }) if asks_about_local_tool(trigger, active, new_note)
+                && self.modal.active.is_none() =>
+            {
+                Some(LocalToolRequest {
+                    tool,
+                    binary: binary.clone(),
+                    scope: scope.clone(),
+                })
+            }
+            _ => None,
+        };
         if outcome.apply_edit
             && let Some(edit) = edit
             && let Some(editor) = self.editors.get(&doc_id).map(|slot| slot.state.clone())
@@ -282,8 +309,8 @@ impl CresoWorkspace {
         match outcome.message {
             FormatMessage::None => {}
             FormatMessage::Info(message) => self.set_info(message),
-            // The install modal says that the tool is missing.
-            FormatMessage::Error if prompt_tool.is_some() => {}
+            // The install modal says that the tool is missing; the trust modal asks about it.
+            FormatMessage::Error if prompt_tool.is_some() || trust_request.is_some() => {}
             FormatMessage::Error => {
                 if let Some(error) = error {
                     self.report_error(ErrorDomain::Io, &error);
@@ -310,6 +337,9 @@ impl CresoWorkspace {
                 window,
                 cx,
             );
+        }
+        if let Some(request) = trust_request {
+            open_local_formatter_prompt(self, doc_id, trigger, request, window, cx);
         }
         cx.notify();
     }
