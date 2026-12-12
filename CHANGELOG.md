@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Appearance
+
+- On macOS, the Dock now shows the app icon you pick in the settings, including Impasto Sand. Before, after an update the Dock could keep showing the previous `</>` icon while the default icon was selected.
+
 ## 2.9.0
 
 ### Appearance
