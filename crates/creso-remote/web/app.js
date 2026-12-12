@@ -13,6 +13,7 @@ import {
 } from "/chat_choice.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
 import {
+  THEME_MODE_KEY,
   THEME_VARIABLES,
   parseThemeMode,
   refreshChosenTheme,
@@ -58,7 +59,7 @@ const state = {
   lastChatScrollTop: 0,
   pairError: null,
   pairingBusy: false,
-  themeMode: parseThemeMode(localStorage.getItem("creso_remote_theme_mode")),
+  themeMode: parseThemeMode(localStorage.getItem(THEME_MODE_KEY)),
   hostTheme: loadStoredTheme("creso_remote_host_theme"), // the desktop's theme, cached
   chosenTheme: loadStoredTheme("creso_remote_chosen_theme"), // theme picked under Choose
   themeList: null, // every desktop theme, fetched when Choose is opened
@@ -2888,7 +2889,7 @@ function setHostTheme(theme) {
 
 function setThemeMode(mode) {
   state.themeMode = mode;
-  localStorage.setItem("creso_remote_theme_mode", mode);
+  localStorage.setItem(THEME_MODE_KEY, mode);
   applyEffectiveTheme();
 }
 

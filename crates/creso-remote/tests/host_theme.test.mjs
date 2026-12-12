@@ -35,8 +35,8 @@ test("desktop is the default mode and saved modes are kept", () => {
   for (const mode of ["desktop", "system", "theme"]) {
     assert.equal(parseThemeMode(mode), mode);
   }
-  assert.equal(parseThemeMode("dark"), "system");
-  assert.equal(parseThemeMode("light"), "system");
+  assert.equal(parseThemeMode("dark"), "desktop");
+  assert.equal(parseThemeMode("light"), "desktop");
 });
 
 test("desktop mode paints the desktop theme's colors", () => {
