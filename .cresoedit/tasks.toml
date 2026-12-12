@@ -5,3 +5,11 @@
 [[task]]
 name = "cresobuild"
 command = "cresoedit-build"
+
+[[task]]
+name = "pull-plans"
+command = "git -C .plans pull --rebase --autostash"
+
+[[task]]
+name = "push-plans"
+command = "git -C .plans push"
