@@ -97,10 +97,16 @@ Once the stable release is public, update `version` and `sha256` in the [CresoEd
 
 ## Update the AUR package
 
-> As of December 11, 2026, the initial publication of `cresoedit-bin` is on hold because the AUR has paused new account registrations. Check the [AUR registration page](https://aur.archlinux.org/register) before resuming the first submission.
+> The AUR package `cresoedit-bin` is not published yet: as of December 11, 2026, its first submission is on hold because the AUR has paused new account registrations. Check the [AUR registration page](https://aur.archlinux.org/register) before resuming it. Until then, skip this step.
 
-Once the stable release is public and its Linux packages are uploaded, update the AUR package `cresoedit-bin`. Its template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD); keep the copy in the AUR repository in step with it. In a clone of `ssh://aur@aur.archlinux.org/cresoedit-bin.git`, set `pkgver` to the new version and `pkgrel=1`, run `updpkgsums`, and check that the new `sha256sums_x86_64` and `sha256sums_aarch64` match the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files. Build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
+The template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD). It holds placeholders (`@VERSION@`, `@SHA256_X86_64@`, `@SHA256_AARCH64@`) instead of the values of a release, so `makepkg` fails on it as it is (the download URL does not exist). Once the stable release is public and its Linux packages are uploaded, fill it for that release in a clone of `ssh://aur@aur.archlinux.org/cresoedit-bin.git` (for the first submission, a new empty folder):
 
+```bash
+python3 -I scripts/aur-pkgbuild.py X.Y.Z dist/linux-release --out <aur-clone>/PKGBUILD
+```
 
+The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files below the given folder (the one `gh run download` filled in [Linux packages](#linux-packages)) and fails if one is missing. `pkgrel` stays `1`; raise it by hand for a packaging-only fix of the same version. In the clone, build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. Change the packaging itself in the template, never only in the clone. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
+
+## Announce the release
 
 Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
