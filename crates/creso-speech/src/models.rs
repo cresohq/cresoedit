@@ -18,12 +18,6 @@ pub struct SpeechModelSpec {
 }
 
 impl SpeechModelSpec {
-    /// On-disk file name for an installed model.
-    #[must_use]
-    pub const fn filename(&self) -> &'static str {
-        self.filename
-    }
-
     /// Approximate size label for the settings row.
     #[must_use]
     pub fn size_label(&self) -> String {

@@ -40,7 +40,10 @@ pub fn synthesize_text(model_id: &str, text: &str) -> Result<TtsAudio, SpeechErr
 ///
 /// # Errors
 /// Returns [`SpeechError`] when the voice files are missing or Piper fails.
-pub fn synthesize_with_spec(spec: &TtsModelSpec, text: &str) -> Result<TtsAudio, SpeechError> {
+pub(crate) fn synthesize_with_spec(
+    spec: &TtsModelSpec,
+    text: &str,
+) -> Result<TtsAudio, SpeechError> {
     let speakable = prepare_speakable_text(text, spec.language);
     let sentences = split_sentences(&speakable);
     if sentences.is_empty() {

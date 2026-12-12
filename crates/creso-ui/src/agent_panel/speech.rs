@@ -44,11 +44,14 @@ impl AgentPanelState {
                     let path = model_spec(&model_id)
                         .or_else(|| model_spec(creso_speech::DEFAULT_MODEL_ID))
                         .map_or_default(model_path);
-                    // Local Whisper uses auto language detect; DE/EN is System-engine only.
+                    // The dictation language menu pins Whisper to DE/EN; "System" auto-detects.
                     speech
                         .system_fallback(false)
                         .stop_timeout(WHISPER_STOP_TIMEOUT)
-                        .recognizer(WhisperRecognizer::new(path, SpeechLanguage::Auto))
+                        .recognizer(WhisperRecognizer::new(
+                            path,
+                            SpeechLanguage::from_locale(locale),
+                        ))
                 }
                 SpeechEngine::System => {
                     if let Some(locale) = locale {

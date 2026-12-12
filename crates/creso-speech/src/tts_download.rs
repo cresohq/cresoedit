@@ -13,7 +13,7 @@ const HF_BASE: &str = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 /// Platform directory for installed Piper voices
 /// (`~/Library/Application Support/cresoedit/tts-models` on macOS).
 #[must_use]
-pub fn tts_models_dir() -> PathBuf {
+pub(crate) fn tts_models_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("cresoedit")
@@ -22,19 +22,19 @@ pub fn tts_models_dir() -> PathBuf {
 
 /// Directory holding both ONNX and JSON for one voice.
 #[must_use]
-pub fn tts_voice_dir(spec: &TtsModelSpec) -> PathBuf {
+pub(crate) fn tts_voice_dir(spec: &TtsModelSpec) -> PathBuf {
     tts_models_dir().join(spec.id)
 }
 
 /// Absolute path for the installed ONNX weights.
 #[must_use]
-pub fn tts_onnx_path(spec: &TtsModelSpec) -> PathBuf {
+pub(crate) fn tts_onnx_path(spec: &TtsModelSpec) -> PathBuf {
     tts_voice_dir(spec).join(spec.onnx_filename)
 }
 
 /// Absolute path for the installed Piper JSON config.
 #[must_use]
-pub fn tts_json_path(spec: &TtsModelSpec) -> PathBuf {
+pub(crate) fn tts_json_path(spec: &TtsModelSpec) -> PathBuf {
     tts_voice_dir(spec).join(spec.json_filename)
 }
 
@@ -49,7 +49,7 @@ pub fn tts_model_installed(id: &str) -> bool {
     onnx_ok && json_ok
 }
 
-/// Downloads `spec` into [`tts_models_dir`], verifying size and SHA-256 for both files.
+/// Downloads `spec` into the app data voices directory, verifying size and SHA-256 for both files.
 ///
 /// # Errors
 /// Returns [`SpeechError`] when the network, disk, or validation fails.

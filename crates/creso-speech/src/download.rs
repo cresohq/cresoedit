@@ -51,14 +51,14 @@ pub enum SpeechError {
 /// Platform directory for installed Whisper models
 /// (`~/Library/Application Support/cresoedit/speech-models` on macOS).
 #[must_use]
-pub fn models_dir() -> PathBuf {
+pub(crate) fn models_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("cresoedit")
         .join("speech-models")
 }
 
-/// Absolute path for an installed model file under [`models_dir`].
+/// Absolute path for an installed model file under `models_dir`.
 #[must_use]
 pub fn model_path(spec: &SpeechModelSpec) -> PathBuf {
     models_dir().join(spec.filename)
@@ -73,7 +73,7 @@ pub fn model_installed(id: &str) -> bool {
     fs::metadata(model_path(spec)).is_ok_and(|meta| meta.len() == spec.bytes)
 }
 
-/// Downloads `spec` into [`models_dir`], verifying size, SHA-256, and GGML magic.
+/// Downloads `spec` into the app data models directory, verifying size, SHA-256, and GGML magic.
 ///
 /// # Errors
 /// Returns [`SpeechError`] when the network, disk, or validation fails.
