@@ -139,7 +139,7 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 
 ### 6.3 Announce stable app releases
 
-When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release).
+When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release), then [update the website](docs/releasing.md#update-the-website) and recommend whether the release deserves a blog post.
 
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example the overnight queue) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.

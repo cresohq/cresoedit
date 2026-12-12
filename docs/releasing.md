@@ -110,3 +110,14 @@ The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.
 ## Announce the release
 
 Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
+
+## Update the website
+
+The website ([edit.creso.dev](https://edit.creso.dev), repository [`cresohq/website`](https://github.com/cresohq/website)) takes the version, downloads, checksums, changelog, screenshots, docs, and themes from the release and this repository. It rebuilds every night; after a stable release, start the build right away with `gh workflow run deploy.yml -R cresohq/website`. Once the run succeeds, open the download page and check that it shows the new version. If the run fails (for example because a package or checksum is missing), the previous version stays online; fix the cause and run it again.
+
+The website's own copy and blog do not update themselves. After every stable release, end your report with a short **Website** recommendation for the maintainer:
+
+- **Blog post: yes or no.** Recommend one only for a change worth reading about on its own: a new major feature, a new platform or agent, a measurable performance gain, or an interesting technical story behind the release. Bug-fix and small polish releases get no post. When you recommend one, give a working title and two or three sentences on what it would cover. Posts live in `posts/` of the website repository (first three lines: ISO date, title, description; then Markdown).
+- **Copy updates.** Name the pages whose text is now incomplete or wrong, such as a new feature missing from the features or FAQ texts in `copy/`, an outdated number (agents, themes, language packs), or a screenshot in `docs/media/` that no longer matches the app.
+
+Only recommend: do not write a post or change the website copy until the maintainer asks for it.
