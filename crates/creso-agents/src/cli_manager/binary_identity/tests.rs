@@ -1,5 +1,9 @@
+use std::env;
+use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use creso_core::search_path::enriched_dirs_from;
 
 use super::{FOREIGN_GROK_DETAIL, foreign_path_detail, foreign_version_detail, search_dirs};
 use crate::ProviderId;
@@ -85,5 +89,29 @@ fn cursor_search_ignores_the_agent_link_from_grok_build() -> std::io::Result<()>
     let dirs: [PathBuf; 2] = [grok_bin, cursor_bin.clone()];
     let search = search_dirs(ProviderId::Cursor, dirs, exists);
     assert_eq!(search.path, Some(cursor_bin.join("cursor-agent")));
+    Ok(())
+}
+
+#[test]
+fn the_cli_on_the_users_path_wins_over_an_install_folder_copy() -> Result<(), Box<dyn Error>> {
+    // Regression: the install folders used to come before the inherited `PATH`, so an outdated
+    // `/usr/local/bin/codex` beat the one the user's shims select.
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("home");
+    let user_shims = temp.path().join("shims");
+    let install_dir = home.join(".local/bin");
+    let Some(name) = ProviderId::Codex.binary_names().first() else {
+        return Err("Codex has no binary name".into());
+    };
+    touch(&user_shims.join(name))?;
+    touch(&install_dir.join(name))?;
+
+    let process_path = env::join_paths([&user_shims])?;
+    let in_temp = |dir: &Path| dir.starts_with(temp.path()) && dir.is_dir();
+    let dirs = enriched_dirs_from(Some(&process_path), Some(&home), in_temp);
+    assert_eq!(dirs, [user_shims.clone(), install_dir]);
+
+    let search = search_dirs(ProviderId::Codex, &dirs, |path: &Path| path.is_file());
+    assert_eq!(search.path, Some(user_shims.join(name)));
     Ok(())
 }

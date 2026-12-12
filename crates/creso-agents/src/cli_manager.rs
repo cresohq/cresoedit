@@ -42,7 +42,7 @@ fn resolve_override(provider: ProviderId, custom_override: Option<&Path>) -> Opt
 fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
     binary_identity::search_dirs(
         provider,
-        creso_core::search_path::enriched_dirs(),
+        creso_core::search_path::enriched_dirs().iter(),
         is_executable_file,
     )
 }
@@ -69,6 +69,13 @@ pub fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliSt
         status.detail = Some(String::from(PI_CLI_DETECTED_DETAIL));
     }
     status
+}
+
+/// [`detect_cli`] after an install, update, or login command, which may have created an install
+/// folder the cached search path does not list yet.
+fn detect_cli_after_task(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
+    creso_core::search_path::invalidate();
+    detect_cli(provider, custom_override)
 }
 
 fn probe_detected_cli(
@@ -430,7 +437,7 @@ fn spawn_streaming_shell_task(
                 let _ = handle.join();
             }
 
-            let status = detect_cli(provider, custom_override.as_deref());
+            let status = detect_cli_after_task(provider, custom_override.as_deref());
             match wait_result {
                 Ok(exit) if exit.success() => {
                     let ver = status

@@ -14,7 +14,7 @@ use std::time::Duration;
 use async_channel::Sender;
 use serde::Deserialize;
 
-use super::{detect_cli, is_executable_file};
+use super::{detect_cli_after_task, is_executable_file};
 use crate::{CliTaskEvent, ProviderId};
 
 /// Detail shown when the `pi` CLI is installed on `PATH` but `pi-acp` is missing.
@@ -35,7 +35,7 @@ pub fn find_standalone_pi_cli() -> Option<PathBuf> {
 
 fn find_executable_on_enriched_path(name: &str) -> Option<PathBuf> {
     creso_core::search_path::enriched_dirs()
-        .into_iter()
+        .iter()
         .map(|dir| dir.join(name))
         .find(|candidate| is_executable_file(candidate))
 }
@@ -52,7 +52,7 @@ pub(super) fn spawn_standalone_install(
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
             let outcome = run_standalone_install(&tx);
-            let status = detect_cli(ProviderId::Pi, custom_override.as_deref());
+            let status = detect_cli_after_task(ProviderId::Pi, custom_override.as_deref());
             match outcome {
                 Ok(()) => {
                     let ver = status

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use async_channel::Sender;
 
-use super::detect_cli;
+use super::detect_cli_after_task;
 use crate::{CliTaskEvent, ProviderId};
 
 /// Base URL for the latest GitHub Release assets of `claude-agent-acp`.
@@ -27,7 +27,7 @@ pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
 /// Searches the enriched PATH for the standalone `claude` CLI executable.
 pub fn find_standalone_claude_cli() -> Option<PathBuf> {
     creso_core::search_path::enriched_dirs()
-        .into_iter()
+        .iter()
         .map(|dir| dir.join("claude"))
         .find(|candidate| super::is_executable_file(candidate))
 }
@@ -68,7 +68,7 @@ pub(super) fn spawn_standalone_install(
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
             let outcome = run_standalone_install(&tx);
-            let status = detect_cli(ProviderId::Claude, custom_override.as_deref());
+            let status = detect_cli_after_task(ProviderId::Claude, custom_override.as_deref());
             match outcome {
                 Ok(()) => {
                     let ver = status
