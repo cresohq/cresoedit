@@ -12,8 +12,8 @@ pub(super) use super::plan::{
 };
 use crate::protocol::{tool_output_preview, truncate_preview};
 use crate::{
-    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ProviderId,
-    SessionSummary, ToolCallInfo, ToolCallStatus, UsageSnapshot, clamp_chat_title,
+    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ToolCallInfo,
+    ToolCallStatus, UsageSnapshot, clamp_chat_title,
 };
 
 pub(super) fn map_session_update(
@@ -462,45 +462,6 @@ pub(super) fn extract_models_from_config_options(options: &[ConfigOption]) -> Ve
             display_name: choice.label.clone(),
             description: None,
             is_default: choice.value == model_opt.current_value,
-        })
-        .collect()
-}
-
-pub(super) fn parse_acp_session_list(
-    val: &Value,
-    provider: ProviderId,
-    profile_id: Option<&str>,
-) -> Vec<SessionSummary> {
-    let Some(arr) = val
-        .get("sessions")
-        .or_else(|| val.get("data"))
-        .and_then(Value::as_array)
-    else {
-        return Vec::new();
-    };
-    arr.iter()
-        .filter_map(|item| {
-            let session_id = item
-                .get("sessionId")
-                .or_else(|| item.get("session_id"))
-                .or_else(|| item.get("id"))
-                .and_then(Value::as_str)?
-                .to_owned();
-            let title = acp_title(item).unwrap_or("Untitled chat").to_owned();
-            let cwd = item.get("cwd").and_then(Value::as_str).map(PathBuf::from);
-            let updated_at = item
-                .get("updatedAt")
-                .or_else(|| item.get("updated_at"))
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned);
-            Some(SessionSummary {
-                session_id,
-                provider,
-                profile_id: profile_id.map(ToOwned::to_owned),
-                title,
-                cwd,
-                updated_at,
-            })
         })
         .collect()
 }

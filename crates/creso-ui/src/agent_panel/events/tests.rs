@@ -80,7 +80,7 @@ fn handshake_selects_model_and_only_accepts_titles_for_the_connected_thread() {
         supports_steering: true,
         resume_failed: None,
     };
-    assert_eq!(event_session_id(&event), Some(SESSION_ID));
+    assert_eq!(event_session_id(&event), SESSION_ID);
     assert!(matches!(apply(&mut session, event), Effect::Connected));
     assert_eq!(session.run_state, AgentRunState::Idle);
     assert_eq!(session.turn_started_at, None);
@@ -658,7 +658,7 @@ fn steered_message_splits_replies_and_requeues_when_the_cli_exits() {
         .enqueue("Skip the docs".into(), Vec::new());
     assert!(session.take_for_steer(steered).is_some());
     let event = steer_finished(steered, SteerOutcome::Injected);
-    assert_eq!(event_session_id(&event), Some(SESSION_ID));
+    assert_eq!(event_session_id(&event), SESSION_ID);
     assert!(matches!(
         apply(&mut session, event),
         Effect::SteerFinished { requeued: false }

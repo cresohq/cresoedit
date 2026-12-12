@@ -48,7 +48,7 @@ pub use model::{
     ModelInfo, PendingUsageLimitContinue, PermissionOption, PermissionOptionKind,
     PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, PromptQueue, ProviderId,
     QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue, ScheduledWakeup,
-    SessionSummary, SubagentInfo, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,
+    SubagentInfo, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,
     USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS,
     USAGE_LIMIT_RESET_MARGIN_SECS, UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot,
     UsageWindow, WAKEUP_GRACE, WakeupChange, collect_chat_edited_files,

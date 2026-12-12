@@ -54,9 +54,7 @@ impl AgentRegistry {
         for event in events {
             // Before the session lookup: a deleted chat's tasks still end their follow tabs.
             Self::end_background_follows(&event, cx);
-            let Some(local_id) = event_session_id(&event) else {
-                continue;
-            };
+            let local_id = event_session_id(&event);
             let Some(canonical_cwd) = cx.global::<Self>().session_index.get(&local_id).cloned()
             else {
                 continue;

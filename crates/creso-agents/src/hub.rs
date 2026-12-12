@@ -11,8 +11,8 @@ mod cwd;
 
 pub use cwd::CwdRestore;
 
-use crate::protocol::acp::{list_acp_sessions_once, run_acp_session};
-use crate::protocol::codex::{list_codex_threads_once, run_codex_session};
+use crate::protocol::acp::run_acp_session;
+use crate::protocol::codex::run_codex_session;
 use crate::quota::{QuotaProbeSpec, apply_cached_quota_report, probe_detached};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ApprovalMode, ContextAttachment, LocalSessionId,
@@ -78,8 +78,6 @@ pub enum SessionCommand {
         /// Completion reply.
         result: Sender<Result<crate::RewindPlan, AgentError>>,
     },
-    /// Re-fetches the persisted chat history for this provider/profile.
-    RefreshSessions,
     /// Re-fetches live quota/usage telemetry.
     RefreshUsage,
     /// Gracefully terminates the subprocess and stops the session thread.
@@ -88,7 +86,6 @@ pub enum SessionCommand {
 
 #[derive(Debug)]
 struct LiveSession {
-    provider: ProviderId,
     cmd_tx: Sender<SessionCommand>,
 }
 
@@ -181,8 +178,7 @@ impl AgentHub {
                 run_provider_session(provider, local_id, &spec, &cmd_rx, &event_tx);
             })?;
 
-        self.sessions
-            .insert(local_id, LiveSession { provider, cmd_tx });
+        self.sessions.insert(local_id, LiveSession { cmd_tx });
         Ok(local_id)
     }
 
@@ -351,50 +347,6 @@ impl AgentHub {
         force: bool,
     ) {
         probe_detached(local_id, spec, base_usage, self.event_tx.clone(), force);
-    }
-
-    /// Triggers an asynchronous session-history query for a provider/profile.
-    /// Uses an existing live session if available, or spawns a short-lived query thread.
-    pub fn query_sessions_async(
-        &self,
-        provider: ProviderId,
-        binary: PathBuf,
-        profile: Option<AccountProfile>,
-        cwd: PathBuf,
-    ) {
-        if let Some((&id, _)) = self
-            .sessions
-            .iter()
-            .find(|(_, live)| live.provider == provider)
-        {
-            let _ = self.send_command(id, SessionCommand::RefreshSessions);
-            return;
-        }
-        let tx = self.event_tx.clone();
-        let _ = thread::Builder::new()
-            .name(format!("creso-list-{}", provider.as_str()))
-            .spawn(move || {
-                let result = match provider {
-                    ProviderId::Antigravity
-                    | ProviderId::Cursor
-                    | ProviderId::Claude
-                    | ProviderId::OpenCode
-                    | ProviderId::Pi
-                    | ProviderId::Copilot
-                    | ProviderId::Qwen
-                    | ProviderId::Grok => {
-                        list_acp_sessions_once(provider, &binary, profile.as_ref(), &cwd)
-                    }
-                    ProviderId::Codex => list_codex_threads_once(&binary, profile.as_ref(), &cwd),
-                };
-                if let Ok(sessions) = result {
-                    let _ = tx.send_blocking(AgentEvent::SessionsListed {
-                        provider,
-                        profile_id: profile.map(|p| p.id),
-                        sessions,
-                    });
-                }
-            });
     }
 
     /// Closes a single live session and terminates its subprocess.

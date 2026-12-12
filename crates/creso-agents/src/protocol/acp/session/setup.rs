@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
@@ -11,18 +10,17 @@ use super::super::commands::parse_available_commands;
 use super::super::mapping::{
     acp_title, acp_title_event, acp_title_update, acp_update_kind,
     extract_models_from_config_options, parse_acp_config_options, parse_acp_models,
-    parse_acp_session_list,
 };
 use super::super::steering::supports_steering;
-use super::super::transport::{initialize, spawn};
+use super::super::transport::initialize;
 use super::AcpSession;
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::{
-    AccountProfile, AgentCommand, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice,
-    LocalSessionId, ModelInfo, ProviderId, SessionSummary,
+    AgentCommand, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
+    ModelInfo, ProviderId,
 };
 
 const RPC_INIT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -391,57 +389,6 @@ fn resolve_initial_models_and_options(
         );
     }
     (models, config_options)
-}
-
-pub(super) fn emit_acp_session_list(
-    spec: &SessionLaunchSpec,
-    rpc: &JsonRpcProcess,
-    event_tx: &Sender<AgentEvent>,
-) {
-    let profile_id = spec.profile.as_ref().map(|p| p.id.clone());
-    if let Ok(list_val) = rpc.call(
-        "session/list",
-        &json!({ "cwd": spec.cwd.display().to_string() }),
-        Duration::from_secs(6),
-    ) {
-        let sessions = parse_acp_session_list(&list_val, spec.provider, profile_id.as_deref());
-        let _ = event_tx.send_blocking(AgentEvent::SessionsListed {
-            provider: spec.provider,
-            profile_id,
-            sessions,
-        });
-    }
-}
-
-/// Queries ACP `session/list` in a short-lived background process when no live session is open yet.
-///
-/// # Errors
-///
-/// Returns [`AgentError`] if launching or initializing ACP fails.
-pub(crate) fn list_acp_sessions_once(
-    provider: ProviderId,
-    binary: &Path,
-    profile: Option<&AccountProfile>,
-    cwd: &Path,
-) -> Result<Vec<SessionSummary>, AgentError> {
-    let (rpc, _rx) = spawn(provider, binary, cwd, profile, &[])?;
-    let init_result = initialize(&rpc, &json!({}), Duration::from_secs(10));
-    if let Err(err) = init_result {
-        rpc.shutdown();
-        return Err(err);
-    }
-    let list_val = rpc.call(
-        "session/list",
-        &json!({ "cwd": cwd.display().to_string() }),
-        Duration::from_secs(6),
-    );
-    rpc.shutdown();
-    let val = list_val?;
-    Ok(parse_acp_session_list(
-        &val,
-        provider,
-        profile.map(|p| p.id.as_str()),
-    ))
 }
 
 #[cfg(test)]

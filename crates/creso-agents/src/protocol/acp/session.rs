@@ -1,7 +1,5 @@
 mod setup;
 
-pub(crate) use setup::list_acp_sessions_once;
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -30,7 +28,7 @@ use crate::{
     AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
 };
 
-use setup::{emit_acp_session_list, initialize_acp_session};
+use setup::initialize_acp_session;
 
 struct AcpSession {
     remote_id: String,
@@ -280,7 +278,6 @@ fn handle_acp_command(
                 "This agent does not support rewinding",
             ))));
         }
-        SessionCommand::RefreshSessions => emit_acp_session_list(spec, rpc, event_tx),
         SessionCommand::RefreshUsage => {
             state
                 .quota

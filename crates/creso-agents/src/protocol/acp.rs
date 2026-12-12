@@ -13,5 +13,5 @@ mod subagents;
 mod transport;
 
 pub(crate) use models::probe_acp_models;
-pub(crate) use session::{list_acp_sessions_once, run_acp_session};
+pub(crate) use session::run_acp_session;
 pub(crate) use transport::probe_acp_version;
