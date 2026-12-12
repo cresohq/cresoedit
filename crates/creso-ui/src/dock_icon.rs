@@ -5,7 +5,7 @@
 use crate::app_icons::AppIconAsset;
 use gpui_kit::App;
 
-/// Shows `icon` outside the app, or restores the installed icon for the default icon.
+/// Shows `icon` outside the app (on Linux the installed icon for the default icon).
 ///
 /// Runs on every theme change, so it returns right away when the icon is the one already shown.
 pub(crate) fn apply(icon: Option<&AppIconAsset>, cx: &App) {
@@ -130,12 +130,9 @@ mod macos {
             tracing::warn!("app icon: Dock tile can only change on the main thread");
             return false;
         };
+        // The default icon is drawn too instead of falling back to the bundle icon: after an
+        // in-place update the Dock keeps showing the previous version's cached bundle icon.
         let tile = NSApplication::sharedApplication(mtm).dockTile();
-        if creso_core::app_icon::is_bundled(&icon.id) {
-            tile.setContentView(None);
-            tile.display();
-            return true;
-        }
         let Some(bytes) = crate::app_icons::bytes(&icon.path) else {
             tracing::warn!(icon = %icon.id, "app icon: image is not embedded");
             return false;

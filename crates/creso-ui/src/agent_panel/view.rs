@@ -16,8 +16,8 @@ use gpui_kit::{
 
 use super::{
     conversation::{ChatFileStatsCache, Timeline},
-    dock::provider_icon,
     input::QueuedPromptEdit,
+    provider_icon::provider_icon,
     rewind::RewindEdit,
     state::AgentSessionState,
 };

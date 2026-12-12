@@ -7,7 +7,16 @@ use super::*;
 #[cfg(unix)]
 mod close;
 #[cfg(unix)]
+mod quit;
+#[cfg(unix)]
 mod resume;
+
+fn live_session(cmd_tx: Sender<SessionCommand>) -> LiveSession {
+    LiveSession {
+        cmd_tx,
+        processes: ProcessOwner::default(),
+    }
+}
 
 #[test]
 fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn std::error::Error>>
@@ -15,10 +24,8 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
     let mut hub = AgentHub::new();
     let (first_tx, first_rx) = async_channel::unbounded();
     let (second_tx, second_rx) = async_channel::unbounded();
-    hub.sessions.extend([
-        (1, LiveSession { cmd_tx: first_tx }),
-        (2, LiveSession { cmd_tx: second_tx }),
-    ]);
+    hub.sessions
+        .extend([(1, live_session(first_tx)), (2, live_session(second_tx))]);
 
     hub.cancel_turn(2)?;
     assert!(matches!(second_rx.try_recv()?, SessionCommand::CancelTurn));
@@ -41,7 +48,7 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
 fn reports_disconnected_worker_for_a_tracked_session() {
     let mut hub = AgentHub::new();
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    hub.sessions.insert(7, LiveSession { cmd_tx });
+    hub.sessions.insert(7, live_session(cmd_tx));
     drop(cmd_rx);
 
     assert!(matches!(

@@ -25,6 +25,7 @@ use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
+use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
@@ -60,43 +61,43 @@ struct CodexSessionState {
     commands: commands::CodexCommands,
     terminals: BackgroundTerminals,
     subagents: CodexSubagents,
+    /// Owns the helper process that names the chat, so closing the chat stops it.
+    processes: ProcessOwner,
 }
 
 /// Runs a complete Codex App-Server session lifecycle on a dedicated background thread.
 pub(crate) fn run_codex_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
+    owner: &ProcessOwner,
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let (rpc, incoming_rx) = match spawn(
-        &spec.binary,
-        &spec.cwd,
-        spec.profile.as_ref(),
-        &spec.extra_env,
-    ) {
-        Ok(pair) => pair,
-        Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!("Failed to launch codex app-server: {err}"),
-            });
-            let _ = event_tx.send_blocking(AgentEvent::Exited {
-                local_id,
-                exit_code: None,
-            });
-            return;
-        }
+    let launch = || {
+        spawn(
+            &spec.binary,
+            &spec.cwd,
+            spec.profile.as_ref(),
+            &spec.extra_env,
+        )
+    };
+    let Some((rpc, incoming_rx)) =
+        launch_owned(owner, local_id, event_tx, "codex app-server", launch)
+    else {
+        return;
     };
 
     let Some(mut state) = initialize_codex_session(local_id, spec, &rpc, event_tx) else {
         rpc.shutdown();
-        let _ = event_tx.send_blocking(AgentEvent::Exited {
-            local_id,
-            exit_code: None,
-        });
+        if !rpc.was_aborted() {
+            let _ = event_tx.send_blocking(AgentEvent::Exited {
+                local_id,
+                exit_code: None,
+            });
+        }
         return;
     };
+    state.processes = owner.clone();
 
     let mux_rx = multiplex_session_input("codex", local_id, cmd_rx, incoming_rx);
 
@@ -158,6 +159,8 @@ pub(crate) fn run_codex_session(
             }
             // Codex never sends ordered requests; its turns end with `turn/completed`.
             SessionInput::Rpc(IncomingRpc::Response { .. }) => {}
+            // The hub killed the agent of a closed chat: nothing to report.
+            SessionInput::Rpc(IncomingRpc::Exited(_)) if rpc.was_aborted() => break,
             SessionInput::Rpc(IncomingRpc::Exited(code)) => {
                 if code.is_some_and(|c| c != 0) && !state.stderr_tail.is_empty() {
                     let _ = event_tx.send_blocking(AgentEvent::Error {
@@ -211,6 +214,19 @@ fn apply_session_notification(
     true
 }
 
+/// Reports why the session could not open, unless the chat was closed meanwhile.
+fn report_setup_error<T>(
+    local_id: LocalSessionId,
+    rpc: &JsonRpcProcess,
+    message: String,
+    event_tx: &Sender<AgentEvent>,
+) -> Option<T> {
+    if !rpc.was_aborted() {
+        let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+    }
+    None
+}
+
 fn initialize_codex_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
@@ -219,11 +235,8 @@ fn initialize_codex_session(
 ) -> Option<CodexSessionState> {
     // The experimental API lists and stops background terminals.
     if let Err(err) = initialize_codex_client(rpc, CODEX_INIT_TIMEOUT, true) {
-        let _ = event_tx.send_blocking(AgentEvent::Error {
-            local_id,
-            message: format!("Codex initialize failed: {err}"),
-        });
-        return None;
+        let message = format!("Codex initialize failed: {err}");
+        return report_setup_error(local_id, rpc, message, event_tx);
     }
 
     let mut usage = CodexUsage::default();
@@ -263,13 +276,10 @@ fn initialize_codex_session(
     let thread_val = match thread_res {
         Ok(val) => val,
         Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!(
-                    "Failed to open Codex thread: {err} (Ensure you are signed in under Settings → Agents)"
-                ),
-            });
-            return None;
+            let message = format!(
+                "Failed to open Codex thread: {err} (Ensure you are signed in under Settings → Agents)"
+            );
+            return report_setup_error(local_id, rpc, message, event_tx);
         }
     };
 
@@ -284,6 +294,9 @@ fn initialize_codex_session(
         .or(resumed_id)
         .unwrap_or_else(|| String::from("default-thread"));
 
+    if rpc.was_aborted() {
+        return None;
+    }
     let _ = event_tx.send_blocking(AgentEvent::Connected {
         local_id,
         remote_session_id: thread_id.clone(),
@@ -316,6 +329,7 @@ fn initialize_codex_session(
         commands: commands::CodexCommands::default(),
         terminals: BackgroundTerminals::new(output_dir_for(local_id)),
         subagents: CodexSubagents::default(),
+        processes: ProcessOwner::default(),
     };
     if !spec.oneshot_text {
         state

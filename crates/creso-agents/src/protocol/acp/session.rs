@@ -23,6 +23,7 @@ use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
+use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::quota::AcpQuotaRefresher;
 use crate::{
@@ -63,35 +64,24 @@ struct AcpEventLoopState {
 pub(crate) fn run_acp_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
+    owner: &ProcessOwner,
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let provider = spec.provider;
-    let (rpc, incoming_rx) = match spawn(
-        provider,
-        &spec.binary,
-        &spec.cwd,
-        spec.profile.as_ref(),
-        &spec.extra_env,
-    ) {
-        Ok(pair) => pair,
-        Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!(
-                    "Failed to launch {} via ACP: {err}",
-                    provider.display_name()
-                ),
-            });
-            let _ = event_tx.send_blocking(AgentEvent::Exited {
-                local_id,
-                exit_code: None,
-            });
-            return;
-        }
+    let what = format!("{} via ACP", spec.provider.display_name());
+    let profile = spec.profile.as_ref();
+    let launch = || {
+        spawn(
+            spec.provider,
+            &spec.binary,
+            &spec.cwd,
+            profile,
+            &spec.extra_env,
+        )
     };
-
-    serve_acp_session(local_id, spec, &rpc, incoming_rx, cmd_rx, event_tx);
+    if let Some((rpc, incoming_rx)) = launch_owned(owner, local_id, event_tx, &what, launch) {
+        serve_acp_session(local_id, spec, &rpc, incoming_rx, cmd_rx, event_tx);
+    }
 }
 
 /// Opens the session on the launched agent `rpc` and serves it until it closes or exits.
@@ -109,7 +99,9 @@ fn serve_acp_session(
         Ok(opened) => opened,
         Err(failure) => {
             rpc.shutdown();
-            if let SetupFailure::Failed { exit_code } = failure {
+            if let SetupFailure::Failed { exit_code } = failure
+                && !rpc.was_aborted()
+            {
                 let _ = event_tx.send_blocking(AgentEvent::Exited {
                     local_id,
                     exit_code,
@@ -203,6 +195,8 @@ fn run_acp_event_loop(
                 }
                 stderr_tail.push(line);
             }
+            // The hub killed the agent of a closed chat: nothing to report.
+            SessionInput::Rpc(IncomingRpc::Exited(_)) if rpc.was_aborted() => break,
             SessionInput::Rpc(IncomingRpc::Exited(code)) => {
                 if code.is_some_and(|c| c != 0) && !stderr_tail.is_empty() {
                     let _ = event_tx.send_blocking(AgentEvent::Error {

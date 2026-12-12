@@ -3,6 +3,9 @@
 //! Uses crisp Lucide vector icons (`Inbox` for Archive), clean hairline separators, and supports
 //! dragging files/tabs directly onto the dock to attach them as prompt context.
 
+use crate::agent_panel::provider_icon::{
+    new_chat_button_content, new_chat_button_size_rems, provider_icon,
+};
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use creso_agents::{AgentRunState, CliStatus, ProviderId};
 use creso_core::SidebarPosition;
@@ -11,8 +14,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
 use gpui_kit::{
     App, Context, Div, ExternalPaths, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder as _, px,
-    rems,
+    ParentElement, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
 
 use crate::agent_panel::AgentSessionState;
@@ -153,6 +155,7 @@ impl AgentPanelView {
     fn render_new_agent_buttons(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let mut row = div().flex().flex_row().flex_wrap().items_center().gap_0p5();
+        let (width, height) = new_chat_button_size_rems();
 
         for provider in self.state.profiles.enabled_providers() {
             let installed = Self::is_cli_installed(provider, cx);
@@ -163,14 +166,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .text_color(if installed { fg } else { muted })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_0p5()
-                            .child("+")
-                            .child(provider_icon(provider)),
-                    )
+                    .w(rems(width))
+                    .h(rems(height))
+                    .child(new_chat_button_content(provider))
                     .tooltip(format!("New {} chat", provider.display_name()))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
@@ -596,14 +594,6 @@ impl AgentPanelView {
 
         row
     }
-}
-
-pub(crate) fn provider_icon(provider: ProviderId) -> Div {
-    let path = format!("agents/{}.png", provider.as_str());
-    div()
-        .size(rems(1.5))
-        .flex_shrink_0()
-        .child(img(path).size_full())
 }
 
 /// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -92,6 +92,16 @@ impl Drop for PendingCall {
     }
 }
 
+/// Which processes [`JsonRpcProcess::abort`] kills.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StopScope {
+    /// Only the agent (closing or parking a chat). Processes it started keep running, as they
+    /// would after the agent exits on its own.
+    Agent,
+    /// The agent and every helper still in its process group (quitting CresoEdit).
+    AgentAndHelpers,
+}
+
 /// Thread-safe handle to a running JSON-RPC 2.0 child process.
 #[derive(Debug, Clone)]
 pub(crate) struct JsonRpcProcess {
@@ -99,6 +109,8 @@ pub(crate) struct JsonRpcProcess {
     child: Arc<Mutex<Option<Child>>>,
     pending: PendingMap,
     next_id: Arc<AtomicU64>,
+    /// Set by [`Self::abort`]: the session was closed and no longer reports what happens.
+    aborted: Arc<AtomicBool>,
 }
 
 impl JsonRpcProcess {
@@ -160,6 +172,7 @@ impl JsonRpcProcess {
                 child: child_arc,
                 pending,
                 next_id: Arc::new(AtomicU64::new(1)),
+                aborted: Arc::new(AtomicBool::new(false)),
             },
             incoming_rx,
         ))
@@ -290,6 +303,43 @@ impl JsonRpcProcess {
         }
     }
 
+    /// Kills the subprocess (with its helpers, depending on `scope`) without waiting for it, so
+    /// any thread can call it while another one is blocked in a request to the agent.
+    ///
+    /// Requests still waiting for an answer fail right away. Whoever reads the exit next reaps
+    /// the process: the session's own [`Self::shutdown`] or the stdout reader. Afterwards
+    /// [`Self::was_aborted`] tells the session to report nothing more.
+    pub(crate) fn abort(&self, scope: StopScope) {
+        self.aborted.store(true, Ordering::Release);
+        // Only signals while the child is not reaped yet, so its pid and group cannot have been
+        // reused by an unrelated process.
+        if let Ok(mut child_guard) = self.child.lock()
+            && let Some(child) = child_guard.as_mut()
+        {
+            match scope {
+                StopScope::Agent => _ = child.kill(),
+                StopScope::AgentAndHelpers => kill_process_tree(child),
+            }
+        }
+        fail_all_pending(&self.pending, None);
+    }
+
+    /// Whether [`Self::abort`] stopped this process because its session was closed.
+    pub(crate) fn was_aborted(&self) -> bool {
+        self.aborted.load(Ordering::Acquire)
+    }
+
+    /// Process ID of the child while it was neither reaped nor shut down.
+    #[cfg(test)]
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.child.lock().ok()?.as_ref().map(Child::id)
+    }
+
+    /// Whether the process was neither reaped nor shut down yet.
+    pub(crate) fn is_running(&self) -> bool {
+        self.child.lock().is_ok_and(|child| child.is_some())
+    }
+
     fn write_message(&self, value: &Value) -> Result<(), AgentError> {
         let line = serde_json::to_string(value)?;
         trace!(rpc_out = %line, "-> agent");
@@ -407,7 +457,26 @@ fn build_command(
     for (key, value) in env_overrides {
         cmd.env(key, value);
     }
+    // Its own process group holds the agent and every helper it starts for this session, so
+    // quitting CresoEdit can stop them all (`StopScope::AgentAndHelpers`). Shared services that
+    // detach into their own session (`setsid`) leave the group and keep running.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     cmd
+}
+
+/// Sends `SIGKILL` to `child` and to every process still in its process group, without waiting.
+fn kill_process_tree(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        use rustix::process::{Pid, Signal, kill_process_group};
+
+        // The group was created with the child as its leader (`build_command`).
+        if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+    let _ = child.kill();
 }
 
 /// How long an agent may keep running after closing its stdout before it is killed.
