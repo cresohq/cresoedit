@@ -13,6 +13,8 @@ pub use cwd::CwdRestore;
 
 use crate::protocol::acp::run_acp_session;
 use crate::protocol::codex::run_codex_session;
+use crate::protocol::jsonrpc::StopScope;
+use crate::protocol::owner::ProcessOwner;
 use crate::quota::{QuotaProbeSpec, apply_cached_quota_report, probe_detached};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ApprovalMode, ContextAttachment, LocalSessionId,
@@ -87,6 +89,8 @@ pub enum SessionCommand {
 #[derive(Debug)]
 struct LiveSession {
     cmd_tx: Sender<SessionCommand>,
+    /// Stops the session's agent even while its thread is blocked starting it.
+    processes: ProcessOwner,
 }
 
 /// Parameters needed to launch a new or resumed parallel agent session.
@@ -163,6 +167,8 @@ impl AgentHub {
         let (cmd_tx, cmd_rx) = async_channel::unbounded();
         let event_tx = self.event_tx.clone();
         let provider = spec.provider;
+        let processes = ProcessOwner::default();
+        let owner = processes.clone();
 
         thread::Builder::new()
             .name(format!("creso-agent-{}-{local_id}", provider.as_str()))
@@ -175,10 +181,11 @@ impl AgentHub {
                     });
                     return;
                 }
-                run_provider_session(provider, local_id, &spec, &cmd_rx, &event_tx);
+                run_provider_session(provider, local_id, &spec, &owner, &cmd_rx, &event_tx);
             })?;
 
-        self.sessions.insert(local_id, LiveSession { cmd_tx });
+        self.sessions
+            .insert(local_id, LiveSession { cmd_tx, processes });
         Ok(local_id)
     }
 
@@ -349,18 +356,28 @@ impl AgentHub {
         probe_detached(local_id, spec, base_usage, self.event_tx.clone(), force);
     }
 
-    /// Closes a single live session and terminates its subprocess.
+    /// Closes a single live session and kills its agent.
+    ///
+    /// Does not wait for anything, also not for an agent that is still starting or restoring
+    /// the chat; such a session reports no failure for its killed agent. Processes the agent
+    /// started keep running, as they would after it exits on its own.
     pub fn close_session(&mut self, local_id: LocalSessionId) {
-        if let Some(live) = self.sessions.remove(&local_id) {
-            let _ = live.cmd_tx.send_blocking(SessionCommand::Close);
-        }
+        self.close(local_id, StopScope::Agent);
     }
 
-    /// Terminates all active agent subprocesses (called on workspace shutdown).
+    /// Kills every agent subprocess together with the helpers it started for its session
+    /// (called on quit). Shared services that detached from their agent keep running.
     pub fn shutdown_all(&mut self) {
         let ids: Vec<LocalSessionId> = self.sessions.keys().copied().collect();
         for id in ids {
-            self.close_session(id);
+            self.close(id, StopScope::AgentAndHelpers);
+        }
+    }
+
+    fn close(&mut self, local_id: LocalSessionId, scope: StopScope) {
+        if let Some(live) = self.sessions.remove(&local_id) {
+            let _ = live.cmd_tx.send_blocking(SessionCommand::Close);
+            live.processes.stop(scope);
         }
     }
 
@@ -407,6 +424,7 @@ fn run_provider_session(
     provider: ProviderId,
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
+    owner: &ProcessOwner,
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
@@ -418,8 +436,8 @@ fn run_provider_session(
         | ProviderId::Pi
         | ProviderId::Copilot
         | ProviderId::Qwen
-        | ProviderId::Grok => run_acp_session(local_id, spec, cmd_rx, event_tx),
-        ProviderId::Codex => run_codex_session(local_id, spec, cmd_rx, event_tx),
+        | ProviderId::Grok => run_acp_session(local_id, spec, owner, cmd_rx, event_tx),
+        ProviderId::Codex => run_codex_session(local_id, spec, owner, cmd_rx, event_tx),
     }
 }
 
