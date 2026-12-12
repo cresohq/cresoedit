@@ -9,7 +9,12 @@ use gpui_kit::{
 };
 
 impl AgentPanelView {
-    pub(super) fn render_pending_plan_bar(&self, local_id: u64, plan: &AgentPlan, cx: &App) -> Div {
+    pub(in crate::agent_panel) fn render_pending_plan_bar(
+        &self,
+        local_id: u64,
+        plan: &AgentPlan,
+        cx: &App,
+    ) -> Div {
         self.render_plan_card(local_id, plan, true, cx)
     }
 

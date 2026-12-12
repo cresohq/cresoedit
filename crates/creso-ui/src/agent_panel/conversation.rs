@@ -90,7 +90,7 @@ impl AgentPanelView {
             root = root.child(self.render_session_error_banner(session, error_msg, cx));
         }
         if let Some(perm) = &session.state.pending_permission {
-            root = root.child(self.render_permission_bar(session.state.local_id, perm, cx));
+            root = root.child(self.render_permission_bar(session.state.local_id, perm, true, cx));
         }
         if let Some(plan) = &session.state.pending_plan {
             root = root.child(self.render_pending_plan_bar(session.state.local_id, plan, cx));

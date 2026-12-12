@@ -10,7 +10,8 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 
 use super::{AgentPanelView, provider_icon};
-use crate::agent_registry::StoreLoadState;
+use crate::agent_registry::archive_restore::RestorePrompt;
+use crate::agent_registry::{AgentRegistry, StoreLoadState};
 use crate::clock_format::day_and_time_label as archived_at_label;
 
 impl AgentPanelView {
@@ -121,6 +122,12 @@ impl AgentPanelView {
         let hover_bg = theme.secondary_hover;
         let chat_id_restore = item.id.clone();
         let chat_id_delete = item.id.clone();
+        // Before its agent starts, a restore can be neither stopped nor deleted.
+        let stoppable = restoring
+            && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
+                cx.try_global::<AgentRegistry>()
+                    .is_some_and(|reg| reg.is_archive_connecting(cwd, &item.id))
+            });
         let subtitle = if restoring {
             String::from("Restoring chat…")
         } else {
@@ -166,12 +173,20 @@ impl AgentPanelView {
                         Button::new((scope, 3000_usize + index))
                             .xsmall()
                             .ghost()
-                            .disabled(restoring)
+                            .disabled(restoring && !stoppable)
                             .label("×")
-                            .tooltip("Delete permanently")
+                            .tooltip(if restoring {
+                                "Stop restoring"
+                            } else {
+                                "Delete permanently"
+                            })
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                this.delete_archived_chat(&chat_id_delete, cx);
+                                if restoring {
+                                    this.cancel_archive_restore(&chat_id_delete, cx);
+                                } else {
+                                    this.delete_archived_chat(&chat_id_delete, cx);
+                                }
                             })),
                     ),
             )
@@ -193,6 +208,28 @@ impl AgentPanelView {
                     )
                     .child(div().flex_shrink_0().whitespace_nowrap().child(archived_at)),
             )
+            .when(restoring, |row| {
+                row.children(self.render_restore_prompt(&item.id, cx))
+            })
+    }
+
+    /// The request the agent of the restoring chat `chat_id` waits for, answerable here
+    /// because the chat joins the chat list only once the agent has loaded it.
+    pub(super) fn render_restore_prompt(
+        &self,
+        chat_id: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let cwd = self.state.attached_cwd.as_deref()?;
+        let (local_id, prompt) = cx
+            .try_global::<AgentRegistry>()?
+            .archive_restore_prompt(cwd, chat_id)?;
+        Some(match prompt {
+            RestorePrompt::Permission(request) => {
+                self.render_permission_bar(local_id, request, false, cx)
+            }
+            RestorePrompt::Plan(plan) => self.render_pending_plan_bar(local_id, plan, cx),
+        })
     }
 
     fn render_archive_filter_bar(
