@@ -102,3 +102,86 @@ fn plain_text_returns_none_and_sql_uses_double_dash() -> Result<(), Box<dyn Erro
     assert_eq!(sql.text, "-- SELECT 1;");
     Ok(())
 }
+
+/// Toggles with a caret (empty selection) and returns the new text and caret.
+fn toggle_caret(
+    text: &str,
+    caret: usize,
+    language: LanguageId,
+) -> Result<(String, usize), Box<dyn Error>> {
+    let result = toggle_line_comment(text, caret, caret, language).ok_or("expected a toggle")?;
+    assert_eq!(result.selection_start, result.selection_end);
+    Ok((result.text, result.selection_start))
+}
+
+#[test]
+fn css_block_comment_keeps_the_caret_on_its_character() -> Result<(), Box<dyn Error>> {
+    // Regression for #235: the caret moved by both delimiters and landed before `; */`.
+    let src = "a {\n  color: red;\n}";
+    let caret = src.find("red").ok_or("missing red")?;
+
+    let (commented, caret) = toggle_caret(src, caret, LanguageId::Css)?;
+    assert_eq!(commented, "a {\n  /* color: red; */\n}");
+    assert_eq!(Some(caret), commented.find("red"));
+
+    let (uncommented, caret) = toggle_caret(&commented, caret, LanguageId::Css)?;
+    assert_eq!(uncommented, src);
+    assert_eq!(Some(caret), src.find("red"));
+    Ok(())
+}
+
+#[test]
+fn html_uncomment_keeps_the_caret_on_its_line() -> Result<(), Box<dyn Error>> {
+    // Regression for #235: the caret moved back by both delimiters, onto the line above.
+    let src = "x\n<!-- a -->";
+    let (uncommented, caret) = toggle_caret(src, 7, LanguageId::Html)?;
+    assert_eq!(uncommented, "x\na");
+    assert_eq!(caret, 2);
+
+    let (commented, caret) = toggle_caret(&uncommented, caret, LanguageId::Html)?;
+    assert_eq!(commented, src);
+    assert_eq!(caret, 7);
+    Ok(())
+}
+
+#[test]
+fn block_comment_caret_at_the_edges_of_the_line() -> Result<(), Box<dyn Error>> {
+    // At the end of the text the caret stays before the closing delimiter.
+    let (text, caret) = toggle_caret("  p {}", 6, LanguageId::Css)?;
+    assert_eq!(text, "  /* p {} */");
+    assert_eq!(caret, "  /* p {}".len());
+
+    // Inside a removed delimiter, the caret moves to where that delimiter started.
+    let (text, caret) = toggle_caret("  <!-- p -->", 4, LanguageId::Html)?;
+    assert_eq!((text.as_str(), caret), ("  p", 2));
+    let (text, caret) = toggle_caret("  <!-- p -->", 11, LanguageId::Html)?;
+    assert_eq!((text.as_str(), caret), ("  p", 3));
+
+    // On a blank line the caret lands between the delimiters.
+    let (text, caret) = toggle_caret("a\n\nb", 2, LanguageId::Css)?;
+    assert_eq!((text.as_str(), caret), ("a\n/* */\nb", 5));
+    Ok(())
+}
+
+#[test]
+fn block_comment_selection_spans_the_same_text() -> Result<(), Box<dyn Error>> {
+    let src = "<p>\n<b>\n";
+    let commented =
+        toggle_line_comment(src, 0, "<p>\n<b>".len(), LanguageId::Html).ok_or("no comment")?;
+    assert_eq!(commented.text, "<!-- <p> -->\n<!-- <b> -->\n");
+    let selected = commented
+        .text
+        .get(commented.selection_start..commented.selection_end)
+        .ok_or("selection out of range")?;
+    assert_eq!(selected, "<p> -->\n<!-- <b>");
+    Ok(())
+}
+
+#[test]
+fn line_uncomment_with_the_caret_inside_the_prefix() -> Result<(), Box<dyn Error>> {
+    let (text, caret) = toggle_caret("x\n    // y", 7, LanguageId::Rust)?;
+    assert_eq!((text.as_str(), caret), ("x\n    y", 6));
+    Ok(())
+}
+
+mod caret_props;

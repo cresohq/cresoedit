@@ -116,13 +116,14 @@ fn toggle_comment_is_none_for_plain_text() {
 }
 
 #[test]
-fn uncommenting_matches_the_whole_document_selection_shift() -> Result<(), Box<dyn Error>> {
-    // The caret sits inside `<!-- x -->`: the whole-document version moves it back by the
-    // removed delimiters, which reaches into the line above.
+fn uncommenting_keeps_the_caret_on_its_character() -> Result<(), Box<dyn Error>> {
+    // The caret sits before `x` in `<!-- x -->` and stays there, on its own line.
     let text = "<p>\n\n<!-- x -->\nafter";
     let rope = Rope::from_str(text);
     let edit = toggle_line_comment_in_rope(&rope, 10, 10, LanguageId::Html).ok_or("no edit")?;
     let toggled = apply(text, &edit)?;
+    assert_eq!(toggled.text, "<p>\n\nx\nafter");
+    assert_eq!((toggled.selection_start, toggled.selection_end), (5, 5));
     let expected = toggle_line_comment(text, 10, 10, LanguageId::Html).ok_or("no edit")?;
     assert_eq!(toggled, expected);
     Ok(())
