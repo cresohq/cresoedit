@@ -6,6 +6,8 @@ use std::time::Instant;
 use super::*;
 use crate::{ApprovalMode, ProviderId};
 
+mod restore;
+
 #[test]
 fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> {
     let params = json!({
@@ -99,7 +101,17 @@ IFS= read -r next"#;
     let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
 
     thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, Vec::new(), &mux, &event_tx));
+        scope.spawn(move || {
+            run_acp_event_loop(
+                7,
+                &spec,
+                &session,
+                &rpc,
+                LoadReplay::default(),
+                &mux,
+                &event_tx,
+            );
+        });
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             cmd_tx.send_blocking(SessionCommand::SendPrompt {
                 prompt: String::from("hi"),
@@ -165,7 +177,17 @@ IFS= read -r next"#;
     let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
 
     thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, Vec::new(), &mux, &event_tx));
+        scope.spawn(move || {
+            run_acp_event_loop(
+                7,
+                &spec,
+                &session,
+                &rpc,
+                LoadReplay::default(),
+                &mux,
+                &event_tx,
+            );
+        });
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             cmd_tx.send_blocking(SessionCommand::SendPrompt {
                 prompt: String::from("loop"),
@@ -248,7 +270,17 @@ IFS= read -r next"#;
     let steer_finished = |event: &AgentEvent| matches!(event, AgentEvent::SteerFinished { .. });
 
     thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, Vec::new(), &mux, &event_tx));
+        scope.spawn(move || {
+            run_acp_event_loop(
+                7,
+                &spec,
+                &session,
+                &rpc,
+                LoadReplay::default(),
+                &mux,
+                &event_tx,
+            );
+        });
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             cmd_tx.send_blocking(SessionCommand::SendPrompt {
                 prompt: String::from("hi"),
@@ -291,104 +323,5 @@ fn sends_markdown_only_prompts_unchanged() -> Result<(), Box<dyn std::error::Err
         let content = acp_prompt_content(prompt, &[], false)?;
         assert_eq!(content, vec![json!({ "type": "text", "text": prompt })]);
     }
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn restored_chat_answers_a_permission_request_sent_during_replay()
--> Result<(), Box<dyn std::error::Error>> {
-    // Fake agent: asks for permission while replaying the loaded chat, then records the answer.
-    let script = r#"IFS= read -r init || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
-IFS= read -r load || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"replayed"}}}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"t1","title":"Run ls"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
-IFS= read -r answer || exit 1
-printf '%s\n' "$answer" > answer.json"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = SessionLaunchSpec {
-        resume_remote_id: Some(String::from("s1")),
-        ..fake_agent_spec(dir.path())
-    };
-    let (event_tx, events) = async_channel::unbounded();
-    let (session, replayed) = initialize_acp_session(7, &spec, &rpc, &incoming, &event_tx)
-        .ok_or("restoring the chat failed")?;
-    let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
-
-    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(|| run_acp_event_loop(7, &spec, &session, &rpc, replayed, &mux, &event_tx));
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let seen = collect_until(&events, |event| {
-                matches!(event, AgentEvent::PermissionRequested { .. })
-            })?;
-            assert!(matches!(
-                seen.first(),
-                Some(AgentEvent::Connected {
-                    resume_failed: None,
-                    ..
-                })
-            ));
-            assert!(
-                !seen
-                    .iter()
-                    .any(|event| matches!(event, AgentEvent::TextDelta { .. }))
-            );
-            let Some(AgentEvent::PermissionRequested { request, .. }) = seen.last() else {
-                return Err("missing permission request".into());
-            };
-            cmd_tx.send_blocking(SessionCommand::RespondPermission {
-                request_id: request.request_id.clone(),
-                option_id: String::from("allow"),
-            })?;
-            collect_until(&events, |event| matches!(event, AgentEvent::Exited { .. }))?;
-            let answer: Value =
-                serde_json::from_str(&std::fs::read_to_string(dir.path().join("answer.json"))?)?;
-            assert_eq!(answer.get("id"), Some(&json!(9)));
-            assert_eq!(
-                answer.pointer("/result/outcome/optionId"),
-                Some(&json!("allow"))
-            );
-            Ok(())
-        })();
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
-        result
-    })
-}
-
-#[cfg(unix)]
-#[test]
-fn agent_exit_while_restoring_a_chat_fails_the_load() -> Result<(), Box<dyn std::error::Error>> {
-    let script = r#"IFS= read -r init || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
-IFS= read -r load || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
-IFS= read -r next"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, _agent_frames) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = SessionLaunchSpec {
-        resume_remote_id: Some(String::from("s1")),
-        ..fake_agent_spec(dir.path())
-    };
-    // The agent's frames as the drain sees them: it crashed right after answering the load.
-    let (frames_tx, frames) = async_channel::unbounded();
-    frames_tx.try_send(IncomingRpc::StderrLine(String::from("panic: replay")))?;
-    frames_tx.try_send(IncomingRpc::Exited(Some(3)))?;
-    let (event_tx, events) = async_channel::unbounded();
-
-    let session = initialize_acp_session(7, &spec, &rpc, &frames, &event_tx);
-    rpc.shutdown();
-    assert!(session.is_none());
-    assert!(matches!(
-        events.try_recv()?,
-        AgentEvent::Error { local_id: 7, message }
-            if message == "Claude Code exited while restoring the chat (exit code 3)\npanic: replay"
-    ));
-    assert!(events.is_empty());
     Ok(())
 }

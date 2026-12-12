@@ -99,7 +99,7 @@ pub(crate) fn run_codex_session(
 
     let mux_rx = multiplex_session_input("codex", local_id, cmd_rx, incoming_rx);
 
-    while let Ok(item) = mux_rx.recv_blocking() {
+    while let Ok(item) = mux_rx.recv() {
         match item {
             SessionInput::Command(cmd) => {
                 if handle_codex_command(local_id, spec, &rpc, cmd, &mut state, event_tx) {

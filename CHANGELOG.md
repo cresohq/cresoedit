@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Reopening an agent chat no longer stalls when the agent asks for permission before it has finished loading the chat. The permission prompt shows up right away and your answer goes back to the agent, instead of the chat staying on "Connecting" for 20 seconds and then starting a fresh session. An agent that quits while the chat loads now leaves "Connecting" with its exit code and last error output, instead of only `Broken pipe (os error 32)`. Messages you queued meanwhile stay queued and are sent once.
 - Bug reports now list when Remote Companion started and stopped, as a timestamped `INFO Remote` line without the address, access URL, or other details. Before, these events were in the log but missing from the report.
 - `scripts/try-build.sh` now stops right away on macOS with a pointer to `scripts/bundle-macos.sh` (with `CRESO_BUNDLE_DIR`), instead of building for minutes, failing to start the app, and still reporting that it started. On macOS its "throwaway profile" would also have used your real settings.
 - On Linux, `~/.config/cresoedit` now only holds settings. The window session, Pilot's per-project state and worktrees, and paired Remote Companion devices moved to `~/.local/state/cresoedit`, and installed add-ons (including their programs) to `~/.local/share/cresoedit`, as the Linux notes already said. The first start moves existing files there once without losing them, and Pilot worktrees keep working after the move.
