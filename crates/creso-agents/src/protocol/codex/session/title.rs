@@ -10,6 +10,7 @@ use super::super::transport::{initialize_codex_client, spawn};
 use super::CodexSessionState;
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
+use crate::protocol::owner::ProcessOwner;
 use crate::{AgentError, AgentEvent, LocalSessionId, clamp_chat_title};
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(8);
@@ -42,6 +43,7 @@ pub(super) fn generate_async(
     let rpc = session_rpc.clone();
     let events = events.clone();
     let thread_id = state.thread_id.clone();
+    let owner = state.processes.clone();
     let model = state
         .models
         .iter()
@@ -49,12 +51,12 @@ pub(super) fn generate_async(
         .map_or_else(|| state.selected_model.clone(), |model| model.id.clone());
     if let Err(error) = thread::Builder::new()
         .name(format!("creso-codex-title-{local_id}"))
-        .spawn(
-            move || match generate_or_read_name(&rpc, &thread_id, &spec, &model, &prompt) {
+        .spawn(move || {
+            match generate_or_read_name(&rpc, &owner, &thread_id, &spec, &model, &prompt) {
                 Ok(name) => emit(local_id, &thread_id, &name, &events),
                 Err(error) => debug!(%error, "Codex chat title unavailable"),
-            },
-        )
+            }
+        })
     {
         debug!(%error, "Failed to start Codex chat title worker");
     }
@@ -62,6 +64,7 @@ pub(super) fn generate_async(
 
 fn generate_or_read_name(
     rpc: &JsonRpcProcess,
+    owner: &ProcessOwner,
     thread_id: &str,
     spec: &SessionLaunchSpec,
     model: &str,
@@ -71,6 +74,11 @@ fn generate_or_read_name(
         return Ok(name);
     }
     let (helper, incoming) = spawn(&spec.binary, &spec.cwd, spec.profile.as_ref(), &[])?;
+    if !owner.adopt(&helper) {
+        return Err(AgentError::ProcessExited(String::from(
+            "the chat was closed",
+        )));
+    }
     let result = request_title(&helper, &incoming, model, prompt);
     helper.shutdown();
     let title = result?;

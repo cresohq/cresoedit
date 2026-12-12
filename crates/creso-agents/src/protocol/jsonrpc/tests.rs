@@ -311,3 +311,98 @@ fn waiting_for_exit_returns_the_code_and_stops_once_shutdown_took_the_child()
     assert!(started.elapsed() < Duration::from_secs(1));
     Ok(())
 }
+
+/// Fake agent that starts a helper of its own (like a language server) and keeps running.
+#[cfg(unix)]
+const STARTS_A_HELPER: &str =
+    "sleep 600 & echo $! > helper.pid.tmp; mv helper.pid.tmp helper.pid; exec sleep 600";
+
+#[cfg(unix)]
+#[test]
+fn abort_kills_the_agent_and_on_quit_its_helpers() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::{KillOnDrop, process_is_running, wait_until_gone};
+
+    for scope in [StopScope::Agent, StopScope::AgentAndHelpers] {
+        let dir = tempfile::tempdir()?;
+        let (process, incoming) = JsonRpcProcess::spawn(
+            Path::new("/bin/sh"),
+            &["-c", STARTS_A_HELPER],
+            dir.path(),
+            &[],
+        )?;
+        let agent = process.pid().ok_or("child missing")?;
+        let _agent_cleanup = KillOnDrop(agent);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let helper: u32 = loop {
+            if let Ok(text) = std::fs::read_to_string(dir.path().join("helper.pid")) {
+                break text.trim().parse()?;
+            }
+            if Instant::now() >= deadline {
+                return Err("the fake agent did not start its helper".into());
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        let _helper_cleanup = KillOnDrop(helper);
+
+        process.abort(scope);
+        assert!(process.was_aborted());
+        if scope == StopScope::Agent {
+            // The helper keeps stdout open, so the session's own shutdown reaps the agent.
+            process.shutdown();
+            assert!(
+                wait_until_gone(agent, Duration::from_secs(2)),
+                "agent survived"
+            );
+            assert!(
+                process_is_running(helper),
+                "closing a chat stopped a helper"
+            );
+        } else {
+            assert!(
+                wait_until_gone(agent, Duration::from_secs(2)),
+                "agent survived"
+            );
+            assert!(
+                wait_until_gone(helper, Duration::from_secs(2)),
+                "helper survived"
+            );
+            assert!(matches!(
+                incoming.recv_blocking(),
+                Ok(IncomingRpc::Exited(None))
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn abort_fails_a_request_still_waiting_for_the_agent() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let (process, _incoming) = JsonRpcProcess::spawn(
+        Path::new("/bin/sh"),
+        &["-c", "exec sleep 600"],
+        dir.path(),
+        &[],
+    )?;
+    let caller = process.clone();
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let result = caller.call("initialize", &json!({}), Duration::from_secs(20));
+        let _ = done_tx.send(result);
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while process.pending.lock().map_or(0, |pending| pending.len()) == 0 {
+        if Instant::now() >= deadline {
+            return Err("the request was not sent".into());
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    process.abort(StopScope::Agent);
+    let result = done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "the request kept waiting after abort")?;
+    assert!(matches!(result, Err(AgentError::ProcessExited(_))));
+    Ok(())
+}
