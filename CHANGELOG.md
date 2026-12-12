@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Extensions
+
+- PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.
+
 ### Linux
 
 - Software centers now link to the CresoEdit website at [edit.creso.dev](https://edit.creso.dev/) for the homepage and help.
