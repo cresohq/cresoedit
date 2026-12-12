@@ -11,6 +11,7 @@ import {
   saveChoice,
   thinkingLevels,
 } from "/chat_choice.js";
+import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
@@ -1154,15 +1155,13 @@ function renderChatInto(container, showBackButton) {
   });
 
   timeline.addEventListener("scroll", () => {
-    const distFromBottom =
-      timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight;
-    if (timeline.scrollTop < state.lastChatScrollTop - 2) {
-      state.chatAutoScroll = false;
-    } else if (distFromBottom <= 20) {
-      state.chatAutoScroll = true;
-    }
+    state.chatAutoScroll = autoScrollAfterScroll(
+      timeline,
+      state.lastChatScrollTop,
+      state.chatAutoScroll,
+    );
     state.lastChatScrollTop = timeline.scrollTop;
-    jumpBtn.hidden = distFromBottom < 140;
+    jumpBtn.hidden = jumpButtonHidden(timeline);
   });
 
   fillChatTimeline(timeline, detail);
@@ -1278,6 +1277,9 @@ function renderChatTimelineOnly() {
   }
 
   if (state.chatAutoScroll) {
+    // Pin at once so no scroll event sees the rebuilt timeline away from the bottom, then
+    // again after layout settles.
+    pinToBottom(state, timeline, null);
     scrollChatToBottom(true);
   } else {
     timeline.scrollTop = prevScroll;
@@ -2208,7 +2210,14 @@ function refreshQueueActions(chat, inTimeline) {
 async function steerQueuedPromptFromChat(chat, promptId) {
   if (state.openChat !== chat || chat.sendingQueuedPrompt != null || chat.steeringQueuedPrompt != null) return;
   chat.steeringQueuedPrompt = promptId;
+  // The steered message and the reply land at the end of the timeline: follow them.
+  pinToBottom(
+    state,
+    document.getElementById("chat-timeline"),
+    document.getElementById("chat-jump-bottom"),
+  );
   refreshQueueSlot(chat);
+  scrollChatToBottom(true);
   try {
     await api.steerQueuedPrompt(chat.workspaceId, chat.chatId, promptId);
   } catch (err) {
