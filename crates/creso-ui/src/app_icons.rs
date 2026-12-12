@@ -60,8 +60,8 @@ fn sort_rank(id: &str) -> u8 {
     }
 }
 
-/// PNG/WebP bytes of the icon at `path`.
-#[cfg(target_os = "macos")]
+/// Encoded bytes of the icon at `path`, for the Dock and the Linux launcher.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn bytes(path: &str) -> Option<std::borrow::Cow<'static, [u8]>> {
     PackAssets::get(path).map(|asset| asset.data)
 }

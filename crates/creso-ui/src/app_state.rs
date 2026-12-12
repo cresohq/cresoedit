@@ -189,10 +189,8 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     install_app_menus(cx);
     install_dock_menu(cx);
     let config = &cx.global::<AppState>().config;
-    crate::dock_icon::apply(crate::app_icons::resolve(
-        &config.app_icon,
-        &config.theme_id,
-    ));
+    let icon = crate::app_icons::resolve(&config.app_icon, &config.theme_id);
+    crate::dock_icon::apply(icon, cx);
 
     cx.on_action(|_: &Quit, cx| quit::quit_after_saves(cx));
     cx.on_action(|_: &NewWindow, cx| {

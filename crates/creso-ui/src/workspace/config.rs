@@ -245,7 +245,9 @@ impl CresoWorkspace {
 
     pub(crate) fn refresh_appearance(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let theme_id = self.active_theme_id();
-        crate::dock_icon::apply(crate::app_icons::resolve(&self.config.app_icon, theme_id));
+        // The committed theme, not a picker preview: the icon outside the app changes on commit.
+        let icon = crate::app_icons::resolve(&self.config.app_icon, &self.config.theme_id);
+        crate::dock_icon::apply(icon, cx);
         if let Some(scheme_config) = app_state::themes(cx).scheme_config(theme_id) {
             ThemeCatalog::apply_scheme_and_font(&scheme_config, theme_id, &self.config, window, cx);
         }

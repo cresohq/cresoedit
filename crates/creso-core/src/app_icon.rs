@@ -3,6 +3,8 @@
 //! Every theme can ship its own icon, named after the theme id (`creso-sand`, `creso-espresso`,
 //! …). The user either picks one icon for good or lets the icon follow the active theme.
 
+pub mod launcher;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Icon of Creso Sand, the one inside the app bundle and the fallback for themes without one.
