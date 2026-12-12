@@ -333,7 +333,8 @@ impl AgentRegistry {
         }
         let canonical_cwd = normalize_workspace_path(cwd);
         let res = cx.update_global::<Self, _>(|reg, _| {
-            if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
+            if !reg.answer_archive_permission(local_id, &request_id)
+                && let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                 && let Some(s) = rt.session_mut(local_id)
             {
                 s.pending_permission = None;
@@ -357,6 +358,13 @@ impl AgentRegistry {
             return Ok(());
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        if cx
+            .global::<Self>()
+            .archive_connections
+            .contains_key(&local_id)
+        {
+            return Self::respond_archive_plan(&canonical_cwd, local_id, accepted, reason, cx);
+        }
         let request_id = cx
             .global::<Self>()
             .workspaces

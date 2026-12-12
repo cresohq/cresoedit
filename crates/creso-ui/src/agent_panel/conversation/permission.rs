@@ -9,10 +9,12 @@ use gpui_kit::{
 };
 
 impl AgentPanelView {
-    pub(super) fn render_permission_bar(
+    /// The agent's question with its options; `mode_buttons` adds the approval mode shortcuts.
+    pub(in crate::agent_panel) fn render_permission_bar(
         &self,
         local_id: u64,
         perm: &PermissionRequest,
+        mode_buttons: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -48,27 +50,29 @@ impl AgentPanelView {
             );
         }
 
-        buttons = buttons
-            .child(
-                Button::new(("perm-enable-smart-auto-btn", local_id))
-                    .xsmall()
-                    .ghost()
-                    .label("Auto")
-                    .tooltip("Auto-decide: allow safe workspace actions, ask for risky ones")
-                    .on_click(self.workspace_listener(|this, _, _, cx| {
-                        this.set_agent_approval_mode(ApprovalMode::Auto, cx);
-                    })),
-            )
-            .child(
-                Button::new(("perm-enable-auto-btn", local_id))
-                    .xsmall()
-                    .ghost()
-                    .label("Full Auto")
-                    .tooltip(ApprovalMode::AutoApprove.description())
-                    .on_click(self.workspace_listener(|this, _, _, cx| {
-                        this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
-                    })),
-            );
+        if mode_buttons {
+            buttons = buttons
+                .child(
+                    Button::new(("perm-enable-smart-auto-btn", local_id))
+                        .xsmall()
+                        .ghost()
+                        .label("Auto")
+                        .tooltip("Auto-decide: allow safe workspace actions, ask for risky ones")
+                        .on_click(self.workspace_listener(|this, _, _, cx| {
+                            this.set_agent_approval_mode(ApprovalMode::Auto, cx);
+                        })),
+                )
+                .child(
+                    Button::new(("perm-enable-auto-btn", local_id))
+                        .xsmall()
+                        .ghost()
+                        .label("Full Auto")
+                        .tooltip(ApprovalMode::AutoApprove.description())
+                        .on_click(self.workspace_listener(|this, _, _, cx| {
+                            this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
+                        })),
+                );
+        }
 
         let mut box_div = div()
             .flex()

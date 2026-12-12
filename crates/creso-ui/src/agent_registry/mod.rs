@@ -6,6 +6,7 @@
 //! between headless mobile chats and open desktop windows.
 
 mod archive;
+pub(crate) mod archive_restore;
 mod background;
 mod chat_start;
 pub(crate) mod cli_cache;

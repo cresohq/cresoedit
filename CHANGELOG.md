@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Agents
+
+- Restoring an archived agent chat no longer hangs on "Restoring chat…" when the agent asks for permission (or for a plan decision) while it loads the chat. The question now shows up under the chat in the archive (and in the archived chat's preview), and Allow or Reject goes back to the agent, so the restore finishes. The × of a chat that is being restored (or **Stop** in its preview) stops the restore: the agent is closed and the chat stays archived. Remote Companion does not show such a question yet, because the chat only appears there once it is restored: answer it on the desktop.
+
 ## 2.9.0
 
 ### Appearance
