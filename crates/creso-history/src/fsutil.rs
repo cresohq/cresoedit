@@ -5,7 +5,9 @@ use std::fs::{self, Permissions};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Component, Path, PathBuf};
 
-use creso_projects::{is_atomic_save_temp_name, path_has_always_skipped_component};
+use creso_projects::{
+    ATOMIC_SAVE_TEMP_MARKER, is_atomic_save_temp_name, path_has_always_skipped_component,
+};
 
 /// Content of a project file as far as local history is concerned.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,13 +138,11 @@ pub(crate) fn write_content(path: &Path, content: Option<&str>) -> io::Result<()
         .parent()
         .ok_or_else(|| io::Error::other("Missing parent folder"))?;
     fs::create_dir_all(parent)?;
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("file");
-    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling.
+    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling; a
+    // short name so a file whose name is near the 255-byte limit can still be restored. The
+    // file is created exclusively and private (`0600`) until it gets the final permissions.
     let mut temp = tempfile::Builder::new()
-        .prefix(&format!(".{file_name}.creso-tmp-"))
+        .prefix(ATOMIC_SAVE_TEMP_MARKER)
         .tempfile_in(parent)?;
     temp.write_all(content.as_bytes())?;
     match fs::metadata(path) {
@@ -219,6 +219,22 @@ mod tests {
         assert!(checked_path(&root, "../escape").is_err());
         assert!(checked_path(&root, ".git/config").is_err());
         assert!(checked_path(&root, "node_modules/x.js").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn writes_a_file_whose_name_is_near_the_length_limit() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let name = format!("{}.txt", "n".repeat(246));
+        assert_eq!(name.len(), 250);
+        let target = dir.path().join(&name);
+        write_content(&target, Some("new\n"))?;
+        write_content(&target, Some("again\n"))?;
+        assert_eq!(fs::read_to_string(&target)?, "again\n");
+        let names = fs::read_dir(dir.path())?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<io::Result<Vec<_>>>()?;
+        assert_eq!(names, [std::ffi::OsString::from(name)]);
         Ok(())
     }
 }

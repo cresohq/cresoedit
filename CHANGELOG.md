@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Restoring a file from local history and undoing an agent turn now also work for files whose name is close to the 255-byte limit, which failed with "File name too long" before. Like a normal save, they write the new content to a short, private temporary file next to it first, which never follows a link someone placed at that name.
 - The third-party notices in the macOS app and the Linux packages now include the license and third-party notices of Microsoft ONNX Runtime, which Read aloud's Piper voices use (`onnxruntime.txt` in the Third-Party-Notices folder).
 - Building CresoEdit on Linux no longer needs OpenSSL (`libssl-dev` on Debian and Ubuntu): the build-time download of ONNX Runtime for Read aloud now uses the same built-in TLS as the rest of CresoEdit.
 - A restored agent chat no longer gets stuck when the agent asks for permission or quits while the chat is being reopened. The permission prompt now shows up in the chat, and an agent that quits shows an error (with the exit code and its last error output) instead of a chat that looks connected until the next message fails.

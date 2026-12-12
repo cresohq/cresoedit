@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use creso_core::ATOMIC_SAVE_TEMP_MARKER;
 use serde::{Deserialize, Serialize};
 
 static REWIND_WRITES: Mutex<()> = Mutex::new(());
@@ -300,13 +301,11 @@ fn apply_file(root: &Path, file: &RewindFile, protected: &BTreeSet<PathBuf>) -> 
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("Missing parent folder"))?;
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("file");
-    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling.
+    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling; a
+    // short name so a file whose name is near the 255-byte limit can still be rewound. The
+    // file is created exclusively and private (`0600`) until it gets the final permissions.
     let mut temp = tempfile::Builder::new()
-        .prefix(&format!(".{file_name}.creso-tmp-"))
+        .prefix(ATOMIC_SAVE_TEMP_MARKER)
         .tempfile_in(parent)?;
     temp.write_all(restored.as_bytes())?;
     if let Some(current) = &file.current {

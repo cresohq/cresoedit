@@ -11,7 +11,8 @@ use std::path::Path;
 /// These appear for a few milliseconds next to the real file and must never surface in the
 /// Explorer, Quick Open index, or search — even when "show ignored" is on.
 pub fn is_atomic_save_temp_name(name: &OsStr) -> bool {
-    name.to_string_lossy().contains(".creso-tmp-")
+    name.to_string_lossy()
+        .contains(creso_core::ATOMIC_SAVE_TEMP_MARKER)
 }
 
 /// Returns `true` if a walk entry with this file name must never be indexed or searched.
@@ -74,6 +75,15 @@ mod tests {
         )));
         assert!(is_always_skipped_entry_name(OsStr::new(
             ".main.rs.creso-tmp-1-2"
+        )));
+        // Current temp files: the marker plus a short suffix, without the target's name.
+        assert!(is_atomic_save_temp_name(OsStr::new(&format!(
+            "{}{}",
+            creso_core::ATOMIC_SAVE_TEMP_MARKER,
+            "4711-1234567890"
+        ))));
+        assert!(is_always_skipped_entry_name(OsStr::new(
+            ".creso-tmp-Ab3dEf"
         )));
         assert!(!is_atomic_save_temp_name(OsStr::new("main.rs")));
         assert!(!is_always_skipped_entry_name(OsStr::new("src")));
