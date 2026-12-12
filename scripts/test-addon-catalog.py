@@ -112,6 +112,23 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(name(catalog, language()), "creso.language-rust-1.0.0.zip")
 
 
+class SerialTests(unittest.TestCase):
+    def test_every_signed_catalog_gets_a_higher_serial(self):
+        catalog = signer["next_serial"](empty())
+        self.assertEqual(catalog["serial"], 1)
+        self.assertEqual(signer["next_serial"](catalog)["serial"], 2)
+
+    def test_merging_keeps_the_previous_serial(self):
+        previous = signer["next_serial"](signer["next_serial"](empty()))
+        catalog = signer["merge"](copy.deepcopy(previous), [language()])
+        self.assertEqual(catalog["serial"], 2)
+
+    def test_rejects_an_invalid_serial(self):
+        for serial in (-1, "3", 1.5, True, None):
+            with self.assertRaisesRegex(ValueError, "serial"):
+                signer["next_serial"]({"schema": 1, "releases": [], "serial": serial})
+
+
 class PackageTests(unittest.TestCase):
     def test_native_packages_carry_their_platform_and_publish_licenses(self):
         with tempfile.TemporaryDirectory() as directory:

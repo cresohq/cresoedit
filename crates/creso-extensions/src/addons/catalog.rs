@@ -1,12 +1,16 @@
-use std::collections::{BTreeMap, HashSet};
+mod serial;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::time::Duration;
 
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
+use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 use super::{
-    AddonError, AddonKind, AddonManifest, LANGUAGE_PREFIX, host_platform, read_limited,
+    AddonError, AddonKind, AddonManifest, AddonStore, LANGUAGE_PREFIX, host_platform, read_limited,
     valid_platform,
 };
 
@@ -139,32 +143,50 @@ struct SignedCatalog {
     signature: String,
 }
 
+/// Signed catalog payload. Entries stay raw JSON so one invalid entry skips only itself.
 #[derive(Deserialize)]
 struct Catalog {
     schema: u32,
-    releases: Vec<CatalogEntry>,
+    /// Raised with every published catalog, so an older copy can be told apart from the
+    /// newest one this machine accepted. Catalogs signed before the field existed count as 0.
+    #[serde(default)]
+    serial: u64,
+    releases: Vec<Value>,
     // Older builds ignore this field and can still read their supported release kinds.
     #[serde(default)]
-    image_tools: Vec<CatalogEntry>,
+    image_tools: Vec<Value>,
     // Added with paged-document extensions (PDF Viewer); older builds ignore it.
     #[serde(default)]
-    paged_documents: Vec<CatalogEntry>,
+    paged_documents: Vec<Value>,
+}
+
+/// An authenticated catalog resolved for one platform.
+#[derive(Debug)]
+struct Verified {
+    serial: u64,
+    releases: Vec<Release>,
+    /// Skipped entries: the ID they name (or `?`) and why they were rejected.
+    rejected: Vec<(String, AddonError)>,
 }
 
 impl StoreCatalog {
     /// Downloads and authenticates the catalog. Run in the background.
     ///
+    /// A catalog older than the newest one accepted on this machine is refused, and a newer
+    /// one is remembered in the user's add-on directory.
+    ///
     /// # Errors
-    /// Returns an error if the catalog cannot be retrieved or verified.
+    /// Returns an error if the catalog cannot be retrieved or verified, or is out of date.
     pub fn fetch() -> Result<Self, AddonError> {
         let key = option_env!("CRESO_ADDON_PUBLIC_KEY")
             .map(str::trim)
             .filter(|key| !key.is_empty())
             .unwrap_or_else(|| include_str!("catalog-key.txt").trim());
         let key = decode_hex::<32>(key).ok_or(AddonError::Verification)?;
+        let serial_path = serial::path(&AddonStore::for_user()?.directory);
         let agent = agent();
         let bytes = fetch(&agent, &catalog_url(), MAX_CATALOG)?;
-        let releases = verify(&bytes, key, &host_platform())?;
+        let releases = accept(&bytes, key, &host_platform(), &serial_path)?;
         Ok(Self { agent, releases })
     }
 
@@ -207,55 +229,129 @@ impl StoreCatalog {
     }
 }
 
-/// Authenticates the signed catalog and resolves each entry for `platform` (`<os>-<arch>`).
-fn verify(bytes: &[u8], key: [u8; 32], platform: &str) -> Result<Vec<Release>, AddonError> {
+/// Verifies the catalog against the newest serial recorded at `serial_path` and records a
+/// newer one.
+fn accept(
+    bytes: &[u8],
+    key: [u8; 32],
+    platform: &str,
+    serial_path: &Path,
+) -> Result<Vec<Release>, AddonError> {
+    let accepted = serial::read(serial_path)?;
+    let verified = verify(bytes, key, platform, accepted)?;
+    for (id, error) in &verified.rejected {
+        tracing::warn!(%id, %error, "skipped an invalid add-on catalog entry");
+    }
+    if verified.serial > accepted
+        && let Err(error) = serial::record(serial_path, verified.serial)
+    {
+        // The catalog itself is authentic; only the rollback check for later fetches is lost.
+        tracing::warn!(%error, "could not remember the add-on catalog serial");
+    }
+    Ok(verified.releases)
+}
+
+/// Authenticates the signed catalog, refuses it when its serial is below `accepted`, and
+/// resolves each valid entry for `platform` (`<os>-<arch>`). Invalid entries are skipped.
+fn verify(
+    bytes: &[u8],
+    key: [u8; 32],
+    platform: &str,
+    accepted: u64,
+) -> Result<Verified, AddonError> {
     let signed: SignedCatalog = serde_json::from_slice(bytes)?;
     let signature = decode_hex::<64>(&signed.signature).ok_or(AddonError::Verification)?;
     UnparsedPublicKey::new(&ED25519, key)
         .verify(signed.payload.as_bytes(), &signature)
         .map_err(|_| AddonError::Verification)?;
-    let mut catalog: Catalog = serde_json::from_str(&signed.payload)?;
+    let catalog: Catalog = serde_json::from_str(&signed.payload)?;
     if catalog.schema != CATALOG_SCHEMA {
         return Err(AddonError::Invalid("unsupported catalog schema"));
     }
-    if catalog
-        .image_tools
-        .iter()
-        .any(|entry| entry.manifest.kind != AddonKind::ImageTool)
-        || catalog
-            .paged_documents
-            .iter()
-            .any(|entry| entry.manifest.kind != AddonKind::PagedDocument)
-        || catalog.releases.iter().any(|entry| {
-            matches!(
-                entry.manifest.kind,
-                AddonKind::ImageTool | AddonKind::PagedDocument
-            )
-        })
-    {
-        return Err(AddonError::Invalid("invalid release kind in catalog"));
+    if catalog.serial < accepted {
+        return Err(AddonError::OutdatedCatalog {
+            serial: catalog.serial,
+            accepted,
+        });
     }
-    catalog.releases.append(&mut catalog.image_tools);
-    catalog.releases.append(&mut catalog.paged_documents);
-    let mut versions = HashSet::new();
-    for entry in &catalog.releases {
-        entry.validate()?;
-        if !versions.insert((&entry.manifest.id, &entry.manifest.version)) {
-            return Err(AddonError::Invalid("invalid or duplicate catalog release"));
+    let mut rejected = Vec::new();
+    let mut entries = Vec::new();
+    let lists = [
+        (catalog.releases, None),
+        (catalog.image_tools, Some(AddonKind::ImageTool)),
+        (catalog.paged_documents, Some(AddonKind::PagedDocument)),
+    ];
+    for (list, kind) in lists {
+        for value in list {
+            let id = entry_label(&value);
+            match parse_entry(value, kind) {
+                Ok(entry) => entries.push(entry),
+                Err(error) => rejected.push((id, error)),
+            }
         }
     }
-    let mut releases: Vec<_> = catalog
-        .releases
-        .into_iter()
-        .map(|entry| entry.resolve(platform))
+    // Two entries for one version are ambiguous, so neither is offered.
+    let mut counts = HashMap::<_, usize>::new();
+    for entry in &entries {
+        *counts
+            .entry((entry.manifest.id.as_str(), &entry.manifest.version))
+            .or_default() += 1;
+    }
+    let duplicates: Vec<bool> = entries
+        .iter()
+        .map(|entry| {
+            counts
+                .get(&(entry.manifest.id.as_str(), &entry.manifest.version))
+                .is_some_and(|count| *count > 1)
+        })
         .collect();
+    let mut releases = Vec::with_capacity(entries.len());
+    for (entry, duplicate) in entries.into_iter().zip(duplicates) {
+        if duplicate {
+            let error = AddonError::Invalid("invalid or duplicate catalog release");
+            rejected.push((entry.manifest.id, error));
+        } else {
+            releases.push(entry.resolve(platform));
+        }
+    }
     releases.sort_by(|a, b| {
         a.manifest
             .id
             .cmp(&b.manifest.id)
             .then_with(|| b.manifest.version.cmp(&a.manifest.version))
     });
-    Ok(releases)
+    Ok(Verified {
+        serial: catalog.serial,
+        releases,
+        rejected,
+    })
+}
+
+/// The ID an entry names, for logs about entries that cannot be read.
+fn entry_label(value: &Value) -> String {
+    value
+        .pointer("/manifest/id")
+        .and_then(Value::as_str)
+        .unwrap_or("?")
+        .chars()
+        .take(100)
+        .collect()
+}
+
+/// Reads one entry of a list that holds only `kind`, or (for `releases`, `None`) any kind but
+/// the ones that have their own list.
+fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, AddonError> {
+    let entry: CatalogEntry = serde_json::from_value(value)?;
+    let found = entry.manifest.kind;
+    let allowed = kind.map_or(
+        !matches!(found, AddonKind::ImageTool | AddonKind::PagedDocument),
+        |kind| found == kind,
+    );
+    if !allowed {
+        return Err(AddonError::Invalid("invalid release kind in catalog"));
+    }
+    entry.validate()?;
+    Ok(entry)
 }
 
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {

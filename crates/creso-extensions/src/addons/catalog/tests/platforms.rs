@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 
-use super::super::{AddonError, Release, verify};
-use super::signed_catalog;
+use super::super::{AddonError, Release};
+use super::{check, reasons};
 use crate::addons::Incompatibility;
 
 fn viewer(platform: &str, sha256: &str) -> Value {
@@ -23,9 +23,11 @@ fn viewer(platform: &str, sha256: &str) -> Value {
 }
 
 fn resolve(entry: &Value, platform: &str) -> Result<Vec<Release>, AddonError> {
-    let payload = json!({"schema": 1, "releases": [], "paged_documents": [entry]});
-    let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    verify(&serde_json::to_vec(&signed)?, public_key, platform)
+    Ok(check(&catalog_of(entry), platform)?.releases)
+}
+
+fn catalog_of(entry: &Value) -> Value {
+    json!({"schema": 1, "releases": [], "paged_documents": [entry]})
 }
 
 fn only(releases: &[Release]) -> Result<&Release, AddonError> {
@@ -106,7 +108,7 @@ fn reports_why_a_package_is_unavailable() -> Result<(), AddonError> {
 }
 
 #[test]
-fn rejects_invalid_platform_packages() {
+fn rejects_invalid_platform_packages() -> Result<(), AddonError> {
     let digest = "aa".repeat(32);
     let packaged = |packages| with_packages(viewer("macos-aarch64", &digest), packages);
     let own_platform = packaged(json!({"macos-aarch64": {"sha256": digest}}));
@@ -114,18 +116,21 @@ fn rejects_invalid_platform_packages() {
     let bad_digest = packaged(json!({"linux-x86_64": {"sha256": "short"}}));
     let missing_digest = packaged(json!({"linux-x86_64": {}}));
     for entry in [own_platform, bad_name, bad_digest] {
-        assert!(
-            matches!(
-                resolve(&entry, "linux-x86_64"),
-                Err(AddonError::Invalid("invalid platform package"))
-            ),
+        let verified = check(&catalog_of(&entry), "linux-x86_64")?;
+        assert!(verified.releases.is_empty(), "{entry}");
+        assert_eq!(
+            reasons(&verified),
+            ["Invalid add-on: invalid platform package"],
             "{entry}"
         );
     }
+    let verified = check(&catalog_of(&missing_digest), "linux-x86_64")?;
+    assert!(verified.releases.is_empty());
     assert!(matches!(
-        resolve(&missing_digest, "linux-x86_64"),
-        Err(AddonError::Json(_))
+        verified.rejected.as_slice(),
+        [(_, AddonError::Json(_))]
     ));
+    Ok(())
 }
 
 #[test]
@@ -143,12 +148,11 @@ fn platform_packages_require_a_native_extension() -> Result<(), AddonError> {
         "sha256": digest,
         "packages": {"linux-x86_64": {"sha256": digest}}
     }]});
-    let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    assert!(matches!(
-        verify(&serde_json::to_vec(&signed)?, public_key, "linux-x86_64"),
-        Err(AddonError::Invalid(
-            "platform packages require a native extension"
-        ))
-    ));
+    let verified = check(&payload, "linux-x86_64")?;
+    assert!(verified.releases.is_empty());
+    assert_eq!(
+        reasons(&verified),
+        ["Invalid add-on: platform packages require a native extension"]
+    );
     Ok(())
 }

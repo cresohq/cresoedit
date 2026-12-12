@@ -2,11 +2,12 @@ use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
 
 use super::{
-    ADDONS_REPO, AddonError, CATALOG_FILE, GITHUB_OWNER, catalog_url, decode_hex, release_zip_url,
-    verify,
+    ADDONS_REPO, AddonError, CATALOG_FILE, GITHUB_OWNER, Release, Verified, catalog_url,
+    decode_hex, release_zip_url, verify,
 };
 
 mod platforms;
+mod serial;
 
 const MAC: &str = "macos-aarch64";
 
@@ -55,6 +56,25 @@ fn signed_catalog(payload: &str) -> Result<(Value, [u8; 32]), AddonError> {
     ))
 }
 
+/// Signs `payload` and verifies it for `platform` on a machine that has seen no serial yet.
+fn check(payload: &Value, platform: &str) -> Result<Verified, AddonError> {
+    let (signed, public_key) = signed_catalog(&payload.to_string())?;
+    verify(&serde_json::to_vec(&signed)?, public_key, platform, 0)
+}
+
+fn releases(payload: &Value) -> Result<Vec<Release>, AddonError> {
+    Ok(check(payload, MAC)?.releases)
+}
+
+/// The reasons of all skipped entries.
+fn reasons(verified: &Verified) -> Vec<String> {
+    verified
+        .rejected
+        .iter()
+        .map(|(_, error)| error.to_string())
+        .collect()
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::new(), |mut hex, byte| {
@@ -90,13 +110,15 @@ fn decode_hex_accepts_exact_length_and_rejects_malformed_input() {
 #[test]
 fn verifies_signed_catalog_and_rejects_tampering() -> Result<(), AddonError> {
     let (mut signed, public_key) = signed_catalog(r#"{"schema":1,"releases":[]}"#)?;
-    assert!(verify(&serde_json::to_vec(&signed)?, public_key, MAC)?.is_empty());
+    let verified = verify(&serde_json::to_vec(&signed)?, public_key, MAC, 0)?;
+    assert!(verified.releases.is_empty());
+    assert_eq!(verified.serial, 0);
     signed
         .as_object_mut()
         .ok_or(AddonError::Verification)?
         .insert("payload".into(), json!(r#"{"schema":1,"releases":[{}]}"#));
     assert!(matches!(
-        verify(&serde_json::to_vec(&signed)?, public_key, MAC),
+        verify(&serde_json::to_vec(&signed)?, public_key, MAC, 0),
         Err(AddonError::Verification)
     ));
     Ok(())
@@ -110,7 +132,8 @@ fn rejects_missing_malformed_and_untrusted_signatures() -> Result<(), AddonError
         verify(
             &serde_json::to_vec(&json!({"payload": payload}))?,
             public_key,
-            MAC
+            MAC,
+            0
         ),
         Err(AddonError::Json(_))
     ));
@@ -118,7 +141,8 @@ fn rejects_missing_malformed_and_untrusted_signatures() -> Result<(), AddonError
         verify(
             &serde_json::to_vec(&json!({"payload": payload, "signature": "bad"}))?,
             public_key,
-            MAC
+            MAC,
+            0
         ),
         Err(AddonError::Verification)
     ));
@@ -130,7 +154,7 @@ fn rejects_missing_malformed_and_untrusted_signatures() -> Result<(), AddonError
         .try_into()
         .map_err(|_| AddonError::Verification)?;
     assert!(matches!(
-        verify(&serde_json::to_vec(&signed)?, other_key, MAC),
+        verify(&serde_json::to_vec(&signed)?, other_key, MAC, 0),
         Err(AddonError::Verification)
     ));
     Ok(())
@@ -144,8 +168,7 @@ fn sorts_releases_by_id_and_descending_semver() -> Result<(), AddonError> {
         release("creso.language-python", "1.9.0", &digest),
         release("creso.language-python", "1.10.0", &digest),
     ]});
-    let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
+    let releases = releases(&payload)?;
     let ordered: Vec<_> = releases
         .iter()
         .map(|entry| {
@@ -188,8 +211,7 @@ fn reads_image_tools_alongside_existing_release_kinds() -> Result<(), AddonError
         "releases": [release("creso.language-rust", "1.0.0", &digest)],
         "image_tools": [image_tool]
     });
-    let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
+    let releases = releases(&payload)?;
     assert_eq!(releases.len(), 2);
     assert!(
         releases
@@ -221,16 +243,19 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
         "releases": [release("creso.language-rust", "1.0.0", &digest)],
         "paged_documents": [viewer]
     });
-    let (signed, public_key) = signed_catalog(&payload.to_string())?;
-    let releases = verify(&serde_json::to_vec(&signed)?, public_key, MAC)?;
+    let releases = releases(&payload)?;
     let viewer_release = releases
         .iter()
         .find(|entry| entry.manifest.id == "creso.pdf-viewer")
         .ok_or(AddonError::Invalid("missing viewer"))?;
     assert_eq!(viewer_release.manifest.kind.max_package(), 32 * 1024 * 1024);
 
-    let (signed, public_key) = signed_catalog(&misplaced.to_string())?;
-    assert!(verify(&serde_json::to_vec(&signed)?, public_key, MAC).is_err());
+    let misplaced = check(&misplaced, MAC)?;
+    assert!(misplaced.releases.is_empty());
+    assert_eq!(
+        reasons(&misplaced),
+        ["Invalid add-on: invalid release kind in catalog"]
+    );
     Ok(())
 }
 
@@ -248,45 +273,82 @@ fn download_timeout_grows_with_the_package_limit() {
 }
 
 #[test]
-fn rejects_invalid_metadata_even_when_the_catalog_is_signed() -> Result<(), AddonError> {
+fn rejects_an_unsupported_schema_even_when_the_catalog_is_signed() {
+    assert!(matches!(
+        check(&json!({"schema": 2, "releases": []}), MAC),
+        Err(AddonError::Invalid("unsupported catalog schema"))
+    ));
+}
+
+/// An invalid entry is skipped on its own; the valid entries of the same catalog stay
+/// available.
+#[test]
+fn skips_only_the_invalid_entries_of_a_signed_catalog() -> Result<(), AddonError> {
     let digest = "ab".repeat(32);
-    let valid = release("creso.language-rust", "1.0.0", &digest);
-    for (payload, reason) in [
+    let valid = release("creso.language-python", "1.0.0", &digest);
+    let duplicate = release("creso.language-rust", "1.0.0", &digest);
+    for (invalid, reasons_expected) in [
         (
-            json!({"schema": 2, "releases": []}),
-            "unsupported catalog schema",
+            vec![duplicate.clone(), duplicate],
+            vec!["invalid or duplicate catalog release"; 2],
         ),
         (
-            json!({"schema": 1, "releases": [valid, valid]}),
-            "invalid or duplicate catalog release",
+            vec![release("creso.language-rust", "1.0.0+build", &digest)],
+            vec!["invalid or duplicate catalog release"],
         ),
         (
-            json!({"schema": 1, "releases": [
-                release("creso.language-rust", "1.0.0+build", &digest)
-            ]}),
-            "invalid or duplicate catalog release",
+            vec![release("creso.language-rust", "1.0.0", "short")],
+            vec!["invalid or duplicate catalog release"],
         ),
         (
-            json!({"schema": 1, "releases": [
-                release("creso.language-rust", "1.0.0", "short")
-            ]}),
-            "invalid or duplicate catalog release",
-        ),
-        (
-            json!({"schema": 1, "releases": [
-                release("creso.rust", "1.0.0", &digest)
-            ]}),
-            "invalid language extension ID",
+            vec![release("creso.rust", "1.0.0", &digest)],
+            vec!["invalid language extension ID"],
         ),
     ] {
-        let (signed, public_key) = signed_catalog(&payload.to_string())?;
-        assert!(
-            matches!(
-                verify(&serde_json::to_vec(&signed)?, public_key, MAC),
-                Err(AddonError::Invalid(message)) if message == reason
-            ),
-            "{payload}"
-        );
+        let mut entries = invalid;
+        entries.insert(0, valid.clone());
+        let payload = json!({"schema": 1, "releases": entries});
+        let verified = check(&payload, MAC)?;
+        let ids: Vec<_> = verified
+            .releases
+            .iter()
+            .map(|release| release.manifest.id.as_str())
+            .collect();
+        assert_eq!(ids, ["creso.language-python"], "{payload}");
+        let expected: Vec<_> = reasons_expected
+            .iter()
+            .map(|reason| format!("Invalid add-on: {reason}"))
+            .collect();
+        assert_eq!(reasons(&verified), expected, "{payload}");
     }
+    Ok(())
+}
+
+#[test]
+fn skips_entries_that_cannot_be_parsed() -> Result<(), AddonError> {
+    let digest = "ab".repeat(32);
+    let mut unknown_kind = release("creso.language-go", "1.0.0", &digest);
+    if let Some(kind) = unknown_kind.pointer_mut("/manifest/kind") {
+        *kind = json!("future-kind");
+    }
+    let payload = json!({"schema": 1, "releases": [
+        {},
+        unknown_kind,
+        release("creso.language-rust", "1.0.0", &digest),
+    ]});
+    let verified = check(&payload, MAC)?;
+    assert_eq!(verified.releases.len(), 1);
+    let ids: Vec<_> = verified
+        .rejected
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(ids, ["?", "creso.language-go"]);
+    assert!(
+        verified
+            .rejected
+            .iter()
+            .all(|(_, error)| matches!(error, AddonError::Json(_)))
+    );
     Ok(())
 }

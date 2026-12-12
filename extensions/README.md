@@ -151,6 +151,7 @@ The file is an Ed25519-signed envelope:
 ```json
 {
   "schema": 1,
+  "serial": 42,
   "releases": [
     {
       "manifest": { "id": "creso.language-python", "version": "1.0.1", "api_version": 1, "...": "…" },
@@ -161,6 +162,8 @@ The file is an Ed25519-signed envelope:
 ```
 
 CresoEdit verifies the signature with the embedded public key and each ZIP against its checksum. Older catalog URLs (`catalog.json`) are no longer read.
+
+`scripts/sign-addon-catalog.py` raises `serial` by one every time it signs. CresoEdit remembers the highest serial it accepted (`catalog-serial` in the add-on folder) and refuses a catalog with a lower one, so an old, validly signed copy served by a stale mirror or an intercepting proxy cannot hide updates. A catalog without `serial` counts as `0`. Always sign on top of the published catalog (`--previous`, which `scripts/publish-extensions.py` passes): a catalog started from scratch would restart at `1` and be refused by every client that saw a later one. An entry that CresoEdit cannot read or that fails validation is skipped on its own; the rest of the catalog stays available.
 
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `joplin`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
