@@ -16,9 +16,10 @@ use tracing::warn;
 use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
     apply_codex_token_usage, map_notification, map_permission_request, name_field,
-    parse_codex_account, parse_codex_models, parse_codex_rate_limits, thread_name,
+    parse_codex_account, parse_codex_models, thread_name,
 };
 use super::models::codex_effort_option;
+use super::rate_limits::CodexUsage;
 use super::subagents::CodexSubagents;
 use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
@@ -50,7 +51,7 @@ struct CodexSessionState {
     oneshot_text: bool,
     unattended: bool,
     cwd: PathBuf,
-    usage: UsageSnapshot,
+    usage: CodexUsage,
     pending_approvals: HashMap<String, Value>,
     active_turn_id: Option<String>,
     turn_edits: rewind::TurnEdits,
@@ -225,7 +226,7 @@ fn initialize_codex_session(
         return None;
     }
 
-    let mut usage = UsageSnapshot::default();
+    let mut usage = CodexUsage::default();
     let account_label = refresh_codex_account(local_id, rpc, &mut usage, None, event_tx);
 
     let models = rpc
@@ -388,30 +389,32 @@ fn open_or_resume_codex_thread(
 fn refresh_codex_account(
     local_id: LocalSessionId,
     rpc: &JsonRpcProcess,
-    usage: &mut UsageSnapshot,
+    usage: &mut CodexUsage,
     quota_notification: Option<&Value>,
     event_tx: &Sender<AgentEvent>,
 ) -> Option<String> {
     let account = rpc
         .call("account/read", &json!({}), Duration::from_secs(6))
         .ok()?;
-    let account_label = parse_codex_account(&account, usage);
-    usage.quota_windows = quota_notification.map_or_else(
-        || {
-            rpc.call(
+    let account_label = parse_codex_account(&account, &mut usage.snapshot);
+    match quota_notification {
+        // A notification names one bucket: merge it so other buckets keep their windows.
+        Some(update) => usage.rate_limits.apply_update(update),
+        None => {
+            if let Ok(limits) = rpc.call(
                 "account/rateLimits/read",
                 &json!({}),
                 Duration::from_secs(6),
-            )
-            .ok()
-            .map_or_else(Vec::new, |limits| parse_codex_rate_limits(&limits))
-        },
-        parse_codex_rate_limits,
-    );
+            ) {
+                usage.rate_limits.replace_all(&limits);
+            }
+        }
+    }
+    usage.snapshot.quota_windows = usage.rate_limits.windows();
     let _ = event_tx.send_blocking(AgentEvent::AccountUpdated {
         local_id,
         account_label: account_label.clone(),
-        usage: usage.clone(),
+        usage: usage.snapshot.clone(),
     });
     account_label
 }
@@ -529,16 +532,16 @@ fn handle_codex_notification(
     rpc: &JsonRpcProcess,
     method: &str,
     params: &Value,
-    usage: &mut UsageSnapshot,
+    usage: &mut CodexUsage,
     active_turn_id: &mut Option<String>,
     event_tx: &Sender<AgentEvent>,
 ) {
     match method {
         "thread/tokenUsage/updated" => {
-            apply_codex_token_usage(params, usage);
+            apply_codex_token_usage(params, &mut usage.snapshot);
             let _ = event_tx.send_blocking(AgentEvent::UsageUpdated {
                 local_id,
-                usage: usage.clone(),
+                usage: usage.snapshot.clone(),
             });
         }
         "account/updated" => {
