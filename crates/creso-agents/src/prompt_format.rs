@@ -338,16 +338,9 @@ fn select_recent_turns<'a>(
             break;
         }
         if selected_rev.is_empty() && cost > budget {
-            // Keep a suffix of the newest turn rather than dropping everything.
-            let keep = text
-                .char_indices()
-                .rev()
-                .find_map(|(idx, _)| {
-                    let suffix = text.get(idx..)?;
-                    let suffix_cost = role.len().saturating_add(suffix.len()).saturating_add(8);
-                    (suffix_cost <= budget).then_some(suffix)
-                })
-                .unwrap_or("");
+            // Keep the longest suffix of the newest turn that fits rather than dropping everything.
+            let max_len = budget.saturating_sub(role.len().saturating_add(8));
+            let keep = longest_suffix_within(text, max_len);
             if keep.is_empty() {
                 truncated = true;
                 break;
@@ -362,6 +355,16 @@ fn select_recent_turns<'a>(
 
     selected_rev.reverse();
     (selected_rev, truncated)
+}
+
+/// Returns the longest suffix of `text` that is at most `max_len` bytes and starts on a char
+/// boundary.
+fn longest_suffix_within(text: &str, max_len: usize) -> &str {
+    let mut start = text.len().saturating_sub(max_len);
+    while !text.is_char_boundary(start) {
+        start = start.saturating_add(1);
+    }
+    text.get(start..).unwrap_or_default()
 }
 
 #[cfg(test)]

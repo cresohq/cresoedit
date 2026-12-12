@@ -212,10 +212,42 @@ proptest! {
             })
             .collect();
         let formatted = format_prompt_with_attachments(&prompt, &attachments);
-        prop_assert!(formatted.is_empty() || !formatted.is_empty());
-        for i in 0..attachments.len() {
-            let _ = i;
+        if attachments.is_empty() {
+            prop_assert_eq!(formatted, prompt);
+        } else {
             prop_assert!(formatted.contains("body"));
+        }
+    }
+
+    #[test]
+    fn recent_turns_fit_the_budget_and_keep_the_longest_newest_suffix(
+        texts in prop::collection::vec(".{0,80}", 1..6),
+        budget in 0usize..400,
+    ) {
+        let turns: Vec<(&'static str, &str)> = texts
+            .iter()
+            .enumerate()
+            .map(|(i, text)| (if i % 2 == 0 { "User" } else { "Assistant" }, text.as_str()))
+            .collect();
+        let (selected, truncated) = select_recent_turns(&turns, budget);
+        let cost = |role: &str, text: &str| role.len() + text.len() + 8;
+        let used: usize = selected.iter().map(|&(role, text)| cost(role, text)).sum();
+        prop_assert!(used <= budget);
+        let Some(&(role, newest)) = turns.last() else {
+            return Err(TestCaseError::fail("no turns"));
+        };
+        let max_len = budget.saturating_sub(role.len() + 8);
+        if cost(role, newest) > budget {
+            // The newest turn alone overflows: only its longest fitting suffix is kept.
+            prop_assert!(truncated);
+            prop_assert!(selected.len() <= 1);
+            let kept = selected.last().map_or("", |&(_, text)| text);
+            prop_assert!(newest.ends_with(kept));
+            prop_assert!(kept.len() <= max_len);
+            prop_assert!(kept.len() + 3 >= max_len);
+        } else {
+            prop_assert_eq!(selected.last().copied(), Some((role, newest)));
+            prop_assert_eq!(truncated, selected.len() < turns.len());
         }
     }
 }
@@ -315,4 +347,31 @@ fn keeps_a_leading_slash_command_first_and_appends_context() {
             "{prompt}"
         );
     }
+}
+
+#[test]
+fn handoff_keeps_the_end_of_a_newest_turn_larger_than_the_budget() {
+    let marker = "FINAL-CONCLUSION-MARKER";
+    let answer = format!("{}{marker}", "a".repeat(60_000));
+    let messages = [
+        chat_message(1, ChatMessageRole::User, "Write a long report"),
+        chat_message(2, ChatMessageRole::Assistant, &answer),
+    ];
+    let wire = format_account_switch_handoff(&messages, "continue");
+    assert!(wire.contains(&format!("{marker}\n\n--- end prior conversation ---")));
+    assert!(wire.contains("omitted to fit"));
+    assert!(!wire.contains("Write a long report"));
+    let overhead = "Assistant".len() + 8;
+    assert!(wire.len() > ACCOUNT_SWITCH_HANDOFF_BUDGET - overhead);
+    assert!(wire.len() < ACCOUNT_SWITCH_HANDOFF_BUDGET + 1_000);
+}
+
+#[test]
+fn oversized_newest_turn_is_cut_on_a_char_boundary() {
+    let text = "ä".repeat(30);
+    let turns = [("User", text.as_str())];
+    // 4 + 8 bytes of overhead leaves 15 bytes: the suffix must start on a boundary.
+    let (selected, truncated) = select_recent_turns(&turns, 27);
+    assert!(truncated);
+    assert_eq!(selected, vec![("User", "ä".repeat(7).as_str())]);
 }
