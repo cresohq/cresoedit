@@ -28,3 +28,37 @@ pub(crate) fn write_script(path: &Path, content: &str) -> io::Result<()> {
         )))
     }
 }
+
+/// Returns whether a process with `pid` exists (a zombie that was not reaped yet counts).
+pub(crate) fn process_is_running(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Kills the process `pid` when dropped, so a failing test leaves no agent running.
+#[derive(Debug)]
+pub(crate) struct KillOnDrop(pub(crate) u32);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = Command::new("kill")
+            .args(["-9", &self.0.to_string()])
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+/// Polls until the process `pid` is gone or `timeout` elapsed; returns whether it is gone.
+pub(crate) fn wait_until_gone(pid: u32, timeout: std::time::Duration) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < timeout {
+        if !process_is_running(pid) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    !process_is_running(pid)
+}

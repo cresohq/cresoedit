@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 use super::*;
 
 #[cfg(unix)]
+mod close;
+#[cfg(unix)]
 mod resume;
 
 #[test]
