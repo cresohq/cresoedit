@@ -162,6 +162,7 @@ impl CresoWorkspace {
         self.editors.clear();
         self.image_viewers.clear();
         self.extensions.pdf.clear();
+        self.extensions.videos.clear();
         self.markdown_previews.clear();
         self.tabs.clear();
         self.layout = SplitTree::new();

@@ -148,8 +148,7 @@ impl CresoWorkspace {
             {
                 self.tabs.close_by_id(old);
                 self.editors.remove(&old);
-                self.image_viewers.remove(&old);
-                self.extensions.pdf.remove(old);
+                self.forget_viewers(old);
             }
             self.sync_sidebar_selection_to_active_document();
         } else {
@@ -321,8 +320,7 @@ impl CresoWorkspace {
             if let Some(id) = preview {
                 self.tabs.close_by_id(id);
                 self.editors.remove(&id);
-                self.image_viewers.remove(&id);
-                self.extensions.pdf.remove(id);
+                self.forget_viewers(id);
             }
             // Re-home any tabs from the closed pane into the now-focused pane so nothing is lost.
             let target = self.layout.focused_pane();
@@ -421,8 +419,7 @@ impl CresoWorkspace {
                     {
                         self.tabs.close_by_id(old);
                         self.editors.remove(&old);
-                        self.image_viewers.remove(&old);
-                        self.extensions.pdf.remove(old);
+                        self.forget_viewers(old);
                     }
                 } else {
                     self.layout.open_in_focused(id);
@@ -448,8 +445,7 @@ impl CresoWorkspace {
                         if !self.layout.is_doc_open_anywhere(old) {
                             self.tabs.close_by_id(old);
                             self.editors.remove(&old);
-                            self.image_viewers.remove(&old);
-                            self.extensions.pdf.remove(old);
+                            self.forget_viewers(old);
                         }
                         self.sync_sidebar_selection_to_active_document();
                     }
@@ -492,8 +488,7 @@ impl CresoWorkspace {
         if !self.layout.is_doc_open_anywhere(preview_id) {
             self.tabs.close_by_id(preview_id);
             self.editors.remove(&preview_id);
-            self.image_viewers.remove(&preview_id);
-            self.extensions.pdf.remove(preview_id);
+            self.forget_viewers(preview_id);
         }
         // Dropping a browse tab should also clear its sidebar selection so ops
         // target the permanent file still open in the editor.
@@ -644,8 +639,7 @@ impl CresoWorkspace {
         if let Some(mut slot) = self.editors.remove(&doc_id) {
             crate::inline_edit::discard(&mut slot, cx);
         }
-        self.image_viewers.remove(&doc_id);
-        self.extensions.pdf.remove(doc_id);
+        self.forget_viewers(doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);
         self.saves.forget(doc_id);
         self.forget_unsaved(doc_id, cx);

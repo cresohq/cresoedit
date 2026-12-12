@@ -34,10 +34,11 @@ impl CresoWorkspace {
             self.save_pdf(doc_id, target, close_after, cx);
             return;
         }
+        // Raster images and videos have no text to write: saving would empty the file.
         if self
             .tabs
             .document(doc_id)
-            .is_some_and(|doc| doc.is_image() && !doc.is_svg())
+            .is_some_and(|doc| doc.is_viewer_only() && !doc.is_pdf())
         {
             let _ = close_after;
             return;
@@ -143,7 +144,8 @@ impl CresoWorkspace {
             return;
         }
         self.sync_editor_to_document(doc_id, cx);
-        let Some(doc) = self.tabs.document(doc_id) else {
+        // A video has no text buffer: Save As would write an empty file.
+        let Some(doc) = self.tabs.document(doc_id).filter(|doc| !doc.is_video()) else {
             return;
         };
         let suggested_name = doc.display_name();

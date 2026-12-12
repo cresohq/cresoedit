@@ -109,6 +109,8 @@ impl StatusBarModel {
                     "SVG"
                 } else if doc.is_pdf() {
                     "PDF"
+                } else if doc.is_video() {
+                    "Video"
                 } else if doc.is_image() {
                     "Image"
                 } else {

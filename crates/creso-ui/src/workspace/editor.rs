@@ -107,6 +107,10 @@ impl CresoWorkspace {
             self.attach_pdf_view(doc_id, focus_editor, window, cx);
             return;
         }
+        if doc.is_video() {
+            self.attach_video_view(doc_id, focus_editor, window, cx);
+            return;
+        }
         if doc.is_image() && !doc.is_svg() {
             self.image_viewers.entry(doc_id).or_default();
             if focus_editor {
@@ -651,8 +655,7 @@ impl CresoWorkspace {
             && let Some(slot) = self.editors.get(&doc_id)
         {
             slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-        } else if let Some(view) = active.and_then(|doc_id| self.pdf_view(doc_id)) {
-            let handle = gpui_kit::Focusable::focus_handle(view.read(cx), cx);
+        } else if let Some(handle) = active.and_then(|doc_id| self.viewer_focus(doc_id, cx)) {
             // Keep focus in the tab's own fields (page number, find).
             if !handle.contains_focused(window, cx) {
                 handle.focus(window, cx);

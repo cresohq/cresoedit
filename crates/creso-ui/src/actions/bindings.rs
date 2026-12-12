@@ -27,6 +27,9 @@ use crate::workspace::pdf_view::{
     PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
     PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
 };
+use crate::workspace::video_view::{
+    VIDEO_CONTEXT, VideoSeekBack, VideoSeekForward, VideoToggleMute, VideoTogglePlay,
+};
 
 /// Selectable text outside inputs (Markdown, chat messages).
 const TEXT_VIEW_CONTEXT: &str = "TextView";
@@ -52,6 +55,7 @@ fn styled(key: &'static str, action: impl Action, context: Option<&'static str>)
 /// Bindings without the main modifier: the same keystrokes in every style, registered once.
 pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
     let pdf = Some(PDF_CONTEXT);
+    let video = Some(VIDEO_CONTEXT);
     vec![
         // Modal & Find navigation
         KeyBinding::new("escape", DismissModal, None),
@@ -87,6 +91,12 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("pagedown", PdfPageDown, pdf),
         KeyBinding::new("home", PdfFirstPage, pdf),
         KeyBinding::new("end", PdfLastPage, pdf),
+        // Focused video tab
+        KeyBinding::new("space", VideoTogglePlay, video),
+        KeyBinding::new("k", VideoTogglePlay, video),
+        KeyBinding::new("left", VideoSeekBack, video),
+        KeyBinding::new("right", VideoSeekForward, video),
+        KeyBinding::new("m", VideoToggleMute, video),
     ]
 }
 
