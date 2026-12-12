@@ -13,8 +13,9 @@ use crate::RemoteError;
 use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, PairedDeviceInfo};
 use crate::pilot::{PilotStatusDto, pilot_hints};
 use crate::protocol::{
-    ArchivedChatSnapshot, ChatDetailDto, GitOverviewDto, RemoteCommand, RemoteServerStatus,
-    ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
+    ArchivedChatSnapshot, ChatDetailDto, GitOverviewDto, HostThemeDto, RemoteCommand,
+    RemoteServerStatus, ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto,
+    WorkspaceSnapshot,
 };
 
 /// Capacity of the WebSocket server-event broadcast channel.
@@ -36,6 +37,8 @@ struct RemoteBridgeInner {
     allow_approvals: AtomicBool,
     /// Mirrors the host's Planned messages setting (Settings → Agents).
     planned_messages: AtomicBool,
+    /// Colors of the desktop's active theme, once the desktop sent them.
+    host_theme: RwLock<Option<HostThemeDto>>,
     connected_clients: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
     /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
@@ -61,6 +64,7 @@ impl RemoteBridge {
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
                 planned_messages: AtomicBool::new(true),
+                host_theme: RwLock::new(None),
                 connected_clients: AtomicUsize::new(0),
                 event_tx,
                 revocations: watch::Sender::new(0),
@@ -677,5 +681,6 @@ fn build_notification_hint(
     None
 }
 
+mod host_theme;
 #[cfg(test)]
 mod tests;

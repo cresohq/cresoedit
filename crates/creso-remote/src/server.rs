@@ -412,6 +412,7 @@ async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap)
         allow_approvals: state.bridge.allow_approvals(),
         planned_messages: state.bridge.planned_messages_enabled(),
         host_name: state.bridge.host_name().to_owned(),
+        host_theme: state.bridge.host_theme(),
     })
     .into_response()
 }

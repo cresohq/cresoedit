@@ -236,8 +236,10 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn refresh_appearance(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(scheme_config) = app_state::themes(cx).scheme_config(self.active_theme_id()) {
-            ThemeCatalog::apply_scheme_and_font(&scheme_config, &self.config, window, cx);
+        let themes = app_state::themes(cx);
+        let accent = themes.accent(self.active_theme_id());
+        if let Some(scheme_config) = themes.scheme_config(self.active_theme_id()) {
+            ThemeCatalog::apply_scheme_and_font(&scheme_config, accent, &self.config, window, cx);
         }
         for id in self.editors.keys().copied() {
             self.recolor_editor_gutter(id, cx);

@@ -3,6 +3,8 @@
 
 mod archive;
 mod background;
+mod device;
+mod host_theme;
 mod new_chat;
 mod queue;
 mod schedule;
@@ -21,6 +23,8 @@ pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
 pub use background::{
     BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto, StopBackgroundTaskRequest,
 };
+pub use device::{MeResponse, PairRequest, PairResponse};
+pub use host_theme::{HostThemeDto, is_hex_color};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
 };
@@ -309,43 +313,6 @@ pub struct WorkspaceSnapshot {
     pub providers: Vec<ProviderOptionDto>,
 }
 
-/// Response returned by `GET /api/v1/me`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MeResponse {
-    /// Protocol version (`1`).
-    pub api_version: u32,
-    /// Authenticated device ID.
-    pub device_id: String,
-    /// Authenticated device display label.
-    pub device_label: String,
-    /// Whether remote permission/plan approvals are permitted by host settings.
-    pub allow_approvals: bool,
-    /// Whether the host's Planned messages setting allows planning prompts for later.
-    pub planned_messages: bool,
-    /// Host machine display name.
-    pub host_name: String,
-}
-
-/// Request payload for `POST /api/v1/pair`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PairRequest {
-    /// Short-lived one-time pairing code displayed in CresoEdit.
-    pub code: String,
-    /// Optional friendly device name (e.g. `"Pixel 9"`).
-    pub device_label: Option<String>,
-}
-
-/// Response payload for `POST /api/v1/pair`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PairResponse {
-    /// Newly issued device ID.
-    pub device_id: String,
-    /// Stored device display label.
-    pub device_label: String,
-    /// Raw bearer token (primarily for native apps; browsers also receive an `HttpOnly` cookie).
-    pub token: String,
-}
-
 /// Response payload for `GET /api/v1/workspaces/{id}/chats`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceChatsResponse {
@@ -460,6 +427,11 @@ pub enum ServerEvent {
         allow_approvals: bool,
         /// Whether planning prompts for later is allowed.
         planned_messages: bool,
+    },
+    /// The desktop switched to another color theme.
+    HostThemeUpdated {
+        /// Colors of the new theme.
+        theme: HostThemeDto,
     },
     /// Command rejected or failed.
     CommandError {

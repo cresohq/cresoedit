@@ -35,14 +35,14 @@ pub use pilot::{
 pub use protocol::{
     API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, BackgroundTaskDto,
     BackgroundTaskStateDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto, ClientWsCommand,
-    CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto, MeResponse,
-    ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderModelsDto,
+    CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto, HostThemeDto,
+    MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderModelsDto,
     ProviderModelsReply, ProviderOptionDto, QueuedPromptDto, QueuedPromptEditError,
     QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SchedulePromptError, SchedulePromptReply,
     SchedulePromptRequest, ScheduledPromptDto, SendPromptRequest, ServerEvent,
     SetConfigOptionRequest, StopBackgroundTaskRequest, ThinkingOptionDto, WorkspaceChatsResponse,
-    WorkspaceOverviewDto, WorkspaceSnapshot, workspace_id_for_path,
+    WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
