@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Read aloud no longer loads espeak-ng data from a folder named `espeak-ng-data` in the directory CresoEdit was started from (for example `cresoedit .` inside a cloned repository). It always uses the data that ships with the app, so such a folder can no longer break or change the voices.
 - Downloading a Local Whisper model or a Piper voice no longer fails after 10 minutes on slow connections: a download that keeps receiving data runs until it is done, and only one that stops receiving data for 30 seconds is cancelled. A failed download no longer leaves a partial file of up to 190 MB in the models folder, and downloading the same model twice at once no longer breaks both downloads.
 
 ## 2.8.1

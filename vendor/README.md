@@ -6,6 +6,37 @@ the anti-shortcut audit do not apply to them. Keep every change minimal, marked 
 `CresoEdit patch` comment, and listed here, so the crate can be re-synced with (or upstreamed to)
 a newer release.
 
+## `espeak-rs` 0.2.0 (`thewh1teagle/piper-rs`, MIT)
+
+Safe bindings to espeak-ng, which phonemizes text for the Piper read-aloud voices
+(`crates/creso-speech/src/piper/phonemize.rs`). Files that differ from the published crate:
+
+| File | Change |
+|---|---|
+| `src/lib.rs` (`init_with_data_dir`) | New: initializes espeak-ng with an explicit data directory (the folder that holds `espeak-ng-data`), or espeak-ng's own defaults for `None`, without any lookup. CresoEdit passes the executable's folder when the data is there (`crates/creso-speech/src/piper/espeak_data.rs`). |
+| `src/lib.rs` (`locate_espeak_data`) | The implicit lookup of `text_to_phonemes` no longer searches the current working directory, only `$PIPER_ESPEAKNG_DATA_DIRECTORY` and the executable's folder. |
+
+**Why:** upstream looked for `espeak-ng-data` in the working directory before the executable's
+folder. Starting CresoEdit inside a folder with such a directory (`cresoedit .` in a cloned
+repository) made espeak-ng's C code parse those untrusted phoneme tables and dictionaries, and
+broke read-aloud for the rest of the session (#225). Exporting `PIPER_ESPEAKNG_DATA_DIRECTORY` is
+not an option: `std::env::set_var` is `unsafe` in edition 2024.
+
+**Testing:** `crates/creso-speech/tests/espeak_working_dir.rs` phonemizes with an empty
+`espeak-ng-data` folder in the working directory; it fails with the upstream lookup.
+
+```bash
+cargo test --locked -p creso-speech
+```
+
+By hand: read aloud works in the macOS bundle and the Linux packages, also when started from a
+folder that contains an empty `espeak-ng-data` directory.
+
+**Upgrading:** copy the new release over `vendor/espeak-rs` (without `Cargo.lock`, `.cargo-ok`,
+`.cargo_vcs_info.json`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
+If the new release takes an explicit data path and no longer searches the working directory,
+delete the directory, the `[patch.crates-io]` entry, the `exclude` entry and this section instead.
+
 ## `gpui-base` 0.12.0 (`longbridge/gpui-kit`, Apache-2.0)
 
 Files that differ from the published crate:

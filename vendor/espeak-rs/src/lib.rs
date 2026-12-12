@@ -1,7 +1,7 @@
 use std::env;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::mem;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
 
@@ -23,8 +23,25 @@ pub type ESpeakResult<T> = Result<T, ESpeakError>;
 
 static ESPEAK_INIT: OnceLock<ESpeakResult<()>> = OnceLock::new();
 
+/// Initializes espeak-ng with an explicit data directory, the folder that contains
+/// `espeak-ng-data` (CresoEdit patch).
+///
+/// `None` lets espeak-ng use its own defaults (`$ESPEAK_DATA_PATH`, `~/espeak-ng-data`,
+/// then the location it was built for). Neither form searches
+/// `$PIPER_ESPEAKNG_DATA_DIRECTORY`, the working directory, or the executable's folder.
+/// Only the first initialization counts: later calls (and [`text_to_phonemes`])
+/// return its result.
+pub fn init_with_data_dir(data_dir: Option<&Path>) -> ESpeakResult<()> {
+    ESPEAK_INIT
+        .get_or_init(|| init_espeak_at(data_dir.map(Path::to_path_buf)))
+        .clone()
+}
+
 fn init_espeak() -> ESpeakResult<()> {
-    let data_dir = locate_espeak_data();
+    init_espeak_at(locate_espeak_data())
+}
+
+fn init_espeak_at(data_dir: Option<PathBuf>) -> ESpeakResult<()> {
     // Keep the CString alive until after Initialize returns.
     let path_cstr = data_dir
         .as_ref()
@@ -58,13 +75,10 @@ fn locate_espeak_data() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    // 2. Current working directory
-    if let Ok(cwd) = env::current_dir() {
-        if cwd.join(ESPEAKNG_DATA_DIR_NAME).exists() {
-            return Some(cwd);
-        }
-    }
-    // 3. Directory of the current executable
+    // CresoEdit patch: the current working directory is never searched. Starting the
+    // program inside a folder with an `espeak-ng-data` directory (a cloned repository)
+    // would make espeak-ng parse those untrusted files.
+    // 2. Directory of the current executable
     if let Ok(exe) = env::current_exe() {
         if let Some(dir) = exe.parent() {
             if dir.join(ESPEAKNG_DATA_DIR_NAME).exists() {
