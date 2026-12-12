@@ -104,3 +104,6 @@ fn main() -> Result<()> {
     creso_ui::run(loaded)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

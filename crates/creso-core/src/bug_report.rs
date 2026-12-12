@@ -113,9 +113,13 @@ fn app_event(line: &str) -> Option<String> {
     let (crate_name, _) = target.split_once("::").unwrap_or((target, ""));
     let area = match crate_name {
         "creso_ui" => "UI",
-        "creso_app" | "creso_core" => "App",
+        "cresoedit" | "creso_app" | "creso_core" => "App",
         "creso_agents" => "Agents",
         "creso_git" => "Git",
+        "creso_github" => "GitHub",
+        "creso_history" => "History",
+        "creso_pilot" => "Pilot",
+        "creso_update" => "Updates",
         "creso_projects" => "Projects",
         "creso_terminal" => "Terminal",
         "creso_speech" => "Speech",
@@ -218,92 +222,4 @@ fn source_location(line: &str) -> Option<&str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exports_known_events_without_log_fields() {
-        let event = "2026-12-02T10:20:30.123Z  WARN creso_agents::protocol::jsonrpc: Unrecognized JSON-RPC frame payload=secret-token";
-        assert_eq!(
-            app_event(event).as_deref(),
-            Some("2026-12-02T10:20:30.123Z WARN Agents — Unrecognized JSON-RPC frame")
-        );
-        assert_eq!(
-            app_event("2026-12-02T10:20:30Z ERROR creso_ui::unknown: /Users/private/project")
-                .as_deref(),
-            Some("2026-12-02T10:20:30Z ERROR UI")
-        );
-        assert_eq!(
-            app_event("secret-token ERROR creso_ui: Atomic save failed"),
-            None
-        );
-        assert_eq!(
-            app_event("2026-12-02T10:20:30Z DEBUG creso_ui: Atomic save failed"),
-            None
-        );
-    }
-
-    #[test]
-    fn bounds_summary_and_includes_crash_only_on_request() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let older = "2026-12-01T10:20:30Z WARN creso_git: Previous day\n";
-        let newer = "2026-12-02T10:20:30Z WARN creso_ui: New day\n";
-        fs::write(tmp.path().join("cresoedit.log.2026-12-01"), older)?;
-        fs::write(
-            tmp.path().join("cresoedit.log.2026-12-02"),
-            newer.repeat(MAX_EVENTS - 1),
-        )?;
-        fs::write(tmp.path().join("cresoedit.log.backup"), newer)?;
-        let crash = tmp.path().join("last-crash.log");
-        fs::write(
-            &crash,
-            "=== CresoEdit crash @ unix=123 ===\nlocation=crates/creso-app/src/main.rs:22:13\nsecret payload",
-        )?;
-
-        let log_summary = diagnostics_in(tmp.path(), None).unwrap_or_default();
-        assert!(log_summary.contains("2026-12-01T10:20:30Z WARN Git"));
-        assert_eq!(log_summary.matches(" WARN ").count(), MAX_EVENTS);
-        assert!(!log_summary.contains("panic"));
-
-        fs::write(
-            tmp.path().join("cresoedit.log.2026-12-02"),
-            newer.repeat(MAX_EVENTS + 1),
-        )?;
-        let crash_report = diagnostics_in(tmp.path(), Some(&crash)).unwrap_or_default();
-        assert!(
-            crash_report
-                .contains("CresoEdit panic (Unix time 123), source `creso-app/src/main.rs:22:13`")
-        );
-        assert!(!crash_report.contains("secret payload"));
-        assert!(!crash_report.contains(" WARN Git"));
-        assert_eq!(crash_report.matches(" WARN ").count(), MAX_EVENTS);
-        Ok(())
-    }
-
-    #[test]
-    fn crash_summary_omits_absolute_or_unrecognized_paths() {
-        let header = "=== CresoEdit crash @ unix=123 ===";
-        for location in [
-            "/Users/name/.cargo/registry/src/dependency/lib.rs:22:13",
-            "crates/creso-app/src/../../private.rs:22:13",
-        ] {
-            let log = format!("{header}\nlocation={location}\nprivate panic message");
-            assert_eq!(
-                crash_summary(&log).as_deref(),
-                Some("CresoEdit panic (Unix time 123)")
-            );
-        }
-    }
-
-    #[test]
-    fn log_tail_discards_partial_lines() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let file = tmp.path().join("log");
-        fs::write(&file, "first line\nlog line\n")?;
-        assert_eq!(read_log(&file, 9, true)?, "log line\n");
-        assert_eq!(read_log(&file, 11, true)?, "log line\n");
-        assert_eq!(read_log(&file, 7, true)?, "");
-        assert_eq!(read_log(&file, 5, false)?, "first");
-        Ok(())
-    }
-}
+mod tests;
