@@ -9,8 +9,6 @@ use std::time::Duration;
 
 use async_channel::Sender;
 use serde::Deserialize;
-use tracing::{debug, warn};
-use wait_timeout::ChildExt;
 
 use crate::lossy_lines::lossy_lines;
 use crate::{
@@ -147,10 +145,12 @@ mod claude_install;
 mod detection_tests;
 mod login_input;
 mod pi_install;
+mod probe;
 mod update_check;
 mod update_command;
 
 use claude_install::is_direct_claude_cli;
+use probe::{run_probe_command, run_probe_with_exit};
 use update_check::enrich_update_availability;
 
 pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli};
@@ -496,64 +496,6 @@ fn build_cli_command(
         cmd.env(k, v);
     }
     cmd
-}
-
-fn run_probe_command(
-    binary: &Path,
-    args: &[&str],
-    env_overrides: &[(String, String)],
-) -> Result<String, String> {
-    run_probe_with_exit(binary, args, env_overrides, None)
-}
-
-fn run_probe_with_exit(
-    binary: &Path,
-    args: &[&str],
-    env_overrides: &[(String, String)],
-    accepted_exit: Option<i32>,
-) -> Result<String, String> {
-    let mut cmd = build_cli_command(binary, args, false, env_overrides);
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|err| format!("failed to launch {}: {err}", binary.display()))?;
-
-    match child.wait_timeout(PROBE_TIMEOUT) {
-        Ok(Some(status)) => {
-            let output = child
-                .wait_with_output()
-                .map_err(|err| format!("failed to read output: {err}"))?;
-            let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-            if status.success() || accepted_exit.is_some_and(|code| status.code() == Some(code)) {
-                Ok(if stdout.trim().is_empty() {
-                    stderr
-                } else {
-                    stdout
-                })
-            } else {
-                let err_line = stderr
-                    .lines()
-                    .chain(stdout.lines())
-                    .map(str::trim)
-                    .find(|l| !l.is_empty())
-                    .unwrap_or("non-zero exit");
-                debug!(binary = %binary.display(), args = ?args, err = err_line, "CLI probe failed");
-                Err(err_line.to_owned())
-            }
-        }
-        Ok(None) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            warn!(binary = %binary.display(), "CLI probe timed out");
-            Err(String::from("Timed out"))
-        }
-        Err(err) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            Err(format!("probe error: {err}"))
-        }
-    }
 }
 
 fn is_executable_file(path: &Path) -> bool {
