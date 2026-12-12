@@ -1,14 +1,14 @@
 //! Persistent multi-account profile store and binary overrides (`agents.json`).
 //!
-//! Format version [`SCHEMA_VERSION`] is required. Corrupt or unsupported files are backed up and
-//! replaced with defaults. Entries of providers this build does not know are kept (see
-//! `foreign`).
+//! Format version [`SCHEMA_VERSION`] is required. Unreadable, corrupt, or unsupported files are
+//! backed up and replaced with defaults (see `storage`). Entries of providers this build does not
+//! know are kept (see `foreign`).
 
 mod foreign;
+mod storage;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -136,31 +136,28 @@ impl AgentProfilesConfig {
             .join("agent-profiles")
     }
 
-    /// Loads configuration from `path`, falling back cleanly to defaults if missing or unreadable.
+    /// Loads configuration from `path`, falling back to defaults if it is missing or unusable.
+    ///
+    /// A file that exists but cannot be read or parsed is kept as an `agents-recovery*.json`
+    /// backup next to it first, so the next save does not overwrite the user's settings.
     pub fn load_from(path: &Path) -> Self {
-        let mut config = fs::read_to_string(path).map_or_else(
-            |_| Self::default(),
-            |raw| match Self::parse(&raw) {
-                Ok(config) => config,
-                Err(err) => {
-                    if let Err(backup_err) =
-                        preserve_unreadable(path, raw.as_bytes(), "agents-recovery")
-                    {
-                        warn!(
-                            path = %path.display(),
-                            ?backup_err,
-                            "Failed to preserve unreadable agents.json"
-                        );
-                    }
+        let mut config = storage::read(path).map_or_else(Self::default, |raw| {
+            Self::parse(&raw).unwrap_or_else(|err| {
+                if let Err(backup_err) = storage::preserve_unreadable(path, raw.as_bytes()) {
                     warn!(
                         path = %path.display(),
-                        error = %err,
-                        "Failed to parse agents.json; using defaults"
+                        ?backup_err,
+                        "Failed to preserve unreadable agents.json"
                     );
-                    Self::default()
                 }
-            },
-        );
+                warn!(
+                    path = %path.display(),
+                    error = %err,
+                    "Failed to parse agents.json; using defaults"
+                );
+                Self::default()
+            })
+        });
         config.ensure_defaults();
         config
     }
@@ -190,9 +187,6 @@ impl AgentProfilesConfig {
     ///
     /// Returns [`AgentError::Io`] or [`AgentError::Json`] if writing fails.
     pub fn save_to(&self, path: &Path) -> Result<(), AgentError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         let serialized = if self.foreign.is_null() {
@@ -203,10 +197,7 @@ impl AgentProfilesConfig {
             foreign::merge(&mut value, &self.foreign, default_replaced);
             serde_json::to_string_pretty(&value)?
         };
-        let temp_path = path.with_extension("json.tmp");
-        fs::write(&temp_path, serialized)?;
-        fs::rename(&temp_path, path)?;
-        Ok(())
+        storage::write_atomically(path, serialized.as_bytes())
     }
 
     /// Persists the configuration to the platform default path.
@@ -651,22 +642,6 @@ fn sanitize_slug(label: &str) -> String {
     } else {
         trimmed.to_owned()
     }
-}
-
-fn preserve_unreadable(path: &Path, raw: &[u8], prefix: &str) -> Result<(), AgentError> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut backup = tempfile::Builder::new()
-        .prefix(prefix)
-        .suffix(".json")
-        .tempfile_in(parent)?;
-    backup.write_all(raw)?;
-    backup.as_file().sync_all()?;
-    let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-    warn!(path = %backup_path.display(), "Preserved unreadable agents.json");
-    Ok(())
 }
 
 #[cfg(test)]

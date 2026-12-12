@@ -92,6 +92,22 @@ fn codex_network_access_defaults_on_and_persists() -> Result<(), AgentError> {
     Ok(())
 }
 
+/// `agents-recovery*.json` backups next to `agents.json` in `dir`.
+fn recovery_backups(dir: &Path) -> Result<Vec<PathBuf>, AgentError> {
+    let mut backups = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(storage::RECOVERY_PREFIX)
+        {
+            backups.push(entry.path());
+        }
+    }
+    Ok(backups)
+}
+
 #[test]
 fn unsupported_schema_is_backed_up_and_replaced_with_defaults() -> Result<(), AgentError> {
     let temp = tempfile::tempdir()?;
@@ -99,16 +115,122 @@ fn unsupported_schema_is_backed_up_and_replaced_with_defaults() -> Result<(), Ag
     std::fs::write(&path, r#"{"schema_version":9,"default_provider":"codex"}"#)?;
     let recovered = AgentProfilesConfig::load_from(&path);
     assert_eq!(recovered.schema_version, SCHEMA_VERSION);
-    let backups = std::fs::read_dir(temp.path())?
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("agents-recovery")
+    assert_eq!(recovery_backups(temp.path())?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn missing_file_yields_defaults_without_backup() -> Result<(), AgentError> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    let config = AgentProfilesConfig::load_from(&path);
+    assert_eq!(config, AgentProfilesConfig::default());
+    assert_eq!(std::fs::read_dir(temp.path())?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn invalid_utf8_is_backed_up_and_replaced_with_defaults() -> Result<(), AgentError> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    let raw = b"{\"schema_version\":1,\"default_provider\":\"codex\",\"x\":\"\xff\xfe\"}";
+    std::fs::write(&path, raw)?;
+
+    let config = AgentProfilesConfig::load_from(&path);
+    assert_eq!(config.default_provider, FALLBACK_DEFAULT_PROVIDER);
+    let backups = recovery_backups(temp.path())?;
+    assert_eq!(backups.len(), 1);
+    for backup in &backups {
+        assert_eq!(std::fs::read(backup)?, raw);
+    }
+    Ok(())
+}
+
+/// Regression test for #254: a file that cannot be read was silently replaced by the next save.
+#[cfg(unix)]
+#[test]
+fn unreadable_file_is_moved_aside_before_defaults_are_saved() -> Result<(), AgentError> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    let raw = r#"{"schema_version":1,"default_provider":"codex"}"#;
+    std::fs::write(&path, raw)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000))?;
+    if std::fs::read(&path).is_ok() {
+        // Running as root: permissions do not block reads, so there is nothing to test.
+        return Ok(());
+    }
+
+    let config = AgentProfilesConfig::load_from(&path);
+    assert_eq!(config.default_provider, FALLBACK_DEFAULT_PROVIDER);
+    assert!(std::fs::symlink_metadata(&path).is_err());
+    config.save_to(&path)?;
+
+    let backups = recovery_backups(temp.path())?;
+    assert_eq!(backups.len(), 1);
+    for backup in &backups {
+        std::fs::set_permissions(backup, std::fs::Permissions::from_mode(0o600))?;
+        assert_eq!(std::fs::read_to_string(backup)?, raw);
+    }
+    Ok(())
+}
+
+#[test]
+fn save_writes_through_unique_temp_file() -> Result<(), AgentError> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    // The old fixed temp name is taken, which made every save fail.
+    std::fs::create_dir(temp.path().join("agents.json.tmp"))?;
+
+    let config = AgentProfilesConfig {
+        default_provider: ProviderId::Codex,
+        ..AgentProfilesConfig::default()
+    };
+    config.save_to(&path)?;
+
+    assert_eq!(
+        AgentProfilesConfig::load_from(&path).default_provider,
+        ProviderId::Codex
+    );
+    // Nothing but the saved file and the pre-existing directory is left behind.
+    assert_eq!(std::fs::read_dir(temp.path())?.count(), 2);
+    Ok(())
+}
+
+#[test]
+fn concurrent_saves_never_leave_a_mixed_file() -> Result<(), AgentError> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    let writers: Vec<_> = [ProviderId::Codex, ProviderId::Claude]
+        .into_iter()
+        .map(|provider| {
+            let path = path.clone();
+            std::thread::spawn(move || -> Result<(), AgentError> {
+                let mut config = AgentProfilesConfig {
+                    default_provider: provider,
+                    ..AgentProfilesConfig::default()
+                };
+                config
+                    .custom_binaries
+                    .insert(provider, PathBuf::from("x".repeat(4096)));
+                for _ in 0..25 {
+                    config.save_to(&path)?;
+                }
+                Ok(())
+            })
         })
-        .count();
-    assert_eq!(backups, 1);
+        .collect();
+    for writer in writers {
+        writer
+            .join()
+            .map_err(|_| AgentError::Io(std::io::Error::other("writer panicked")))??;
+    }
+
+    let saved = AgentProfilesConfig::parse(&std::fs::read_to_string(&path)?)?;
+    assert!(saved.custom_binaries.contains_key(&saved.default_provider));
+    assert_eq!(saved.custom_binaries.len(), 1);
+    assert_eq!(std::fs::read_dir(temp.path())?.count(), 1);
     Ok(())
 }
 
