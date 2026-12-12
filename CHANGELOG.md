@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- Building CresoEdit on Linux no longer needs OpenSSL (`libssl-dev` on Debian and Ubuntu): the build-time download of ONNX Runtime for Read aloud now uses the same built-in TLS as the rest of CresoEdit.
 - A restored agent chat no longer gets stuck when the agent asks for permission or quits while the chat is being reopened. The permission prompt now shows up in the chat, and an agent that quits shows an error (with the exit code and its last error output) instead of a chat that looks connected until the next message fails.
 - An `agents.json` that CresoEdit cannot read (for example because of its file permissions, a disk error, or bytes that are not valid UTF-8) no longer gets overwritten with default agent settings on the next save. The file is kept next to it as `agents-recovery….json` with a warning in the log, so profiles, custom CLI paths, and per-project approval modes can be restored from it. Saving agent settings from two CresoEdit windows or processes at once can also no longer leave a mixed, broken file.
 - On a shared Linux machine, another user can no longer plant agent settings, hooks, or instructions that the agent CLIs pick up when CresoEdit fetches their model lists. The model check now runs in a private folder in your own cache (`~/Library/Caches/cresoedit/model-probe` on macOS, `~/.cache/cresoedit/model-probe` on Linux) instead of a shared folder in `/tmp`, and a folder there that belongs to someone else or is open to others is never used.

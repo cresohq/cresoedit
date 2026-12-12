@@ -18,7 +18,7 @@ accepted = [
     "Zlib",
 ]
 ignore-dev-dependencies = true
-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+targets = ["aarch64-apple-darwin"]
 
 # espeak-rs-sys declares MIT but links the GPL-3.0-or-later espeak-ng sources it bundles.
 [espeak-rs-sys.clarify]
