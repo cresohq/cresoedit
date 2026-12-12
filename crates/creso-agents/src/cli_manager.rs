@@ -46,7 +46,7 @@ fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
 }
 
 /// Probes a single provider CLI and returns its installation and version status.
-pub fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
+pub(crate) fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
     let custom_matched = custom_override.is_some_and(is_executable_file);
     if let Some(binary) = resolve_override(provider, custom_override) {
         return probe_detected_cli(provider, Some(binary), custom_matched);
@@ -156,7 +156,8 @@ use update_check::enrich_update_availability;
 pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli};
 pub use login_input::AccountLogin;
 pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
-pub use update_command::{infer_install_method, update_shell_command};
+pub(crate) use update_command::infer_install_method;
+pub use update_command::update_shell_command;
 
 /// Probes all built-in CLI providers in order.
 pub fn detect_all_clis(custom_binaries: &BTreeMap<ProviderId, PathBuf>) -> Vec<CliStatus> {
@@ -362,7 +363,10 @@ fn parse_claude_account_hint(output: &str) -> Result<Option<String>, String> {
 
 /// Queries available models from `agent models` as a supplement when Cursor ACP doesn't return
 /// model options yet.
-pub fn probe_cursor_models(binary_path: &Path, profile: Option<&AccountProfile>) -> Vec<ModelInfo> {
+pub(crate) fn probe_cursor_models(
+    binary_path: &Path,
+    profile: Option<&AccountProfile>,
+) -> Vec<ModelInfo> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
     let Ok(output) = run_probe_command(binary_path, &["models"], &env_overrides) else {
         return Vec::new();

@@ -25,7 +25,7 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
     assert!(first_rx.is_empty());
     hub.close_session(2);
     assert!(matches!(second_rx.try_recv()?, SessionCommand::Close));
-    assert_eq!(hub.active_count(), 1);
+    assert_eq!(hub.sessions.len(), 1);
     assert!(matches!(
         hub.cancel_turn(2),
         Err(AgentError::UnknownSession(2))
@@ -33,7 +33,7 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
 
     hub.shutdown_all();
     assert!(matches!(first_rx.try_recv()?, SessionCommand::Close));
-    assert_eq!(hub.active_count(), 0);
+    assert_eq!(hub.sessions.len(), 0);
     Ok(())
 }
 

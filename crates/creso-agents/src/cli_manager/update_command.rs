@@ -22,7 +22,7 @@ const SYSTEM_PACKAGE_PREFIXES: [&str; 10] = [
 ];
 
 /// Infers how a CLI binary was installed based on its canonical path.
-pub fn infer_install_method(path: &Path, is_custom: bool) -> InstallMethod {
+pub(crate) fn infer_install_method(path: &Path, is_custom: bool) -> InstallMethod {
     if is_custom {
         return InstallMethod::Custom;
     }

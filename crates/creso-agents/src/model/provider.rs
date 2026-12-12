@@ -71,21 +71,6 @@ impl ProviderId {
         }
     }
 
-    /// Compact 2-3 character badge shown in dense agent tabs.
-    pub const fn short_badge(self) -> &'static str {
-        match self {
-            Self::Antigravity => "AGY",
-            Self::Codex => "CDX",
-            Self::Cursor => "CUR",
-            Self::Claude => "CLD",
-            Self::OpenCode => "OC",
-            Self::Pi => "PI",
-            Self::Copilot => "CP",
-            Self::Qwen => "QW",
-            Self::Grok => "GRK",
-        }
-    }
-
     /// Candidate binary executable names searched on `PATH` and standard install folders.
     pub const fn binary_names(self) -> &'static [&'static str] {
         match self {
@@ -207,21 +192,6 @@ impl ProviderId {
                 | Self::Copilot
                 | Self::Grok
         )
-    }
-
-    /// Web dashboard URL where the user can inspect full billing and usage details.
-    pub const fn usage_dashboard_url(self) -> &'static str {
-        match self {
-            Self::Antigravity => "https://antigravity.google",
-            Self::Codex => "https://chatgpt.com/codex/settings/usage",
-            Self::Cursor => "https://cursor.com/dashboard?tab=usage",
-            Self::Claude => "https://claude.ai/settings/usage",
-            Self::OpenCode => "https://opencode.ai/docs/cli/providers/",
-            Self::Pi => "https://pi.dev/",
-            Self::Copilot => "https://github.com/settings/copilot",
-            Self::Qwen => "https://github.com/QwenLM/qwen-code",
-            Self::Grok => "https://console.x.ai",
-        }
     }
 
     /// Returns the provider whose stored identifier ([`Self::as_str`]) is exactly `key`.
@@ -358,14 +328,13 @@ mod tests {
     }
 
     #[test]
-    fn new_providers_have_names_badges_and_profile_homes() {
-        for (provider, name, badge, home) in [
-            (ProviderId::Copilot, "Copilot", "CP", "COPILOT_HOME"),
-            (ProviderId::Qwen, "Qwen Code", "QW", "QWEN_HOME"),
-            (ProviderId::Grok, "Grok", "GRK", "GROK_HOME"),
+    fn new_providers_have_names_and_profile_homes() {
+        for (provider, name, home) in [
+            (ProviderId::Copilot, "Copilot", "COPILOT_HOME"),
+            (ProviderId::Qwen, "Qwen Code", "QWEN_HOME"),
+            (ProviderId::Grok, "Grok", "GROK_HOME"),
         ] {
             assert_eq!(provider.display_name(), name);
-            assert_eq!(provider.short_badge(), badge);
             assert_eq!(provider.profile_env_var(), Some(home));
             assert_eq!(provider.protocol_label(), "ACP (JSON-RPC 2.0)");
         }

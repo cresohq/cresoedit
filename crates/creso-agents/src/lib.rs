@@ -22,17 +22,15 @@ mod rewind;
 mod test_support;
 
 pub use chat_store::{
-    ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS,
-    SCHEMA_VERSION as CHAT_STORE_SCHEMA_VERSION, SearchMessage, StoredChat, StoredPromptQueue,
-    WorkspaceChatStore, clamp_chat_title,
+    ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, SearchMessage, StoredChat,
+    StoredPromptQueue, WorkspaceChatStore, clamp_chat_title,
 };
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
-    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, PI_CLI_DETECTED_DETAIL, detect_all_clis, detect_cli,
-    find_standalone_claude_cli, find_standalone_pi_cli, infer_install_method, probe_account_hint,
-    probe_cursor_models, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
-    update_shell_command,
+    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, PI_CLI_DETECTED_DETAIL, detect_all_clis,
+    find_standalone_claude_cli, find_standalone_pi_cli, probe_account_hint, resolve_binary,
+    spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
 };
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
@@ -58,13 +56,9 @@ pub use model::{
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use oneshot::{
-    CODEX_FAST_MODEL, is_fast_model_label, oneshot_low_effort_config, oneshot_model_choice,
-    pick_fast_oneshot_model,
+    CODEX_FAST_MODEL, oneshot_low_effort_config, oneshot_model_choice, pick_fast_oneshot_model,
 };
-pub use profiles::{
-    AgentProfilesConfig, ChatProfile, SCHEMA_VERSION as PROFILES_SCHEMA_VERSION,
-    WorkspaceAgentPrefs,
-};
+pub use profiles::{AgentProfilesConfig, ChatProfile, WorkspaceAgentPrefs};
 pub use prompt_format::format_history_handoff;
 pub use quota::QuotaProbeSpec;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};
