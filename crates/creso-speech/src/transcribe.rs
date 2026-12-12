@@ -141,6 +141,13 @@ mod tests {
             SpeechLanguage::English
         );
         assert_eq!(SpeechLanguage::from_locale(None), SpeechLanguage::Auto);
+        assert_eq!(
+            SpeechLanguage::from_locale(Some("fr-FR")),
+            SpeechLanguage::Auto
+        );
+        assert_eq!(SpeechLanguage::German.whisper_code(), Some("de"));
+        assert_eq!(SpeechLanguage::English.whisper_code(), Some("en"));
+        assert_eq!(SpeechLanguage::Auto.whisper_code(), None);
     }
 
     #[test]

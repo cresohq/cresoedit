@@ -50,9 +50,9 @@ impl TtsModelSpec {
 use std::sync::OnceLock;
 
 /// German voice, preselected when the system language is German.
-pub const GERMAN_TTS_MODEL_ID: &str = "de-thorsten-medium";
+pub(crate) const GERMAN_TTS_MODEL_ID: &str = "de-thorsten-medium";
 /// English voice, preselected for every other system language.
-pub const ENGLISH_TTS_MODEL_ID: &str = "en-lessac-medium";
+pub(crate) const ENGLISH_TTS_MODEL_ID: &str = "en-lessac-medium";
 
 /// Voices offered in Settings → Speech → Read aloud.
 pub const TTS_MODELS: &[TtsModelSpec] = &[
@@ -109,7 +109,7 @@ pub fn tts_model_spec(id: &str) -> Option<&'static TtsModelSpec> {
 /// Voice for a BCP-47 or POSIX locale (`de-DE`, `de_AT.UTF-8`): German for
 /// German, English for everything else and for an unknown locale.
 #[must_use]
-pub fn default_tts_model_for_locale(locale: Option<&str>) -> &'static str {
+pub(crate) fn default_tts_model_for_locale(locale: Option<&str>) -> &'static str {
     let language = locale
         .and_then(|tag| tag.split(['-', '_', '.', '@']).next())
         .map(str::to_ascii_lowercase);
@@ -121,7 +121,7 @@ pub fn default_tts_model_for_locale(locale: Option<&str>) -> &'static str {
 
 /// Voice matching the system language, looked up once per process.
 #[must_use]
-pub fn system_default_tts_model() -> &'static str {
+pub(crate) fn system_default_tts_model() -> &'static str {
     static DEFAULT: OnceLock<&'static str> = OnceLock::new();
     DEFAULT.get_or_init(|| default_tts_model_for_locale(sys_locale::get_locale().as_deref()))
 }
