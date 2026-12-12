@@ -7,8 +7,7 @@ use tracing::debug;
 use crate::protocol::tool_output_preview;
 use crate::{
     AgentEvent, LocalSessionId, ModelInfo, PermissionOption, PermissionOptionKind,
-    PermissionRequest, ProviderId, SessionSummary, ToolCallInfo, ToolCallStatus, UsageSnapshot,
-    UsageWindow,
+    PermissionRequest, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow,
 };
 
 pub(super) fn map_notification(
@@ -378,38 +377,6 @@ pub(super) fn apply_codex_token_usage(params: &Value, usage: &mut UsageSnapshot)
     {
         usage.context_window_tokens = Some(ctx);
     }
-}
-
-pub(super) fn parse_codex_threads(val: &Value, profile_id: Option<&str>) -> Vec<SessionSummary> {
-    let Some(arr) = val
-        .get("data")
-        .or_else(|| val.get("threads"))
-        .and_then(Value::as_array)
-    else {
-        return Vec::new();
-    };
-    arr.iter()
-        .filter_map(|item| {
-            let session_id = item.get("id").and_then(Value::as_str)?.to_owned();
-            let title = thread_name(item)
-                .or_else(|| name_field(item, "preview"))
-                .unwrap_or("Codex thread")
-                .to_owned();
-            let cwd = item.get("cwd").and_then(Value::as_str).map(PathBuf::from);
-            let updated_at = item
-                .get("updatedAt")
-                .or_else(|| item.get("updated_at"))
-                .map(|v| v.as_str().map_or_else(|| v.to_string(), ToOwned::to_owned));
-            Some(SessionSummary {
-                session_id,
-                provider: ProviderId::Codex,
-                profile_id: profile_id.map(ToOwned::to_owned),
-                title,
-                cwd,
-                updated_at,
-            })
-        })
-        .collect()
 }
 
 fn item_type(params: &Value) -> Option<&str> {

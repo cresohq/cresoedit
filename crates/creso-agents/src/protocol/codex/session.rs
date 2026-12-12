@@ -16,8 +16,7 @@ use tracing::warn;
 use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
     apply_codex_token_usage, map_notification, map_permission_request, name_field,
-    parse_codex_account, parse_codex_models, parse_codex_rate_limits, parse_codex_threads,
-    thread_name,
+    parse_codex_account, parse_codex_models, parse_codex_rate_limits, thread_name,
 };
 use super::models::codex_effort_option;
 use super::subagents::CodexSubagents;
@@ -28,7 +27,7 @@ use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::{
     AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
-    ModelInfo, ProviderId, SessionSummary, UsageSnapshot,
+    ModelInfo, ProviderId, UsageSnapshot,
 };
 use policy::{
     codex_approval_policy, codex_config_read_params, codex_sandbox_policy,
@@ -514,13 +513,6 @@ fn handle_codex_command(
         SessionCommand::Rewind { plan, result } => {
             let _ = result.try_send(rewind::rewind(rpc, state, plan));
         }
-        SessionCommand::RefreshSessions => {
-            emit_codex_thread_list(
-                spec.profile.as_ref().map(|profile| profile.id.as_str()),
-                rpc,
-                event_tx,
-            );
-        }
         SessionCommand::RefreshUsage => {
             refresh_codex_account(local_id, rpc, &mut state.usage, None, event_tx);
         }
@@ -530,50 +522,6 @@ fn handle_codex_command(
         }
     }
     false
-}
-
-fn emit_codex_thread_list(
-    profile_id: Option<&str>,
-    rpc: &JsonRpcProcess,
-    event_tx: &Sender<AgentEvent>,
-) {
-    if let Ok(list_val) = rpc.call(
-        "thread/list",
-        &json!({ "limit": 30, "currentAccountOnly": true }),
-        Duration::from_secs(6),
-    ) {
-        let sessions = parse_codex_threads(&list_val, profile_id);
-        let _ = event_tx.send_blocking(AgentEvent::SessionsListed {
-            provider: ProviderId::Codex,
-            profile_id: profile_id.map(ToOwned::to_owned),
-            sessions,
-        });
-    }
-}
-
-/// Queries Codex `thread/list` in a short-lived process when no Codex session is open yet.
-///
-/// # Errors
-///
-/// Returns [`AgentError`] if launching or querying `codex app-server` fails.
-pub(crate) fn list_codex_threads_once(
-    binary: &Path,
-    profile: Option<&AccountProfile>,
-    cwd: &Path,
-) -> Result<Vec<SessionSummary>, AgentError> {
-    let (rpc, _rx) = spawn(binary, cwd, profile, &[])?;
-    if let Err(err) = initialize_codex_rpc(&rpc, Duration::from_secs(10)) {
-        rpc.shutdown();
-        return Err(err);
-    }
-    let list_val = rpc.call(
-        "thread/list",
-        &json!({ "limit": 30, "currentAccountOnly": true }),
-        Duration::from_secs(6),
-    );
-    rpc.shutdown();
-    let val = list_val?;
-    Ok(parse_codex_threads(&val, profile.map(|p| p.id.as_str())))
 }
 
 fn handle_codex_notification(

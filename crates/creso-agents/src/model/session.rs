@@ -1,26 +1,3 @@
-use std::path::PathBuf;
-
-use serde::{Deserialize, Serialize};
-
-use super::ProviderId;
-
-/// Summary of a persisted conversation/thread reported by a provider CLI.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionSummary {
-    /// Native provider session / thread ID used to resume the chat.
-    pub session_id: String,
-    /// Provider owning this session.
-    pub provider: ProviderId,
-    /// Account profile ID under which this session was discovered.
-    pub profile_id: Option<String>,
-    /// Human-readable title or preview snippet.
-    pub title: String,
-    /// Project working directory associated with the session, if known.
-    pub cwd: Option<PathBuf>,
-    /// Last updated timestamp (ISO-8601 or formatted string from the CLI).
-    pub updated_at: Option<String>,
-}
-
 /// Live lifecycle status of an open agent tab/session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AgentRunState {

@@ -16,20 +16,8 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
     let (first_tx, first_rx) = async_channel::unbounded();
     let (second_tx, second_rx) = async_channel::unbounded();
     hub.sessions.extend([
-        (
-            1,
-            LiveSession {
-                provider: ProviderId::Codex,
-                cmd_tx: first_tx,
-            },
-        ),
-        (
-            2,
-            LiveSession {
-                provider: ProviderId::Claude,
-                cmd_tx: second_tx,
-            },
-        ),
+        (1, LiveSession { cmd_tx: first_tx }),
+        (2, LiveSession { cmd_tx: second_tx }),
     ]);
 
     hub.cancel_turn(2)?;
@@ -53,13 +41,7 @@ fn routes_commands_and_closes_only_the_selected_session() -> Result<(), Box<dyn 
 fn reports_disconnected_worker_for_a_tracked_session() {
     let mut hub = AgentHub::new();
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    hub.sessions.insert(
-        7,
-        LiveSession {
-            provider: ProviderId::Codex,
-            cmd_tx,
-        },
-    );
+    hub.sessions.insert(7, LiveSession { cmd_tx });
     drop(cmd_rx);
 
     assert!(matches!(
@@ -103,11 +85,6 @@ for raw in sys.stdin:
     elif m == "session/load":
         assert claude and msg["params"]["sessionId"] == "claude-existing"
         print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {}}), flush=True)
-    elif m == "session/list":
-        sessions = [{"sessionId": "claude-existing", "title": "Claude session", "cwd": os.getcwd()}] if claude else []
-        if provider in new_providers:
-            sessions = [{"sessionId": "existing", "title": provider, "cwd": os.getcwd()}]
-        print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"sessions": sessions}}), flush=True)
     elif m == "session/prompt":
         prompt = msg["params"]["prompt"]
         if prompt == [{"type": "text", "text": "Wait for cancellation"}]:
@@ -201,8 +178,6 @@ for raw in sys.stdin:
         reply(rid, {"turn": {"id": "skill-1"}})
         notify("item/agentMessage/delta", {"delta": "Deployed. "})
         notify("turn/completed", {"threadId": "thr-1", "turn": {"id": "skill-1", "status": "completed"}})
-    elif m == "thread/list":
-        print(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"data": []}}), flush=True)
     elif m == "thread/turns/list":
         assert msg["params"] == {"threadId": "thr-1", "sortDirection": "desc", "limit": 1}
         reply(rid, {"data": [{"id": "turn-1"}]})
@@ -468,7 +443,7 @@ fn codex_rewind_restores_ignored_patch_edits_and_reports_unrecorded_tools()
 
 #[cfg(unix)]
 #[test]
-fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> {
+fn new_providers_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let cwd = temp.path().canonicalize()?;
     let mut hub = AgentHub::new();
@@ -483,7 +458,6 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
     ] {
         let binary = cwd.join(executable);
         fs::rename(write_mock_acp(&cwd)?, &binary)?;
-        hub.query_sessions_async(provider, binary.clone(), None, cwd.clone());
         let local_id = hub.spawn_session(SessionLaunchSpec {
             provider,
             binary,
@@ -503,22 +477,10 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
             restore_cwd: None,
         })?;
 
-        let (mut listed, mut streamed, mut completed) = (false, false, false);
+        let (mut streamed, mut completed) = (false, false);
         let deadline = Instant::now() + Duration::from_secs(8);
-        while Instant::now() < deadline && !(listed && streamed && completed) {
+        while Instant::now() < deadline && !(streamed && completed) {
             match rx.try_recv() {
-                Ok(AgentEvent::SessionsListed {
-                    provider: actual,
-                    sessions,
-                    ..
-                }) => {
-                    assert_eq!(actual, provider);
-                    assert_eq!(
-                        sessions.first().map(|session| session.session_id.as_str()),
-                        Some("existing")
-                    );
-                    listed = true;
-                }
                 Ok(AgentEvent::Connected { config_options, .. }) => {
                     assert_eq!(
                         config_options
@@ -541,8 +503,8 @@ fn new_providers_list_sessions_and_complete_acp_turns() -> Result<(), Box<dyn st
             }
         }
         assert!(
-            listed && streamed && completed,
-            "{provider}: listed={listed}, streamed={streamed}, completed={completed}"
+            streamed && completed,
+            "{provider}: streamed={streamed}, completed={completed}"
         );
         hub.close_session(local_id);
     }
@@ -564,12 +526,6 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         config_dir: Some(cwd.clone()),
         is_default: false,
     };
-    let sessions = list_acp_sessions_once(provider, &binary, Some(&profile), &cwd)?;
-    let summary = sessions.first().ok_or("Expected a Claude session")?;
-    assert_eq!(summary.provider, provider);
-    assert_eq!(summary.profile_id.as_deref(), Some("claude-work"));
-    assert_eq!(summary.session_id, "claude-existing");
-
     let mut hub = AgentHub::new();
     let rx = hub.event_receiver();
     let local_id = hub.spawn_session(SessionLaunchSpec {
@@ -577,7 +533,7 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         binary,
         profile: Some(profile),
         cwd,
-        resume_remote_id: Some(summary.session_id.clone()),
+        resume_remote_id: Some(String::from("claude-existing")),
         initial_model: None,
         initial_config: BTreeMap::new(),
         approval_mode: ApprovalMode::Ask,

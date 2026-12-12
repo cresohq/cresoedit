@@ -53,7 +53,7 @@ pub(crate) enum TurnOutcome {
     CloseEphemeral,
 }
 
-pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionId> {
+pub(crate) const fn event_session_id(event: &AgentEvent) -> LocalSessionId {
     match *event {
         AgentEvent::Connected { local_id, .. }
         | AgentEvent::TitleUpdated { local_id, .. }
@@ -75,8 +75,7 @@ pub(crate) const fn event_session_id(event: &AgentEvent) -> Option<LocalSessionI
         | AgentEvent::TurnCompleted { local_id, .. }
         | AgentEvent::SteerFinished { local_id, .. }
         | AgentEvent::Error { local_id, .. }
-        | AgentEvent::Exited { local_id, .. } => Some(local_id),
-        AgentEvent::SessionsListed { .. } => None,
+        | AgentEvent::Exited { local_id, .. } => local_id,
     }
 }
 
@@ -252,8 +251,7 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
             mark_exited(session);
             Effect::Exited
         }
-        AgentEvent::SessionsListed { .. }
-        | AgentEvent::AutonomousTurnStarted { .. }
+        AgentEvent::AutonomousTurnStarted { .. }
         | AgentEvent::BackgroundTaskUpdated { .. }
         | AgentEvent::WakeupChanged { .. }
         | AgentEvent::PermissionRequested { .. }

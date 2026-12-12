@@ -4,8 +4,7 @@ use std::sync::Arc;
 
 use crate::{
     AgentCommand, AgentPlan, AutonomousTurnCause, BackgroundTask, CliStatus, ConfigOption,
-    ModelInfo, PermissionRequest, PlanTodo, ProviderId, SessionSummary, ToolCallInfo,
-    UsageSnapshot, WakeupChange,
+    ModelInfo, PermissionRequest, PlanTodo, ProviderId, ToolCallInfo, UsageSnapshot, WakeupChange,
 };
 
 /// Local numeric session identifier assigned by [`crate::AgentHub`].
@@ -132,15 +131,6 @@ pub enum AgentEvent {
         account_label: Option<String>,
         /// Latest usage snapshot.
         usage: UsageSnapshot,
-    },
-    /// Historical chat sessions were retrieved for a provider/profile.
-    SessionsListed {
-        /// Provider whose sessions were listed.
-        provider: ProviderId,
-        /// Profile ID used to list the sessions.
-        profile_id: Option<String>,
-        /// Discovered conversations ordered newest-first when available.
-        sessions: Vec<SessionSummary>,
     },
     /// Codex completed an attributable turn, immediately before its completion event.
     CodexCheckpointRecorded {
