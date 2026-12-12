@@ -6,6 +6,7 @@
 mod background;
 mod mapping;
 mod models;
+mod rate_limits;
 mod session;
 mod subagents;
 mod transport;
