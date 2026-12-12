@@ -597,7 +597,13 @@ impl WaylandClientState {
     }
 
     fn consume_startup_activation_token(&mut self, surface: &wl_surface::WlSurface) {
-        let Some(startup_activation_token) = self.startup_activation_token.take() else {
+        // CresoEdit patch: a window opened for a launch that another process handed over uses
+        // that launch's token.
+        let Some(startup_activation_token) = self
+            .startup_activation_token
+            .take()
+            .or_else(crate::linux::external_activation::take_xdg_activation_token)
+        else {
             return;
         };
         let Some(activation) = self.globals.activation.as_ref() else {

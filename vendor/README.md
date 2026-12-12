@@ -207,6 +207,10 @@ The Linux platform layer of GPUI (Wayland and X11). Files that differ from the p
 | `src/linux/wayland/client.rs` | Binds the inhibit manager, keeps a `ShortcutsInhibitor` in the client state, registers the connection in `attach`, and tells it about keyboard `Enter`/`Leave`. |
 | `src/linux/wayland/window.rs` | `WaylandWindow::drop` releases the window's inhibitor before destroying its `wl_surface`. |
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_linux.rs` | Module registration and the `keyboard_shortcuts_inhibit` export. |
+| `src/linux/external_activation.rs` (new) | Public API, re-exported from the crate root: `set_pending` hands the next activation the `XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID` of another process (a thread-local, used once). Parses the time from a startup id. Unit tests. |
+| `src/linux/wayland/window.rs` (`activate`), `src/linux/wayland/client.rs` (`consume_startup_activation_token`) | `activate` passes a pending external token to `xdg_activation_v1.activate` instead of requesting a new token; a new toplevel without a startup token of its own uses a pending one. |
+| `src/linux/x11/window.rs` (`activate`) | `_NET_ACTIVE_WINDOW` carries the time from a pending startup id instead of `CurrentTime`. |
+| `src/linux.rs`, `src/gpui_linux.rs` | Module registration and the `external_activation` export. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers copied
 files as a file list; under Wayland, Qt file managers (Dolphin) offer nothing else, so
@@ -225,7 +229,7 @@ Nothing is bound to a surface while the application's switch is off. X11 is unto
 so run its tests through the workspace lockfile:
 
 ```bash
-cargo test --locked -p gpui-fast-linux --lib -- file_list shortcuts_inhibit
+cargo test --locked -p gpui-fast-linux --lib -- file_list shortcuts_inhibit external_activation
 ```
 
 `shortcuts_inhibit_state.rs` has no dependencies, so its tests also run on any OS with
@@ -237,10 +241,16 @@ copy files in the Explorer and paste them in both file managers, under Wayland a
 KDE Plasma (Wayland): `Super+I`, `Super+P`, `Super+L` reach CresoEdit, and clicking another window
 gives them back to the desktop.
 
+**Why (external activation):** a file opened from the file manager starts a second `cresoedit`
+that hands its launch to the running instance over the instance socket. The launcher's token is
+in the second process's environment, but only the running instance has windows, and upstream
+reads the token only from its own environment at start. Without it, GNOME Shell keeps the window
+behind ("CresoEdit is ready"). Nothing changes while no token is pending (#266).
+
 **Upstream:** the clipboard part belongs in Zed's GPUI (gpui-fast only takes retained-mode
 changes) and is open there: [zed-industries/zed#66625](https://github.com/zed-industries/zed/pull/66625)
 (reading copied files) and [zed-industries/zed#53825](https://github.com/zed-industries/zed/pull/53825)
-(writing them). The keyboard shortcuts inhibit is not proposed upstream.
+(writing them). The keyboard shortcuts inhibit and the external activation are not proposed upstream.
 
 **Upgrading:** `gpui-kit` pulls `gpui-fast-linux` through `gpui-fast`; the vendored copy must have
 exactly the version the new release asks for (`./scripts/check.sh` fails with "vendor/gpui-fast-linux

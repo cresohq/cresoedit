@@ -22,6 +22,49 @@ pub const COMMAND_URL_PREFIX: &str = "cresoedit://open?";
 pub struct LaunchRequest {
     /// Absolute paths, in the order given, without duplicates.
     pub paths: Vec<PathBuf>,
+    /// What lets the instance that opens the paths bring its window to the front.
+    pub activation: LaunchActivation,
+}
+
+/// The tokens a launcher (file manager, app menu) gives the process it starts.
+///
+/// Only with them may
+/// a window take focus from another application, so a launch that is handed over to the running
+/// instance hands them over too.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LaunchActivation {
+    /// `XDG_ACTIVATION_TOKEN` (Wayland).
+    pub xdg_activation_token: Option<String>,
+    /// `DESKTOP_STARTUP_ID` (X11 startup notification).
+    pub desktop_startup_id: Option<String>,
+}
+
+impl LaunchActivation {
+    /// The variable holding the Wayland activation token.
+    pub const XDG_ACTIVATION_TOKEN: &str = crate::child_env::LAUNCH_TOKEN_VARS[0];
+    /// The variable holding the X11 startup id.
+    pub const DESKTOP_STARTUP_ID: &str = crate::child_env::LAUNCH_TOKEN_VARS[1];
+
+    /// Reads the tokens with `var` (usually [`std::env::var_os`]). Empty and non-UTF-8 values,
+    /// and values with a NUL byte, count as missing.
+    #[must_use]
+    pub fn from_env(var: impl Fn(&str) -> Option<OsString>) -> Self {
+        let read = |name| {
+            var(name)
+                .and_then(|value| value.into_string().ok())
+                .filter(|value| !value.is_empty() && !value.contains('\0'))
+        };
+        Self {
+            xdg_activation_token: read(Self::XDG_ACTIVATION_TOKEN),
+            desktop_startup_id: read(Self::DESKTOP_STARTUP_ID),
+        }
+    }
+
+    /// Whether no token is known.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.xdg_activation_token.is_none() && self.desktop_startup_id.is_none()
+    }
 }
 
 impl LaunchRequest {
@@ -58,7 +101,10 @@ impl LaunchRequest {
                 paths.push(path);
             }
         }
-        Self { paths }
+        Self {
+            paths,
+            activation: LaunchActivation::default(),
+        }
     }
 
     /// Reads the URLs macOS hands to the app: `file://` URLs from Finder, the Dock, and `open`,
@@ -78,7 +124,10 @@ impl LaunchRequest {
                 }
             }
         }
-        Self { paths }
+        Self {
+            paths,
+            activation: LaunchActivation::default(),
+        }
     }
 }
 

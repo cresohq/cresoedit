@@ -3,5 +3,5 @@
 mod fast;
 mod linux;
 
-// CresoEdit patch: keyboard shortcuts inhibit.
-pub use linux::{current_platform, keyboard_shortcuts_inhibit, linux_platform};
+// CresoEdit patch: keyboard shortcuts inhibit, activation with a token from another process.
+pub use linux::{current_platform, external_activation, keyboard_shortcuts_inhibit, linux_platform};

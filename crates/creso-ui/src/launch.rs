@@ -16,7 +16,9 @@ use std::path::{Path, PathBuf};
 
 use async_channel::{Receiver, Sender};
 use creso_core::launch::instance::{Claim, InstanceListener, claim};
-use creso_core::{FileKind, LaunchRequest, WindowSession, canonicalize_project_path};
+use creso_core::{
+    FileKind, LaunchActivation, LaunchRequest, WindowSession, canonicalize_project_path,
+};
 use gpui_kit::{AnyWindowHandle, App, Entity};
 use tracing::{debug, warn};
 
@@ -45,8 +47,13 @@ pub(crate) fn claim_instance() -> Option<Launch> {
         return Some(Launch::default());
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-    let request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
-    match claim(&instance_dir(), &request) {
+    let mut request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
+    // The launcher's tokens let the running instance bring its window to the front.
+    request.activation = LaunchActivation::from_env(|name| std::env::var_os(name));
+    let claimed = claim(&instance_dir(), &request);
+    // This process opens its own windows: the platform uses the tokens on its own when it starts.
+    request.activation = LaunchActivation::default();
+    match claimed {
         Ok(Claim::Forwarded) => None,
         Ok(Claim::Primary(listener)) => Some(Launch::new(request, Some(listener))),
         Err(err) => {
@@ -118,15 +125,37 @@ impl Launch {
 }
 
 fn open_request(request: LaunchRequest, cx: &App) {
+    let LaunchRequest { paths, activation } = request;
     cx.spawn(async move |cx| {
         let targets = cx
             .background_executor()
-            .spawn(async move { read_targets(request.paths) })
+            .spawn(async move { read_targets(paths) })
             .await;
-        cx.update(|cx| open_targets(&targets, cx));
+        cx.update(|cx| {
+            // The window that comes to the front, or opens, uses the launch's tokens. A token
+            // is used once: when a launch opens a new window and also adds files to an open one,
+            // the new window takes it.
+            set_pending_activation(activation);
+            open_targets(&targets, cx);
+            set_pending_activation(LaunchActivation::default());
+        });
     })
     .detach();
 }
+
+/// Hands the activation tokens of a launch to the platform for the next window activation.
+#[cfg(target_os = "linux")]
+fn set_pending_activation(activation: LaunchActivation) {
+    use gpui_linux::external_activation::{ExternalActivation, set_pending};
+    set_pending((!activation.is_empty()).then_some(ExternalActivation {
+        xdg_activation_token: activation.xdg_activation_token,
+        desktop_startup_id: activation.desktop_startup_id,
+    }));
+}
+
+/// Only Linux launches carry activation tokens.
+#[cfg(not(target_os = "linux"))]
+fn set_pending_activation(_activation: LaunchActivation) {}
 
 /// Sorts the paths into folders, files, and paths that cannot be read. A missing text file in an
 /// existing folder is a new file.

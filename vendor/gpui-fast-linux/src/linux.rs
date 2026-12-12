@@ -1,6 +1,8 @@
 // Modified by Longbridge for gpui-fast.
 mod dispatcher;
 mod display_connection;
+// CresoEdit patch: activation with a token from another process.
+pub mod external_activation;
 // CresoEdit patch: copied files on the clipboard.
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) mod file_list;

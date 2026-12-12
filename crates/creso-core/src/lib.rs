@@ -81,7 +81,7 @@ pub use large_file::{
     MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, exceeds_syntax_highlight_limits,
     rope_exceeds_syntax_highlight_limits,
 };
-pub use launch::LaunchRequest;
+pub use launch::{LaunchActivation, LaunchRequest};
 pub use layout::{
     DEFAULT_SPLIT_RATIO, DropZone, EditorPane, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, PaneId, SplitAxis,
     SplitNode, SplitTree, detect_drop_zone,
