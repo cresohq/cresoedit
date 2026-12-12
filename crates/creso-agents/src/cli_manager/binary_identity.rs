@@ -29,13 +29,13 @@ pub(super) struct BinarySearch {
 /// Searches `dirs` in order for the provider's binary, skipping other tools' same-named files.
 pub(super) fn search_dirs(
     provider: ProviderId,
-    dirs: impl IntoIterator<Item = PathBuf>,
+    dirs: impl IntoIterator<Item = impl AsRef<Path>>,
     is_executable: impl Fn(&Path) -> bool,
 ) -> BinarySearch {
     let mut search = BinarySearch::default();
     for dir in dirs {
         for name in provider.binary_names() {
-            let candidate = dir.join(name);
+            let candidate = dir.as_ref().join(name);
             if !is_executable(&candidate) {
                 continue;
             }

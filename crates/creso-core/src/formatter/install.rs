@@ -216,6 +216,8 @@ pub fn run_install(
     let _running = RunningInstall::start(spec.installer)
         .ok_or_else(|| InstallError::Busy(spec.installer.display_name()))?;
     run_installer(spec, installer, directory, timeout)?;
+    // The install may have created a folder the cached search path skipped.
+    crate::search_path::invalidate();
     find_program(spec.tool)
         .map(|_| ())
         .ok_or(InstallError::StillMissing(spec.tool))

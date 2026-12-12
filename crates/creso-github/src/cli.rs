@@ -77,7 +77,7 @@ pub fn resolve_gh() -> Option<PathBuf> {
         }
     }
     creso_core::search_path::enriched_dirs()
-        .into_iter()
+        .iter()
         .map(|dir| dir.join("gh"))
         .find(|candidate| candidate.is_file())
 }
@@ -85,7 +85,7 @@ pub fn resolve_gh() -> Option<PathBuf> {
 /// Returns `true` when Homebrew is available for installing `gh`.
 pub fn homebrew_available() -> bool {
     creso_core::search_path::enriched_dirs()
-        .into_iter()
+        .iter()
         .any(|dir| dir.join("brew").is_file())
 }
 

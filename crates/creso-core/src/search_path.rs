@@ -7,12 +7,23 @@
 //!
 //! [`enriched_path`] keeps the entries of the process `PATH` first, in their order, and appends
 //! the common install folders that exist and are not already listed. A tool the user put first
-//! in `PATH` (nix profile, asdf/mise shims, a custom build) therefore still wins.
+//! in `PATH` (nix profile, asdf/mise shims, a custom build) therefore still wins. Binaries are
+//! resolved in the same order, so a CLI the user's `PATH` selects wins over an older copy in an
+//! install folder.
+//!
+//! The result is cached for a short time; call [`invalidate`] after installing a tool.
 
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::time::Instant;
+
+mod cache;
+
+/// The search path shared by every caller in the process.
+static CACHE: cache::Cache = cache::Cache::new();
 
 /// Install folders below the home directory, appended in this order.
 pub const HOME_BIN_DIRS: [&str; 10] = [
@@ -47,12 +58,10 @@ pub const SYSTEM_BIN_DIRS: [&str; 13] = [
 
 /// Folders of the process `PATH` followed by the existing install folders it is missing.
 ///
-/// Blocking (checks which install folders exist): call it off the UI thread.
-pub fn enriched_dirs() -> Vec<PathBuf> {
-    let existing = env::var_os("PATH");
-    enriched_dirs_from(existing.as_deref(), dirs::home_dir().as_deref(), |dir| {
-        dir.is_dir()
-    })
+/// Blocking (checks which install folders exist unless the result is cached): call it off the
+/// UI thread.
+pub fn enriched_dirs() -> Arc<[PathBuf]> {
+    enriched().dirs
 }
 
 /// [`enriched_dirs`] joined into a `PATH` value.
@@ -60,7 +69,32 @@ pub fn enriched_dirs() -> Vec<PathBuf> {
 /// Falls back to the unchanged process `PATH` when the folders cannot be joined (a home
 /// directory containing the path separator).
 pub fn enriched_path() -> OsString {
-    env::join_paths(enriched_dirs()).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
+    enriched().joined
+}
+
+/// Forgets the cached search path, so install folders created since then are found.
+///
+/// Call it after installing a tool, before looking for it.
+pub fn invalidate() {
+    CACHE.clear();
+}
+
+fn enriched() -> cache::Enriched {
+    let key = cache::Key {
+        process_path: env::var_os("PATH"),
+        home: dirs::home_dir(),
+    };
+    CACHE.get(key, Instant::now(), |key| {
+        let dirs = enriched_dirs_from(key.process_path.as_deref(), key.home.as_deref(), |dir| {
+            dir.is_dir()
+        });
+        let joined =
+            env::join_paths(&dirs).unwrap_or_else(|_| key.process_path.clone().unwrap_or_default());
+        cache::Enriched {
+            dirs: dirs.into(),
+            joined,
+        }
+    })
 }
 
 /// Sets `command`'s `PATH` to [`enriched_path`].
