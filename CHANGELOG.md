@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- The Image Editor keeps the color profile of the original image when it saves a cropped, annotated, or resized copy. Photos and macOS screenshots in Display P3 no longer look washed out after an edit.
 - The extension store now refuses an online catalog that is older than one it already accepted, so a stale mirror or an intercepting proxy can no longer hide extension updates or offer old versions for a fresh install. A single broken entry in the catalog now hides only that extension version instead of the whole store.
 - Read aloud no longer loads espeak-ng data from a folder named `espeak-ng-data` in the directory CresoEdit was started from (for example `cresoedit .` inside a cloned repository). It always uses the data that ships with the app, so such a folder can no longer break or change the voices.
 - Native extensions (Color Picker, Image Editor, PDF Viewer, Joplin) now run on systems where `/tmp` is mounted `noexec`, and keep working after a temp cleaner deletes old files while CresoEdit runs for days. Their programs now live in a private folder in the user's cache (`~/Library/Caches/cresoedit/extension-bin` on macOS, `~/.cache/cresoedit/extension-bin` on Linux) and are extracted again automatically when they go missing.

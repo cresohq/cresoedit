@@ -1,7 +1,7 @@
 use std::io::BufWriter;
 
 use creso_extension_api::image::ImageSelection;
-use image::{ImageEncoder as _, Rgb, RgbImage, Rgba, RgbaImage};
+use image::{Rgb, RgbImage, Rgba, RgbaImage};
 
 use super::*;
 
@@ -17,6 +17,7 @@ fn crops_png_pixels_and_preserves_alpha() -> Result<(), EditError> {
         &DynamicImage::ImageRgba8(image),
         &source,
         Encoding::Png(CompressionType::Fast),
+        None,
     )?;
     let mut selection = ImageSelection {
         x: 2,
@@ -32,7 +33,7 @@ fn crops_png_pixels_and_preserves_alpha() -> Result<(), EditError> {
         selection,
     };
     assert!(matches!(respond(crop(selection))?, ImageResponse::Saved));
-    let cropped = load(&output, RasterFormat::Png)?.into_rgba8();
+    let cropped = load(&output, RasterFormat::Png)?.image.into_rgba8();
     assert_eq!(cropped.dimensions(), (2, 2));
     assert_eq!(cropped.get_pixel_checked(0, 0), Some(&pixel));
     assert_eq!(cropped.get_pixel_checked(0, 1), Some(&Rgba([0, 0, 0, 0])));
@@ -78,7 +79,7 @@ fn jpeg_preview_and_crop_use_the_same_exif_orientation() -> Result<(), Box<dyn s
     assert!(
         matches!(prepared, ImageResponse::Prepared { size: full, preview_size } if full == size && preview_size == size)
     );
-    let pixels = load(&preview, RasterFormat::Png)?.into_luma8();
+    let pixels = load(&preview, RasterFormat::Png)?.image.into_luma8();
     assert!(
         pixels
             .get_pixel_checked(2, 4)
@@ -105,7 +106,7 @@ fn jpeg_preview_and_crop_use_the_same_exif_orientation() -> Result<(), Box<dyn s
         })?,
         ImageResponse::Saved
     ));
-    let cropped = load(&output, RasterFormat::Jpeg)?.into_luma8();
+    let cropped = load(&output, RasterFormat::Jpeg)?.image.into_luma8();
     assert_eq!(cropped.dimensions(), (6, 10));
     assert!(cropped.pixels().all(|pixel| pixel.0 == [255]));
     Ok(())
@@ -123,6 +124,7 @@ fn png_compression_at_full_size_preserves_pixels() -> Result<(), EditError> {
         &DynamicImage::ImageRgba8(image.clone()),
         &source,
         Encoding::Png(CompressionType::Uncompressed),
+        None,
     )?;
 
     let compress = |source, output| ImageRequest::Resize {
@@ -139,7 +141,7 @@ fn png_compression_at_full_size_preserves_pixels() -> Result<(), EditError> {
         respond(compress(source.clone(), output.clone()))?,
         ImageResponse::Saved
     ));
-    assert_eq!(load(&output, RasterFormat::Png)?.into_rgba8(), image);
+    assert_eq!(load(&output, RasterFormat::Png)?.image.into_rgba8(), image);
     assert!(output.metadata()?.len() < source.metadata()?.len());
 
     let retry = directory.path().join("retry");
@@ -168,6 +170,7 @@ fn png_resize_does_not_bleed_color_from_transparent_pixels() -> Result<(), EditE
         &DynamicImage::ImageRgba8(image),
         &source,
         Encoding::Png(CompressionType::Fast),
+        None,
     )?;
     respond(ImageRequest::Resize {
         command: "resize".into(),
@@ -179,7 +182,7 @@ fn png_resize_does_not_bleed_color_from_transparent_pixels() -> Result<(), EditE
             jpeg_quality: None,
         },
     })?;
-    let resized = load(&output, RasterFormat::Png)?.into_rgba8();
+    let resized = load(&output, RasterFormat::Png)?.image.into_rgba8();
     assert_eq!(resized.dimensions(), (10, 5));
     assert!(resized.pixels().all(|pixel| {
         let [red, green, blue, alpha] = pixel.0;
@@ -205,6 +208,7 @@ fn jpeg_quality_changes_the_exported_file_size() -> Result<(), EditError> {
         &DynamicImage::ImageRgb8(image),
         &source,
         Encoding::Jpeg(100),
+        None,
     )?;
 
     for (quality, output) in [(95, high.clone()), (30, low.clone())] {
@@ -218,7 +222,7 @@ fn jpeg_quality_changes_the_exported_file_size() -> Result<(), EditError> {
                 jpeg_quality: Some(quality),
             },
         })?;
-        let jpeg = load(&output, RasterFormat::Jpeg)?;
+        let jpeg = load(&output, RasterFormat::Jpeg)?.image;
         assert_eq!((jpeg.width(), jpeg.height()), (180, 144));
     }
     assert!(low.metadata()?.len() < high.metadata()?.len());
@@ -239,6 +243,7 @@ fn annotation_exports_all_shapes_and_preserves_unmarked_png_pixels() -> Result<(
         &DynamicImage::ImageRgba16(image),
         &source,
         Encoding::Png(CompressionType::Fast),
+        None,
     )?;
     let marks = [
         Annotation {
@@ -270,7 +275,7 @@ fn annotation_exports_all_shapes_and_preserves_unmarked_png_pixels() -> Result<(
         })?,
         ImageResponse::Saved
     ));
-    let image = load(&output, RasterFormat::Png)?.into_rgba16();
+    let image = load(&output, RasterFormat::Png)?.image.into_rgba16();
     assert_eq!(image.dimensions(), (100, 100));
     assert_eq!(image.get_pixel_checked(0, 0), Some(&original));
     assert_eq!(image.get_pixel_checked(20, 20), Some(&original));
@@ -287,4 +292,146 @@ fn annotation_exports_all_shapes_and_preserves_unmarked_png_pixels() -> Result<(
         );
     }
     Ok(())
+}
+
+/// A minimal ICC profile: a 128-byte header with the size and color space
+/// signature filled in, followed by a recognizable payload.
+fn icc_profile(space: [u8; 4]) -> Vec<u8> {
+    let mut profile = vec![0; 160];
+    if let Some(size) = profile.get_mut(..4) {
+        size.copy_from_slice(&160_u32.to_be_bytes());
+    }
+    if let Some(signature) = profile.get_mut(16..20) {
+        signature.copy_from_slice(&space);
+    }
+    if let Some(payload) = profile.get_mut(128..) {
+        payload
+            .iter_mut()
+            .zip(0_u8..)
+            .for_each(|(byte, value)| *byte = value);
+    }
+    profile
+}
+
+fn edits(source: &Path, output: &Path, format: RasterFormat) -> Vec<ImageRequest> {
+    use creso_extension_api::image::{
+        Annotation, AnnotationColor, AnnotationShape, ResizeSettings,
+    };
+
+    vec![
+        ImageRequest::Transform {
+            command: "crop".into(),
+            source: source.to_path_buf(),
+            output: output.to_path_buf(),
+            format,
+            selection: ImageSelection {
+                x: 4,
+                y: 4,
+                width: 20,
+                height: 16,
+            },
+        },
+        ImageRequest::Resize {
+            command: "resize".into(),
+            source: source.to_path_buf(),
+            output: output.to_path_buf(),
+            format,
+            settings: ResizeSettings {
+                scale_percent: 50,
+                jpeg_quality: (format == RasterFormat::Jpeg).then_some(80),
+            },
+        },
+        ImageRequest::Annotate {
+            command: "annotate".into(),
+            source: source.to_path_buf(),
+            output: output.to_path_buf(),
+            format,
+            annotations: vec![Annotation {
+                shape: AnnotationShape::Rectangle,
+                color: AnnotationColor::Red,
+                start: [5, 5],
+                end: [30, 20],
+            }],
+        },
+    ]
+}
+
+#[test]
+fn crop_resize_and_annotate_keep_the_color_profile() -> Result<(), EditError> {
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let output = directory.path().join("output");
+    let profile = icc_profile(*b"RGB ");
+    let image = RgbImage::from_fn(40, 32, |x, y| {
+        let [red, green, ..] = (x * 6 + y).to_le_bytes();
+        Rgb([red, green, 90])
+    });
+    for (format, encoding) in [
+        (RasterFormat::Png, Encoding::Png(CompressionType::Fast)),
+        (RasterFormat::Jpeg, Encoding::Jpeg(95)),
+    ] {
+        save(
+            &DynamicImage::ImageRgb8(image.clone()),
+            &source,
+            encoding,
+            Some(profile.clone()),
+        )?;
+        assert_eq!(load(&source, format)?.profile.as_ref(), Some(&profile));
+        for edit in edits(&source, &output, format) {
+            assert!(matches!(respond(edit)?, ImageResponse::Saved));
+            assert_eq!(load(&output, format)?.profile.as_ref(), Some(&profile));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn edits_without_a_profile_write_none_and_mismatched_profiles_are_dropped() -> Result<(), EditError>
+{
+    let directory = tempfile::tempdir()?;
+    let source = directory.path().join("source");
+    let output = directory.path().join("output");
+    let gray = DynamicImage::ImageLuma8(image::GrayImage::from_pixel(40, 32, image::Luma([80])));
+
+    save(&gray, &source, Encoding::Jpeg(95), None)?;
+    for edit in edits(&source, &output, RasterFormat::Jpeg) {
+        respond(edit)?;
+        assert_eq!(load(&output, RasterFormat::Jpeg)?.profile, None);
+    }
+
+    // A gray profile stays on gray copies but not on annotated (color) ones.
+    let profile = icc_profile(*b"GRAY");
+    save(
+        &gray,
+        &source,
+        Encoding::Png(CompressionType::Fast),
+        Some(profile.clone()),
+    )?;
+    let [crop, resize, annotate] =
+        <[ImageRequest; 3]>::try_from(edits(&source, &output, RasterFormat::Png))
+            .map_err(|_| EditError::Command)?;
+    for edit in [crop, resize] {
+        respond(edit)?;
+        assert_eq!(
+            load(&output, RasterFormat::Png)?.profile.as_ref(),
+            Some(&profile)
+        );
+    }
+    respond(annotate)?;
+    let annotated = load(&output, RasterFormat::Png)?;
+    assert!(annotated.image.color().has_color());
+    assert_eq!(annotated.profile, None);
+    Ok(())
+}
+
+#[test]
+fn profiles_only_fit_their_color_model() {
+    let color = DynamicImage::ImageRgba8(RgbaImage::new(1, 1));
+    let gray = DynamicImage::ImageLuma16(image::ImageBuffer::new(1, 1));
+    assert!(profile_fits(&icc_profile(*b"RGB "), &color));
+    assert!(!profile_fits(&icc_profile(*b"RGB "), &gray));
+    assert!(profile_fits(&icc_profile(*b"GRAY"), &gray));
+    assert!(!profile_fits(&icc_profile(*b"GRAY"), &color));
+    assert!(!profile_fits(&icc_profile(*b"CMYK"), &color));
+    assert!(!profile_fits(b"too short", &color));
 }

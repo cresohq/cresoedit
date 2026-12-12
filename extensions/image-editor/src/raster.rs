@@ -7,7 +7,7 @@ use image::codecs::{
     jpeg::JpegEncoder,
     png::{CompressionType, FilterType, PngDecoder, PngEncoder},
 };
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageEncoder as _, ImageFormat, ImageReader, Limits};
 use thiserror::Error;
 
 mod annotate;
@@ -45,7 +45,7 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
             preview,
             format,
         } => {
-            let image = load(&source, format)?;
+            let Loaded { image, .. } = load(&source, format)?;
             let size = dimensions(&image);
             let thumbnail = if size.width.max(size.height) > PREVIEW_EDGE {
                 image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE)
@@ -53,7 +53,12 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
                 image
             };
             let preview_size = dimensions(&thumbnail);
-            save(&thumbnail, &preview, Encoding::Png(CompressionType::Fast))?;
+            save(
+                &thumbnail,
+                &preview,
+                Encoding::Png(CompressionType::Fast),
+                None,
+            )?;
             Ok(ImageResponse::Prepared { size, preview_size })
         }
         ImageRequest::Transform {
@@ -66,7 +71,7 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
             if command != "crop" {
                 return Err(EditError::Command);
             }
-            let image = load(&source, format)?;
+            let Loaded { image, profile } = load(&source, format)?;
             if !selection.fits(dimensions(&image)) {
                 return Err(EditError::Selection);
             }
@@ -75,7 +80,7 @@ pub(crate) fn respond(request: ImageRequest) -> Result<ImageResponse, EditError>
                 RasterFormat::Png => Encoding::Png(CompressionType::Fast),
                 RasterFormat::Jpeg => Encoding::Jpeg(92),
             };
-            save(&crop, &output, encoding)?;
+            save(&crop, &output, encoding, profile)?;
             Ok(ImageResponse::Saved)
         }
         ImageRequest::Resize {
@@ -114,7 +119,13 @@ fn dimensions(image: &DynamicImage) -> ImageSize {
     }
 }
 
-fn load(path: &Path, format: RasterFormat) -> Result<DynamicImage, EditError> {
+/// A decoded source image together with its embedded ICC color profile.
+struct Loaded {
+    image: DynamicImage,
+    profile: Option<Vec<u8>>,
+}
+
+fn load(path: &Path, format: RasterFormat) -> Result<Loaded, EditError> {
     let file = BufReader::new(File::open(path)?);
     let mut limits = Limits::default();
     let max_edge = u32::try_from(MAX_PIXELS).map_err(|_| EditError::TooLarge)?;
@@ -136,15 +147,31 @@ fn load(path: &Path, format: RasterFormat) -> Result<DynamicImage, EditError> {
     }
 }
 
-fn decode(mut decoder: impl ImageDecoder) -> Result<DynamicImage, EditError> {
+fn decode(mut decoder: impl ImageDecoder) -> Result<Loaded, EditError> {
     let (width, height) = decoder.dimensions();
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(EditError::TooLarge);
     }
     let orientation = decoder.orientation()?;
+    // A damaged profile must not block the edit; the copy is saved without one.
+    let profile = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
-    Ok(image)
+    Ok(Loaded { image, profile })
+}
+
+/// Whether an ICC profile describes the color model `image` is stored in.
+///
+/// A profile is only valid for matching data: an RGB profile in a grayscale
+/// file (or a gray one after annotations turned the image into color) is
+/// rejected or misread by viewers, and CMYK sources are decoded to RGB.
+fn profile_fits(profile: &[u8], image: &DynamicImage) -> bool {
+    // Bytes 16..20 of the ICC header hold the data color space signature.
+    match profile.get(16..20) {
+        Some(b"RGB ") => image.color().has_color(),
+        Some(b"GRAY") => !image.color().has_color(),
+        _ => false,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -153,16 +180,30 @@ enum Encoding {
     Jpeg(u8),
 }
 
-fn save(image: &DynamicImage, path: &Path, encoding: Encoding) -> Result<(), EditError> {
+/// Encodes `image` to `path`, embedding `profile` when it fits the image.
+fn save(
+    image: &DynamicImage,
+    path: &Path,
+    encoding: Encoding,
+    profile: Option<Vec<u8>>,
+) -> Result<(), EditError> {
+    let profile = profile.filter(|profile| profile_fits(profile, image));
     let mut file = BufWriter::new(File::create(path)?);
     match encoding {
-        Encoding::Png(level) => image.write_with_encoder(PngEncoder::new_with_quality(
-            &mut file,
-            level,
-            FilterType::Adaptive,
-        ))?,
+        Encoding::Png(level) => {
+            let mut encoder = PngEncoder::new_with_quality(&mut file, level, FilterType::Adaptive);
+            if let Some(profile) = profile {
+                // Losing the profile is better than failing the edit.
+                let _unsupported = encoder.set_icc_profile(profile);
+            }
+            image.write_with_encoder(encoder)?;
+        }
         Encoding::Jpeg(quality) => {
-            JpegEncoder::new_with_quality(&mut file, quality).encode_image(image)?;
+            let mut encoder = JpegEncoder::new_with_quality(&mut file, quality);
+            if let Some(profile) = profile {
+                let _unsupported = encoder.set_icc_profile(profile);
+            }
+            encoder.encode_image(image)?;
         }
     }
     file.flush()?;
