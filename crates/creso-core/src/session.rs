@@ -1,4 +1,4 @@
-//! Persistent multi-window session state (`session.toml`) stored in the platform config directory.
+//! Persistent multi-window session state (`session.toml`) stored in the platform state directory.
 //!
 //! Captures every open editor window's project folder, open files, active tab, and screen geometry
 //! so quitting CresoEdit (`⌘Q`) and relaunching restores all windows exactly as the user left them.
@@ -18,9 +18,6 @@ use serde::{Deserialize, Deserializer, Serialize};
 use tracing::warn;
 
 use crate::{CoreError, EditorSession, atomic_write};
-
-/// Default filename inside the CresoEdit config directory.
-const SESSION_FILE_NAME: &str = "session.toml";
 
 /// Current `session.toml` schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -182,12 +179,10 @@ impl Default for AppSession {
 }
 
 impl AppSession {
-    /// Resolves the default platform path (`~/Library/Application Support/cresoedit/session.toml` on macOS).
+    /// Resolves the default platform path (`~/Library/Application Support/cresoedit/session.toml`
+    /// on macOS, `$XDG_STATE_HOME/cresoedit/session.toml` on Linux).
     pub fn default_session_path() -> PathBuf {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("cresoedit")
-            .join(SESSION_FILE_NAME)
+        crate::paths::session_path()
     }
 
     /// Loads the session from `path`, returning an empty session if the file does not exist yet.

@@ -106,9 +106,9 @@ pub struct PilotStore {
 }
 
 impl PilotStore {
-    /// Store for `project` under the app support folder.
+    /// Store for `project` under the app's Pilot folder (in the state directory on Linux).
     pub fn for_project(project: &Path) -> Self {
-        Self::in_base(&creso_core::paths::app_support_dir().join("pilot"), project)
+        Self::in_base(&creso_core::paths::pilot_dir(), project)
     }
 
     /// Store for `project` under `base` (tests).

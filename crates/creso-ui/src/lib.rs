@@ -111,6 +111,8 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
         info!("Handed this launch to the running CresoEdit");
         return Ok(());
     };
+    // Before anything reads them, and only in the instance that keeps running.
+    creso_core::paths::relocate_legacy_files();
 
     let app = gpui_kit::application().with_assets(assets::CresoAssets);
     app.on_reopen(|cx| {

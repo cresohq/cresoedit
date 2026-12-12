@@ -1,11 +1,18 @@
 //! Platform paths for CresoEdit support data (config sibling, logs, crash reports).
 
+mod relocate;
+
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::warn;
+
+pub use relocate::{
+    LegacyMove, Relocation, legacy_moves_in, relocate, relocate_legacy_files, repair_worktree_link,
+    repair_worktree_links_below,
+};
 
 /// Directory name under the platform config/data root.
 const APP_DIR_NAME: &str = "cresoedit";
@@ -15,6 +22,14 @@ const LOGS_DIR_NAME: &str = "logs";
 const CRASH_PENDING_NAME: &str = "crash-pending.log";
 /// Preserved copy of the last consumed crash report (for bug reports).
 const CRASH_LAST_NAME: &str = "last-crash.log";
+/// Multi-window session in [`app_state_dir`].
+const SESSION_FILE_NAME: &str = "session.toml";
+/// Pilot store (per-project run state and worktrees) in [`app_state_dir`].
+const PILOT_DIR_NAME: &str = "pilot";
+/// Paired Remote Companion devices in [`app_state_dir`].
+const REMOTE_DEVICES_FILE_NAME: &str = "remote-devices.json";
+/// Installed add-ons in [`app_data_dir`].
+const ADDONS_DIR_NAME: &str = "addons";
 
 /// Resolves the CresoEdit application support directory
 /// (`~/Library/Application Support/cresoedit` on macOS).
@@ -39,7 +54,8 @@ pub fn app_data_dir() -> PathBuf {
     app_support_dir()
 }
 
-/// Resolves the directory for state that can be lost without losing work (logs, crash reports).
+/// Resolves the directory for state that can be lost without losing work (logs, crash reports,
+/// the window session, the Pilot store, paired Remote Companion devices).
 ///
 /// On Linux this is `$XDG_STATE_HOME/cresoedit` (`~/.local/state/cresoedit`). Other platforms
 /// keep [`app_support_dir`].
@@ -69,6 +85,30 @@ pub fn runtime_dir() -> PathBuf {
 #[must_use]
 pub fn downloads_dir() -> PathBuf {
     dirs::download_dir().unwrap_or_else(|| app_data_dir().join("downloads"))
+}
+
+/// Path of the multi-window session (`session.toml`) in [`app_state_dir`].
+#[must_use]
+pub fn session_path() -> PathBuf {
+    app_state_dir().join(SESSION_FILE_NAME)
+}
+
+/// Folder of the Pilot store (one subfolder per project) in [`app_state_dir`].
+#[must_use]
+pub fn pilot_dir() -> PathBuf {
+    app_state_dir().join(PILOT_DIR_NAME)
+}
+
+/// Path of the paired Remote Companion devices (`remote-devices.json`) in [`app_state_dir`].
+#[must_use]
+pub fn remote_devices_path() -> PathBuf {
+    app_state_dir().join(REMOTE_DEVICES_FILE_NAME)
+}
+
+/// Folder of installed add-ons in [`app_data_dir`].
+#[must_use]
+pub fn addons_dir() -> PathBuf {
+    app_data_dir().join(ADDONS_DIR_NAME)
 }
 
 /// Resolves the directory used for rotating logs and crash reports.
@@ -185,6 +225,10 @@ mod tests {
         assert_eq!(Some(app_data_dir()), in_base(dirs::data_dir()));
         assert_eq!(Some(app_state_dir()), in_base(dirs::state_dir()));
         assert_eq!(logs_dir(), app_state_dir().join("logs"));
+        assert!(super::session_path().starts_with(app_state_dir()));
+        assert!(super::pilot_dir().starts_with(app_state_dir()));
+        assert!(super::remote_devices_path().starts_with(app_state_dir()));
+        assert!(super::addons_dir().starts_with(app_data_dir()));
         assert_ne!(app_data_dir(), app_support_dir());
         assert_ne!(app_state_dir(), app_support_dir());
     }
