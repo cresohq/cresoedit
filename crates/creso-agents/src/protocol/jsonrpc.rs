@@ -126,11 +126,14 @@ impl JsonRpcProcess {
         let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
         let (incoming_tx, incoming_rx) = async_channel::unbounded();
 
+        // Closed once the stderr reader is done, so its last lines precede `Exited`.
+        let (stderr_done_tx, stderr_done) = mpsc::channel::<()>();
         if let Some(stderr_pipe) = stderr {
             let tx_err = incoming_tx.clone();
             let _ = thread::Builder::new()
                 .name(String::from("creso-rpc-stderr"))
                 .spawn(move || {
+                    let _done = stderr_done_tx;
                     for line in lossy_lines(stderr_pipe) {
                         trace!(stderr = %line, "agent stderr");
                         let _ = tx_err.send_blocking(IncomingRpc::StderrLine(line));
@@ -145,6 +148,8 @@ impl JsonRpcProcess {
             .spawn(move || {
                 read_stdout_loop(stdout, &pending_reader, &incoming_tx);
                 let exit_code = wait_child_exit(&child_reader, EXIT_GRACE_AFTER_EOF);
+                // A process that left stderr open to a child of its own must not hold up `Exited`.
+                let _ = stderr_done.recv_timeout(STDERR_DRAIN_AFTER_EXIT);
                 fail_all_pending(&pending_reader, exit_code);
                 let _ = incoming_tx.send_blocking(IncomingRpc::Exited(exit_code));
             });
@@ -410,6 +415,9 @@ fn build_command(
 /// Without stdout the agent can no longer answer, so a process that outlives this grace
 /// period would only keep its own children alive.
 const EXIT_GRACE_AFTER_EOF: Duration = Duration::from_secs(5);
+
+/// How long the exit report waits for the last stderr lines of an exited agent.
+const STDERR_DRAIN_AFTER_EXIT: Duration = Duration::from_millis(500);
 
 /// Longest pause between two exit checks while the process is still running.
 const EXIT_POLL_MAX: Duration = Duration::from_millis(100);

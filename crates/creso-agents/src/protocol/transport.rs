@@ -1,3 +1,4 @@
+use std::sync::mpsc;
 use std::thread;
 
 use async_channel::Receiver;
@@ -15,8 +16,8 @@ pub(super) fn multiplex_session_input(
     local_id: LocalSessionId,
     cmd_rx: &Receiver<SessionCommand>,
     incoming_rx: Receiver<IncomingRpc>,
-) -> Receiver<SessionInput> {
-    let (mux_tx, mux_rx) = async_channel::unbounded();
+) -> mpsc::Receiver<SessionInput> {
+    let (mux_tx, mux_rx) = mpsc::channel();
     let mux_cmd = mux_tx.clone();
     let cmd_rx_clone = cmd_rx.clone();
     let _ = thread::Builder::new()
@@ -24,7 +25,7 @@ pub(super) fn multiplex_session_input(
         .spawn(move || {
             while let Ok(cmd) = cmd_rx_clone.recv_blocking() {
                 let is_close = matches!(cmd, SessionCommand::Close);
-                if mux_cmd.send_blocking(SessionInput::Command(cmd)).is_err() || is_close {
+                if mux_cmd.send(SessionInput::Command(cmd)).is_err() || is_close {
                     break;
                 }
             }
@@ -34,7 +35,7 @@ pub(super) fn multiplex_session_input(
         .spawn(move || {
             while let Ok(msg) = incoming_rx.recv_blocking() {
                 let is_exit = matches!(msg, IncomingRpc::Exited(_));
-                if mux_tx.send_blocking(SessionInput::Rpc(msg)).is_err() || is_exit {
+                if mux_tx.send(SessionInput::Rpc(msg)).is_err() || is_exit {
                     break;
                 }
             }
@@ -71,7 +72,7 @@ mod tests {
         let receiver = multiplex_session_input("test", 1, &cmd_rx, rpc_rx);
         let mut commands = Vec::new();
         let mut rpc_messages = Vec::new();
-        while let Ok(input) = receiver.recv_blocking() {
+        while let Ok(input) = receiver.recv() {
             match input {
                 SessionInput::Command(command) => commands.push(command),
                 SessionInput::Rpc(message) => rpc_messages.push(message),

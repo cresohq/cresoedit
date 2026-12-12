@@ -1,43 +1,54 @@
 use std::collections::BTreeMap;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use async_channel::{Receiver, Sender};
+use async_channel::Sender;
 use serde_json::{Value, json};
 use tracing::{debug, warn};
 
 use super::super::background::{acp_client_capabilities, acp_session_params};
-use super::super::commands::parse_available_commands;
 use super::super::mapping::{
-    acp_title, acp_title_event, acp_title_update, acp_update_kind,
-    extract_models_from_config_options, parse_acp_config_options, parse_acp_models,
+    acp_title, acp_title_event, extract_models_from_config_options, parse_acp_config_options,
+    parse_acp_models,
 };
 use super::super::steering::supports_steering;
 use super::super::transport::initialize;
 use super::AcpSession;
+use super::load::{LoadContext, LoadEnd, LoadReplay, load_exit_message, wait_for_load};
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
 use crate::oneshot::oneshot_model_choice;
-use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
+use crate::protocol::jsonrpc::JsonRpcProcess;
+use crate::protocol::transport::SessionInput;
 use crate::{
-    AgentCommand, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
-    ModelInfo, ProviderId,
+    AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ProviderId,
 };
 
 const RPC_INIT_TIMEOUT: Duration = Duration::from_secs(20);
-/// Last stderr lines of the agent shown in an error when it exits.
-pub(super) const STDERR_TAIL_LINES: usize = 12;
+/// How long a failed write to the agent waits for the agent's exit to report it.
+const EXIT_REPORT_WAIT: Duration = Duration::from_secs(2);
+
+/// Why no session was opened.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum SetupFailure {
+    /// The chat was closed while it connected; nothing to report.
+    Closed,
+    /// Opening failed and the error was reported; the agent exited with this code, if known.
+    Failed { exit_code: Option<i32> },
+}
 
 /// Opens or restores the ACP session.
 ///
-/// Also returns the agent frames that arrived while a restored chat was replayed and that the
-/// event loop still has to handle (requests waiting for an answer, stderr lines), oldest first.
+/// Also returns what arrived from the agent and the user while the session opened and that the
+/// event loop still has to handle, oldest first.
 pub(super) fn initialize_acp_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
-    incoming_rx: &Receiver<IncomingRpc>,
+    inputs: &Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
-) -> Option<(AcpSession, Vec<IncomingRpc>)> {
+) -> Result<(AcpSession, LoadReplay), SetupFailure> {
+    let failed = SetupFailure::Failed { exit_code: None };
     let init_res = match initialize(
         rpc,
         &acp_client_capabilities(spec.provider),
@@ -49,31 +60,24 @@ pub(super) fn initialize_acp_session(
                 local_id,
                 message: format!("ACP initialize failed: {err}"),
             });
-            return None;
+            return Err(failed);
         }
     };
 
-    let (session_result, loaded_id) = open_or_resume_acp_session(spec, rpc);
+    let ctx = LoadContext {
+        local_id,
+        rpc,
+        inputs,
+        event_tx,
+    };
+    let (session_result, loaded_id, mut replay) = open_or_resume_acp_session(spec, &ctx)?;
 
     let session_val = match session_result {
         Ok(val) => val,
         Err(err) => {
-            let mut message = format!("Failed to create ACP session: {err}");
-            if init_res
-                .get("authMethods")
-                .and_then(Value::as_array)
-                .is_some_and(|methods| !methods.is_empty())
-            {
-                message.push_str(" (");
-                message.push_str(
-                    spec.provider
-                        .terminal_login_hint()
-                        .unwrap_or("Try signing in via Settings → Agents"),
-                );
-                message.push(')');
-            }
+            let message = session_open_error(spec.provider, &init_res, &err);
             let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
-            return None;
+            return Err(failed);
         }
     };
 
@@ -87,11 +91,6 @@ pub(super) fn initialize_acp_session(
         .or(loaded_id)
         .unwrap_or_else(|| String::from("default"));
 
-    let replay = if loaded {
-        restore_acp_replay(local_id, spec, incoming_rx, &remote_session_id, event_tx)?
-    } else {
-        LoadReplay::default()
-    };
     let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
     let oneshot_model = spec
         .oneshot_text
@@ -129,11 +128,14 @@ pub(super) fn initialize_acp_session(
     if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
     }
-    if let Some(commands) = replay.commands {
+    if let Some(commands) = replay.commands.take() {
         let _ = event_tx.send_blocking(AgentEvent::CommandsUpdated {
             local_id,
             commands: commands.into(),
         });
+    }
+    for event in replay.unanswered_request_events(local_id) {
+        let _ = event_tx.send_blocking(event);
     }
 
     let session = AcpSession {
@@ -141,7 +143,26 @@ pub(super) fn initialize_acp_session(
         supports_images,
         supports_steering,
     };
-    Some((session, replay.frames))
+    Ok((session, replay))
+}
+
+/// Error shown when the agent could not open a session, with a sign-in hint when it needs one.
+fn session_open_error(provider: ProviderId, init_res: &Value, err: &AgentError) -> String {
+    let mut message = format!("Failed to create ACP session: {err}");
+    if init_res
+        .get("authMethods")
+        .and_then(Value::as_array)
+        .is_some_and(|methods| !methods.is_empty())
+    {
+        message.push_str(" (");
+        message.push_str(
+            provider
+                .terminal_login_hint()
+                .unwrap_or("Try signing in via Settings → Agents"),
+        );
+        message.push(')');
+    }
+    message
 }
 
 fn apply_acp_initial_model(
@@ -285,143 +306,74 @@ fn failed_acp_resume(spec: &SessionLaunchSpec, loaded: bool) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
+/// The opened session's result (or why it could not be opened), the stored session ID when it
+/// was loaded, and what arrived meanwhile.
+type OpenedSession = (Result<Value, AgentError>, Option<String>, LoadReplay);
+
 fn open_or_resume_acp_session(
     spec: &SessionLaunchSpec,
-    rpc: &JsonRpcProcess,
-) -> (Result<Value, AgentError>, Option<String>) {
+    ctx: &LoadContext<'_>,
+) -> Result<OpenedSession, SetupFailure> {
     let cwd = spec.cwd.display().to_string();
-    acp_resume_id(spec).map_or_else(
-        || {
-            let res = rpc.call(
-                "session/new",
-                &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
-                RPC_INIT_TIMEOUT,
-            );
-            (res, None)
-        },
-        |existing_id| match rpc.call(
-            "session/load",
-            &acp_session_params(spec.provider, &cwd, Some(existing_id), spec.oneshot_text),
+    let new_session = || {
+        ctx.rpc.call(
+            "session/new",
+            &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
             RPC_INIT_TIMEOUT,
-        ) {
-            Ok(val) => (Ok(val), Some(existing_id.to_owned())),
-            Err(load_err) => {
-                warn!(
-                    session_id = existing_id,
-                    error = %load_err,
-                    "ACP session/load failed; falling back to a fresh session/new"
-                );
-                let fresh = rpc.call(
-                    "session/new",
-                    &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
-                    RPC_INIT_TIMEOUT,
-                );
-                (fresh, None)
-            }
-        },
-    )
-}
-
-/// What the frames an agent sends while replaying a loaded session leave for the event loop.
-#[derive(Debug, Default)]
-struct LoadReplay {
-    title: Option<String>,
-    commands: Option<Vec<AgentCommand>>,
-    /// Requests, responses, and stderr lines the event loop still has to handle, oldest first.
-    frames: Vec<IncomingRpc>,
-    /// Set when the agent exited during the replay.
-    exit: Option<AgentExit>,
-}
-
-/// An agent process that exited while its session was replayed.
-#[derive(Debug, PartialEq, Eq)]
-struct AgentExit {
-    code: Option<i32>,
-}
-
-/// Drains the replay of a loaded session. Reports an agent that exited during it as an error and
-/// returns `None` then.
-fn restore_acp_replay(
-    local_id: LocalSessionId,
-    spec: &SessionLaunchSpec,
-    incoming_rx: &Receiver<IncomingRpc>,
-    remote_session_id: &str,
-    event_tx: &Sender<AgentEvent>,
-) -> Option<LoadReplay> {
-    let replay = drain_acp_load_replay(incoming_rx, remote_session_id);
-    let Some(exit) = &replay.exit else {
-        return Some(replay);
+        )
     };
-    let message = load_exit_message(spec.provider, exit.code, &replay.frames);
-    let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
-    None
-}
-
-/// Error shown when the agent exits while a restored chat is replayed.
-fn load_exit_message(
-    provider: ProviderId,
-    exit_code: Option<i32>,
-    frames: &[IncomingRpc],
-) -> String {
-    let code = exit_code.map_or_default(|code| format!(" (exit code {code})"));
-    let mut message = format!(
-        "{} exited while restoring the chat{code}",
-        provider.display_name()
-    );
-    let stderr: Vec<&str> = frames
-        .iter()
-        .filter_map(|frame| match frame {
-            IncomingRpc::StderrLine(line) => Some(line.as_str()),
-            _ => None,
-        })
-        .collect();
-    let tail = stderr
-        .get(stderr.len().saturating_sub(STDERR_TAIL_LINES)..)
-        .unwrap_or_default();
-    for line in tail {
-        message.push('\n');
-        message.push_str(line);
-    }
-    message
-}
-
-/// Discards replayed messages already persisted by CresoEdit, keeping the provider's title and
-/// slash commands, and hands every frame that is not a replayed notification to the event loop.
-fn drain_acp_load_replay(
-    incoming_rx: &Receiver<IncomingRpc>,
-    remote_session_id: &str,
-) -> LoadReplay {
-    let mut replay = LoadReplay::default();
-    while let Ok(msg) = incoming_rx.try_recv() {
-        match msg {
-            IncomingRpc::Notification { method, params } if method == "session/update" => {
-                if let Some(name) = acp_title_update(&params, remote_session_id) {
-                    replay.title = Some(name.to_owned());
-                }
-                let update = params.get("update").unwrap_or(&params);
-                if matches!(
-                    acp_update_kind(update),
-                    "available_commands_update" | "availableCommandsUpdate"
-                ) {
-                    replay.commands = Some(parse_available_commands(update));
-                }
+    let Some(existing_id) = acp_resume_id(spec) else {
+        return Ok((new_session(), None, LoadReplay::default()));
+    };
+    let params = acp_session_params(spec.provider, &cwd, Some(existing_id), spec.oneshot_text);
+    let sent = ctx.rpc.send_ordered("session/load", &params);
+    let load_id = sent.as_ref().ok().copied();
+    // An unwritten load only waits for the exit that explains it.
+    let timeout = load_id.map_or(EXIT_REPORT_WAIT, |_| RPC_INIT_TIMEOUT);
+    let (end, mut replay) = wait_for_load(ctx, existing_id, load_id, timeout);
+    match (end, sent) {
+        (LoadEnd::Loaded(val), _) => Ok((Ok(val), Some(existing_id.to_owned()), replay)),
+        (LoadEnd::Exited(exit_code), _) => Err(report_load_exit(spec, ctx, exit_code, &replay)),
+        (LoadEnd::Closed, _) => Err(SetupFailure::Closed),
+        (LoadEnd::Failed(err), sent) => {
+            // A load that could not even be written explains the failure better than its timeout.
+            let load_err = sent.err().unwrap_or(err);
+            warn!(
+                session_id = existing_id,
+                error = %load_err,
+                "ACP session/load failed; falling back to a fresh session/new"
+            );
+            replay.forget_session_details();
+            let fresh = new_session();
+            if fresh.is_ok() {
+                return Ok((fresh, None, replay));
             }
-            IncomingRpc::Notification { method, .. } => {
-                debug!(
-                    method,
-                    "Skipped pre-loop ACP notification during session/load"
-                );
+            // The agent may have refused the load and then quit: report its exit, not the
+            // broken pipe the fresh session ran into.
+            let (end, later) = wait_for_load(ctx, existing_id, None, EXIT_REPORT_WAIT);
+            replay.append(later);
+            match end {
+                LoadEnd::Exited(exit_code) => Err(report_load_exit(spec, ctx, exit_code, &replay)),
+                LoadEnd::Closed => Err(SetupFailure::Closed),
+                LoadEnd::Loaded(_) | LoadEnd::Failed(_) => Ok((fresh, None, replay)),
             }
-            IncomingRpc::Exited(code) => {
-                replay.exit = Some(AgentExit { code });
-                break;
-            }
-            frame @ (IncomingRpc::ServerRequest { .. }
-            | IncomingRpc::Response { .. }
-            | IncomingRpc::StderrLine(_)) => replay.frames.push(frame),
         }
     }
-    replay
+}
+
+/// Reports an agent that exited while the chat was restored.
+fn report_load_exit(
+    spec: &SessionLaunchSpec,
+    ctx: &LoadContext<'_>,
+    exit_code: Option<i32>,
+    replay: &LoadReplay,
+) -> SetupFailure {
+    let message = load_exit_message(spec.provider, exit_code, &replay.backlog);
+    let _ = ctx.event_tx.send_blocking(AgentEvent::Error {
+        local_id: ctx.local_id,
+        message,
+    });
+    SetupFailure::Failed { exit_code }
 }
 
 fn resolve_initial_models_and_options(
@@ -462,77 +414,4 @@ fn resolve_initial_models_and_options(
         );
     }
     (models, config_options)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn load_replay_keeps_only_the_session_title_and_commands()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let params = serde_json::json!({
-            "sessionId": "chat-1",
-            "update": { "sessionUpdate": "session_info_update", "title": " Fix parser " }
-        });
-        let (replay, incoming) = async_channel::unbounded();
-        replay.try_send(IncomingRpc::Notification {
-            method: String::from("session/update"),
-            params: serde_json::json!({
-                "sessionId": "chat-1",
-                "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "Replayed message" } }
-            }),
-        })?;
-        replay.try_send(IncomingRpc::Notification {
-            method: String::from("session/update"),
-            params,
-        })?;
-        replay.try_send(IncomingRpc::Notification {
-            method: String::from("session/update"),
-            params: serde_json::json!({
-                "sessionId": "chat-1",
-                "update": {
-                    "sessionUpdate": "available_commands_update",
-                    "availableCommands": [{ "name": "compact", "description": "Compact" }]
-                }
-            }),
-        })?;
-        let restored = drain_acp_load_replay(&incoming, "chat-1");
-        assert_eq!(restored.title.as_deref(), Some("Fix parser"));
-        assert_eq!(
-            restored.commands.as_deref().map(<[AgentCommand]>::len),
-            Some(1)
-        );
-        assert!(incoming.is_empty());
-        Ok(())
-    }
-
-    #[test]
-    fn load_replay_hands_requests_to_the_event_loop_and_stops_at_exit()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let (replay, incoming) = async_channel::unbounded();
-        replay.try_send(IncomingRpc::ServerRequest {
-            id: serde_json::json!(9),
-            method: String::from("session/request_permission"),
-            params: serde_json::json!({}),
-        })?;
-        replay.try_send(IncomingRpc::StderrLine(String::from("boom")))?;
-        let restored = drain_acp_load_replay(&incoming, "chat-1");
-        assert!(matches!(
-            restored.frames.as_slice(),
-            [IncomingRpc::ServerRequest { method, .. }, IncomingRpc::StderrLine(line)]
-                if method == "session/request_permission" && line == "boom"
-        ));
-        assert_eq!(restored.exit, None);
-
-        replay.try_send(IncomingRpc::StderrLine(String::from("fatal")))?;
-        replay.try_send(IncomingRpc::Exited(Some(3)))?;
-        let exited = drain_acp_load_replay(&incoming, "chat-1");
-        assert_eq!(exited.exit, Some(AgentExit { code: Some(3) }));
-        assert_eq!(
-            load_exit_message(ProviderId::Claude, Some(3), &exited.frames),
-            "Claude Code exited while restoring the chat (exit code 3)\nfatal"
-        );
-        Ok(())
-    }
 }

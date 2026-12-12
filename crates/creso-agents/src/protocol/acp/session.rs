@@ -1,7 +1,8 @@
+mod load;
 mod setup;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, SystemTime};
 
 use async_channel::{Receiver, Sender};
@@ -28,7 +29,8 @@ use crate::{
     AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
 };
 
-use setup::{STDERR_TAIL_LINES, initialize_acp_session};
+use load::{LoadReplay, STDERR_TAIL_LINES};
+use setup::{SetupFailure, initialize_acp_session};
 
 struct AcpSession {
     remote_id: String,
@@ -89,32 +91,48 @@ pub(crate) fn run_acp_session(
         }
     };
 
-    let Some((session, replayed)) =
-        initialize_acp_session(local_id, spec, &rpc, &incoming_rx, event_tx)
-    else {
-        rpc.shutdown();
-        let _ = event_tx.send_blocking(AgentEvent::Exited {
-            local_id,
-            exit_code: None,
-        });
-        return;
-    };
-
-    let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
-    run_acp_event_loop(local_id, spec, &session, &rpc, replayed, &mux_rx, event_tx);
+    serve_acp_session(local_id, spec, &rpc, incoming_rx, cmd_rx, event_tx);
 }
 
-/// Handles `replayed` (frames that arrived while the chat was restored) first, then `mux_rx`.
+/// Opens the session on the launched agent `rpc` and serves it until it closes or exits.
+fn serve_acp_session(
+    local_id: LocalSessionId,
+    spec: &SessionLaunchSpec,
+    rpc: &JsonRpcProcess,
+    incoming_rx: Receiver<IncomingRpc>,
+    cmd_rx: &Receiver<SessionCommand>,
+    event_tx: &Sender<AgentEvent>,
+) {
+    // Read from the start: a restored chat answers the agent and sees it exit while it loads.
+    let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
+    let (session, replay) = match initialize_acp_session(local_id, spec, rpc, &mux_rx, event_tx) {
+        Ok(opened) => opened,
+        Err(failure) => {
+            rpc.shutdown();
+            if let SetupFailure::Failed { exit_code } = failure {
+                let _ = event_tx.send_blocking(AgentEvent::Exited {
+                    local_id,
+                    exit_code,
+                });
+            }
+            return;
+        }
+    };
+    run_acp_event_loop(local_id, spec, &session, rpc, replay, &mux_rx, event_tx);
+}
+
+/// Handles the backlog of `replay` (what arrived while the session opened) first, then `mux_rx`.
 fn run_acp_event_loop(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     session: &AcpSession,
     rpc: &JsonRpcProcess,
-    replayed: Vec<IncomingRpc>,
-    mux_rx: &Receiver<SessionInput>,
+    replay: LoadReplay,
+    mux_rx: &mpsc::Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
 ) {
     let mut state = AcpEventLoopState {
+        pending_permissions: replay.pending_requests,
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
         ..AcpEventLoopState::default()
@@ -124,8 +142,8 @@ fn run_acp_event_loop(
         .refresh(local_id, spec, &state.usage, event_tx, false);
     let mut stderr_tail: Vec<String> = Vec::new();
 
-    let replayed = replayed.into_iter().map(SessionInput::Rpc);
-    for item in replayed.chain(std::iter::from_fn(|| mux_rx.recv_blocking().ok())) {
+    let backlog = replay.backlog.into_iter();
+    for item in backlog.chain(std::iter::from_fn(|| mux_rx.recv().ok())) {
         match item {
             SessionInput::Command(cmd) => {
                 if handle_acp_command(local_id, spec, session, rpc, cmd, &mut state, event_tx) {
@@ -212,6 +230,10 @@ fn handle_acp_command(
     event_tx: &Sender<AgentEvent>,
 ) -> bool {
     let remote_session_id = session.remote_id.as_str();
+    let pending = &mut state.pending_permissions;
+    let Some(cmd) = answer_agent_request(local_id, rpc, cmd, pending, event_tx) else {
+        return false;
+    };
     match cmd {
         SessionCommand::SendPrompt {
             prompt,
@@ -250,28 +272,10 @@ fn handle_acp_command(
                 event_tx,
             );
         }
-        SessionCommand::RespondPermission {
-            request_id,
-            option_id,
-        } => {
-            let result = if option_id.is_empty() {
-                json!({ "outcome": { "outcome": "cancelled" } })
-            } else {
-                json!({ "outcome": { "outcome": "selected", "optionId": option_id } })
-            };
-            let what = "permission decision";
-            answer_acp_request(local_id, rpc, &request_id, &result, what, state, event_tx);
-        }
-        SessionCommand::RespondPlan {
-            request_id,
-            accepted,
-            reason,
-        } => {
-            let result = cursor_create_plan_result(accepted, reason);
-            let what = "plan decision";
-            answer_acp_request(local_id, rpc, &request_id, &result, what, state, event_tx);
-        }
-        SessionCommand::SetCodexNetworkAccess(_) => {}
+        // Answered above.
+        SessionCommand::RespondPermission { .. }
+        | SessionCommand::RespondPlan { .. }
+        | SessionCommand::SetCodexNetworkAccess(_) => {}
         SessionCommand::CancelTurn => {
             cancel_acp_turn(local_id, remote_session_id, rpc, state, event_tx);
         }
@@ -296,24 +300,47 @@ fn handle_acp_command(
     false
 }
 
-/// Answers a pending agent request with `result`, described as `what` in the error.
-fn answer_acp_request(
+/// Sends the user's answer when `cmd` decides an agent request (permission prompt or plan) and
+/// takes the request out of `pending`. Returns every other command unchanged.
+fn answer_agent_request(
     local_id: LocalSessionId,
     rpc: &JsonRpcProcess,
-    request_id: &str,
-    result: &Value,
-    what: &str,
-    state: &mut AcpEventLoopState,
+    cmd: SessionCommand,
+    pending: &mut HashMap<String, Value>,
     event_tx: &Sender<AgentEvent>,
-) {
-    if let Some(raw_id) = state.pending_permissions.remove(request_id)
-        && let Err(err) = rpc.respond_ok(&raw_id, result)
+) -> Option<SessionCommand> {
+    let (request_id, result, what) = match cmd {
+        SessionCommand::RespondPermission {
+            request_id,
+            option_id,
+        } => {
+            let result = if option_id.is_empty() {
+                json!({ "outcome": { "outcome": "cancelled" } })
+            } else {
+                json!({ "outcome": { "outcome": "selected", "optionId": option_id } })
+            };
+            (request_id, result, "permission decision")
+        }
+        SessionCommand::RespondPlan {
+            request_id,
+            accepted,
+            reason,
+        } => (
+            request_id,
+            cursor_create_plan_result(accepted, reason),
+            "plan decision",
+        ),
+        other => return Some(other),
+    };
+    if let Some(raw_id) = pending.remove(&request_id)
+        && let Err(err) = rpc.respond_ok(&raw_id, &result)
     {
         let _ = event_tx.send_blocking(AgentEvent::Error {
             local_id,
             message: format!("Failed to send {what}: {err}"),
         });
     }
+    None
 }
 
 /// Sends `_session/steering` without waiting; returns its request ID, or `None` when the agent
@@ -631,6 +658,26 @@ fn handle_acp_notification(
     }
 }
 
+/// The event that shows the user an agent request waiting for an answer under `req_key`.
+fn agent_request_event(
+    local_id: LocalSessionId,
+    req_key: String,
+    method: &str,
+    params: &Value,
+) -> Option<AgentEvent> {
+    match method {
+        "session/request_permission" => Some(AgentEvent::PermissionRequested {
+            local_id,
+            request: map_permission_request(req_key, params),
+        }),
+        "cursor/create_plan" => Some(AgentEvent::PlanRequested {
+            local_id,
+            plan: parse_cursor_create_plan(req_key, params),
+        }),
+        _ => None,
+    }
+}
+
 fn handle_acp_server_request(
     local_id: LocalSessionId,
     raw_id: Value,
@@ -641,17 +688,12 @@ fn handle_acp_server_request(
     event_tx: &Sender<AgentEvent>,
 ) {
     match method {
-        "session/request_permission" => {
+        "session/request_permission" | "cursor/create_plan" => {
             let req_key = raw_id.to_string();
             pending_permissions.insert(req_key.clone(), raw_id);
-            let request = map_permission_request(req_key, params);
-            let _ = event_tx.send_blocking(AgentEvent::PermissionRequested { local_id, request });
-        }
-        "cursor/create_plan" => {
-            let req_key = raw_id.to_string();
-            pending_permissions.insert(req_key.clone(), raw_id);
-            let plan = parse_cursor_create_plan(req_key, params);
-            let _ = event_tx.send_blocking(AgentEvent::PlanRequested { local_id, plan });
+            if let Some(event) = agent_request_event(local_id, req_key, method, params) {
+                let _ = event_tx.send_blocking(event);
+            }
         }
         "cursor/update_todos" => {
             let _ = event_tx.send_blocking(cursor_todos_event(local_id, params));
