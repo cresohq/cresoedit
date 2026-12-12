@@ -115,6 +115,9 @@ lint() {
     echo "==> Testing extension packaging and catalog scripts"
     python3 -I scripts/test-addon-catalog.py
 
+    echo "==> Checking GitHub workflow permissions and runners"
+    python3 -I scripts/test-workflows.py
+
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh
 

@@ -31,8 +31,10 @@ on:
       signing_key:
         required: true
 
+# Read-only by default: the build job runs third-party build code (dependency build scripts,
+# downloaded toolchains), so only the publish job gets write access to releases and the catalog.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: extension-catalog
@@ -67,6 +69,8 @@ jobs:
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
       # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
       # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
+      # Linux runners are pinned to Ubuntu 24.04 (glibc 2.39) like the app packages in
+      # linux-packages.yml: a newer runner would link against a glibc the app does not require.
       - name: Select build runners
         id: runners
         env:
@@ -77,8 +81,8 @@ jobs:
           case "$PACKAGE" in
             color-picker|image-editor|joplin|pdf-viewer)
               case "$PLATFORMS" in
-                all) runners='["macos-15","ubuntu-latest","ubuntu-24.04-arm"]' ;;
-                linux) runners='["ubuntu-latest","ubuntu-24.04-arm"]' ;;
+                all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
+                linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 macos) runners='["macos-15"]' ;;
                 *) echo "platforms must be all, linux, or macos" >&2; exit 1 ;;
               esac
@@ -150,6 +154,8 @@ jobs:
   publish:
     needs: [source, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
