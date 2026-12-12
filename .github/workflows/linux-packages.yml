@@ -60,12 +60,18 @@ jobs:
           sha256sum --check ./*.sha256
           desktop-file-validate ../../packaging/linux/cresoedit.desktop
           dpkg-deb --info ./cresoedit_*.deb
-          sudo apt-get install -y ./cresoedit_*.deb
-          test -x /usr/bin/cresoedit
-          if ldd /usr/lib/cresoedit/cresoedit | grep "not found"; then
-            echo "The installed binary misses a library." >&2
-            exit 1
-          fi
+          # Install the .deb in a clean Ubuntu container: the runner already has every build
+          # library, so only a bare system shows a library that is missing from `Depends`.
+          docker run --rm -v "$PWD:/pkg:ro" -w /pkg ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y ./cresoedit_*.deb
+            test -x /usr/bin/cresoedit
+            if ldd /usr/lib/cresoedit/cresoedit | grep "not found"; then
+              echo "The installed binary misses a library." >&2
+              exit 1
+            fi
+          '
           ./CresoEdit-*.AppImage --appimage-extract >/dev/null
           test "$(cat squashfs-root/usr/lib/cresoedit/package-kind)" = "appimage"
           rm -rf squashfs-root
