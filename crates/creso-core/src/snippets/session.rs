@@ -105,8 +105,9 @@ impl SnippetSession {
     }
 
     /// Index of the active stop in visiting order (`0` is the first placeholder).
+    #[cfg(test)]
     #[must_use]
-    pub const fn current_index(&self) -> usize {
+    pub(crate) const fn current_index(&self) -> usize {
         self.current
     }
 

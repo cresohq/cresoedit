@@ -35,10 +35,7 @@ const PRETTIER_CONFIGS: [&str; 18] = [
     "prettier.config.mts",
 ];
 
-#[cfg(not(windows))]
 const LOCAL_PRETTIER: &str = "node_modules/.bin/prettier";
-#[cfg(windows)]
-const LOCAL_PRETTIER: &str = "node_modules/.bin/prettier.cmd";
 
 /// Directories from `directory` upward, ending at `project_root` when `directory` lies in it.
 ///

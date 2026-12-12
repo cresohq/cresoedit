@@ -18,9 +18,10 @@ use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
 pub struct DocumentTextSnapshot(pub(super) Rope);
 
 impl DocumentTextSnapshot {
-    /// Builds a snapshot from `\n`-normalized text (for example, text echoed back by an extension).
+    /// Builds a snapshot from `\n`-normalized text.
+    #[cfg(test)]
     #[must_use]
-    pub fn from_normalized(text: &str) -> Self {
+    pub(crate) fn from_normalized(text: &str) -> Self {
         Self(Rope::from_str(text))
     }
 

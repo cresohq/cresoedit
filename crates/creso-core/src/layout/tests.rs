@@ -218,7 +218,7 @@ fn closing_last_tab_and_removing_doc_everywhere_auto_collapse() {
     tree.open_in_pane(p1, d1);
     tree.open_in_pane(p1, d2);
 
-    let p2 = tree.split_pane_with_doc(p1, SplitAxis::Vertical, d1);
+    let p2 = tree.drop_document(p1, d1, DropZone::Right, None);
     assert_eq!(tree.pane_count(), 2);
     assert!(tree.is_doc_open_anywhere(d1));
 
@@ -244,7 +244,7 @@ fn set_split_ratio_clamps_and_handles_non_finite() -> Result<(), Box<dyn Error>>
     let d1 = DocumentId::new(1);
     let d2 = DocumentId::new(2);
     tree.open_in_pane(p1, d1);
-    let _p2 = tree.split_pane_with_doc(p1, SplitAxis::Horizontal, d2);
+    let _p2 = tree.drop_document(p1, d2, DropZone::Bottom, None);
 
     let SplitNode::Split { id, .. } = *tree.root() else {
         return Err("expected root Split".into());

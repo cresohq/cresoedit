@@ -385,7 +385,7 @@ fn soft_wrap_exceptions_apply_when_global_wrap_is_off() {
     assert!(cfg.effective_soft_wrap(None, LanguageId::Markdown));
     assert!(!cfg.effective_soft_wrap(None, LanguageId::Rust));
 
-    cfg.soft_wrap_extensions = AppConfig::parse_soft_wrap_extensions(" .rst, MD ; txt, md ");
+    cfg.soft_wrap_extensions = AppConfig::parse_extension_list(" .rst, MD ; txt, md ");
     assert_eq!(cfg.soft_wrap_extensions, vec!["rst", "md", "txt"]);
     assert_eq!(cfg.format_soft_wrap_extensions(), "rst, md, txt");
 
@@ -488,8 +488,6 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
     assert!((cfg.font_size - MAX_FONT_SIZE).abs() < f32::EPSILON);
     cfg.adjust_font_size(-100.0);
     assert!((cfg.font_size - MIN_FONT_SIZE).abs() < f32::EPSILON);
-    cfg.reset_font_size();
-    assert!((cfg.font_size - DEFAULT_FONT_SIZE).abs() < f32::EPSILON);
     Ok(())
 }
 

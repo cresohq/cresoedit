@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{CoreError, Document, DocumentId, FileView, LanguageId};
+use crate::{Document, DocumentId, FileView, LanguageId};
 
 /// Outcome of requesting to open a file in [`TabManager`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,24 +95,6 @@ impl TabManager {
         id
     }
 
-    /// Opens a file from disk, or focuses its existing tab if already open.
-    ///
-    /// A tab opened under the same path is focused without reading the file. Otherwise the file
-    /// is loaded (blocking I/O) and deduplicated by its canonical path, so a symlink to an open
-    /// file focuses that tab too.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError`] if loading the file fails.
-    pub fn open_file(&mut self, path: PathBuf) -> Result<OpenOutcome, CoreError> {
-        if let Some(existing_id) = self.document_id_for_path(&path) {
-            self.focus_existing(existing_id);
-            return Ok(OpenOutcome::FocusedExisting(existing_id));
-        }
-        let doc = Document::from_file(DocumentId::new(0), path)?;
-        Ok(self.register_loaded_document(doc))
-    }
-
     /// Inserts an already-loaded [`Document`] (e.g., loaded on a background thread) or focuses
     /// an existing tab matching its path or its stored canonical path. Does no file system access.
     pub fn register_loaded_document(&mut self, mut doc: Document) -> OpenOutcome {
@@ -179,19 +161,14 @@ impl TabManager {
     }
 
     /// Returns the index of the active tab, if any.
-    pub const fn active_index(&self) -> Option<usize> {
+    #[cfg(test)]
+    pub(crate) const fn active_index(&self) -> Option<usize> {
         self.active_index
     }
 
     /// Returns the active document, if any tab is open.
     pub fn active_document(&self) -> Option<&Document> {
         self.active_index.and_then(|idx| self.documents.get(idx))
-    }
-
-    /// Returns a mutable reference to the active document, if any tab is open.
-    pub fn active_document_mut(&mut self) -> Option<&mut Document> {
-        self.active_index
-            .and_then(|idx| self.documents.get_mut(idx))
     }
 
     /// Looks up a document by its [`DocumentId`].
@@ -224,47 +201,6 @@ impl TabManager {
             true
         } else {
             false
-        }
-    }
-
-    /// Selects the tab at `index`, returning `true` if in bounds.
-    pub fn select_index(&mut self, index: usize) -> bool {
-        if let Some(id) = self.documents.get(index).map(Document::id) {
-            self.active_index = Some(index);
-            self.touch_mru(id);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Advances to the next tab (wrapping around).
-    pub fn next_tab(&mut self) {
-        if self.documents.is_empty() {
-            return;
-        }
-        let current = self.active_index.unwrap_or(0);
-        let next = (current + 1) % self.documents.len();
-        self.active_index = Some(next);
-        if let Some(id) = self.documents.get(next).map(Document::id) {
-            self.touch_mru(id);
-        }
-    }
-
-    /// Moves to the previous tab (wrapping around).
-    pub fn prev_tab(&mut self) {
-        if self.documents.is_empty() {
-            return;
-        }
-        let current = self.active_index.unwrap_or(0);
-        let prev = if current == 0 {
-            self.documents.len().saturating_sub(1)
-        } else {
-            current.saturating_sub(1)
-        };
-        self.active_index = Some(prev);
-        if let Some(id) = self.documents.get(prev).map(Document::id) {
-            self.touch_mru(id);
         }
     }
 
@@ -338,7 +274,8 @@ impl TabManager {
     }
 
     /// Returns how many recently closed tabs can be reopened.
-    pub const fn closed_tab_count(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) const fn closed_tab_count(&self) -> usize {
         self.closed_history.len()
     }
 
@@ -350,38 +287,6 @@ impl TabManager {
         self.active_index = None;
         self.mru.clear();
         self.closed_history.clear();
-    }
-
-    /// Returns `true` if any open document has unsaved edits.
-    pub fn has_unsaved_changes(&self) -> bool {
-        self.documents.iter().any(Document::is_dirty)
-    }
-
-    /// Updates paths of any open documents affected by renaming `from` to `to` (both exact file
-    /// renames and files nested inside a renamed directory). Returns updated `(id, language)` pairs.
-    pub fn update_paths_after_rename(
-        &mut self,
-        from: &Path,
-        to: &Path,
-    ) -> Vec<(DocumentId, LanguageId)> {
-        let mut updated = Vec::new();
-        for doc in &mut self.documents {
-            let Some(current) = doc.path() else {
-                continue;
-            };
-            let next_path = if current == from {
-                Some(to.to_path_buf())
-            } else if let Ok(suffix) = current.strip_prefix(from) {
-                Some(to.join(suffix))
-            } else {
-                None
-            };
-            if let Some(new_path) = next_path {
-                doc.rebind_path(new_path);
-                updated.push((doc.id(), doc.language()));
-            }
-        }
-        updated
     }
 
     /// Returns IDs of all open documents matching `target` or located inside directory `target`.

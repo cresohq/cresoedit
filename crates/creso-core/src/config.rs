@@ -521,12 +521,6 @@ impl AppConfig {
         normalize_extension_list(&tokens)
     }
 
-    /// Parses a comma-, semicolon-, or whitespace-separated list of file extensions into a
-    /// normalized, deduplicated list without leading dots.
-    pub fn parse_soft_wrap_extensions(raw: &str) -> Vec<String> {
-        Self::parse_extension_list(raw)
-    }
-
     /// Formats `soft_wrap_extensions` as a clean comma-separated string for settings display.
     pub fn format_soft_wrap_extensions(&self) -> String {
         self.soft_wrap_extensions.join(", ")
@@ -563,12 +557,6 @@ impl AppConfig {
             chars
         };
         self.agent_tooltip_title_chars
-    }
-
-    /// Resets `font_size` back to [`DEFAULT_FONT_SIZE`].
-    pub const fn reset_font_size(&mut self) -> f32 {
-        self.font_size = DEFAULT_FONT_SIZE;
-        self.font_size
     }
 
     /// Adjusts `ui_scale` by `delta`, rounding to 2 decimal places to avoid float drift and

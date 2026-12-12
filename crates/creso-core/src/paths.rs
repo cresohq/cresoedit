@@ -77,12 +77,6 @@ pub fn logs_dir() -> PathBuf {
     app_state_dir().join(LOGS_DIR_NAME)
 }
 
-/// Path of the pending crash report written by the panic hook.
-#[must_use]
-pub fn crash_pending_path() -> PathBuf {
-    logs_dir().join(CRASH_PENDING_NAME)
-}
-
 /// Path of the last consumed crash report kept for bug reports.
 #[must_use]
 pub fn crash_last_path() -> PathBuf {

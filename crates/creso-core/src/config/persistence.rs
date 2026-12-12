@@ -15,20 +15,15 @@ impl AppConfig {
             .join(CONFIG_FILE_NAME)
     }
 
-    /// Loads configuration from `path`, returning defaults if the file does not exist yet.
-    /// Invalid values fall back to their defaults (see [`Self::load_checked`]).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError`] if reading an existing file fails, it is not TOML, or its
-    /// [`Self::schema_version`] is not [`SCHEMA_VERSION`].
-    pub fn load(path: &Path) -> Result<Self, CoreError> {
+    /// [`Self::load_checked`] without the notice, for tests.
+    #[cfg(test)]
+    pub(crate) fn load(path: &Path) -> Result<Self, CoreError> {
         Self::load_checked(path).map(|loaded| loaded.config)
     }
 
-    /// Loads configuration from `path` like [`Self::load`]. A value this version cannot use
-    /// (unknown variant, wrong type) falls back to its default while every other setting is
-    /// kept; [`LoadedConfig::notice`] names those keys.
+    /// Loads configuration from `path`, returning defaults if the file does not exist yet. A value
+    /// this version cannot use (unknown variant, wrong type) falls back to its default while every
+    /// other setting is kept; [`LoadedConfig::notice`] names those keys.
     ///
     /// # Errors
     ///

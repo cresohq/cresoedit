@@ -116,12 +116,14 @@ impl NavHistory {
     }
 
     /// The back entries, oldest first.
-    pub fn back_entries(&self) -> impl Iterator<Item = &NavLocation> {
+    #[cfg(test)]
+    pub(crate) fn back_entries(&self) -> impl Iterator<Item = &NavLocation> {
         self.back.iter()
     }
 
     /// The forward entries, the next one first.
-    pub fn forward_entries(&self) -> impl Iterator<Item = &NavLocation> {
+    #[cfg(test)]
+    pub(crate) fn forward_entries(&self) -> impl Iterator<Item = &NavLocation> {
         self.forward.iter().rev()
     }
 }

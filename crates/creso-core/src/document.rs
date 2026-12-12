@@ -521,11 +521,6 @@ impl Document {
         self.rope.len_lines(LineType::LF)
     }
 
-    /// Returns the total Unicode scalar character count.
-    pub fn char_count(&self) -> usize {
-        self.rope.len_chars()
-    }
-
     /// Synchronizes the rope buffer with updated editor text and recalculates dirty state.
     ///
     /// No-op for raster image previews (no text buffer).
@@ -555,50 +550,6 @@ impl Document {
             Rope::from_str(&normalize_line_endings(&rope.to_string()))
         };
         self.refresh_dirty();
-    }
-
-    /// Saves the document to its current path using atomic write-and-rename.
-    ///
-    /// Raster image previews are already on disk and return their path without rewriting bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::UnsavedPath`] if the document has no path yet, or
-    /// [`CoreError::Io`] if writing or renaming fails.
-    pub fn save(&mut self) -> Result<PathBuf, CoreError> {
-        let path = self.path.clone().ok_or(CoreError::UnsavedPath)?;
-        if self.is_image() && !self.is_svg() {
-            return Ok(path);
-        }
-        self.save_as(path.clone())?;
-        Ok(path)
-    }
-
-    /// Saves the document to `target_path` atomically, updating path, language, and dirty state.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::ReadOnly`] for an existing file without write permission, or
-    /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
-    /// Raster image documents cannot be saved as text and return [`CoreError::UnsavedPath`].
-    pub fn save_as(&mut self, target_path: PathBuf) -> Result<(), CoreError> {
-        if self.is_image() && !self.is_svg() {
-            return Err(CoreError::UnsavedPath);
-        }
-        self.text_snapshot().save_to(
-            &target_path,
-            self.line_ending,
-            self.encoding,
-            ReadOnlyPolicy::Refuse,
-        )?;
-        self.mark_saved_at(target_path);
-        Ok(())
-    }
-
-    /// Updates in-memory metadata after bytes have already been persisted asynchronously.
-    pub fn mark_saved_at(&mut self, target_path: PathBuf) {
-        self.rebind_path(target_path);
-        self.mark_saved_snapshot(self.text_snapshot(), self.line_ending, self.encoding);
     }
 
     /// Records the snapshot, line endings, and encoding written by a completed save.

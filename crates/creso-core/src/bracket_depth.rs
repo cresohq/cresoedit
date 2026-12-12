@@ -50,7 +50,8 @@ impl BracketDepthCache {
     }
 
     /// Number of line starts whose state is known.
-    pub const fn known_lines(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) const fn known_lines(&self) -> usize {
         self.starts.len()
     }
 
