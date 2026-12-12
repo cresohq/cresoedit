@@ -32,8 +32,16 @@ pub use document::Session;
 /// Fails only when writing a response fails.
 #[cfg(pdfium)]
 pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
-    let pdfium = binding::bind();
-    serve_with(pdfium.as_ref().ok(), input, output)
+    match binding::bind() {
+        Ok(pdfium) => serve_with(&pdfium, input, output),
+        Err(error) => {
+            let message = unavailable_message(&error.to_string());
+            // The host copies stderr into its debug log. A failed write there must not stop the
+            // viewer from answering, so its result is ignored.
+            writeln!(io::stderr().lock(), "{message}").ok();
+            serve_error(&message, input, output)
+        }
+    }
 }
 
 /// Reads requests line by line and answers each one with an error, because this platform has no
@@ -43,29 +51,34 @@ pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
 /// Fails only when writing a response fails.
 #[cfg(not(pdfium))]
 pub fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
-    answer_requests(input, output, |request| PagedResponse::Error {
-        id: request.id(),
-        message: "The PDF Viewer is not available on this platform yet".into(),
-    })
+    serve_error(
+        "The PDF Viewer is not available on this platform yet",
+        input,
+        output,
+    )
 }
 
-/// [`serve`] with an already bound PDFium (`None` answers every request with an error).
+/// [`serve`] with an already bound PDFium.
 ///
 /// # Errors
 /// Fails only when writing a response fails.
 #[cfg(pdfium)]
-pub fn serve_with(
-    pdfium: Option<&Pdfium>,
-    input: impl BufRead,
-    output: impl Write,
-) -> io::Result<()> {
-    let mut session = pdfium.map(Session::new);
-    answer_requests(input, output, |request| match session.as_mut() {
-        Some(session) => session.handle(request),
-        None => PagedResponse::Error {
-            id: request.id(),
-            message: "PDFium could not be loaded".into(),
-        },
+pub fn serve_with(pdfium: &Pdfium, input: impl BufRead, output: impl Write) -> io::Result<()> {
+    let mut session = Session::new(pdfium);
+    answer_requests(input, output, |request| session.handle(request))
+}
+
+/// The error every request gets when PDFium could not be bound, with the reason it failed.
+#[cfg(any(pdfium, test))]
+fn unavailable_message(reason: &str) -> String {
+    format!("PDFium could not be loaded: {reason}")
+}
+
+/// Answers every request with `message` until `close` or end of input.
+fn serve_error(message: &str, input: impl BufRead, output: impl Write) -> io::Result<()> {
+    answer_requests(input, output, |request| PagedResponse::Error {
+        id: request.id(),
+        message: message.into(),
     })
 }
 
@@ -102,16 +115,11 @@ mod protocol_tests {
 
     use creso_extension_api::paged::{PagedRequest, PagedResponse};
 
-    use super::answer_requests;
+    use super::{serve_error, unavailable_message};
 
-    fn run(input: &str) -> Result<Vec<PagedResponse>, Box<dyn Error>> {
+    fn run(message: &str, input: &str) -> Result<Vec<PagedResponse>, Box<dyn Error>> {
         let mut output = Vec::new();
-        answer_requests(input.as_bytes(), &mut output, |request| {
-            PagedResponse::Error {
-                id: request.id(),
-                message: "unavailable".into(),
-            }
-        })?;
+        serve_error(message, input.as_bytes(), &mut output)?;
         String::from_utf8(output)?
             .lines()
             .map(|line| serde_json::from_str(line).map_err(Into::into))
@@ -125,9 +133,34 @@ mod protocol_tests {
             source: "a.pdf".into(),
         })?;
         let close = serde_json::to_string(&PagedRequest::Close { id: 8 })?;
-        let responses = run(&format!("{open}\n\n   \nnot json\n{close}\n{open}\n"))?;
+        let responses = run(
+            "unavailable",
+            &format!("{open}\n\n   \nnot json\n{close}\n{open}\n"),
+        )?;
         let ids: Vec<u64> = responses.iter().map(PagedResponse::id).collect();
         assert_eq!(ids, [7, 0]);
+        Ok(())
+    }
+
+    #[test]
+    fn unloadable_pdfium_answers_with_the_reason() -> Result<(), Box<dyn Error>> {
+        let open = serde_json::to_string(&PagedRequest::Open {
+            id: 4,
+            source: "a.pdf".into(),
+        })?;
+        let text = r#"{"type":"text","id":5,"page":0}"#;
+        let message = unavailable_message("memfd_create: Operation not permitted");
+        let responses = run(&message, &format!("{open}\n{text}\n"))?;
+        assert_eq!(responses.len(), 2);
+        for (response, expected_id) in responses.iter().zip([4, 5]) {
+            assert!(matches!(
+                response,
+                PagedResponse::Error { id, message }
+                    if *id == expected_id
+                        && message.starts_with("PDFium could not be loaded: ")
+                        && message.contains("memfd_create: Operation not permitted")
+            ));
+        }
         Ok(())
     }
 

@@ -279,7 +279,7 @@ fn serve_answers_with_ids_and_stops_on_close_or_eof(pdfium: &Pdfium) -> TestResu
     })?;
     let input = format!("{open}\nnot json\n{{\"type\":\"close\",\"id\":10}}\n{open}\n");
     let mut output = Vec::new();
-    serve_with(Some(pdfium), input.as_bytes(), &mut output)?;
+    serve_with(pdfium, input.as_bytes(), &mut output)?;
     let lines: Vec<PagedResponse> = output
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
@@ -295,14 +295,7 @@ fn serve_answers_with_ids_and_stops_on_close_or_eof(pdfium: &Pdfium) -> TestResu
         Some(PagedResponse::Error { id: 0, .. })
     ));
     let mut output = Vec::new();
-    serve_with(
-        None,
-        &b"{\"type\":\"text\",\"id\":3,\"page\":0}\n"[..],
-        &mut output,
-    )?;
-    assert!(String::from_utf8_lossy(&output).contains("PDFium could not be loaded"));
-    let mut output = Vec::new();
-    serve_with(Some(pdfium), &b""[..], &mut output)?;
+    serve_with(pdfium, &b""[..], &mut output)?;
     assert_eq!(output, Vec::<u8>::new());
     Ok(())
 }
