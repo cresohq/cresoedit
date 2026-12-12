@@ -3,6 +3,12 @@
 
 export const THEME_MODES = ["desktop", "system", "theme"];
 
+/**
+ * Where the mode is saved. A new key (the old one was `creso_remote_theme_mode`), so every phone
+ * starts on Desktop once, whatever it picked before Desktop existed.
+ */
+export const THEME_MODE_KEY = "creso_remote_appearance";
+
 const HEX = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const COLOR_KEYS = [
   "background",
@@ -45,11 +51,9 @@ export const THEME_VARIABLES = [
 ];
 
 /**
- * Returns the saved mode, or `"desktop"` when nothing (or something unknown) was saved. The
- * earlier fixed Dark and Light choices become System.
+ * Returns the saved mode, or `"desktop"` when nothing (or something unknown) was saved.
  */
 export function parseThemeMode(saved) {
-  if (saved === "dark" || saved === "light") return "system";
   return THEME_MODES.includes(saved) ? saved : "desktop";
 }
 
