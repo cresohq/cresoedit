@@ -1,0 +1,109 @@
+//! Sends the desktop's theme colors to the Remote Companion, so the phone can match them.
+
+use creso_remote::HostThemeDto;
+use gpui_kit::component::{ActiveTheme as _, Colorize as _, ThemeColor};
+use gpui_kit::{App, Hsla};
+
+use super::RemoteService;
+
+/// Builds the companion's palette from the desktop theme's colors.
+///
+/// `accent` is the theme's active-tab accent; themes without one use the focus ring color.
+pub(crate) fn host_theme_from_colors(
+    name: &str,
+    dark: bool,
+    colors: &ThemeColor,
+    accent: Option<Hsla>,
+) -> HostThemeDto {
+    let accent = accent.unwrap_or(colors.ring);
+    HostThemeDto {
+        name: name.to_owned(),
+        dark,
+        background: colors.sidebar.to_hex(),
+        surface: colors.background.to_hex(),
+        surface_elevated: colors.muted.to_hex(),
+        surface_hover: colors.secondary_hover.to_hex(),
+        border: colors.border.to_hex(),
+        text: colors.foreground.to_hex(),
+        text_muted: colors.muted_foreground.to_hex(),
+        accent: accent.to_hex(),
+        accent_text: text_on(accent).to_owned(),
+        ok: colors.success.to_hex(),
+        warn: colors.warning.to_hex(),
+        danger: colors.danger.to_hex(),
+    }
+}
+
+/// Black or white, whichever reads better on `background`.
+fn text_on(background: Hsla) -> &'static str {
+    let rgb = background.to_rgb();
+    let channel = |c: f32| {
+        if c <= 0.039_28 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance = 0.0722f32.mul_add(
+        channel(rgb.b),
+        0.2126f32.mul_add(channel(rgb.r), 0.7152 * channel(rgb.g)),
+    );
+    // Contrast against white equals contrast against black at luminance ≈ 0.179.
+    if luminance > 0.179 {
+        "#000000"
+    } else {
+        "#FFFFFF"
+    }
+}
+
+impl RemoteService {
+    /// Sends the theme that was just applied to the companion. Clients only hear about it when
+    /// the colors changed.
+    pub(crate) fn sync_host_theme(accent: Option<Hsla>, cx: &App) {
+        let Some(svc) = cx.try_global::<Self>() else {
+            return;
+        };
+        let theme = cx.theme();
+        svc.bridge.set_host_theme(host_theme_from_colors(
+            theme.theme_name(),
+            theme.is_dark(),
+            &theme.colors,
+            accent,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_remote::is_hex_color;
+    use gpui_kit::rgb;
+
+    use super::*;
+
+    #[test]
+    fn maps_theme_colors_to_hex() {
+        let mut colors = ThemeColor::default();
+        colors.sidebar = rgb(0x21_252b).into();
+        colors.background = rgb(0x28_2c34).into();
+        colors.ring = rgb(0x61_afef).into();
+        let theme = host_theme_from_colors("One Dark", true, &colors, None);
+        assert_eq!(theme.background, "#21252B");
+        assert_eq!(theme.surface, "#282C34");
+        assert_eq!(theme.accent, "#61AFEF");
+        assert!(theme.dark);
+        assert!(theme.has_valid_colors());
+        assert!(is_hex_color(&theme.accent_text));
+
+        let accented =
+            host_theme_from_colors("One Dark", true, &colors, Some(rgb(0x4f_46e5).into()));
+        assert_eq!(accented.accent, "#4F46E5");
+    }
+
+    #[test]
+    fn accent_text_contrasts_with_accent() {
+        assert_eq!(text_on(rgb(0x4f_46e5).into()), "#FFFFFF");
+        assert_eq!(text_on(rgb(0x1e_3a5f).into()), "#FFFFFF");
+        assert_eq!(text_on(rgb(0x38_bdf8).into()), "#000000");
+        assert_eq!(text_on(rgb(0xff_ffff).into()), "#000000");
+    }
+}

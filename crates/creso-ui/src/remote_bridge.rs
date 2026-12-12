@@ -1,6 +1,7 @@
 //! Process-wide GPUI service managing the optional CresoEdit Remote Companion server and
 //! synchronizing all open and pinned workspace runtimes with connected mobile clients.
 
+mod host_theme;
 mod lifecycle;
 
 use std::collections::{BTreeMap, HashMap};

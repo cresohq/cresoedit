@@ -56,17 +56,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> (AppMetadata, AppConfig, bool) {
-        let (metadata, config, initial_scheme, has_saved_projects) = {
+        let (metadata, config, initial_scheme, accent, has_saved_projects) = {
             let state = cx.global::<AppState>();
             (
                 state.metadata.clone(),
                 state.config.clone(),
                 state.themes.scheme_config(&state.config.theme_id),
+                state.themes.accent(&state.config.theme_id),
                 !state.project_store.sorted_projects().is_empty(),
             )
         };
         if let Some(scheme_config) = initial_scheme {
-            ThemeCatalog::apply_scheme_and_font(&scheme_config, &config, window, cx);
+            ThemeCatalog::apply_scheme_and_font(&scheme_config, accent, &config, window, cx);
         }
         Self::load_icon_packs(window, cx);
         (metadata, config, has_saved_projects)

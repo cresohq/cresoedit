@@ -130,8 +130,14 @@ impl ThemeCatalog {
             .map(|entry| Rc::clone(&entry.config))
     }
 
+    /// Returns the active-tab accent of theme `id`, if it has one.
+    pub(crate) fn accent(&self, id: &str) -> Option<Hsla> {
+        self.get(id).and_then(|scheme| scheme.accent)
+    }
+
     pub(crate) fn apply_scheme_and_font(
         scheme_config: &Rc<ThemeConfig>,
+        accent: Option<Hsla>,
         config: &AppConfig,
         window: &mut Window,
         cx: &mut App,
@@ -146,6 +152,7 @@ impl ThemeCatalog {
             theme.font_size = base_rem;
         });
         crate::ui_scale::apply(config.ui_scale, window, cx);
+        crate::remote_bridge::RemoteService::sync_host_theme(accent, cx);
     }
 
     pub(crate) fn replace_custom(&mut self, sets: Vec<(String, CustomThemeSet)>) {

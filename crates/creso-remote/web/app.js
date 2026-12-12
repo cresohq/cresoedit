@@ -12,6 +12,7 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
+import { THEME_VARIABLES, parseThemeMode, resolveAppearance } from "/host_theme.js";
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
@@ -51,7 +52,8 @@ const state = {
   lastChatScrollTop: 0,
   pairError: null,
   pairingBusy: false,
-  themeMode: loadThemeMode(), // "system" | "dark" | "light"
+  themeMode: parseThemeMode(localStorage.getItem("creso_remote_theme_mode")),
+  hostTheme: loadHostTheme(), // colors of the desktop's theme, cached for the next start
   alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
   resyncSeq: 0, // bumped per reconnect resync; older resyncs drop their results
   openChatRevision: 0, // bumped per live update of the open chat
@@ -73,7 +75,7 @@ const socket = new RemoteSocket({
 
 applyEffectiveTheme();
 systemColorQuery.addEventListener("change", () => {
-  if (state.themeMode === "system") {
+  if (state.themeMode !== "dark" && state.themeMode !== "light") {
     applyEffectiveTheme();
   }
 });
@@ -117,6 +119,7 @@ async function bootstrap() {
 
 async function enterAuthenticatedApp() {
   state.me = await api.me();
+  setHostTheme(state.me.host_theme);
   state.authed = true;
   state.pairError = null;
   const wsRes = await api.workspaces();
@@ -220,6 +223,7 @@ async function resyncAfterReconnect() {
   if (seq !== state.resyncSeq || !state.authed) return;
   const approvalsChanged = Boolean(me) && me.allow_approvals !== state.me?.allow_approvals;
   if (me) state.me = me;
+  if (me) setHostTheme(me.host_theme);
   if (me && composerPlan) composerPlan.sync();
 
   const current = state.openChat;
@@ -328,6 +332,10 @@ function handleServerEvent(ev) {
           renderChatTimelineOnly();
         }
       }
+      break;
+    }
+    case "host_theme_updated": {
+      setHostTheme(ev.theme);
       break;
     }
     case "notification_hint": {
@@ -815,10 +823,11 @@ function openAppMenuSheet() {
   );
   sheet.append(infoCard);
 
-  // Appearance (System / Dark / Light)
+  // Appearance (Desktop / System / Dark / Light)
   const themeLabel = el("div", "field-label", "Appearance");
   const seg = el("div", "segmented");
   const modes = [
+    { id: "desktop", label: "Desktop" },
     { id: "system", label: "System" },
     { id: "dark", label: "Dark" },
     { id: "light", label: "Light" },
@@ -2808,10 +2817,20 @@ function maybeNotifyBrowser(ev) {
   }
 }
 
-function loadThemeMode() {
-  const saved = localStorage.getItem("creso_remote_theme_mode");
-  if (saved === "system" || saved === "dark" || saved === "light") return saved;
-  return "system";
+function loadHostTheme() {
+  try {
+    return JSON.parse(localStorage.getItem("creso_remote_host_theme") || "null");
+  } catch {
+    return null;
+  }
+}
+
+/** Stores the desktop's theme colors (absent on older hosts) and repaints in Desktop mode. */
+function setHostTheme(theme) {
+  if (!theme) return;
+  state.hostTheme = theme;
+  localStorage.setItem("creso_remote_host_theme", JSON.stringify(theme));
+  if (state.themeMode === "desktop") applyEffectiveTheme();
 }
 
 function setThemeMode(mode) {
@@ -2821,15 +2840,15 @@ function setThemeMode(mode) {
 }
 
 function applyEffectiveTheme() {
-  const resolved =
-    state.themeMode === "system"
-      ? systemColorQuery.matches
-        ? "light"
-        : "dark"
-      : state.themeMode;
-  document.documentElement.setAttribute("data-theme", resolved);
+  const look = resolveAppearance(state.themeMode, state.hostTheme, systemColorQuery.matches);
+  const root = document.documentElement;
+  root.setAttribute("data-theme", look.scheme);
+  for (const name of THEME_VARIABLES) {
+    if (look.variables) root.style.setProperty(name, look.variables[name]);
+    else root.style.removeProperty(name);
+  }
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", resolved === "light" ? "#f4f6f9" : "#0c0f14");
+  if (meta) meta.setAttribute("content", look.barColor);
 }
 
 function defaultDeviceLabel() {
