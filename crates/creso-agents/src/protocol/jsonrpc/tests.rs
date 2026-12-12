@@ -229,3 +229,85 @@ fn build_command_strips_appimage_vars_and_keeps_overrides() {
         Some(&Some(std::ffi::OsStr::new("ok")))
     );
 }
+
+/// Fake agent that closes its stdout and keeps running (`exec` keeps the same pid).
+#[cfg(unix)]
+const CLOSES_STDOUT_AND_SLEEPS: &str = "exec 1>&-; exec sleep 600";
+
+#[cfg(unix)]
+#[test]
+fn shutdown_kills_an_agent_that_closed_stdout() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::{KillOnDrop, process_is_running, wait_until_gone};
+
+    let dir = tempfile::tempdir()?;
+    let (process, incoming) = JsonRpcProcess::spawn(
+        Path::new("/bin/sh"),
+        &["-c", CLOSES_STDOUT_AND_SLEEPS],
+        dir.path(),
+        &[],
+    )?;
+    let pid = process
+        .child
+        .lock()
+        .map_err(|_| "child lock poisoned")?
+        .as_ref()
+        .map(Child::id)
+        .ok_or("child missing")?;
+    let _cleanup = KillOnDrop(pid);
+    // Let the stdout reader reach end of file and start waiting for the exit.
+    thread::sleep(Duration::from_millis(300));
+    assert!(process_is_running(pid));
+
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::spawn(move || {
+        process.shutdown();
+        let _ = done_tx.send(());
+    });
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "shutdown() blocked behind the stdout reader")?;
+    assert!(wait_until_gone(pid, Duration::from_secs(2)));
+    assert!(matches!(
+        incoming.recv_blocking(),
+        Ok(IncomingRpc::Exited(None))
+    ));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn kills_an_agent_still_running_after_the_grace_period() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::test_support::{KillOnDrop, process_is_running};
+
+    let child = Command::new("/bin/sh")
+        .args(["-c", CLOSES_STDOUT_AND_SLEEPS])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let pid = child.id();
+    let _cleanup = KillOnDrop(pid);
+    let slot = Mutex::new(Some(child));
+
+    let started = Instant::now();
+    let exit_code = wait_child_exit(&slot, Duration::from_millis(200));
+    assert!(started.elapsed() >= Duration::from_millis(200));
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(exit_code, None, "killed by a signal");
+    assert!(slot.lock().is_ok_and(|child| child.is_none()));
+    assert!(!process_is_running(pid), "reaped, not left as a zombie");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn waiting_for_exit_returns_the_code_and_stops_once_shutdown_took_the_child()
+-> Result<(), Box<dyn std::error::Error>> {
+    let child = Command::new("/bin/sh").args(["-c", "exit 3"]).spawn()?;
+    let slot = Mutex::new(Some(child));
+    assert_eq!(wait_child_exit(&slot, Duration::from_secs(5)), Some(3));
+    assert!(slot.lock().is_ok_and(|child| child.is_none()));
+
+    let started = Instant::now();
+    assert_eq!(wait_child_exit(&slot, Duration::from_secs(5)), None);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    Ok(())
+}

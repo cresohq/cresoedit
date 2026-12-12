@@ -7,7 +7,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
@@ -144,7 +144,7 @@ impl JsonRpcProcess {
             .name(String::from("creso-rpc-stdout"))
             .spawn(move || {
                 read_stdout_loop(stdout, &pending_reader, &incoming_tx);
-                let exit_code = wait_child_exit(&child_reader);
+                let exit_code = wait_child_exit(&child_reader, EXIT_GRACE_AFTER_EOF);
                 fail_all_pending(&pending_reader, exit_code);
                 let _ = incoming_tx.send_blocking(IncomingRpc::Exited(exit_code));
             });
@@ -405,10 +405,50 @@ fn build_command(
     cmd
 }
 
-fn wait_child_exit(child_arc: &Arc<Mutex<Option<Child>>>) -> Option<i32> {
-    let mut guard = child_arc.lock().ok()?;
-    let mut child = guard.take()?;
-    child.wait().ok().and_then(|status| status.code())
+/// How long an agent may keep running after closing its stdout before it is killed.
+///
+/// Without stdout the agent can no longer answer, so a process that outlives this grace
+/// period would only keep its own children alive.
+const EXIT_GRACE_AFTER_EOF: Duration = Duration::from_secs(5);
+
+/// Longest pause between two exit checks while the process is still running.
+const EXIT_POLL_MAX: Duration = Duration::from_millis(100);
+
+/// Waits for the child to exit after its stdout closed and returns its exit code.
+///
+/// Never blocks while holding the child lock, so [`JsonRpcProcess::shutdown`] can always take
+/// the child and kill it. Returns `None` right away once `shutdown` has taken the child. A child
+/// still running after `grace` is killed.
+fn wait_child_exit(child_arc: &Mutex<Option<Child>>, grace: Duration) -> Option<i32> {
+    let started = Instant::now();
+    let mut pause = Duration::from_millis(5);
+    loop {
+        {
+            let mut guard = child_arc.lock().ok()?;
+            // `None`: `shutdown()` already took the child, killed it, and reaps it.
+            let child = guard.as_mut()?;
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    guard.take();
+                    return status.code();
+                }
+                Ok(None) if started.elapsed() < grace => {}
+                result => {
+                    if let Err(err) = result {
+                        warn!(error = %err, "Could not check whether the agent exited; killing it");
+                    } else {
+                        warn!("Agent kept running after closing stdout; killing it");
+                    }
+                    let mut child = guard.take()?;
+                    drop(guard);
+                    let _ = child.kill();
+                    return child.wait().ok().and_then(|status| status.code());
+                }
+            }
+        }
+        thread::sleep(pause);
+        pause = pause.saturating_mul(2).min(EXIT_POLL_MAX);
+    }
 }
 
 fn fail_all_pending(pending: &PendingMap, exit_code: Option<i32>) {
