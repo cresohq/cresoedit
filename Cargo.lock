@@ -2502,8 +2502,6 @@ dependencies = [
 [[package]]
 name = "espeak-rs"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89534f20ce914016aae6cc63e9476aad41cee3e96b48e712e1702caf24c0c538"
 dependencies = [
  "espeak-rs-sys",
 ]

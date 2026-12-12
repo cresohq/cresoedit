@@ -23,6 +23,7 @@ members = [
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
 exclude = [
+    "vendor/espeak-rs",
     "vendor/gpui-base",
     "vendor/gpui-component",
     "vendor/gpui-fast",
@@ -148,6 +149,7 @@ strip = "symbols"
 
 # Local performance patches to upstream crates. See vendor/README.md for what changed and why.
 [patch.crates-io]
+espeak-rs = { path = "vendor/espeak-rs" }
 gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
 gpui-fast = { path = "vendor/gpui-fast" }
