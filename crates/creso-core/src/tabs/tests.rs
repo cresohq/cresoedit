@@ -226,3 +226,74 @@ fn registered_untitled_tabs_reserve_their_number() {
     let name = tabs.document(next).map(Document::display_name);
     assert_eq!(name.as_deref(), Some("Untitled-5"));
 }
+
+#[cfg(unix)]
+#[test]
+fn symlinked_file_is_found_by_stored_paths_without_disk_access() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    // `tempdir` lives under `/var` (`/private/var`) on macOS, like `/tmp` and `/private/tmp`.
+    let target = dir.path().join("target.rs");
+    let link = dir.path().join("link.rs");
+    fs::write(&target, "fn main() {}\n")?;
+    std::os::unix::fs::symlink(&target, &link)?;
+    let canonical = target.canonicalize()?;
+
+    let mut tabs = TabManager::new();
+    let OpenOutcome::Opened(id) = tabs.open_file(link.clone())? else {
+        return Err("expected Opened for the symlink".into());
+    };
+    let doc = tabs.document(id).ok_or("missing doc")?;
+    assert_eq!(doc.path(), Some(link.as_path()));
+    assert_eq!(doc.canonical_path(), Some(canonical.as_path()));
+
+    // Loading the target through its canonical path focuses the symlinked tab.
+    let other = Document::from_file(DocumentId::new(0), canonical.clone())?;
+    assert_eq!(
+        tabs.register_loaded_document(other),
+        OpenOutcome::FocusedExisting(id)
+    );
+    assert_eq!(tabs.documents().len(), 1);
+
+    // Lookups compare stored values: they still work once both files are gone from disk.
+    fs::remove_file(&link)?;
+    fs::remove_file(&target)?;
+    assert_eq!(tabs.document_id_for_path(&link), Some(id));
+    assert_eq!(tabs.document_id_for_path(&canonical), Some(id));
+    assert_eq!(tabs.open_file(canonical)?, OpenOutcome::FocusedExisting(id));
+
+    // Closing records one entry; re-recording through the other path deduplicates it.
+    let closed = tabs.close_by_id(id).ok_or("missing closed doc")?;
+    tabs.record_closed_tab(&closed, None);
+    tabs.record_closed_tab(&closed, None);
+    assert_eq!(tabs.closed_tab_count(), 1);
+    Ok(())
+}
+
+#[test]
+fn rebinding_drops_the_stored_canonical_path() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("a.rs");
+    fs::write(&path, "fn a() {}\n")?;
+    let mut doc = Document::from_file(DocumentId::new(0), path.clone())?;
+    let canonical = path.canonicalize()?;
+    assert!(doc.refers_to(&path));
+    assert!(doc.refers_to(&canonical));
+
+    let renamed = dir.path().join("b.rs");
+    doc.rebind_path(renamed.clone());
+    assert_eq!(doc.canonical_path(), None);
+    assert!(doc.refers_to(&renamed));
+    assert!(!doc.refers_to(&canonical));
+
+    // A canonical path equal to the path is not stored twice.
+    doc.set_canonical_path(Some(renamed));
+    assert_eq!(doc.canonical_path(), None);
+    let resolved = dir.path().join("resolved").join("b.rs");
+    doc.set_canonical_path(Some(resolved.clone()));
+    assert!(doc.refers_to(&resolved));
+
+    let mut untitled = Document::new_untitled(DocumentId::new(0), 1, LanguageId::Rust);
+    untitled.set_canonical_path(Some(resolved.clone()));
+    assert!(!untitled.refers_to(&resolved));
+    Ok(())
+}

@@ -96,15 +96,19 @@ impl RemoteAccessConfig {
     }
 
     /// Returns `true` if `path` is currently pinned for always-available remote access.
+    ///
+    /// Compares against the stored entries, which [`Self::add_pinned_project`] keeps canonical,
+    /// without touching the file system (it runs while rendering). Pass a canonical path, such
+    /// as a project root from the project store.
     #[must_use]
     pub fn is_project_pinned(&self, path: &Path) -> bool {
-        let target = canonicalize_project_path(path);
-        self.pinned_projects
-            .iter()
-            .any(|existing| canonicalize_project_path(existing) == target)
+        self.pinned_projects.iter().any(|existing| existing == path)
     }
 
     /// Pins `path` for always-available remote access. Returns `true` if it was newly added.
+    ///
+    /// Resolves `path` once (a single file system call for an explicit user action) so the
+    /// stored entry is canonical.
     pub fn add_pinned_project(&mut self, path: &Path) -> bool {
         if path.as_os_str().is_empty() {
             return false;
@@ -118,15 +122,19 @@ impl RemoteAccessConfig {
     }
 
     /// Removes `path` from always-available remote access. Returns `true` if an entry was removed.
+    ///
+    /// Compares stored entries without touching the file system, like
+    /// [`Self::is_project_pinned`].
     pub fn remove_pinned_project(&mut self, path: &Path) -> bool {
-        let target = canonicalize_project_path(path);
         let before = self.pinned_projects.len();
-        self.pinned_projects
-            .retain(|existing| canonicalize_project_path(existing) != target);
+        self.pinned_projects.retain(|existing| existing != path);
         self.pinned_projects.len() != before
     }
 
     /// Clamps invalid port numbers, normalizes `public_url`, and deduplicates `pinned_projects`.
+    ///
+    /// Runs on every config load and save, so it compares the stored paths as written and never
+    /// touches the file system; entries are already canonical when pinned.
     pub fn sanitize(&mut self) {
         if self.port < MIN_REMOTE_PORT {
             self.port = DEFAULT_REMOTE_PORT;
@@ -139,9 +147,8 @@ impl RemoteAccessConfig {
             if raw.as_os_str().is_empty() {
                 continue;
             }
-            let key = canonicalize_project_path(&raw);
-            if seen.insert(key.clone()) {
-                deduped.push(key);
+            if seen.insert(raw.clone()) {
+                deduped.push(raw);
             }
         }
         self.pinned_projects = deduped;

@@ -18,6 +18,7 @@ new version heading.
 - Toggle Line Comment in CSS, HTML, XML, and Markdown now keeps the caret on the character it was on. Before, commenting a line moved the caret toward the closing `*/` or `-->`, and uncommenting could move it several characters back, even onto the line above.
 - Saving a file now keeps its Finder tags and other extended attributes (on Linux also ACLs and security labels) and, where the system allows, its owner and group. A file with other hard links is updated in place, so every link shows the new content. Files with very long names (up to the 255-byte limit) can be saved again, and a save now also survives a power loss right after it.
 - Saving a file you have no write permission for no longer replaces it silently: CresoEdit asks "File is read-only – overwrite anyway?". After **Overwrite**, the tab keeps saving to that file (it stays read-only); after **Cancel**, autosave leaves the tab unsaved until you save it again with ⌘S. A file locked in Finder is reported as locked and never replaced.
+- Clicking a file that is already open, restoring a session, or closing a tab no longer checks every open file on disk first. With many tabs, or files on a slow or unresponsive network drive, switching to an open file no longer makes the window stall. Loading and saving settings with pinned Remote Companion projects no longer touches the disk either.
 
 ## 2.8.1
 

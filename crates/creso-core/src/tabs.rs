@@ -97,47 +97,32 @@ impl TabManager {
 
     /// Opens a file from disk, or focuses its existing tab if already open.
     ///
+    /// A tab opened under the same path is focused without reading the file. Otherwise the file
+    /// is loaded (blocking I/O) and deduplicated by its canonical path, so a symlink to an open
+    /// file focuses that tab too.
+    ///
     /// # Errors
     ///
     /// Returns [`CoreError`] if loading the file fails.
     pub fn open_file(&mut self, path: PathBuf) -> Result<OpenOutcome, CoreError> {
-        let normalized = normalize_path(&path);
-        if let Some((idx, existing_id)) = self
-            .documents
-            .iter()
-            .enumerate()
-            .find(|(_, doc)| doc.path().is_some_and(|p| normalize_path(p) == normalized))
-            .map(|(idx, doc)| (idx, doc.id()))
-        {
-            self.active_index = Some(idx);
-            self.touch_mru(existing_id);
+        if let Some(existing_id) = self.document_id_for_path(&path) {
+            self.focus_existing(existing_id);
             return Ok(OpenOutcome::FocusedExisting(existing_id));
         }
-
-        let id = self.allocate_id();
-        let doc = Document::from_file(id, path)?;
-        self.documents.push(doc);
-        self.active_index = Some(self.documents.len().saturating_sub(1));
-        self.touch_mru(id);
-        Ok(OpenOutcome::Opened(id))
+        let doc = Document::from_file(DocumentId::new(0), path)?;
+        Ok(self.register_loaded_document(doc))
     }
 
     /// Inserts an already-loaded [`Document`] (e.g., loaded on a background thread) or focuses
-    /// an existing tab matching its path.
+    /// an existing tab matching its path or its stored canonical path. Does no file system access.
     pub fn register_loaded_document(&mut self, mut doc: Document) -> OpenOutcome {
-        if let Some(path) = doc.path() {
-            let normalized = normalize_path(path);
-            if let Some((idx, existing_id)) = self
-                .documents
-                .iter()
-                .enumerate()
-                .find(|(_, open)| open.path().is_some_and(|p| normalize_path(p) == normalized))
-                .map(|(idx, open)| (idx, open.id()))
-            {
-                self.active_index = Some(idx);
-                self.touch_mru(existing_id);
-                return OpenOutcome::FocusedExisting(existing_id);
-            }
+        let existing_id = [doc.path(), doc.canonical_path()]
+            .into_iter()
+            .flatten()
+            .find_map(|path| self.document_id_for_path(path));
+        if let Some(existing_id) = existing_id {
+            self.focus_existing(existing_id);
+            return OpenOutcome::FocusedExisting(existing_id);
         }
 
         if doc.path().is_none() {
@@ -149,6 +134,14 @@ impl TabManager {
         self.active_index = Some(self.documents.len().saturating_sub(1));
         self.touch_mru(id);
         OpenOutcome::Opened(id)
+    }
+
+    /// Activates the already-open tab `id`.
+    fn focus_existing(&mut self, id: DocumentId) {
+        if let Some(idx) = self.documents.iter().position(|doc| doc.id() == id) {
+            self.active_index = Some(idx);
+        }
+        self.touch_mru(id);
     }
 
     /// Makes sure later untitled tabs do not reuse `name` when it is an `Untitled-N` name (an
@@ -206,14 +199,16 @@ impl TabManager {
         self.documents.iter().find(|doc| doc.id() == id)
     }
 
-    /// Returns the id of an already-open document whose path matches `path`, if any.
+    /// Returns the id of an already-open document whose path or stored canonical path equals
+    /// `path`, if any.
+    ///
+    /// Compares stored values only (no file system access), so it is safe on the UI thread. A
+    /// document opened through a symlink is found by its path and by its resolved target.
     pub fn document_id_for_path(&self, path: &Path) -> Option<DocumentId> {
-        let normalized = normalize_path(path);
-        self.documents.iter().find_map(|doc| {
-            doc.path()
-                .filter(|open| normalize_path(open) == normalized)
-                .map(|_| doc.id())
-        })
+        self.documents
+            .iter()
+            .find(|doc| doc.refers_to(path))
+            .map(Document::id)
     }
 
     /// Looks up a mutable document by its [`DocumentId`].
@@ -299,13 +294,8 @@ impl TabManager {
     /// the caret and scroll position `view` of a file-backed tab.
     pub fn record_closed_tab(&mut self, doc: &Document, view: Option<FileView>) {
         let entry = if let Some(path) = doc.path() {
-            let normalized = normalize_path(path);
-            self.closed_history.retain(|existing| {
-                existing
-                    .path
-                    .as_deref()
-                    .is_none_or(|p| normalize_path(p) != normalized)
-            });
+            self.closed_history
+                .retain(|existing| existing.path.as_deref().is_none_or(|p| !doc.refers_to(p)));
             ClosedTabEntry {
                 path: Some(path.to_path_buf()),
                 title: doc.display_name(),
@@ -405,10 +395,6 @@ impl TabManager {
             .map(Document::id)
             .collect()
     }
-}
-
-fn normalize_path(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 #[cfg(test)]

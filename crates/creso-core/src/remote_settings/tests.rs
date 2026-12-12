@@ -107,3 +107,33 @@ fn sanitize_drops_empty_and_duplicate_pinned_projects() {
         ]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn sanitize_and_lookups_keep_stored_paths_without_resolving_them()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let real = dir.path().join("real");
+    let link = dir.path().join("link");
+    std::fs::create_dir(&real)?;
+    std::os::unix::fs::symlink(&real, &link)?;
+
+    let mut cfg = RemoteAccessConfig {
+        pinned_projects: vec![link.clone(), link.clone()],
+        ..RemoteAccessConfig::default()
+    };
+    cfg.sanitize();
+    // Config load/save does not touch the disk: the symlink stays as written.
+    assert_eq!(cfg.pinned_projects, vec![link.clone()]);
+    assert!(cfg.is_project_pinned(&link));
+    assert!(!cfg.is_project_pinned(&real));
+
+    // Pinning resolves the new path once, so the stored entry is canonical.
+    let mut pinned = RemoteAccessConfig::default();
+    assert!(pinned.add_pinned_project(&link));
+    let canonical = real.canonicalize()?;
+    assert_eq!(pinned.pinned_projects, vec![canonical.clone()]);
+    assert!(!pinned.add_pinned_project(&link));
+    assert!(pinned.remove_pinned_project(&canonical));
+    Ok(())
+}

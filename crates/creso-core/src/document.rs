@@ -98,6 +98,9 @@ pub fn rope_contains_cr(rope: &Rope) -> bool {
 pub struct Document {
     id: DocumentId,
     path: Option<PathBuf>,
+    /// Resolved path of `path` (symlinks and `..` followed), stored once when the file is read off
+    /// the UI thread. `None` when it equals `path` or is not known (e.g. after a rename).
+    canonical_path: Option<PathBuf>,
     untitled_name: String,
     language: LanguageId,
     kind: FileKind,
@@ -129,6 +132,7 @@ impl Document {
         Self {
             id,
             path,
+            canonical_path: None,
             untitled_name,
             language,
             kind,
@@ -239,6 +243,7 @@ impl Document {
         );
         doc.encoding = decoded.encoding;
         doc.saved_encoding = decoded.encoding;
+        doc.resolve_canonical_path();
         Ok(doc)
     }
 
@@ -264,7 +269,7 @@ impl Document {
         if FileKind::is_svg_path(&path) {
             let raw = fs::read_to_string(&path)?;
             let language = LanguageId::from_path(&path);
-            return Ok(Self::text_document(
+            let mut doc = Self::text_document(
                 id,
                 Some(path),
                 String::new(),
@@ -272,7 +277,9 @@ impl Document {
                 FileKind::Image,
                 &raw,
                 byte_size,
-            ));
+            );
+            doc.resolve_canonical_path();
+            return Ok(doc);
         }
 
         let pixel_size = read_pixel_size(&path);
@@ -286,6 +293,7 @@ impl Document {
             byte_size,
         );
         doc.pixel_size = pixel_size;
+        doc.resolve_canonical_path();
         Ok(doc)
     }
 
@@ -302,7 +310,7 @@ impl Document {
                 "path is not a regular file",
             )));
         }
-        Ok(Self::text_document(
+        let mut doc = Self::text_document(
             id,
             Some(path),
             String::new(),
@@ -310,7 +318,9 @@ impl Document {
             FileKind::Pdf,
             "",
             metadata.len(),
-        ))
+        );
+        doc.resolve_canonical_path();
+        Ok(doc)
     }
 
     /// Returns the unique document identifier.
@@ -326,6 +336,39 @@ impl Document {
     /// Returns the associated file path on disk, if saved.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// Returns the stored canonical path when it differs from [`Self::path`] (the file was opened
+    /// through a symlink or a non-canonical path such as `/tmp` on macOS).
+    pub fn canonical_path(&self) -> Option<&Path> {
+        self.canonical_path.as_deref()
+    }
+
+    /// Returns `true` when `path` is this document's path or its stored canonical path.
+    ///
+    /// Compares stored values only and never touches the file system, so it is safe on the UI
+    /// thread.
+    pub fn refers_to(&self, path: &Path) -> bool {
+        self.path.as_deref() == Some(path) || self.canonical_path.as_deref() == Some(path)
+    }
+
+    /// Stores `canonical` as the resolved form of the current path (computed off the UI thread,
+    /// e.g. by a save task). Ignored for a document without a path.
+    pub fn set_canonical_path(&mut self, canonical: Option<PathBuf>) {
+        let Some(path) = self.path.as_deref() else {
+            return;
+        };
+        self.canonical_path = canonical.filter(|canonical| canonical != path);
+    }
+
+    /// Resolves the current path on disk and stores it. Only called by constructors that already
+    /// read the file, which run off the UI thread.
+    fn resolve_canonical_path(&mut self) {
+        let canonical = self
+            .path
+            .as_deref()
+            .and_then(|path| path.canonicalize().ok());
+        self.set_canonical_path(canonical);
     }
 
     /// Returns the short tab label (filename or untitled name).
@@ -594,6 +637,9 @@ impl Document {
         self.kind = FileKind::from_path(&new_path);
         self.language = LanguageId::from_path(&new_path);
         self.path = Some(new_path);
+        // Resolving the new path would touch the disk on the UI thread; callers that know it
+        // store it with `set_canonical_path`.
+        self.canonical_path = None;
     }
 }
 
