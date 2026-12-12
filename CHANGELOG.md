@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- On a shared Linux machine, another user can no longer plant agent settings, hooks, or instructions that the agent CLIs pick up when CresoEdit fetches their model lists. The model check now runs in a private folder in your own cache (`~/Library/Caches/cresoedit/model-probe` on macOS, `~/.cache/cresoedit/model-probe` on Linux) instead of a shared folder in `/tmp`, and a folder there that belongs to someone else or is open to others is never used.
 - Agent CLI checks that print a lot of output (for example Cursor's `agent models` with a long model list, or a CLI that prints a large banner or stack trace) no longer hang for 6 seconds and fail with "Timed out". The model list, version, and sign-in status of such a CLI now show up right away.
 - After switching a chat's account or handing a chat over to a new agent session, a last answer longer than about 48,000 characters now reaches the new session with as much of its end as fits. Before, only its very last character was passed on, so the new session had almost no context.
 - Closing an agent chat, or quitting CresoEdit, now always stops the agent's process. Before, an agent that had closed its output but kept running stayed alive in the background. Such an agent is now also stopped on its own 5 seconds after its output closed.
