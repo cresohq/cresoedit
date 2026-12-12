@@ -5,6 +5,7 @@
 //! Piper ONNX voices.
 
 mod download;
+mod fetch;
 mod models;
 mod piper;
 mod segments;

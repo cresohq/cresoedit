@@ -1,17 +1,15 @@
 //! Download and verify Whisper GGML models into the app data directory.
 
-use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
 
-use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 
+use crate::fetch::{self, Expected, fetch_verified, file_matches};
 use crate::models::{SpeechModelSpec, model_spec};
 
 const HF_BASE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
-const CHUNK: usize = 64 * 1024;
 
 /// Whisper.cpp writes file magics as little-endian `u32` fourCCs ("ggml", "ggmf", "ggjt", …).
 const fn is_whisper_magic(bytes: [u8; 4]) -> bool {
@@ -83,79 +81,24 @@ pub fn download_model(spec: &SpeechModelSpec) -> Result<PathBuf, SpeechError> {
     let dir = models_dir();
     fs::create_dir_all(&dir)?;
     let dest = model_path(spec);
-    if dest.is_file() && fs::metadata(&dest)?.len() == spec.bytes && verify_file(spec, &dest)? {
+    let expected = expected(spec);
+    if file_matches(&dest, &expected)? {
         return Ok(dest);
     }
+    // Earlier versions left this fixed-name file behind when a download failed.
+    let _ = fs::remove_file(dest.with_extension("bin.partial"));
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .timeout_global(Some(Duration::from_secs(600)))
-        .build()
-        .into();
     let url = format!("{HF_BASE}/{}", spec.filename);
-    let mut response = agent
-        .get(&url)
-        .header("User-Agent", "CresoEdit")
-        .call()
-        .map_err(Box::new)?;
-
-    let tmp = dest.with_extension("bin.partial");
-    let mut file = File::create(&tmp)?;
-    let mut reader = response.body_mut().as_reader();
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0_u8; CHUNK].into_boxed_slice();
-    let mut written = 0_u64;
-    let mut magic = [0_u8; 4];
-    let mut magic_filled = 0_usize;
-
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        if magic_filled < 4 {
-            let take = (4 - magic_filled).min(n);
-            let Some(dest_slice) = magic.get_mut(magic_filled..magic_filled + take) else {
-                let _ = fs::remove_file(&tmp);
-                return Err(SpeechError::Invalid("magic buffer overflow"));
-            };
-            let Some(src_slice) = buf.get(..take) else {
-                let _ = fs::remove_file(&tmp);
-                return Err(SpeechError::Invalid("read buffer underflow"));
-            };
-            dest_slice.copy_from_slice(src_slice);
-            magic_filled += take;
-            if magic_filled == 4 && !is_whisper_magic(magic) {
-                let _ = fs::remove_file(&tmp);
-                return Err(SpeechError::Invalid("file is not a GGML Whisper model"));
-            }
-        }
-        written = written.saturating_add(n as u64);
-        if written > spec.bytes {
-            let _ = fs::remove_file(&tmp);
-            return Err(SpeechError::Invalid("download larger than expected"));
-        }
-        let Some(chunk) = buf.get(..n) else {
-            let _ = fs::remove_file(&tmp);
-            return Err(SpeechError::Invalid("read buffer underflow"));
-        };
-        hasher.update(chunk);
-        file.write_all(chunk)?;
-    }
-    file.sync_all()?;
-    drop(file);
-
-    if written != spec.bytes {
-        let _ = fs::remove_file(&tmp);
-        return Err(SpeechError::Invalid("download size mismatch"));
-    }
-    let digest = format!("{:x}", hasher.finalize());
-    if digest != spec.sha256 {
-        let _ = fs::remove_file(&tmp);
-        return Err(SpeechError::Invalid("SHA-256 checksum mismatch"));
-    }
-    fs::rename(&tmp, &dest)?;
+    fetch_verified(&fetch::agent(), &url, &dest, &expected)?;
     Ok(dest)
+}
+
+const fn expected(spec: &SpeechModelSpec) -> Expected<'_> {
+    Expected {
+        bytes: spec.bytes,
+        sha256: spec.sha256,
+        magic: Some(is_whisper_magic),
+    }
 }
 
 /// Removes an installed model file if present.
@@ -171,29 +114,6 @@ pub fn remove_model(id: &str) -> Result<(), SpeechError> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(err.into()),
     }
-}
-
-fn verify_file(spec: &SpeechModelSpec, path: &Path) -> Result<bool, SpeechError> {
-    let mut file = File::open(path)?;
-    let mut magic = [0_u8; 4];
-    file.read_exact(&mut magic)?;
-    if !is_whisper_magic(magic) {
-        return Ok(false);
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(magic);
-    let mut buf = vec![0_u8; CHUNK].into_boxed_slice();
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        let Some(chunk) = buf.get(..n) else {
-            return Err(SpeechError::Invalid("read buffer underflow"));
-        };
-        hasher.update(chunk);
-    }
-    Ok(format!("{:x}", hasher.finalize()) == spec.sha256)
 }
 
 #[cfg(test)]

@@ -1,17 +1,14 @@
 //! Download and verify Piper TTS voices into the app data directory.
 
-use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-use sha2::{Digest as _, Sha256};
 
 use crate::download::SpeechError;
+use crate::fetch::{self, Expected, fetch_verified, file_matches};
 use crate::tts_models::{TtsModelSpec, tts_model_spec};
 
 const HF_BASE: &str = "https://huggingface.co/rhasspy/piper-voices/resolve/main";
-const CHUNK: usize = 64 * 1024;
 
 /// Platform directory for installed Piper voices
 /// (`~/Library/Application Support/cresoedit/tts-models` on macOS).
@@ -63,18 +60,19 @@ pub fn download_tts_model(spec: &TtsModelSpec) -> Result<PathBuf, SpeechError> {
     let onnx = tts_onnx_path(spec);
     let json = tts_json_path(spec);
 
-    if onnx.is_file()
-        && json.is_file()
-        && fs::metadata(&onnx)?.len() == spec.onnx_bytes
-        && fs::metadata(&json)?.len() == spec.json_bytes
-        && verify_sha256(&onnx, spec.onnx_sha256)?
-        && verify_sha256(&json, spec.json_sha256)?
-    {
-        return Ok(dir);
-    }
-
-    download_file(spec.onnx_relpath, &onnx, spec.onnx_bytes, spec.onnx_sha256)?;
-    download_file(spec.json_relpath, &json, spec.json_bytes, spec.json_sha256)?;
+    let onnx_expected = Expected {
+        bytes: spec.onnx_bytes,
+        sha256: spec.onnx_sha256,
+        magic: None,
+    };
+    let json_expected = Expected {
+        bytes: spec.json_bytes,
+        sha256: spec.json_sha256,
+        magic: None,
+    };
+    let agent = fetch::agent();
+    download_file(&agent, spec.onnx_relpath, &onnx, &onnx_expected)?;
+    download_file(&agent, spec.json_relpath, &json, &json_expected)?;
     Ok(dir)
 }
 
@@ -95,85 +93,17 @@ pub fn remove_tts_model(id: &str) -> Result<(), SpeechError> {
 }
 
 fn download_file(
+    agent: &ureq::Agent,
     relpath: &str,
     dest: &Path,
-    expected_bytes: u64,
-    expected_sha256: &str,
+    expected: &Expected<'_>,
 ) -> Result<(), SpeechError> {
-    if dest.is_file()
-        && fs::metadata(dest)?.len() == expected_bytes
-        && verify_sha256(dest, expected_sha256)?
-    {
+    if file_matches(dest, expected)? {
         return Ok(());
     }
-
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .timeout_global(Some(Duration::from_secs(600)))
-        .build()
-        .into();
-    let url = format!("{HF_BASE}/{relpath}");
-    let mut response = agent
-        .get(&url)
-        .header("User-Agent", "CresoEdit")
-        .call()
-        .map_err(Box::new)?;
-
-    let tmp = dest.with_extension("partial");
-    let mut file = File::create(&tmp)?;
-    let mut reader = response.body_mut().as_reader();
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0_u8; CHUNK].into_boxed_slice();
-    let mut written = 0_u64;
-
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        written = written.saturating_add(n as u64);
-        if written > expected_bytes {
-            let _ = fs::remove_file(&tmp);
-            return Err(SpeechError::Invalid("download larger than expected"));
-        }
-        let Some(chunk) = buf.get(..n) else {
-            let _ = fs::remove_file(&tmp);
-            return Err(SpeechError::Invalid("read buffer underflow"));
-        };
-        hasher.update(chunk);
-        file.write_all(chunk)?;
-    }
-    file.sync_all()?;
-    drop(file);
-
-    if written != expected_bytes {
-        let _ = fs::remove_file(&tmp);
-        return Err(SpeechError::Invalid("download size mismatch"));
-    }
-    let digest = format!("{:x}", hasher.finalize());
-    if digest != expected_sha256 {
-        let _ = fs::remove_file(&tmp);
-        return Err(SpeechError::Invalid("SHA-256 checksum mismatch"));
-    }
-    fs::rename(&tmp, dest)?;
-    Ok(())
-}
-
-fn verify_sha256(path: &Path, expected: &str) -> Result<bool, SpeechError> {
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0_u8; CHUNK].into_boxed_slice();
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        let Some(chunk) = buf.get(..n) else {
-            return Err(SpeechError::Invalid("read buffer underflow"));
-        };
-        hasher.update(chunk);
-    }
-    Ok(format!("{:x}", hasher.finalize()) == expected)
+    // Earlier versions left this fixed-name file behind when a download failed.
+    let _ = fs::remove_file(dest.with_extension("partial"));
+    fetch_verified(agent, &format!("{HF_BASE}/{relpath}"), dest, expected)
 }
 
 #[cfg(test)]
