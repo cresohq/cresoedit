@@ -135,6 +135,7 @@ pub(crate) fn replace_custom_themes(sets: Vec<(String, CustomThemeSet)>, cx: &mu
             }
         });
     }
+    crate::remote_bridge::RemoteService::sync_themes(cx);
 }
 
 /// Adds or opens `dir` in the shared [`ProjectStore`], persists `projects.toml`, and notifies all windows.

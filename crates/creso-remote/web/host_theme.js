@@ -1,7 +1,7 @@
-// Appearance of the companion: follow the phone (System), the desktop's theme (Desktop), or a
-// fixed Dark/Light palette.
+// Appearance of the companion: the desktop's current theme (Desktop), the phone's light or dark
+// setting (System), or any theme installed in CresoEdit (Choose).
 
-export const THEME_MODES = ["desktop", "system", "dark", "light"];
+export const THEME_MODES = ["desktop", "system", "theme"];
 
 const HEX = /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const COLOR_KEYS = [
@@ -44,8 +44,12 @@ export const THEME_VARIABLES = [
   "--danger-soft",
 ];
 
-/** Returns the saved mode, or `"desktop"` when nothing (or something unknown) was saved. */
+/**
+ * Returns the saved mode, or `"desktop"` when nothing (or something unknown) was saved. The
+ * earlier fixed Dark and Light choices become System.
+ */
 export function parseThemeMode(saved) {
+  if (saved === "dark" || saved === "light") return "system";
   return THEME_MODES.includes(saved) ? saved : "desktop";
 }
 
@@ -91,18 +95,40 @@ export function hostThemeVariables(theme) {
 /**
  * Decides what the page looks like. Returns the base scheme (`"dark"`/`"light"`), the CSS
  * variables to set on top of it (`null` for the built-in palette), and the browser bar color.
- * Desktop mode without a usable desktop theme falls back to the phone's setting.
+ * `hostTheme` is the desktop's current theme, `chosenTheme` the one picked on the phone. Without
+ * a usable theme for the mode, the page follows the phone's setting.
  */
-export function resolveAppearance(mode, hostTheme, systemLight) {
-  const host = mode === "desktop" ? validHostTheme(hostTheme) : null;
-  if (host) {
+export function resolveAppearance(mode, hostTheme, chosenTheme, systemLight) {
+  const picked = mode === "desktop" ? hostTheme : mode === "theme" ? chosenTheme : null;
+  const theme = validHostTheme(picked);
+  if (theme) {
     return {
-      scheme: host.dark ? "dark" : "light",
-      variables: hostThemeVariables(host),
-      barColor: host.background,
+      scheme: theme.dark ? "dark" : "light",
+      variables: hostThemeVariables(theme),
+      barColor: theme.background,
     };
   }
-  const scheme =
-    mode === "dark" || mode === "light" ? mode : systemLight ? "light" : "dark";
+  const scheme = systemLight ? "light" : "dark";
   return { scheme, variables: null, barColor: BUILT_IN_BACKGROUND[scheme] };
+}
+
+/** Splits the desktop's theme list into dark and light themes, dropping unusable entries. */
+export function groupThemes(themes) {
+  const groups = { dark: [], light: [] };
+  for (const theme of Array.isArray(themes) ? themes : []) {
+    if (validHostTheme(theme) && typeof theme.id === "string" && theme.id) {
+      groups[theme.dark ? "dark" : "light"].push(theme);
+    }
+  }
+  return groups;
+}
+
+/**
+ * Returns the newest colors of the chosen theme from a fresh theme list (a theme file may have
+ * changed on the desktop), or the cached colors when the list no longer has it.
+ */
+export function refreshChosenTheme(chosen, themes) {
+  if (!chosen?.id || !Array.isArray(themes)) return chosen;
+  const fresh = themes.find((theme) => theme?.id === chosen.id);
+  return validHostTheme(fresh) ? fresh : chosen;
 }

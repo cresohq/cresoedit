@@ -24,7 +24,7 @@ pub use background::{
     BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto, StopBackgroundTaskRequest,
 };
 pub use device::{MeResponse, PairRequest, PairResponse};
-pub use host_theme::{HostThemeDto, is_hex_color};
+pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
 };

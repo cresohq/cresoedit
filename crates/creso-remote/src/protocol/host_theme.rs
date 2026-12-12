@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 /// Every color is a CSS hex string (`#RRGGBB` or `#RRGGBBAA`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostThemeDto {
+    /// Theme ID in CresoEdit (e.g. `"creso-one-dark"`).
+    #[serde(default)]
+    pub id: String,
     /// Theme display name (e.g. `"Creso One Dark"`).
     pub name: String,
     /// Whether the theme is dark.
@@ -35,6 +38,13 @@ pub struct HostThemeDto {
     pub warn: String,
     /// Error color.
     pub danger: String,
+}
+
+/// Response of `GET /api/v1/themes`: every theme installed in CresoEdit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThemeListResponse {
+    /// Themes in the order of the desktop's theme picker.
+    pub themes: Vec<HostThemeDto>,
 }
 
 /// Returns whether `value` is a `#RRGGBB` or `#RRGGBBAA` hex color.
@@ -85,6 +95,7 @@ mod tests {
     #[test]
     fn one_bad_color_fails_validation() {
         let mut theme = HostThemeDto {
+            id: "test".into(),
             name: "Test".into(),
             dark: true,
             background: "#000000".into(),

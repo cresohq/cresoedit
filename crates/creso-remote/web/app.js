@@ -12,11 +12,17 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
-import { THEME_VARIABLES, parseThemeMode, resolveAppearance } from "/host_theme.js";
+import {
+  THEME_VARIABLES,
+  parseThemeMode,
+  refreshChosenTheme,
+  resolveAppearance,
+} from "/host_theme.js";
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
 import { runRestore } from "/restore.js";
+import { buildThemePicker } from "/theme_picker.js";
 import { attachPlanToolbar } from "/schedule.js";
 import {
   readAloudKey,
@@ -53,7 +59,10 @@ const state = {
   pairError: null,
   pairingBusy: false,
   themeMode: parseThemeMode(localStorage.getItem("creso_remote_theme_mode")),
-  hostTheme: loadHostTheme(), // colors of the desktop's theme, cached for the next start
+  hostTheme: loadStoredTheme("creso_remote_host_theme"), // the desktop's theme, cached
+  chosenTheme: loadStoredTheme("creso_remote_chosen_theme"), // theme picked under Choose
+  themeList: null, // every desktop theme, fetched when Choose is opened
+  themeListLoading: false,
   alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
   resyncSeq: 0, // bumped per reconnect resync; older resyncs drop their results
   openChatRevision: 0, // bumped per live update of the open chat
@@ -75,9 +84,7 @@ const socket = new RemoteSocket({
 
 applyEffectiveTheme();
 systemColorQuery.addEventListener("change", () => {
-  if (state.themeMode !== "dark" && state.themeMode !== "light") {
-    applyEffectiveTheme();
-  }
+  applyEffectiveTheme();
 });
 desktopLayoutQuery.addEventListener("change", () => {
   render();
@@ -823,28 +830,9 @@ function openAppMenuSheet() {
   );
   sheet.append(infoCard);
 
-  // Appearance (Desktop / System / Dark / Light)
+  // Appearance (Desktop / System / Choose)
   const themeLabel = el("div", "field-label", "Appearance");
-  const seg = el("div", "segmented");
-  const modes = [
-    { id: "desktop", label: "Desktop" },
-    { id: "system", label: "System" },
-    { id: "dark", label: "Dark" },
-    { id: "light", label: "Light" },
-  ];
-  for (const m of modes) {
-    const btn = el(
-      "button",
-      `segmented-btn${state.themeMode === m.id ? " active" : ""}`,
-      m.label,
-    );
-    btn.addEventListener("click", () => {
-      setThemeMode(m.id);
-      openAppMenuSheet();
-    });
-    seg.append(btn);
-  }
-  themeLabel.append(seg);
+  fillAppearance(themeLabel, state.themeMode === "theme");
   sheet.append(themeLabel);
 
   // Alerts row
@@ -2817,12 +2805,77 @@ function maybeNotifyBrowser(ev) {
   }
 }
 
-function loadHostTheme() {
+function loadStoredTheme(key) {
   try {
-    return JSON.parse(localStorage.getItem("creso_remote_host_theme") || "null");
+    return JSON.parse(localStorage.getItem(key) || "null");
   } catch {
     return null;
   }
+}
+
+/** Fills the Appearance field in place, so picking a theme keeps the list's scroll position. */
+function fillAppearance(field, showList) {
+  field.replaceChildren(document.createTextNode("Appearance"));
+  const seg = el("div", "segmented");
+  const modes = [
+    { id: "desktop", label: "Desktop" },
+    { id: "system", label: "System" },
+    { id: "theme", label: "Choose" },
+  ];
+  for (const m of modes) {
+    const active = m.id === "theme" ? showList : state.themeMode === m.id && !showList;
+    const btn = el("button", `segmented-btn${active ? " active" : ""}`, m.label);
+    btn.addEventListener("click", () => {
+      if (m.id === "theme") {
+        // A theme picked before applies again right away; otherwise wait for a pick.
+        if (state.chosenTheme) setThemeMode("theme");
+        loadThemeList(field);
+      } else {
+        setThemeMode(m.id);
+      }
+      fillAppearance(field, m.id === "theme");
+    });
+    seg.append(btn);
+  }
+  field.append(seg);
+  if (!showList) return;
+  if (state.themeList === null) loadThemeList(field);
+  field.append(
+    buildThemePicker(state.themeList, {
+      chosenId: state.themeMode === "theme" ? state.chosenTheme?.id : null,
+      desktopId: state.hostTheme?.id,
+      onPick: (theme) => {
+        state.chosenTheme = theme;
+        localStorage.setItem("creso_remote_chosen_theme", JSON.stringify(theme));
+        setThemeMode("theme");
+        fillAppearance(field, true);
+      },
+    }),
+  );
+}
+
+/** Fetches the desktop's theme list once per page load and redraws the open list. */
+function loadThemeList(field) {
+  if (state.themeListLoading) return;
+  state.themeListLoading = true;
+  api
+    .themes()
+    .then((res) => {
+      state.themeList = res.themes || [];
+      const fresh = refreshChosenTheme(state.chosenTheme, state.themeList);
+      if (fresh !== state.chosenTheme) {
+        state.chosenTheme = fresh;
+        localStorage.setItem("creso_remote_chosen_theme", JSON.stringify(fresh));
+        if (state.themeMode === "theme") applyEffectiveTheme();
+      }
+    })
+    .catch(() => {
+      state.themeList = [];
+    })
+    .finally(() => {
+      state.themeListLoading = false;
+      if (field.isConnected && field.querySelector(".theme-picker")) fillAppearance(field, true);
+    });
 }
 
 /** Stores the desktop's theme colors (absent on older hosts) and repaints in Desktop mode. */
@@ -2840,7 +2893,12 @@ function setThemeMode(mode) {
 }
 
 function applyEffectiveTheme() {
-  const look = resolveAppearance(state.themeMode, state.hostTheme, systemColorQuery.matches);
+  const look = resolveAppearance(
+    state.themeMode,
+    state.hostTheme,
+    state.chosenTheme,
+    systemColorQuery.matches,
+  );
   const root = document.documentElement;
   root.setAttribute("data-theme", look.scheme);
   for (const name of THEME_VARIABLES) {

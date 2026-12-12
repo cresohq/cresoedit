@@ -137,7 +137,7 @@ impl ThemeCatalog {
 
     pub(crate) fn apply_scheme_and_font(
         scheme_config: &Rc<ThemeConfig>,
-        accent: Option<Hsla>,
+        theme_id: &str,
         config: &AppConfig,
         window: &mut Window,
         cx: &mut App,
@@ -152,7 +152,7 @@ impl ThemeCatalog {
             theme.font_size = base_rem;
         });
         crate::ui_scale::apply(config.ui_scale, window, cx);
-        crate::remote_bridge::RemoteService::sync_host_theme(accent, cx);
+        crate::remote_bridge::RemoteService::sync_host_theme(theme_id, cx);
     }
 
     pub(crate) fn replace_custom(&mut self, sets: Vec<(String, CustomThemeSet)>) {
