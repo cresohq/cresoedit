@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- Downloading a Local Whisper model or a Piper voice no longer fails after 10 minutes on slow connections: a download that keeps receiving data runs until it is done, and only one that stops receiving data for 30 seconds is cancelled. A failed download no longer leaves a partial file of up to 190 MB in the models folder, and downloading the same model twice at once no longer breaks both downloads.
+
 ## 2.8.1
 
 - Fixed a crash (`SIGILL`) when transcribing voice dictation with Local Whisper in packaged builds on CPUs without the build machine's newer instruction sets (for example Intel Core / Core Ultra and AMD Zen 1–3 CPUs without AVX-512 on Linux, or older Apple Silicon Macs when built on newer hardware).

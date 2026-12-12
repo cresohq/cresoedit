@@ -1969,6 +1969,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sys-locale",
+ "tempfile",
  "thiserror 2.0.21",
  "ureq",
  "whisper-rs",
