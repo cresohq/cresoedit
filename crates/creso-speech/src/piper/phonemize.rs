@@ -3,6 +3,7 @@
 use std::sync::Mutex;
 
 use super::clauses::Clause;
+use super::espeak_data::ensure_espeak_initialized;
 use crate::download::SpeechError;
 
 /// espeak-ng keeps global state and is not thread-safe; one phonemization at a time.
@@ -13,6 +14,7 @@ pub(crate) fn phonemize_sentence(clauses: &[Clause], voice: &str) -> Result<Stri
     let _guard = ESPEAK_LOCK
         .lock()
         .map_err(|_| SpeechError::Synthesize(String::from("phonemizer lock poisoned")))?;
+    ensure_espeak_initialized()?;
     sentence_phonemes(clauses, |text| {
         espeak_rs::text_to_phonemes(text, voice, None)
             .map(|parts| parts.join(" "))

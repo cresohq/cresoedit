@@ -5,6 +5,7 @@
 //! such as `aɪ`, the decomposed `ç`, and the pad after BOS.
 
 pub(crate) mod clauses;
+mod espeak_data;
 mod ids;
 mod phonemize;
 
