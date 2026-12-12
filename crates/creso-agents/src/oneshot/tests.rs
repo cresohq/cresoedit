@@ -54,17 +54,21 @@ fn low_effort_config_overrides_existing_values() {
     assert_eq!(forced.get("effort").map(String::as_str), Some("low"));
 }
 
+fn is_fast_hint(label: &str) -> bool {
+    fast_hint_rank(label).is_some()
+}
+
 #[test]
 fn cursor_params_and_substrings_do_not_count_as_fast_hints() {
-    assert!(!is_fast_model_label(
+    assert!(!is_fast_hint(
         "grok-4.7[context=256k,reasoning_effort=high,fast=true]"
     ));
-    assert!(!is_fast_model_label(
+    assert!(!is_fast_hint(
         "gpt-6.2-sol[context=272k,reasoning=high,fast=false]"
     ));
-    assert!(!is_fast_model_label("gemini-4-neon"));
-    assert!(is_fast_model_label("gpt-5.4-mini[reasoning=medium]"));
-    assert!(is_fast_model_label("grok-code-fast-1"));
+    assert!(!is_fast_hint("gemini-4-neon"));
+    assert!(is_fast_hint("gpt-5.4-mini[reasoning=medium]"));
+    assert!(is_fast_hint("grok-code-fast-1"));
 }
 
 #[test]

@@ -64,11 +64,6 @@ pub fn oneshot_model_choice(
         .or_else(|| pick_fast_oneshot_model(provider, models))
 }
 
-/// Returns `true` when `label` looks like a lightweight / fast model name.
-pub fn is_fast_model_label(label: &str) -> bool {
-    fast_hint_rank(label).is_some()
-}
-
 /// Position of the most preferred fast hint among the name tokens of `label`.
 ///
 /// Only the base name counts: Cursor appends parameters such as `[effort=high,fast=false]`,

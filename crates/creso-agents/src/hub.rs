@@ -364,11 +364,6 @@ impl AgentHub {
         }
     }
 
-    /// Returns the number of live sessions currently tracked.
-    pub fn active_count(&self) -> usize {
-        self.sessions.len()
-    }
-
     /// Sends a confirmed rewind to the live Codex session thread.
     ///
     /// # Errors
