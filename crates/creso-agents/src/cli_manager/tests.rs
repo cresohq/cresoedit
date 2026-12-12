@@ -2,6 +2,8 @@ use super::*;
 
 #[cfg(unix)]
 mod login;
+#[cfg(unix)]
+mod streaming;
 
 #[test]
 fn infers_install_methods_from_path() {

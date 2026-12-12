@@ -46,6 +46,46 @@ fn buffers_split_frames_and_skips_malformed_or_truncated_lines() -> Result<(), A
 }
 
 #[test]
+fn keeps_reading_frames_after_a_non_utf8_line() -> Result<(), AgentError> {
+    let pending = PendingMap::default();
+    let call = pending_call(&pending, 1, "initialize")?;
+    let (tx, rx) = async_channel::unbounded();
+    let frames = b"\xff\n{\"id\":1,\"result\":{\"protocolVersion\":1}}\n".as_slice();
+    read_stdout_loop(frames, &pending, &tx);
+
+    assert_eq!(call.wait(Duration::ZERO)?, json!({"protocolVersion": 1}));
+    assert!(rx.is_empty());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn agent_printing_invalid_utf8_still_answers_initialize() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Fake agent: one byte that is not UTF-8 on stdout and stderr, then the initialize answer.
+    let script = r#"IFS= read -r request || exit 1
+printf '\377\n'
+printf 'warn \377\n' >&2
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+printf 'after\n' >&2"#;
+    let dir = tempfile::tempdir()?;
+    let (process, incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let result = process.call("initialize", &json!({}), Duration::from_secs(5))?;
+    assert_eq!(result, json!({"protocolVersion": 1}));
+
+    // The stream closes once both reader threads have finished.
+    let mut stderr = Vec::new();
+    while let Ok(message) = incoming.recv_blocking() {
+        if let IncomingRpc::StderrLine(line) = message {
+            stderr.push(line);
+        }
+    }
+    assert_eq!(stderr, ["warn \u{fffd}", "after"]);
+    Ok(())
+}
+
+#[test]
 fn correlates_out_of_order_responses_and_delivers_rpc_errors() -> Result<(), AgentError> {
     let pending = PendingMap::default();
     let first = pending_call(&pending, 1, "first")?;

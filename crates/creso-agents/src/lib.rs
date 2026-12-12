@@ -9,6 +9,7 @@ pub mod error;
 pub mod events;
 pub mod hub;
 mod image_attachment;
+mod lossy_lines;
 pub mod model;
 mod model_probe;
 mod oneshot;

@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- An agent that prints a line that is not valid UTF-8 (for example tool output in Latin-1 or a stray binary byte) no longer loses its connection: before, the session stopped receiving the agent's messages and ended with a misleading "timed out waiting for initialize" error, or a CLI install or update stopped showing its log. Such characters now show up as `�` and everything after them still arrives.
 - Formatting a CSS, HTML, Markdown, YAML, or Prettier-configured JavaScript file no longer runs a project's own `node_modules/.bin/prettier` without asking. The first time, CresoEdit asks whether to run that project's Prettier: **Allow** uses it, **Don't Allow** formats with the Prettier installed on your computer, and the answer is remembered per project (in the local, not shared, part of `config.toml`). For a file outside the open project, CresoEdit only looks for a project Prettier up to the file's Git root or your home folder, so a `node_modules` in a shared folder such as `/tmp` is never used.
 - After going back to an older CresoEdit version, the windows, projects, and tabs of the last session now still restore when the newer version saved a window mode the older one does not know (that window opens as a normal window). A single window that cannot be read is left out instead of dropping the whole session.
 - The Image Editor keeps the color profile of the original image when it saves a cropped, annotated, or resized copy. Photos and macOS screenshots in Display P3 no longer look washed out after an edit.
