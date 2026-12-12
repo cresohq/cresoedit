@@ -121,6 +121,9 @@ lint() {
     echo "==> Testing the AUR template script"
     python3 -I scripts/test-aur-pkgbuild.py
 
+    echo "==> Testing the try-build script"
+    python3 -I scripts/test-try-build.py
+
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh
 

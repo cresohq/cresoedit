@@ -11,7 +11,16 @@
 #                   starting fresh (no onboarding the second time).
 #   --real-profile  Use your normal config and data (projects, chats, settings).
 #   --no-pull       Do not update main from origin before building.
+# Linux only; on macOS use scripts/bundle-macos.sh with CRESO_BUNDLE_DIR.
 set -euo pipefail
+
+# The instance is isolated through XDG_* folders and started with setsid, both
+# Linux-only: on macOS the dirs crate ignores XDG_* (the "throwaway" profile
+# would be the real one) and setsid does not exist. Stop before the long build.
+if [ "$(uname -s)" != Linux ]; then
+    echo "try-build.sh runs on Linux; on macOS use CRESO_BUNDLE_DIR=\"\$PWD/target/try-build/CresoEdit.app\" ./scripts/bundle-macos.sh instead." >&2
+    exit 1
+fi
 
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
 target_dir="${CARGO_TARGET_DIR:-"$root_dir/target"}"
@@ -27,7 +36,7 @@ for arg in "$@"; do
         --real-profile) profile=real ;;
         --no-pull) pull=0 ;;
         -h | --help)
-            sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)

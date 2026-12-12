@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- `scripts/try-build.sh` now stops right away on macOS with a pointer to `scripts/bundle-macos.sh` (with `CRESO_BUNDLE_DIR`), instead of building for minutes, failing to start the app, and still reporting that it started. On macOS its "throwaway profile" would also have used your real settings.
 - On Linux, `~/.config/cresoedit` now only holds settings. The window session, Pilot's per-project state and worktrees, and paired Remote Companion devices moved to `~/.local/state/cresoedit`, and installed add-ons (including their programs) to `~/.local/share/cresoedit`, as the Linux notes already said. The first start moves existing files there once without losing them, and Pilot worktrees keep working after the move.
 - On Linux, opening a file from the file manager or the app menu while CresoEdit is already running now brings its window to the front on desktops that block focus stealing, such as GNOME under Wayland. Before, the file opened in a tab but the window stayed behind with a "CresoEdit is ready" notification.
 - Native extensions for Linux on x86_64 (Color Picker, Image Editor, PDF Viewer, Joplin) are now always built on Ubuntu 24.04, like the app and the ARM extensions, so a future extension release can no longer need a newer glibc than CresoEdit itself and fail to start with `GLIBC_… not found`.
