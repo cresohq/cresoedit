@@ -118,6 +118,9 @@ lint() {
     echo "==> Checking GitHub workflow permissions and runners"
     python3 -I scripts/test-workflows.py
 
+    echo "==> Testing the AUR template script"
+    python3 -I scripts/test-aur-pkgbuild.py
+
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh
 

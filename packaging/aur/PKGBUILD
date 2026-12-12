@@ -1,11 +1,13 @@
-# Template for the AUR package `cresoedit-bin`. It repackages the release `.tar.gz` and is
-# published to the AUR by hand (see docs/releasing.md, "Update the AUR package").
+# Template for the AUR package `cresoedit-bin`, not published to the AUR yet. It repackages the
+# release `.tar.gz`. The @…@ placeholders stand in for a release on purpose (building the
+# template as it is fails at the download): fill them with `scripts/aur-pkgbuild.py`
+# (see docs/releasing.md, "Update the AUR package").
 # The marker `package-kind` says `system`: CresoEdit then tells about updates and leaves
 # installing them to pacman instead of replacing files under /opt itself.
 
 pkgname=cresoedit-bin
 _pkgname=cresoedit
-pkgver=2.2.0
+pkgver=@VERSION@
 pkgrel=1
 pkgdesc='GPU-rendered code editor with coding agents side by side'
 arch=('x86_64' 'aarch64')
@@ -21,9 +23,9 @@ conflicts=('cresoedit')
 options=('!strip' '!debug')
 source_x86_64=("${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-x86_64.tar.gz")
 source_aarch64=("${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-linux-aarch64.tar.gz")
-# Must match the release's `.tar.gz.sha256` files (`updpkgsums` computes the same values).
-sha256sums_x86_64=('e12ee7aca8eb093ff46b8a2ce8adc36cbb72b9af56349382186763486c917d93')
-sha256sums_aarch64=('81977a6fc826af83a4380ea52785979ea1747146f5c0641db02a59b253791363')
+# Filled from the release's `.tar.gz.sha256` files (`updpkgsums` computes the same values).
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
 
 package() {
   local root="${srcdir}/${_pkgname}"
