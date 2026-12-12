@@ -116,3 +116,66 @@ fn moves_inside_one_cell_send_nothing() {
     report.press(TerminalMouseButton::Left, TerminalCellPos::new(4, 4));
     assert!(!report.move_to(TerminalCellPos::new(4, 4)));
 }
+
+#[test]
+fn right_click_opens_the_menu_unless_the_program_reports_the_mouse() {
+    let none = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    let cmd = Modifiers {
+        platform: true,
+        ..Modifiers::default()
+    };
+    let right = MouseButton::Right;
+    // A normal shell: the menu, with or without modifiers.
+    assert_eq!(
+        route_press(right, none, false, false),
+        PressRoute::ContextMenu
+    );
+    assert_eq!(
+        route_press(right, shift, false, false),
+        PressRoute::ContextMenu
+    );
+    // A mouse-aware program gets the click; Shift or Cmd bring the menu back.
+    assert_eq!(route_press(right, none, false, true), PressRoute::Program);
+    assert_eq!(
+        route_press(right, shift, false, true),
+        PressRoute::ContextMenu
+    );
+    assert_eq!(
+        route_press(right, cmd, false, true),
+        PressRoute::ContextMenu
+    );
+    // During a selection drag nothing opens and nothing is reported.
+    assert_eq!(route_press(right, none, true, false), PressRoute::Terminal);
+    assert_eq!(route_press(right, none, true, true), PressRoute::Terminal);
+}
+
+#[test]
+fn other_buttons_never_open_the_menu() {
+    let none = Modifiers::default();
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    assert_eq!(
+        route_press(MouseButton::Left, none, false, false),
+        PressRoute::Terminal
+    );
+    assert_eq!(
+        route_press(MouseButton::Left, none, false, true),
+        PressRoute::Program
+    );
+    assert_eq!(
+        route_press(MouseButton::Left, shift, false, true),
+        PressRoute::Terminal
+    );
+    assert_eq!(
+        route_press(MouseButton::Middle, none, false, true),
+        PressRoute::Program
+    );
+    let back = MouseButton::Navigate(NavigationDirection::Back);
+    assert_eq!(route_press(back, none, false, true), PressRoute::Terminal);
+}

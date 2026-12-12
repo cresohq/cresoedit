@@ -165,6 +165,18 @@ impl TerminalView {
         self.start_find_search(false, delay, cx);
     }
 
+    /// Drops the matches of output that was just cleared away and searches the tab again right
+    /// away, so no stale highlight lands on the rows that remain. Does nothing while closed.
+    pub(super) fn restart_find_after_clear(&mut self, cx: &Context<'_, Self>) {
+        let Some(find) = self.find.as_mut() else {
+            return;
+        };
+        find.matches.clear();
+        find.text = None;
+        find.search = None;
+        self.start_find_search(false, None, cx);
+    }
+
     /// Searches the active tab for the query on the background executor, after `delay`.
     /// With `reveal`, the current match is picked near the viewport and scrolled into view.
     fn start_find_search(&mut self, reveal: bool, delay: Option<Duration>, cx: &Context<'_, Self>) {

@@ -328,13 +328,14 @@ impl TerminalSession {
         lock_unpoisoned(&self.emulator).text(revision)
     }
 
-    /// Clears the terminal screen and sends `Ctrl+L` (`0x0c`) to prompt the shell to redraw.
+    /// Clears the displayed output and the scrollback of this session on our side only.
+    ///
+    /// Nothing is written to the PTY: the running program and the shell's typed input are left
+    /// alone, and the line the cursor is on stays at the top (see
+    /// [`TerminalEmulator::clear_screen`]).
     pub fn clear(&self) {
         lock_unpoisoned(&self.emulator).clear_screen();
         self.revision.fetch_add(1, Ordering::Release);
-        if let Err(err) = self.write_bytes(b"\x0c") {
-            debug!(error = %err, "ignoring Ctrl+L write failure during terminal clear");
-        }
     }
 
     /// Returns the current revision counter using a lock-free atomic load for cheap UI polling.

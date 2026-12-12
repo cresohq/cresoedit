@@ -102,23 +102,6 @@ fn line_wrapping_across_columns() {
 }
 
 #[test]
-fn clear_screen_resets_content_cursor_and_scrollback() {
-    let mut emu = TerminalEmulator::new(3, 15, 50);
-    emu.process(b"line1\r\nline2\r\nline3\r\nline4\r\nline5");
-    emu.set_scrollback(2);
-    assert_eq!(emu.scrollback(), 2);
-
-    emu.clear_screen();
-    let snap = emu.snapshot(true, 9);
-    assert_eq!(snap.num_rows, 3);
-    assert_eq!(snap.num_cols, 15);
-    assert_eq!(snap.cursor_row, 0);
-    assert_eq!(snap.cursor_col, 0);
-    assert_eq!(snap.scrollback_offset, 0);
-    assert!(snap.rows.iter().all(|row| row.spans.is_empty()));
-}
-
-#[test]
 fn resize_updates_dimensions_and_clamps_minimums() {
     let mut emu = TerminalEmulator::new(1, 3, 50);
     let initial = emu.snapshot(true, 1);

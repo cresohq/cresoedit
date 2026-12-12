@@ -4,6 +4,7 @@
 
 mod background_follow;
 mod commands;
+mod context_menu;
 mod find;
 mod follow_tabs;
 mod frames;
@@ -31,8 +32,8 @@ use std::sync::Arc;
 use creso_terminal::{TerminalSelectionRange, TerminalSession};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    App, Bounds, ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
-    Pixels, Point, SharedString, Task, Window, px,
+    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Pixels, Point,
+    SharedString, Task, Window, px,
 };
 use tracing::warn;
 
@@ -540,14 +541,6 @@ impl TerminalView {
         self.write_bytes_to_active(b"\x1b[Z");
     }
 
-    fn copy_selection(&self, cx: &Context<'_, Self>) -> bool {
-        let Some(text) = self.selected_text() else {
-            return false;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        true
-    }
-
     pub(super) fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -570,25 +563,14 @@ impl TerminalView {
                 return;
             }
             Some(TerminalCommand::Paste) => {
-                if let Some(item) = cx.read_from_clipboard()
-                    && let Some(text) = item.text()
-                    && let Some(session) = self.writable_session()
-                {
-                    session.scroll_to_bottom();
-                    if let Err(err) = session.paste(&text) {
-                        warn!(?err, "Terminal paste failed");
-                    }
-                    self.clear_selection();
+                if self.paste_clipboard(cx) {
                     window.prevent_default();
                     cx.stop_propagation();
                 }
                 return;
             }
             Some(TerminalCommand::Clear) => {
-                if let Some(session) = self.writable_session() {
-                    session.clear();
-                    self.clear_selection();
-                    cx.notify();
+                if self.clear_active_tab(cx) {
                     window.prevent_default();
                     cx.stop_propagation();
                 }

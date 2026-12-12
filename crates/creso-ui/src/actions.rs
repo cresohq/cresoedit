@@ -230,6 +230,12 @@ gpui_kit::actions!(
         #[derive(Eq)]
         TerminalSendBackTab,
         #[derive(Eq)]
+        TerminalCopy,
+        #[derive(Eq)]
+        TerminalPaste,
+        #[derive(Eq)]
+        TerminalClear,
+        #[derive(Eq)]
         ToggleStatusBarGit,
         #[derive(Eq)]
         ToggleStatusBarGitIdentity,
