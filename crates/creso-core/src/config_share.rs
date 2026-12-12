@@ -328,7 +328,7 @@ fn emit_table_with_inline_nests(table: &toml::Table) -> Result<String, CoreError
     for (key, value) in table {
         match value {
             Value::Table(nested) => {
-                write!(out, "{key} = ").map_err(io_fmt_to_core)?;
+                write!(out, "{} = ", toml_key(key)).map_err(io_fmt_to_core)?;
                 emit_inline_table(&mut out, nested)?;
                 out.push('\n');
             }
@@ -353,7 +353,7 @@ fn emit_inline_table(out: &mut String, table: &toml::Table) -> Result<(), CoreEr
             out.push_str(", ");
         }
         first = false;
-        write!(out, "{key} = ").map_err(io_fmt_to_core)?;
+        write!(out, "{} = ", toml_key(key)).map_err(io_fmt_to_core)?;
         emit_inline_value(out, value)?;
     }
     out.push_str(" }");
@@ -381,6 +381,39 @@ fn emit_inline_value(out: &mut String, value: &Value) -> Result<(), CoreError> {
             Ok(())
         }
     }
+}
+
+/// `key` as TOML writes it: bare when it only has letters, digits, `_`, and `-`, otherwise as a
+/// quoted basic string. Map keys (action ids, skill names) come from a user-edited file, so a
+/// dot must not open a nested table and a space or colon must not break the file.
+fn toml_key(key: &str) -> String {
+    let bare = !key.is_empty()
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+    if bare {
+        return key.to_owned();
+    }
+    let mut quoted = String::with_capacity(key.len() + 2);
+    quoted.push('"');
+    for ch in key.chars() {
+        match ch {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\u{8}' => quoted.push_str("\\b"),
+            '\u{c}' => quoted.push_str("\\f"),
+            control if control.is_control() => {
+                // TOML basic strings allow no raw control characters; escape them all.
+                let _ = write!(quoted, "\\u{:04X}", u32::from(control));
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 fn assignment_line(key: &str, value: &Value) -> Result<String, CoreError> {
