@@ -4,15 +4,17 @@
 //! so quitting CresoEdit (`⌘Q`) and relaunching restores all windows exactly as the user left them.
 //!
 //! Format version [`SCHEMA_VERSION`] is required. Fields written by a newer version are ignored,
-//! so the rest of the session still restores. Corrupt or unsupported files are discarded (with a
-//! backup on the next successful save).
+//! and a value this version does not know (such as a new window mode) reads as that field's
+//! default, so the rest of the session still restores. A window that cannot be read is left out
+//! without dropping the others. Corrupt or unsupported files are discarded (with a backup on the
+//! next successful save).
 
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tracing::warn;
 
 use crate::{CoreError, EditorSession, atomic_write};
@@ -58,8 +60,12 @@ pub struct WindowGeometry {
     pub width: f32,
     /// Window height in logical pixels.
     pub height: f32,
-    /// Windowed, maximized, or fullscreen presentation state.
-    #[serde(default)]
+    /// Windowed, maximized, or fullscreen presentation state. A mode this version does not know
+    /// reads as [`WindowMode::Windowed`].
+    #[serde(
+        default,
+        deserialize_with = "crate::editor_session::deserialize_lenient"
+    )]
     pub mode: WindowMode,
     /// Stable platform display UUID so multi-monitor setups restore on the same screen.
     #[serde(default)]
@@ -161,7 +167,8 @@ pub struct AppSession {
     /// Format version. Must equal [`SCHEMA_VERSION`].
     pub schema_version: u32,
     /// Saved windows ordered back-to-front so restoring in sequence leaves the previously active
-    /// window focused on top.
+    /// window focused on top. A window that cannot be read is left out; the others still load.
+    #[serde(deserialize_with = "deserialize_windows")]
     pub windows: Vec<WindowSession>,
 }
 
@@ -306,6 +313,24 @@ impl AppSession {
             );
         }
     }
+}
+
+/// Reads the saved windows one by one, leaving out each window that does not parse so a single
+/// damaged or newer window never costs the others.
+fn deserialize_windows<'de, D>(deserializer: D) -> Result<Vec<WindowSession>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let windows = Vec::<toml::Value>::deserialize(deserializer)?;
+    Ok(windows
+        .into_iter()
+        .filter_map(|value| {
+            value
+                .try_into()
+                .map_err(|err| warn!(%err, "Leaving an unreadable window out of the session"))
+                .ok()
+        })
+        .collect())
 }
 
 fn read_session(path: &Path) -> io::Result<Option<Vec<u8>>> {
