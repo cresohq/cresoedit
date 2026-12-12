@@ -1,10 +1,17 @@
 use std::error::Error;
 use std::fs;
+use std::path::PathBuf;
 
 use tempfile::tempdir;
 
 use super::{OpenOutcome, TabManager};
-use crate::{Document, DocumentId, LanguageId};
+use crate::{CoreError, Document, DocumentId, LanguageId};
+
+/// Loads `path` and registers it, the way the UI opens a file after loading it off the UI thread.
+fn open_file(tabs: &mut TabManager, path: PathBuf) -> Result<OpenOutcome, CoreError> {
+    let doc = Document::from_file(DocumentId::new(0), path)?;
+    Ok(tabs.register_loaded_document(doc))
+}
 
 #[test]
 fn opening_same_file_twice_focuses_existing_tab() -> Result<(), Box<dyn Error>> {
@@ -15,16 +22,16 @@ fn opening_same_file_twice_focuses_existing_tab() -> Result<(), Box<dyn Error>> 
     fs::write(&path_b, "export const b = 1;\n")?;
 
     let mut tabs = TabManager::new();
-    let OpenOutcome::Opened(id_a) = tabs.open_file(path_a.clone())? else {
+    let OpenOutcome::Opened(id_a) = open_file(&mut tabs, path_a.clone())? else {
         return Err("expected Opened for a.rs".into());
     };
-    let OpenOutcome::Opened(_id_b) = tabs.open_file(path_b)? else {
+    let OpenOutcome::Opened(_id_b) = open_file(&mut tabs, path_b)? else {
         return Err("expected Opened for b.ts".into());
     };
     assert_eq!(tabs.documents().len(), 2);
     assert_eq!(tabs.active_index(), Some(1));
 
-    let outcome = tabs.open_file(path_a.clone())?;
+    let outcome = open_file(&mut tabs, path_a.clone())?;
     assert_eq!(outcome, OpenOutcome::FocusedExisting(id_a));
     assert_eq!(tabs.documents().len(), 2);
     assert_eq!(tabs.active_index(), Some(0));
@@ -77,20 +84,7 @@ fn closing_tabs_preserves_valid_active_index() {
 }
 
 #[test]
-fn next_and_prev_wrap_cleanly() {
-    let mut tabs = TabManager::new();
-    let id1 = tabs.new_untitled(LanguageId::Rust);
-    let id2 = tabs.new_untitled(LanguageId::Python);
-
-    assert_eq!(tabs.active_document().map(Document::id), Some(id2));
-    tabs.next_tab();
-    assert_eq!(tabs.active_document().map(Document::id), Some(id1));
-    tabs.prev_tab();
-    assert_eq!(tabs.active_document().map(Document::id), Some(id2));
-}
-
-#[test]
-fn rename_and_delete_helpers_track_files_and_parent_directories() -> Result<(), Box<dyn Error>> {
+fn documents_under_path_matches_files_and_parent_directories() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let sub = dir.path().join("src");
     fs::create_dir_all(&sub)?;
@@ -100,36 +94,17 @@ fn rename_and_delete_helpers_track_files_and_parent_directories() -> Result<(), 
     fs::write(&file_b, "# Hello\n")?;
 
     let mut tabs = TabManager::new();
-    let OpenOutcome::Opened(id_a) = tabs.open_file(file_a.clone())? else {
+    let OpenOutcome::Opened(id_a) = open_file(&mut tabs, file_a.clone())? else {
         return Err("expected Opened for alpha.rs".into());
     };
-    let OpenOutcome::Opened(id_b) = tabs.open_file(file_b)? else {
+    let OpenOutcome::Opened(id_b) = open_file(&mut tabs, file_b)? else {
         return Err("expected Opened for readme.md".into());
     };
 
-    // Rename single file changing extension updates language & path while preserving dirty flag.
-    if let Some(doc) = tabs.document_mut(id_a) {
-        doc.sync_content("export const a = 1;\n");
-    }
-    let renamed_file = sub.join("alpha.ts");
-    let updated = tabs.update_paths_after_rename(&file_a, &renamed_file);
-    assert_eq!(updated, vec![(id_a, LanguageId::TypeScript)]);
-    let doc_a = tabs.document(id_a).ok_or("missing doc_a")?;
-    assert_eq!(doc_a.path(), Some(renamed_file.as_path()));
-    assert!(doc_a.is_dirty());
-
-    // Rename parent folder updates nested file paths without touching siblings.
-    let renamed_sub = dir.path().join("lib");
-    let updated_dir = tabs.update_paths_after_rename(&sub, &renamed_sub);
-    assert_eq!(updated_dir, vec![(id_a, LanguageId::TypeScript)]);
-    let expected_nested = renamed_sub.join("alpha.ts");
-    assert_eq!(
-        tabs.document(id_a).and_then(Document::path),
-        Some(expected_nested.as_path())
-    );
-
-    assert_eq!(tabs.documents_under_path(&renamed_sub), vec![id_a]);
-    assert!(!tabs.documents_under_path(&renamed_sub).contains(&id_b));
+    assert_eq!(tabs.documents_under_path(&file_a), vec![id_a]);
+    assert_eq!(tabs.documents_under_path(&sub), vec![id_a]);
+    assert_eq!(tabs.documents_under_path(dir.path()), vec![id_a, id_b]);
+    assert_eq!(tabs.documents_under_path(&dir.path().join("lib")), []);
     Ok(())
 }
 
@@ -164,10 +139,10 @@ fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), B
     fs::write(&b, "fn main() {}\n")?;
 
     let mut tabs = TabManager::new();
-    let OpenOutcome::Opened(id_a) = tabs.open_file(a.clone())? else {
+    let OpenOutcome::Opened(id_a) = open_file(&mut tabs, a.clone())? else {
         return Err("expected Opened for a.php".into());
     };
-    let OpenOutcome::Opened(id_b) = tabs.open_file(b.clone())? else {
+    let OpenOutcome::Opened(id_b) = open_file(&mut tabs, b.clone())? else {
         return Err("expected Opened for b.rs".into());
     };
     let empty_untitled = tabs.new_untitled(LanguageId::PlainText);
@@ -182,7 +157,7 @@ fn closed_tab_history_tracks_files_and_non_empty_untitled_lifo() -> Result<(), B
         }
     }
     // Re-recording the same file deduplicates and moves it to the top.
-    let OpenOutcome::Opened(id_a2) = tabs.open_file(a.clone())? else {
+    let OpenOutcome::Opened(id_a2) = open_file(&mut tabs, a.clone())? else {
         return Err("expected Opened for a.php retry".into());
     };
     let view = crate::FileView {
@@ -239,7 +214,7 @@ fn symlinked_file_is_found_by_stored_paths_without_disk_access() -> Result<(), B
     let canonical = target.canonicalize()?;
 
     let mut tabs = TabManager::new();
-    let OpenOutcome::Opened(id) = tabs.open_file(link.clone())? else {
+    let OpenOutcome::Opened(id) = open_file(&mut tabs, link.clone())? else {
         return Err("expected Opened for the symlink".into());
     };
     let doc = tabs.document(id).ok_or("missing doc")?;
@@ -259,7 +234,6 @@ fn symlinked_file_is_found_by_stored_paths_without_disk_access() -> Result<(), B
     fs::remove_file(&target)?;
     assert_eq!(tabs.document_id_for_path(&link), Some(id));
     assert_eq!(tabs.document_id_for_path(&canonical), Some(id));
-    assert_eq!(tabs.open_file(canonical)?, OpenOutcome::FocusedExisting(id));
 
     // Closing records one entry; re-recording through the other path deduplicates it.
     let closed = tabs.close_by_id(id).ok_or("missing closed doc")?;
@@ -279,8 +253,12 @@ fn rebinding_drops_the_stored_canonical_path() -> Result<(), Box<dyn Error>> {
     assert!(doc.refers_to(&path));
     assert!(doc.refers_to(&canonical));
 
-    let renamed = dir.path().join("b.rs");
+    // Renaming keeps unsaved edits and picks the language of the new extension.
+    doc.sync_content("export const a = 1;\n");
+    let renamed = dir.path().join("b.ts");
     doc.rebind_path(renamed.clone());
+    assert!(doc.is_dirty());
+    assert_eq!(doc.language(), LanguageId::TypeScript);
     assert_eq!(doc.canonical_path(), None);
     assert!(doc.refers_to(&renamed));
     assert!(!doc.refers_to(&canonical));
@@ -288,7 +266,7 @@ fn rebinding_drops_the_stored_canonical_path() -> Result<(), Box<dyn Error>> {
     // A canonical path equal to the path is not stored twice.
     doc.set_canonical_path(Some(renamed));
     assert_eq!(doc.canonical_path(), None);
-    let resolved = dir.path().join("resolved").join("b.rs");
+    let resolved = dir.path().join("resolved").join("b.ts");
     doc.set_canonical_path(Some(resolved.clone()));
     assert!(doc.refers_to(&resolved));
 

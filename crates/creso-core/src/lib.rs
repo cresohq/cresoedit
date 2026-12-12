@@ -96,9 +96,8 @@ pub use line_range::{
 };
 pub use local_history_settings::{LocalHistorySettings, format_disk_size};
 pub use paths::{
-    app_data_dir, app_state_dir, app_support_dir, crash_last_path, crash_pending_path,
-    downloads_dir, ensure_logs_dir, logs_dir, runtime_dir, take_pending_crash_notice,
-    write_crash_report,
+    app_data_dir, app_state_dir, app_support_dir, crash_last_path, downloads_dir, ensure_logs_dir,
+    logs_dir, runtime_dir, take_pending_crash_notice, write_crash_report,
 };
 pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,
@@ -113,7 +112,7 @@ pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};
 pub use unsaved::{
     BufferBackup, MAX_SLOT_AGE, RestoredBuffer, RestoredDocument, SlotId, SlotSummary, UnsavedStore,
 };
-pub use urls::{DetectedUrl, find_urls, find_urls_capped, url_at_offset, url_at_offset_in_line};
+pub use urls::{DetectedUrl, find_urls, find_urls_capped, url_at_offset_in_line};
 
 use thiserror::Error;
 
@@ -167,9 +166,6 @@ impl Default for AppMetadata {
 /// Top-level domain error type for `creso-core`.
 #[derive(Debug, Error)]
 pub enum CoreError {
-    /// Attempted to save an untitled document that does not have a target path yet.
-    #[error("document has no file path yet")]
-    UnsavedPath,
     /// An underlying I/O operation failed.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

@@ -29,15 +29,6 @@ impl FileKind {
         }
     }
 
-    /// Human-readable label for the status bar.
-    pub const fn display_name(self) -> &'static str {
-        match self {
-            Self::Text => "Text",
-            Self::Image => "Image",
-            Self::Pdf => "PDF",
-        }
-    }
-
     /// Returns `true` for image preview documents.
     pub const fn is_image(self) -> bool {
         matches!(self, Self::Image)

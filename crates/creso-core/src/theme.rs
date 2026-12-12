@@ -12,7 +12,9 @@ pub enum ThemeAppearance {
 }
 
 impl ThemeAppearance {
-    pub const fn default_id(self) -> &'static str {
+    /// Id of the built-in default theme for this appearance.
+    #[cfg(test)]
+    const fn default_id(self) -> &'static str {
         match self {
             Self::Dark => DARK_DEFAULT,
             Self::Light => LIGHT_DEFAULT,

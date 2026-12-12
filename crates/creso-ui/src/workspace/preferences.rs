@@ -176,7 +176,7 @@ impl CresoWorkspace {
             |this, state, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
                     let raw = state.read(cx).value().to_string();
-                    this.config.soft_wrap_extensions = AppConfig::parse_soft_wrap_extensions(&raw);
+                    this.config.soft_wrap_extensions = AppConfig::parse_extension_list(&raw);
                     this.sync_all_editor_soft_wrap(window, cx);
                     this.persist_config_async(cx);
                     cx.notify();

@@ -435,24 +435,6 @@ impl SplitTree {
         new_pane_id
     }
 
-    /// Splits `target_pane` along `axis`, creating a new pane containing `doc_id` on the second
-    /// side (right for `Vertical`, bottom for `Horizontal`) and focusing the new pane.
-    pub fn split_pane_with_doc(
-        &mut self,
-        target_pane: PaneId,
-        axis: SplitAxis,
-        doc_id: DocumentId,
-    ) -> PaneId {
-        let resolved_target = if self.pane(target_pane).is_some() {
-            target_pane
-        } else {
-            self.focused_pane
-        };
-        let new_pane_id = self.insert_split_pane(resolved_target, axis, doc_id, false);
-        self.focused_pane = new_pane_id;
-        new_pane_id
-    }
-
     /// Closes `doc_id` in `pane_id`, auto-collapsing `pane_id` if it becomes empty while other
     /// panes exist, and ensuring `focused_pane` remains valid.
     pub fn close_doc_in_pane(&mut self, pane_id: PaneId, doc_id: DocumentId) -> bool {

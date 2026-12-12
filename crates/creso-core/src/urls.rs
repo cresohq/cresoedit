@@ -44,8 +44,9 @@ pub fn find_urls_capped(text: &str, max_urls: usize) -> Vec<DetectedUrl> {
 }
 
 /// Finds a URL whose clickable span contains `offset` (byte index into `text`).
+#[cfg(test)]
 #[must_use]
-pub fn url_at_offset(text: &str, offset: usize) -> Option<DetectedUrl> {
+fn url_at_offset(text: &str, offset: usize) -> Option<DetectedUrl> {
     if offset > text.len() {
         return None;
     }
@@ -60,7 +61,8 @@ pub fn url_at_offset(text: &str, offset: usize) -> Option<DetectedUrl> {
     url_at_offset_in_line(line, line_start, offset)
 }
 
-/// Like [`url_at_offset`], but scans a single line whose first byte is `line_start` in the buffer.
+/// Finds a URL whose clickable span contains `offset` (byte index into the buffer), scanning the
+/// single line `line` whose first byte is `line_start` in the buffer.
 ///
 /// On very long lines (>4 KiB), restricts scanning to a UTF-8-aligned window around `offset` so
 /// pointer hovers stay O(1) even on 64 KB+ SQL dump lines.

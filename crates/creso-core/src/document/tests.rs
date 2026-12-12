@@ -2,12 +2,31 @@
 
 use std::error::Error;
 use std::fs;
+use std::path::PathBuf;
 
 use proptest::prelude::*;
 use tempfile::tempdir;
 
 use super::{Document, DocumentId, DocumentTextSnapshot, LineEnding};
-use crate::{FileKind, LanguageId, TextEncoding};
+use crate::{CoreError, FileKind, LanguageId, ReadOnlyPolicy, TextEncoding};
+
+/// Saves `doc` to `path` the way the UI does: writes a snapshot with
+/// [`DocumentTextSnapshot::save_to`], then records it with [`Document::mark_saved_snapshot`].
+fn save_as(doc: &mut Document, path: PathBuf) -> Result<(), CoreError> {
+    let snapshot = doc.text_snapshot();
+    let (line_ending, encoding) = (doc.line_ending(), doc.encoding());
+    snapshot.save_to(&path, line_ending, encoding, ReadOnlyPolicy::Refuse)?;
+    doc.rebind_path(path);
+    doc.mark_saved_snapshot(snapshot, line_ending, encoding);
+    Ok(())
+}
+
+/// Saves `doc` to its current path (see [`save_as`]) and returns that path.
+fn save(doc: &mut Document) -> Result<PathBuf, Box<dyn Error>> {
+    let path = doc.path().ok_or("document has no path")?.to_path_buf();
+    save_as(doc, path.clone())?;
+    Ok(path)
+}
 
 #[test]
 fn dirty_state_clears_when_reverted_to_saved_content() {
@@ -40,7 +59,7 @@ fn atomic_save_preserves_crlf_and_detects_language() -> Result<(), Box<dyn Error
 
     doc.sync_content("<?php\necho 'updated';\n");
     assert!(doc.is_dirty());
-    doc.save()?;
+    save(&mut doc)?;
     assert!(!doc.is_dirty());
 
     let disk = fs::read_to_string(&file_path)?;
@@ -60,16 +79,10 @@ fn a_new_file_opens_empty_and_is_created_by_the_first_save() -> Result<(), Box<d
     assert!(!path.exists());
 
     doc.sync_content("fn main() {}\n");
-    assert_eq!(doc.save()?, path);
+    assert_eq!(save(&mut doc)?, path);
     assert_eq!(fs::read_to_string(&path)?, "fn main() {}\n");
     assert!(!doc.is_dirty());
     Ok(())
-}
-
-#[test]
-fn saving_untitled_without_path_returns_error() {
-    let mut doc = Document::new_untitled(DocumentId::new(3), 1, LanguageId::PlainText);
-    assert!(doc.save().is_err());
 }
 
 #[test]
@@ -84,12 +97,12 @@ fn saving_preserves_the_language_until_the_path_changes() -> Result<(), Box<dyn 
     assert_eq!(doc.language(), LanguageId::Shell);
     assert!(doc.is_dirty());
 
-    doc.save()?;
+    save(&mut doc)?;
     assert_eq!(doc.language(), LanguageId::Shell);
     assert!(!doc.is_dirty());
     assert_eq!(fs::read_to_string(path)?, "echo goodbye\n");
 
-    doc.save_as(dir.path().join("script.py"))?;
+    save_as(&mut doc, dir.path().join("script.py"))?;
     assert_eq!(doc.language(), LanguageId::Python);
     Ok(())
 }
@@ -140,7 +153,7 @@ fn from_file_loads_svg_source_for_code_view() -> Result<(), Box<dyn Error>> {
 
     doc.sync_content("<svg/>\n");
     assert!(doc.is_dirty());
-    doc.save()?;
+    save(&mut doc)?;
     assert!(!doc.is_dirty());
     assert_eq!(fs::read_to_string(&file_path)?, "<svg/>\n");
     Ok(())
@@ -156,7 +169,7 @@ fn set_line_ending_marks_dirty_only_when_it_changes() -> Result<(), Box<dyn Erro
     assert!(!doc.is_dirty());
     doc.set_line_ending(LineEnding::Lf);
     assert!(doc.is_dirty());
-    doc.save()?;
+    save(&mut doc)?;
     assert_eq!(fs::read_to_string(&path)?, "one\ntwo\n");
     Ok(())
 }
@@ -175,7 +188,7 @@ fn line_ending_changes_remain_dirty_after_syncing_text() -> Result<(), Box<dyn E
     doc.toggle_line_ending();
     assert!(!doc.is_dirty());
     doc.toggle_line_ending();
-    doc.save()?;
+    save(&mut doc)?;
     let reloaded = Document::from_file(doc.id(), path)?;
     assert_eq!(reloaded.line_ending(), LineEnding::Lf);
     assert_eq!(reloaded.text(), doc.text());
@@ -192,7 +205,7 @@ fn utf8_bom_unicode_and_former_invalid_utf8_survive_save() -> Result<(), Box<dyn
     let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
     assert_eq!(doc.encoding(), TextEncoding::Utf8Bom);
     assert_eq!(doc.text(), "e\u{301}🦀\n");
-    doc.save()?;
+    save(&mut doc)?;
     assert_eq!(fs::read(&path)?, unicode.as_bytes());
 
     let cases = [
@@ -207,7 +220,7 @@ fn utf8_bom_unicode_and_former_invalid_utf8_survive_save() -> Result<(), Box<dyn
         fs::write(&path, bytes)?;
         let mut doc = Document::from_file(doc.id(), path.clone())?;
         assert_eq!((doc.encoding(), doc.text().as_str()), (encoding, text));
-        doc.save()?;
+        save(&mut doc)?;
         assert_eq!(fs::read(&path)?, bytes);
     }
     Ok(())
@@ -220,7 +233,7 @@ fn failed_save_as_keeps_document_and_existing_files() -> Result<(), Box<dyn Erro
     fs::write(&path, "saved")?;
     let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
     doc.sync_content("unsaved");
-    assert!(doc.save_as(dir.path().to_path_buf()).is_err());
+    assert!(save_as(&mut doc, dir.path().to_path_buf()).is_err());
     assert_eq!(doc.path(), Some(path.as_path()));
     assert_eq!(doc.text(), "unsaved");
     assert!(doc.is_dirty());
@@ -257,7 +270,7 @@ proptest! {
 
         let mut doc = Document::new_untitled(DocumentId::new(10), 1, LanguageId::Rust);
         doc.sync_content(&content);
-        doc.save_as(path.clone()).map_err(|e| TestCaseError::fail(e.to_string()))?;
+        save_as(&mut doc, path.clone()).map_err(|e| TestCaseError::fail(e.to_string()))?;
 
         let reloaded = Document::from_file(DocumentId::new(11), path)
             .map_err(|e| TestCaseError::fail(e.to_string()))?;
@@ -279,7 +292,7 @@ proptest! {
         let mut doc = Document::new_untitled(DocumentId::new(10), 1, LanguageId::PlainText);
         doc.toggle_line_ending();
         doc.sync_content(&content);
-        doc.save_as(path.clone())?;
+        save_as(&mut doc, path.clone())?;
         prop_assert_eq!(fs::read_to_string(&path)?, content.replace('\n', "\r\n"));
         let reloaded = Document::from_file(doc.id(), path)?;
         prop_assert_eq!(reloaded.text(), content);
@@ -447,7 +460,7 @@ fn non_utf8_files_open_and_save_back_byte_for_byte() -> Result<(), Box<dyn Error
         assert_eq!(doc.encoding(), encoding, "{name}");
         assert_eq!(doc.text(), text, "{name}");
         assert_eq!(doc.byte_size(), u64::try_from(bytes.len())?);
-        doc.save()?;
+        save(&mut doc)?;
         assert_eq!(fs::read(&path)?, bytes, "{name}");
         assert_eq!(doc.byte_size(), u64::try_from(bytes.len())?, "{name}");
     }
@@ -480,7 +493,7 @@ fn reopening_and_saving_with_an_encoding_switch_it() -> Result<(), Box<dyn Error
         &path,
         doc.line_ending(),
         TextEncoding::Utf8,
-        crate::ReadOnlyPolicy::Refuse,
+        ReadOnlyPolicy::Refuse,
     )?;
     doc.mark_saved_snapshot(snapshot, doc.line_ending(), TextEncoding::Utf8);
     assert_eq!(doc.encoding(), TextEncoding::Utf8);
