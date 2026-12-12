@@ -33,7 +33,7 @@ fn exports_the_prepared_snapshot_without_replacing_files() -> Result<(), Extensi
     let source = dir.path().join("original.png");
     let target = dir.path().join("edited.png");
     fs::write(&source, b"snapshot")?;
-    let tool = ImageTool::from_binary(TEST_TOOL)?;
+    let tool = ImageTool::from_binary(TEST_TOOL);
     let preview = tool.prepare(&source, RasterFormat::Png)?;
     assert_eq!(fs::read(preview.preview())?, b"snapshot");
     fs::write(&source, b"new source")?;
@@ -86,7 +86,7 @@ fn copies_get_the_mode_of_an_ordinary_new_file() -> Result<(), ExtensionError> {
     let source = dir.path().join("original.png");
     fs::write(&source, b"snapshot")?;
     let default_mode = fs::metadata(&source)?.permissions().mode() & 0o777;
-    let preview = ImageTool::from_binary(TEST_TOOL)?.prepare(&source, RasterFormat::Png)?;
+    let preview = ImageTool::from_binary(TEST_TOOL).prepare(&source, RasterFormat::Png)?;
     let target = dir.path().join("copy.png");
     let selection = ImageOperation::Selection(ImageSelection {
         x: 0,

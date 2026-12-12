@@ -1,7 +1,6 @@
 //! One running extension process with piped stdin/stdout and a drained stderr.
 
 use std::io::{self, BufReader, Write as _};
-use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -11,6 +10,7 @@ use wait_timeout::ChildExt as _;
 
 use super::lines::{self, Line};
 use crate::ExtensionError;
+use crate::native_binary::NativeBinary;
 
 /// stderr bytes kept for the debug log.
 const STDERR_HEAD: usize = 4096;
@@ -26,15 +26,30 @@ pub(super) struct Process {
 }
 
 impl Process {
+    /// Starts the extension's executable with a cleared environment.
+    pub(super) fn start(binary: &NativeBinary) -> Result<Self, ExtensionError> {
+        let mut command = binary.command()?;
+        Self::configure(&mut command);
+        Self::from_child(binary.spawn(&mut command)?)
+    }
+
     /// Starts `executable` with a cleared environment.
-    pub(super) fn spawn(executable: &Path) -> Result<Self, ExtensionError> {
+    #[cfg(all(test, unix))]
+    pub(super) fn spawn(executable: &std::path::Path) -> Result<Self, ExtensionError> {
         let mut command = Command::new(executable);
+        Self::configure(&mut command);
+        Self::from_child(crate::spawn::spawn_retrying_busy(&mut command)?)
+    }
+
+    fn configure(command: &mut Command) {
         command
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = crate::spawn::spawn_retrying_busy(&mut command)?;
+    }
+
+    fn from_child(mut child: Child) -> Result<Self, ExtensionError> {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or(ExtensionError::InvalidResponse)?;
         if let Some(stderr) = child.stderr.take() {

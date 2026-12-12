@@ -46,6 +46,45 @@ fn bundled_addon_can_be_disabled_removed_and_reinstalled() -> Result<(), AddonEr
     Ok(())
 }
 
+/// Regression test for #226: executables lived in the system temp directory, which may be
+/// `noexec` and is cleaned while the app runs.
+#[test]
+fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempdir()?;
+    let bundled = dir.path().join("color-picker.zip");
+    std::fs::write(&bundled, archive(&manifest(), Some(("plugin", PROVIDER)))?)?;
+    let store = AddonStore {
+        directory: dir.path().join("addons"),
+        bundled_color: Some(bundled),
+    };
+    let provider = store
+        .inventory()?
+        .installed
+        .into_iter()
+        .find_map(|addon| match addon.runtime {
+            Some(AddonRuntime::ColorPicker(provider)) => Some(provider),
+            _ => None,
+        })
+        .ok_or("missing Color Picker")?;
+    assert_eq!(provider.scan("#ffffff")?, Vec::new());
+    let path = provider.0.path()?;
+    let cache = dirs::cache_dir().ok_or("no cache directory")?;
+    assert!(path.starts_with(cache.join("cresoedit").join("extension-bin")));
+    let temp = std::env::temp_dir();
+    if !cache.starts_with(&temp) {
+        assert!(!path.starts_with(&temp));
+    }
+    // A cleaner deletes the file; the next start extracts it again from the installed archive.
+    // (Spawned directly: macOS scans every new executable on its first start, which can take
+    // longer than the color protocol's timeout on a busy machine.)
+    std::fs::remove_file(&path)?;
+    let mut command = provider.0.command()?;
+    command.stdout(std::process::Stdio::null());
+    assert!(provider.0.spawn(&mut command)?.wait()?.success());
+    assert!(path.is_file());
+    Ok(())
+}
+
 #[test]
 fn failed_update_does_not_replace_installed_package() -> Result<(), AddonError> {
     let dir = tempdir()?;

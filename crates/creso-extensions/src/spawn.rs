@@ -11,7 +11,7 @@ const BUSY_RETRIES: u32 = 8;
 /// after stripping `AppImage` runtime variables from its environment.
 ///
 /// Linux refuses to execute a file that any process still has open for writing. Extension
-/// binaries are written to a temporary file right before they start. When another thread forks
+/// binaries are written to a file right before they start. When another thread forks
 /// at that moment, its child holds the write handle until it execs, and the spawn fails although
 /// this process has closed the file. The handle goes away within milliseconds, so a short retry
 /// is enough. Every other error, and the last busy one, is returned as is.

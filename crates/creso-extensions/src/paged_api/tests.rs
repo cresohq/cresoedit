@@ -51,17 +51,19 @@ fn snapshots_record_a_fingerprint_and_refuse_empty_files() -> Result<(), Extensi
 }
 
 #[test]
-fn archives_are_extracted_only_on_first_use() -> Result<(), ExtensionError> {
+fn archives_are_extracted_only_on_first_use() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let tool = PagedDocumentTool::from_archive(dir.path().join("missing.zip"), "a.b".into());
+    let manifest = crate::addons::AddonStore::bundled_color_picker()?;
+    let tool = PagedDocumentTool::from_archive(dir.path().join("missing.zip"), manifest);
     // Creating the tool reads nothing; the first use reports the missing package.
-    assert!(tool.executable().is_err());
+    assert!(tool.binary().path().is_err());
     let binary = PagedDocumentTool::from_binary(b"#!/bin/sh\n".to_vec());
-    let first = binary.executable()?;
+    let first = binary.binary().path()?;
     let shared = binary.clone();
-    let second = shared.executable()?;
     drop(binary);
-    assert!(Arc::ptr_eq(&first, &second));
+    // Clones share one extracted file, which stays while any of them is alive.
+    assert_eq!(shared.binary().path()?, first);
+    assert!(first.is_file());
     Ok(())
 }
 

@@ -3,8 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tempfile::TempPath;
-
+use crate::native_binary::NativeBinary;
 use crate::{ExtensionError, host};
 
 pub use creso_extension_api::color::{
@@ -16,11 +15,11 @@ const MAX_LITERAL_BYTES: usize = 16 * 1024;
 
 /// Executable from an approved color provider package.
 #[derive(Debug, Clone)]
-pub struct ColorProvider(Arc<TempPath>);
+pub struct ColorProvider(pub(crate) Arc<NativeBinary>);
 
 impl ColorProvider {
-    pub(crate) fn from_binary(bytes: &[u8]) -> Result<Self, ExtensionError> {
-        Ok(Self(Arc::new(host::temporary_executable(bytes)?)))
+    pub(crate) const fn new(binary: Arc<NativeBinary>) -> Self {
+        Self(binary)
     }
 
     /// Scans a document in bounded snapshots. Run in the background.
@@ -105,9 +104,9 @@ impl ColorProvider {
     }
 
     fn call(&self, request: &ColorRequest<'_>) -> Result<ColorResponse, ExtensionError> {
-        let mut command = std::process::Command::new(self.0.as_ref() as &std::path::Path);
+        let mut command = self.0.command()?;
         command.env_clear();
-        host::run_json(command, request, TIMEOUT)
+        host::run_json(command, Some(&self.0), request, TIMEOUT)
     }
 }
 

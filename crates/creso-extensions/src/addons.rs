@@ -247,7 +247,7 @@ impl AddonStore {
             let runtime = enabled.then(|| {
                 AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
                     path.to_owned(),
-                    manifest.id.clone(),
+                    manifest.clone(),
                 ))
             });
             return Ok(InstalledAddon {
@@ -264,7 +264,8 @@ impl AddonStore {
             return Err(AddonError::Invalid("package changed while loading"));
         }
         let runtime = if enabled {
-            Some(package.activate()?)
+            // Native executables are read from the archive again when they are first used.
+            Some(package.activate(Some(path))?)
         } else {
             None
         };
@@ -356,7 +357,7 @@ impl AddonStore {
         }
         self.check_format_conflict(&package.manifest)?;
         if package.manifest.kind != AddonKind::PagedDocument
-            && let AddonRuntime::ColorPicker(provider) = package.activate()?
+            && let AddonRuntime::ColorPicker(provider) = package.activate(None)?
         {
             provider.scan("#ffffff")?;
         }
@@ -473,11 +474,15 @@ fn read_limited(reader: impl io::Read, max: usize) -> Result<Vec<u8>, AddonError
     Ok(bytes)
 }
 
-/// Reads and validates an installed paged-document package and returns its executable.
-pub(crate) fn paged_executable(path: &Path, id: &str) -> Result<Vec<u8>, AddonError> {
-    let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
+/// Reads an installed native package and returns its executable, provided the package still
+/// has the `expected` manifest it was loaded with.
+pub(crate) fn native_executable(
+    path: &Path,
+    expected: &AddonManifest,
+) -> Result<Vec<u8>, AddonError> {
+    let bytes = read_limited(File::open(path)?, expected.kind.max_package())?;
     let package = package::Package::read(&bytes)?;
-    if package.manifest.id != id || package.manifest.kind != AddonKind::PagedDocument {
+    if package.manifest != *expected {
         return Err(AddonError::Invalid("the installed package changed"));
     }
     package.check_compatibility()?;
