@@ -18,6 +18,7 @@ macro_rules! render_span {
 mod actions;
 mod agent_panel;
 mod agent_registry;
+mod app_icons;
 mod app_state;
 mod assets;
 mod bracket_colors;
@@ -29,6 +30,7 @@ mod color_preview;
 mod command_palette;
 mod completion;
 mod desktop_shortcuts;
+mod dock_icon;
 mod editor_urls;
 mod file_find;
 mod file_icon_view;

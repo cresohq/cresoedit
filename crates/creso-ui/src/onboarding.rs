@@ -4,7 +4,7 @@
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    Stateful, StatefulInteractiveElement, Styled, Window, div, img, px, relative, rems,
+    Stateful, StatefulInteractiveElement, Styled, Window, div, px, relative, rems,
 };
 
 mod exit;
@@ -17,7 +17,6 @@ mod steps;
 pub(crate) use self::steps::OnboardingStep;
 use crate::actions::{KeyStyle, shortcut_text};
 use crate::app_state;
-use crate::assets::APP_ICON_PATH;
 use crate::modals::ActiveModal;
 use crate::theme::Scheme;
 use crate::workspace::CresoWorkspace;
@@ -312,7 +311,7 @@ impl CresoWorkspace {
             .items_center()
             .gap_3()
             .py_4()
-            .child(img(APP_ICON_PATH).size(rems(4.5)).flex_shrink_0())
+            .children(self.app_icon_image(rems(4.5)))
             .child(
                 div()
                     .text_2xl()

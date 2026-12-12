@@ -3,6 +3,7 @@
 //! This crate is intentionally free of any UI or rendering dependencies so all
 //! editor logic remains fast, modular, and exhaustively unit-testable.
 
+pub mod app_icon;
 pub mod bracket_depth;
 pub mod bug_report;
 pub mod child_env;

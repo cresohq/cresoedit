@@ -16,7 +16,7 @@ PACKAGING_DIR="${ROOT_DIR}/packaging/linux"
 APP_PACKAGE="creso-app"
 BIN_NAME="cresoedit"
 APP_ID="dev.cresoedit.app"
-ICON_SOURCE="${ROOT_DIR}/assets/branding/CresoEdit-rounded-xl.png"
+ICON_SOURCE="${ROOT_DIR}/assets/branding/app-icons/creso-sand.png"
 ICON_SIZES=(16 24 32 48 64 128 256 512)
 
 # Keyboard libraries that not every desktop installs. The AppImage and the archive carry their own

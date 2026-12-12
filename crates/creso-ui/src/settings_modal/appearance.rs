@@ -1,8 +1,13 @@
 use super::section::{SettingsSection, settings_page};
+use crate::app_icons::AppIconAsset;
 use crate::workspace::CresoWorkspace;
 use creso_core::UI_SCALE_STEP;
+use creso_core::app_icon::{AppIconChoice, LEGACY_ICON_ID};
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use gpui_kit::{
+    Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, img, rems,
+};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_appearance_page(
@@ -13,6 +18,9 @@ impl CresoWorkspace {
         let mut theme = SettingsSection::new("Theme & zoom", query, &[]);
         theme.row("Color scheme", &["theme", "color theme"], |label| {
             self.render_color_scheme_row(label, cx)
+        });
+        theme.row("App icon", &["logo", "dock icon"], |label| {
+            self.render_app_icon_row(label, cx)
         });
         theme.row("Open themes folder", &["theme directory"], |label| {
             Self::directory_button("themes", label, cx)
@@ -89,5 +97,94 @@ impl CresoWorkspace {
                 )),
             cx,
         )
+    }
+
+    fn render_app_icon_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let choice = &self.config.app_icon;
+        let follow = crate::app_icons::resolve(&AppIconChoice::FollowTheme, self.active_theme_id());
+        let mut tiles = div().flex().flex_wrap().gap_2().max_w(rems(26.0));
+        tiles = tiles.child(Self::render_app_icon_tile(
+            follow,
+            "Match theme".into(),
+            AppIconChoice::FollowTheme,
+            *choice == AppIconChoice::FollowTheme,
+            cx,
+        ));
+        let themes = crate::app_state::themes(cx);
+        for icon in crate::app_icons::all() {
+            let name: SharedString = if icon.id == LEGACY_ICON_ID {
+                "Legacy".into()
+            } else {
+                themes
+                    .get(&icon.id)
+                    .map_or_else(|| icon.id.clone(), |theme| theme.config.name.clone())
+            };
+            let active = matches!(choice, AppIconChoice::Fixed(id) if *id == *icon.id);
+            let pick = AppIconChoice::Fixed(icon.id.to_string());
+            tiles = tiles.child(Self::render_app_icon_tile(
+                Some(icon),
+                name,
+                pick,
+                active,
+                cx,
+            ));
+        }
+        self.render_setting_row(
+            label,
+            "One icon for every theme, or the icon of the active theme. Shown in the Dock (macOS) and on the welcome screen",
+            tiles,
+            cx,
+        )
+    }
+
+    fn render_app_icon_tile(
+        icon: Option<&AppIconAsset>,
+        name: SharedString,
+        pick: AppIconChoice,
+        active: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let border = if active { theme.primary } else { theme.border };
+        let hover = theme.secondary_hover;
+        let text = if active {
+            theme.foreground
+        } else {
+            theme.muted_foreground
+        };
+        div()
+            .id(ElementId::Name(
+                format!("settings-app-icon-{}", pick.as_str()).into(),
+            ))
+            .w(rems(4.5))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .p_1()
+            .rounded_md()
+            .border_2()
+            .border_color(border)
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .children(icon.map(|icon| img(icon.path.clone()).size(rems(2.5))))
+            .child(
+                div()
+                    .w_full()
+                    .text_center()
+                    .truncate()
+                    .text_xs()
+                    .text_color(text)
+                    .child(name),
+            )
+            .on_click(cx.listener(move |ws, _, window, cx| {
+                if ws.config.app_icon == pick {
+                    return;
+                }
+                ws.config.app_icon = pick.clone();
+                ws.refresh_appearance(window, cx);
+                ws.persist_config_async(cx);
+                cx.notify();
+            }))
     }
 }
