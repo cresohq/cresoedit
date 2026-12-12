@@ -5,7 +5,7 @@ use image::codecs::png::CompressionType;
 use image::{ColorType, DynamicImage, Pixel as _, Rgba};
 use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
-use super::{EditError, Encoding, dimensions, load, save};
+use super::{EditError, Encoding, Loaded, dimensions, load, save};
 
 pub(super) fn export(
     source: &Path,
@@ -13,7 +13,7 @@ pub(super) fn export(
     format: RasterFormat,
     annotations: &[Annotation],
 ) -> Result<(), EditError> {
-    let image = load(source, format)?;
+    let Loaded { image, profile } = load(source, format)?;
     let size = dimensions(&image);
     if annotations.is_empty()
         || annotations.len() > MAX_ANNOTATIONS
@@ -53,10 +53,11 @@ pub(super) fn export(
                 &DynamicImage::ImageRgb8(image.into_rgb8()),
                 output,
                 Encoding::Jpeg(95),
+                profile,
             );
         }
     };
-    save(&image, output, encoding)
+    save(&image, output, encoding, profile)
 }
 
 fn composite(image: DynamicImage, overlay: &Pixmap) -> DynamicImage {

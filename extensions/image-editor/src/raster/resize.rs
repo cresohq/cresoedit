@@ -6,7 +6,7 @@ use image::codecs::png::CompressionType;
 use image::imageops::{FilterType, resize};
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive};
 
-use super::{EditError, Encoding, dimensions, load, save};
+use super::{EditError, Encoding, Loaded, dimensions, load, save};
 
 pub(super) fn export(
     source: &Path,
@@ -14,7 +14,7 @@ pub(super) fn export(
     format: RasterFormat,
     settings: ResizeSettings,
 ) -> Result<(), EditError> {
-    let image = load(source, format)?;
+    let Loaded { image, profile } = load(source, format)?;
     let original = dimensions(&image);
     let target = settings
         .output_size(original, format)
@@ -27,7 +27,7 @@ pub(super) fn export(
     let encoding = settings
         .jpeg_quality
         .map_or(Encoding::Png(CompressionType::Best), Encoding::Jpeg);
-    save(&image, output, encoding)?;
+    save(&image, output, encoding, profile)?;
 
     if original == target && fs::metadata(output)?.len() >= fs::metadata(source)?.len() {
         return Err(EditError::AlreadyCompressed);
