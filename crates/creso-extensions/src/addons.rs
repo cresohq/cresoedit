@@ -148,15 +148,12 @@ pub struct AddonStore {
 }
 
 impl AddonStore {
-    /// Locates the user's managed add-on directory.
+    /// Locates the user's managed add-on directory (in the data directory on Linux).
     ///
     /// # Errors
-    /// Returns an error if a user configuration directory cannot be located.
+    /// Kept fallible for callers; the directory itself always resolves.
     pub fn for_user() -> Result<Self, AddonError> {
-        let directory = dirs::config_dir()
-            .ok_or(AddonError::Directory)?
-            .join("cresoedit")
-            .join("addons");
+        let directory = creso_core::paths::addons_dir();
         let bundle = std::env::var_os("CRESO_BUNDLED_ADDONS_DIR")
             .map(PathBuf::from)
             .or_else(|| {

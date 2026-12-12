@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- On Linux, `~/.config/cresoedit` now only holds settings. The window session, Pilot's per-project state and worktrees, and paired Remote Companion devices moved to `~/.local/state/cresoedit`, and installed add-ons (including their programs) to `~/.local/share/cresoedit`, as the Linux notes already said. The first start moves existing files there once without losing them, and Pilot worktrees keep working after the move.
 - On Linux, opening a file from the file manager or the app menu while CresoEdit is already running now brings its window to the front on desktops that block focus stealing, such as GNOME under Wayland. Before, the file opened in a tab but the window stayed behind with a "CresoEdit is ready" notification.
 - Native extensions for Linux on x86_64 (Color Picker, Image Editor, PDF Viewer, Joplin) are now always built on Ubuntu 24.04, like the app and the ARM extensions, so a future extension release can no longer need a newer glibc than CresoEdit itself and fail to start with `GLIBC_… not found`.
 - Restoring a file from local history and undoing an agent turn now also work for files whose name is close to the 255-byte limit, which failed with "File name too long" before. Like a normal save, they write the new content to a short, private temporary file next to it first, which never follows a link someone placed at that name.

@@ -14,9 +14,6 @@ use tracing::warn;
 
 use crate::RemoteError;
 
-/// Default filename inside CresoEdit's config directory for paired remote devices.
-const DEVICES_FILE_NAME: &str = "remote-devices.json";
-
 /// Schema version for `remote-devices.json`.
 const DEVICE_STORE_SCHEMA_VERSION: u32 = 1;
 
@@ -140,13 +137,10 @@ pub struct AuthManager {
 }
 
 impl AuthManager {
-    /// Returns the default path for `remote-devices.json` in CresoEdit's config directory.
+    /// Returns the default path for `remote-devices.json` in CresoEdit's state directory.
     #[must_use]
     pub fn default_store_path() -> PathBuf {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("cresoedit")
-            .join(DEVICES_FILE_NAME)
+        creso_core::paths::remote_devices_path()
     }
 
     /// Loads paired devices from `store_path`, falling back to an empty registry if missing.
@@ -358,6 +352,9 @@ impl AuthManager {
             devices: self.devices.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&store)?;
+        if let Some(parent) = self.store_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         creso_core::atomic_write(&self.store_path, &bytes).map_err(|err| {
             RemoteError::Io(std::io::Error::other(format!(
                 "atomic_write {}: {err}",
