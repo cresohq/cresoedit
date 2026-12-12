@@ -267,6 +267,8 @@ fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>>
             .or_else(|_| path.strip_prefix(&canonical))
             .map(Path::to_path_buf)
     };
+    // FSEvents may also report the setup's directory creations along with the edit.
+    let is_file = |path: &PathBuf| root.join(path).is_file();
     let watcher = ProjectWatcher::start(root)?;
     let feed = watcher.change_feed();
     feed.set_listening(true);
@@ -282,12 +284,18 @@ fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>>
             return Err("unexpected watcher rescan".into());
         }
         for path in changed.paths().iter().cloned() {
-            observed.changed.insert(relative(path)?);
+            let path = relative(path)?;
+            if is_file(&path) {
+                observed.changed.insert(path);
+            }
         }
         if let Some(batch) = feed.take() {
             assert!(!batch.overflowed());
             for (path, _) in batch.into_changes() {
-                observed.feed.insert(relative(path)?);
+                let path = relative(path)?;
+                if is_file(&path) {
+                    observed.feed.insert(path);
+                }
             }
         }
         if dirty
