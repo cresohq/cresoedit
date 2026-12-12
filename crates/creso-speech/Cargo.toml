@@ -14,7 +14,17 @@ workspace = true
 dirs.workspace = true
 espeak-rs = "0.2"
 # Same pinned release candidate the Piper voices were run with before (via piper-rs).
-ort = "=2.0.0-rc.12"
+# No default features: the build-time ONNX Runtime download uses rustls like the
+# rest of the workspace (no OpenSSL headers on Linux), and the prebuilt runtime is
+# linked statically (no `copy-dylibs`). `tracing` keeps ONNX Runtime's own log
+# messages in our log instead of its default stderr logger.
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
+    "std",
+    "tracing",
+    "download-binaries",
+    "tls-rustls",
+    "api-24",
+] }
 serde_json.workspace = true
 sha2.workspace = true
 sys-locale = "0.3"

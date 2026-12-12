@@ -280,17 +280,17 @@ The workspace pins its Rust toolchain in `rust-toolchain.toml`; install it with 
 
 **macOS:** install Xcode Command Line Tools and CMake.
 
-**Linux:** install a C/C++ toolchain, Clang, CMake, and the development packages for ALSA, Wayland, X11 (xcb, xkbcommon), fontconfig, FreeType, and OpenSSL. At run time CresoEdit also needs a Vulkan or OpenGL ES driver.
+**Linux:** install a C/C++ toolchain, Clang, CMake, and the development packages for ALSA, Wayland, X11 (xcb, xkbcommon), fontconfig, and FreeType. At run time CresoEdit also needs a Vulkan or OpenGL ES driver.
 
 ```bash
 # Debian / Ubuntu
 sudo apt install build-essential clang cmake pkg-config \
-  libasound2-dev libfontconfig1-dev libfreetype-dev libssl-dev \
+  libasound2-dev libfontconfig1-dev libfreetype-dev \
   libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
 
 # Arch
 sudo pacman -S --needed base-devel rustup clang cmake pkgconf alsa-lib wayland libxkbcommon \
-  libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers openssl
+  libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers
 ```
 
 Then, on either system:
