@@ -49,13 +49,13 @@ https://github.com/user-attachments/assets/32c74e51-f473-48f7-9e3d-ea640fb0672a
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
 - **Local-first and open source.** No telemetry, licensed under the GPL-3.0. The Remote Companion runs on your own network and is off until you turn it on.
 
-![CresoEdit with a Claude Code chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
+![CresoEdit in the Sand theme with an OpenCode chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
 
 ## Creso Pilot
 
 **Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
 
-![Creso Pilot running: the current issue is being prepared, one issue waits for its dependency, two pull requests are open, and the agents' manual test notes are listed below.](docs/media/creso-pilot.webp)
+![The Creso Pilot view with three agent:ready issues in the queue, each with its provider order and thinking level, and the Play button ready to start.](docs/media/creso-pilot.webp)
 
 - **Provider fallback.** Put several agents in order. If one hits its usage limit or fails, the next continues the same issue; when none is available, the Pilot waits and retries.
 - **Product questions stay yours.** When an issue leaves something open, the agent asks on the issue, labels it `agent:blocked`, and the Pilot moves on.
@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/32c74e51-f473-48f7-9e3d-ea640fb0672a
 
 **Review and merge in the same window.** The **Pull requests** view lists the repository's open PRs with checks and review state. Read the description and changed files, comment, approve, or merge. **Review with agent** has any agent review the PR and posts its findings as one review comment. When a merge fails because of conflicts, **Fix and merge with agent** resolves them in a separate worktree, runs the checks, and merges.
 
-![A pull request in CresoEdit with the Review with agent menu open, listing Antigravity, Codex, Cursor, and Claude Code.](docs/media/pull-requests.webp)
+![The Pull requests view in the AI workspace listing three open pull requests with their branches, passing checks, and review state.](docs/media/pull-requests.webp)
 
 Everything goes through the GitHub CLI (`gh`), and nothing runs while the views are closed. See the [Creso Pilot guide](docs/creso-pilot.md).
 
@@ -74,7 +74,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 **Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
-![The full-window AI workspace with a finished agent chat and the provider menu open to switch to Antigravity, Codex, or Cursor.](docs/media/agents.webp)
+![The full-window AI workspace with a finished OpenCode chat, the provider tabs for all nine agents along the top, and the composer below.](docs/media/agents.webp)
 
 - **See what changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Undo the edits of a single message, or rewind a Codex chat.
 - **Reuse your prompts.** Type `/` to insert a saved skill or run an agent command such as Claude Code's `/compact` or Codex `/review`.
@@ -106,7 +106,7 @@ Available models, permissions, and account features depend on the provider.
 
 | Creso Pilot | Active chats | Live chat | Git status |
 | --- | --- | --- | --- |
-| ![The Pilot tab on the phone: running, the current issue, and pull requests that are open.](docs/media/remote-mobile-pilot.webp) | ![The chat list on the phone with Pilot, review, and fix chats.](docs/media/remote-mobile-chats.webp) | ![A finished agent reply on the phone with the message composer.](docs/media/remote-mobile-chat.webp) | ![The Git tab on the phone with the branch and changed files.](docs/media/remote-mobile-git.webp) |
+| ![The Pilot tab on the phone: running, the current issue in testing, the queue, and pull requests that are open.](docs/media/remote-mobile-pilot.webp) | ![The chat list on the phone with Pilot, review, and fix chats and a New Chat button.](docs/media/remote-mobile-chats.webp) | ![An OpenCode conversation on the phone with formatted replies, Read aloud buttons, and the message composer.](docs/media/remote-mobile-chat.webp) | ![The Git tab on the phone with the branch and its staged, modified, and untracked files.](docs/media/remote-mobile-git.webp) |
 
 **Private by design.** The Companion is off by default and opens no port until you enable it. Pairing codes expire after two minutes and work once, each device gets its own token (CresoEdit stores only its hash), and you can revoke devices at any time. Use it on your Wi-Fi, or behind an HTTPS reverse proxy (`nginx`, `tailscale serve`) as an installable web app. See the [Remote Companion guide](docs/remote-companion.md).
 
@@ -121,13 +121,13 @@ Available models, permissions, and account features depend on the provider.
 - **Terminal and tasks.** `⌘`-click a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R`.
 - **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, and file icons.
 
-![The Git branch switcher with search, local and remote branches, and a New branch button.](docs/media/git-branch-switcher.webp)
+![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
 
 ## Themes
 
 **19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
 
-![Twelve CresoEdit themes side by side: Daylight, Paper, Matcha Light, One Dark, Obsidian, Espresso, Forest, Arctic, Abyssal, Neon Noir, Sakura Night, and Carbon High Contrast.](docs/media/themes-overview.webp)
+![All 19 CresoEdit themes side by side: Daylight, Paper, Matcha Light, Linen, Mist, Sage, Dusk Rose, E-Ink, Sand, One Dark, Obsidian, Espresso, Forest, Arctic, Abyssal, Neon Noir, Sakura Night, Graphite, and Carbon High Contrast.](docs/media/themes-overview.webp)
 
 **Matte light themes** (filter by the `Matte` badge in the theme picker): Creso Linen, Creso Mist, Creso Sage, Creso Dusk Rose, Creso E-Ink, and Creso Sand.
 
@@ -139,6 +139,16 @@ Available models, permissions, and account features depend on the provider.
 | Daylight | Paper | Matcha Light |
 | --- | --- | --- |
 | ![Creso Daylight](docs/media/theme-daylight.webp) | ![Creso Paper](docs/media/theme-paper.webp) | ![Creso Matcha Light](docs/media/theme-mint.webp) |
+
+### Matte light themes
+
+| Linen | Mist | Sage |
+| --- | --- | --- |
+| ![Creso Linen](docs/media/theme-linen.webp) | ![Creso Mist](docs/media/theme-mist.webp) | ![Creso Sage](docs/media/theme-sage.webp) |
+
+| Dusk Rose | E-Ink | Sand |
+| --- | --- | --- |
+| ![Creso Dusk Rose](docs/media/theme-dusk-rose.webp) | ![Creso E-Ink](docs/media/theme-e-ink.webp) | ![Creso Sand](docs/media/theme-sand.webp) |
 
 ### Dark themes
 
@@ -158,7 +168,7 @@ Available models, permissions, and account features depend on the provider.
 
 Open **Extensions** in the sidebar to browse, install, update, or remove add-ons. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons. For example, `type:language .py` finds the Python language pack.
 
-![The Extensions sidebar filtered to type:language, showing installed language packs next to the editor.](docs/media/language-extensions.webp)
+![The Extensions sidebar searching for Rust, with the installed Rust language pack shown next to the editor.](docs/media/language-extensions.webp)
 
 - **Tree-sitter language packs** add syntax highlighting to open files as soon as you install them.
 - **Color Picker** ships with CresoEdit and edits color literals directly in your code. **PDF Viewer** opens PDFs in a tab where you zoom, search, copy text, highlight, and rotate, delete, or reorder pages. **Joplin** connects to the Web Clipper service in Joplin Desktop.
@@ -225,7 +235,7 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 
 > **Linux support is new, and Linux users are wanted.** CresoEdit is built and used every day on a Mac; the Linux version is tested on KDE Plasma, but not used daily. If you use it on Linux, your bug reports and feedback make the biggest difference: [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your distribution, desktop (GNOME, KDE, …), Wayland or X11, and keyboard. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
-<p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on KDE Plasma (Wayland) with a Rust file, the file tree, and the integrated terminal"></p>
+<p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on Linux in the Sand theme with a Rust file, the agent dock, and the file tree"></p>
 
 CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Releases that include Linux packages offer three downloads per architecture, each with a `.sha256` checksum file:
 
