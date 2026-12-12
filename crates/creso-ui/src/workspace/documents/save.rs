@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use creso_core::{
-    AppConfig, ConfigNotice, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
-    LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
+    AppConfig, ConfigNotice, CoreError, Document, DocumentId, DocumentTextSnapshot,
+    ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
 use gpui_kit::{
@@ -259,7 +259,9 @@ impl CresoWorkspace {
                             .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
                         let reloaded_cfg =
                             (path_for_io == config_path).then(|| AppConfig::reload(&path_for_io));
-                        Ok::<_, creso_core::CoreError>((snapshot, saved_stamp, reloaded_cfg))
+                        // Resolved here so tab lookups compare stored paths on the UI thread.
+                        let canonical = path_for_io.canonicalize().ok();
+                        Ok::<_, CoreError>((snapshot, saved_stamp, reloaded_cfg, canonical))
                     },
                 )
                 .await;
@@ -267,7 +269,7 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.saves.running.remove(&doc_id);
                 match io_result {
-                    Ok((snapshot, saved_stamp, reloaded_cfg)) => {
+                    Ok((snapshot, saved_stamp, reloaded_cfg, canonical)) => {
                         ws.complete_document_save(
                             doc_id,
                             &target_path,
@@ -279,8 +281,13 @@ impl CresoWorkspace {
                             window,
                             cx,
                         );
+                        if let Some(doc) = ws.tabs.document_mut(doc_id)
+                            && doc.path() == Some(target_path.as_path())
+                        {
+                            doc.set_canonical_path(canonical);
+                        }
                     }
-                    Err(creso_core::CoreError::ReadOnly { .. }) => {
+                    Err(CoreError::ReadOnly { .. }) => {
                         ws.ask_overwrite_read_only(
                             doc_id,
                             target_path,
