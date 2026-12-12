@@ -239,6 +239,7 @@ impl AppSession {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         normalized.sanitize();
+        normalized.retain_utf8_paths();
         let serialized = toml::to_string_pretty(&normalized)?;
         if let Some(raw) = read_session(path)?
             && Self::parse(&raw).is_err()
@@ -269,6 +270,40 @@ impl AppSession {
     pub fn sanitize(&mut self) {
         for window in &mut self.windows {
             window.sanitize();
+        }
+    }
+
+    /// Leaves out what TOML cannot store: windows whose project folder is not valid UTF-8, and
+    /// tabs, the active tab, and file positions whose path is not. One such path used to fail the
+    /// whole `session.toml` write.
+    fn retain_utf8_paths(&mut self) {
+        let windows = self.windows.len();
+        self.windows.retain(|window| {
+            window
+                .project_path
+                .as_deref()
+                .is_none_or(|path| path.to_str().is_some())
+        });
+        let mut tabs = 0;
+        for window in &mut self.windows {
+            let before = window.open_files.len();
+            window.open_files.retain(|path| path.to_str().is_some());
+            tabs += before - window.open_files.len();
+            if window
+                .active_file
+                .as_deref()
+                .is_some_and(|path| path.to_str().is_none())
+            {
+                window.active_file = None;
+            }
+            window.editor.retain_utf8_paths();
+        }
+        let windows = windows - self.windows.len();
+        if windows > 0 || tabs > 0 {
+            warn!(
+                windows,
+                tabs, "Leaving windows and tabs with a path that is not UTF-8 out of session.toml"
+            );
         }
     }
 }

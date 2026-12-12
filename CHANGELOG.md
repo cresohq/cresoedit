@@ -12,6 +12,7 @@ new version heading.
 - When the PDF Viewer cannot load its PDF engine (PDFium), the error it shows now includes the reason, which is also written to the debug log, instead of only saying that PDFium could not be loaded.
 - Dictation with Local Whisper now uses the language picked in the dictation language menu (German or English) instead of always guessing the language, so short German or English prompts are no longer transcribed in the wrong language. "System language" keeps detecting the spoken language automatically.
 - A `config.toml` with a quoted key in `keybindings` or `prompt_skills` (for example `"my.action" = "cmd-k"` or a name with a space or colon) is now written back quoted when CresoEdit saves its settings. Before, the next save dropped such an entry or made the file invalid, so the next start fell back to default settings.
+- On Linux, one open file or project whose name is not valid UTF-8 no longer stops the open windows from being restored at the next start, and no longer stops the unsaved text of every other tab in that window from being backed up against a crash. Only that one tab (or a window of such a project) is left out.
 - Downloading a Local Whisper model or a Piper voice no longer fails after 10 minutes on slow connections: a download that keeps receiving data runs until it is done, and only one that stops receiving data for 30 seconds is cancelled. A failed download no longer leaves a partial file of up to 190 MB in the models folder, and downloading the same model twice at once no longer breaks both downloads.
 
 ## 2.8.1

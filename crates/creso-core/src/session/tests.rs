@@ -260,3 +260,76 @@ fn geometry_sanitization_rejects_non_finite_and_clamps_minimums() {
         assert_eq!(geom.mode, WindowMode::Maximized);
     }
 }
+
+/// Regression for #233: one path that is not valid UTF-8 used to fail the whole `session.toml`
+/// write.
+#[cfg(unix)]
+#[test]
+fn non_utf8_paths_are_left_out_and_the_rest_of_the_session_is_saved() -> Result<(), Box<dyn Error>>
+{
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    use crate::{EditorSession, FileView, LayoutNode};
+
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    let bad_file = PathBuf::from(OsString::from_vec(b"/tmp/project/f\xff.txt".to_vec()));
+    let bad_root = PathBuf::from(OsString::from_vec(b"/tmp/root\xff".to_vec()));
+    let good_file = PathBuf::from("/tmp/project/main.rs");
+    let session = AppSession {
+        windows: vec![
+            WindowSession {
+                project_path: Some(PathBuf::from("/tmp/project")),
+                open_files: vec![good_file.clone(), bad_file.clone()],
+                active_file: Some(bad_file.clone()),
+                editor: EditorSession {
+                    layout: vec![LayoutNode::pane(
+                        vec![good_file.clone(), bad_file.clone()],
+                        Some(bad_file.clone()),
+                    )],
+                    focused_pane: 0,
+                    files: vec![
+                        FileView {
+                            path: bad_file,
+                            line: 4,
+                            ..FileView::default()
+                        },
+                        FileView {
+                            path: good_file.clone(),
+                            line: 9,
+                            ..FileView::default()
+                        },
+                    ],
+                },
+                ..WindowSession::default()
+            },
+            WindowSession {
+                project_path: Some(bad_root),
+                ..WindowSession::default()
+            },
+        ],
+        ..AppSession::default()
+    };
+
+    session.save_to(&path)?;
+
+    let reloaded = AppSession::load(&path)?;
+    let [window] = reloaded.windows.as_slice() else {
+        return Err("expected only the window with a UTF-8 project".into());
+    };
+    assert_eq!(window.open_files, vec![good_file.clone()]);
+    assert_eq!(window.active_file, None);
+    assert_eq!(
+        window.editor.layout,
+        vec![LayoutNode::pane(vec![good_file.clone()], None)]
+    );
+    let lines: Vec<_> = window
+        .editor
+        .files
+        .iter()
+        .map(|view| (view.path.clone(), view.line))
+        .collect();
+    assert_eq!(lines, vec![(good_file, 9)]);
+    Ok(())
+}
