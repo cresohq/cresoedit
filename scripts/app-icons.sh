@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Renders the app icons from their originals in assets/branding/app-icons/.
+# Renders the app icons from their originals.
+#
+#   ./scripts/app-icons.sh [source-dir]
+#
+# The source folder (default: assets/branding/app-icons/) holds square PNGs:
 #
 #   <theme-id>.png  icon of that theme (for example creso-espresso.png), picked automatically
 #                   when the user lets the app icon follow the theme
 #   legacy.png      the previous </> icon
 #
-# Writes 256 px WebP files to crates/creso-ui/assets/app-icons/ (what the settings, the welcome
-# screen, and the macOS Dock show) and rebuilds the macOS bundle icon from creso-sand.png, the
-# default icon. Originals should be square PNGs of at least 1024 px with a transparent margin.
+# Writes a 256 px WebP per PNG to crates/creso-ui/assets/app-icons/ (what the settings, the
+# welcome screen, and the macOS Dock show), replacing only the icons found in the source folder.
+# When the source folder has creso-sand.png (the default icon), it is also copied to
+# assets/branding/app-icons/ for the Linux packages and turned into the macOS bundle icon.
+# The repository keeps only the originals the build needs (creso-sand.png and legacy.png); the
+# other themes' originals live outside it. Originals: at least 1024 px, transparent margin.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC_DIR="${ROOT_DIR}/assets/branding/app-icons"
+BRANDING_DIR="${ROOT_DIR}/assets/branding/app-icons"
+SRC_DIR="${1:-${BRANDING_DIR}}"
 OUT_DIR="${ROOT_DIR}/crates/creso-ui/assets/app-icons"
 ICNS="${ROOT_DIR}/crates/creso-app/assets/CresoEdit.icns"
 DEFAULT_ICON="creso-sand"
@@ -24,7 +32,6 @@ else
 fi
 
 mkdir -p "${OUT_DIR}"
-find "${OUT_DIR}" -maxdepth 1 -name '*.webp' -delete
 shopt -s nullglob
 for src in "${SRC_DIR}"/*.png; do
     id="$(basename "${src}" .png)"
@@ -34,8 +41,11 @@ for src in "${SRC_DIR}"/*.png; do
 done
 
 if [[ ! -f "${SRC_DIR}/${DEFAULT_ICON}.png" ]]; then
-    echo "Missing default icon ${SRC_DIR}/${DEFAULT_ICON}.png" >&2
-    exit 1
+    echo "No ${DEFAULT_ICON}.png in ${SRC_DIR}: bundle icon left as it is"
+    exit 0
+fi
+if [[ "$(cd "${SRC_DIR}" && pwd)" != "${BRANDING_DIR}" ]]; then
+    cp "${SRC_DIR}/${DEFAULT_ICON}.png" "${BRANDING_DIR}/${DEFAULT_ICON}.png"
 fi
 
 WORK_DIR="$(mktemp -d)"
