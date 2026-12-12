@@ -1,6 +1,4 @@
-use super::{
-    LauncherDirs, LauncherIcon, ORIGINAL_ICON_KEY, OVERRIDE_KEY, apply, restore_icon, set_icon,
-};
+use super::{LauncherDirs, LauncherIcon, ORIGINAL_ICON_KEY, OVERRIDE_KEY, apply, set_icon};
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -24,8 +22,15 @@ fn dirs(root: &Path) -> LauncherDirs {
 
 const DATA: &str = "/data";
 
+fn sand(image: &[u8]) -> LauncherIcon<'_> {
+    LauncherIcon::Default {
+        id: "creso-sand",
+        image,
+    }
+}
+
 #[test]
-fn set_and_restore_icon_round_trip() {
+fn set_icon_keeps_the_first_original() {
     let data = Path::new(DATA);
     let changed = set_icon(ENTRY, "/data/creso-forest.png", data);
     assert!(changed.contains("Icon=/data/creso-forest.png\n"));
@@ -34,19 +39,8 @@ fn set_and_restore_icon_round_trip() {
     let again = set_icon(&changed, "/data/legacy.png", data);
     assert!(again.contains(&format!("{ORIGINAL_ICON_KEY}=cresoedit\n")));
     assert_eq!(again.matches(ORIGINAL_ICON_KEY).count(), 1);
-    assert_eq!(restore_icon(&again, data).as_deref(), Some(ENTRY));
-    assert_eq!(restore_icon(ENTRY, data), None);
-}
-
-#[test]
-fn entry_without_icon_loses_it_again_on_restore() {
-    let entry = "[Desktop Entry]\nName=CresoEdit\n";
-    let changed = set_icon(entry, "/data/x.png", Path::new(DATA));
-    assert!(changed.contains("Icon=/data/x.png"));
-    assert_eq!(
-        restore_icon(&changed, Path::new(DATA)).as_deref(),
-        Some(entry)
-    );
+    let bare = set_icon("[Desktop Entry]\nName=CresoEdit\n", "/data/x.png", data);
+    assert!(bare.contains("Icon=/data/x.png"));
 }
 
 #[test]
@@ -88,14 +82,17 @@ fn user_entry_is_edited_and_restored() -> Result<(), Box<dyn Error>> {
     apply("cresoedit", legacy, &dirs)?;
     assert!(!png_path.exists(), "the previous icon is removed");
 
-    assert_eq!(apply("cresoedit", LauncherIcon::Default, &dirs)?, 1);
-    assert_eq!(fs::read_to_string(&appimage)?, original);
-    assert!(fs::read_dir(&dirs.icon_dir)?.next().is_none());
+    // The default icon replaces the stale icon an AppImage integration extracted once.
+    assert_eq!(apply("cresoedit", sand(&image), &dirs)?, 1);
+    let sand_path = dirs.icon_dir.join("creso-sand.png");
+    assert!(fs::read_to_string(&appimage)?.contains(&format!("Icon={}\n", sand_path.display())));
+    assert!(fs::read_to_string(&appimage)?.contains("X-CresoEdit-Original-Icon=/home/u/AppImages"));
+    assert_eq!(fs::read_dir(&dirs.icon_dir)?.count(), 1);
     Ok(())
 }
 
 #[test]
-fn system_entry_gets_a_user_copy_that_restore_deletes() -> Result<(), Box<dyn Error>> {
+fn system_entry_gets_a_user_copy_that_the_default_icon_deletes() -> Result<(), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let dirs = dirs(root.path());
     let system_apps = root.path().join("usr/applications");
@@ -121,21 +118,24 @@ fn system_entry_gets_a_user_copy_that_restore_deletes() -> Result<(), Box<dyn Er
     assert_eq!(apply("cresoedit", icon, &dirs)?, 1);
     assert!(fs::read_to_string(&copy)?.contains("Exec=/opt/cresoedit %F"));
 
-    assert_eq!(apply("cresoedit", LauncherIcon::Default, &dirs)?, 1);
+    assert_eq!(apply("cresoedit", sand(&image), &dirs)?, 1);
     assert!(!copy.exists());
     assert!(system_apps.join("cresoedit.desktop").is_file());
+    assert!(!dirs.icon_dir.join("creso-sand.png").exists());
     Ok(())
 }
 
 #[test]
-fn default_icon_without_changes_touches_nothing() -> Result<(), Box<dyn Error>> {
+fn default_icon_with_only_a_package_entry_writes_nothing() -> Result<(), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let dirs = dirs(root.path());
-    let apps = dirs.data_home.join("applications");
-    fs::create_dir_all(&apps)?;
-    fs::write(apps.join("cresoedit.desktop"), ENTRY)?;
-    assert_eq!(apply("cresoedit", LauncherIcon::Default, &dirs)?, 0);
-    assert_eq!(fs::read_to_string(apps.join("cresoedit.desktop"))?, ENTRY);
+    let system_apps = root.path().join("usr/applications");
+    fs::create_dir_all(&system_apps)?;
+    fs::write(system_apps.join("cresoedit.desktop"), ENTRY)?;
+    let image = png()?;
+    assert_eq!(apply("cresoedit", sand(&image), &dirs)?, 0);
+    assert!(!dirs.data_home.exists());
+    assert!(!dirs.icon_dir.exists());
     Ok(())
 }
 
@@ -143,12 +143,15 @@ fn default_icon_without_changes_touches_nothing() -> Result<(), Box<dyn Error>> 
 fn undecodable_image_changes_nothing() -> Result<(), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let dirs = dirs(root.path());
+    let apps = dirs.data_home.join("applications");
+    fs::create_dir_all(&apps)?;
+    fs::write(apps.join("cresoedit.desktop"), ENTRY)?;
     let icon = LauncherIcon::Custom {
         id: "x",
         image: b"not an image",
     };
     assert!(apply("cresoedit", icon, &dirs).is_err());
-    assert!(!dirs.data_home.join("applications").exists());
+    assert_eq!(fs::read_to_string(apps.join("cresoedit.desktop"))?, ENTRY);
     Ok(())
 }
 
@@ -160,30 +163,20 @@ fn icon_rewritten_by_another_tool_becomes_the_new_original() {
     let updated = ours.replace("Icon=/data/creso-mist.png", "Icon=/apps/new-icon");
     let again = set_icon(&updated, "/data/creso-mist.png", data);
     assert!(again.contains(&format!("{ORIGINAL_ICON_KEY}=/apps/new-icon")));
-    let restored = restore_icon(&updated, data).unwrap_or_default();
-    assert!(restored.contains("Icon=/apps/new-icon"));
-    assert!(!restored.contains(ORIGINAL_ICON_KEY));
 }
 
 #[test]
-fn restore_works_after_the_icon_folder_was_deleted() -> Result<(), Box<dyn Error>> {
+fn deleted_icon_folder_is_written_again() -> Result<(), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let dirs = dirs(root.path());
     let apps = dirs.data_home.join("applications");
     fs::create_dir_all(&apps)?;
     fs::write(apps.join("cresoedit.desktop"), ENTRY)?;
     let image = png()?;
-    apply(
-        "cresoedit",
-        LauncherIcon::Custom {
-            id: "creso-sage",
-            image: &image,
-        },
-        &dirs,
-    )?;
+    apply("cresoedit", sand(&image), &dirs)?;
     fs::remove_dir_all(&dirs.icon_dir)?;
-    assert_eq!(apply("cresoedit", LauncherIcon::Default, &dirs)?, 1);
-    assert_eq!(fs::read_to_string(apps.join("cresoedit.desktop"))?, ENTRY);
+    apply("cresoedit", sand(&image), &dirs)?;
+    assert!(dirs.icon_dir.join("creso-sand.png").is_file());
     Ok(())
 }
 

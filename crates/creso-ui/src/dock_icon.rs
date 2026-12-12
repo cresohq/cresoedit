@@ -85,13 +85,19 @@ mod linux {
                 let Some(dirs) = LauncherDirs::from_env() else {
                     return;
                 };
-                let bytes = crate::app_icons::bytes(&path);
-                let icon = match (&bytes, is_bundled(&id)) {
-                    (_, true) => LauncherIcon::Default,
-                    (Some(image), false) => LauncherIcon::Custom { id: &id, image },
-                    (None, false) => {
-                        tracing::warn!(icon = %id, "app icon: image is not embedded");
-                        return;
+                let Some(image) = crate::app_icons::bytes(&path) else {
+                    tracing::warn!(icon = %id, "app icon: image is not embedded");
+                    return;
+                };
+                let icon = if is_bundled(&id) {
+                    LauncherIcon::Default {
+                        id: &id,
+                        image: &image,
+                    }
+                } else {
+                    LauncherIcon::Custom {
+                        id: &id,
+                        image: &image,
                     }
                 };
                 match launcher::apply(crate::window_chrome::LINUX_APP_ID, icon, &dirs) {

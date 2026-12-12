@@ -3,9 +3,12 @@
 //! Wayland gives an app no way to set its own taskbar icon: the shell looks up the desktop
 //! entry for the app id and shows its `Icon=`. So CresoEdit saves the picked icon as a PNG in
 //! its data folder and points `Icon=` at it, keeping the original value in
-//! [`ORIGINAL_ICON_KEY`]. A desktop entry that only exists system-wide (`.deb`, AUR) gets a
-//! copy in `~/.local/share/applications` marked with [`OVERRIDE_KEY`]. Picking the default icon
-//! again restores the original `Icon=` and deletes that copy.
+//! [`ORIGINAL_ICON_KEY`]. This includes the default icon: `AppImage` integrations extract the
+//! icon once and never refresh it when the `AppImage` is replaced, so an entry in the user's
+//! folder would keep an old icon forever. A desktop entry that only exists system-wide (`.deb`,
+//! AUR) gets a copy in `~/.local/share/applications` marked with [`OVERRIDE_KEY`] for a picked
+//! icon; with the default icon that copy is deleted again, since the package keeps its own
+//! icon current.
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -60,8 +63,13 @@ fn env_path(name: &str) -> Option<PathBuf> {
 /// The icon the launcher should show.
 #[derive(Debug, Clone, Copy)]
 pub enum LauncherIcon<'a> {
-    /// The installed icon: undo everything CresoEdit changed.
-    Default,
+    /// The default icon, the one the packages install.
+    Default {
+        /// Icon id, used as the PNG file name.
+        id: &'a str,
+        /// Encoded image.
+        image: &'a [u8],
+    },
     /// A picked icon: its id and its image (any format the `image` crate reads).
     Custom {
         /// Icon id, used as the PNG file name.
@@ -83,43 +91,59 @@ pub fn apply(app_id: &str, icon: LauncherIcon<'_>, dirs: &LauncherDirs) -> io::R
         .lock()
         .map_err(|_| io::Error::other("launcher icon lock poisoned"))?;
     match icon {
-        LauncherIcon::Default => restore(app_id, dirs),
-        LauncherIcon::Custom { id, image } => install(app_id, id, image, dirs),
+        LauncherIcon::Default { id, image } => install(app_id, id, image, dirs, true),
+        LauncherIcon::Custom { id, image } => install(app_id, id, image, dirs, false),
     }
 }
 
-fn install(app_id: &str, id: &str, image: &[u8], dirs: &LauncherDirs) -> io::Result<usize> {
+fn install(
+    app_id: &str,
+    id: &str,
+    image: &[u8],
+    dirs: &LauncherDirs,
+    is_default: bool,
+) -> io::Result<usize> {
+    let user_apps = dirs.data_home.join("applications");
+    let user_entries = user_entries(app_id, &user_apps)?;
+    let system = system_entry(app_id, dirs);
+    let needs_copy = user_entries.is_empty() && system.is_some() && !is_default;
+    let needs_png = needs_copy
+        || user_entries
+            .iter()
+            .any(|(_, text)| !(is_default && has_key(text, OVERRIDE_KEY)));
+    if !needs_png {
+        // Nothing points at a saved icon: e.g. the default icon with only a package's entry.
+        let mut changed = 0;
+        for (path, _) in &user_entries {
+            fs::remove_file(path)?;
+            changed += 1;
+        }
+        remove_saved_icons(&dirs.icon_dir, None)?;
+        return Ok(changed);
+    }
     let png = write_png(id, image, &dirs.icon_dir)?;
     let icon = png.to_string_lossy();
-    let user_apps = dirs.data_home.join("applications");
-    let system = system_entry(app_id, dirs);
     let mut changed = 0;
-    let user_entries = user_entries(app_id, &user_apps)?;
     for (path, text) in &user_entries {
-        if has_key(text, OVERRIDE_KEY) {
-            let Some(system) = &system else {
-                // The package that installed the system entry is gone: so is its copy.
+        if !has_key(text, OVERRIDE_KEY) {
+            let new = set_icon(text, &icon, &dirs.icon_dir);
+            changed += usize::from(write_entry(path, text, &new)?);
+            continue;
+        }
+        match &system {
+            // Refresh the copy from the system entry, which a package update may have changed.
+            Some(system) if !is_default => {
+                let new = override_copy(system, &icon, &dirs.icon_dir);
+                changed += usize::from(write_entry(path, text, &new)?);
+            }
+            // The default icon needs no copy, and a copy of a removed package must go.
+            _ => {
                 fs::remove_file(path)?;
                 changed += 1;
-                continue;
-            };
-            // Refresh the copy from the system entry, which a package update may have changed.
-            changed += usize::from(write_entry(
-                path,
-                text,
-                &override_copy(system, &icon, &dirs.icon_dir),
-            )?);
-        } else {
-            changed += usize::from(write_entry(
-                path,
-                text,
-                &set_icon(text, &icon, &dirs.icon_dir),
-            )?);
+            }
         }
     }
-    if user_entries.is_empty()
-        && let Some(system) = system
-    {
+    if needs_copy && let Some(system) = system {
         fs::create_dir_all(&user_apps)?;
         fs::write(
             user_apps.join(format!("{app_id}.desktop")),
@@ -127,23 +151,6 @@ fn install(app_id: &str, id: &str, image: &[u8], dirs: &LauncherDirs) -> io::Res
         )?;
         changed += 1;
     }
-    Ok(changed)
-}
-
-/// Undoes every change, judged by the marker keys in the entries themselves, so a deleted
-/// icon folder cannot leave an entry pointing at a missing file. Writes nothing when no entry
-/// carries a marker.
-fn restore(app_id: &str, dirs: &LauncherDirs) -> io::Result<usize> {
-    let mut changed = 0;
-    for (path, text) in user_entries(app_id, &dirs.data_home.join("applications"))? {
-        if has_key(&text, OVERRIDE_KEY) {
-            fs::remove_file(&path)?;
-            changed += 1;
-        } else if let Some(restored) = restore_icon(&text, &dirs.icon_dir) {
-            changed += usize::from(write_entry(&path, &text, &restored)?);
-        }
-    }
-    remove_saved_icons(&dirs.icon_dir, None)?;
     Ok(changed)
 }
 
@@ -254,19 +261,6 @@ pub fn set_icon(text: &str, icon: &str, icon_dir: &Path) -> String {
         set_key(text, ORIGINAL_ICON_KEY, Some(current.unwrap_or_default()))
     };
     set_key(&text, "Icon", Some(icon))
-}
-
-/// Puts the original `Icon=` back; `None` when CresoEdit never changed it. When a tool has
-/// replaced CresoEdit's icon since, its value stays and only the marker goes.
-#[must_use]
-pub fn restore_icon(text: &str, icon_dir: &Path) -> Option<String> {
-    let original = value(text, ORIGINAL_ICON_KEY)?.to_owned();
-    let without_marker = set_key(text, ORIGINAL_ICON_KEY, None);
-    if !value(text, "Icon").is_some_and(|current| is_ours(current, icon_dir)) {
-        return Some(without_marker);
-    }
-    let icon = (!original.is_empty()).then_some(original.as_str());
-    Some(set_key(&without_marker, "Icon", icon))
 }
 
 fn is_ours(icon: &str, icon_dir: &Path) -> bool {
