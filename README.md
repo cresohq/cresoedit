@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/cresoedit.webp" width="96" height="96" alt="CresoEdit app icon">
+  <img src="docs/media/cresoedit-paper.webp" width="96" height="96" alt="CresoEdit app icon">
 </p>
 
 <h1 align="center">CresoEdit</h1>
@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/32c74e51-f473-48f7-9e3d-ea640fb0672a
 - **Stays responsive.** File I/O, indexing, search, and Git run in the background, grammars load on demand, and every release is held to [performance budgets](#performance).
 - **Local-first and open source.** No telemetry, licensed under the GPL-3.0. The Remote Companion runs on your own network and is off until you turn it on.
 
-![CresoEdit in the Sand theme with an OpenCode chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
+![CresoEdit in the Paper theme with an OpenCode chat in the agent dock on the left, a Rust file in the editor, and the project explorer on the right.](docs/media/workspace.webp)
 
 ## Creso Pilot
 
@@ -235,7 +235,7 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 
 > **Linux support is new, and Linux users are wanted.** CresoEdit is built and used every day on a Mac; the Linux version is tested on KDE Plasma, but not used daily. If you use it on Linux, your bug reports and feedback make the biggest difference: [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your distribution, desktop (GNOME, KDE, …), Wayland or X11, and keyboard. The state of Linux support is tracked in the [Linux port notes](docs/linux-port.md).
 
-<p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on Linux in the Sand theme with a Rust file, the agent dock, and the file tree"></p>
+<p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on Linux in the Paper theme with a Rust file, the agent dock, and the file tree"></p>
 
 CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Releases that include Linux packages offer three downloads per architecture, each with a `.sha256` checksum file:
 
