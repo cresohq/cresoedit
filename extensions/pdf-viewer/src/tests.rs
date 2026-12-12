@@ -9,6 +9,8 @@ use pdfium_render::prelude::Pdfium;
 
 use super::{Session, serve_with};
 
+mod colors;
+
 type TestResult = Result<(), Box<dyn Error>>;
 type Check = fn(&Pdfium, &Path) -> TestResult;
 
@@ -21,9 +23,10 @@ fn pdfium_fixture_suite() -> TestResult {
     let dir = tempfile::tempdir()?;
     let fixture = dir.path().join("sample.pdf");
     std::fs::write(&fixture, include_bytes!("../tests/fixtures/sample.pdf"))?;
-    let checks: [(&str, Check); 6] = [
+    let checks: [(&str, Check); 7] = [
         ("open", opens_pages_in_displayed_orientation),
         ("render", renders_opaque_bgra_with_rotation_and_tiles),
+        ("colors", colors::renders_bgra_channels_in_order),
         ("text", text_boxes_use_the_displayed_crop_box_space),
         ("search", search_hits_index_the_text_chars_in_chunks),
         ("save", saves_reordered_rotated_pages_with_highlights),
