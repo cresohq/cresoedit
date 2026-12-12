@@ -53,7 +53,9 @@ creso-remote = { path = "crates/creso-remote" }
 creso-update = { path = "crates/creso-update" }
 creso-ui = { path = "crates/creso-ui" }
 
-gpui-kit = { version = "0.12", features = ["gpui-fast", "speech", "tree-sitter"] }
+# Without default features: the defaults also build the `gpui-pre` engine, which gpui-kit does not
+# use once `gpui-fast` is on. `web-threads` (a default) only matters for wasm.
+gpui-kit = { version = "0.12", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "speech", "tree-sitter"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
