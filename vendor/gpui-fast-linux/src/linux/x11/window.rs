@@ -1568,7 +1568,12 @@ impl PlatformWindow for X11Window {
     }
 
     fn activate(&self) {
-        let data = [1, xproto::Time::CURRENT_TIME.into(), 0, 0, 0];
+        // CresoEdit patch: the time of the user action from the startup id of a launch that
+        // another process handed over, so the window manager's focus stealing prevention lets
+        // the window to the front.
+        let time = crate::linux::external_activation::take_startup_time()
+            .unwrap_or(xproto::Time::CURRENT_TIME.into());
+        let data = [1, time, 0, 0, 0];
         let message = xproto::ClientMessageEvent::new(
             32,
             self.0.x_window,

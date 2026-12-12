@@ -15,21 +15,28 @@ use std::process::Command;
 /// into child processes.
 pub const APPIMAGE_VARS: [&str; 4] = ["ARGV0", "APPIMAGE", "APPDIR", "OWD"];
 
-/// Removes `AppImage` runtime variables from `command`'s environment without
-/// mutating CresoEdit's own process environment.
+/// The startup-notification tokens a launcher gives CresoEdit.
+///
+/// They belong to that one launch: a child that inherits them (a `cresoedit` typed in the
+/// integrated terminal, a browser) would present an old token and be kept
+/// behind by the window manager instead of coming to the front.
+pub const LAUNCH_TOKEN_VARS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+
+/// Removes `AppImage` runtime variables and launch tokens from `command`'s
+/// environment without mutating CresoEdit's own process environment.
 pub fn sanitize(command: &mut Command) {
     sanitize_with(|var| {
         command.env_remove(var);
     });
 }
 
-/// Calls `remove` for every variable in [`APPIMAGE_VARS`].
+/// Calls `remove` for every variable in [`APPIMAGE_VARS`] and [`LAUNCH_TOKEN_VARS`].
 ///
 /// Use this for non-`std::process::Command` builders such as
 /// `portable_pty::CommandBuilder` so all child-process launchers share one
 /// authoritative variable list.
 pub fn sanitize_with(mut remove: impl FnMut(&str)) {
-    for var in APPIMAGE_VARS {
+    for var in APPIMAGE_VARS.into_iter().chain(LAUNCH_TOKEN_VARS) {
         remove(var);
     }
 }
@@ -42,13 +49,14 @@ mod tests {
     use std::ffi::OsStr;
     use std::process::Command;
 
-    use super::{APPIMAGE_VARS, sanitize, sanitize_with};
+    use super::{APPIMAGE_VARS, LAUNCH_TOKEN_VARS, sanitize, sanitize_with};
 
     #[test]
-    fn sanitize_with_visits_all_appimage_vars() {
+    fn sanitize_with_visits_all_appimage_vars_and_launch_tokens() {
         let mut removed = Vec::new();
         sanitize_with(|var| removed.push(var.to_owned()));
-        assert_eq!(removed, APPIMAGE_VARS);
+        let expected: Vec<&str> = APPIMAGE_VARS.into_iter().chain(LAUNCH_TOKEN_VARS).collect();
+        assert_eq!(removed, expected);
     }
 
     #[test]

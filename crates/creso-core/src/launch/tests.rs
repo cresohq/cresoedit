@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::LaunchRequest;
+use super::{LaunchActivation, LaunchRequest};
 
 fn request(args: &[&str]) -> Vec<PathBuf> {
     LaunchRequest::from_args(args.iter().map(OsString::from), Path::new("/work/dir")).paths
@@ -117,4 +117,30 @@ fn urls_of_one_hand_over_open_each_path_once() {
         ]),
         paths(&["/w/a.txt", "/w/b.txt"])
     );
+}
+
+#[test]
+fn activation_tokens_are_read_from_the_environment() {
+    let tokens = LaunchActivation::from_env(|name| match name {
+        LaunchActivation::XDG_ACTIVATION_TOKEN => Some(OsString::from("gnome-shell/Files/7")),
+        LaunchActivation::DESKTOP_STARTUP_ID => Some(OsString::from("host-1_TIME42")),
+        _ => None,
+    });
+    assert_eq!(
+        tokens.xdg_activation_token.as_deref(),
+        Some("gnome-shell/Files/7")
+    );
+    assert_eq!(tokens.desktop_startup_id.as_deref(), Some("host-1_TIME42"));
+    assert!(!tokens.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn empty_or_unusable_activation_tokens_count_as_missing() {
+    use std::os::unix::ffi::OsStringExt;
+
+    assert!(LaunchActivation::from_env(|_| None).is_empty());
+    assert!(LaunchActivation::from_env(|_| Some(OsString::new())).is_empty());
+    assert!(LaunchActivation::from_env(|_| Some(OsString::from_vec(vec![0xff]))).is_empty());
+    assert!(LaunchActivation::from_env(|_| Some(OsString::from("a\0b"))).is_empty());
 }

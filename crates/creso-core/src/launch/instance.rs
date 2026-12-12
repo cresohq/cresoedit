@@ -18,12 +18,16 @@ use std::time::Duration;
 use thiserror::Error;
 use tracing::debug;
 
-use super::LaunchRequest;
+use super::{LaunchActivation, LaunchRequest};
 
 const LOCK_NAME: &str = "instance.lock";
 const SOCKET_NAME: &str = "instance.sock";
-/// First line of a request. A different version is ignored by the listener.
-const HEADER: &[u8] = b"cresoedit-launch 1\n";
+/// First line of a request: the activation tokens, then the paths. A version the listener does
+/// not know is ignored without an answer.
+const HEADER: &[u8] = b"cresoedit-launch 2\n";
+/// First line of the request of CresoEdit before activation tokens were handed over: the paths
+/// only. Still read, and sent to an instance that does not answer [`HEADER`].
+const HEADER_V1: &[u8] = b"cresoedit-launch 1\n";
 /// Answer of the listener once it took over a request.
 const ACK: &[u8] = b"ok";
 /// Upper bound for one request; a command line is far smaller.
@@ -125,12 +129,24 @@ impl InstanceListener {
     }
 }
 
-/// Sends `request` to the instance behind `socket` and waits until it took over.
+/// Sends `request` to the instance behind `socket` and waits until it took over. An instance of
+/// an older CresoEdit ignores the current version: it gets the paths in the old one.
 fn forward(socket: &Path, request: &LaunchRequest) -> Result<(), InstanceError> {
+    match send(socket, &encode(request)) {
+        Err(InstanceError::NoAnswer) => {
+            debug!("The running instance speaks an older launch version");
+            send(socket, &encode_v1(request))
+        }
+        result => result,
+    }
+}
+
+/// Sends one encoded request and waits for the answer.
+fn send(socket: &Path, bytes: &[u8]) -> Result<(), InstanceError> {
     let mut stream = connect(socket)?;
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
-    stream.write_all(&encode(request))?;
+    stream.write_all(bytes)?;
     stream.shutdown(Shutdown::Write)?;
     let mut answer = Vec::with_capacity(ACK.len());
     stream.take(ACK.len() as u64).read_to_end(&mut answer)?;
@@ -168,35 +184,83 @@ fn receive(stream: &mut UnixStream) -> io::Result<Option<LaunchRequest>> {
     Ok(request)
 }
 
-/// The header line, then every path followed by a NUL byte.
+/// The header line, the Wayland activation token and the X11 startup id (each empty when missing,
+/// followed by a NUL byte), then every path followed by a NUL byte.
 fn encode(request: &LaunchRequest) -> Vec<u8> {
     let mut bytes = HEADER.to_vec();
-    for path in &request.paths {
-        bytes.extend_from_slice(path.as_os_str().as_bytes());
+    let activation = &request.activation;
+    for token in [
+        &activation.xdg_activation_token,
+        &activation.desktop_startup_id,
+    ] {
+        // A token never holds a NUL byte; one that does would end its record early.
+        if let Some(token) = token.as_deref().filter(|token| !token.contains('\0')) {
+            bytes.extend_from_slice(token.as_bytes());
+        }
         bytes.push(0);
     }
+    push_paths(&mut bytes, &request.paths);
     bytes
 }
 
-/// The request in `bytes`. `None` for another version or a path that is not absolute.
+/// The request in the version an older instance reads: the paths only.
+fn encode_v1(request: &LaunchRequest) -> Vec<u8> {
+    let mut bytes = HEADER_V1.to_vec();
+    push_paths(&mut bytes, &request.paths);
+    bytes
+}
+
+fn push_paths(bytes: &mut Vec<u8>, paths: &[PathBuf]) {
+    for path in paths {
+        bytes.extend_from_slice(path.as_os_str().as_bytes());
+        bytes.push(0);
+    }
+}
+
+/// The request in `bytes`, in the current or the older version. `None` for another version, a
+/// token that is not UTF-8, or a path that is not absolute.
 fn decode(bytes: &[u8]) -> Option<LaunchRequest> {
+    if let Some(body) = bytes.strip_prefix(HEADER_V1) {
+        return Some(LaunchRequest {
+            paths: decode_paths(body)?,
+            activation: LaunchActivation::default(),
+        });
+    }
     let body = bytes.strip_prefix(HEADER)?;
-    let body = if body.is_empty() {
-        body
-    } else {
-        body.strip_suffix(&[0])?
-    };
-    let paths = if body.is_empty() {
-        Vec::new()
-    } else {
-        body.split(|byte| *byte == 0)
-            .map(|path| {
-                let path = PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()));
-                path.is_absolute().then_some(path)
-            })
-            .collect::<Option<Vec<_>>>()?
-    };
-    Some(LaunchRequest { paths })
+    let (xdg_activation_token, body) = split_token(body)?;
+    let (desktop_startup_id, body) = split_token(body)?;
+    Some(LaunchRequest {
+        paths: decode_paths(body)?,
+        activation: LaunchActivation {
+            xdg_activation_token,
+            desktop_startup_id,
+        },
+    })
+}
+
+/// The token before the first NUL byte (`None` inside when it is empty), and the rest after it.
+fn split_token(body: &[u8]) -> Option<(Option<String>, &[u8])> {
+    let end = body.iter().position(|byte| *byte == 0)?;
+    let (token, rest) = body.split_at(end);
+    let token = std::str::from_utf8(token).ok()?;
+    Some((
+        (!token.is_empty()).then(|| token.to_owned()),
+        rest.get(1..)?,
+    ))
+}
+
+/// Paths, each followed by a NUL byte. `None` when one is not absolute or the last has no NUL.
+fn decode_paths(body: &[u8]) -> Option<Vec<PathBuf>> {
+    if body.is_empty() {
+        return Some(Vec::new());
+    }
+    body.strip_suffix(&[0])?
+        .split(|byte| *byte == 0)
+        .map(|path| {
+            let path = PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()));
+            path.is_absolute().then_some(path)
+        })
+        .collect()
 }
 
 #[cfg(test)]
