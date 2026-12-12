@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- The third-party notices in the macOS app and the Linux packages now include the license and third-party notices of Microsoft ONNX Runtime, which Read aloud's Piper voices use (`onnxruntime.txt` in the Third-Party-Notices folder).
 - Building CresoEdit on Linux no longer needs OpenSSL (`libssl-dev` on Debian and Ubuntu): the build-time download of ONNX Runtime for Read aloud now uses the same built-in TLS as the rest of CresoEdit.
 - A restored agent chat no longer gets stuck when the agent asks for permission or quits while the chat is being reopened. The permission prompt now shows up in the chat, and an agent that quits shows an error (with the exit code and its last error output) instead of a chat that looks connected until the next message fails.
 - An `agents.json` that CresoEdit cannot read (for example because of its file permissions, a disk error, or bytes that are not valid UTF-8) no longer gets overwritten with default agent settings on the next save. The file is kept next to it as `agents-recovery….json` with a warning in the log, so profiles, custom CLI paths, and per-project approval modes can be restored from it. Saving agent settings from two CresoEdit windows or processes at once can also no longer leave a mixed, broken file.
