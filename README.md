@@ -14,6 +14,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Mac and Linux</a></strong>
+  · <a href="https://edit.creso.dev">Website</a>
   · <a href="#creso-pilot">Creso Pilot</a>
   · <a href="#agents">Agents</a>
   · <a href="#remote-companion">Remote Companion</a>
