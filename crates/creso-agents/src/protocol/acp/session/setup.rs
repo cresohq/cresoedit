@@ -24,14 +24,20 @@ use crate::{
 };
 
 const RPC_INIT_TIMEOUT: Duration = Duration::from_secs(20);
+/// Last stderr lines of the agent shown in an error when it exits.
+pub(super) const STDERR_TAIL_LINES: usize = 12;
 
+/// Opens or restores the ACP session.
+///
+/// Also returns the agent frames that arrived while a restored chat was replayed and that the
+/// event loop still has to handle (requests waiting for an answer, stderr lines), oldest first.
 pub(super) fn initialize_acp_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
     incoming_rx: &Receiver<IncomingRpc>,
     event_tx: &Sender<AgentEvent>,
-) -> Option<AcpSession> {
+) -> Option<(AcpSession, Vec<IncomingRpc>)> {
     let init_res = match initialize(
         rpc,
         &acp_client_capabilities(spec.provider),
@@ -82,7 +88,7 @@ pub(super) fn initialize_acp_session(
         .unwrap_or_else(|| String::from("default"));
 
     let replay = if loaded {
-        drain_acp_load_replay(incoming_rx, &remote_session_id)
+        restore_acp_replay(local_id, spec, incoming_rx, &remote_session_id, event_tx)?
     } else {
         LoadReplay::default()
     };
@@ -130,11 +136,12 @@ pub(super) fn initialize_acp_session(
         });
     }
 
-    Some(AcpSession {
+    let session = AcpSession {
         remote_id: remote_session_id,
         supports_images,
         supports_steering,
-    })
+    };
+    Some((session, replay.frames))
 }
 
 fn apply_acp_initial_model(
@@ -315,15 +322,71 @@ fn open_or_resume_acp_session(
     )
 }
 
-/// Session metadata kept from the frames an agent sends while replaying a loaded session.
-#[derive(Debug, Default, PartialEq, Eq)]
+/// What the frames an agent sends while replaying a loaded session leave for the event loop.
+#[derive(Debug, Default)]
 struct LoadReplay {
     title: Option<String>,
     commands: Option<Vec<AgentCommand>>,
+    /// Requests, responses, and stderr lines the event loop still has to handle, oldest first.
+    frames: Vec<IncomingRpc>,
+    /// Set when the agent exited during the replay.
+    exit: Option<AgentExit>,
+}
+
+/// An agent process that exited while its session was replayed.
+#[derive(Debug, PartialEq, Eq)]
+struct AgentExit {
+    code: Option<i32>,
+}
+
+/// Drains the replay of a loaded session. Reports an agent that exited during it as an error and
+/// returns `None` then.
+fn restore_acp_replay(
+    local_id: LocalSessionId,
+    spec: &SessionLaunchSpec,
+    incoming_rx: &Receiver<IncomingRpc>,
+    remote_session_id: &str,
+    event_tx: &Sender<AgentEvent>,
+) -> Option<LoadReplay> {
+    let replay = drain_acp_load_replay(incoming_rx, remote_session_id);
+    let Some(exit) = &replay.exit else {
+        return Some(replay);
+    };
+    let message = load_exit_message(spec.provider, exit.code, &replay.frames);
+    let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+    None
+}
+
+/// Error shown when the agent exits while a restored chat is replayed.
+fn load_exit_message(
+    provider: ProviderId,
+    exit_code: Option<i32>,
+    frames: &[IncomingRpc],
+) -> String {
+    let code = exit_code.map_or_default(|code| format!(" (exit code {code})"));
+    let mut message = format!(
+        "{} exited while restoring the chat{code}",
+        provider.display_name()
+    );
+    let stderr: Vec<&str> = frames
+        .iter()
+        .filter_map(|frame| match frame {
+            IncomingRpc::StderrLine(line) => Some(line.as_str()),
+            _ => None,
+        })
+        .collect();
+    let tail = stderr
+        .get(stderr.len().saturating_sub(STDERR_TAIL_LINES)..)
+        .unwrap_or_default();
+    for line in tail {
+        message.push('\n');
+        message.push_str(line);
+    }
+    message
 }
 
 /// Discards replayed messages already persisted by CresoEdit, keeping the provider's title and
-/// slash commands.
+/// slash commands, and hands every frame that is not a replayed notification to the event loop.
 fn drain_acp_load_replay(
     incoming_rx: &Receiver<IncomingRpc>,
     remote_session_id: &str,
@@ -343,9 +406,19 @@ fn drain_acp_load_replay(
                     replay.commands = Some(parse_available_commands(update));
                 }
             }
-            other => {
-                debug!(?other, "Skipped pre-loop ACP frame during session/load");
+            IncomingRpc::Notification { method, .. } => {
+                debug!(
+                    method,
+                    "Skipped pre-loop ACP notification during session/load"
+                );
             }
+            IncomingRpc::Exited(code) => {
+                replay.exit = Some(AgentExit { code });
+                break;
+            }
+            frame @ (IncomingRpc::ServerRequest { .. }
+            | IncomingRpc::Response { .. }
+            | IncomingRpc::StderrLine(_)) => replay.frames.push(frame),
         }
     }
     replay
@@ -431,6 +504,35 @@ mod tests {
             Some(1)
         );
         assert!(incoming.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn load_replay_hands_requests_to_the_event_loop_and_stops_at_exit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (replay, incoming) = async_channel::unbounded();
+        replay.try_send(IncomingRpc::ServerRequest {
+            id: serde_json::json!(9),
+            method: String::from("session/request_permission"),
+            params: serde_json::json!({}),
+        })?;
+        replay.try_send(IncomingRpc::StderrLine(String::from("boom")))?;
+        let restored = drain_acp_load_replay(&incoming, "chat-1");
+        assert!(matches!(
+            restored.frames.as_slice(),
+            [IncomingRpc::ServerRequest { method, .. }, IncomingRpc::StderrLine(line)]
+                if method == "session/request_permission" && line == "boom"
+        ));
+        assert_eq!(restored.exit, None);
+
+        replay.try_send(IncomingRpc::StderrLine(String::from("fatal")))?;
+        replay.try_send(IncomingRpc::Exited(Some(3)))?;
+        let exited = drain_acp_load_replay(&incoming, "chat-1");
+        assert_eq!(exited.exit, Some(AgentExit { code: Some(3) }));
+        assert_eq!(
+            load_exit_message(ProviderId::Claude, Some(3), &exited.frames),
+            "Claude Code exited while restoring the chat (exit code 3)\nfatal"
+        );
         Ok(())
     }
 }
