@@ -476,7 +476,12 @@ fn reopening_and_saving_with_an_encoding_switch_it() -> Result<(), Box<dyn Error
     let mut doc = Document::from_file_with(DocumentId::new(1), path.clone(), exact)?;
     assert_eq!(doc.text(), "€ 5\n");
     let snapshot = doc.text_snapshot();
-    snapshot.save_to(&path, doc.line_ending(), TextEncoding::Utf8)?;
+    snapshot.save_to(
+        &path,
+        doc.line_ending(),
+        TextEncoding::Utf8,
+        crate::ReadOnlyPolicy::Refuse,
+    )?;
     doc.mark_saved_snapshot(snapshot, doc.line_ending(), TextEncoding::Utf8);
     assert_eq!(doc.encoding(), TextEncoding::Utf8);
     assert!(!doc.is_dirty());

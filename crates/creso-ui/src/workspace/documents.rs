@@ -1,6 +1,7 @@
 //! Document, pane, preview-tab, and save/open flows.
 
 pub(in crate::workspace) mod open_paths;
+pub(in crate::workspace) mod read_only;
 mod save;
 
 use std::path::PathBuf;
@@ -646,8 +647,7 @@ impl CresoWorkspace {
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.git.worktree.stale_docs.remove(&doc_id);
-        self.saves.running.remove(&doc_id);
-        self.saves.resave_needed.remove(&doc_id);
+        self.saves.forget(doc_id);
         self.forget_unsaved(doc_id, cx);
         self.forget_closed_tab_selection(doc_id);
         if self.modal.pending_close == Some(doc_id) {

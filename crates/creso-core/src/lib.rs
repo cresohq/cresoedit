@@ -61,8 +61,8 @@ pub use config::{
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 pub use document::{
-    Document, DocumentId, DocumentTextSnapshot, LineEnding, atomic_write, atomic_write_with,
-    rope_contains_cr,
+    Document, DocumentId, DocumentTextSnapshot, LineEnding, ReadOnlyPolicy, atomic_write,
+    atomic_write_with, atomic_write_with_policy, rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{
@@ -173,6 +173,20 @@ pub enum CoreError {
     /// An underlying I/O operation failed.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    /// The file to save is not writable (permissions, ACL, or a locked file); nothing was
+    /// written. Saving again with [`ReadOnlyPolicy::Overwrite`] replaces it anyway.
+    #[error("{} is read-only", path.display())]
+    ReadOnly {
+        /// The file the save was aimed at.
+        path: std::path::PathBuf,
+    },
+    /// The file to save is locked against any change (locked in Finder, an immutable flag);
+    /// nothing was written.
+    #[error("{} is locked", path.display())]
+    Locked {
+        /// The file the save was aimed at.
+        path: std::path::PathBuf,
+    },
     /// A save went through a symlink whose target does not exist; nothing was written.
     #[error("{} is a symlink to a file that does not exist", link.display())]
     DanglingSymlink {

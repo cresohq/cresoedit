@@ -1,0 +1,328 @@
+//! Crash-safe saving: content goes to a sibling temporary file first, which then replaces the
+//! target by rename, or is copied into the target in place when a new file would lose what the
+//! old one was (another hard link to it, an owner or extended attributes the new file cannot get).
+
+use std::borrow::Cow;
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, BufWriter, ErrorKind, Seek as _, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::CoreError;
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix::{adopt_metadata, link_count, sync_dir, write_access};
+
+#[cfg(test)]
+pub(super) mod tests;
+
+/// Marker in the name of every temporary save file; the Explorer and file watchers skip names
+/// that contain it.
+const TEMP_MARKER: &str = ".creso-tmp-";
+
+/// Whether the user may write to an existing regular file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WriteAccess {
+    /// The file itself is writable.
+    Writable,
+    /// Permissions deny writing; replacing the file is still possible.
+    ReadOnly,
+    /// The file is locked (immutable flag): it cannot be changed or replaced.
+    Locked,
+}
+
+/// What a save does with an existing file the user has no write permission for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReadOnlyPolicy {
+    /// Write nothing and return [`CoreError::ReadOnly`].
+    #[default]
+    Refuse,
+    /// Replace the file anyway when its directory allows it (the user confirmed). The new file
+    /// keeps the old permission bits, so it stays read-only.
+    Overwrite,
+}
+
+/// Writes `bytes` to a sibling temporary file, syncs it, and atomically renames it into place
+/// (see [`atomic_write_with`]).
+///
+/// # Errors
+///
+/// As [`atomic_write_with`].
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+    atomic_write_with(path, |file| file.write_all(bytes))
+}
+
+/// [`atomic_write_with_policy`] that refuses read-only files.
+///
+/// # Errors
+///
+/// As [`atomic_write_with_policy`].
+pub fn atomic_write_with(
+    path: &Path,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> Result<(), CoreError> {
+    atomic_write_with_policy(path, ReadOnlyPolicy::Refuse, write)
+}
+
+/// Streams content produced by `write` into a sibling temporary file, then puts it in place.
+///
+/// Nothing changes on disk when `write` fails, and the temporary file (with a short name
+/// independent of the target's) is removed again if any step fails.
+///
+/// An existing file is replaced by rename: the new file gets its permission bits, extended
+/// attributes (Finder tags, ACLs, security labels), and, where permitted, its owner and group,
+/// and the directory is synced afterwards so the rename survives a power loss. When the file
+/// has other hard links, or the new file cannot get its owner or extended attributes, the
+/// content is copied into the existing file instead, which keeps all of that (not atomic). A
+/// read-only file replaced with [`ReadOnlyPolicy::Overwrite`] cannot be written in place, so
+/// its other hard links keep the old content.
+///
+/// A symlink is written through: its target is replaced and the link itself stays a link. A new
+/// file gets the default permissions.
+///
+/// # Errors
+///
+/// Returns [`CoreError::ReadOnly`] if the existing file is not writable and `policy` is
+/// [`ReadOnlyPolicy::Refuse`], [`CoreError::Locked`] if it is locked against any change,
+/// [`CoreError::DanglingSymlink`] if `path` is a symlink whose
+/// target does not exist (nothing is written in both cases), or [`CoreError::Io`] if any
+/// filesystem operation (or `write`) fails.
+pub fn atomic_write_with_policy(
+    path: &Path,
+    policy: ReadOnlyPolicy,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> Result<(), CoreError> {
+    let target = SaveTarget::resolve(path, policy)?;
+    let parent = parent_dir(&target.path);
+    let (temp, temp_path) = create_temp(parent, target.existing.is_some())?;
+    let result = fill_temp(temp, write).and_then(|temp| target.commit(temp, &temp_path));
+    if let Err(err) = result {
+        let _ = fs::remove_file(&temp_path);
+        return Err(CoreError::Io(err));
+    }
+    Ok(())
+}
+
+/// The directory a save writes its temporary file to.
+fn parent_dir(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// A temporary file name that does not depend on the target's name, so a target whose name is
+/// close to the file system's limit (255 bytes) can still be saved.
+fn temp_file_name(attempt: u32) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |dur| dur.as_nanos());
+    format!(
+        "{TEMP_MARKER}{}-{}",
+        std::process::id(),
+        nanos.wrapping_add(u128::from(attempt))
+    )
+}
+
+/// Creates a new temporary file in `dir` (never an existing one). It is readable for a copy
+/// into the target, and private while it replaces an `existing` file until it takes over that
+/// file's permissions.
+fn create_temp(dir: &Path, existing: bool) -> io::Result<(File, PathBuf)> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    if existing {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = existing;
+    let mut attempt = 0;
+    loop {
+        let path = dir.join(temp_file_name(attempt));
+        match options.open(&path) {
+            Ok(file) => return Ok((file, path)),
+            Err(err) if err.kind() == ErrorKind::AlreadyExists && attempt < 8 => attempt += 1,
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+/// Runs `write` into the temporary file through a buffer and returns the file.
+fn fill_temp(
+    temp: File,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> io::Result<File> {
+    let mut writer = BufWriter::with_capacity(256 * 1024, temp);
+    write(&mut writer)?;
+    writer.into_inner().map_err(io::IntoInnerError::into_error)
+}
+
+/// How the written temporary file reaches the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Commit {
+    /// Rename the temporary file over the target (atomic).
+    Replace,
+    /// Copy the content into the existing file, keeping its inode (other hard links, owner,
+    /// extended attributes).
+    InPlace,
+}
+
+impl Commit {
+    /// Chooses how to save over an existing file. `adopt` gives the temporary file the old
+    /// file's metadata and reports whether all of it was kept; it does not run for a file with
+    /// other hard links that can be written in place.
+    fn plan(writable: bool, links: u64, adopt: impl FnOnce() -> bool) -> Self {
+        if writable && links > 1 {
+            return Self::InPlace;
+        }
+        if adopt() || !writable {
+            Self::Replace
+        } else {
+            Self::InPlace
+        }
+    }
+}
+
+/// The file a save replaces.
+struct SaveTarget<'a> {
+    /// The file to write: `path` itself, or a symlink's resolved target.
+    path: Cow<'a, Path>,
+    /// The file that is there now, or `None` for a new file.
+    existing: Option<Existing>,
+}
+
+/// What a save needs to know about the file it replaces.
+struct Existing {
+    /// The file's metadata (permissions, link count, owner).
+    metadata: Metadata,
+    /// Whether the user may write to the file itself (not just to its directory).
+    writable: bool,
+}
+
+impl<'a> SaveTarget<'a> {
+    /// Resolves `path` with one `lstat` (plus one permission check for an existing file);
+    /// symlinks cost more.
+    fn resolve(path: &'a Path, policy: ReadOnlyPolicy) -> Result<Self, CoreError> {
+        let meta = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == ErrorKind::NotFound => {
+                return Ok(Self {
+                    path: Cow::Borrowed(path),
+                    existing: None,
+                });
+            }
+            Err(err) => return Err(CoreError::Io(err)),
+        };
+        let (resolved, meta) = if meta.file_type().is_symlink() {
+            let resolved = fs::canonicalize(path).map_err(|source| {
+                if source.kind() == ErrorKind::NotFound {
+                    CoreError::DanglingSymlink {
+                        link: path.to_path_buf(),
+                        source,
+                    }
+                } else {
+                    CoreError::Io(source)
+                }
+            })?;
+            let meta = fs::metadata(&resolved)?;
+            (Cow::Owned(resolved), meta)
+        } else {
+            (Cow::Borrowed(path), meta)
+        };
+        // Only regular files are checked: replacing anything else is left to the rename.
+        let access = if meta.is_file() {
+            write_access(&resolved, &meta)
+        } else {
+            WriteAccess::Writable
+        };
+        match (access, policy) {
+            (WriteAccess::Locked, _) => {
+                return Err(CoreError::Locked {
+                    path: path.to_path_buf(),
+                });
+            }
+            (WriteAccess::ReadOnly, ReadOnlyPolicy::Refuse) => {
+                return Err(CoreError::ReadOnly {
+                    path: path.to_path_buf(),
+                });
+            }
+            _ => {}
+        }
+        let writable = access == WriteAccess::Writable;
+        Ok(Self {
+            path: resolved,
+            existing: Some(Existing {
+                metadata: meta,
+                writable,
+            }),
+        })
+    }
+
+    /// Puts the written temporary file at `temp_path` in place of the target.
+    fn commit(&self, temp: File, temp_path: &Path) -> io::Result<()> {
+        let path = self.path.as_ref();
+        let commit = self.existing.as_ref().map_or(Commit::Replace, |existing| {
+            let meta = &existing.metadata;
+            Commit::plan(
+                existing.writable && meta.is_file(),
+                link_count(meta),
+                || adopt_metadata(&temp, path, meta),
+            )
+        });
+        match commit {
+            Commit::Replace => {
+                temp.sync_all()?;
+                drop(temp);
+                fs::rename(temp_path, path)?;
+                // Without this, the rename itself may be lost on power loss.
+                let _ = sync_dir(parent_dir(path));
+            }
+            Commit::InPlace => {
+                copy_into(temp, path)?;
+                if let Err(err) = fs::remove_file(temp_path) {
+                    tracing::warn!(path = %temp_path.display(), %err, "Could not remove a temporary save file");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Overwrites the file at `path` with the content of `temp`, keeping its inode.
+fn copy_into(mut temp: File, path: &Path) -> io::Result<()> {
+    temp.seek(SeekFrom::Start(0))?;
+    let mut target = OpenOptions::new().write(true).open(path)?;
+    let len = io::copy(&mut temp, &mut target)?;
+    target.set_len(len)?;
+    target.sync_all()
+}
+
+/// Flushes the directory entry changes of `dir` (a rename into it) to disk.
+#[cfg(not(unix))]
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    File::open(dir)?.sync_all()
+}
+
+/// Whether the user may write to the regular file at `path`.
+#[cfg(not(unix))]
+fn write_access(_path: &Path, meta: &Metadata) -> WriteAccess {
+    if meta.permissions().readonly() {
+        WriteAccess::ReadOnly
+    } else {
+        WriteAccess::Writable
+    }
+}
+
+/// The number of hard links to a file (always 1 where the platform does not say).
+#[cfg(not(unix))]
+const fn link_count(_meta: &Metadata) -> u64 {
+    1
+}
+
+/// Gives the temporary file the permissions of the file it replaces.
+#[cfg(not(unix))]
+fn adopt_metadata(temp: &File, _original: &Path, meta: &Metadata) -> bool {
+    temp.set_permissions(meta.permissions()).is_ok()
+}
