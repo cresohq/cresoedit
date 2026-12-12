@@ -258,3 +258,27 @@ proptest::proptest! {
         proptest::prop_assert_eq!(loaded.keybindings, cfg.keybindings);
     }
 }
+
+#[test]
+fn local_formatter_choices_stay_in_the_dont_share_block() -> Result<(), Box<dyn Error>> {
+    use crate::formatter::LocalFormatterChoice;
+
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.render_toml()?.contains("local_formatters"));
+    cfg.local_formatters
+        .insert("/Users/ada/clone".into(), LocalFormatterChoice::Allow);
+    cfg.local_formatters
+        .insert("/tmp/untrusted".into(), LocalFormatterChoice::Deny);
+
+    let rendered = cfg.render_toml()?;
+    let dont_at = rendered
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(!rendered[..dont_at].contains("/Users/ada/clone"));
+    assert!(rendered[dont_at..].contains("/Users/ada/clone"));
+    assert!(!cfg.render_shareable_toml()?.contains("local_formatters"));
+
+    let loaded: AppConfig = toml::from_str(&rendered)?;
+    assert_eq!(loaded.local_formatters, cfg.local_formatters);
+    Ok(())
+}

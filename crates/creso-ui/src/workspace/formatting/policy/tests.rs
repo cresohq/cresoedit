@@ -5,8 +5,8 @@ use creso_core::formatter::FormatError;
 
 use super::{
     FormatMessage, FormatProblem, FormatResult, FormatTrigger, InstallPrompt, SaveFormatNotes,
-    SaveNote, ToolProblem, check_formatter, install_prompt, merge_trigger, plan_outcome,
-    saved_message,
+    SaveNote, ToolProblem, asks_about_local_tool, check_formatter, install_prompt, merge_trigger,
+    plan_outcome, saved_message,
 };
 
 const SAVE: FormatTrigger = FormatTrigger::Save { close_after: false };
@@ -280,4 +280,43 @@ fn dont_show_again_silences_only_format_on_save_for_that_tool() {
         install_prompt(SAVE, missing, true, &other),
         InstallPrompt::Show { .. }
     ));
+}
+
+#[test]
+fn an_undecided_project_formatter_asks_and_saves_without_formatting() {
+    let error = FormatError::LocalToolNotAllowed {
+        tool: "prettier",
+        binary: "/clone/node_modules/.bin/prettier".into(),
+        scope: "/clone".into(),
+    };
+    let problem = FormatProblem::from_error(&error, "biome");
+    assert_eq!(
+        problem,
+        FormatProblem::Tool {
+            tool: "prettier",
+            kind: ToolProblem::NotAllowed,
+        }
+    );
+    let result = FormatResult::Failed(problem);
+    // Not a missing tool: no install modal.
+    assert_eq!(install_prompt(SAVE, result, true, &[]), InstallPrompt::None);
+    assert!(asks_about_local_tool(FormatTrigger::Manual, true, false));
+    assert!(!asks_about_local_tool(FormatTrigger::Manual, false, true));
+
+    let outcome = plan_outcome(SAVE, result, true);
+    assert!(!outcome.apply_edit);
+    assert_eq!(outcome.save, Some(false));
+    // The first save asks and notes it; later saves of the document do neither.
+    let mut notes = SaveFormatNotes::default();
+    assert!(notes.is_new(result));
+    assert!(asks_about_local_tool(SAVE, false, notes.is_new(result)));
+    notes.record(result);
+    assert_eq!(
+        saved_message("app.css", notes.take_pending().as_ref()),
+        "Saved app.css without formatting: allow or deny this project's prettier first"
+    );
+    assert!(!asks_about_local_tool(SAVE, true, notes.is_new(result)));
+    notes.record(result);
+    assert_eq!(notes.take_pending(), None);
+    assert!(!notes.is_new(FormatResult::Edit("prettier")));
 }

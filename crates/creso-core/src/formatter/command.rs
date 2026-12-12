@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::FormatError;
-use super::project_lookup::{JsFormatter, find_local_prettier, js_formatter};
+use super::project_lookup::{JsFormatter, LocalTool, find_local_prettier, js_formatter};
+use super::{FormatError, LocalFormatterChoice, LocalFormatterChoices, local_formatter_choice};
 use crate::LanguageId;
 
 /// The formatter used for `language` when the project does not pick another one.
@@ -36,11 +36,13 @@ pub(super) const fn default_tool(language: LanguageId) -> Option<&'static str> {
 ///
 /// `directory` is the folder the formatter runs in (the file's folder, else the project root).
 /// Project lookups (Rust edition, Biome/Prettier config, local Prettier) walk up from there.
+/// A local Prettier runs only when `local_tools` allows it (see [`program`]).
 pub(super) fn formatter_command(
     language: LanguageId,
     path: Option<&Path>,
     directory: Option<&Path>,
     project_root: Option<&Path>,
+    local_tools: &LocalFormatterChoices,
 ) -> Result<(&'static str, Command), FormatError> {
     let web_tool = || match js_formatter(directory, project_root) {
         JsFormatter::Biome => "biome",
@@ -68,12 +70,11 @@ pub(super) fn formatter_command(
     };
     let filename = stdin_filename(language, tool, path, default_name);
 
-    let mut command = match tool {
-        "prettier" => Command::new(
-            find_local_prettier(directory, project_root).unwrap_or_else(|| PathBuf::from(tool)),
-        ),
-        _ => Command::new(tool),
+    let local = match tool {
+        "prettier" => find_local_prettier(directory, project_root),
+        _ => None,
     };
+    let mut command = Command::new(program(tool, local, local_tools)?);
     crate::child_env::sanitize(&mut command);
     match tool {
         "rustfmt" => {
@@ -102,6 +103,31 @@ pub(super) fn formatter_command(
         _ => {}
     }
     Ok((tool, command))
+}
+
+/// The executable for `tool`: the project's own copy when the user allowed it for the project,
+/// the installed one when they denied it or the project has none.
+///
+/// # Errors
+///
+/// [`FormatError::LocalToolNotAllowed`] when the user has not decided about the project's copy.
+fn program(
+    tool: &'static str,
+    local: Option<LocalTool>,
+    local_tools: &LocalFormatterChoices,
+) -> Result<PathBuf, FormatError> {
+    let Some(LocalTool { binary, scope }) = local else {
+        return Ok(PathBuf::from(tool));
+    };
+    match local_formatter_choice(local_tools, &scope) {
+        Some(LocalFormatterChoice::Allow) => Ok(binary),
+        Some(LocalFormatterChoice::Deny) => Ok(PathBuf::from(tool)),
+        None => Err(FormatError::LocalToolNotAllowed {
+            tool,
+            binary,
+            scope,
+        }),
+    }
 }
 
 /// The file name the formatter uses to pick a parser and match project settings.

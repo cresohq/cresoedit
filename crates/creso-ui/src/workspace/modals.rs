@@ -203,6 +203,7 @@ impl CresoWorkspace {
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
                 | ActiveModal::FormatterInstall { .. }
+                | ActiveModal::LocalFormatter(_)
                 | ActiveModal::Onboarding { .. },
             )
             | None => 0,
@@ -212,13 +213,7 @@ impl CresoWorkspace {
             return;
         }
         let last = count.saturating_sub(1);
-        let apply = |idx: &mut usize| {
-            if delta < 0 {
-                *idx = idx.saturating_sub(delta.unsigned_abs());
-            } else {
-                *idx = (*idx + delta.unsigned_abs()).min(last);
-            }
-        };
+        let apply = |idx: &mut usize| step_selection(idx, delta, last);
 
         match &mut self.modal.active {
             Some(ActiveModal::QuickOpen {
@@ -258,6 +253,7 @@ impl CresoWorkspace {
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
                 | ActiveModal::FormatterInstall { .. }
+                | ActiveModal::LocalFormatter(_)
                 | ActiveModal::Onboarding { .. },
             )
             | None => {}
@@ -392,4 +388,13 @@ impl CresoWorkspace {
         })
         .detach();
     }
+}
+
+/// Moves a list selection by `delta` rows, staying within `0..=last`.
+fn step_selection(index: &mut usize, delta: isize, last: usize) {
+    *index = if delta < 0 {
+        index.saturating_sub(delta.unsigned_abs())
+    } else {
+        (*index + delta.unsigned_abs()).min(last)
+    };
 }

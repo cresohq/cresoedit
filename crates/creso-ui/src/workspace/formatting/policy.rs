@@ -71,6 +71,8 @@ pub(crate) enum FormatProblem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToolProblem {
     Missing,
+    /// The project has its own copy of the tool, and the user has not allowed or denied it yet.
+    NotAllowed,
     Timeout,
     Failed,
     Io,
@@ -86,6 +88,9 @@ impl FormatProblem {
             FormatError::Unsupported(language) => return Self::Unsupported(language),
             // Errors name the tool that ran; the project can pick Prettier over the default Biome.
             FormatError::MissingTool(ran) => return Self::tool(ran, ToolProblem::Missing),
+            FormatError::LocalToolNotAllowed { tool: ran, .. } => {
+                return Self::tool(ran, ToolProblem::NotAllowed);
+            }
             FormatError::Timeout(ran) => return Self::tool(ran, ToolProblem::Timeout),
             FormatError::Failed { tool: ran, .. } => return Self::tool(ran, ToolProblem::Failed),
             FormatError::Io(_) => ToolProblem::Io,
@@ -111,6 +116,7 @@ impl FormatProblem {
             }
             Self::Tool { tool, kind } => match kind {
                 ToolProblem::Missing => format!("{tool} not found"),
+                ToolProblem::NotAllowed => format!("allow or deny this project's {tool} first"),
                 ToolProblem::Timeout => format!("{tool} timed out"),
                 ToolProblem::Failed => format!("{tool} reported an error"),
                 ToolProblem::Io => format!("{tool} could not run"),
@@ -251,6 +257,22 @@ pub(crate) fn install_prompt(
     }
 }
 
+/// Whether a format that stopped at a project's own formatter asks the user to allow it.
+///
+/// Format Document asks on the document the user is looking at. Format on save (the save goes
+/// through unformatted) asks only when the save note is `new_note` ([`SaveFormatNotes::is_new`]),
+/// so cancelling the question does not bring it back on every save of the same document.
+pub(crate) const fn asks_about_local_tool(
+    trigger: FormatTrigger,
+    active: bool,
+    new_note: bool,
+) -> bool {
+    match trigger {
+        FormatTrigger::Manual => active,
+        FormatTrigger::Save { .. } => new_note,
+    }
+}
+
 /// Format-on-save notes for one document: each problem is shown once per tool (or reason) until
 /// formatting the document succeeds again.
 #[derive(Debug, Default)]
@@ -290,6 +312,14 @@ impl SaveFormatNotes {
                     self.pending = Some(SaveNote::Skipped(problem.save_note()));
                 }
             }
+        }
+    }
+
+    /// Whether [`Self::record`] would note `result` as a problem not shown yet.
+    pub(crate) fn is_new(&self, result: FormatResult) -> bool {
+        match result {
+            FormatResult::Failed(problem) => !self.shown.contains(problem.key()),
+            _ => false,
         }
     }
 

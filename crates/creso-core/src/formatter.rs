@@ -1,7 +1,7 @@
 //! Format open buffers through language-specific tools that read from standard input.
 
 use std::io::{self, Read as _, Seek as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -14,6 +14,11 @@ use command::{default_tool, formatter_command};
 mod command;
 pub mod install;
 mod project_lookup;
+mod trust;
+
+pub use trust::{
+    LocalFormatterChoice, LocalFormatterChoices, local_formatter_choice, local_formatter_key,
+};
 
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
 /// What rustup's `rustfmt` proxy prints when the toolchain lacks the rustfmt component.
@@ -28,6 +33,21 @@ pub enum FormatError {
     /// The formatter executable could not be found.
     #[error("{0} not found. Install it to format this file.")]
     MissingTool(&'static str),
+    /// The project has its own copy of the formatter, and the user has not decided yet whether
+    /// it may run (see [`LocalFormatterChoice`]).
+    #[error(
+        "This project's own {tool} ({}) needs your permission: run Format Document in its file to \
+         allow or deny it",
+        binary.display()
+    )]
+    LocalToolNotAllowed {
+        /// Name of the formatter executable.
+        tool: &'static str,
+        /// The project's executable.
+        binary: PathBuf,
+        /// The folder the choice is stored for (see [`local_formatter_key`]).
+        scope: PathBuf,
+    },
     /// The formatter did not exit within the time limit.
     #[error("{0} timed out")]
     Timeout(&'static str),
@@ -65,30 +85,45 @@ pub struct FormattedText {
 
 /// Formats a text snapshot without saving it. A path lets the formatter find project settings.
 ///
+/// A formatter that belongs to the project (`node_modules/.bin/prettier`) runs only when
+/// `local_tools` allows it for that project; denied projects use the installed formatter, and
+/// projects without a choice fail with [`FormatError::LocalToolNotAllowed`].
+///
 /// Run this on a background thread because it waits for an external process.
 ///
 /// # Errors
 ///
-/// Returns an error for unsupported languages, missing or failing tools, and I/O errors.
+/// Returns an error for unsupported languages, missing or failing tools, a project formatter the
+/// user has not decided on, and I/O errors.
 pub fn format_document(
     language: LanguageId,
     path: Option<&Path>,
     project_root: Option<&Path>,
+    local_tools: &LocalFormatterChoices,
     source: &str,
 ) -> Result<String, FormatError> {
-    format_document_within(language, path, project_root, source, FORMAT_TIMEOUT)
-        .map(|formatted| formatted.text)
+    format_document_within(
+        language,
+        path,
+        project_root,
+        local_tools,
+        source,
+        FORMAT_TIMEOUT,
+    )
+    .map(|formatted| formatted.text)
 }
 
 /// Like [`format_document`], but stops the formatter after `timeout`.
 ///
 /// # Errors
 ///
-/// Returns an error for unsupported languages, missing or failing tools, timeouts, and I/O errors.
+/// Returns an error for unsupported languages, missing or failing tools, a project formatter the
+/// user has not decided on, timeouts, and I/O errors.
 pub fn format_document_within(
     language: LanguageId,
     path: Option<&Path>,
     project_root: Option<&Path>,
+    local_tools: &LocalFormatterChoices,
     source: &str,
     timeout: Duration,
 ) -> Result<FormattedText, FormatError> {
@@ -96,7 +131,8 @@ pub fn format_document_within(
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
         .or(project_root);
-    let (tool, mut command) = formatter_command(language, path, directory, project_root)?;
+    let (tool, mut command) =
+        formatter_command(language, path, directory, project_root, local_tools)?;
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
