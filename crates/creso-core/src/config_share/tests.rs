@@ -183,3 +183,78 @@ fn floats_that_are_not_an_f32_stay_unchanged() {
     assert!(super::shortest_f32_form(f64::NAN).is_nan());
     assert_eq!(super::shortest_f32_form(f64::from(1.1_f32)), 1.1);
 }
+
+/// Saves `cfg` to a fresh file and loads it back, failing on any notice (ignored keys, reset).
+fn save_and_reload(cfg: &AppConfig) -> Result<AppConfig, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    cfg.save_to(&path)?;
+    let loaded = AppConfig::load_checked(&path)?;
+    if let Some(notice) = loaded.notice {
+        return Err(format!("unexpected notice {notice:?} for:\n{}", cfg.render_toml()?).into());
+    }
+    Ok(loaded.config)
+}
+
+#[test]
+fn quoted_map_keys_survive_a_save() -> Result<(), Box<dyn Error>> {
+    // A hand-edited config.toml with keys that are only valid quoted (issue #232).
+    let raw = r#"
+keybindings = { "my.action" = "cmd-k", "my action" = ["cmd-j", "cmd-l"], "ext:cmd" = "cmd-m", 'say "hi"' = "cmd-h" }
+prompt_skills = { "team.review" = "check the diff", "a\\b" = "backslash" }
+"#;
+    let cfg: AppConfig = toml::from_str(raw)?;
+    assert_eq!(cfg.keybindings.len(), 4);
+    assert_eq!(cfg.prompt_skills.iter().count(), 2);
+
+    let shareable = cfg.render_shareable_toml()?;
+    assert!(
+        shareable.contains(r#""my.action" = "cmd-k""#),
+        "{shareable}"
+    );
+    assert!(shareable.contains(r#""ext:cmd" = "cmd-m""#), "{shareable}");
+    assert!(
+        shareable.contains(r#""say \"hi\"" = "cmd-h""#),
+        "{shareable}"
+    );
+    assert!(
+        shareable.contains(r#""team.review" = "check the diff""#),
+        "{shareable}"
+    );
+
+    let loaded = save_and_reload(&cfg)?;
+    assert_eq!(loaded.keybindings, cfg.keybindings);
+    assert_eq!(loaded.prompt_skills, cfg.prompt_skills);
+    Ok(())
+}
+
+#[test]
+fn bare_keys_stay_unquoted() {
+    assert_eq!(super::toml_key("editor_save-all2"), "editor_save-all2");
+    assert_eq!(super::toml_key(""), r#""""#);
+    assert_eq!(super::toml_key("a.b"), r#""a.b""#);
+    assert_eq!(
+        super::toml_key("tab\there\u{1}\u{7f}"),
+        r#""tab\there\u0001\u007F""#
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn arbitrary_map_keys_round_trip(
+        keys in proptest::collection::btree_map(
+            proptest::prelude::any::<String>(),
+            proptest::collection::vec("[a-z]{1,3}-[a-z]", 0..3),
+            0..4,
+        ),
+    ) {
+        let cfg = AppConfig {
+            keybindings: keys.into_iter().collect(),
+            ..AppConfig::default()
+        };
+        let loaded = save_and_reload(&cfg).map_err(|err| {
+            proptest::test_runner::TestCaseError::fail(err.to_string())
+        })?;
+        proptest::prop_assert_eq!(loaded.keybindings, cfg.keybindings);
+    }
+}
