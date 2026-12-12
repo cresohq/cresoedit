@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use creso_extension_api::paged::{
     Markup, MarkupColor, PageRotation, PageSize, PagedRequest, PagedResponse, RenderClip, SavePage,
@@ -10,12 +10,17 @@ use pdfium_render::prelude::Pdfium;
 use super::{Session, serve_with};
 
 type TestResult = Result<(), Box<dyn Error>>;
-type Check = fn(&Pdfium) -> TestResult;
+type Check = fn(&Pdfium, &Path) -> TestResult;
 
 /// PDFium binds once per process, so one test runs every PDFium check in turn.
 #[test]
 fn pdfium_fixture_suite() -> TestResult {
     let pdfium = super::binding::bind()?;
+    // Embedded rather than read from the source tree: a test binary reused from another
+    // checkout sharing `target/` would point at that checkout's (possibly deleted) folder.
+    let dir = tempfile::tempdir()?;
+    let fixture = dir.path().join("sample.pdf");
+    std::fs::write(&fixture, include_bytes!("../tests/fixtures/sample.pdf"))?;
     let checks: [(&str, Check); 6] = [
         ("open", opens_pages_in_displayed_orientation),
         ("render", renders_opaque_bgra_with_rotation_and_tiles),
@@ -25,13 +30,9 @@ fn pdfium_fixture_suite() -> TestResult {
         ("serve", serve_answers_with_ids_and_stops_on_close_or_eof),
     ];
     for (name, check) in checks {
-        check(&pdfium).map_err(|error| format!("{name}: {error}"))?;
+        check(&pdfium, &fixture).map_err(|error| format!("{name}: {error}"))?;
     }
     Ok(())
-}
-
-fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample.pdf")
 }
 
 fn with_session(pdfium: &Pdfium, test: impl FnOnce(&mut Session<'_>) -> TestResult) -> TestResult {
@@ -64,9 +65,9 @@ fn first_rect(chars: &[TextChar], c: char) -> Result<[f32; 4], Box<dyn Error>> {
         .ok_or_else(|| format!("no box for {c}").into())
 }
 
-fn opens_pages_in_displayed_orientation(pdfium: &Pdfium) -> TestResult {
+fn opens_pages_in_displayed_orientation(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     with_session(pdfium, |session| {
-        let pages = open(session, &fixture())?;
+        let pages = open(session, fixture)?;
         let sizes: Vec<_> = pages.iter().map(|page| (page.width, page.height)).collect();
         assert_eq!(sizes, [(200.0, 100.0), (100.0, 200.0), (200.0, 100.0)]);
         let dir = tempfile::tempdir()?;
@@ -81,9 +82,9 @@ fn opens_pages_in_displayed_orientation(pdfium: &Pdfium) -> TestResult {
     })
 }
 
-fn renders_opaque_bgra_with_rotation_and_tiles(pdfium: &Pdfium) -> TestResult {
+fn renders_opaque_bgra_with_rotation_and_tiles(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     with_session(pdfium, |session| {
-        open(session, &fixture())?;
+        open(session, fixture)?;
         let dir = tempfile::tempdir()?;
         let output = dir.path().join("render");
         let mut render = |rotation, scale, clip| {
@@ -140,9 +141,9 @@ fn renders_opaque_bgra_with_rotation_and_tiles(pdfium: &Pdfium) -> TestResult {
     })
 }
 
-fn text_boxes_use_the_displayed_crop_box_space(pdfium: &Pdfium) -> TestResult {
+fn text_boxes_use_the_displayed_crop_box_space(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     with_session(pdfium, |session| {
-        open(session, &fixture())?;
+        open(session, fixture)?;
         let first = text(session, 0)?;
         let joined: String = first.iter().map(|entry| entry.c).collect();
         assert!(joined.starts_with("Hello PDF world"), "{joined:?}");
@@ -166,9 +167,9 @@ fn text_boxes_use_the_displayed_crop_box_space(pdfium: &Pdfium) -> TestResult {
     })
 }
 
-fn search_hits_index_the_text_chars_in_chunks(pdfium: &Pdfium) -> TestResult {
+fn search_hits_index_the_text_chars_in_chunks(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     with_session(pdfium, |session| {
-        open(session, &fixture())?;
+        open(session, fixture)?;
         let chars = text(session, 0)?;
         let search = |session: &mut Session<'_>, query: &str, match_case, max_pages| {
             session.handle(PagedRequest::Search {
@@ -207,12 +208,12 @@ fn search_hits_index_the_text_chars_in_chunks(pdfium: &Pdfium) -> TestResult {
     })
 }
 
-fn saves_reordered_rotated_pages_with_highlights(pdfium: &Pdfium) -> TestResult {
+fn saves_reordered_rotated_pages_with_highlights(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     let dir = tempfile::tempdir()?;
     let output = dir.path().join("out.pdf");
     let kept = dir.path().join("kept.pdf");
     with_session(pdfium, |session| {
-        open(session, &fixture())?;
+        open(session, fixture)?;
         let highlight = Markup::Highlight {
             page: 0,
             quads: vec![[10.0, 18.0, 90.0, 32.0], [10.0, 38.0, 60.0, 52.0]],
@@ -272,10 +273,10 @@ fn saves_reordered_rotated_pages_with_highlights(pdfium: &Pdfium) -> TestResult 
     Ok(())
 }
 
-fn serve_answers_with_ids_and_stops_on_close_or_eof(pdfium: &Pdfium) -> TestResult {
+fn serve_answers_with_ids_and_stops_on_close_or_eof(pdfium: &Pdfium, fixture: &Path) -> TestResult {
     let open = serde_json::to_string(&PagedRequest::Open {
         id: 9,
-        source: fixture(),
+        source: fixture.to_owned(),
     })?;
     let input = format!("{open}\nnot json\n{{\"type\":\"close\",\"id\":10}}\n{open}\n");
     let mut output = Vec::new();
