@@ -18,9 +18,11 @@ use unix::{adopt_metadata, link_count, sync_dir, write_access};
 #[cfg(test)]
 pub(super) mod tests;
 
-/// Marker in the name of every temporary save file; the Explorer and file watchers skip names
-/// that contain it.
-const TEMP_MARKER: &str = ".creso-tmp-";
+/// Prefix of every temporary save file; the Explorer and file watchers skip names containing it.
+///
+/// Temporary files do not repeat the target's name, so a target whose name is close to the file
+/// system's 255-byte limit can still be saved.
+pub const ATOMIC_SAVE_TEMP_MARKER: &str = ".creso-tmp-";
 
 /// Whether the user may write to an existing regular file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,16 +122,30 @@ fn temp_file_name(attempt: u32) -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |dur| dur.as_nanos());
     format!(
-        "{TEMP_MARKER}{}-{}",
+        "{ATOMIC_SAVE_TEMP_MARKER}{}-{}",
         std::process::id(),
         nanos.wrapping_add(u128::from(attempt))
     )
 }
 
-/// Creates a new temporary file in `dir` (never an existing one). It is readable for a copy
-/// into the target, and private while it replaces an `existing` file until it takes over that
-/// file's permissions.
+/// Creates a new temporary file in `dir` with [`temp_file_name`] (see [`create_temp_named`]).
 fn create_temp(dir: &Path, existing: bool) -> io::Result<(File, PathBuf)> {
+    create_temp_named(dir, existing, temp_file_name)
+}
+
+/// Creates a new temporary file in `dir` named by `name(attempt)`, trying the next name when one
+/// is taken. It never opens an existing file or follows a symlink planted at that name
+/// (`O_EXCL`).
+///
+/// While it replaces an `existing` file it is private (`0600`) until it takes over that file's
+/// permissions, so a private file's new content is never readable by others. A new file is
+/// created with the default permissions (umask, default ACLs): the saved file gets exactly
+/// these, so the temporary file shows nobody more than the saved file will.
+fn create_temp_named(
+    dir: &Path,
+    existing: bool,
+    mut name: impl FnMut(u32) -> String,
+) -> io::Result<(File, PathBuf)> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
@@ -140,7 +156,7 @@ fn create_temp(dir: &Path, existing: bool) -> io::Result<(File, PathBuf)> {
     let _ = existing;
     let mut attempt = 0;
     loop {
-        let path = dir.join(temp_file_name(attempt));
+        let path = dir.join(name(attempt));
         match options.open(&path) {
             Ok(file) => return Ok((file, path)),
             Err(err) if err.kind() == ErrorKind::AlreadyExists && attempt < 8 => attempt += 1,

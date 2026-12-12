@@ -61,8 +61,8 @@ pub use config::{
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 pub use document::{
-    Document, DocumentId, DocumentTextSnapshot, LineEnding, ReadOnlyPolicy, atomic_write,
-    atomic_write_with, atomic_write_with_policy, rope_contains_cr,
+    ATOMIC_SAVE_TEMP_MARKER, Document, DocumentId, DocumentTextSnapshot, LineEnding,
+    ReadOnlyPolicy, atomic_write, atomic_write_with, atomic_write_with_policy, rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{

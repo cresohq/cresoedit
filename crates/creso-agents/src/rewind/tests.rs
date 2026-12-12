@@ -180,3 +180,28 @@ fn rejects_entries_outside_the_project_and_symlinks() -> io::Result<()> {
     assert_eq!(plan.file_count(), 0);
     Ok(())
 }
+
+#[test]
+fn rewinds_a_file_whose_name_is_near_the_length_limit() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let name = format!("{}.txt", "n".repeat(246));
+    assert_eq!(name.len(), 250);
+    let path = root.path().join(&name);
+    fs::write(&path, "header\nafter\nfooter\n")?;
+
+    let plan = RewindPlan::preview(
+        root.path(),
+        &[turn(vec![change(&name, ChangeKind::Update, PATCH)])],
+        &BTreeSet::new(),
+    )?;
+    let result = plan.apply(&BTreeSet::new());
+
+    assert_eq!(result.late_conflicts, [] as [RewindConflict; 0]);
+    assert_eq!(result.restored.len(), 1);
+    assert_eq!(fs::read_to_string(&path)?, "header\nbefore\nfooter\n");
+    let names = fs::read_dir(root.path())?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<io::Result<Vec<_>>>()?;
+    assert_eq!(names, [std::ffi::OsString::from(name)]);
+    Ok(())
+}

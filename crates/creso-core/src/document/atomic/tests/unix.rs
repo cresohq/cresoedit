@@ -56,6 +56,82 @@ fn a_new_file_gets_the_default_permissions() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Saves `content` to `path` and returns the permission bits the temporary file had while it
+/// was being written.
+fn temp_mode_during_save(path: &Path, content: &[u8]) -> Result<u32, Box<dyn Error>> {
+    let dir = path.parent().ok_or("no parent")?;
+    let mut seen = None;
+    atomic_write_with(path, |file| {
+        std::io::Write::write_all(file, content)?;
+        std::io::Write::flush(file)?;
+        let names = temp_siblings(dir).map_err(|err| std::io::Error::other(err.to_string()))?;
+        let [name] = names.as_slice() else {
+            return Err(std::io::Error::other(format!("temp files: {names:?}")));
+        };
+        seen = Some(fs::metadata(dir.join(name))?.permissions().mode() & 0o7777);
+        Ok(())
+    })?;
+    Ok(seen.ok_or("write did not run")?)
+}
+
+#[test]
+fn a_private_file_is_never_readable_by_others_while_it_is_saved() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let secret = dir.path().join(".env");
+    fs::write(&secret, "TOKEN=old")?;
+    fs::set_permissions(&secret, Permissions::from_mode(0o600))?;
+    let shared = dir.path().join("shared.txt");
+    fs::write(&shared, "old")?;
+    fs::set_permissions(&shared, Permissions::from_mode(0o644))?;
+
+    assert_eq!(temp_mode_during_save(&secret, b"TOKEN=new")?, 0o600);
+    assert_eq!(temp_mode_during_save(&shared, b"new")?, 0o600);
+
+    assert_eq!(fs::read_to_string(&secret)?, "TOKEN=new");
+    assert_eq!(mode(&secret)?, 0o600);
+    assert_eq!(mode(&shared)?, 0o644);
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_new_file_is_never_more_readable_while_saved_than_afterwards() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let reference = tempdir()?;
+    let default_file = reference.path().join("default.txt");
+    fs::File::create(&default_file)?;
+    let path = dir.path().join("new.txt");
+
+    let during = temp_mode_during_save(&path, b"fresh")?;
+
+    assert_eq!(during, mode(&default_file)?);
+    assert_eq!(mode(&path)?, during);
+    assert_eq!(fs::read_to_string(&path)?, "fresh");
+    Ok(())
+}
+
+#[test]
+fn a_symlink_at_the_temp_path_is_neither_followed_nor_replaced() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let victim = dir.path().join("victim.txt");
+    fs::write(&victim, "untouched")?;
+    let planted = dir.path().join(".creso-tmp-0");
+    symlink(&victim, &planted)?;
+
+    for existing in [false, true] {
+        let (file, path) = super::super::create_temp_named(dir.path(), existing, |attempt| {
+            format!(".creso-tmp-{attempt}")
+        })?;
+        drop(file);
+        assert_eq!(path, dir.path().join(".creso-tmp-1"));
+        fs::remove_file(&path)?;
+    }
+
+    assert!(fs::symlink_metadata(&planted)?.file_type().is_symlink());
+    assert_eq!(fs::read_to_string(&victim)?, "untouched");
+    Ok(())
+}
+
 #[test]
 fn saving_through_a_symlink_replaces_the_target() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;

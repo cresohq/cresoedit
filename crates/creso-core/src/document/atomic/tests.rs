@@ -6,7 +6,9 @@ use std::path::Path;
 
 use tempfile::tempdir;
 
-use super::{Commit, TEMP_MARKER, atomic_write, atomic_write_with, sync_dir, temp_file_name};
+use super::{
+    ATOMIC_SAVE_TEMP_MARKER, Commit, atomic_write, atomic_write_with, sync_dir, temp_file_name,
+};
 use crate::CoreError;
 
 #[cfg(unix)]
@@ -17,7 +19,7 @@ pub(in crate::document) fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if name.contains(TEMP_MARKER) {
+        if name.contains(ATOMIC_SAVE_TEMP_MARKER) {
             names.push(name);
         }
     }
@@ -44,7 +46,7 @@ fn failed_write_leaves_the_original_and_no_temp_file() -> Result<(), Box<dyn Err
 #[test]
 fn the_temp_name_is_short_and_independent_of_the_target() {
     let name = temp_file_name(0);
-    assert!(name.starts_with(TEMP_MARKER), "{name}");
+    assert!(name.starts_with(ATOMIC_SAVE_TEMP_MARKER), "{name}");
     assert!(name.len() <= 64, "{name}");
     assert_ne!(temp_file_name(0), temp_file_name(1));
 }

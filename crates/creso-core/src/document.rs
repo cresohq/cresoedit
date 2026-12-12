@@ -17,7 +17,10 @@ use crate::{CoreError, FileKind, LanguageId};
 mod atomic;
 mod persist;
 
-pub use atomic::{ReadOnlyPolicy, atomic_write, atomic_write_with, atomic_write_with_policy};
+pub use atomic::{
+    ATOMIC_SAVE_TEMP_MARKER, ReadOnlyPolicy, atomic_write, atomic_write_with,
+    atomic_write_with_policy,
+};
 pub use persist::DocumentTextSnapshot;
 
 /// Strongly-typed identifier for an open document.
