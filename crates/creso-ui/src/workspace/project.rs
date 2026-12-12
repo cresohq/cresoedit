@@ -154,8 +154,7 @@ impl CresoWorkspace {
         for doc_id in open_ids {
             self.extensions.forget_document(doc_id);
             self.git.worktree.stale_docs.remove(&doc_id);
-            self.saves.running.remove(&doc_id);
-            self.saves.resave_needed.remove(&doc_id);
+            self.saves.forget(doc_id);
         }
         self.modal.pending_close = None;
         self.tab_bar = TabBarUiState::default();

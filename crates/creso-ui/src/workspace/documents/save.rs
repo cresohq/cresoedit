@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use creso_core::{
     AppConfig, ConfigNotice, Document, DocumentId, DocumentTextSnapshot, ImageToolbarPosition,
-    LoadedConfig, TextEncoding, compute_minimal_edit,
+    LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, StyleRefinement,
-    Styled as _, Window,
+    AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, PromptLevel,
+    StyleRefinement, Styled as _, Window,
 };
 use tracing::{error, info, warn};
 
@@ -237,7 +237,9 @@ impl CresoWorkspace {
         };
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
+        let requested_encoding = encoding;
         let encoding = encoding.unwrap_or_else(|| doc.encoding());
+        let read_only = self.saves.read_only.policy(doc_id, &target_path);
         let path_for_io = target_path.clone();
         let config_path = AppConfig::default_config_path();
         self.saves.running.insert(doc_id);
@@ -251,7 +253,7 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
-                        snapshot.save_to(&path_for_io, line_ending, encoding)?;
+                        snapshot.save_to(&path_for_io, line_ending, encoding, read_only)?;
                         let saved_stamp = std::fs::metadata(&path_for_io)
                             .ok()
                             .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
@@ -278,7 +280,20 @@ impl CresoWorkspace {
                             cx,
                         );
                     }
+                    Err(creso_core::CoreError::ReadOnly { .. }) => {
+                        ws.ask_overwrite_read_only(
+                            doc_id,
+                            target_path,
+                            close_after,
+                            requested_encoding,
+                            window,
+                            cx,
+                        );
+                    }
                     Err(err) => {
+                        if read_only == ReadOnlyPolicy::Overwrite {
+                            ws.saves.read_only.overwrite_failed(doc_id);
+                        }
                         ws.saves.resave_needed.remove(&doc_id);
                         ws.take_save_format_note(doc_id);
                         error!(path = %target_path.display(), ?err, "Atomic save failed");
@@ -402,6 +417,56 @@ impl CresoWorkspace {
                 cx.notify();
             }
         }
+    }
+
+    /// A save of `doc_id` to `path` found the file read-only: asks whether to overwrite it and
+    /// saves again with the same `close_after` and `encoding` if so.
+    pub(in crate::workspace) fn ask_overwrite_read_only(
+        &mut self,
+        doc_id: DocumentId,
+        path: PathBuf,
+        close_after: bool,
+        encoding: Option<TextEncoding>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.saves.resave_needed.remove(&doc_id);
+        self.note_unsaved_change(doc_id, cx);
+        if !self.saves.read_only.begin_asking(doc_id, close_after) {
+            // The open question answers for this save too.
+            self.take_save_format_note(doc_id);
+            return;
+        }
+        let detail = path.display().to_string();
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            super::read_only::QUESTION,
+            Some(&detail),
+            &["Cancel", "Overwrite"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let overwrite = matches!(answer.await, Ok(1));
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.tabs.document(doc_id).is_none() {
+                    return;
+                }
+                let close_after = ws.saves.read_only.answer(doc_id, path.clone(), overwrite);
+                if overwrite {
+                    ws.persist_document_in(doc_id, path, close_after, encoding, window, cx);
+                    return;
+                }
+                ws.take_save_format_note(doc_id);
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                ws.set_error(format!("Not saved: {name} is read-only."));
+                // Autosave no longer covers the tab, so its unsaved dot shows.
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(in crate::workspace) fn sync_editor_to_document(&mut self, doc_id: DocumentId, cx: &App) {

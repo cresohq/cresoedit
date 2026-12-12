@@ -12,6 +12,7 @@ use crate::unsaved_backups::UnsavedBackups;
 
 use super::CresoWorkspace;
 use super::documents::open_paths::open_paths;
+use super::documents::read_only::ReadOnlySaves;
 use super::session::RestoredTabs;
 use super::unsaved::BACKUP_DELAY;
 use super::unsaved::plan::{TabContent, backup_due, needs_backup, plan_backup};
@@ -23,6 +24,17 @@ pub(super) struct SaveState {
     pub(super) running: HashSet<DocumentId>,
     /// Documents edited while their save ran: Instant autosave saves them again afterwards.
     pub(super) resave_needed: HashSet<DocumentId>,
+    /// Answers to "overwrite the read-only file?" per document.
+    pub(super) read_only: ReadOnlySaves,
+}
+
+impl SaveState {
+    /// Forgets `doc_id` (its tab closed or was unloaded).
+    pub(super) fn forget(&mut self, doc_id: DocumentId) {
+        self.running.remove(&doc_id);
+        self.resave_needed.remove(&doc_id);
+        self.read_only.forget(doc_id);
+    }
 }
 
 /// Whether instant autosave can persist this document without a save dialog.
@@ -43,7 +55,7 @@ impl CresoWorkspace {
     }
 
     /// Whether Instant autosave saves `doc` by itself. PDF tabs are saved only with ⌘S or
-    /// Save As….
+    /// Save As…, and so is a tab whose read-only file the user chose not to overwrite.
     pub(super) fn autosave_covers(&self, doc: &Document) -> bool {
         self.config.autosave
             && !doc.is_pdf()
@@ -51,6 +63,7 @@ impl CresoWorkspace {
                 doc.path().is_some(),
                 self.extensions.has_document(doc.id()),
             )
+            && !self.saves.read_only.autosave_paused(doc.id(), doc.path())
     }
 
     /// Whether the tab of `doc_id` shows the unsaved indicator dot (see

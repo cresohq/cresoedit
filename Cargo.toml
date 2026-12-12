@@ -87,6 +87,7 @@ rodio = "0.20"
 vt100 = "0.18"
 tempfile = "3"
 wait-timeout = "0.2"
+xattr = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws", "query"] }
 futures-util = "0.3"

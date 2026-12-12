@@ -102,6 +102,7 @@ impl ReplaceFailureReason {
     fn from_write_error(err: &CoreError) -> Self {
         match err {
             CoreError::Io(io) => Self::from_io(io),
+            CoreError::ReadOnly { .. } | CoreError::Locked { .. } => Self::ReadOnly,
             other => Self::Other(other.to_string()),
         }
     }

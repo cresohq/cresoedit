@@ -16,6 +16,8 @@ new version heading.
 - Downloading a Local Whisper model or a Piper voice no longer fails after 10 minutes on slow connections: a download that keeps receiving data runs until it is done, and only one that stops receiving data for 30 seconds is cancelled. A failed download no longer leaves a partial file of up to 190 MB in the models folder, and downloading the same model twice at once no longer breaks both downloads.
 - Errors and warnings from the updater, the Remote Companion, local file history, and Creso Pilot now reach the log file at the log level chosen in Settings. Before, they were dropped unless `CRESO_LOG` or `RUST_LOG` was set. The log summary of a bug report now also lists events from these parts and from the GitHub integration.
 - Toggle Line Comment in CSS, HTML, XML, and Markdown now keeps the caret on the character it was on. Before, commenting a line moved the caret toward the closing `*/` or `-->`, and uncommenting could move it several characters back, even onto the line above.
+- Saving a file now keeps its Finder tags and other extended attributes (on Linux also ACLs and security labels) and, where the system allows, its owner and group. A file with other hard links is updated in place, so every link shows the new content. Files with very long names (up to the 255-byte limit) can be saved again, and a save now also survives a power loss right after it.
+- Saving a file you have no write permission for no longer replaces it silently: CresoEdit asks "File is read-only – overwrite anyway?". After **Overwrite**, the tab keeps saving to that file (it stays read-only); after **Cancel**, autosave leaves the tab unsaved until you save it again with ⌘S. A file locked in Finder is reported as locked and never replaced.
 
 ## 2.8.1
 

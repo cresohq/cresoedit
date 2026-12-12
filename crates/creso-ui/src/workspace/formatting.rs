@@ -80,6 +80,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.saves.read_only.retry(doc_id);
         let formats = self.config.format_on_save
             && self.editors.contains_key(&doc_id)
             && !self.extensions.has_document(doc_id)

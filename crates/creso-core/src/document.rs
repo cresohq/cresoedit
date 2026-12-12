@@ -14,9 +14,11 @@ use crate::encoding::{OpenEncoding, TextEncoding};
 use crate::image_size::{PixelSize, read_pixel_size};
 use crate::{CoreError, FileKind, LanguageId};
 
+mod atomic;
 mod persist;
 
-pub use persist::{DocumentTextSnapshot, atomic_write, atomic_write_with};
+pub use atomic::{ReadOnlyPolicy, atomic_write, atomic_write_with, atomic_write_with_policy};
+pub use persist::DocumentTextSnapshot;
 
 /// Strongly-typed identifier for an open document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -533,14 +535,19 @@ impl Document {
     ///
     /// # Errors
     ///
-    /// Returns [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
+    /// Returns [`CoreError::ReadOnly`] for an existing file without write permission, or
+    /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
     /// Raster image documents cannot be saved as text and return [`CoreError::UnsavedPath`].
     pub fn save_as(&mut self, target_path: PathBuf) -> Result<(), CoreError> {
         if self.is_image() && !self.is_svg() {
             return Err(CoreError::UnsavedPath);
         }
-        self.text_snapshot()
-            .save_to(&target_path, self.line_ending, self.encoding)?;
+        self.text_snapshot().save_to(
+            &target_path,
+            self.line_ending,
+            self.encoding,
+            ReadOnlyPolicy::Refuse,
+        )?;
         self.mark_saved_at(target_path);
         Ok(())
     }

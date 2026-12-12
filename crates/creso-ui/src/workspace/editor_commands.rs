@@ -491,6 +491,7 @@ impl CresoWorkspace {
             return;
         }
         self.sync_editor_to_document(doc_id, cx);
+        self.saves.read_only.retry(doc_id);
         let path = self
             .tabs
             .document(doc_id)
