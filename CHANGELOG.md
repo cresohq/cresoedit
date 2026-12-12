@@ -5,6 +5,7 @@ new version heading.
 
 ## Unreleased
 
+- After going back to an older CresoEdit version, the windows, projects, and tabs of the last session now still restore when the newer version saved a window mode the older one does not know (that window opens as a normal window). A single window that cannot be read is left out instead of dropping the whole session.
 - The Image Editor keeps the color profile of the original image when it saves a cropped, annotated, or resized copy. Photos and macOS screenshots in Display P3 no longer look washed out after an edit.
 - The extension store now refuses an online catalog that is older than one it already accepted, so a stale mirror or an intercepting proxy can no longer hide extension updates or offer old versions for a fresh install. A single broken entry in the catalog now hides only that extension version instead of the whole store.
 - Read aloud no longer loads espeak-ng data from a folder named `espeak-ng-data` in the directory CresoEdit was started from (for example `cresoedit .` inside a cloned repository). It always uses the data that ships with the app, so such a folder can no longer break or change the voices.

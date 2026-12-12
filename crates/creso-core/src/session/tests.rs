@@ -20,14 +20,14 @@ fn missing_session_file_loads_as_empty() -> Result<(), Box<dyn Error>> {
 #[test]
 fn invalid_sessions_fall_back_and_are_preserved_on_the_next_save() -> Result<(), Box<dyn Error>> {
     let inputs: &[&[u8]] = &[
-            b"[[windows]\n",
-            b"\xff\x00",
-            b"schema_version = 8\nwindows = []\n",
-            b"[[windows]]\nnew_layout = true\n",
-            b"[[windows]]\n[windows.geometry]\nx = 0\ny = 0\nwidth = 800\nheight = 600\nmode = \"unknown\"\n",
-            b"some_other_format = []\n",
-            b"",
-        ];
+        b"[[windows]\n",
+        b"\xff\x00",
+        b"schema_version = 8\nwindows = []\n",
+        b"[[windows]]\nnew_layout = true\n",
+        b"schema_version = 1\nwindows = \"none\"\n",
+        b"some_other_format = []\n",
+        b"",
+    ];
     for raw in inputs {
         let dir = tempdir()?;
         let path = dir.path().join("session.toml");
@@ -58,6 +58,82 @@ fn invalid_sessions_fall_back_and_are_preserved_on_the_next_save() -> Result<(),
             *raw
         );
     }
+    Ok(())
+}
+
+/// Regression for #240: a window mode written by a newer version used to fail the whole file, so
+/// every window, project, and tab of the session was dropped after a downgrade.
+#[test]
+fn an_unknown_window_mode_reads_as_windowed_and_keeps_the_session() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    fs::write(
+        &path,
+        r#"
+schema_version = 1
+
+[[windows]]
+project_path = "/tmp/project"
+open_files = ["/tmp/project/main.rs"]
+[windows.geometry]
+x = 10
+y = 20
+width = 900
+height = 700
+mode = "picture_in_picture"
+display_uuid = "display-1"
+"#,
+    )?;
+    let session = AppSession::load(&path)?;
+    let [window] = session.windows.as_slice() else {
+        return Err("expected the saved window".into());
+    };
+    assert_eq!(window.open_files, [PathBuf::from("/tmp/project/main.rs")]);
+    let geometry = window.geometry.as_ref().ok_or("missing geometry")?;
+    assert_eq!(geometry.mode, WindowMode::Windowed);
+    assert!((geometry.width - 900.0).abs() < f32::EPSILON);
+    assert_eq!(geometry.display_uuid.as_deref(), Some("display-1"));
+    Ok(())
+}
+
+/// Regression for #240: one window that cannot be read is left out instead of dropping the
+/// other windows.
+#[test]
+fn an_unreadable_window_does_not_drop_the_others() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    fs::write(
+        &path,
+        r#"
+schema_version = 1
+
+[[windows]]
+open_files = ["/tmp/one.txt"]
+
+[[windows]]
+open_files = "/tmp/broken.txt"
+
+[[windows]]
+open_files = ["/tmp/three.txt"]
+[windows.geometry]
+x = "left"
+y = 0
+width = 800
+height = 600
+"#,
+    )?;
+    let session = AppSession::load(&path)?;
+    let [window] = session.windows.as_slice() else {
+        return Err("expected only the readable window".into());
+    };
+    assert_eq!(window.open_files, [PathBuf::from("/tmp/one.txt")]);
+
+    let next = AppSession {
+        schema_version: SCHEMA_VERSION,
+        windows: vec![WindowSession::default()],
+    };
+    next.save_to(&path)?;
+    assert_eq!(AppSession::load(&path)?, next);
     Ok(())
 }
 
