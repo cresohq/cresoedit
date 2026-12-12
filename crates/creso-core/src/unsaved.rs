@@ -341,6 +341,10 @@ impl UnsavedStore {
     /// not change are kept; files of buffers that are gone are removed. No buffers removes the
     /// slot.
     ///
+    /// TOML only stores UTF-8 paths: buffers whose file path is not valid UTF-8 are left out,
+    /// and a `project` that is not is written as no project, so every other buffer is still
+    /// backed up.
+    ///
     /// # Errors
     ///
     /// Returns [`CoreError`] if a folder or file cannot be written.
@@ -371,6 +375,18 @@ impl UnsavedStore {
         let mut entries = Vec::with_capacity(buffers.len());
         let mut keys = HashSet::with_capacity(buffers.len());
         for buffer in buffers {
+            if buffer
+                .path
+                .as_deref()
+                .is_some_and(|path| path.to_str().is_none())
+            {
+                // TOML only stores UTF-8 paths; one such buffer must not cost the others theirs.
+                warn!(
+                    key = buffer.key,
+                    "Skipping an unsaved backup whose file path is not UTF-8"
+                );
+                continue;
+            }
             if !is_safe_name(&buffer.key) || !keys.insert(buffer.key.as_str()) {
                 warn!(
                     key = buffer.key,
@@ -402,6 +418,17 @@ impl UnsavedStore {
                 changed_on_disk: buffer.changed_on_disk,
             });
         }
+        if entries.is_empty() {
+            return self.remove_slot(slot);
+        }
+        let project = project.filter(|path| {
+            let utf8 = path.to_str().is_some();
+            if !utf8 {
+                // The buffers are still backed up; a window without a project restores them.
+                warn!("Backing up unsaved tabs without their project: its path is not UTF-8");
+            }
+            utf8
+        });
         let manifest = Manifest {
             version: MANIFEST_VERSION,
             project: project.map(Path::to_path_buf),

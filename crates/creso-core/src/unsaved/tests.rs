@@ -271,3 +271,95 @@ fn a_file_known_to_have_changed_on_disk_stays_reported() -> TestResult {
     assert!(buffer.into_document(DocumentId::new(1)).changed_on_disk);
     Ok(())
 }
+
+/// Regression for #233: one buffer whose path is not valid UTF-8 used to fail the whole slot, so
+/// no buffer of the window was backed up.
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_path_skips_only_that_buffer() -> TestResult {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let mut bad = BufferBackup::of(
+        &untitled("Untitled-1", LanguageId::PlainText, "lost"),
+        "d1".into(),
+        true,
+    );
+    bad.path = Some(OsString::from_vec(b"/tmp/f\xff.txt".to_vec()).into());
+    let good = BufferBackup::of(
+        &untitled("Untitled-2", LanguageId::PlainText, "kept"),
+        "d2".into(),
+        true,
+    );
+    let project = dir.path().join("project");
+    store.write_slot(&slot, Some(&project), &[bad, good])?;
+
+    let slots = store.scan(MAX_SLOT_AGE, SystemTime::now())?;
+    assert_eq!(
+        slots,
+        vec![SlotSummary {
+            id: slot.clone(),
+            project: Some(project),
+        }]
+    );
+    let texts: Vec<_> = store
+        .read_slot(&slot)?
+        .into_iter()
+        .map(|buffer| buffer.text)
+        .collect();
+    assert_eq!(texts, ["kept"]);
+    assert!(!store.root().join(slot.as_str()).join("d1.txt").exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_project_still_backs_up_its_buffers_without_it() -> TestResult {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let project = std::path::PathBuf::from(OsString::from_vec(b"/tmp/root\xff".to_vec()));
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "kept");
+    store.write_slot(
+        &slot,
+        Some(&project),
+        &[BufferBackup::of(&doc, "d1".into(), true)],
+    )?;
+
+    let slots = store.scan(MAX_SLOT_AGE, SystemTime::now())?;
+    assert_eq!(
+        slots,
+        vec![SlotSummary {
+            id: slot.clone(),
+            project: None,
+        }]
+    );
+    assert_eq!(store.read_slot(&slot)?.len(), 1);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_slot_whose_only_buffers_have_non_utf8_paths_is_removed() -> TestResult {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let doc = untitled("Untitled-1", LanguageId::PlainText, "a");
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+    let mut bad = BufferBackup::of(&doc, "d1".into(), true);
+    bad.path = Some(OsString::from_vec(b"/tmp/f\xff.txt".to_vec()).into());
+    store.write_slot(&slot, None, &[bad])?;
+
+    assert!(!store.root().join(slot.as_str()).exists());
+    assert_eq!(store.scan(MAX_SLOT_AGE, SystemTime::now())?, Vec::new());
+    Ok(())
+}
