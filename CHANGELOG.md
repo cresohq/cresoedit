@@ -9,6 +9,10 @@ new version heading.
 
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.
 
+### Agents
+
+- Quitting CresoEdit or closing a chat while its agent is still connecting or restoring the chat now stops the agent right away. Before, an agent such as Cursor could keep running after CresoEdit quit. Quitting also stops the helpers agents started for the project, such as a language server; shared services that run on their own keep running.
+
 ### Linux
 
 - Software centers now link to the CresoEdit website at [edit.creso.dev](https://edit.creso.dev/) for the homepage and help.

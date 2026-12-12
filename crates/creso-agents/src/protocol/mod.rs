@@ -3,6 +3,7 @@
 pub(crate) mod acp;
 pub(crate) mod codex;
 pub(crate) mod jsonrpc;
+pub(crate) mod owner;
 mod transport;
 
 fn truncate_preview(text: &str, max_chars: usize) -> String {
