@@ -27,6 +27,7 @@ mod input;
 mod linked_paths;
 mod option_picker;
 mod profiles;
+mod provider_icon;
 mod rail_selection;
 mod rewind;
 mod schedule;
@@ -60,13 +61,13 @@ pub(crate) use archive_preview::open_chat_search_hit;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use chat_search::ChatSearchTarget;
 pub(crate) use conversation::{linkify_markdown_urls, open_agent_markdown_link};
-pub(crate) use dock::provider_icon;
 pub(crate) use events::{
     Effect, TurnOutcome, event_session_id, is_cancel_reason, reduce_agent_event,
 };
 use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};
 pub(crate) use option_picker::ActiveOptionPicker;
+pub(crate) use provider_icon::provider_icon;
 pub(crate) use schedule::ScheduleTimePicker;
 pub(crate) use state::{AgentSessionState, CliTaskProgress, DormantChoice};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};

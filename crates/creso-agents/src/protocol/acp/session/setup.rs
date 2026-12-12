@@ -55,6 +55,7 @@ pub(super) fn initialize_acp_session(
         RPC_INIT_TIMEOUT,
     ) {
         Ok(res) => res,
+        Err(_) if rpc.was_aborted() => return Err(SetupFailure::Closed),
         Err(err) => {
             let _ = event_tx.send_blocking(AgentEvent::Error {
                 local_id,
@@ -74,6 +75,7 @@ pub(super) fn initialize_acp_session(
 
     let session_val = match session_result {
         Ok(val) => val,
+        Err(_) if rpc.was_aborted() => return Err(SetupFailure::Closed),
         Err(err) => {
             let message = session_open_error(spec.provider, &init_res, &err);
             let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
@@ -115,6 +117,9 @@ pub(super) fn initialize_acp_session(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let supports_steering = supports_steering(&init_res);
+    if rpc.was_aborted() {
+        return Err(SetupFailure::Closed);
+    }
     let _ = event_tx.send_blocking(AgentEvent::Connected {
         local_id,
         remote_session_id: remote_session_id.clone(),
@@ -368,6 +373,9 @@ fn report_load_exit(
     exit_code: Option<i32>,
     replay: &LoadReplay,
 ) -> SetupFailure {
+    if ctx.rpc.was_aborted() {
+        return SetupFailure::Closed;
+    }
     let message = load_exit_message(spec.provider, exit_code, &replay.backlog);
     let _ = ctx.event_tx.send_blocking(AgentEvent::Error {
         local_id: ctx.local_id,

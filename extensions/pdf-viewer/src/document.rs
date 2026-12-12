@@ -154,6 +154,9 @@ impl<'a> Session<'a> {
             .set_origin(-to_i32(clip.x)?, -to_i32(clip.y)?)
             .rotate(pdfium_rotation(rotation), false)
             .set_format(PdfBitmapFormat::BGRA)
+            // `pdfium-render` turns on `FPDF_REVERSE_BYTE_ORDER` by default, which makes PDFium
+            // write RGBA into the BGRA bitmap; the protocol wants the bytes as BGRA.
+            .set_reverse_byte_order(false)
             .set_clear_color(PdfColor::WHITE)
             .render_annotations(true)
             .render_form_data(true);
