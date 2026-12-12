@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use super::grid::clamp_f32_to_scroll_lines;
-use super::mouse_report::wheel_lines;
+use super::mouse_report::{PressRoute, wheel_lines};
 use super::{SELECTION_DRAG_THRESHOLD, TerminalView, TerminalViewEvent, urls};
 
 impl TerminalView {
@@ -35,10 +35,21 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.report_mouse_down(event, cx) {
-            self.focus_handle.focus(window, cx);
-            cx.stop_propagation();
-            return;
+        match self.press_route(event) {
+            PressRoute::Program => {
+                if self.report_mouse_down(event, cx) {
+                    self.focus_handle.focus(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+            }
+            PressRoute::ContextMenu => {
+                self.focus_handle.focus(window, cx);
+                cx.stop_propagation();
+                self.open_canvas_context_menu(event.position, window, cx);
+                return;
+            }
+            PressRoute::Terminal => {}
         }
         if event.button != MouseButton::Left {
             return;

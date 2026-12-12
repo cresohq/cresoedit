@@ -3,6 +3,8 @@
 use std::fmt;
 use std::num::NonZeroU16;
 
+mod clear;
+
 use crate::mouse::{MouseEncoding, MouseMode, TerminalInputModes};
 use crate::reflow::{
     CellAttrs, CursorPlacement, PhysicalCursor, PhysicalRow, StyledRow, plan_reflow,
@@ -236,22 +238,6 @@ impl TerminalEmulator {
     /// Returns the current scrollback offset in lines (`0` = live output).
     pub fn scrollback(&self) -> usize {
         self.parser.screen().scrollback()
-    }
-
-    /// Resets the emulator screen, cursor, and scrollback cleanly while preserving grid size.
-    ///
-    /// Input modes the program turned on (bracketed paste, application cursor/keypad, mouse
-    /// reporting) are kept: the program does not know the screen was cleared on our side.
-    pub fn clear_screen(&mut self) {
-        let (rows, cols) = self.parser.screen().size();
-        let input_modes = self.parser.screen().input_mode_formatted();
-        self.parser = vt100::Parser::new_with_callbacks(
-            rows,
-            cols,
-            self.scrollback_len,
-            TerminalCallbacks::default(),
-        );
-        self.parser.process(input_modes.as_bytes());
     }
 
     /// Returns `true` while the program has bracketed paste mode on (`CSI ?2004h`).

@@ -44,6 +44,39 @@ pub(super) const fn keeps_mouse_local(modifiers: Modifiers) -> bool {
     modifiers.shift || modifiers.platform
 }
 
+/// Where a mouse press in the terminal canvas goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PressRoute {
+    /// To the program, which turned on mouse reporting.
+    Program,
+    /// Opens the terminal's right-click menu.
+    ContextMenu,
+    /// Stays with the terminal (selection and links for the left button, else nothing).
+    Terminal,
+}
+
+/// Routes a press of `button`: a program that reports the mouse gets it unless `Shift` (or
+/// `Cmd`/`Super`) keeps it local; a right-click that stays local opens the menu. While a selection
+/// drag is in progress every press stays with the terminal.
+pub(super) fn route_press(
+    button: MouseButton,
+    modifiers: Modifiers,
+    selecting: bool,
+    program_reports_mouse: bool,
+) -> PressRoute {
+    if selecting {
+        return PressRoute::Terminal;
+    }
+    if program_reports_mouse && !keeps_mouse_local(modifiers) && terminal_button(button).is_some() {
+        return PressRoute::Program;
+    }
+    if button == MouseButton::Right {
+        PressRoute::ContextMenu
+    } else {
+        PressRoute::Terminal
+    }
+}
+
 /// Wheel delta in lines (positive = up), with the same pixel scale as scrollback scrolling.
 pub(super) fn wheel_lines(delta: &ScrollDelta) -> f32 {
     match delta {
@@ -158,6 +191,14 @@ impl TerminalView {
         (snapshot.is_alive && snapshot.scrollback_offset == 0).then_some(snapshot.input_modes)
     }
 
+    /// Where `event` goes (see [`route_press`]).
+    pub(super) fn press_route(&self, event: &MouseDownEvent) -> PressRoute {
+        let reports_mouse = self
+            .program_modes()
+            .is_some_and(TerminalInputModes::reports_mouse);
+        route_press(event.button, event.modifiers, self.selecting, reports_mouse)
+    }
+
     /// Cell under `position` in the active frame.
     fn pointer_cell(&self, position: Point<Pixels>) -> Option<TerminalCellPos> {
         let snapshot = &self.active_frame()?.snapshot;
@@ -192,15 +233,13 @@ impl TerminalView {
         }
     }
 
-    /// Sends a press to the program; returns `true` when the program took it.
+    /// Sends a press routed to the program (see [`Self::press_route`]); returns `true` when the
+    /// program took it.
     pub(super) fn report_mouse_down(
         &mut self,
         event: &MouseDownEvent,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.selecting || keeps_mouse_local(event.modifiers) {
-            return false;
-        }
         let Some(modes) = self.program_modes().filter(|modes| modes.reports_mouse()) else {
             return false;
         };

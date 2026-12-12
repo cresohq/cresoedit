@@ -13,6 +13,11 @@ new version heading.
 
 - Quitting CresoEdit or closing a chat while its agent is still connecting or restoring the chat now stops the agent right away. Before, an agent such as Cursor could keep running after CresoEdit quit. Quitting also stops the helpers agents started for the project, such as a language server; shared services that run on their own keep running.
 
+### Terminal
+
+- Right-clicking in the terminal opens a menu with Copy, Paste, and Clear. Copy is available while text is selected, and Paste is greyed out in read-only output and in ended sessions. In programs that use the mouse themselves, such as `htop` or `vim` with mouse support, a right-click still goes to the program; Shift+right-click opens the menu there.
+- Clear (from the menu or `Cmd+K`) removes the output and scrollback of that tab without sending anything to the shell: the line you are typing stays at the top, and a running command keeps running and printing below it. Before, `Cmd+K` also sent `Ctrl+L` to whatever was running.
+
 ### Linux
 
 - Software centers now link to the CresoEdit website at [edit.creso.dev](https://edit.creso.dev/) for the homepage and help.
