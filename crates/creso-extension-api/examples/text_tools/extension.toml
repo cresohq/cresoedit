@@ -1,0 +1,23 @@
+id = "example.text-tools"
+name = "Text Tools"
+description = "Count words, uppercase a selection and browse a small reference."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "macos-aarch64"
+document_search = "Search reference…"
+
+[[commands]]
+id = "count"
+label = "Count Selected Words"
+access = "read-selection"
+status_label = "Count words"
+
+[[commands]]
+id = "uppercase"
+label = "Uppercase Selection"
+access = "edit-selection"
+
+[[commands]]
+id = "about"
+label = "About"

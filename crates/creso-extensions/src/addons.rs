@@ -1,6 +1,10 @@
 //! Platform-independent add-on inventory and package installation.
 
 mod catalog;
+mod extension;
+#[cfg(all(test, unix))]
+mod extension_tests;
+pub use extension::{CommandOutcome, NativeExtension};
 #[cfg(all(test, unix))]
 mod github_stars_tests;
 #[cfg(all(test, unix))]
@@ -17,6 +21,7 @@ mod tests;
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tempfile::NamedTempFile;
 use thiserror::Error;
@@ -61,6 +66,8 @@ pub struct InstalledAddon {
 /// Executable payload activated from an add-on ZIP.
 #[derive(Debug, Clone)]
 pub enum AddonRuntime {
+    /// One executable serving all of its declared contributions.
+    Extension(Arc<NativeExtension>),
     /// Sandboxed editor commands.
     Editor(EditorPlugin),
     /// Standalone color analysis and formatting.
@@ -267,13 +274,26 @@ impl AddonStore {
         }
         manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
-        if manifest.kind == AddonKind::PagedDocument {
-            // Nothing is extracted until the first document opens.
+        if matches!(
+            manifest.kind,
+            AddonKind::PagedDocument | AddonKind::Extension
+        ) {
+            // Only metadata is needed until a contribution is used.
             let runtime = enabled.then(|| {
-                AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
-                    path.to_owned(),
-                    manifest.clone(),
-                ))
+                if manifest.kind == AddonKind::Extension {
+                    let binary = crate::native_binary::NativeBinary::new(
+                        crate::native_binary::Source::Archive {
+                            path: path.to_owned(),
+                            manifest: Box::new(manifest.clone()),
+                        },
+                    );
+                    NativeExtension::runtime(&manifest, Arc::new(binary))
+                } else {
+                    AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
+                        path.to_owned(),
+                        manifest.clone(),
+                    ))
+                }
             });
             return Ok(InstalledAddon {
                 manifest,

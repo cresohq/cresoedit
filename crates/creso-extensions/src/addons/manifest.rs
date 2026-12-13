@@ -18,15 +18,17 @@ pub(super) const HEX_EDITOR_API: u32 = 1;
 pub(super) const TABLES_API: u32 = 1;
 /// API of the `github-stars` kind (the host reads and shows the star count).
 pub(super) const GITHUB_STARS_API: u32 = 1;
-/// Largest package for every kind except `paged-document`.
+/// Default package limit.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
-/// Largest `paged-document` package (the viewer links its engine statically).
+/// Limit for extensions that can link a document engine statically.
 pub(super) const MAX_PAGED_PACKAGE: usize = 32 * 1024 * 1024;
 
 /// Supported add-on entry points.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AddonKind {
+    /// A native executable with one or more declarative contributions.
+    Extension,
     /// A sandboxed WebAssembly editor plugin.
     Editor,
     /// Standalone native color provider.
@@ -53,14 +55,18 @@ impl AddonKind {
     pub const fn is_native(self) -> bool {
         matches!(
             self,
-            Self::ColorPicker | Self::DocumentProvider | Self::ImageTool | Self::PagedDocument
+            Self::ColorPicker
+                | Self::DocumentProvider
+                | Self::ImageTool
+                | Self::PagedDocument
+                | Self::Extension
         )
     }
 
     /// Largest package archive accepted for this kind.
     pub const fn max_package(self) -> usize {
         match self {
-            Self::PagedDocument => MAX_PAGED_PACKAGE,
+            Self::PagedDocument | Self::Extension => MAX_PAGED_PACKAGE,
             _ => MAX_PACKAGE,
         }
     }
@@ -101,6 +107,10 @@ pub enum EditorAccess {
 /// A command exposed in the editor UI.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct AddonCommand {
+    /// Selection access for this native command only. Defaults to no access.
+    pub access: Option<EditorAccess>,
+    /// Optional status bar button invoking this command.
+    pub status_label: Option<String>,
     /// Command ID local to the add-on.
     pub id: String,
     /// Label shown in the editor UI.
@@ -126,6 +136,8 @@ impl AddonCommand {
 /// Metadata embedded in each archive and included in the authenticated catalog.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct AddonManifest {
+    /// Opt in to the document sidebar, with a placeholder for its search box.
+    pub document_search: Option<String>,
     /// Publisher-qualified identifier, for example `creso.color-picker`.
     pub id: String,
     /// Display name.
@@ -155,6 +167,24 @@ pub struct AddonManifest {
 }
 
 impl AddonManifest {
+    /// Strongest requested selection permission for the installation disclosure.
+    pub fn maximum_access(&self) -> EditorAccess {
+        self.commands
+            .iter()
+            .filter_map(|command| command.access)
+            .fold(self.editor_access, |current, access| {
+                match (current, access) {
+                    (EditorAccess::EditSelection, _) | (_, EditorAccess::EditSelection) => {
+                        EditorAccess::EditSelection
+                    }
+                    (EditorAccess::ReadSelection, _) | (_, EditorAccess::ReadSelection) => {
+                        EditorAccess::ReadSelection
+                    }
+                    _ => EditorAccess::None,
+                }
+            })
+    }
+
     /// Whether this package can be loaded by the current editor API.
     pub fn compatible(&self) -> bool {
         self.incompatibility().is_none()
@@ -202,6 +232,7 @@ impl AddonManifest {
     const fn expected_api(&self) -> u32 {
         match self.kind {
             AddonKind::Editor => editor_api::VERSION,
+            AddonKind::Extension => creso_extension_api::extension::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
             AddonKind::ImageTool => crate::image_api::VERSION,
             AddonKind::Language => 1,
@@ -287,6 +318,41 @@ impl AddonManifest {
         Ok(())
     }
 
+    fn validate_contributions(&self) -> Result<(), AddonError> {
+        if self.kind == AddonKind::Extension {
+            let invalid_text = |text: &str, max| {
+                text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control)
+            };
+            if self.id == COLOR_PICKER
+                || self
+                    .platform
+                    .as_deref()
+                    .is_none_or(|platform| !valid_platform(platform))
+                || self.editor_access != EditorAccess::None
+                || (self.commands.is_empty() && self.document_search.is_none())
+                || self
+                    .document_search
+                    .as_deref()
+                    .is_some_and(|text| invalid_text(text, 100))
+                || self.commands.iter().any(|command| {
+                    command.status_label.as_deref().is_some_and(|text| {
+                        invalid_text(text, creso_extension_api::extension::MAX_LABEL)
+                    })
+                })
+            {
+                return Err(AddonError::Invalid("invalid extension contributions"));
+            }
+        } else if self.document_search.is_some()
+            || self
+                .commands
+                .iter()
+                .any(|command| command.access.is_some() || command.status_label.is_some())
+        {
+            return Err(AddonError::Invalid("contributions require kind extension"));
+        }
+        Ok(())
+    }
+
     pub(super) fn validate(&self) -> Result<(), AddonError> {
         let mut command_ids = HashSet::new();
         if !valid_id(&self.id)
@@ -304,6 +370,7 @@ impl AddonManifest {
             return Err(AddonError::Invalid("invalid add-on metadata"));
         }
         self.validate_reserved_ids()?;
+        self.validate_contributions()?;
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
             return Err(AddonError::Invalid("image formats require an image tool"));
         }

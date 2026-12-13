@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_core::{FileDisplay, LineEnding, StatusBarItems, TextEncoding};
 use gpui_kit::App;
@@ -77,6 +78,7 @@ pub(super) struct StatusBarModel {
     pub environment: Option<EnvironmentBadge>,
     /// Star count of the project's GitHub repository (GitHub Stars extension).
     pub github_stars: Option<crate::workspace::github_stars::StarsBadge>,
+    pub extension_buttons: Arc<[super::super::extensions::StatusCommand]>,
     /// SSH host of a remote project, always shown so remote files are never mistaken for local.
     pub remote: Option<crate::workspace::remote_project::RemoteStatus>,
     pub notice: Option<StatusNotice>,
@@ -123,6 +125,7 @@ impl StatusBarModel {
                 .then(|| EnvironmentBadge::from_workspace(ws, cx))
                 .flatten(),
             github_stars: crate::workspace::github_stars::badge(ws),
+            extension_buttons: ws.addon_buttons(),
             remote: ws.explorer.remote.status.clone(),
             notice: ws.status.notice.clone().filter(|_| items.status_message),
             theme_name: items.theme.then(|| {

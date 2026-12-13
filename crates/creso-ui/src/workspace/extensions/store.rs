@@ -1,43 +1,32 @@
+mod commands;
+pub(crate) use commands::StatusCommand;
 mod filter;
 mod languages;
 
-use std::ops::Range;
 use std::sync::Arc;
 
-use creso_core::DocumentId;
 use creso_extensions::Extension;
 use creso_extensions::addons::{
     AddonCommand, AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER,
     EditorAccess, Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
-use creso_extensions::editor_api::{CommandEffect, CommandRequest};
 use creso_extensions::image_api::{ImageTool, RasterFormat};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Disableable, Sizable};
 use gpui_kit::{
-    AppContext, Context, Div, Entity, EntityId, IntoElement, ParentElement, PathPromptOptions,
-    SharedString, Styled, Subscription, Window, div,
+    AppContext, Context, Div, Entity, IntoElement, ParentElement, PathPromptOptions, Styled,
+    Subscription, Window, div,
 };
 
 use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
 use filter::{matches_query, matches_type};
 
-const MAX_SELECTION_BYTES: usize = 32 * 1024;
-
-struct CommandSelection {
-    doc_id: DocumentId,
-    editor_id: EntityId,
-    revision: u64,
-    range: Range<usize>,
-    text: String,
-    language: &'static str,
-}
-
 pub(super) struct Addons {
+    buttons: Arc<[StatusCommand]>,
     inventory: Option<Inventory>,
     bundled_color_picker: Option<AddonManifest>,
     generation: u64,
@@ -61,6 +50,7 @@ impl Addons {
         });
         Self {
             inventory: None,
+            buttons: Arc::default(),
             bundled_color_picker: AddonStore::bundled_color_picker().ok(),
             generation: 0,
             catalog: None,
@@ -91,6 +81,7 @@ impl Addons {
             .iter()
             .filter_map(|addon| match addon.runtime.as_ref()? {
                 AddonRuntime::DocumentProvider(extension) => Some(extension),
+                AddonRuntime::Extension(runtime) => runtime.sidebar(),
                 _ => None,
             })
     }
@@ -146,6 +137,7 @@ impl CresoWorkspace {
                 state.changing = false;
                 match result {
                     Ok(inventory) => {
+                        state.buttons = commands::status_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
                         for viewer in ws.image_viewers.values_mut() {
@@ -294,6 +286,21 @@ impl CresoWorkspace {
         self.extensions.addons.generation
     }
 
+    pub(crate) fn addon_buttons(&self) -> Arc<[StatusCommand]> {
+        Arc::clone(&self.extensions.addons.buttons)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_addon_button_for_perf(&mut self, cx: &mut Context<'_, Self>) {
+        self.extensions.addons.buttons = Arc::from([StatusCommand {
+            addon: "example.text-tools".into(),
+            command: "count".into(),
+            label: "Count words".into(),
+            tooltip: "Text Tools: Count Selected Words".into(),
+        }]);
+        cx.notify();
+    }
+
     pub(crate) fn matching_addon_commands(&self, query: &str) -> Vec<(String, String, String)> {
         let filter = query.trim_start().trim_start_matches('>').to_lowercase();
         self.extensions
@@ -319,126 +326,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.dismiss_modal(window, cx);
-        let addons = &self.extensions.addons;
-        let Some(addon) = addons.find(addon_id).filter(|addon| {
-            addon.enabled
-                && addon
-                    .manifest
-                    .commands
-                    .iter()
-                    .any(|entry| entry.id == command)
-        }) else {
-            return;
-        };
-        if addon.manifest.kind == AddonKind::ColorPicker {
-            if let Some(doc_id) = self.active_focused_doc_id() {
-                self.open_color_picker_at_cursor(doc_id, window, cx);
-            }
-            return;
-        }
-        let Some(AddonRuntime::Editor(plugin)) = addon.runtime.clone() else {
-            return;
-        };
-        let access = addon.manifest.editor_access;
-        let selection = match self.capture_addon_selection(access, cx) {
-            Ok(selection) => selection,
-            Err(message) => {
-                self.set_info(message);
-                cx.notify();
-                return;
-            }
-        };
-        let generation = addons.generation;
-        cx.spawn_in(window, async move |this, cx| {
-            let (result, selection) = cx
-                .background_executor()
-                .spawn(async move {
-                    let result = plugin.run(&CommandRequest {
-                        command: &command,
-                        language: selection.as_ref().map(|context| context.language),
-                        selection: selection.as_ref().map(|context| context.text.as_str()),
-                    });
-                    (result, selection)
-                })
-                .await;
-            let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.extensions.addons.generation == generation {
-                    match result {
-                        Ok(effect) => ws.apply_addon_effect(effect, access, selection, window, cx),
-                        Err(error) => ws.set_error(crate::user_error::user_message(
-                            crate::user_error::ErrorDomain::Extension,
-                            &error,
-                        )),
-                    }
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn capture_addon_selection(
-        &self,
-        access: EditorAccess,
-        cx: &Context<'_, Self>,
-    ) -> Result<Option<CommandSelection>, &'static str> {
-        if access == EditorAccess::None {
-            return Ok(None);
-        }
-        let doc_id = self
-            .active_focused_doc_id()
-            .ok_or("Open an editor to run this add-on command")?;
-        let (slot, document) = self
-            .editors
-            .get(&doc_id)
-            .zip(self.tabs.document(doc_id))
-            .ok_or("Open an editor to run this add-on command")?;
-        let editor = slot.state.read(cx);
-        let range = editor.selected_range();
-        if range.len() > MAX_SELECTION_BYTES {
-            return Err("Select less text to run this add-on command");
-        }
-        Ok(Some(CommandSelection {
-            doc_id,
-            editor_id: slot.state.entity_id(),
-            revision: slot.revision,
-            range,
-            text: editor.selected_text().to_string(),
-            language: document.language().syntax_key(),
-        }))
-    }
-
-    fn apply_addon_effect(
-        &mut self,
-        effect: CommandEffect,
-        access: EditorAccess,
-        selection: Option<CommandSelection>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match effect {
-            CommandEffect::None => {}
-            CommandEffect::Message { text } => self.set_info(text),
-            CommandEffect::ReplaceSelection { text } => {
-                let Some(selection) = selection.filter(|_| access == EditorAccess::EditSelection)
-                else {
-                    self.set_error("This add-on does not have permission to edit the selection");
-                    return;
-                };
-                let Some(slot) = self.editors.get(&selection.doc_id).filter(|slot| {
-                    slot.revision == selection.revision
-                        && slot.state.entity_id() == selection.editor_id
-                }) else {
-                    self.set_info("The document changed while the add-on was running");
-                    return;
-                };
-                slot.state.update(cx, |editor, cx| {
-                    editor.set_selected_range(selection.range, cx);
-                    editor.replace(SharedString::from(text), window, cx);
-                });
-            }
-        }
+        commands::run(self, addon_id, command, window, cx);
     }
 
     pub(super) fn render_addons(&self, filter: &str, cx: &Context<'_, Self>) -> (Div, bool) {
@@ -581,11 +469,12 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let busy = self.extensions.addons.changing;
-        let extension = if manifest.kind == AddonKind::DocumentProvider {
-            self.extensions.find_extension(&manifest.id).cloned()
-        } else {
-            None
-        };
+        let extension =
+            if manifest.kind == AddonKind::DocumentProvider || manifest.document_search.is_some() {
+                self.extensions.find_extension(&manifest.id).cloned()
+            } else {
+                None
+            };
         let is_installed = installed.is_some() || extension.is_some();
         let uses_unmanaged_package = installed.is_none() && extension.is_some();
         let id = manifest.id.clone();
@@ -725,7 +614,7 @@ impl CresoWorkspace {
             .flex_col()
             .child(message(&manifest.description, cx))
             .child(message(&version, cx));
-        match offered.editor_access {
+        match offered.maximum_access() {
             EditorAccess::None => {}
             EditorAccess::ReadSelection => {
                 row = row.child(message("Reads the selection when run.", cx));

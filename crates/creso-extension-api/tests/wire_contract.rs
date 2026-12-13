@@ -250,3 +250,75 @@ fn annotation_request_has_explicit_shape_and_stroke() -> Result<(), serde_json::
         }),
     )
 }
+
+#[test]
+fn session_messages_keep_their_version_one_format() -> Result<(), serde_json::Error> {
+    use creso_extension_api::session::{ExtensionMessage, Handle, HostMessage};
+    assert_wire(
+        &HostMessage::Hello {
+            api_version: 1,
+            purpose: "documents".into(),
+            capabilities: vec!["words".into()],
+        },
+        &json!({"type": "hello", "api_version": 1, "purpose": "documents", "capabilities": ["words"]}),
+    )?;
+    assert_wire(
+        &HostMessage::Request {
+            id: 3,
+            method: "count".into(),
+            deadline_ms: 500,
+            handle: Some(Handle(9)),
+            revision: Some(2),
+            params: json!({"q": 1}),
+        },
+        &json!({"type": "request", "id": 3, "method": "count", "deadline_ms": 500, "handle": 9, "revision": 2, "params": {"q": 1}}),
+    )?;
+    assert_wire(
+        &HostMessage::Cancel { id: 3 },
+        &json!({"type": "cancel", "id": 3}),
+    )?;
+    assert_wire(
+        &HostMessage::Release { handle: Handle(9) },
+        &json!({"type": "release", "handle": 9}),
+    )?;
+    assert_wire(&HostMessage::Shutdown, &json!({"type": "shutdown"}))?;
+    assert_wire(
+        &ExtensionMessage::Ready {
+            api_version: 1,
+            capabilities: Vec::new(),
+        },
+        &json!({"type": "ready", "api_version": 1, "capabilities": []}),
+    )?;
+    assert_wire(
+        &ExtensionMessage::Result {
+            id: 3,
+            value: json!(7),
+        },
+        &json!({"type": "result", "id": 3, "value": 7}),
+    )?;
+    assert_wire(
+        &ExtensionMessage::Error {
+            id: 3,
+            message: "No".into(),
+        },
+        &json!({"type": "error", "id": 3, "message": "No"}),
+    )?;
+    assert_wire(
+        &ExtensionMessage::Cancelled { id: 3 },
+        &json!({"type": "cancelled", "id": 3}),
+    )?;
+    // Optional request fields may be omitted by older hosts.
+    let minimal: HostMessage = serde_json::from_value(
+        json!({"type": "request", "id": 1, "method": "count", "deadline_ms": 5}),
+    )?;
+    assert!(matches!(
+        minimal,
+        HostMessage::Request {
+            handle: None,
+            revision: None,
+            params: Value::Null,
+            ..
+        }
+    ));
+    Ok(())
+}
