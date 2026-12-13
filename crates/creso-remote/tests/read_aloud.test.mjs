@@ -31,6 +31,7 @@ globalThis.SpeechSynthesisUtterance = class {
   }
 };
 
+const { speechLang } = await import("../web/speakable.js");
 const { readAloudKey, readAloudSupported, setReadAloudListener, stopReadAloud, toggleReadAloud } =
   await import("../web/read_aloud.js");
 
@@ -50,7 +51,7 @@ test("is supported when the browser has speech synthesis", () => {
 
 test("a tap speaks the plain text and a second tap stops it", () => {
   assert.equal(toggleReadAloud("a", "## Done\nI changed `src/main.rs` for you."), "started");
-  assert.deepEqual(synth.queue.map((u) => u.text), ["Done. I changed for you."]);
+  assert.deepEqual(synth.queue.map((u) => u.text), ["Done. I changed main dot R S for you."]);
   assert.equal(readAloudKey(), "a");
   assert.deepEqual(changes, ["a"]);
 
@@ -58,6 +59,13 @@ test("a tap speaks the plain text and a second tap stops it", () => {
   assert.equal(readAloudKey(), null);
   assert.equal(synth.queue.length, 0);
   assert.deepEqual(changes, ["a", null]);
+});
+
+test("a German reply reads the dot in file names in German", () => {
+  toggleReadAloud("a", "Ich habe `src/main.rs` für dich geändert.");
+  assert.deepEqual(synth.queue.map((u) => u.text), ["Ich habe main Punkt R S für dich geändert."]);
+  // Words and voice match, whatever the phone's language is.
+  assert.deepEqual(synth.queue.map((u) => u.lang), [speechLang("de", globalThis.navigator?.language)]);
 });
 
 test("starting another message stops the previous one", () => {
