@@ -234,7 +234,17 @@ impl VideoView {
         self.ticker = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(interval).await;
-                let keep = this.update(cx, Self::tick).unwrap_or(false);
+                let keep = this
+                    .update(cx, |view, cx| {
+                        let keep = view.tick(cx);
+                        if !keep {
+                            // A finished timer must not look alive: `play` starts a new one
+                            // only when there is none.
+                            view.ticker = None;
+                        }
+                        keep
+                    })
+                    .unwrap_or(false);
                 if !keep {
                     break;
                 }
