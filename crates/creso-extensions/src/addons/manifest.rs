@@ -7,11 +7,13 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, JOPLIN, LANGUAGE_PREFIX, host_platform, valid_id,
-    valid_platform, valid_segment,
+    AddonError, COLOR_PICKER, EDIT_COLOR, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX, host_platform,
+    valid_id, valid_platform, valid_segment,
 };
 use crate::{color_api, editor_api};
 
+/// Editor API of the `hex-editor` kind (the host implements the editor).
+pub(super) const HEX_EDITOR_API: u32 = 1;
 /// Largest package for every kind except `paged-document`.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Largest `paged-document` package (the viewer links its engine statically).
@@ -33,6 +35,8 @@ pub enum AddonKind {
     Language,
     /// Native viewer for paged documents such as PDF, one process per open document.
     PagedDocument,
+    /// Turns on the built-in hex editor; the package holds only its manifest.
+    HexEditor,
 }
 
 impl AddonKind {
@@ -194,6 +198,7 @@ impl AddonManifest {
             AddonKind::Language => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
+            AddonKind::HexEditor => HEX_EDITOR_API,
         }
     }
 
@@ -273,6 +278,9 @@ impl AddonManifest {
         if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
             return Err(AddonError::Invalid("invalid document provider ID"));
         }
+        if (self.kind == AddonKind::HexEditor) != (self.id == HEX_EDITOR) {
+            return Err(AddonError::Invalid("invalid hex editor ID"));
+        }
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
             return Err(AddonError::Invalid("image formats require an image tool"));
         }
@@ -311,6 +319,13 @@ impl AddonManifest {
                     || self.editor_access != EditorAccess::None =>
             {
                 Err(AddonError::Invalid("invalid language extension"))
+            }
+            AddonKind::HexEditor
+                if self.platform.is_some()
+                    || !self.commands.is_empty()
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid hex editor extension"))
             }
             AddonKind::Editor
                 if self.id == COLOR_PICKER

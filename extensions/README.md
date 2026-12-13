@@ -51,6 +51,26 @@ renders pages into files owned by CresoEdit. Only one installed extension can op
 format. The package contains PDFium; [its README](pdf-viewer/README.md) explains where that
 build comes from and how it is verified.
 
+## Install Hex Editor
+
+Install **Hex Editor** under **Extensions** (search for `hex`). To try a build of your own, run
+`./scripts/package-hex-editor.sh`, then choose the ZIP from `target/addons` under
+**Extensions → Install ZIP…**. Files that look binary and that no other tab type recognizes
+(images, PDFs, and videos keep their own tabs) then open as hex, and **Open as Hex** in the
+Explorer and tab context menus and in the command palette opens any local file that way.
+
+The tab shows offsets, hex bytes, and printable characters side by side. Arrow keys, Page Up and
+Page Down, Home and End move the cursor (Shift selects), ⌘↑ and ⌘↓ jump to the start and end,
+Tab switches between the hex and text columns, ⌘G goes to an offset (decimal, `0x1F`, or `1Fh`),
+and ⌘F searches for hex bytes or text. Typing overwrites bytes; the Insert key or the toolbar
+button switches to inserting, and Backspace and Delete remove bytes. ⌘Z and ⌘⇧Z undo and redo,
+⌘S saves, and **Save As…** writes a copy. Bytes you did not change are written back exactly.
+
+Hex Editor is a `hex-editor` extension: the package holds only `extension.toml`, and the editor
+itself is built into CresoEdit, so it runs no code of its own. Without the extension, opening a
+binary file shows a hint in the status bar with a link to it; nothing is installed for you. The
+catalog lists it in its own signed `hex_editors` field so older CresoEdit clients skip it.
+
 ## Install Joplin
 
 Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.

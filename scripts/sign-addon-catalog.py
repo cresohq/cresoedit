@@ -69,6 +69,7 @@ def merge(catalog, entries):
         for entry in catalog["releases"]
         + catalog.get("image_tools", [])
         + catalog.get("paged_documents", [])
+        + catalog.get("hex_editors", [])
     }
     # A new version's own package is the macOS one when it is part of this run, so older
     # macOS clients keep finding it.
@@ -76,7 +77,11 @@ def merge(catalog, entries):
         add_entry(indexed, entry)
     ordered = [indexed[identity] for identity in sorted(indexed)]
     # Kinds older clients cannot parse live in their own optional lists.
-    separate = {"image-tool": "image_tools", "paged-document": "paged_documents"}
+    separate = {
+        "image-tool": "image_tools",
+        "paged-document": "paged_documents",
+        "hex-editor": "hex_editors",
+    }
     catalog["releases"] = [
         entry for entry in ordered if entry["manifest"]["kind"] not in separate
     ]
@@ -93,7 +98,7 @@ def asset_name(catalog, entry):
     stem = f"{manifest['id']}-{manifest['version']}"
     platform = manifest.get("platform")
     published = next(
-        item for field in ("releases", "image_tools", "paged_documents")
+        item for field in ("releases", "image_tools", "paged_documents", "hex_editors")
         for item in catalog.get(field, [])
         if (item["manifest"]["id"], item["manifest"]["version"]) == (manifest["id"], manifest["version"])
     )

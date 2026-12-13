@@ -158,6 +158,9 @@ struct Catalog {
     // Added with paged-document extensions (PDF Viewer); older builds ignore it.
     #[serde(default)]
     paged_documents: Vec<Value>,
+    // Added with the Hex Editor extension; older builds ignore it.
+    #[serde(default)]
+    hex_editors: Vec<Value>,
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -280,6 +283,7 @@ fn verify(
         (catalog.releases, None),
         (catalog.image_tools, Some(AddonKind::ImageTool)),
         (catalog.paged_documents, Some(AddonKind::PagedDocument)),
+        (catalog.hex_editors, Some(AddonKind::HexEditor)),
     ];
     for (list, kind) in lists {
         for value in list {
@@ -344,7 +348,10 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
     let entry: CatalogEntry = serde_json::from_value(value)?;
     let found = entry.manifest.kind;
     let allowed = kind.map_or(
-        !matches!(found, AddonKind::ImageTool | AddonKind::PagedDocument),
+        !matches!(
+            found,
+            AddonKind::ImageTool | AddonKind::PagedDocument | AddonKind::HexEditor
+        ),
         |kind| found == kind,
     );
     if !allowed {

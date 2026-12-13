@@ -491,7 +491,7 @@ impl StatusBarView {
     fn render_notice(&self, notice: &StatusNotice, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let color = match notice.level {
-            StatusLevel::Info => theme.muted_foreground,
+            StatusLevel::Info | StatusLevel::HexHint => theme.muted_foreground,
             StatusLevel::Error | StatusLevel::Crash | StatusLevel::Config => theme.danger,
         };
         let full = SharedString::from(notice.message.clone());
@@ -538,7 +538,39 @@ impl StatusBarView {
                         .child("Open config.toml"),
                 )
             }
+            StatusLevel::HexHint => row
+                .child(
+                    Self::notice_link("show-hex-editor", "Show Hex Editor", cx).on_click(
+                        self.listener(|ws, _, window, cx| {
+                            crate::workspace::hex_view::show_extension(ws, window, cx);
+                        }),
+                    ),
+                )
+                .child(
+                    Self::notice_link("dismiss-hex-hint", "Dismiss", cx).on_click(self.listener(
+                        |ws, _, _, cx| crate::workspace::hex_view::dismiss_notice(ws, cx),
+                    )),
+                ),
             StatusLevel::Info | StatusLevel::Error => row,
         }
+    }
+
+    /// A small clickable label after the notice text.
+    fn notice_link(
+        id: &'static str,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> gpui_kit::Stateful<Div> {
+        let theme = cx.theme();
+        let hover = theme.secondary_hover;
+        div()
+            .id(id)
+            .flex_shrink_0()
+            .px_1p5()
+            .rounded_sm()
+            .text_color(theme.foreground)
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
+            .child(label)
     }
 }

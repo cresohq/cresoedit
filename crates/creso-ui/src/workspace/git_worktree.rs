@@ -7,7 +7,7 @@ pub(crate) use buffers::accept_open_doc_reload;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_core::{CoreError, Document, DocumentId, OpenEncoding, TextEncoding};
+use creso_core::{CoreError, Document, DocumentId, ReloadSpec};
 use creso_git::{GitError, GitRepo};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{
@@ -69,7 +69,7 @@ pub(super) enum DirtyBufferPolicy {
     SkipDirtyReload,
 }
 
-type OpenFiles = Vec<(DocumentId, PathBuf, TextEncoding)>;
+type OpenFiles = Vec<(DocumentId, PathBuf, ReloadSpec)>;
 type ReloadedFiles = Vec<(DocumentId, PathBuf, Result<Document, CoreError>)>;
 
 struct WorktreeWindow {
@@ -92,8 +92,8 @@ impl WorktreeWindow {
 fn load_worktree_files(files: OpenFiles) -> ReloadedFiles {
     files
         .into_iter()
-        .map(|(id, path, encoding)| {
-            let loaded = Document::from_file_with(id, path.clone(), OpenEncoding::Prefer(encoding));
+        .map(|(id, path, spec)| {
+            let loaded = Document::reload(id, path.clone(), spec);
             (id, path, loaded)
         })
         .collect()
@@ -445,11 +445,10 @@ impl CresoWorkspace {
                     }
                 }
             }
-            let encoding = self
-                .tabs
-                .document(id)
-                .map_or_else(TextEncoding::default, Document::encoding);
-            reload_files.push((id, path, encoding));
+            let Some(spec) = self.tabs.document(id).map(Document::reload_spec) else {
+                continue;
+            };
+            reload_files.push((id, path, spec));
         }
         Ok(reload_files)
     }
@@ -573,7 +572,7 @@ impl CresoWorkspace {
         // Capture before `loaded` moves into reconcile — raster previews keep an empty rope, so
         // `text_changed` is often false even when pixels changed.
         let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
-        let (is_pdf, is_video) = (doc.is_pdf(), doc.is_video());
+        let (is_pdf, is_video, is_hex) = (doc.is_pdf(), doc.is_video(), doc.is_hex());
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
@@ -590,12 +589,18 @@ impl CresoWorkspace {
                 if is_video {
                     self.reload_video_from_disk(id, cx);
                 }
+                if is_hex {
+                    super::hex_view::reload_from_disk(self, id, cx);
+                }
                 self.note_unsaved_change(id, cx);
             }
             Reload::Close => {
                 self.force_close_tab(id, window, cx);
             }
             Reload::Preserve => {
+                if is_hex {
+                    super::hex_view::reload_from_disk(self, id, cx);
+                }
                 self.git.worktree.stale_docs.insert(id);
                 self.note_unsaved_change(id, cx);
             }

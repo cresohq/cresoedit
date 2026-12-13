@@ -1,6 +1,8 @@
 //! Platform-independent add-on inventory and package installation.
 
 mod catalog;
+#[cfg(all(test, unix))]
+mod hex_tests;
 mod manifest;
 mod package;
 #[cfg(all(test, unix))]
@@ -28,6 +30,8 @@ const LANGUAGE_PREFIX: &str = "creso.language-";
 const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
 /// Stable ID of the bundled Color Picker.
 pub const COLOR_PICKER: &str = "creso.color-picker";
+/// Stable ID of the Hex Editor extension.
+pub const HEX_EDITOR: &str = "creso.hex-editor";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
@@ -59,6 +63,8 @@ pub enum AddonRuntime {
     DocumentProvider(crate::Extension),
     /// Native paged-document viewer; its executable is extracted on the first open.
     PagedDocument(crate::paged_api::PagedDocumentTool),
+    /// The built-in hex editor is turned on.
+    HexEditor,
 }
 
 /// Installed packages and any individual package load errors.

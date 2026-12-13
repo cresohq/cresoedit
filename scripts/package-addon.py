@@ -38,6 +38,10 @@ def package(manifest_path, module_path, native_path, output):
         manifest = tomllib.loads(manifest_text)
         if manifest.get("platform") != target:
             raise ValueError("Native manifest must specify a platform field")
+    elif kind == "hex-editor":
+        # The editor is built into CresoEdit: the package only holds its manifest.
+        if module_path or native_path:
+            raise ValueError("Hex editor packages hold only extension.toml")
     elif kind != "editor":
         raise ValueError(f"Unknown add-on kind: {kind}")
 
@@ -74,7 +78,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
-    payload = parser.add_mutually_exclusive_group(required=True)
+    payload = parser.add_mutually_exclusive_group()
     payload.add_argument("--wasm", type=Path)
     payload.add_argument("--native", type=Path)
     args = parser.parse_args()

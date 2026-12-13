@@ -100,17 +100,12 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if super::hex_view::attach_viewer_tab(self, doc_id, focus_editor, window, cx) {
+            return;
+        }
         let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
-        if doc.is_pdf() {
-            self.attach_pdf_view(doc_id, focus_editor, window, cx);
-            return;
-        }
-        if doc.is_video() {
-            self.attach_video_view(doc_id, focus_editor, window, cx);
-            return;
-        }
         if doc.is_image() && !doc.is_svg() {
             self.image_viewers.entry(doc_id).or_default();
             if focus_editor {

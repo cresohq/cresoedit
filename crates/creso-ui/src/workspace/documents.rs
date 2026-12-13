@@ -92,10 +92,14 @@ impl CresoWorkspace {
         }
 
         let request = self.preview_request;
+        let hex = super::hex_view::tabs_allowed(self);
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
                 .background_executor()
-                .spawn(async move { Document::from_file(DocumentId::new(0), path) })
+                .spawn(async move {
+                    Document::from_file_or_hex(DocumentId::new(0), path.clone(), hex)
+                        .map_err(|err| (path, err))
+                })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
@@ -115,7 +119,11 @@ impl CresoWorkspace {
                         ws.apply_preview_cursor(id, caret, focus_editor, window, cx);
                         ws.update_window_title(window, cx);
                     }
-                    Err(err) => ws.set_error(format!("Could not open file: {err}")),
+                    Err((path, err)) => {
+                        if !super::hex_view::open_binary_file(ws, &path, &err, window, cx) {
+                            ws.set_error(format!("Could not open file: {err}"));
+                        }
+                    }
                 }
                 cx.notify();
             });

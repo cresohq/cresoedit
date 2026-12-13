@@ -2,8 +2,8 @@ use super::CresoWorkspace;
 use super::session::RestoredTabs;
 
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory,
-    TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
+    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, OpenAsHex,
+    ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
 };
 use crate::app_state;
 use crate::icon_pack_registry::IconPackRegistry;
@@ -479,8 +479,11 @@ impl CresoWorkspace {
                 .menu("Copy Path", Box::new(CopyAbsolutePath))
                 .menu("Copy Relative Path", Box::new(CopyRelativePath))
                 .separator()
-                .menu_with_disabled(history_label, history_off, Box::new(ShowLocalHistory))
-                .separator();
+                .menu_with_disabled(history_label, history_off, Box::new(ShowLocalHistory));
+            if super::hex_view::editor_enabled(self) {
+                menu = menu.menu("Open as Hex", Box::new(OpenAsHex));
+            }
+            menu = menu.separator();
         }
         menu.menu_with_check(
             "Show Tab Icons",

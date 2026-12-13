@@ -260,6 +260,32 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
 }
 
 #[test]
+fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
+    let digest = "cd".repeat(32);
+    let hex = json!({
+        "manifest": {
+            "id": "creso.hex-editor",
+            "name": "Hex Editor",
+            "description": "",
+            "version": "1.0.0",
+            "api_version": 1,
+            "kind": "hex-editor"
+        },
+        "sha256": digest
+    });
+    let payload = json!({"schema": 1, "releases": [], "hex_editors": [&hex]});
+    let found = releases(&payload)?;
+    assert!(
+        found
+            .iter()
+            .any(|entry| entry.manifest.id == "creso.hex-editor")
+    );
+    let misplaced = check(&json!({"schema": 1, "releases": [hex]}), MAC)?;
+    assert!(misplaced.releases.is_empty());
+    Ok(())
+}
+
+#[test]
 fn download_timeout_grows_with_the_package_limit() {
     assert_eq!(super::download_timeout(0), super::BASE_TIMEOUT);
     assert_eq!(

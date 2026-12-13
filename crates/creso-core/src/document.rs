@@ -21,6 +21,7 @@ pub use atomic::{
     ATOMIC_SAVE_TEMP_MARKER, ReadOnlyPolicy, atomic_create_with, atomic_write, atomic_write_with,
     atomic_write_with_policy,
 };
+pub use hex_open::ReloadSpec;
 pub use persist::DocumentTextSnapshot;
 
 /// Strongly-typed identifier for an open document.
@@ -232,6 +233,7 @@ impl Document {
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Video => return Self::from_video_file(id, path),
+            FileKind::Hex => return Self::from_hex_file(id, path),
         }
 
         let bytes = if remote {
@@ -430,16 +432,27 @@ impl Document {
         self.kind.is_video()
     }
 
-    /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, and videos).
-    pub fn is_viewer_only(&self) -> bool {
-        self.is_pdf() || self.is_video() || (self.is_image() && !self.is_svg())
+    /// Returns `true` for hex documents, whose bytes live in the hex tab instead of a text
+    /// buffer.
+    pub const fn is_hex(&self) -> bool {
+        self.kind.is_hex()
     }
 
-    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF).
-    /// Text documents keep their computed state.
+    /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
+    /// PDFs, videos, and hex tabs).
+    pub fn is_viewer_only(&self) -> bool {
+        self.is_pdf() || self.is_video() || self.is_hex() || (self.is_image() && !self.is_svg())
+    }
+
+    /// Returns `true` for viewers that edit the file themselves and save it (PDF and hex tabs).
+    pub const fn has_viewer_edits(&self) -> bool {
+        self.kind.is_pdf() || self.kind.is_hex()
+    }
+
+    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF and
+    /// hex tabs). Text documents keep their computed state.
     pub const fn set_viewer_dirty(&mut self, dirty: bool) {
-        if self.kind.is_pdf() {
+        if self.has_viewer_edits() {
             self.dirty = dirty;
         }
     }
@@ -615,7 +628,10 @@ impl Document {
         if self.path.as_deref() == Some(new_path.as_path()) {
             return;
         }
-        self.kind = FileKind::from_path(&new_path);
+        // A hex tab shows bytes whatever the name; everything else follows the new extension.
+        if !self.kind.is_hex() {
+            self.kind = FileKind::from_path(&new_path);
+        }
         self.language = LanguageId::from_path(&new_path);
         self.path = Some(new_path);
         // Resolving the new path would touch the disk on the UI thread; callers that know it
@@ -632,6 +648,7 @@ fn remote_preview_unsupported() -> std::io::Error {
     )
 }
 
+mod hex_open;
 #[cfg(test)]
 mod remote_tests;
 #[cfg(test)]

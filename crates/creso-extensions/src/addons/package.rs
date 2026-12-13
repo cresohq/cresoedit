@@ -48,6 +48,18 @@ impl Package {
         if bytes.len() > manifest.kind.max_package() {
             return Err(AddonError::Size);
         }
+        if manifest.kind == AddonKind::HexEditor {
+            // The editor is built in: the package only turns it on.
+            return match payload {
+                None => Ok(Self {
+                    manifest,
+                    payload: Vec::new(),
+                }),
+                Some(_) => Err(AddonError::Invalid(
+                    "a hex editor package holds only its manifest",
+                )),
+            };
+        }
         let (native, payload) = payload.ok_or(AddonError::Invalid("missing executable payload"))?;
         if payload.len() > manifest.kind.max_package() {
             return Err(AddonError::Size);
@@ -94,6 +106,7 @@ impl Package {
             AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
                 crate::paged_api::PagedDocumentTool::new(binary()),
             )),
+            AddonKind::HexEditor => Ok(AddonRuntime::HexEditor),
         }
     }
 }

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use creso_core::hex::HexSaveTarget;
 use creso_core::{
     AppConfig, ConfigNotice, CoreError, Document, DocumentId, DocumentTextSnapshot,
     ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
@@ -14,9 +15,9 @@ use gpui_kit::{
 };
 use tracing::{error, info, warn};
 
-use crate::workspace::CresoWorkspace;
 use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
 use crate::workspace::render_cx::RenderCx;
+use crate::workspace::{CresoWorkspace, hex_view};
 
 impl CresoWorkspace {
     pub(in crate::workspace) fn save_document(
@@ -29,18 +30,20 @@ impl CresoWorkspace {
         if self.markdown_previews.contains_key(&doc_id) {
             return;
         }
-        if self.tabs.document(doc_id).is_some_and(Document::is_pdf) {
-            let target = SaveTarget::InPlace;
-            self.save_pdf(doc_id, target, close_after, cx);
+        let Some(doc) = self.tabs.document(doc_id) else {
+            return;
+        };
+        if doc.is_pdf() {
+            self.save_pdf(doc_id, SaveTarget::InPlace, close_after, cx);
+            return;
+        }
+        if doc.is_hex() {
+            let target = HexSaveTarget::InPlace { overwrite: false };
+            hex_view::save(self, doc_id, target, close_after, cx);
             return;
         }
         // Raster images and videos have no text to write: saving would empty the file.
-        if self
-            .tabs
-            .document(doc_id)
-            .is_some_and(|doc| doc.is_viewer_only() && !doc.is_pdf())
-        {
-            let _ = close_after;
+        if doc.is_viewer_only() {
             return;
         }
 
@@ -177,6 +180,11 @@ impl CresoWorkspace {
                 if ws.tabs.document(doc_id).is_some_and(Document::is_pdf) {
                     let target = pdf_save_as_target(target_path);
                     ws.save_pdf(doc_id, target, close_after, cx);
+                    return;
+                }
+                if ws.tabs.document(doc_id).is_some_and(Document::is_hex) {
+                    let target = HexSaveTarget::SaveAs(target_path);
+                    hex_view::save(ws, doc_id, target, close_after, cx);
                     return;
                 }
                 if ws.extensions.has_document(doc_id) && ws.saves.running.contains(&doc_id) {
@@ -536,6 +544,7 @@ impl CresoWorkspace {
     pub(in crate::workspace) fn sync_pdf_tool(&mut self, cx: &mut gpui_kit::App) {
         let tool = self.extensions.pdf_tool();
         self.extensions.pdf.set_tool(tool.as_ref(), cx);
+        hex_view::sync_extension(self, cx);
     }
 
     /// Moves the PDF tabs' toolbar to the edge the image previews use.
@@ -579,7 +588,7 @@ impl CresoWorkspace {
                 path,
                 stamp,
                 close_after,
-            } => self.finish_pdf_save(doc_id, &path, stamp, close_after, window, cx),
+            } => self.finish_viewer_save(doc_id, &path, stamp, close_after, window, cx),
             PdfViewEvent::SaveFailed(message) => {
                 self.set_error(format!("Save failed: {message}"));
                 cx.notify();
@@ -591,7 +600,8 @@ impl CresoWorkspace {
         }
     }
 
-    fn finish_pdf_save(
+    /// Records a saved PDF or hex tab: its new path, clean state, and the save stamp.
+    pub(in crate::workspace) fn finish_viewer_save(
         &mut self,
         doc_id: DocumentId,
         path: &std::path::Path,

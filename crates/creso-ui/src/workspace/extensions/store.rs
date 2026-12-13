@@ -257,13 +257,10 @@ impl CresoWorkspace {
 
     pub(crate) fn color_provider(&self) -> Option<&ColorProvider> {
         let addon = self.extensions.addons.find(COLOR_PICKER)?;
-        match addon.runtime.as_ref()? {
-            AddonRuntime::ColorPicker(provider) => Some(provider),
-            AddonRuntime::Editor(_)
-            | AddonRuntime::DocumentProvider(_)
-            | AddonRuntime::ImageTool(_)
-            | AddonRuntime::PagedDocument(_) => None,
-        }
+        let Some(AddonRuntime::ColorPicker(provider)) = addon.runtime.as_ref() else {
+            return None;
+        };
+        Some(provider)
     }
 
     pub(crate) fn image_actions(

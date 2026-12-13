@@ -172,6 +172,10 @@ pub(in crate::workspace) fn open_paths(
                     }
                     Err(err) => {
                         let path = item.path.unwrap_or_default();
+                        if crate::workspace::hex_view::open_binary_file(ws, &path, &err, window, cx)
+                        {
+                            continue;
+                        }
                         error!(?path, ?err, "Failed to load file");
                         ws.set_error(format!("Could not open {}: {err}", path.display()));
                     }
