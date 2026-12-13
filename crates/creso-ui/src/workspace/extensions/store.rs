@@ -193,6 +193,7 @@ impl CresoWorkspace {
                     ws.refresh_all_color_previews(window, cx);
                 }
                 super::views::rebuild_extension_views(ws, cx);
+                super::custom_editors::rebuild(ws, cx);
                 if ws.sidebar_tab == super::SidebarTab::Extension
                     && !ws.extensions.has_active_panel()
                 {

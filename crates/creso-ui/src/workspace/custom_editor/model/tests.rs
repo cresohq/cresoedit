@@ -1,0 +1,108 @@
+use creso_extensions::editors::{Cell, CellText, Changed, Row, Selection};
+
+use super::{Move, PAGE, RowCache, navigate, selected};
+
+fn rows(count: u64, tag: &str) -> Vec<Row> {
+    (0..count)
+        .map(|index| Row {
+            header: None,
+            cells: vec![CellText::plain(format!("{tag}{index}"))],
+        })
+        .collect()
+}
+
+fn text(cache: &RowCache, index: u64) -> Option<String> {
+    cache
+        .row(index)
+        .and_then(|row| row.cells.first())
+        .map(|cell| cell.text.clone())
+}
+
+#[test]
+fn fetches_visible_pages_and_one_around_them_once() {
+    let mut cache = RowCache::default();
+    assert_eq!(cache.missing(0..30, 1000), vec![0, 1]);
+    assert_eq!(
+        cache.missing(0..30, 1000),
+        Vec::<u64>::new(),
+        "already requested"
+    );
+    assert_eq!(cache.missing(200..230, 1000), vec![2, 3, 4]);
+    assert_eq!(cache.missing(0..10, 0), Vec::<u64>::new());
+    // Never past the last page.
+    let mut short = RowCache::default();
+    assert_eq!(short.missing(0..30, 10), vec![0]);
+}
+
+#[test]
+fn stale_answers_are_dropped_after_a_change() {
+    let mut cache = RowCache::default();
+    cache.missing(0..10, 1000);
+    let revision = cache.revision();
+    assert!(cache.insert(0, revision, rows(PAGE, "a")));
+    assert_eq!(text(&cache, 3).as_deref(), Some("a3"));
+    assert!(cache.invalidate(Changed::Rows { start: 3, count: 1 }));
+    assert_eq!(text(&cache, 3), None);
+    // An answer requested before the change does not come back.
+    assert!(!cache.insert(0, revision, rows(PAGE, "old")));
+    assert_eq!(cache.missing(0..10, 1000), vec![0, 1]);
+    assert!(!cache.invalidate(Changed::Nothing));
+}
+
+#[test]
+fn a_failed_page_can_be_requested_again() {
+    let mut cache = RowCache::default();
+    cache.missing(0..10, 100);
+    cache.failed(0, cache.revision());
+    assert_eq!(cache.missing(0..10, 100), vec![0]);
+}
+
+#[test]
+fn far_pages_are_evicted() {
+    let mut cache = RowCache::default();
+    for page in 0..60 {
+        cache.missing(page * PAGE..page * PAGE + 1, 100_000);
+        cache.insert(page, cache.revision(), rows(PAGE, "p"));
+    }
+    cache.missing(59 * PAGE..59 * PAGE + 1, 100_000);
+    assert!(text(&cache, 59 * PAGE).is_some());
+    assert!(text(&cache, 0).is_none(), "the farthest page went first");
+}
+
+#[test]
+fn keys_move_and_extend_within_the_grid() {
+    let start = Selection {
+        cursor: Cell { row: 5, column: 1 },
+        anchor: None,
+    };
+    let moved = navigate(start, Move::Right, false, 10, 3, 4);
+    assert_eq!(moved.cursor, Cell { row: 5, column: 2 });
+    let clamped = navigate(moved, Move::Right, false, 10, 3, 4);
+    assert_eq!(clamped.cursor.column, 2);
+    let down = navigate(start, Move::PageDown, true, 10, 3, 4);
+    assert_eq!(down.cursor, Cell { row: 9, column: 1 });
+    assert_eq!(down.anchor, Some(Cell { row: 5, column: 1 }));
+    let end = navigate(start, Move::End { document: true }, false, 10, 3, 4);
+    assert_eq!(end.cursor, Cell { row: 9, column: 2 });
+    assert_eq!(end.anchor, None);
+    let home = navigate(start, Move::Home { document: false }, false, 10, 3, 4);
+    assert_eq!(home.cursor, Cell { row: 5, column: 0 });
+    assert_eq!(Move::from_key("a", false), None);
+}
+
+#[test]
+fn selection_is_the_rectangle_between_anchor_and_cursor() {
+    let selection = Selection {
+        cursor: Cell { row: 1, column: 0 },
+        anchor: Some(Cell { row: 3, column: 2 }),
+    };
+    assert!(selected(&selection, Cell { row: 2, column: 1 }));
+    assert!(!selected(&selection, Cell { row: 4, column: 1 }));
+    assert!(!selected(
+        &Selection {
+            cursor: Cell { row: 2, column: 1 },
+            anchor: None
+        },
+        Cell { row: 2, column: 1 }
+    ));
+}

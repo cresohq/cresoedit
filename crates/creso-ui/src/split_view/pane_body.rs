@@ -50,6 +50,12 @@ impl CresoWorkspace {
                     return crate::workspace::hex_view::render_document(self, doc_id);
                 }
 
+                if self.tabs.document(doc_id).is_some_and(Document::is_custom) {
+                    return crate::workspace::custom_editor::workspace::render_document(
+                        self, doc_id, cx,
+                    );
+                }
+
                 if self
                     .tabs
                     .document(doc_id)

@@ -575,6 +575,7 @@ impl CresoWorkspace {
         let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
         let (is_pdf, is_video, is_hex) = (doc.is_pdf(), doc.is_video(), doc.is_hex());
         let is_workbook = doc.is_workbook();
+        let is_custom = doc.is_custom();
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
@@ -597,6 +598,9 @@ impl CresoWorkspace {
                 if is_workbook {
                     super::table_view::workbook::reload_from_disk(self, id, cx);
                 }
+                if is_custom {
+                    super::custom_editor::workspace::reload_from_disk(self, id, cx);
+                }
                 self.note_unsaved_change(id, cx);
             }
             Reload::Close => {
@@ -608,6 +612,9 @@ impl CresoWorkspace {
                 }
                 if is_workbook {
                     super::table_view::workbook::reload_from_disk(self, id, cx);
+                }
+                if is_custom {
+                    super::custom_editor::workspace::reload_from_disk(self, id, cx);
                 }
                 self.git.worktree.stale_docs.insert(id);
                 self.note_unsaved_change(id, cx);

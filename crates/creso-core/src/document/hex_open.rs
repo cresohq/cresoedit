@@ -13,6 +13,7 @@ pub struct ReloadSpec {
     encoding: TextEncoding,
     hex: bool,
     workbook: bool,
+    custom: bool,
 }
 
 impl Document {
@@ -55,12 +56,25 @@ impl Document {
         Self::from_viewer_file(id, path, FileKind::Workbook)
     }
 
+    /// Opens a file by path only for an extension's custom editor, which reads it itself.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::Io`] for remote paths and paths that are not readable regular files.
+    pub fn from_custom_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        if creso_ssh::is_remote(&path) {
+            return Err(CoreError::Io(remote_preview_unsupported()));
+        }
+        Self::from_viewer_file(id, path, FileKind::Custom)
+    }
+
     /// How [`Self::reload`] should read this document's file again.
     pub const fn reload_spec(&self) -> ReloadSpec {
         ReloadSpec {
             encoding: self.encoding,
             hex: self.kind.is_hex(),
             workbook: self.kind.is_workbook(),
+            custom: self.kind.is_custom(),
         }
     }
 
@@ -75,6 +89,8 @@ impl Document {
             Self::from_hex_file(id, path)
         } else if spec.workbook {
             Self::from_workbook_file(id, path)
+        } else if spec.custom {
+            Self::from_custom_file(id, path)
         } else {
             Self::from_file_with(id, path, OpenEncoding::Prefer(spec.encoding))
         }

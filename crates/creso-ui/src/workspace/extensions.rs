@@ -2,6 +2,7 @@
 
 mod broadcast;
 mod built_in;
+mod custom_editors;
 pub(super) use broadcast::watch_inventory;
 mod hex_editor;
 mod paged;
@@ -105,6 +106,7 @@ pub(super) struct ExtensionSidebar {
     /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
     pub(super) tables: super::table_view::TableTabs,
     pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
+    pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
     /// Status items and sidebar trees of session extensions.
     pub(super) views: views::ExtensionViews,
 }
@@ -149,6 +151,7 @@ impl ExtensionSidebar {
             hex: super::hex_view::HexTabs::default(),
             tables: super::table_view::TableTabs::default(),
             workbooks: super::table_view::workbook::WorkbookTabs::default(),
+            custom_editors: super::custom_editor::CustomEditorTabs::default(),
             views: views::ExtensionViews::default(),
         }
     }
@@ -652,6 +655,9 @@ impl CresoWorkspace {
         if let Some(view) = self.extensions.workbooks.view(doc_id) {
             return Some(view.read(cx).focus_handle(cx));
         }
+        if let Some(view) = self.extensions.custom_editors.view(doc_id) {
+            return Some(view.read(cx).focus_handle(cx));
+        }
         self.extensions
             .videos
             .view(doc_id)
@@ -666,6 +672,7 @@ impl CresoWorkspace {
         self.extensions.hex.remove(doc_id);
         self.extensions.tables.remove(doc_id);
         self.extensions.workbooks.remove(doc_id);
+        self.extensions.custom_editors.remove(doc_id);
     }
 
     /// The file of a video tab changed on disk: the tab starts over.

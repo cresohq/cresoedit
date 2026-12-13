@@ -3,6 +3,7 @@
 pub mod addons;
 pub mod color_api;
 pub mod editor_api;
+pub mod editors;
 pub mod environment;
 mod host;
 pub mod image_api;

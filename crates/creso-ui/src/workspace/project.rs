@@ -146,6 +146,7 @@ impl CresoWorkspace {
         self.extensions.hex.clear();
         self.extensions.tables.clear();
         self.extensions.workbooks.clear();
+        self.extensions.custom_editors.clear();
         self.markdown_previews.clear();
         self.tabs.clear();
         self.layout = SplitTree::new();

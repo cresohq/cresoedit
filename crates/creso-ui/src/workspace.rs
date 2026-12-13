@@ -23,6 +23,7 @@ pub(crate) use explorer::ExplorerListing;
 mod explorer;
 mod extensions;
 pub(crate) use extensions::views::tree::render_extension_view_panel;
+pub(crate) mod custom_editor;
 mod external_probe;
 mod external_terminal;
 pub(crate) mod focus_fallback;

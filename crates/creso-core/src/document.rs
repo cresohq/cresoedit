@@ -241,6 +241,7 @@ impl Document {
             FileKind::Video => return Self::from_video_file(id, path),
             FileKind::Hex => return Self::from_hex_file(id, path),
             FileKind::Workbook => return Self::from_workbook_file(id, path),
+            FileKind::Custom => return Self::from_custom_file(id, path),
         }
 
         let bytes = if remote {
@@ -454,10 +455,16 @@ impl Document {
         self.kind.is_workbook()
     }
 
+    /// Returns `true` for files shown by an extension's custom editor.
+    pub const fn is_custom(&self) -> bool {
+        self.kind.is_custom()
+    }
+
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, videos, hex tabs, and workbooks).
+    /// PDFs, videos, hex tabs, workbooks, and custom editors).
     pub fn is_viewer_only(&self) -> bool {
-        self.is_pdf()
+        self.is_custom()
+            || self.is_pdf()
             || self.is_video()
             || self.is_hex()
             || self.is_workbook()
@@ -467,7 +474,7 @@ impl Document {
     /// Returns `true` for viewers that edit the file themselves and save it (PDF, hex, and
     /// workbook tabs).
     pub const fn has_viewer_edits(&self) -> bool {
-        self.kind.is_pdf() || self.kind.is_hex() || self.kind.is_workbook()
+        self.kind.is_pdf() || self.kind.is_hex() || self.kind.is_workbook() || self.kind.is_custom()
     }
 
     /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF,
@@ -651,7 +658,7 @@ impl Document {
         }
         // A hex tab shows bytes whatever the name, and a workbook tab stays a workbook;
         // everything else follows the new extension.
-        if !self.kind.is_hex() && !self.kind.is_workbook() {
+        if !self.kind.is_hex() && !self.kind.is_workbook() && !self.kind.is_custom() {
             self.kind = FileKind::from_path(&new_path);
         }
         self.language = LanguageId::from_path(&new_path);

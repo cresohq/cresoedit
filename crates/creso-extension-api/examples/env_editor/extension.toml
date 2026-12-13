@@ -1,0 +1,12 @@
+id = "example.env-editor"
+name = "Env Editor"
+description = "Edit .env files as a Key / Value grid."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+
+[[editors]]
+id = "env"
+title = "Env Editor"
+extensions = ["env"]

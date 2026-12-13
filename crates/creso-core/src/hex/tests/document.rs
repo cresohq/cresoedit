@@ -68,3 +68,21 @@ fn workbook_tabs_open_by_path_reload_and_rename_as_workbooks() -> TestResult {
     assert!(Document::from_workbook_file(DocumentId::new(5), dir.path().to_owned()).is_err());
     Ok(())
 }
+
+#[test]
+fn custom_editor_tabs_open_by_path_reload_and_rename_as_custom() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = write_file(dir.path(), "data.grid", b"not read here")?;
+    let mut doc = Document::from_custom_file(DocumentId::new(6), path.clone())?;
+    assert_eq!(doc.kind(), FileKind::Custom);
+    assert!(doc.is_custom() && doc.is_viewer_only() && doc.has_viewer_edits());
+    assert!(!doc.can_edit_text());
+    doc.set_viewer_dirty(true);
+    assert!(doc.is_dirty());
+    let reloaded = Document::reload(doc.id(), path, doc.reload_spec())?;
+    assert!(reloaded.is_custom());
+    doc.rebind_path(dir.path().join("renamed.txt"));
+    assert!(doc.is_custom());
+    assert!(Document::from_custom_file(DocumentId::new(7), dir.path().to_owned()).is_err());
+    Ok(())
+}

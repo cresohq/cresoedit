@@ -153,6 +153,8 @@ impl StatusBarModel {
                     "Video"
                 } else if doc.is_hex() {
                     "Hex"
+                } else if doc.is_custom() {
+                    "Extension"
                 } else if doc.is_workbook() {
                     "Workbook"
                 } else if doc.is_image() {
