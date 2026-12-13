@@ -124,9 +124,50 @@ start_linux_packages() {
     fail "The Linux Packages run for $tag did not show up. Check the Actions tab, or pass --skip-linux."
 }
 
+# Writes NAME.sha256 next to a staged alias in the same format as `sha256sum` / package-linux.sh.
+write_versionless_checksum() {
+    local dest_dir="$1" alias_name="$2" hash
+    if command -v sha256sum >/dev/null; then
+        (cd "$dest_dir" && sha256sum -- "$alias_name" >"$alias_name.sha256") ||
+            fail "Could not write checksum for $alias_name."
+        return 0
+    fi
+    hash="$(shasum -a 256 "$dest_dir/$alias_name" | awk '{ print $1 }')" ||
+        fail "Could not hash $alias_name."
+    [[ -n "$hash" ]] || fail "Empty checksum for $alias_name."
+    printf '%s  %s\n' "$hash" "$alias_name" >"$dest_dir/$alias_name.sha256" ||
+        fail "Could not write checksum for $alias_name."
+}
+
+# Copies a package under a stable (versionless) name and writes a matching .sha256 next to it.
+# The in-app updater keeps using the versioned names; these aliases feed
+# https://github.com/.../releases/latest/download/<alias>.
+stage_versionless_alias() {
+    local package="$1" alias_name="$2" dest_dir="$3" alias_path checksum_path
+    [[ -s "$package" ]] || fail "Missing package for alias $alias_name."
+    alias_path="$dest_dir/$alias_name"
+    cp -f -- "$package" "$alias_path"
+    write_versionless_checksum "$dest_dir" "$alias_name"
+    checksum_path="$alias_path.sha256"
+    [[ -s "$alias_path" && -s "$checksum_path" ]] || fail "Alias staging failed for $alias_name."
+    printf '%s\n' "$alias_path" "$checksum_path"
+}
+
+# Uploads the macOS ZIP again under CresoEdit-macOS-arm64.zip (no .sha256; Homebrew hashes the ZIP itself).
+attach_macos_versionless_alias() {
+    local dir="$1" tag="$2" zip_path alias_path
+    zip_path="$dir/CresoEdit-$tag-macOS-arm64.zip"
+    [[ -s "$zip_path" ]] || fail "Missing macOS archive $zip_path."
+    alias_path="$dir/CresoEdit-macOS-arm64.zip"
+    cp -f -- "$zip_path" "$alias_path"
+    gh release upload "$tag" "$alias_path" --repo "$release_repo" --clobber ||
+        fail "Could not attach the versionless macOS archive to $tag."
+    printf 'Attached versionless macOS archive CresoEdit-macOS-arm64.zip to %s\n' "$tag"
+}
+
 # Waits for the Linux Packages run, checks the expected files, and attaches them to the draft.
 attach_linux_packages() {
-    local dir="$1" tag="$2" source_commit="$3" version="${2#v}" linux_dir name
+    local dir="$1" tag="$2" source_commit="$3" version="${2#v}" linux_dir name alias_dir
     [[ "$skip_linux" -eq 0 ]] || return 0
     [[ -n "$linux_run_id" ]] || start_linux_packages "$tag" "$source_commit"
     printf 'Waiting for Linux Packages run %s...\n' "$linux_run_id"
@@ -146,9 +187,27 @@ attach_linux_packages() {
         [[ -s "$package" && -s "$checksum" ]] || fail "Run $linux_run_id did not produce $name and $name.sha256."
         files+=("$package" "$checksum")
     done
+    alias_dir="$dir/versionless"
+    rm -rf -- "$alias_dir"
+    mkdir -p -- "$alias_dir"
+    local versioned package alias_name staged
+    for versioned in \
+        "CresoEdit-$version-x86_64.AppImage:CresoEdit-x86_64.AppImage" \
+        "CresoEdit-$version-aarch64.AppImage:CresoEdit-aarch64.AppImage" \
+        "cresoedit_${version}_amd64.deb:cresoedit_amd64.deb" \
+        "cresoedit_${version}_arm64.deb:cresoedit_arm64.deb" \
+        "cresoedit-$version-linux-x86_64.tar.gz:cresoedit-linux-x86_64.tar.gz" \
+        "cresoedit-$version-linux-aarch64.tar.gz:cresoedit-linux-aarch64.tar.gz"; do
+        name="${versioned%%:*}"
+        alias_name="${versioned#*:}"
+        package="$(find "$linux_dir" -type f -name "$name" -print -quit)"
+        # shellcheck disable=SC2207
+        staged=($(stage_versionless_alias "$package" "$alias_name" "$alias_dir"))
+        files+=("${staged[@]}")
+    done
     gh release upload "$tag" "${files[@]}" --repo "$release_repo" --clobber ||
         fail "Could not attach the Linux packages to the $tag draft."
-    printf 'Attached %s Linux files to the %s draft\n' "${#files[@]}" "$tag"
+    printf 'Attached %s Linux files (including versionless aliases) to the %s draft\n' "${#files[@]}" "$tag"
 }
 
 create_draft() {
@@ -158,6 +217,7 @@ create_draft() {
         --jq 'if .isDraft then "draft " + .url else "published " + .url end' 2>/dev/null)" || existing=""
     case "$existing" in
         draft\ *)
+            attach_macos_versionless_alias "$dir" "$tag"
             attach_linux_packages "$dir" "$tag" "$source_commit"
             printf 'Existing GitHub draft, review its attachments: %s\n' "${existing#draft }"
             return 0
@@ -174,6 +234,7 @@ create_draft() {
         fi
         fail "Draft creation did not complete. Release files are available at $dir."
     fi
+    attach_macos_versionless_alias "$dir" "$tag"
     attach_linux_packages "$dir" "$tag" "$source_commit"
     printf 'GitHub release draft: %s\n' "$url"
 }
