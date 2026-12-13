@@ -14,6 +14,7 @@ pub use cwd::CwdRestore;
 use crate::protocol::acp::run_acp_session;
 use crate::protocol::codex::run_codex_session;
 use crate::protocol::jsonrpc::StopScope;
+use crate::protocol::leftover::LeftoverGroups;
 use crate::protocol::owner::ProcessOwner;
 use crate::quota::{QuotaProbeSpec, apply_cached_quota_report, probe_detached};
 use crate::{
@@ -129,6 +130,8 @@ pub struct SessionLaunchSpec {
 pub struct AgentHub {
     next_id: AtomicU64,
     sessions: BTreeMap<LocalSessionId, LiveSession>,
+    /// Process groups of closed sessions whose helpers quitting still stops.
+    leftovers: LeftoverGroups,
     event_tx: Sender<AgentEvent>,
     event_rx: Receiver<AgentEvent>,
 }
@@ -146,6 +149,7 @@ impl AgentHub {
         Self {
             next_id: AtomicU64::new(1),
             sessions: BTreeMap::new(),
+            leftovers: LeftoverGroups::default(),
             event_tx,
             event_rx,
         }
@@ -360,24 +364,29 @@ impl AgentHub {
     ///
     /// Does not wait for anything, also not for an agent that is still starting or restoring
     /// the chat; such a session reports no failure for its killed agent. Processes the agent
-    /// started keep running, as they would after it exits on its own.
+    /// started keep running, as they would after it exits on its own, until
+    /// [`Self::shutdown_all`] stops them.
     pub fn close_session(&mut self, local_id: LocalSessionId) {
         self.close(local_id, StopScope::Agent);
     }
 
     /// Kills every agent subprocess together with the helpers it started for its session
-    /// (called on quit). Shared services that detached from their agent keep running.
+    /// (called on quit), also the helpers of chats closed or parked earlier. Shared services
+    /// that detached from their agent keep running.
     pub fn shutdown_all(&mut self) {
         let ids: Vec<LocalSessionId> = self.sessions.keys().copied().collect();
         for id in ids {
             self.close(id, StopScope::AgentAndHelpers);
         }
+        self.leftovers.kill_all();
     }
 
     fn close(&mut self, local_id: LocalSessionId, scope: StopScope) {
         if let Some(live) = self.sessions.remove(&local_id) {
             let _ = live.cmd_tx.send_blocking(SessionCommand::Close);
-            live.processes.stop(scope);
+            // Also agents of this session that ended earlier may have left helpers behind.
+            let groups = live.processes.stop(scope);
+            self.leftovers.remember(groups);
         }
     }
 

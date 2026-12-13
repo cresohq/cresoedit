@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_channel::{Receiver, Sender};
 
 use super::jsonrpc::{IncomingRpc, JsonRpcProcess, StopScope};
+use super::leftover;
 use crate::{AgentError, AgentEvent, LocalSessionId};
 
 /// Agent processes started for one hub session; cheap to clone and shared with its threads.
@@ -21,6 +22,9 @@ struct Owned {
     /// Set once the session was closed, with what is killed.
     stopped: Option<StopScope>,
     processes: Vec<JsonRpcProcess>,
+    /// Process group of every adopted agent, also of those that ended since: their helpers
+    /// stay in the group.
+    groups: Vec<u32>,
 }
 
 impl ProcessOwner {
@@ -36,20 +40,35 @@ impl ProcessOwner {
         }
         owned.processes.retain(JsonRpcProcess::is_running);
         owned.processes.push(rpc.clone());
+        // Groups of agents that ended without helpers (such as one-off title helpers) are
+        // dropped, so a long session keeps no growing list.
+        owned.groups.retain(|&group| leftover::group_exists(group));
+        if let Some(group) = rpc.process_group()
+            && !owned.groups.contains(&group)
+        {
+            owned.groups.push(group);
+        }
         true
     }
 
     /// Kills every owned process (and their helpers, depending on `scope`) and each one started
     /// later, without waiting for them.
-    pub(crate) fn stop(&self, scope: StopScope) {
-        let processes = {
+    ///
+    /// Returns the process groups of every agent this session started, where helpers the agents
+    /// left behind may still run.
+    pub(crate) fn stop(&self, scope: StopScope) -> Vec<u32> {
+        let (processes, groups) = {
             let mut owned = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             owned.stopped.get_or_insert(scope);
-            std::mem::take(&mut owned.processes)
+            (
+                std::mem::take(&mut owned.processes),
+                std::mem::take(&mut owned.groups),
+            )
         };
         for rpc in processes {
             rpc.abort(scope);
         }
+        groups
     }
 }
 
@@ -102,7 +121,8 @@ mod tests {
         let (first, first_pid) = spawn_sleeper()?;
         assert!(owner.adopt(&first));
 
-        owner.stop(StopScope::Agent);
+        let groups = owner.stop(StopScope::Agent);
+        assert_eq!(groups, vec![first_pid], "the agent leads its own group");
         assert!(first.was_aborted());
         assert!(wait_until_gone(first_pid, Duration::from_secs(2)));
 
@@ -123,7 +143,12 @@ mod tests {
         assert!(owner.adopt(&running));
         let tracked = owner.0.lock().map(|owned| owned.processes.len());
         assert_eq!(tracked.ok(), Some(1));
-        owner.stop(StopScope::AgentAndHelpers);
+        let groups = owner.stop(StopScope::AgentAndHelpers);
+        assert_eq!(
+            groups.len(),
+            1,
+            "an ended agent without helpers leaves no group"
+        );
         Ok(())
     }
 }

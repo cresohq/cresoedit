@@ -122,3 +122,32 @@ fn closing_the_chat_stops_an_agent_that_is_still_connecting()
 -> Result<(), Box<dyn std::error::Error>> {
     stops_a_connecting_agent(AgentHub::close_session, false)
 }
+
+#[test]
+fn quitting_stops_helpers_left_behind_by_a_closed_chat() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let binary = temp.path().join("slow-agent");
+    write_script(&binary, SLOW_STARTING_AGENT)?;
+
+    let mut hub = AgentHub::new();
+    let local_id = spawn_mock_session(&mut hub, temp.path(), ProviderId::Cursor, binary, "")?;
+    let pids = wait_for_pids(temp.path())?;
+    let _cleanup = [pids.agent, pids.helper, pids.service].map(KillOnDrop);
+
+    // Parking or closing the chat stops only the agent.
+    hub.close_session(local_id);
+    assert!(wait_until_gone(pids.agent, Duration::from_millis(1500)));
+    assert!(process_is_running(pids.helper));
+
+    hub.shutdown_all();
+    assert!(
+        wait_until_gone(pids.helper, Duration::from_millis(1500)),
+        "helper {} of the parked agent survived quitting",
+        pids.helper
+    );
+    assert!(
+        process_is_running(pids.service),
+        "a detached shared service was stopped"
+    );
+    Ok(())
+}
