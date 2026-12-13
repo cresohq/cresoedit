@@ -111,6 +111,8 @@ pub(crate) struct JsonRpcProcess {
     next_id: Arc<AtomicU64>,
     /// Set by [`Self::abort`]: the session was closed and no longer reports what happens.
     aborted: Arc<AtomicBool>,
+    /// The process group the child leads (its pid at spawn), which also holds its helpers.
+    group: Option<u32>,
 }
 
 impl JsonRpcProcess {
@@ -139,6 +141,8 @@ impl JsonRpcProcess {
             None => build_command(binary, args, cwd, env_overrides),
         };
         let mut child = cmd.spawn()?;
+        // Both commands above make the child the leader of a new process group.
+        let group = cfg!(unix).then(|| child.id());
         let stdin = child.stdin.take();
         let stdout = child
             .stdout
@@ -185,6 +189,7 @@ impl JsonRpcProcess {
                 pending,
                 next_id: Arc::new(AtomicU64::new(1)),
                 aborted: Arc::new(AtomicBool::new(false)),
+                group,
             },
             incoming_rx,
         ))
@@ -345,6 +350,11 @@ impl JsonRpcProcess {
     #[cfg(test)]
     pub(crate) fn pid(&self) -> Option<u32> {
         self.child.lock().ok()?.as_ref().map(Child::id)
+    }
+
+    /// The process group the agent was started in; its helpers stay in it after the agent ends.
+    pub(crate) const fn process_group(&self) -> Option<u32> {
+        self.group
     }
 
     /// Whether the process was neither reaped nor shut down yet.
