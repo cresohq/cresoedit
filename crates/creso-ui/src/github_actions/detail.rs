@@ -322,6 +322,7 @@ pub(super) fn render_notice(notice: &Notice, cx: &App) -> Div {
         .child(
             div()
                 .flex_1()
+                .min_w_0()
                 .text_sm()
                 .text_color(tone_color(tone, cx))
                 .child(notice.text.clone()),

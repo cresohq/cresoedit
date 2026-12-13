@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use creso_core::{ConfigNotice, LogLevel, WindowSession};
 use gpui_kit::{Context, Subscription, Window};
@@ -231,6 +232,22 @@ impl CresoWorkspace {
             level: StatusLevel::Info,
             message: message.into(),
         });
+        self.status.notice_held_until = None;
+    }
+
+    /// Like [`Self::set_info`], and kept over the format and save messages that follow within a
+    /// few seconds ([`Self::set_format_info`]), so a notice about the work it starts is seen.
+    pub(crate) fn set_held_info(&mut self, message: impl Into<String>) {
+        self.set_info(message);
+        self.status.notice_held_until = super::status_bar::hold::held_until(Instant::now());
+    }
+
+    /// Like [`Self::set_info`] for the result of a format or save, which does not replace a
+    /// notice from [`Self::set_held_info`] while it is held.
+    pub(crate) fn set_format_info(&mut self, message: impl Into<String>) {
+        if !super::status_bar::hold::is_held(self.status.notice_held_until, Instant::now()) {
+            self.set_info(message);
+        }
     }
 
     /// Like [`Self::set_info`] for messages the user did not ask for (a restored project), which
@@ -250,6 +267,7 @@ impl CresoWorkspace {
             level: StatusLevel::Error,
             message: message.into(),
         });
+        self.status.notice_held_until = None;
     }
 
     /// Logs and surfaces a domain error through the status bar (never silent).
