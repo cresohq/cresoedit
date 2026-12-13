@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
+use proptest::strategy::Strategy as _;
+
 use super::{DONT_SHARE_BANNER, SHARE_BANNER};
 use crate::{AppConfig, GitProfile, SCHEMA_VERSION};
 
@@ -240,12 +242,39 @@ fn bare_keys_stay_unquoted() {
     );
 }
 
+#[test]
+fn a_repeated_key_reloads_once() -> Result<(), Box<dyn Error>> {
+    // The minimal failing input of issue #285: loading keeps each key of an action once.
+    let cfg = AppConfig {
+        keybindings: BTreeMap::from([(String::new(), vec!["y-s".into(), "y-s".into()])]),
+        ..AppConfig::default()
+    };
+    let loaded = save_and_reload(&cfg)?;
+    assert_eq!(
+        loaded.keybindings,
+        BTreeMap::from([(String::new(), vec!["y-s".to_owned()])])
+    );
+    Ok(())
+}
+
+/// `keys` without repeats, in their order. Loading drops a repeated key of an action on purpose
+/// (see `config::keybindings`), so a round trip only keeps lists without one.
+fn distinct_in_order(keys: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(keys.len());
+    for key in keys {
+        if !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out
+}
+
 proptest::proptest! {
     #[test]
     fn arbitrary_map_keys_round_trip(
         keys in proptest::collection::btree_map(
             proptest::prelude::any::<String>(),
-            proptest::collection::vec("[a-z]{1,3}-[a-z]", 0..3),
+            proptest::collection::vec("[a-z]{1,3}-[a-z]", 0..3).prop_map(distinct_in_order),
             0..4,
         ),
     ) {
