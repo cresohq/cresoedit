@@ -72,6 +72,7 @@ def merge(catalog, entries):
         + catalog.get("hex_editors", [])
         + catalog.get("tables", [])
         + catalog.get("github_stars", [])
+        + catalog.get("extensions", [])
     }
     # A new version's own package is the macOS one when it is part of this run, so older
     # macOS clients keep finding it.
@@ -85,6 +86,7 @@ def merge(catalog, entries):
         "hex-editor": "hex_editors",
         "tables": "tables",
         "github-stars": "github_stars",
+        "extension": "extensions",
     }
     catalog["releases"] = [
         entry for entry in ordered if entry["manifest"]["kind"] not in separate
@@ -103,7 +105,7 @@ def asset_name(catalog, entry):
     platform = manifest.get("platform")
     published = next(
         item for field in (
-            "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars",
+            "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
         )
         for item in catalog.get(field, [])
         if (item["manifest"]["id"], item["manifest"]["version"]) == (manifest["id"], manifest["version"])

@@ -41,6 +41,18 @@ pub enum ExtensionError {
     Request(serde_json::Error),
     #[error("The extension returned invalid data")]
     InvalidResponse,
+    /// The extension does not support the session API or capabilities this editor needs.
+    #[error("{0}")]
+    Incompatible(String),
+    /// Too many requests are waiting for this extension.
+    #[error("The extension is busy. Try again in a moment")]
+    Busy,
+    /// The request was cancelled before it finished.
+    #[error("The request was cancelled")]
+    Cancelled,
+    /// The session ended. It starts again only after the extension is re-enabled or updated.
+    #[error("The extension stopped. Disable and enable it to start it again")]
+    Stopped,
     #[error("The file changed on disk after it was opened. Use Save As… to keep your changes")]
     Conflict,
     #[error("{0}")]
@@ -89,6 +101,26 @@ enum Program {
     Installed(PathBuf),
     /// Extracted from a managed add-on on first use.
     Managed(Arc<NativeBinary>),
+    /// Multi-purpose package, dispatched through the versioned extension API.
+    Contributions(Arc<NativeBinary>),
+}
+
+impl Extension {
+    pub(crate) const fn sidebar(
+        id: String,
+        name: String,
+        placeholder: String,
+        binary: Arc<NativeBinary>,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            icon: ExtensionIcon::Puzzle,
+            search_placeholder: Some(placeholder),
+            credential_help: None,
+            program: Program::Contributions(binary),
+        }
+    }
 }
 
 /// Discovered packages and validation errors from individual folders.
@@ -180,6 +212,9 @@ impl ExtensionStore {
         // Serialize saves across workspaces so revision checks see earlier edits.
         let _save_guard = matches!(action, Action::Save { .. })
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
+        if let Program::Contributions(binary) = &extension.program {
+            return crate::addons::NativeExtension::documents(binary, action);
+        }
         run(extension, &Request { action, secret })
     }
 
@@ -291,6 +326,7 @@ fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionEr
     let (executable, binary) = match &extension.program {
         Program::Installed(executable) => (executable.clone(), None),
         Program::Managed(binary) => (binary.path()?, Some(binary.as_ref())),
+        Program::Contributions(_) => return Err(ExtensionError::InvalidResponse),
     };
     let mut command = Command::new(&executable);
     if let Some(directory) = executable.parent() {
@@ -312,13 +348,28 @@ fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionEr
 /// Runs `command` with `request` on stdin and decodes its stdout. A command for a managed
 /// executable is spawned through `binary`, which repairs a missing or unusable executable.
 pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
-    mut command: Command,
+    command: Command,
     binary: Option<&NativeBinary>,
     request: &impl serde::Serialize,
     timeout: Duration,
 ) -> Result<T, ExtensionError> {
+    run_bounded_json(command, binary, request, timeout, u64::MAX)
+}
+
+pub(crate) fn run_bounded_json<T: serde::de::DeserializeOwned>(
+    mut command: Command,
+    binary: Option<&NativeBinary>,
+    request: &impl serde::Serialize,
+    timeout: Duration,
+    max_input: u64,
+) -> Result<T, ExtensionError> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, request).map_err(ExtensionError::Request)?;
+    if input.stream_position()? > max_input {
+        return Err(ExtensionError::Provider(
+            "Data exceeds the extension request limit".into(),
+        ));
+    }
     input.rewind()?;
     let mut output = tempfile::tempfile()?;
     command

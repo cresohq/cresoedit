@@ -5,6 +5,7 @@ mod hex_editor;
 mod paged;
 mod panel;
 mod store;
+pub(super) use store::StatusCommand;
 mod tables;
 
 use std::collections::HashMap;
@@ -390,6 +391,7 @@ impl CresoWorkspace {
         self.extensions.error = None;
         self.extensions.request = self.extensions.request.wrapping_add(1);
         let request = self.extensions.request;
+        let generation = self.addon_generation();
         let connecting = secret.is_some();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -409,6 +411,11 @@ impl CresoWorkspace {
                     return;
                 }
                 ws.extensions.busy = false;
+                if ws.addon_generation() != generation {
+                    ws.extensions.error = Some("Extensions changed. Please retry.".into());
+                    cx.notify();
+                    return;
+                }
                 match (operation, result) {
                     (
                         ExtensionRequest::List {

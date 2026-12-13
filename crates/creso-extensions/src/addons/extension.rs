@@ -1,0 +1,213 @@
+//! Dispatch for packages with multiple contributions. No process lives between actions.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use creso_extension_api::extension::{Effect, Envelope, Event, MAX_LABEL, Selection, VERSION};
+use creso_extension_api::protocol::{Action, Response};
+
+use super::{AddonCommand, AddonManifest, AddonRuntime, EditorAccess};
+use crate::editor_api::{CommandEffect, CommandRequest};
+use crate::native_binary::NativeBinary;
+use crate::{Extension, ExtensionError};
+
+/// One shared executable and its manifest-derived activation points.
+#[derive(Debug)]
+pub struct NativeExtension {
+    binary: Arc<NativeBinary>,
+    commands: Vec<AddonCommand>,
+    running: Mutex<()>,
+    sidebar: Option<Extension>,
+}
+
+/// Validated result of a command invocation.
+#[derive(Debug)]
+pub enum CommandOutcome {
+    /// Apply the regular editor permission and document revision checks.
+    Editor(CommandEffect),
+    /// Update the invoking command's status bar button.
+    Status(String),
+}
+
+impl NativeExtension {
+    pub(super) fn runtime(manifest: &AddonManifest, binary: Arc<NativeBinary>) -> AddonRuntime {
+        let sidebar = manifest.document_search.as_ref().map(|placeholder| {
+            Extension::sidebar(
+                manifest.id.clone(),
+                manifest.name.clone(),
+                placeholder.clone(),
+                Arc::clone(&binary),
+            )
+        });
+        AddonRuntime::Extension(Arc::new(Self {
+            binary,
+            commands: manifest.commands.clone(),
+            running: Mutex::new(()),
+            sidebar,
+        }))
+    }
+
+    /// Optional document provider contributed by this package.
+    pub const fn sidebar(&self) -> Option<&Extension> {
+        self.sidebar.as_ref()
+    }
+
+    /// Run one declared command on a background executor.
+    ///
+    /// # Errors
+    /// Fails for missing context, protocol violations, timeouts and process errors.
+    pub fn run(&self, request: &CommandRequest<'_>) -> Result<CommandOutcome, ExtensionError> {
+        let command = self
+            .commands
+            .iter()
+            .find(|item| item.id == request.command)
+            .ok_or(ExtensionError::InvalidResponse)?;
+        let access = command.access.unwrap_or_default();
+        let selection = if access == EditorAccess::None {
+            None
+        } else {
+            let (language, text) = request
+                .language
+                .zip(request.selection)
+                .ok_or(ExtensionError::InvalidResponse)?;
+            if text.len() > 32 * 1024 {
+                return Err(ExtensionError::InvalidResponse);
+            }
+            Some(Selection {
+                language: language.to_owned(),
+                text: text.to_owned(),
+            })
+        };
+        let event = Event::Command {
+            id: command.id.clone(),
+            selection,
+        };
+        // Do not queue obsolete selection snapshots or let repeated clicks flood the executor.
+        let _running = self.running.try_lock().map_err(|_| {
+            ExtensionError::Provider("An extension command is already running".into())
+        })?;
+        let result = invoke(&self.binary, event)?;
+        let effect = match result {
+            Effect::None => CommandEffect::None,
+            Effect::Message { text } if text.len() <= 4096 => CommandEffect::Message { text },
+            Effect::ReplaceSelection { text }
+                if access == EditorAccess::EditSelection && text.len() <= 256 * 1024 =>
+            {
+                CommandEffect::ReplaceSelection { text }
+            }
+            Effect::Status { label }
+                if command.status_label.is_some()
+                    && !label.trim().is_empty()
+                    && label.len() <= MAX_LABEL
+                    && !label.chars().any(char::is_control) =>
+            {
+                return Ok(CommandOutcome::Status(label));
+            }
+            _ => return Err(ExtensionError::InvalidResponse),
+        };
+        Ok(CommandOutcome::Editor(effect))
+    }
+
+    pub(crate) fn documents(
+        binary: &NativeBinary,
+        action: Action,
+    ) -> Result<Response, ExtensionError> {
+        let expected: fn(&Response) -> bool = match &action {
+            Action::List { .. } => |result: &Response| matches!(result, Response::List { .. }),
+            Action::Open { .. } => |result: &Response| matches!(result, Response::Document { .. }),
+            Action::Save { .. } => |result: &Response| matches!(result, Response::Saved { .. }),
+        };
+        match invoke(binary, Event::Documents { action })? {
+            Effect::Documents { response }
+                if expected(&response) && valid_document_response(&response) =>
+            {
+                Ok(response)
+            }
+            _ => Err(ExtensionError::InvalidResponse),
+        }
+    }
+}
+
+fn valid_document_response(response: &Response) -> bool {
+    let field = |text: &str| {
+        !text.trim().is_empty() && text.len() <= 1024 && !text.chars().any(char::is_control)
+    };
+    match response {
+        Response::List { items, .. } => {
+            let mut ids = std::collections::HashSet::new();
+            items.len() <= 256
+                && items
+                    .iter()
+                    .all(|item| field(&item.id) && field(&item.label) && ids.insert(&item.id))
+        }
+        Response::Document {
+            title,
+            language,
+            revision,
+            ..
+        } => field(title) && field(language) && field(revision),
+        Response::Saved { revision } => field(revision),
+        Response::Error { .. } => false,
+    }
+}
+
+fn invoke(binary: &NativeBinary, event: Event) -> Result<Effect, ExtensionError> {
+    let mut command = binary.command()?;
+    command.env_clear();
+    let reply: Envelope<Effect> = crate::host::run_bounded_json(
+        command,
+        Some(binary),
+        &Envelope::new(event),
+        Duration::from_secs(10),
+        creso_extension_api::extension::MAX_BYTES,
+    )?;
+    if reply.api_version != VERSION {
+        return Err(ExtensionError::InvalidResponse);
+    }
+    match reply.payload {
+        Effect::Error { message }
+        | Effect::Documents {
+            response: Response::Error { message, .. },
+        } => {
+            if message.len() > 4096 {
+                return Err(ExtensionError::InvalidResponse);
+            }
+            Err(ExtensionError::Provider(message))
+        }
+        effect => Ok(effect),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{Item, ItemKind};
+
+    #[test]
+    fn listings_are_bounded_and_unambiguous() {
+        let item = Item {
+            id: "guide".into(),
+            label: "Guide".into(),
+            kind: ItemKind::Document,
+        };
+        let valid = |items| {
+            valid_document_response(&Response::List {
+                items,
+                has_more: false,
+            })
+        };
+        assert!(valid(vec![item.clone()]));
+        assert!(!valid(vec![item.clone(), item]));
+        let rows = (0..257)
+            .map(|id| Item {
+                id: id.to_string(),
+                label: "Document".into(),
+                kind: ItemKind::Document,
+            })
+            .collect();
+        assert!(!valid(rows));
+        assert!(!valid_document_response(&Response::Saved {
+            revision: String::new()
+        }));
+    }
+}

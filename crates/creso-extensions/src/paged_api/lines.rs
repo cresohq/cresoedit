@@ -4,7 +4,7 @@ use std::io::{self, BufRead, Read as _};
 
 /// One line read from the extension, or why reading stopped.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Line {
+pub(crate) enum Line {
     /// A complete line without its terminator.
     Complete(Vec<u8>),
     /// The line exceeded the limit before its terminator.
@@ -14,7 +14,7 @@ pub(super) enum Line {
 /// Reads one `\n`-terminated line of at most `max` bytes (without the terminator).
 ///
 /// Returns `Ok(None)` at end of input. A final line without a terminator still counts.
-pub(super) fn read_line(reader: &mut impl BufRead, max: usize) -> io::Result<Option<Line>> {
+pub(crate) fn read_line(reader: &mut impl BufRead, max: usize) -> io::Result<Option<Line>> {
     let mut line = Vec::new();
     let limit = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
     reader.take(limit).read_until(b'\n', &mut line)?;
@@ -32,7 +32,7 @@ pub(super) fn read_line(reader: &mut impl BufRead, max: usize) -> io::Result<Opt
 }
 
 /// Keeps the first `max` bytes of a stream and discards the rest until end of input.
-pub(super) fn drain_keeping_head(mut reader: impl io::Read, max: usize) -> Vec<u8> {
+pub(crate) fn drain_keeping_head(mut reader: impl io::Read, max: usize) -> Vec<u8> {
     let mut head = Vec::new();
     let limit = u64::try_from(max).unwrap_or(u64::MAX);
     if (&mut reader).take(limit).read_to_end(&mut head).is_err() {

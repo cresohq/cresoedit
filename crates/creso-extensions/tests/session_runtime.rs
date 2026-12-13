@@ -1,0 +1,341 @@
+//! Session lifecycle tests against a deliberately faulty extension (`tests/support/fake_session.rs`).
+#![cfg(unix)]
+
+use std::error::Error;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use creso_extensions::ExtensionError;
+use creso_extensions::session::{
+    CallOptions, Session, SessionConfig, SessionEnd, SessionKey, SessionProgram, SessionRegistry,
+};
+use serde_json::{Value, json};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn program() -> Result<SessionProgram, Box<dyn Error>> {
+    let bytes = std::fs::read(env!("CARGO_BIN_EXE_creso-fake-session-extension"))?;
+    Ok(SessionProgram::from_binary(bytes))
+}
+
+fn config(purpose: &str) -> SessionConfig {
+    SessionConfig {
+        required: vec!["echo".into()],
+        optional: vec!["files".into(), "agents".into()],
+        handshake_timeout: Duration::from_secs(10),
+        close_grace: Duration::from_millis(300),
+        ..SessionConfig::new(purpose)
+    }
+}
+
+fn start(purpose: &str) -> Result<Session, Box<dyn Error>> {
+    Ok(Session::start(&program()?, &config(purpose))?)
+}
+
+const fn soon() -> CallOptions {
+    CallOptions::within(Duration::from_secs(5))
+}
+
+/// Whether the process is gone and reaped. Only Linux exposes this without extra crates.
+fn reaped(process_id: u32) -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let path = format!("/proc/{process_id}");
+    while std::path::Path::new(&path).exists() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+#[test]
+fn negotiates_and_answers_with_handles_and_revisions() -> TestResult {
+    let session = start("documents")?;
+    assert_eq!(session.capabilities(), ["echo", "files"]);
+    assert!(session.supports("files") && !session.supports("agents"));
+    let resource = session.open_handle()?;
+    let handle = resource.handle();
+    let options = CallOptions {
+        handle: Some(handle),
+        revision: Some(4),
+        ..soon()
+    };
+    let call = session.call("echo", json!({"q": 1}), options)?;
+    assert_eq!(call.revision(), Some(4));
+    assert_eq!(
+        call.wait()?,
+        json!({"params": {"q": 1}, "handle": handle, "revision": 4})
+    );
+    drop(resource);
+    assert_eq!(
+        session.request("released", Value::Null, soon())?,
+        json!([handle])
+    );
+    assert!(session.call("echo", Value::Null, options).is_err());
+    assert!(matches!(
+        session.request("missing", Value::Null, soon()),
+        Err(ExtensionError::Provider(message)) if message == "unknown method"
+    ));
+    assert!(session.call("Bad Name", Value::Null, soon()).is_err());
+    assert!(
+        session
+            .call("echo", Value::Null, CallOptions::within(Duration::ZERO))
+            .is_err()
+    );
+    let process_id = session.process_id();
+    session.shutdown();
+    assert_eq!(session.end_reason(), Some(SessionEnd::Shutdown));
+    assert!(matches!(
+        session.request("echo", Value::Null, soon()),
+        Err(ExtensionError::Stopped)
+    ));
+    assert!(reaped(process_id));
+    Ok(())
+}
+
+#[test]
+fn rejects_incompatible_and_broken_handshakes() -> TestResult {
+    let program = program()?;
+    let fails = |config: SessionConfig| Session::start(&program, &config).err();
+    assert!(matches!(
+        fails(config("fault.bad-version")),
+        Some(ExtensionError::Incompatible(_))
+    ));
+    assert!(matches!(
+        fails(config("fault.extra-capability")),
+        Some(ExtensionError::InvalidResponse)
+    ));
+    assert!(matches!(
+        fails(config("fault.request-first")),
+        Some(ExtensionError::InvalidResponse)
+    ));
+    assert!(matches!(
+        fails(config("fault.exit")),
+        Some(ExtensionError::Exit(_) | ExtensionError::Stopped)
+    ));
+    let missing = SessionConfig {
+        required: vec!["echo".into(), "agents".into()],
+        optional: vec!["files".into()],
+        ..config("documents")
+    };
+    assert!(
+        matches!(fails(missing), Some(ExtensionError::Incompatible(message)) if message.contains("agents"))
+    );
+    let silent = SessionConfig {
+        handshake_timeout: Duration::from_millis(300),
+        ..config("fault.silent")
+    };
+    let started = Instant::now();
+    assert!(matches!(fails(silent), Some(ExtensionError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let duplicate = SessionConfig {
+        optional: vec!["echo".into()],
+        ..config("documents")
+    };
+    assert!(matches!(
+        fails(duplicate),
+        Some(ExtensionError::Provider(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn deadlines_and_cancellation_keep_the_session_usable() -> TestResult {
+    let session = start("documents")?;
+    let started = Instant::now();
+    let timeout = session.request(
+        "wait",
+        Value::Null,
+        CallOptions::within(Duration::from_millis(200)),
+    );
+    assert!(matches!(timeout, Err(ExtensionError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    // The extension answered the cancelled `wait` late; that answer is ignored.
+    assert_eq!(
+        session.request("echo", json!(1), soon())?.get("params"),
+        Some(&json!(1))
+    );
+
+    session.call("wait", Value::Null, soon())?.cancel();
+    assert_eq!(
+        session.request("echo", json!(2), soon())?.get("params"),
+        Some(&json!(2))
+    );
+
+    let stubborn = session.request(
+        "stubborn",
+        json!(300),
+        CallOptions::within(Duration::from_millis(50)),
+    );
+    assert!(matches!(stubborn, Err(ExtensionError::Timeout)));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        session.request("echo", json!(3), soon())?.get("params"),
+        Some(&json!(3))
+    );
+    assert!(session.is_running());
+    assert_eq!(session.waiting(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_crash_fails_waiting_requests_and_is_not_restarted() -> TestResult {
+    let session = start("documents")?;
+    // Requests run in order: `crash` aborts the process while `wait` is still queued.
+    let crash = session.call("crash", Value::Null, soon())?;
+    let waiting = session.call(
+        "wait",
+        Value::Null,
+        CallOptions::within(Duration::from_secs(20)),
+    )?;
+    let started = Instant::now();
+    assert!(crash.wait().is_err());
+    assert!(matches!(
+        waiting.wait(),
+        Err(ExtensionError::Exit(_) | ExtensionError::Stopped)
+    ));
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(matches!(session.end_reason(), Some(SessionEnd::Exited(_))));
+    assert!(session.request("echo", Value::Null, soon()).is_err());
+    assert!(reaped(session.process_id()));
+    Ok(())
+}
+
+#[test]
+fn protocol_violations_stop_the_process() -> TestResult {
+    for method in ["garbage", "unknown-id", "huge-error"] {
+        let session = start("documents")?;
+        let _ = session.request(method, Value::Null, soon());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while session.is_running() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            matches!(session.end_reason(), Some(SessionEnd::Violation(_))),
+            "{method}: {:?}",
+            session.end_reason()
+        );
+        assert!(reaped(session.process_id()), "{method}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_extension_that_stops_reading_makes_the_host_busy_not_blocked() -> TestResult {
+    let config = SessionConfig {
+        max_pending: 10_000,
+        queue: 4,
+        ..config("documents")
+    };
+    let session = Session::start(&program()?, &config)?;
+    let mut held = vec![session.call(
+        "stuck",
+        Value::Null,
+        CallOptions::within(Duration::from_secs(60)),
+    )?];
+    let payload = Value::from("x".repeat(64 * 1024));
+    let started = Instant::now();
+    let busy = loop {
+        match session.call(
+            "echo",
+            payload.clone(),
+            CallOptions::within(Duration::from_secs(60)),
+        ) {
+            Ok(call) => held.push(call),
+            Err(error) => break error,
+        }
+        if held.len() > 5000 {
+            return Err("the outgoing queue never filled".into());
+        }
+    };
+    assert!(matches!(busy, ExtensionError::Busy), "{busy}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    // Shutting down kills the process after the grace period although it reads nothing.
+    let started = Instant::now();
+    session.shutdown();
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let last = held.pop().ok_or("no request")?;
+    assert!(matches!(last.wait(), Err(ExtensionError::Stopped)));
+    assert!(reaped(session.process_id()));
+    Ok(())
+}
+
+#[test]
+fn uncollected_answers_never_block_other_requests() -> TestResult {
+    let session = start("documents")?;
+    let held = (0..40)
+        .map(|index| session.call("echo", json!(index), soon()))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(
+        session
+            .request("echo", json!("next"), soon())?
+            .get("params"),
+        Some(&json!("next"))
+    );
+    for (index, call) in held.into_iter().enumerate() {
+        assert_eq!(call.wait()?.get("params"), Some(&json!(index)));
+    }
+    Ok(())
+}
+
+#[test]
+fn the_registry_shares_sessions_until_the_last_owner_leaves() -> TestResult {
+    let program = program()?;
+    let registry = SessionRegistry::default();
+    let starts = AtomicUsize::new(0);
+    let start = || {
+        starts.fetch_add(1, Ordering::SeqCst);
+        Session::start(&program, &config("documents"))
+    };
+    let key = SessionKey {
+        window: 1,
+        extension_id: "test.fake".into(),
+        purpose: "documents".into(),
+    };
+    let first = registry.acquire(&key, start)?;
+    let second = registry.acquire(&key, start)?;
+    assert!(Arc::ptr_eq(&first, &second));
+    let other_window = registry.acquire(
+        &SessionKey {
+            window: 2,
+            ..key.clone()
+        },
+        start,
+    )?;
+    assert_eq!((starts.load(Ordering::SeqCst), registry.running()), (2, 2));
+    let process_id = first.process_id();
+    drop(first);
+    assert!(second.is_running());
+    drop(second);
+    assert!(reaped(process_id));
+    let third = registry.acquire(&key, start)?;
+    assert_ne!(third.process_id(), process_id);
+
+    // A crash keeps the key failed instead of starting the extension again for every caller,
+    // also after the owner dropped the crashed session.
+    let _ = third.request("crash", Value::Null, soon());
+    drop(third);
+    assert!(matches!(
+        registry.acquire(&key, start),
+        Err(ExtensionError::Stopped)
+    ));
+    assert_eq!(starts.load(Ordering::SeqCst), 3);
+
+    registry.stop_extension("test.fake");
+    assert!(matches!(
+        other_window.end_reason(),
+        Some(SessionEnd::Disabled)
+    ));
+    assert!(reaped(other_window.process_id()));
+    let restarted = registry.acquire(&key, start)?;
+    assert!(restarted.is_running());
+    registry.close_window(1);
+    assert_eq!(restarted.end_reason(), Some(SessionEnd::Shutdown));
+    assert_eq!(registry.running(), 0);
+    Ok(())
+}
