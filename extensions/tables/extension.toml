@@ -1,0 +1,6 @@
+id = "creso.tables"
+name = "Creso Tables"
+description = "Browse and edit CSV and TSV files in a table: sort, filter, search, add and delete rows and columns, with undo and the text editor one click away."
+version = "1.0.0"
+api_version = 1
+kind = "tables"

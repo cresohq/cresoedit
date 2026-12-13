@@ -4,6 +4,7 @@ mod hex_editor;
 mod paged;
 mod panel;
 mod store;
+mod tables;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -96,6 +97,8 @@ pub(super) struct ExtensionSidebar {
     pub(super) videos: super::video_view::VideoTabs,
     /// Hex tabs, turned on by the Hex Editor extension.
     pub(super) hex: super::hex_view::HexTabs,
+    /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
+    pub(super) tables: super::table_view::TableTabs,
 }
 
 impl ExtensionSidebar {
@@ -136,6 +139,7 @@ impl ExtensionSidebar {
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
             hex: super::hex_view::HexTabs::default(),
+            tables: super::table_view::TableTabs::default(),
         }
     }
 
@@ -638,6 +642,7 @@ impl CresoWorkspace {
         self.extensions.pdf.remove(doc_id);
         self.extensions.videos.remove(doc_id);
         self.extensions.hex.remove(doc_id);
+        self.extensions.tables.remove(doc_id);
     }
 
     /// The file of a video tab changed on disk: the tab starts over.

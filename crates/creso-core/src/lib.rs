@@ -33,6 +33,7 @@ pub mod paths;
 pub mod prompt_skills;
 pub mod remote_settings;
 pub mod search_path;
+pub mod table;
 pub mod theme;
 pub use font::resolve_mono_font;
 pub mod line_ops;

@@ -526,6 +526,7 @@ impl CresoWorkspace {
         if self.sync_markdown_previews_for_source(id, cx) {
             cx.notify();
         }
+        super::table_view::text_replaced(self, id, cx);
     }
 
     /// Puts the document's new text (read from disk) into its editor without edit events.

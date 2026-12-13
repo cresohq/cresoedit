@@ -71,6 +71,30 @@ itself is built into CresoEdit, so it runs no code of its own. Without the exten
 binary file shows a hint in the status bar with a link to it; nothing is installed for you. The
 catalog lists it in its own signed `hex_editors` field so older CresoEdit clients skip it.
 
+## Install Creso Tables
+
+Install **Creso Tables** under **Extensions** (search for `csv`). To try a build of your own, run
+`./scripts/package-tables.sh`, then choose the ZIP from `target/addons` under
+**Extensions → Install ZIP…**. CSV and TSV files (`.csv`, `.tsv`, `.tab`) then open as a table;
+**Edit as Text** in the toolbar and **Tables: Toggle Table View** in the command palette switch
+between the table and the text editor for that tab. Both show the same text, including unsaved
+changes.
+
+The delimiter (comma, semicolon, tab, or pipe) is detected and can be changed in the toolbar, as
+can whether the first row names the columns. Arrow keys, Page Up and Page Down, Home and End, Tab
+and Shift+Tab move between cells (Shift selects), Enter or F2 edits a cell, typing replaces it,
+and Backspace or Delete clears the selection. ⌘C copies the selected cells as tab-separated
+text, ⌘X cuts, ⌘V pastes a block (one value fills the selection), ⌘Z and ⌘⇧Z undo and redo, and
+⌘F finds a cell. The toolbar adds and deletes rows and columns, sorts by the active column (one
+undo step), and filters the rows; hidden rows stay in the file. Cell values are kept as written
+(leading zeros, long numbers, and formula-like text are never converted), quotes are added only
+where a value needs them, and the file keeps its encoding and line endings when saved.
+
+Creso Tables is a `tables` extension: the package holds only `extension.toml`, and the table view
+is built into CresoEdit, so it runs no code of its own. Without the extension, CSV and TSV files
+open in the text editor as before. The catalog lists it in its own signed `tables` field so older
+CresoEdit clients skip it.
+
 ## Install Joplin
 
 Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.

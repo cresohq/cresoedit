@@ -217,6 +217,13 @@ const HEX_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     execute: crate::workspace::hex_view::open_active_file,
 }];
 
+/// Commands offered only while the Creso Tables extension is installed and enabled.
+const TABLE_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: "Tables: Toggle Table View",
+    keywords: "csv tsv grid spreadsheet text delimited",
+    execute: crate::workspace::table_view::show_table_for_active,
+}];
+
 /// Commands that only exist on macOS.
 const MACOS_COMMANDS: &[PaletteCommand] = &[
     PaletteCommand {
@@ -282,9 +289,11 @@ pub(crate) fn workspace_commands(
     query: &str,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
     let hex_editor = crate::workspace::hex_view::editor_enabled(workspace);
+    let tables = crate::workspace::table_view::tables_enabled(workspace);
     Some(
         matching_commands(query, &workspace.config)?
-            .chain(matching_hex_commands(query, hex_editor)),
+            .chain(matching_hex_commands(query, hex_editor))
+            .chain(matching_extension_commands(query, TABLE_COMMANDS, tables)),
     )
 }
 
@@ -293,8 +302,26 @@ pub(crate) fn matching_hex_commands(
     query: &str,
     hex_editor: bool,
 ) -> impl Iterator<Item = &'static PaletteCommand> {
-    let filter = command_filter(query).filter(|_| hex_editor);
-    HEX_COMMANDS.iter().filter(move |command| {
+    matching_extension_commands(query, HEX_COMMANDS, hex_editor)
+}
+
+/// The Creso Tables commands matching `query` (none while the extension is off).
+#[cfg(test)]
+pub(crate) fn matching_table_commands(
+    query: &str,
+    tables: bool,
+) -> impl Iterator<Item = &'static PaletteCommand> {
+    matching_extension_commands(query, TABLE_COMMANDS, tables)
+}
+
+/// The commands of an extension matching `query` (none while it is off).
+fn matching_extension_commands(
+    query: &str,
+    commands: &'static [PaletteCommand],
+    enabled: bool,
+) -> impl Iterator<Item = &'static PaletteCommand> {
+    let filter = command_filter(query).filter(|_| enabled);
+    commands.iter().filter(move |command| {
         filter
             .as_ref()
             .is_some_and(|filter| command.matches(filter))

@@ -11,7 +11,10 @@ use super::geometry::{FONT_SIZE, PADDING_X, ROW_HEIGHT};
 use super::marks::{Mark, Marks};
 
 /// Measures one monospace character of `family` at the rows' font size.
-pub(super) fn measure_char_width(window: &Window, family: &SharedString) -> Option<f32> {
+pub(in crate::workspace) fn measure_char_width(
+    window: &Window,
+    family: &SharedString,
+) -> Option<f32> {
     const SAMPLE: &str = "0000000000";
     let run = gpui_kit::TextRun {
         len: SAMPLE.len(),

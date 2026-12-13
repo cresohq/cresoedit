@@ -26,6 +26,7 @@ use creso_core::hex::{
 };
 use gpui_kit::{App, Context, EventEmitter, FocusHandle, Focusable, SharedString};
 
+pub(in crate::workspace) use rows::measure_char_width;
 pub(crate) use tabs::HexTabs;
 pub(crate) use workspace::{
     attach_viewer_tab, dismiss_notice, editor_enabled, on_open_as_hex, open_active_file,

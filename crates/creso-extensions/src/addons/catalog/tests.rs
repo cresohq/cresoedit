@@ -286,6 +286,32 @@ fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
 }
 
 #[test]
+fn reads_the_tables_extension_from_its_own_list_only() -> Result<(), AddonError> {
+    let digest = "ce".repeat(32);
+    let tables = json!({
+        "manifest": {
+            "id": "creso.tables",
+            "name": "Creso Tables",
+            "description": "",
+            "version": "1.0.0",
+            "api_version": 1,
+            "kind": "tables"
+        },
+        "sha256": digest
+    });
+    let payload = json!({"schema": 1, "releases": [], "tables": [&tables]});
+    let found = releases(&payload)?;
+    assert!(
+        found
+            .iter()
+            .any(|entry| entry.manifest.id == "creso.tables")
+    );
+    let misplaced = check(&json!({"schema": 1, "releases": [tables]}), MAC)?;
+    assert!(misplaced.releases.is_empty());
+    Ok(())
+}
+
+#[test]
 fn download_timeout_grows_with_the_package_limit() {
     assert_eq!(super::download_timeout(0), super::BASE_TIMEOUT);
     assert_eq!(

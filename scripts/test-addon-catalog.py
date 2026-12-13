@@ -60,6 +60,20 @@ def hex_editor(version="1.0.0"):
     }
 
 
+def tables(version="1.0.0"):
+    return {
+        "manifest": {
+            "id": "creso.tables",
+            "name": "Creso Tables",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "tables",
+        },
+        "sha256": "f" * 64,
+    }
+
+
 def empty():
     return {"schema": 1, "releases": []}
 
@@ -123,6 +137,16 @@ class MergeTests(unittest.TestCase):
         again = signer["merge"](copy.deepcopy(catalog), [hex_editor("1.0.1")])
         self.assertEqual(len(again["hex_editors"]), 2)
         self.assertEqual(signer["asset_name"](again, hex_editor("1.0.1")), "creso.hex-editor-1.0.1.zip")
+
+    def test_tables_live_in_their_own_list(self):
+        catalog = signer["merge"](empty(), [tables(), hex_editor(), language()])
+        [entry] = catalog["tables"]
+        self.assertEqual(entry["manifest"]["kind"], "tables")
+        self.assertEqual([item["manifest"]["id"] for item in catalog["releases"]], ["creso.language-rust"])
+        again = signer["merge"](copy.deepcopy(catalog), [tables("1.0.1")])
+        self.assertEqual(len(again["tables"]), 2)
+        self.assertEqual(len(again["hex_editors"]), 1)
+        self.assertEqual(signer["asset_name"](again, tables("1.0.1")), "creso.tables-1.0.1.zip")
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [
@@ -211,6 +235,15 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(package_file.namelist(), ["extension.toml"])
             with self.assertRaisesRegex(ValueError, "only extension.toml"):
                 packager["package"](manifest, None, root / "out" / archive.name, root / "other")
+
+    def test_tables_packages_hold_only_the_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = SCRIPTS.parent / "extensions/tables/extension.toml"
+            archive = packager["package"](manifest, None, None, root / "out")
+            self.assertEqual(archive.name, "creso.tables-1.0.0.zip")
+            with zipfile.ZipFile(archive) as package_file:
+                self.assertEqual(package_file.namelist(), ["extension.toml"])
 
 
 if __name__ == "__main__":

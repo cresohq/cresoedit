@@ -7,13 +7,15 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX, host_platform,
-    valid_id, valid_platform, valid_segment,
+    AddonError, COLOR_PICKER, EDIT_COLOR, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX, TABLES,
+    host_platform, valid_id, valid_platform, valid_segment,
 };
 use crate::{color_api, editor_api};
 
 /// Editor API of the `hex-editor` kind (the host implements the editor).
 pub(super) const HEX_EDITOR_API: u32 = 1;
+/// API of the `tables` kind (the host implements the table view).
+pub(super) const TABLES_API: u32 = 1;
 /// Largest package for every kind except `paged-document`.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Largest `paged-document` package (the viewer links its engine statically).
@@ -37,6 +39,8 @@ pub enum AddonKind {
     PagedDocument,
     /// Turns on the built-in hex editor; the package holds only its manifest.
     HexEditor,
+    /// Turns on the built-in table view for CSV and TSV; the package holds only its manifest.
+    Tables,
 }
 
 impl AddonKind {
@@ -199,6 +203,7 @@ impl AddonManifest {
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
             AddonKind::HexEditor => HEX_EDITOR_API,
+            AddonKind::Tables => TABLES_API,
         }
     }
 
@@ -256,6 +261,23 @@ impl AddonManifest {
         Ok(())
     }
 
+    /// Kinds whose IDs are fixed (or prefixed) must use them, and only they may.
+    fn validate_reserved_ids(&self) -> Result<(), AddonError> {
+        if (self.kind == AddonKind::Language) != self.id.starts_with(LANGUAGE_PREFIX) {
+            return Err(AddonError::Invalid("invalid language extension ID"));
+        }
+        if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
+            return Err(AddonError::Invalid("invalid document provider ID"));
+        }
+        if (self.kind == AddonKind::HexEditor) != (self.id == HEX_EDITOR) {
+            return Err(AddonError::Invalid("invalid hex editor ID"));
+        }
+        if (self.kind == AddonKind::Tables) != (self.id == TABLES) {
+            return Err(AddonError::Invalid("invalid tables ID"));
+        }
+        Ok(())
+    }
+
     pub(super) fn validate(&self) -> Result<(), AddonError> {
         let mut command_ids = HashSet::new();
         if !valid_id(&self.id)
@@ -272,15 +294,7 @@ impl AddonManifest {
         {
             return Err(AddonError::Invalid("invalid add-on metadata"));
         }
-        if (self.kind == AddonKind::Language) != self.id.starts_with(LANGUAGE_PREFIX) {
-            return Err(AddonError::Invalid("invalid language extension ID"));
-        }
-        if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
-            return Err(AddonError::Invalid("invalid document provider ID"));
-        }
-        if (self.kind == AddonKind::HexEditor) != (self.id == HEX_EDITOR) {
-            return Err(AddonError::Invalid("invalid hex editor ID"));
-        }
+        self.validate_reserved_ids()?;
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
             return Err(AddonError::Invalid("image formats require an image tool"));
         }
@@ -326,6 +340,13 @@ impl AddonManifest {
                     || self.editor_access != EditorAccess::None =>
             {
                 Err(AddonError::Invalid("invalid hex editor extension"))
+            }
+            AddonKind::Tables
+                if self.platform.is_some()
+                    || !self.commands.is_empty()
+                    || self.editor_access != EditorAccess::None =>
+            {
+                Err(AddonError::Invalid("invalid tables extension"))
             }
             AddonKind::Editor
                 if self.id == COLOR_PICKER

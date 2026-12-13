@@ -199,6 +199,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if super::table_view::undo_in_grid(self, false, window, cx) {
+            return;
+        }
         if let Some(doc_id) = self.active_focused_doc_id()
             && let Some(slot) = self.editors.get(&doc_id)
             && !slot.state.read(cx).focus_handle(cx).is_focused(window)
@@ -214,6 +217,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if super::table_view::undo_in_grid(self, true, window, cx) {
+            return;
+        }
         if let Some(doc_id) = self.active_focused_doc_id()
             && let Some(slot) = self.editors.get(&doc_id)
             && !slot.state.read(cx).focus_handle(cx).is_focused(window)

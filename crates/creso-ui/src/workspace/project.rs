@@ -144,6 +144,7 @@ impl CresoWorkspace {
         self.extensions.pdf.clear();
         self.extensions.videos.clear();
         self.extensions.hex.clear();
+        self.extensions.tables.clear();
         self.markdown_previews.clear();
         self.tabs.clear();
         self.layout = SplitTree::new();

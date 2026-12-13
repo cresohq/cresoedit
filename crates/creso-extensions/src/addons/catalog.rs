@@ -161,6 +161,9 @@ struct Catalog {
     // Added with the Hex Editor extension; older builds ignore it.
     #[serde(default)]
     hex_editors: Vec<Value>,
+    // Added with the Creso Tables extension; older builds ignore it.
+    #[serde(default)]
+    tables: Vec<Value>,
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -284,6 +287,7 @@ fn verify(
         (catalog.image_tools, Some(AddonKind::ImageTool)),
         (catalog.paged_documents, Some(AddonKind::PagedDocument)),
         (catalog.hex_editors, Some(AddonKind::HexEditor)),
+        (catalog.tables, Some(AddonKind::Tables)),
     ];
     for (list, kind) in lists {
         for value in list {
@@ -350,7 +354,10 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
     let allowed = kind.map_or(
         !matches!(
             found,
-            AddonKind::ImageTool | AddonKind::PagedDocument | AddonKind::HexEditor
+            AddonKind::ImageTool
+                | AddonKind::PagedDocument
+                | AddonKind::HexEditor
+                | AddonKind::Tables
         ),
         |kind| found == kind,
     );
