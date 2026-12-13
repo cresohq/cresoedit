@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use creso_agents::is_usage_limit_error;
+
 /// Shortest wait before retrying, even when a reset time is about to pass.
 const MIN_RETRY_SECS: u64 = 60;
 /// Margin after a reported usage reset before trying again.
@@ -42,18 +44,9 @@ pub fn classify_failure(message: &str) -> FailureKind {
             .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|token| token == code)
     };
-    if code("429")
-        || any(&[
-            "usage limit",
-            "rate limit",
-            "rate_limit",
-            "quota exceeded",
-            "exceeded your quota",
-            "too many requests",
-            "limit reached",
-            "out of credits",
-        ])
-    {
+    // Same detection as ordinary chats, so every CLI's wording (e.g. Claude's "You've hit your
+    // limit") counts.
+    if is_usage_limit_error(message) {
         FailureKind::UsageLimit
     } else if code("401")
         || any(&[
@@ -150,6 +143,10 @@ mod tests {
         );
         assert_eq!(
             classify_failure("HTTP 429 Too Many Requests"),
+            FailureKind::UsageLimit
+        );
+        assert_eq!(
+            classify_failure("You've hit your limit · resets 5pm (Europe/Berlin)"),
             FailureKind::UsageLimit
         );
         assert_eq!(

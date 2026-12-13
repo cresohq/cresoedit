@@ -6,9 +6,9 @@ use std::time::Duration;
 use creso_pilot::{
     ChatStart, FailureKind, IssueResult, ManualTestOp, PilotAction, PilotEvent, PilotProvider,
     PilotSettings, PilotState, PromptContext, ProviderAvailability, ProviderBlock, QueueEntry,
-    QueueLoadFailure, ResultKind, StopReason, chat_title, classify_failure, config_with_thinking,
-    first_available, issue_branch_name, keeps_chat, queue_stop_reason, retry_delay,
-    send_desktop_notification, unavailable_providers, worktree_path,
+    QueueLoadFailure, ResultKind, StopReason, TurnVerdict, chat_title, classify_failure,
+    config_with_thinking, first_available, issue_branch_name, keeps_chat, queue_stop_reason,
+    retry_delay, send_desktop_notification, unavailable_providers, worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -397,13 +397,16 @@ impl PilotProject {
         let Some(run) = self.current.as_mut() else {
             return;
         };
-        if end.ok {
+        let TurnVerdict::Failed {
+            kind,
+            message,
+            limited_until,
+        } = super::chat_start::turn_verdict(&end)
+        else {
             run.final_text = end.final_text;
             self.dispatch(PilotEvent::AgentFinished, cx);
             return;
-        }
-        let message = end.error.unwrap_or_default();
-        let kind = classify_failure(&message);
+        };
         let chat_id = run.chat_id.take();
         // The failed provider may still be busy: stop it before the next one takes over.
         if let Some(chat_id) = chat_id.as_deref() {
@@ -420,7 +423,7 @@ impl PilotProject {
             *slot = chat_id.filter(|_| keeps_chat(kind));
         }
         if let Some(slot) = run.availability.get_mut(index) {
-            *slot = match (kind, end.limited_until) {
+            *slot = match (kind, limited_until) {
                 (FailureKind::UsageLimit, Some(until)) => ProviderAvailability::LimitedUntil(until),
                 _ => ProviderAvailability::Unavailable,
             };
