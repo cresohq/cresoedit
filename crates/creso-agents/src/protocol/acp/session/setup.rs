@@ -94,18 +94,7 @@ pub(super) fn initialize_acp_session(
         .unwrap_or_else(|| String::from("default"));
 
     let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
-    let oneshot_model = spec
-        .oneshot_text
-        .then(|| oneshot_model_choice(spec.provider, spec.initial_model.as_deref(), &models))
-        .flatten();
-    if let Some(initial_model) = oneshot_model.as_deref().or_else(|| {
-        spec.initial_model
-            .as_deref()
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-    }) {
-        apply_acp_initial_model(&remote_session_id, rpc, &mut config_options, initial_model);
-    }
+    apply_acp_initial_model(&remote_session_id, rpc, &mut config_options, &models, spec);
     apply_acp_initial_config(
         &remote_session_id,
         rpc,
@@ -174,8 +163,21 @@ fn apply_acp_initial_model(
     remote_session_id: &str,
     rpc: &JsonRpcProcess,
     config_options: &mut Vec<ConfigOption>,
-    wanted_model: &str,
+    models: &[ModelInfo],
+    spec: &SessionLaunchSpec,
 ) {
+    let oneshot_model = spec
+        .oneshot_text
+        .then(|| oneshot_model_choice(spec.provider, spec.initial_model.as_deref(), models))
+        .flatten();
+    let Some(wanted_model) = oneshot_model.as_deref().or_else(|| {
+        spec.initial_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+    }) else {
+        return;
+    };
     let Some(opt_idx) = config_options
         .iter()
         .position(ConfigOption::is_model_option)
@@ -188,11 +190,14 @@ fn apply_acp_initial_model(
     if model_opt.current_value == wanted_model {
         return;
     }
+    // Saved routines can use an ID from availableModels (e.g. Antigravity's model
+    // plus thinking level) even when the chat selector lists only base models.
     if !model_opt.choices.is_empty()
         && !model_opt
             .choices
             .iter()
             .any(|choice| choice.value == wanted_model)
+        && !models.iter().any(|model| model.id == wanted_model)
     {
         return;
     }
