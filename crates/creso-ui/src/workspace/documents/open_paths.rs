@@ -11,7 +11,8 @@ use tracing::error;
 use crate::launch::new_files;
 use crate::unsaved_backups::{Adopted, UnsavedBackups};
 use crate::workspace::CresoWorkspace;
-use crate::workspace::custom_editor::workspace as custom_editor;
+use crate::workspace::custom_editor::binary::open_binary_file;
+use crate::workspace::custom_editor::workspace::{self as custom_editor, Load};
 use crate::workspace::session::{RestoredTabs, editor_state};
 
 /// A tab to open: a file from disk, or an unsaved buffer from a backup.
@@ -171,8 +172,7 @@ pub(in crate::workspace) fn open_paths(
                     }
                     Err(err) => {
                         let path = item.path.unwrap_or_default();
-                        if crate::workspace::hex_view::open_binary_file(ws, &path, &err, window, cx)
-                        {
+                        if open_binary_file(ws, &path, &err, Load::OPEN, window, cx) {
                             continue;
                         }
                         error!(?path, ?err, "Failed to load file");
@@ -228,7 +228,7 @@ fn place_launch_file(
         custom_editor::default_for(ws, path).map(|choice| (path.to_path_buf(), choice))
     });
     if let Some((path, choice)) = custom {
-        custom_editor::load_tab(ws, path, choice, custom_editor::Load::OPEN, window, cx);
+        custom_editor::load_tab(path, choice, Load::OPEN, window, cx);
         return None;
     }
     Some(ws.register_doc_in_focused_pane(doc, true, false, window, cx))

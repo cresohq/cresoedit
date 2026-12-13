@@ -39,7 +39,6 @@ mod git_remote;
 mod git_selection;
 mod git_submodules;
 mod git_worktree;
-pub(crate) mod hex_view;
 mod image_tools;
 mod image_viewer;
 pub(crate) mod input_history;
@@ -49,6 +48,7 @@ pub(crate) use lifecycle::StartupNotice;
 pub(crate) use session::editor_state;
 pub(crate) mod markdown_preview;
 mod modals;
+mod mono_width;
 pub(crate) mod navigation;
 mod path_clipboard;
 pub(crate) mod pdf_view;
@@ -112,8 +112,9 @@ enum StatusLevel {
     Crash,
     /// Part or all of `config.toml` was not used at launch; offers to open the file.
     Config,
-    /// A binary file could not open as text while the Hex Editor extension is off; links to it.
-    HexHint,
+    /// A binary file could not open as text and no extension editor takes it; links to the Hex
+    /// Editor extension.
+    BinaryHint,
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.

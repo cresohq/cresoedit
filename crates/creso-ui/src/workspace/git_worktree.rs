@@ -573,7 +573,7 @@ impl CresoWorkspace {
         // Capture before `loaded` moves into reconcile — raster previews keep an empty rope, so
         // `text_changed` is often false even when pixels changed.
         let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
-        let (is_pdf, is_video, is_hex) = (doc.is_pdf(), doc.is_video(), doc.is_hex());
+        let (is_pdf, is_video) = (doc.is_pdf(), doc.is_video());
         let is_workbook = doc.is_workbook();
         let is_custom = doc.is_custom();
         match reconcile_reload(doc, path, loaded) {
@@ -592,9 +592,6 @@ impl CresoWorkspace {
                 if is_video {
                     self.reload_video_from_disk(id, cx);
                 }
-                if is_hex {
-                    super::hex_view::reload_from_disk(self, id, cx);
-                }
                 if is_workbook {
                     super::table_view::workbook::reload_from_disk(self, id, cx);
                 }
@@ -607,9 +604,6 @@ impl CresoWorkspace {
                 self.force_close_tab(id, window, cx);
             }
             Reload::Preserve => {
-                if is_hex {
-                    super::hex_view::reload_from_disk(self, id, cx);
-                }
                 if is_workbook {
                     super::table_view::workbook::reload_from_disk(self, id, cx);
                 }

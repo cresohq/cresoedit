@@ -151,8 +151,6 @@ impl StatusBarModel {
                     "PDF"
                 } else if doc.is_video() {
                     "Video"
-                } else if doc.is_hex() {
-                    "Hex"
                 } else if doc.is_custom() {
                     "Extension"
                 } else if doc.is_workbook() {

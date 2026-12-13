@@ -76,7 +76,7 @@ pub(crate) fn save_in_place(
     close_after: bool,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let target = SaveTarget::InPlace { overwrite: false };
+    let target = SaveTarget::InPlace;
     save(ws, doc_id, target, close_after, cx);
 }
 
@@ -184,7 +184,7 @@ pub(crate) fn open_with(
         }
         ws.force_close_tab(open, window, cx);
     }
-    load_tab(ws, path, choice, Load::OPEN, window, cx);
+    load_tab(path, choice, Load::OPEN, window, cx);
 }
 
 /// How [`load_tab`] places the tab.
@@ -209,16 +209,13 @@ impl Load {
 
 /// Loads `path` as a custom editor tab of the focused pane (only its size is read here).
 pub(crate) fn load_tab(
-    ws: &mut CresoWorkspace,
     path: PathBuf,
     choice: EditorChoice,
     load: Load,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
 ) {
-    ws.extensions
-        .custom_editors
-        .set_pending(path.clone(), choice);
+    let opening = path.clone();
     cx.spawn_in(window, async move |this, cx| {
         let loaded = cx
             .background_executor()
@@ -234,6 +231,7 @@ pub(crate) fn load_tab(
             }
             match loaded {
                 Ok(doc) => {
+                    ws.extensions.custom_editors.set_pending(opening, choice);
                     let preview = load.as_preview && ws.config.preview_tabs;
                     ws.register_doc_in_focused_pane(doc, load.focus, preview, window, cx);
                     ws.update_window_title(window, cx);

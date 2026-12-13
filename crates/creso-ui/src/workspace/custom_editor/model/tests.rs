@@ -41,12 +41,70 @@ fn stale_answers_are_dropped_after_a_change() {
     let revision = cache.revision();
     assert!(cache.insert(0, revision, rows(PAGE, "a")));
     assert_eq!(text(&cache, 3).as_deref(), Some("a3"));
-    assert!(cache.invalidate(Changed::Rows { start: 3, count: 1 }));
+    // A large change drops the pages.
+    assert_eq!(
+        cache.invalidate(Changed::Rows {
+            start: 0,
+            count: 200
+        }),
+        vec![]
+    );
     assert_eq!(text(&cache, 3), None);
     // An answer requested before the change does not come back.
     assert!(!cache.insert(0, revision, rows(PAGE, "old")));
     assert_eq!(cache.missing(0..10, 1000), vec![0, 1]);
-    assert!(!cache.invalidate(Changed::Nothing));
+    assert_eq!(cache.invalidate(Changed::Nothing), vec![]);
+}
+
+#[test]
+fn small_changes_refetch_only_their_rows() {
+    let mut cache = RowCache::default();
+    cache.missing(0..10, 1000);
+    assert!(cache.insert(0, cache.revision(), rows(PAGE, "a")));
+    let refetch = cache.invalidate(Changed::Rows { start: 3, count: 2 });
+    assert_eq!(refetch, vec![3..5]);
+    // The old rows stay on screen until the new ones arrive.
+    assert_eq!(text(&cache, 3).as_deref(), Some("a3"));
+    let first = cache.revision();
+    // A second change before the answer: both are asked for again, the first answer is late.
+    assert_eq!(
+        cache.invalidate(Changed::Rows { start: 9, count: 1 }),
+        vec![3..5, 9..10]
+    );
+    assert!(!cache.patch(3, first, rows(2, "late")));
+    assert!(cache.patch(3, cache.revision(), rows(2, "b")));
+    assert_eq!(text(&cache, 4).as_deref(), Some("b1"));
+    assert_eq!(text(&cache, 5).as_deref(), Some("a5"));
+    // Only row 9 is still waiting.
+    assert_eq!(
+        cache.invalidate(Changed::Rows {
+            start: 70,
+            count: 1
+        }),
+        vec![9..10]
+    );
+}
+
+#[test]
+fn scattered_changes_drop_their_pages() {
+    let mut cache = RowCache::default();
+    cache.missing(0..10, 1000);
+    assert!(cache.insert(0, cache.revision(), rows(PAGE, "a")));
+    for row in [1, 10, 20, 30] {
+        cache.invalidate(Changed::Rows {
+            start: row,
+            count: 1,
+        });
+    }
+    assert_eq!(
+        cache.invalidate(Changed::Rows {
+            start: 40,
+            count: 1
+        }),
+        vec![]
+    );
+    assert_eq!(text(&cache, 1), None);
+    assert_eq!(cache.missing(0..10, 1000), vec![0, 1]);
 }
 
 #[test]

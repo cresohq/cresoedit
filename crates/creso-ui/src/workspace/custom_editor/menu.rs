@@ -89,7 +89,7 @@ fn load_text_tab(path: PathBuf, window: &Window, cx: &Context<'_, CresoWorkspace
     cx.spawn_in(window, async move |this, cx| {
         let loaded = cx
             .background_executor()
-            .spawn(async move { Document::from_file_or_hex(DocumentId::new(0), path, false) })
+            .spawn(async move { Document::from_file(DocumentId::new(0), path) })
             .await;
         let _ = this.update_in(cx, |ws, window, cx| {
             match loaded {

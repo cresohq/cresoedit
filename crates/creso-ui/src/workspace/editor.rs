@@ -101,7 +101,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         super::projectless_probe::ensure_started(self, window, cx);
-        if super::hex_view::attach_viewer_tab(self, doc_id, focus_editor, window, cx) {
+        if super::custom_editor::binary::attach_viewer_tab(self, doc_id, focus_editor, window, cx) {
             return;
         }
         let Some(doc) = self.tabs.document(doc_id) else {

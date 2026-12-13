@@ -1,4 +1,3 @@
-mod document;
 mod format;
 mod model;
 mod search;

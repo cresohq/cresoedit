@@ -19,10 +19,10 @@ mod viewers;
 
 use targets::expected_disk_stamp;
 
+use crate::workspace::CresoWorkspace;
 use crate::workspace::git_worktree::CHANGED_ON_DISK_MESSAGE;
 use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
 use crate::workspace::render_cx::RenderCx;
-use crate::workspace::{CresoWorkspace, hex_view};
 
 impl CresoWorkspace {
     pub(in crate::workspace) fn save_document(
@@ -559,7 +559,6 @@ impl CresoWorkspace {
     pub(in crate::workspace) fn sync_pdf_tool(&mut self, cx: &mut gpui_kit::App) {
         let tool = self.extensions.pdf_tool();
         self.extensions.pdf.set_tool(tool.as_ref(), cx);
-        hex_view::sync_extension(self, cx);
     }
 
     /// Moves the PDF tabs' toolbar to the edge the image previews use.
@@ -615,7 +614,7 @@ impl CresoWorkspace {
         }
     }
 
-    /// Records a saved PDF or hex tab: its new path, clean state, and the save stamp.
+    /// Records a saved viewer tab (PDF, workbook, custom editor): its new path, clean state, and the save stamp.
     pub(in crate::workspace) fn finish_viewer_save(
         &mut self,
         doc_id: DocumentId,

@@ -2,9 +2,18 @@ use tempfile::tempdir;
 
 use super::package::{Package, parse_manifest};
 use super::tests::archive;
-use super::{AddonError, AddonKind, AddonRuntime, AddonStore, HEX_EDITOR};
+use super::{AddonError, AddonKind, AddonRuntime, AddonStore, HEX_EDITOR, Incompatibility};
 
+/// The current package: a session extension with a custom editor for binary files.
 const MANIFEST: &str = include_str!("../../../../extensions/hex-editor/extension.toml");
+/// Early packages turned on a hex editor built into the editor.
+const RETIRED: &str = r#"id = "creso.hex-editor"
+name = "Hex Editor"
+description = "Inspect and edit the raw bytes of any file."
+version = "1.0.0"
+api_version = 1
+kind = "hex-editor"
+"#;
 
 fn store(dir: &std::path::Path) -> AddonStore {
     AddonStore {
@@ -14,51 +23,66 @@ fn store(dir: &std::path::Path) -> AddonStore {
 }
 
 #[test]
-fn the_hex_editor_package_holds_only_its_manifest() -> Result<(), AddonError> {
-    let manifest = parse_manifest(MANIFEST)?;
+fn the_hex_editor_is_a_regular_extension_with_a_binary_editor() -> Result<(), AddonError> {
+    let text = MANIFEST.replace("linux-x86_64", &super::host_platform());
+    let manifest = parse_manifest(&text)?;
     assert_eq!(manifest.id, HEX_EDITOR);
-    assert_eq!(manifest.kind, AddonKind::HexEditor);
-    assert!(!manifest.kind.is_native() && manifest.compatible());
-    let package = Package::read(&archive(MANIFEST, None)?)?;
-    assert!(matches!(package.activate(None)?, AddonRuntime::HexEditor));
+    assert_eq!(manifest.kind, AddonKind::Extension);
+    assert!(manifest.compatible());
+    let [editor] = manifest.editors.as_slice() else {
+        return Err(AddonError::Invalid("expected one editor"));
+    };
+    assert!(editor.binary && editor.extensions.is_empty());
+    let package = Package::read(&archive(&text, Some(("plugin", b"\x7fELF")))?)?;
     assert!(matches!(
-        Package::read(&archive(MANIFEST, Some(("plugin", b"#!/bin/sh\n")))?),
-        Err(AddonError::Invalid(_))
+        package.activate(None)?,
+        AddonRuntime::Extension(_)
+    ));
+    // Without its executable, the package is rejected.
+    assert!(Package::read(&archive(&text, None)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn early_hex_editor_packages_are_retired() -> Result<(), AddonError> {
+    let manifest = parse_manifest(RETIRED)?;
+    assert_eq!(manifest.incompatibility(), Some(Incompatibility::Retired));
+    let package = Package::read(&archive(RETIRED, None)?)?;
+    assert!(matches!(
+        package.check_compatibility(),
+        Err(AddonError::Retired)
+    ));
+    assert!(matches!(package.activate(None), Err(AddonError::Retired)));
+    // Only the Hex Editor ID may use the old kind.
+    assert!(parse_manifest(&RETIRED.replace(HEX_EDITOR, "example.hex")).is_err());
+
+    let dir = tempdir()?;
+    let store = store(dir.path());
+    assert!(matches!(
+        store.install_archive(&archive(RETIRED, None)?, None, false),
+        Err(AddonError::Retired)
     ));
     Ok(())
 }
 
 #[test]
-fn hex_editor_manifests_are_strict() {
-    for invalid in [
-        MANIFEST.replace(HEX_EDITOR, "example.hex"),
-        MANIFEST.replace("kind = \"hex-editor\"", "kind = \"editor\""),
-        format!("{MANIFEST}platform = \"macos-aarch64\"\n"),
-        format!("{MANIFEST}\n[[commands]]\nid = \"x\"\nlabel = \"X\"\n"),
-    ] {
-        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
-    }
-    let newer = MANIFEST.replace("api_version = 1", "api_version = 2");
-    assert!(parse_manifest(&newer).is_ok_and(|manifest| !manifest.compatible()));
-}
-
-#[test]
-fn installing_without_native_trust_turns_the_editor_on_until_disabled() -> Result<(), AddonError> {
+fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), AddonError> {
     let dir = tempdir()?;
+    std::fs::write(
+        dir.path().join(format!("{HEX_EDITOR}.zip")),
+        archive(RETIRED, None)?,
+    )?;
     let store = store(dir.path());
-    store.install_archive(&archive(MANIFEST, None)?, None, false)?;
-    let enabled = |store: &AddonStore| -> Result<bool, AddonError> {
-        Ok(store.inventory()?.installed.iter().any(|addon| {
-            addon.manifest.id == HEX_EDITOR
-                && matches!(addon.runtime, Some(AddonRuntime::HexEditor))
-        }))
-    };
-    assert!(enabled(&store)?);
-    store.set_enabled(HEX_EDITOR, false)?;
-    assert!(!enabled(&store)?);
-    store.set_enabled(HEX_EDITOR, true)?;
-    assert!(enabled(&store)?);
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.is_empty());
+    assert!(
+        inventory
+            .errors
+            .iter()
+            .any(|error| error.starts_with(HEX_EDITOR) && error.contains("no longer supported"))
+    );
+    assert!(dir.path().join(format!("{HEX_EDITOR}.zip")).exists());
     store.remove(HEX_EDITOR)?;
-    assert!(!enabled(&store)?);
+    assert_eq!(store.inventory()?.errors, Vec::<String>::new());
     Ok(())
 }

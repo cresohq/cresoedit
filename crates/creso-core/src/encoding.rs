@@ -20,7 +20,18 @@ const UTF16_LE_BOM: &[u8] = b"\xFF\xFE";
 /// UTF-16 big-endian byte order mark.
 const UTF16_BE_BOM: &[u8] = b"\xFE\xFF";
 /// How many leading bytes the UTF-16 and binary heuristics look at.
-const SAMPLE_BYTES: usize = 8 * 1024;
+pub(crate) const SAMPLE_BYTES: usize = 8 * 1024;
+
+/// True only if no suffix can turn this sample into text under automatic detection.
+/// A split UTF-8 sequence or UTF-16 surrogate pair needs the rest of the file.
+pub(crate) fn binary_prefix(bytes: &[u8]) -> bool {
+    bytes.len() == SAMPLE_BYTES
+        && !bytes.starts_with(UTF16_LE_BOM)
+        && !bytes.starts_with(UTF16_BE_BOM)
+        && std::str::from_utf8(bytes).is_err_and(|error| error.error_len().is_some())
+        && guess_utf16(bytes).is_none()
+        && looks_binary(bytes)
+}
 
 /// The encoding a text file is read and written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

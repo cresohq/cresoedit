@@ -57,7 +57,7 @@ fn opens_reads_rows_edits_undoes_and_saves() -> TestResult {
         Some("r99998c1")
     );
 
-    let typed = document.input(Input::Text { text: "hi".into() }, at(5, 0))?;
+    let typed = document.input(Input::Text { text: "hi".into() }, at(5, 0), 20)?;
     assert_eq!(typed.changed, Changed::Rows { start: 5, count: 1 });
     assert_eq!(typed.dirty, Some(true));
     let cell =
@@ -71,7 +71,10 @@ fn opens_reads_rows_edits_undoes_and_saves() -> TestResult {
         };
     assert_eq!(cell(&document)?, "hi");
     assert_eq!(
-        document.input(Input::Copy, at(5, 0))?.clipboard.as_deref(),
+        document
+            .input(Input::Copy, at(5, 0), 20)?
+            .clipboard
+            .as_deref(),
         Some("hi")
     );
 
@@ -79,7 +82,7 @@ fn opens_reads_rows_edits_undoes_and_saves() -> TestResult {
     assert_eq!(saved.dirty, Some(false));
     assert_eq!(std::fs::read_to_string(&path)?, "5,0,hi\n");
 
-    document.input(Input::Undo, at(0, 0))?;
+    document.input(Input::Undo, at(0, 0), 20)?;
     assert_eq!(cell(&document)?, "r5c0");
     Ok(())
 }
@@ -91,7 +94,7 @@ fn documents_share_one_process_that_ends_with_the_last_one() -> TestResult {
     let (first, _) = editors.open("grid", "/tmp/a.grid")?;
     let (second, _) = editors.open("grid", "/tmp/b.grid")?;
     assert_eq!(registry.running(), 1);
-    first.input(Input::Text { text: "a".into() }, at(0, 0))?;
+    first.input(Input::Text { text: "a".into() }, at(0, 0), 20)?;
     let other = second.rows(0, 1)?;
     assert_eq!(
         other

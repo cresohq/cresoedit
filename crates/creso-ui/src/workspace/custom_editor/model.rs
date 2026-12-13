@@ -1,7 +1,7 @@
 //! The custom editor tab's state without GPUI: which rows are cached, which to fetch, and how
 //! keys move the cursor.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -11,6 +11,8 @@ use creso_extensions::editors::{Cell, Changed, Row, Selection};
 pub(super) const PAGE: u64 = 64;
 /// Pages kept in memory; the ones farthest from the visible rows go first.
 const MAX_PAGES: usize = 48;
+/// Separate row ranges refetched after a small change; more drop their pages instead.
+const MAX_PATCH_RUNS: usize = 4;
 
 /// Rows received from the extension, by page, for one content revision.
 #[derive(Debug, Default)]
@@ -19,6 +21,8 @@ pub(super) struct RowCache {
     revision: u64,
     pages: HashMap<u64, Arc<[Row]>>,
     requested: HashSet<u64>,
+    /// Cached rows that changed and wait for their refetch at the current revision.
+    stale: BTreeSet<u64>,
 }
 
 impl RowCache {
@@ -54,7 +58,32 @@ impl RowCache {
             return false;
         }
         self.requested.remove(&page);
+        // Asked for after the change, so these rows are current.
+        let first = page * PAGE;
+        self.stale
+            .retain(|row| !(first..first.saturating_add(PAGE)).contains(row));
         self.pages.insert(page, rows.into());
+        true
+    }
+
+    /// Replaces cached rows from `start` with `rows` fetched at `revision`. Returns `false` for
+    /// a stale answer.
+    pub(super) fn patch(&mut self, start: u64, revision: u64, rows: Vec<Row>) -> bool {
+        if revision != self.revision {
+            return false;
+        }
+        for (index, row) in (start..).zip(rows) {
+            self.stale.remove(&index);
+            let Some(page) = self.pages.get_mut(&(index / PAGE)) else {
+                continue;
+            };
+            if let Some(slot) = usize::try_from(index % PAGE)
+                .ok()
+                .and_then(|slot| Arc::make_mut(page).get_mut(slot))
+            {
+                *slot = row;
+            }
+        }
         true
     }
 
@@ -65,23 +94,43 @@ impl RowCache {
         }
     }
 
-    /// Drops what `changed` makes stale. Returns whether anything is drawn differently.
-    pub(super) fn invalidate(&mut self, changed: Changed) -> bool {
+    /// Applies a change: a few changed rows are kept and refetched alone (the returned ranges),
+    /// larger changes drop their pages, which [`Self::missing`] then asks for again. Every
+    /// change bumps the revision, so answers asked for before it are dropped; rows still
+    /// waiting for an earlier refetch are asked for again with this one.
+    pub(super) fn invalidate(&mut self, changed: Changed) -> Vec<Range<u64>> {
         match changed {
-            Changed::Nothing => return false,
+            Changed::Nothing => return Vec::new(),
             Changed::All => {
                 self.pages.clear();
+                self.stale.clear();
             }
             Changed::Rows { start, count } => {
-                let first = start / PAGE;
-                let last = start.saturating_add(count.max(1) - 1) / PAGE;
-                self.pages.retain(|page, _| *page < first || *page > last);
+                let end = start.saturating_add(count.max(1));
+                if count <= PAGE {
+                    let cached: Vec<u64> = (start..end)
+                        .filter(|row| self.pages.contains_key(&(row / PAGE)))
+                        .collect();
+                    self.stale.extend(cached);
+                } else {
+                    let (first, last) = (start / PAGE, (end - 1) / PAGE);
+                    self.pages.retain(|page, _| *page < first || *page > last);
+                    self.stale.retain(|row| !(start..end).contains(row));
+                }
             }
         }
         // Answers on their way may hold old rows of any page.
         self.requested.clear();
         self.revision = self.revision.wrapping_add(1);
-        true
+        let runs = runs(&self.stale);
+        if runs.len() > MAX_PATCH_RUNS {
+            // Scattered changes: fetching whole pages again is simpler.
+            let pages: HashSet<u64> = self.stale.iter().map(|row| row / PAGE).collect();
+            self.pages.retain(|page, _| !pages.contains(page));
+            self.stale.clear();
+            return Vec::new();
+        }
+        runs
     }
 
     /// Keeps at most [`MAX_PAGES`], dropping the ones farthest from `first..=last`.
@@ -97,6 +146,18 @@ impl RowCache {
             self.pages.remove(&page);
         }
     }
+}
+
+/// Consecutive rows of `rows` as ranges of at most [`PAGE`] rows.
+fn runs(rows: &BTreeSet<u64>) -> Vec<Range<u64>> {
+    let mut runs: Vec<Range<u64>> = Vec::new();
+    for &row in rows {
+        match runs.last_mut() {
+            Some(run) if run.end == row && run.end - run.start < PAGE => run.end = row + 1,
+            _ => runs.push(row..row + 1),
+        }
+    }
+    runs
 }
 
 /// Keys the host handles itself unless the extension moves its own cursor.

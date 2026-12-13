@@ -1,49 +1,42 @@
-use super::{TestResult, write_file};
-use crate::{CoreError, DecodeError, Document, DocumentId, FileKind};
+use std::path::{Path, PathBuf};
+
+use crate::{Document, DocumentId, FileKind};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
-fn binary_files_open_as_hex_only_when_allowed() -> TestResult {
+fn large_binary_is_rejected_from_its_prefix_but_split_unicode_is_read() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let binary = write_file(dir.path(), "blob", &[0, 1, 2, 0xFF])?;
-    let id = DocumentId::new(1);
-    let refused = Document::from_file_or_hex(id, binary.clone(), false);
+    let path = write_file(dir.path(), "sample.bin", b"\x00\xFF\x00\xFF")?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)?
+        .set_len(2 * 1024 * 1024)?;
     assert!(matches!(
-        refused,
-        Err(CoreError::Decode(DecodeError::Binary))
+        Document::from_file(DocumentId::new(1), path.clone()),
+        Err(crate::CoreError::Decode(crate::DecodeError::Binary))
     ));
-    let doc = Document::from_file_or_hex(id, binary, true)?;
-    assert_eq!(doc.kind(), FileKind::Hex);
-    assert!(doc.is_viewer_only() && doc.has_viewer_edits() && !doc.can_edit_text());
-    assert_eq!(doc.byte_size(), 4);
-
-    // Text and recognized formats are never taken over.
-    let text = write_file(dir.path(), "notes.txt", b"hello")?;
+    let mut bytes = vec![0; crate::encoding::SAMPLE_BYTES - 1];
+    bytes.extend_from_slice("é".as_bytes());
+    bytes.resize(2 * 1024 * 1024, b'a');
+    std::fs::write(&path, &bytes)?;
     assert_eq!(
-        Document::from_file_or_hex(id, text, true)?.kind(),
-        FileKind::Text
-    );
-    let png = write_file(dir.path(), "shot.png", &[0x89, b'P', b'N', b'G', 0])?;
-    assert_eq!(
-        Document::from_file_or_hex(id, png, true)?.kind(),
-        FileKind::Image
+        super::read_local(&path, crate::OpenEncoding::Detect)?,
+        bytes
     );
     Ok(())
 }
 
+fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, std::io::Error> {
+    let path = dir.join(name);
+    std::fs::write(&path, bytes)?;
+    Ok(path)
+}
+
 #[test]
-fn hex_tabs_reload_and_rename_as_hex() -> TestResult {
+fn text_tabs_reload_as_text() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = write_file(dir.path(), "notes.txt", b"plain text")?;
-    let mut doc = Document::from_hex_file(DocumentId::new(2), path.clone())?;
-    assert!(doc.is_hex());
-    doc.set_viewer_dirty(true);
-    assert!(doc.is_dirty());
-    doc.set_viewer_dirty(false);
-    let reloaded = Document::reload(doc.id(), path.clone(), doc.reload_spec())?;
-    assert!(reloaded.is_hex());
-    doc.rebind_path(dir.path().join("renamed.md"));
-    assert!(doc.is_hex());
-
     let text = Document::from_file(DocumentId::new(3), path.clone())?;
     let again = Document::reload(text.id(), path, text.reload_spec())?;
     assert_eq!(again.kind(), FileKind::Text);

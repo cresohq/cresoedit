@@ -1,7 +1,6 @@
 //! One custom editor tab: opens its file through the extension, fetches the visible rows in
 //! pages on the background executor, and sends input one request at a time.
 
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -10,12 +9,11 @@ use creso_extensions::editors::{Effect, ExtensionEditors, Input, Layout, OpenDoc
 use gpui_kit::{ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, SharedString};
 
 use super::model::{PAGE, RowCache};
+use super::queue::{Operation, Queue, SaveTarget};
 
 /// [`PAGE`] as the request's row count.
 const ROWS_PER_REQUEST: u32 = 64;
 const _: () = assert!(ROWS_PER_REQUEST as u64 == PAGE);
-/// Inputs waiting for the extension; more are dropped.
-const MAX_QUEUED: usize = 256;
 
 /// What a custom editor tab tells the workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,15 +42,6 @@ pub(super) enum Phase {
     Failed(SharedString),
 }
 
-/// Where a save writes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum SaveTarget {
-    /// The open file. Without `overwrite`, a file another program changed is not replaced.
-    InPlace { overwrite: bool },
-    /// A new path chosen in the save dialog.
-    SaveAs(PathBuf),
-}
-
 pub(crate) struct CustomEditorView {
     pub(super) doc_id: DocumentId,
     pub(super) path: PathBuf,
@@ -74,8 +63,10 @@ pub(crate) struct CustomEditorView {
     pub(super) dirty: bool,
     /// File size and modification time when it was opened or last saved.
     stamp: Option<(u64, std::time::SystemTime)>,
-    inputs: VecDeque<Input>,
-    input_running: bool,
+    queue: Queue,
+    pub(super) prompt: Option<super::prompt::OpenPrompt>,
+    /// The last cell a drag reported (reset by a click).
+    pub(super) last_drag: Option<creso_extensions::editors::Cell>,
 }
 
 impl EventEmitter<CustomEditorEvent> for CustomEditorView {}
@@ -119,8 +110,9 @@ impl CustomEditorView {
             char_width: None,
             dirty: false,
             stamp: None,
-            inputs: VecDeque::new(),
-            input_running: false,
+            queue: Queue::default(),
+            prompt: None,
+            last_drag: None,
         }
     }
 
@@ -186,7 +178,7 @@ impl CustomEditorView {
     /// nothing open.
     pub(crate) fn stop(&mut self, reason: &str, cx: &mut Context<'_, Self>) {
         self.document = None;
-        self.inputs.clear();
+        self.queue = Queue::default();
         self.phase = Phase::Failed(reason.to_owned().into());
         cx.notify();
     }
@@ -206,6 +198,33 @@ impl CustomEditorView {
             self.top = row + 1 - visible;
         }
         self.clamp_top();
+    }
+
+    /// Fetches changed rows that stay cached, and puts them in place when they arrive.
+    fn refetch_rows(&self, ranges: Vec<std::ops::Range<u64>>, cx: &Context<'_, Self>) {
+        let Some(document) = self.document.clone() else {
+            return;
+        };
+        let revision = self.cache.revision();
+        for range in ranges {
+            let document = Arc::clone(&document);
+            let count = u32::try_from(range.end - range.start).unwrap_or(ROWS_PER_REQUEST);
+            cx.spawn(async move |this, cx| {
+                let rows = cx
+                    .background_executor()
+                    .spawn(async move { document.rows(range.start, count) })
+                    .await;
+                let _ = this.update(cx, |view, cx| match rows {
+                    Ok(rows) => {
+                        if view.cache.patch(range.start, revision, rows.rows) {
+                            cx.notify();
+                        }
+                    }
+                    Err(error) => tracing::debug!(%error, "custom editor rows failed"),
+                });
+            })
+            .detach();
+        }
     }
 
     /// Requests the pages around the visible rows that are not cached yet.
@@ -240,40 +259,69 @@ impl CustomEditorView {
     }
 
     /// Queues `input` for the extension; inputs are applied in order, one at a time.
-    pub(super) fn send(&mut self, input: Input, cx: &Context<'_, Self>) {
-        if self.document.is_none() || self.inputs.len() >= MAX_QUEUED {
+    pub(super) fn send(&mut self, input: Input, cx: &mut Context<'_, Self>) {
+        if self.document.is_none() {
             return;
         }
-        self.inputs.push_back(input);
+        if !self.queue.push(Operation::Edit(input)) {
+            cx.emit(CustomEditorEvent::Message(
+                "Editor busy, input skipped".into(),
+            ));
+            return;
+        }
         self.next_input(cx);
+    }
+
+    /// Tells an extension that moves its own cursor where a drag went. A drag waiting in the
+    /// queue is replaced, so fast drags do not pile up.
+    pub(super) fn send_drag(
+        &mut self,
+        cell: creso_extensions::editors::Cell,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.last_drag != Some(cell) {
+            self.send(Input::Drag { cell }, cx);
+        }
+        self.last_drag = Some(cell);
     }
 
     /// Tells the extension where the cursor went. A move waiting in the queue already
     /// carries the newest selection, so moves do not pile up.
-    pub(super) fn send_selection(&mut self, cx: &Context<'_, Self>) {
-        if self.inputs.back() != Some(&Input::Select) {
-            self.send(Input::Select, cx);
-        }
+    pub(super) fn send_selection(&mut self, cx: &mut Context<'_, Self>) {
+        self.send(Input::Select, cx);
     }
 
     fn next_input(&mut self, cx: &Context<'_, Self>) {
-        if self.input_running {
-            return;
-        }
-        let (Some(document), Some(input)) = (self.document.clone(), self.inputs.pop_front()) else {
+        let Some(document) = self.document.clone() else {
             return;
         };
-        self.input_running = true;
+        let input = match self.queue.start(self.dirty) {
+            Some(Operation::Save(target, close)) => return self.write(document, target, close, cx),
+            Some(Operation::Reload) => return self.reload(document, cx),
+            Some(Operation::Edit(input)) => input,
+            None => return,
+        };
+        let prompt_id = match &input {
+            Input::Submit { id, .. } => Some(id.clone()),
+            _ => None,
+        };
         let selection = self.selection;
+        let visible_rows = u32::try_from(self.visible_rows()).unwrap_or(u32::MAX);
         cx.spawn(async move |this, cx| {
             let effect = cx
                 .background_executor()
-                .spawn(async move { document.input(input, selection) })
+                .spawn(async move { document.input(input, selection, visible_rows) })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                view.input_running = false;
+                if view.document.is_none() {
+                    return;
+                }
+                view.queue.finish();
                 match effect {
                     Ok(mut effect) => {
+                        if prompt_id.as_ref() != view.prompt.as_ref().map(|open| &open.tool) {
+                            effect.prompt_message = None;
+                        }
                         if view.selection != selection {
                             // The user moved the cursor meanwhile; that move wins.
                             effect.selection = None;
@@ -294,7 +342,8 @@ impl CustomEditorView {
             self.apply_layout(layout, cx);
             self.selection = selection;
         }
-        self.cache.invalidate(effect.changed);
+        let refetch = self.cache.invalidate(effect.changed);
+        self.refetch_rows(refetch, cx);
         if let Some(selection) = effect.selection {
             self.selection = selection;
             self.reveal_cursor();
@@ -308,6 +357,9 @@ impl CustomEditorView {
         if let Some(text) = effect.clipboard {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+        if let (Some(message), Some(prompt)) = (effect.prompt_message, self.prompt.as_mut()) {
+            prompt.message = (!message.is_empty()).then(|| message.into());
+        }
         if let Some(message) = effect.message {
             cx.emit(CustomEditorEvent::Message(message));
         }
@@ -316,18 +368,34 @@ impl CustomEditorView {
 
     /// Writes the document. An in-place save first checks that no other program changed the
     /// file since it was opened or last saved.
-    pub(crate) fn save(&self, target: SaveTarget, close_after: bool, cx: &mut Context<'_, Self>) {
-        let Some(document) = self.document.clone() else {
+    pub(crate) fn save(
+        &mut self,
+        target: SaveTarget,
+        close_after: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.document.is_none() || !self.queue.push(Operation::Save(target, close_after)) {
             cx.emit(CustomEditorEvent::SaveFailed(
-                "The editor is not open".into(),
+                "The editor is unavailable or busy".into(),
             ));
             return;
-        };
+        }
+        self.next_input(cx);
+    }
+
+    fn write(
+        &self,
+        document: Arc<OpenDocument>,
+        target: SaveTarget,
+        close_after: bool,
+        cx: &Context<'_, Self>,
+    ) {
         // The path always goes along, so an extension that missed a Save As still writes here.
         let (path, expected) = match target {
-            SaveTarget::InPlace { overwrite } => {
-                (self.path.clone(), self.stamp.filter(|_| !overwrite))
-            }
+            SaveTarget::InPlace => (
+                self.path.clone(),
+                self.stamp.filter(|_| !self.layout.own_save_conflicts),
+            ),
             SaveTarget::SaveAs(path) => (path, None),
         };
         let save_as = Some(path.to_string_lossy().into_owned());
@@ -345,19 +413,29 @@ impl CustomEditorView {
                     Ok((effect, stamp_of(&path)))
                 })
                 .await;
-            let _ = this.update(cx, |view, cx| match result {
-                Ok((effect, stamp)) => {
-                    view.stamp = stamp;
-                    view.path.clone_from(&written_path);
-                    view.apply_effect(effect, cx);
-                    view.set_dirty(false, cx);
-                    cx.emit(CustomEditorEvent::Saved {
-                        path: written_path,
-                        stamp,
-                        close_after,
-                    });
+            let _ = this.update(cx, |view, cx| {
+                if view.document.is_none() {
+                    return;
                 }
-                Err(message) => cx.emit(CustomEditorEvent::SaveFailed(message)),
+                view.queue.finish();
+                match result {
+                    Ok((effect, stamp)) => {
+                        view.stamp = stamp;
+                        view.path.clone_from(&written_path);
+                        view.apply_effect(effect, cx);
+                        view.set_dirty(false, cx);
+                        cx.emit(CustomEditorEvent::Saved {
+                            path: written_path,
+                            stamp,
+                            close_after: close_after && !view.queue.has_input(),
+                        });
+                    }
+                    Err(message) => {
+                        view.queue.cancel_saves();
+                        cx.emit(CustomEditorEvent::SaveFailed(message));
+                    }
+                }
+                view.next_input(cx);
             });
         })
         .detach();
@@ -365,9 +443,12 @@ impl CustomEditorView {
 
     /// The file changed on disk: a clean tab reads it again; a tab with edits keeps them.
     pub(crate) fn reload_from_disk(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(document) = self.document.clone().filter(|_| !self.dirty) else {
-            return;
-        };
+        if self.document.is_some() && self.queue.push(Operation::Reload) {
+            self.next_input(cx);
+        }
+    }
+
+    fn reload(&self, document: Arc<OpenDocument>, cx: &Context<'_, Self>) {
         let path = self.path.clone();
         cx.spawn(async move |this, cx| {
             let reloaded = cx
@@ -375,6 +456,10 @@ impl CustomEditorView {
                 .spawn(async move { document.reload().map(|layout| (layout, stamp_of(&path))) })
                 .await;
             let _ = this.update(cx, |view, cx| {
+                if view.document.is_none() {
+                    return;
+                }
+                view.queue.finish();
                 match reloaded {
                     Ok((layout, stamp)) => {
                         view.stamp = stamp;
@@ -382,6 +467,7 @@ impl CustomEditorView {
                     }
                     Err(error) => cx.emit(CustomEditorEvent::Message(error.to_string())),
                 }
+                view.next_input(cx);
                 cx.notify();
             });
         })

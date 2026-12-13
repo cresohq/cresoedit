@@ -35,9 +35,28 @@ fn layouts_keep_their_limits() {
         tooltip: None,
         toggled: false,
         disabled: false,
+        prompt: None,
     };
     duplicate.toolbar = vec![tool.clone(), tool];
     assert!(duplicate.validate().is_err());
+    let find = |id: &str| Tool {
+        id: id.into(),
+        label: "Find".into(),
+        tooltip: None,
+        toggled: false,
+        disabled: false,
+        prompt: Some(super::Prompt {
+            placeholder: "Find".into(),
+            shortcut: Some(super::Shortcut::Find),
+            keep_open: true,
+        }),
+    };
+    let mut one_find = layout();
+    one_find.toolbar = vec![find("a")];
+    assert_eq!(one_find.validate(), Ok(()));
+    let mut two_finds = layout();
+    two_finds.toolbar = vec![find("a"), find("b")];
+    assert!(two_finds.validate().is_err());
     let mut multiline = layout();
     multiline.status = Some("a\nb".into());
     assert!(multiline.validate().is_err());

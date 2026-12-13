@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use creso_extension_api::editors::{self, InputParams, OpenParams, RowsParams, SaveParams, method};
 pub use creso_extension_api::editors::{
-    Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Row, Rows, Selection,
-    Style, Tone, Tool,
+    Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Prompt, Row, Rows,
+    Selection, Shortcut, Style, Tone, Tool,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -211,13 +211,25 @@ impl OpenDocument {
     ///
     /// # Errors
     /// Fails for a stopped session, a timeout and an invalid answer.
-    pub fn input(&self, input: Input, selection: Selection) -> Result<Effect, ExtensionError> {
+    pub fn input(
+        &self,
+        input: Input,
+        selection: Selection,
+        visible_rows: u32,
+    ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        let effect: Effect = self.request(
-            method::INPUT,
-            &InputParams { input, selection },
-            QUICK_DEADLINE,
-        )?;
+        // A prompt's Enter may search the whole file.
+        let deadline = if matches!(input, Input::Submit { .. }) {
+            FILE_DEADLINE
+        } else {
+            QUICK_DEADLINE
+        };
+        let params = InputParams {
+            input,
+            selection,
+            visible_rows,
+        };
+        let effect: Effect = self.request(method::INPUT, &params, deadline)?;
         validate_effect(&effect)?;
         Ok(effect)
     }
@@ -267,7 +279,7 @@ fn validate_effect(effect: &Effect) -> Result<(), ExtensionError> {
     if let Some(layout) = &effect.layout {
         validate_layout(layout)?;
     }
-    let text_ok = [&effect.status, &effect.message]
+    let text_ok = [&effect.status, &effect.message, &effect.prompt_message]
         .into_iter()
         .flatten()
         .all(|text| editors::valid_text(text));

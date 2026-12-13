@@ -270,17 +270,6 @@ class PackageTests(unittest.TestCase):
             package = publisher["read_entry"](archive.with_suffix(".json"))
             self.assertEqual(package.extra_assets(root / "extra"), [])
 
-    def test_hex_editor_packages_hold_only_the_manifest(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            manifest = SCRIPTS.parent / "extensions/hex-editor/extension.toml"
-            archive = packager["package"](manifest, None, None, root / "out")
-            self.assertEqual(archive.name, "creso.hex-editor-1.0.0.zip")
-            with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(package_file.namelist(), ["extension.toml"])
-            with self.assertRaisesRegex(ValueError, "only extension.toml"):
-                packager["package"](manifest, None, root / "out" / archive.name, root / "other")
-
     def test_tables_packages_hold_only_the_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -300,6 +289,19 @@ class PackageTests(unittest.TestCase):
             native.write_bytes(b"\x7fELF")
             archive = packager["package"](manifest, None, native, root / "out")
             self.assertTrue(archive.name.startswith("creso.github-stars-2.0.0-"))
+            with zipfile.ZipFile(archive) as package_file:
+                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
+
+    def test_hex_editor_packages_need_their_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = SCRIPTS.parent / "extensions/hex-editor/extension.toml"
+            with self.assertRaises(ValueError):
+                packager["package"](manifest, None, None, root / "out")
+            native = root / "plugin"
+            native.write_bytes(b"\x7fELF")
+            archive = packager["package"](manifest, None, native, root / "out")
+            self.assertTrue(archive.name.startswith("creso.hex-editor-2.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 

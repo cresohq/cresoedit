@@ -100,22 +100,20 @@ impl CresoWorkspace {
         }
 
         let request = self.preview_request;
+        let load = super::custom_editor::workspace::Load {
+            as_preview: true,
+            focus: focus_editor,
+            preview_request: Some(request),
+        };
         if let Some(choice) = super::custom_editor::workspace::default_for(self, &path) {
-            let load = super::custom_editor::workspace::Load {
-                as_preview: true,
-                focus: focus_editor,
-                preview_request: Some(request),
-            };
-            super::custom_editor::workspace::load_tab(self, path, choice, load, window, cx);
+            super::custom_editor::workspace::load_tab(path, choice, load, window, cx);
             return;
         }
-        let hex = super::hex_view::tabs_allowed_for(self, &path);
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
-                    Document::from_file_or_hex(DocumentId::new(0), path.clone(), hex)
-                        .map_err(|err| (path, err))
+                    Document::from_file(DocumentId::new(0), path.clone()).map_err(|err| (path, err))
                 })
                 .await;
 
@@ -137,7 +135,9 @@ impl CresoWorkspace {
                         ws.update_window_title(window, cx);
                     }
                     Err((path, err)) => {
-                        if !super::hex_view::open_binary_file(ws, &path, &err, window, cx) {
+                        if !super::custom_editor::binary::open_binary_file(
+                            ws, &path, &err, load, window, cx,
+                        ) {
                             ws.set_error(format!("Could not open file: {err}"));
                         }
                     }

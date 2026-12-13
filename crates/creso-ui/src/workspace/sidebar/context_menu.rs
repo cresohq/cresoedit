@@ -2,7 +2,7 @@ use super::super::ExplorerPromptKind;
 use super::super::external_terminal::terminal_cwd_for_entry;
 use super::CresoWorkspace;
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, OpenAsHex, OpenExternalTerminal, OpenIntegratedTerminal,
+    CopyAbsolutePath, CopyRelativePath, OpenExternalTerminal, OpenIntegratedTerminal,
     ShowLocalHistory, SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected,
     SidebarNewFile, SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected,
     SidebarRevealInFinder,
@@ -76,9 +76,6 @@ impl CresoWorkspace {
                 let (label, disabled) =
                     crate::local_history::menu_entry(self.config.local_history.enabled);
                 menu = menu.menu_with_disabled(label, disabled, Box::new(ShowLocalHistory));
-                if super::super::hex_view::editor_enabled(self) {
-                    menu = menu.menu("Open as Hex", Box::new(OpenAsHex));
-                }
                 menu = super::super::custom_editor::menu::add_open_with(self, path, menu);
             }
         }

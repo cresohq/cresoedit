@@ -29,17 +29,13 @@ const NAMED: &[&str] = &[
 ];
 
 /// Keys that change the document; read-only documents do not get them.
-const EDITING: &[&str] = &["enter", "tab", "backspace", "delete", "insert", "space"];
+const EDITING: &[&str] = &["enter", "backspace", "delete", "insert", "space"];
 
 /// What a key press does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum KeyAction {
     /// The host moves the cursor.
     Move { movement: Move, extend: bool },
-    /// The host drops the selection (Escape with host navigation).
-    Collapse,
-    /// Read the clipboard and send it as [`Input::Paste`].
-    Paste,
     /// Send this input.
     Send(Input),
 }
@@ -62,19 +58,16 @@ pub(super) fn action(press: Press<'_>, own_navigation: bool, read_only: bool) ->
         modifiers,
         secondary,
     } = press;
-    if secondary {
-        return shortcut(key, modifiers.shift, read_only);
+    let movement = Move::from_key(key, modifiers.control || modifiers.platform);
+    if secondary && movement.is_none() {
+        // Clipboard, undo and the other shortcuts are actions of the grid (see `actions.rs`).
+        return None;
     }
-    if !own_navigation {
-        if let Some(movement) = Move::from_key(key, modifiers.control || modifiers.platform) {
-            return Some(KeyAction::Move {
-                movement,
-                extend: modifiers.shift,
-            });
-        }
-        if key == "escape" {
-            return Some(KeyAction::Collapse);
-        }
+    if !own_navigation && let Some(movement) = movement {
+        return Some(KeyAction::Move {
+            movement,
+            extend: modifiers.shift,
+        });
     }
     // A plain space types text; named keys with modifiers are keys.
     let typed = key_char.filter(|text| {
@@ -92,8 +85,7 @@ pub(super) fn action(press: Press<'_>, own_navigation: bool, read_only: bool) ->
             })
         });
     }
-    let known = NAMED.contains(&key) || Move::from_key(key, false).is_some();
-    if !known || modifiers.control || modifiers.platform {
+    if movement.is_none() && (!NAMED.contains(&key) || modifiers.control || modifiers.platform) {
         return None;
     }
     if read_only && EDITING.contains(&key) {
@@ -103,19 +95,6 @@ pub(super) fn action(press: Press<'_>, own_navigation: bool, read_only: bool) ->
         key: key.to_owned(),
         modifiers,
     }))
-}
-
-/// Clipboard and undo shortcuts; every other secondary shortcut belongs to the workspace.
-fn shortcut(key: &str, shift: bool, read_only: bool) -> Option<KeyAction> {
-    let action = match (key, shift) {
-        ("c", false) => return Some(KeyAction::Send(Input::Copy)),
-        ("x", false) => KeyAction::Send(Input::Cut),
-        ("v", false) => KeyAction::Paste,
-        ("z", false) => KeyAction::Send(Input::Undo),
-        ("z", true) | ("y", false) => KeyAction::Send(Input::Redo),
-        _ => return None,
-    };
-    (!read_only).then_some(action)
 }
 
 #[cfg(test)]
@@ -146,9 +125,17 @@ mod tests {
             action(down, true, false),
             Some(KeyAction::Send(Input::Key { ref key, modifiers })) if key == "down" && modifiers.shift
         ));
+        let mut end = press("end", None);
+        end.modifiers.control = true;
+        end.secondary = true;
+        assert!(matches!(action(end, true, false),
+            Some(KeyAction::Send(Input::Key { modifiers, .. })) if modifiers.control));
         assert_eq!(
-            action(press("escape", None), false, false),
-            Some(KeyAction::Collapse)
+            action(end, false, false),
+            Some(KeyAction::Move {
+                movement: Move::End { document: true },
+                extend: false,
+            })
         );
     }
 
@@ -172,26 +159,11 @@ mod tests {
     }
 
     #[test]
-    fn only_clipboard_and_undo_shortcuts_are_taken() {
-        let mut copy = press("c", Some("c"));
-        copy.secondary = true;
-        assert_eq!(
-            action(copy, false, true),
-            Some(KeyAction::Send(Input::Copy))
-        );
-        let mut paste = press("v", Some("v"));
-        paste.secondary = true;
-        assert_eq!(action(paste, false, false), Some(KeyAction::Paste));
-        assert_eq!(action(paste, false, true), None);
-        let mut redo = press("z", Some("z"));
-        redo.secondary = true;
-        redo.modifiers.shift = true;
-        assert_eq!(
-            action(redo, false, false),
-            Some(KeyAction::Send(Input::Redo))
-        );
-        let mut save = press("s", Some("s"));
-        save.secondary = true;
-        assert_eq!(action(save, false, false), None);
+    fn shortcuts_are_left_to_the_grid_actions_and_the_workspace() {
+        for key in ["c", "v", "z", "s"] {
+            let mut shortcut = press(key, Some(key));
+            shortcut.secondary = true;
+            assert_eq!(action(shortcut, false, false), None);
+        }
     }
 }
