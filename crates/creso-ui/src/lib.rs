@@ -86,6 +86,7 @@ mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
 mod workspace;
+mod workspace_profiles;
 
 use creso_core::AppMetadata;
 use thiserror::Error;

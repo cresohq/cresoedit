@@ -319,6 +319,7 @@ impl CresoWorkspace {
             self.reveal_active_document_in_sidebar(cx);
         }
         self.update_window_title(window, cx);
+        crate::workspace_profiles::apply_assigned(self, root_path, window, cx);
         cx.notify();
     }
 
