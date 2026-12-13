@@ -37,6 +37,8 @@ new version heading.
 
 - Files opened without a project (`cresoedit file.txt`, **File → Open**, drag and drop, or a restored window without a project) now notice when another program changes them: a tab without unsaved changes shows the new text, and a tab with unsaved changes keeps them and is marked as changed on disk. Before, the tab kept the old text and the next save, including Instant autosave, wrote over the other program's change without a warning. Saving also checks the file right before writing in every window: if it changed since it was opened or last saved, the save is refused with "This file changed on disk. Save As to keep your edits in a separate file." A window without a project only looks for changes while it has a file tab open.
 
+- Ending CresoEdit with a `SIGTERM` or `SIGINT` (`kill`, Ctrl+C in the terminal that started it, a logout) now quits it like **Quit CresoEdit**: running saves finish, unsaved tabs are backed up, the session is saved, and the SSH connections of remote projects are closed instead of being left running.
+
 - New: **TODO Explorer** in Quick Open. Type `!` to list the `TODO`, `FIXME`, and `HACK` markers of the project with their message, file, and line, and press Enter or click to jump there. `!todo`, `!fixme`, and `!hack` show one kind, and more words narrow the list by text (`!todo login`). Markers count in code comments (a `"TODO"` string in code does not) and anywhere in Markdown and `.txt` files. Ignored files (when the Explorer hides them) and binary files are skipped. The project is searched only when you type `!`, and results stream in while you refine the query; the list says when the search is still running. Choose your own markers under **Settings → Files → TODO Explorer**.
 
 ### Extensions

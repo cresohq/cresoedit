@@ -103,6 +103,8 @@ cfb = "0.17"
 quick-xml = "0.42"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws", "query"] }
 futures-util = "0.3"
+# Turns SIGTERM/SIGINT into a normal quit (already in the tree through async-process).
+async-signal = "0.2"
 getrandom = "0.4"
 hex = "0.4"
 qrcode = { version = "0.14", default-features = false }

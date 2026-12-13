@@ -7,6 +7,10 @@ mod placement;
 mod quit;
 mod session;
 mod shared;
+#[cfg(unix)]
+mod signals;
+#[cfg(unix)]
+pub(crate) use signals::quit_on_termination_signals;
 
 use std::path::{Path, PathBuf};
 

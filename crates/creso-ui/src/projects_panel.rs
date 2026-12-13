@@ -42,10 +42,12 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
+                        // Remote projects count as present; their host is asked only once
+                        // connected.
                         paths
                             .into_iter()
                             .map(|path| {
-                                let exists = path.is_dir();
+                                let exists = creso_ssh::is_remote(&path) || path.is_dir();
                                 (path, exists)
                             })
                             .collect()
