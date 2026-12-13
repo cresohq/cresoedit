@@ -311,8 +311,7 @@ impl CresoWorkspace {
         self.explorer.focused_tree_path = None;
         self.explorer.undo_stack.clear();
         self.explorer.redo_stack.clear();
-        self.modal.explorer_prompt = None;
-        self.modal.pending_delete.clear();
+        self.modal.reset_for_project(root_path, cx);
         self.git.active_diff = None;
         self.git.pending_discard = None;
         self.set_routine_info(format!("Opened “{project_name}”"));

@@ -6,6 +6,7 @@ mod appearance;
 mod application;
 mod controls;
 mod editor;
+mod environments;
 mod files;
 mod font;
 mod icons;
@@ -47,6 +48,7 @@ pub(crate) enum SettingsCategory {
     Files,
     Shortcuts,
     Tasks,
+    Environments,
     Agents,
     Skills,
     Remote,
@@ -71,6 +73,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
     /// Lazy Linux firewall check for Remote Companion LAN access.
     pub(crate) remote_firewall: RemoteFirewallState,
+    /// Settings → Environments editor, created when that page opens.
+    pub(crate) environments: Option<Entity<crate::environments::EnvironmentEditor>>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
@@ -92,6 +96,11 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "settings-nav-shortcuts",
     ),
     (SettingsCategory::Tasks, "Tasks", "settings-nav-tasks"),
+    (
+        SettingsCategory::Environments,
+        "Environments",
+        "settings-nav-environments",
+    ),
     (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
     (SettingsCategory::Skills, "Skills", "settings-nav-skills"),
     (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
@@ -333,6 +342,9 @@ impl CresoWorkspace {
             SettingsCategory::Files => self.render_settings_files(settings, query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
             SettingsCategory::Tasks => tasks::render_settings_tasks(self, query, cx),
+            SettingsCategory::Environments => {
+                environments::render_settings_environments(self, settings, query, cx)
+            }
             SettingsCategory::Agents => self.render_settings_agents(query, cx),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),

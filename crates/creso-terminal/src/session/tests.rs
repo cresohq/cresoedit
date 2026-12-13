@@ -376,3 +376,23 @@ fn pty_session_strips_appimage_vars_from_child_env() -> Result<(), Box<dyn std::
     );
     Ok(())
 }
+
+#[test]
+fn shell_sees_extra_environment_variables() -> Result<(), Box<dyn std::error::Error>> {
+    let env = vec![("CRESO_ENV_PROBE".to_owned(), "staging-42".to_owned())];
+    let session = match TerminalSession::spawn_with_env(None, 24, 80, &env) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping PTY env test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    session.write_str("printf 'probe=%s\\n' \"$CRESO_ENV_PROBE\"\r")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && !snapshot_text(&session).contains("probe=staging-42") {
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert!(snapshot_text(&session).contains("probe=staging-42"));
+    Ok(())
+}

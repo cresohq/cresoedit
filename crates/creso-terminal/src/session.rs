@@ -72,10 +72,28 @@ impl TerminalSession {
     /// Returns [`TerminalError::PtyOpen`] if the OS PTY cannot be opened or cloned, or
     /// [`TerminalError::SpawnShell`] if the shell process or reader thread fails to start.
     pub fn spawn(cwd: Option<&Path>, rows: u16, cols: u16) -> Result<Self, TerminalError> {
+        Self::spawn_with_env(cwd, rows, cols, &[])
+    }
+
+    /// Like [`Self::spawn`], with extra environment variables for the shell (for example the
+    /// project's active environment). They override inherited variables of the same name.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::spawn`].
+    pub fn spawn_with_env(
+        cwd: Option<&Path>,
+        rows: u16,
+        cols: u16,
+        env: &[(String, String)],
+    ) -> Result<Self, TerminalError> {
         let shell = resolve_shell();
         let mut cmd = CommandBuilder::new(&shell);
         if cfg!(unix) && is_login_shell(&shell) {
             cmd.arg("-l");
+        }
+        for (key, value) in env {
+            cmd.env(key, value);
         }
         Self::spawn_with(cmd, cwd, rows, cols, false)
     }

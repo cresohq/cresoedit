@@ -201,3 +201,12 @@ pub(crate) struct ModalWorkspaceState {
     /// TODO Explorer scan, only while a `!` query is open in Quick Open.
     pub(crate) todo_explorer: crate::todo_explorer::TodoExplorerState,
 }
+
+impl ModalWorkspaceState {
+    /// Drops prompts of the previous project and starts reading the new project's environments.
+    pub(super) fn reset_for_project(&mut self, root: &std::path::Path, cx: &mut gpui_kit::App) {
+        self.explorer_prompt = None;
+        self.pending_delete.clear();
+        crate::environments::load_project_environments(root, cx);
+    }
+}

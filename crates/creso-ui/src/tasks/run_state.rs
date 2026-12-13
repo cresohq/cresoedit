@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_projects::ProjectTask;
+use creso_projects::environments::merge_env;
 use creso_terminal::{CommandSpec, TerminalExit};
 
 /// Everything the terminal panel needs to start (or restart) one task.
@@ -14,8 +15,11 @@ pub(crate) struct TaskRun {
     pub(crate) project: PathBuf,
     /// Resolved working directory.
     pub(crate) cwd: PathBuf,
-    /// Command line and environment for the PTY.
+    /// Command line and the task's own environment variables.
     pub(crate) spec: CommandSpec,
+    /// Variables of the project's active environment when the run was requested; the task's
+    /// own variables override them.
+    pub(crate) environment: Vec<(String, String)>,
 }
 
 impl TaskRun {
@@ -33,6 +37,15 @@ impl TaskRun {
                     .map(|(key, value)| (key.clone(), value.clone()))
                     .collect(),
             },
+            environment: Vec::new(),
+        }
+    }
+
+    /// What the PTY runs: the command with the environment's variables under the task's own.
+    pub(crate) fn launch_spec(&self) -> CommandSpec {
+        CommandSpec {
+            command: self.spec.command.clone(),
+            env: merge_env(&self.environment, &self.spec.env),
         }
     }
 
@@ -120,6 +133,20 @@ mod tests {
         assert_eq!(run.cwd, Path::new("/p/web"));
         assert_eq!(run.spec.command, "npm run dev");
         assert_eq!(run.spec.env, vec![("PORT".to_owned(), "3000".to_owned())]);
+
+        // The task's own variables win over the active environment.
+        let mut with_env = run.clone();
+        with_env.environment = vec![
+            ("PORT".to_owned(), "8080".to_owned()),
+            ("API".to_owned(), "staging".to_owned()),
+        ];
+        assert_eq!(
+            with_env.launch_spec().env,
+            vec![
+                ("PORT".to_owned(), "3000".to_owned()),
+                ("API".to_owned(), "staging".to_owned()),
+            ]
+        );
 
         let mut edited = task.clone();
         edited.command = "npm start".to_owned();

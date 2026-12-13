@@ -1,6 +1,6 @@
 use super::{
     StatusBarView,
-    model::{GitBadges, StatusBarModel, one_line},
+    model::{EnvironmentBadge, GitBadges, StatusBarModel, one_line},
 };
 use crate::{
     agent_panel::AgentStatusBadge,
@@ -248,6 +248,10 @@ impl StatusBarView {
             left = left.child(self.render_git_badges(git_badges, cx).flex_shrink_0());
         }
 
+        if let Some(environment) = &model.environment {
+            left = left.child(self.render_environment_badge(environment, cx));
+        }
+
         if let Some(identity_label) = &model.identity {
             let hover_surface = cx.theme().secondary_hover;
             left = left.child(
@@ -385,6 +389,58 @@ impl StatusBarView {
 
         row
     }
+    /// Active environment (color and name) that opens the environment menu; Production is
+    /// drawn on a danger background so it is hard to miss.
+    fn render_environment_badge(
+        &self,
+        environment: &EnvironmentBadge,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let hover_surface = theme.secondary_hover;
+        let badge = div()
+            .id("status-environment")
+            .flex()
+            .flex_row()
+            .flex_shrink_0()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .rounded_sm()
+            .cursor_pointer()
+            .whitespace_nowrap()
+            .tooltip(|window, cx| {
+                Tooltip::new("Environment for new terminals and tasks of this project")
+                    .build(window, cx)
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                self.listener(|ws, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    crate::environments::open_environment_menu(ws, event.position, window, cx);
+                }),
+            );
+        match &environment.name {
+            Some(name) if environment.production => badge
+                .bg(theme.danger)
+                .text_color(theme.danger_foreground)
+                .child(format!("⚠ {name}")),
+            Some(name) => badge
+                .text_color(theme.foreground)
+                .hover(move |s| s.bg(hover_surface))
+                .child(
+                    div()
+                        .size(px(8.0))
+                        .rounded_full()
+                        .bg(crate::environments::env_color(&environment.color)),
+                )
+                .child(name.clone()),
+            None => badge
+                .hover(move |s| s.bg(hover_surface))
+                .child("No environment"),
+        }
+    }
+
     pub(crate) fn render_status_color_chip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let (doc_id, lit) = self.cursor.color.as_ref()?;
         let doc_id = *doc_id;

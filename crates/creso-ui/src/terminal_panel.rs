@@ -307,7 +307,18 @@ impl TerminalView {
         let (rows, cols) = self.estimate_grid(window);
         self.error = None;
 
-        match TerminalSession::spawn(cwd.as_deref(), rows, cols) {
+        let env = self
+            .layout
+            .project_root
+            .as_deref()
+            .map_or_else(Vec::new, |root| {
+                crate::environments::launch_env(
+                    cx,
+                    root,
+                    creso_projects::environments::LaunchTarget::Terminal,
+                )
+            });
+        match TerminalSession::spawn_with_env(cwd.as_deref(), rows, cols, &env) {
             Ok(session) => {
                 let id = self.push_tab(String::from("Terminal"), session, None, (rows, cols));
                 self.activate_new_session(id, window, cx);

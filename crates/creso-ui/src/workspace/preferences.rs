@@ -247,6 +247,7 @@ impl CresoWorkspace {
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),
+            environments: None,
             _subscriptions: subs,
         })));
         cx.notify();
@@ -270,6 +271,9 @@ impl CresoWorkspace {
         }
         match category {
             SettingsCategory::Tasks => crate::tasks::reload_project_tasks(self, cx),
+            SettingsCategory::Environments => {
+                crate::environments::open_settings_page(self, window, cx);
+            }
             SettingsCategory::Files => crate::local_history::measure_usage(self, cx),
             SettingsCategory::Remote => {
                 crate::settings_modal::refresh_remote_firewall(self, false, cx);
