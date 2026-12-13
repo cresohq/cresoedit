@@ -43,8 +43,12 @@ impl CresoWorkspace {
             window,
             |this, state, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => {
-                    if crate::todo_explorer::is_marker_query(&state.read(cx).value()) {
+                    let query = state.read(cx).value();
+                    if crate::todo_explorer::is_marker_query(&query) {
                         crate::todo_explorer::ensure_scan(this, window, cx);
+                    }
+                    if query.trim_start().starts_with('>') {
+                        crate::workspace_profiles::ensure_loaded(cx);
                     }
                     if let Some(ActiveModal::QuickOpen {
                         selected_index,
@@ -76,6 +80,9 @@ impl CresoWorkspace {
         self.modal.todo_explorer.reset();
         if crate::todo_explorer::is_marker_query(initial_prefix) {
             crate::todo_explorer::ensure_scan(self, window, cx);
+        }
+        if initial_prefix.starts_with('>') {
+            crate::workspace_profiles::ensure_loaded(cx);
         }
         cx.notify();
     }
@@ -144,6 +151,10 @@ impl CresoWorkspace {
             QuickOpenItem::Environment { choice, .. } => {
                 self.dismiss_modal(window, cx);
                 crate::environments::choose(self, choice, window, cx);
+            }
+            QuickOpenItem::Profile { choice, .. } => {
+                self.dismiss_modal(window, cx);
+                crate::workspace_profiles::choose(self, choice, window, cx);
             }
             QuickOpenItem::AddonCommand {
                 addon_id, command, ..

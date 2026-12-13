@@ -45,6 +45,11 @@ pub(crate) enum QuickOpenItem {
         label: String,
         choice: crate::environments::EnvironmentChoice,
     },
+    /// Workspace profile switch (`>Workspace Profile`).
+    Profile {
+        label: String,
+        choice: crate::workspace_profiles::ProfileChoice,
+    },
     /// Command contributed by an enabled add-on.
     AddonCommand {
         addon_id: String,
@@ -74,6 +79,11 @@ impl CresoWorkspace {
             return commands
                 .map(QuickOpenItem::Command)
                 .chain(self.environment_quick_open_items(query, cx))
+                .chain(
+                    crate::workspace_profiles::quick_open_items(self, query, cx)
+                        .into_iter()
+                        .map(|(label, choice)| QuickOpenItem::Profile { label, choice }),
+                )
                 .chain(self.matching_addon_commands(query).into_iter().map(
                     |(addon_id, command, label)| QuickOpenItem::AddonCommand {
                         addon_id,
@@ -421,6 +431,20 @@ impl CresoWorkspace {
                     move |ws, window, cx| {
                         ws.dismiss_modal(window, cx);
                         crate::environments::choose(ws, choice.clone(), window, cx);
+                    },
+                )
+                .into_any_element()
+            }
+            QuickOpenItem::Profile { label, choice } => {
+                let choice = choice.clone();
+                Self::render_quick_open_command_row(
+                    index,
+                    label,
+                    is_selected,
+                    cx,
+                    move |ws, window, cx| {
+                        ws.dismiss_modal(window, cx);
+                        crate::workspace_profiles::choose(ws, choice.clone(), window, cx);
                     },
                 )
                 .into_any_element()

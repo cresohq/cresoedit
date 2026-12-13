@@ -48,6 +48,7 @@ pub(crate) fn record_window_closing(window_id: WindowId, snapshot: WindowSession
 }
 
 pub(super) fn handle_window_closed(window_id: WindowId, cx: &mut App) {
+    crate::workspace_profiles::forget_window(window_id, cx);
     if !cx.has_global::<AppState>() {
         return;
     }

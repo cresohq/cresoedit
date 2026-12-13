@@ -44,6 +44,7 @@ pub mod sticky_scroll;
 pub mod tabs;
 pub mod unsaved;
 pub mod urls;
+pub mod workspace_profiles;
 
 pub use bracket_depth::{BracketDepthCache, BracketToken};
 pub use comment::{CommentSyntax, comment_syntax_for_language, toggle_line_comment};

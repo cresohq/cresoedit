@@ -155,7 +155,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(super) fn apply_config_live(
+    pub(crate) fn apply_config_live(
         &mut self,
         next: AppConfig,
         window: &mut Window,

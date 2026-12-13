@@ -12,6 +12,7 @@ mod font;
 mod icons;
 mod keybindings;
 mod languages;
+mod profiles;
 mod remote;
 mod remote_projects;
 mod routines;
@@ -47,6 +48,7 @@ pub(crate) enum SettingsCategory {
     Appearance,
     Files,
     Shortcuts,
+    Profiles,
     Tasks,
     Environments,
     Agents,
@@ -75,6 +77,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_firewall: RemoteFirewallState,
     /// Settings → Environments editor, created when that page opens.
     pub(crate) environments: Option<Entity<crate::environments::EnvironmentEditor>>,
+    /// Settings → Workspace Profiles editor, created when that page opens.
+    pub(crate) profiles: Option<Entity<crate::workspace_profiles::ProfileEditor>>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
@@ -95,6 +99,11 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "Keyboard Shortcuts",
         "settings-nav-shortcuts",
     ),
+    (
+        SettingsCategory::Profiles,
+        "Workspace Profiles",
+        "settings-nav-profiles",
+    ),
     (SettingsCategory::Tasks, "Tasks", "settings-nav-tasks"),
     (
         SettingsCategory::Environments,
@@ -111,6 +120,27 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "settings-nav-application",
     ),
 ];
+
+/// Prepares what the page of `category` needs once it opens (editors, lazy reads).
+pub(crate) fn page_opened(
+    ws: &mut CresoWorkspace,
+    category: SettingsCategory,
+    window: &mut gpui_kit::Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    match category {
+        SettingsCategory::Tasks => crate::tasks::reload_project_tasks(ws, cx),
+        SettingsCategory::Profiles => {
+            crate::workspace_profiles::open_settings_page(ws, window, cx);
+        }
+        SettingsCategory::Environments => {
+            crate::environments::open_settings_page(ws, window, cx);
+        }
+        SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
+        SettingsCategory::Remote => refresh_remote_firewall(ws, false, cx),
+        _ => {}
+    }
+}
 
 type SettingsPage = (SettingsCategory, &'static str, &'static str, Div);
 
@@ -341,6 +371,9 @@ impl CresoWorkspace {
             SettingsCategory::Appearance => self.render_settings_appearance_page(query, cx),
             SettingsCategory::Files => self.render_settings_files(settings, query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
+            SettingsCategory::Profiles => {
+                profiles::render_settings_profiles(self, settings, query, cx)
+            }
             SettingsCategory::Tasks => tasks::render_settings_tasks(self, query, cx),
             SettingsCategory::Environments => {
                 environments::render_settings_environments(self, settings, query, cx)

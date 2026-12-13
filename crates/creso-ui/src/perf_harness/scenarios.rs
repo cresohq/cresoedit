@@ -38,6 +38,8 @@ mod settings_file;
 mod shortcuts;
 mod terminal_find;
 mod todo_explorer;
+// Workspace Profiles; checks state, not render counts.
+mod workspace_profiles;
 
 use std::time::Duration;
 
