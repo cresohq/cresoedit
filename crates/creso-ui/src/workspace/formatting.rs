@@ -85,6 +85,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if let Some(view) = self.extensions.custom_editors.view(doc_id)
+            && view.update(cx, |view, _| view.defer_text_save(close_after))
+        {
+            return;
+        }
         self.saves.read_only.retry(doc_id);
         let formats = self.config.format_on_save
             && self.editors.contains_key(&doc_id)

@@ -46,7 +46,9 @@ impl CresoWorkspace {
                     return self.render_pdf_document(doc_id, cx);
                 }
 
-                if self.tabs.document(doc_id).is_some_and(Document::is_custom) {
+                if self.tabs.document(doc_id).is_some_and(Document::is_custom)
+                    || crate::workspace::custom_editor::text_tabs::shown(self, doc_id)
+                {
                     return crate::workspace::custom_editor::workspace::render_document(
                         self, doc_id, cx,
                     );
@@ -134,9 +136,12 @@ impl CresoWorkspace {
                             this.open_file_find(doc_id, window, cx);
                         },
                     ))
-                    .children(crate::workspace::table_view::render_text_mode_bar(
-                        self, doc_id, cx,
-                    ))
+                    .children(
+                        crate::workspace::custom_editor::text_tabs::render_bar(self, doc_id, cx)
+                            .or_else(|| {
+                                crate::workspace::table_view::render_text_mode_bar(self, doc_id, cx)
+                            }),
+                    )
                     .children(self.render_editor_breadcrumbs(doc_id, cx))
                     .children(self.render_file_find(doc_id, cx))
                     .flex_1()

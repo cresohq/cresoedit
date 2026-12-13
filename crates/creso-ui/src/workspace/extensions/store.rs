@@ -194,6 +194,7 @@ impl CresoWorkspace {
                 }
                 super::views::rebuild_extension_views(ws, cx);
                 super::custom_editors::rebuild(ws, cx);
+                crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
                 if ws.sidebar_tab == super::SidebarTab::Extension
                     && !ws.extensions.has_active_panel()
                 {

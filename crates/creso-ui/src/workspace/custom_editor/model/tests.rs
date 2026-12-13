@@ -41,6 +41,18 @@ fn text(cache: &RowCache, index: u64) -> Option<String> {
 }
 
 #[test]
+fn only_current_rows_can_prefill_edit_prompts() {
+    let mut cache = RowCache::default();
+    assert!(!cache.current(2));
+    cache.insert(0, cache.revision(), rows(PAGE, "old"));
+    cache.invalidate(Changed::Rows { start: 2, count: 1 });
+    assert!(cache.current(1));
+    assert!(!cache.current(2));
+    cache.patch(2, cache.revision(), rows(1, "new"));
+    assert!(cache.current(2));
+}
+
+#[test]
 fn fetches_visible_pages_and_one_around_them_once() {
     let mut cache = RowCache::default();
     assert_eq!(cache.missing(0..30, 1000), vec![0, 1]);

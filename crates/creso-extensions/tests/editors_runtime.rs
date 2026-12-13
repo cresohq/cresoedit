@@ -18,6 +18,7 @@ fn editors(registry: &Arc<SessionRegistry>) -> Result<ExtensionEditors, Box<dyn 
         title: "Grid".into(),
         extensions: vec!["grid".into()],
         binary: false,
+        text_buffer: false,
         default: true,
     };
     Ok(ExtensionEditors::new(

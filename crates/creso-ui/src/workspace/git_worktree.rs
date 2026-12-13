@@ -527,6 +527,9 @@ impl CresoWorkspace {
             cx.notify();
         }
         super::table_view::text_replaced(self, id, cx);
+        if let Some(view) = self.extensions.custom_editors.view(id) {
+            view.update(cx, super::custom_editor::CustomEditorView::reset_text);
+        }
     }
 
     /// Puts the document's new text (read from disk) into its editor without edit events.

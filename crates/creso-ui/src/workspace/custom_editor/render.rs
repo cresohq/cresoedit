@@ -81,7 +81,7 @@ fn message(text: impl Into<SharedString>, cx: &App) -> AnyElement {
 
 impl CustomEditorView {
     fn render_toolbar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if self.layout.toolbar.is_empty() || self.phase != Phase::Open {
+        if self.text.is_none() && (self.layout.toolbar.is_empty() || self.phase != Phase::Open) {
             return None;
         }
         let theme = cx.theme();
@@ -119,7 +119,14 @@ impl CustomEditorView {
                 .py_1()
                 .border_b_1()
                 .border_color(theme.border)
-                .children(buttons)
+                .children(self.text.as_ref().map(|_| {
+                    Button::new("custom-edit-text")
+                        .xsmall()
+                        .ghost()
+                        .label("Edit as Text")
+                        .on_click(cx.listener(|this, _, _, cx| this.show_text(cx)))
+                }))
+                .children(buttons.filter(|_| self.phase == Phase::Open))
                 .into_any_element(),
         )
     }
@@ -172,6 +179,14 @@ impl CustomEditorView {
         let Some((_, char_width)) = self.char_width.clone() else {
             return base.into_any_element();
         };
+        self.columns = geometry::column_window(
+            &self.layout.columns,
+            self.columns.start,
+            usize::from(self.selection.cursor.column),
+            self.viewport[2],
+            self.layout.row_header_width,
+            char_width,
+        );
         let header = self.render_header(family, char_width, cx);
         let rows = self.render_rows(family, char_width, focused, cx);
         let scrollbar = geometry::thumb(
@@ -253,12 +268,17 @@ impl CustomEditorView {
             return None;
         }
         let theme = cx.theme();
-        let cells = self.layout.columns.iter().map(|column| {
-            cell_box(column, char_width)
-                .text_color(theme.muted_foreground)
-                .child(column.title.clone())
-                .into_any_element()
-        });
+        let cells = self
+            .layout
+            .columns
+            .get(self.columns.clone())?
+            .iter()
+            .map(|column| {
+                cell_box(column, char_width)
+                    .text_color(theme.muted_foreground)
+                    .child(column.title.clone())
+                    .into_any_element()
+            });
         Some(
             self.row_box(family, char_width, None, cx)
                 .border_b_1()
@@ -324,10 +344,13 @@ impl CustomEditorView {
             let cells = self
                 .layout
                 .columns
+                .get(self.columns.clone())
+                .unwrap_or_default()
                 .iter()
                 .enumerate()
                 .map(|(column_index, column)| {
-                    let column_index = u16::try_from(column_index).unwrap_or(u16::MAX);
+                    let column_index =
+                        u16::try_from(self.columns.start + column_index).unwrap_or(u16::MAX);
                     let cell = Cell {
                         row: index,
                         column: column_index,

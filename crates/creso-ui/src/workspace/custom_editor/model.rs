@@ -40,6 +40,11 @@ pub(super) struct RowCache {
 }
 
 impl RowCache {
+    /// Editing needs the current content, even when a refetch still paints the old row.
+    pub(super) fn current(&self, index: u64) -> bool {
+        !self.stale.contains(&index) && self.row(index).is_some()
+    }
+
     pub(super) const fn revision(&self) -> u64 {
         self.revision
     }

@@ -172,7 +172,7 @@ A new session first receives `Visibility` for each visible view, plus the curren
 
 ## Custom editors
 
-A package can open files in its own editor tab. CresoEdit draws a grid of rows and columns from data the package returns, and the package owns the file, the edits and undo. Try [Env Editor](../crates/creso-extension-api/examples/env_editor/main.rs), with its [manifest](../crates/creso-extension-api/examples/env_editor/extension.toml):
+A package can open files in its own editor tab. CresoEdit draws a grid of rows and columns from data the package returns. By default the package owns the file, edits and undo. A [text buffer editor](#text-buffer-editors) shares them with the text editor. Try [Env Editor](../crates/creso-extension-api/examples/env_editor/main.rs) with its [manifest](../crates/creso-extension-api/examples/env_editor/extension.toml).
 
 ```sh
 cargo build --locked -p creso-extension-api --example env_editor
@@ -213,6 +213,35 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 **Prompts.** A toolbar button with a `prompt` opens a text field under the toolbar instead of sending `command`. Enter sends `submit` with the button's id, the text, and `backwards` when Shift was held; the field closes unless `keep_open` is set, and Escape closes it. The `prompt_message` of the answer shows next to the field (`No results`, `At 0x1F`). A prompt can claim the `find` or `go_to` shortcut (⌘F and ⌘G, Ctrl elsewhere) while the tab has focus; without one, those keys keep their usual meaning. A `submit` may take up to a minute, other inputs ten seconds.
 
 **Saving.** CresoEdit tracks the dirty flag the package reports. By default the host checks the size and modification time before an in-place save. Set `own_save_conflicts` only if the package checks for external changes itself and protects unsaved edits on conflict. Every save names the path to write. After Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
+
+### Text buffer editors
+
+Use this mode for another view of a local text file. The [Creso Tables preview](../extensions/tables/src/main.rs) uses it for CSV and TSV. Add the following entry to a native extension manifest.
+
+```toml
+[[editors]]
+id = "table"
+title = "Table"
+extensions = ["csv", "tsv", "tab"]
+text_buffer = true
+default = false
+```
+
+Choose **Open With → Table** to see the current unsaved buffer. **Edit as Text** releases the grid handle. Returning to the grid opens a fresh handle. The text editor retains the text, undo history, encoding, line endings and save conflict checks. This mode is incompatible with `binary = true`. Hosts predating this option reject the new manifest field.
+
+1. On `editor.open`, return a provisional layout with at least one column. The path is a hint. Read the text from `editor.text` including for a file already open with unsaved edits.
+2. Apply each `TextUpdate` to a local copy. Clear it on `reset`. Each replacement is a half-open **UTF-8 byte range** relative to the result of the preceding replacement. A snapshot can span several requests with the same revision. Reply with an empty `Effect` until `last`, then return the new layout and mark changed rows. A fresh snapshot can also follow a reload or a large edit.
+3. Answer `editor.rows` from that copy. If the rows would exceed the 4 MiB message limit, send a prefix. The host asks for the remainder until the page is full or you return no rows.
+4. On `editor.input`, propose one undo step by returning an `Effect` with a `transaction`. Use the latest complete revision. All ranges refer to **the same original text**, in increasing order with distinct starts and no overlap. The host rejects the whole transaction if the revision changed, any range splits a character or exceeds the buffer, or the edit count falls outside 1–1024. Keep the reply within the message limit.
+5. Wait for the next `editor.text` to update your copy. Undo, redo, save and reload go through the text editor. Changes from undo and redo also arrive through `editor.text`. Never return a transaction in response to that method.
+
+For example, replacing both digits in `A1,B2` in one undo step on revision 7 takes this input reply.
+
+```json
+{"transaction":{"revision":7,"edits":[{"range":{"start":1,"end":2},"text":"10"},{"range":{"start":4,"end":5},"text":"20"}]}}
+```
+
+For single-line cell editing, give a toolbar prompt the `edit` shortcut. Enter, F2 and double-click prefill the displayed value. Typing starts a replacement. Enter submits the field. If your display shortens or flattens a value, protect the original when handling the submission.
 
 ## Environment
 

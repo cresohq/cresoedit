@@ -115,8 +115,10 @@ pub(crate) fn grid_focus(
     doc_id: DocumentId,
     cx: &gpui_kit::App,
 ) -> Option<FocusHandle> {
-    let view = ws.extensions.tables.grid(doc_id)?;
-    Some(view.read(cx).focus_handle(cx))
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+        return Some(view.read(cx).focus_handle(cx));
+    }
+    Some(ws.extensions.tables.grid(doc_id)?.read(cx).focus_handle(cx))
 }
 
 /// Whether the keyboard focus is in tab `doc_id`, whose view focuses `handle`. Grid, hex,
@@ -129,10 +131,10 @@ pub(crate) fn tab_holds_focus(
     window: &Window,
     cx: &gpui_kit::App,
 ) -> bool {
-    if let Some(view) = ws.extensions.tables.grid(doc_id) {
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
         return view.read(cx).holds_focus(window, cx);
     }
-    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+    if let Some(view) = ws.extensions.tables.grid(doc_id) {
         return view.read(cx).holds_focus(window, cx);
     }
     if let Some(view) = ws.extensions.workbooks.view(doc_id) {
@@ -216,7 +218,7 @@ pub(crate) fn show_table_for_active(
 }
 
 /// Shows the tab's text editor (`text`) or its grid, and focuses it.
-fn set_text_mode(
+pub(crate) fn set_text_mode(
     ws: &mut CresoWorkspace,
     doc_id: DocumentId,
     text: bool,

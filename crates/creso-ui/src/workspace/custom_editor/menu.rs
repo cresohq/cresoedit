@@ -68,6 +68,9 @@ pub(crate) fn on_open_with_text_editor(
             return;
         };
         if !doc.is_custom() {
+            if super::text_tabs::request_text(ws, open, window, cx) {
+                return;
+            }
             ws.preview_file(path, true, None, window, cx);
             return;
         }
@@ -94,7 +97,8 @@ fn load_text_tab(path: PathBuf, window: &Window, cx: &Context<'_, CresoWorkspace
         let _ = this.update_in(cx, |ws, window, cx| {
             match loaded {
                 Ok(doc) => {
-                    ws.register_doc_in_focused_pane(doc, true, false, window, cx);
+                    let id = ws.register_doc_in_focused_pane(doc, true, false, window, cx);
+                    super::text_tabs::request_text(ws, id, window, cx);
                     ws.update_window_title(window, cx);
                 }
                 Err(error) => ws.set_error(format!("Could not open as text: {error}")),

@@ -17,6 +17,7 @@ pub(crate) enum SaveTarget {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Operation {
     Edit(Input),
+    Text(Input, creso_extensions::editors::Selection),
     Save(SaveTarget, bool),
     Reload,
 }
@@ -24,13 +25,20 @@ pub(super) enum Operation {
 #[derive(Default)]
 pub(super) struct Queue {
     pending: VecDeque<Operation>,
-    running: bool,
+    pub(super) running: bool,
 }
 
 impl Queue {
     pub(super) fn push(&mut self, operation: Operation) -> bool {
         use Operation::{Edit, Reload, Save};
         match (self.pending.back_mut(), &operation) {
+            (
+                Some(Operation::Text(Input::Select, selection)),
+                Operation::Text(Input::Select, next),
+            ) => {
+                *selection = *next;
+                return true;
+            }
             (Some(Edit(Input::Drag { cell })), Edit(Input::Drag { cell: next })) => {
                 *cell = *next;
                 return true;
@@ -72,7 +80,7 @@ impl Queue {
     pub(super) fn has_input(&self) -> bool {
         self.pending
             .iter()
-            .any(|op| matches!(op, Operation::Edit(_)))
+            .any(|op| matches!(op, Operation::Edit(_) | Operation::Text(..)))
     }
 
     /// A failed save needs a fresh user decision before any retry.
@@ -84,6 +92,23 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::{Input, Operation::*, Queue, SaveTarget};
+
+    #[test]
+    fn pending_text_edits_keep_their_own_selection() {
+        let mut queue = Queue::default();
+        let first = creso_extensions::editors::Selection::default();
+        let mut second = first;
+        second.cursor.row = 2;
+        queue.push(Text(Input::Select, first));
+        queue.push(Text(Input::Select, second));
+        queue.push(Text(Input::Cut, second));
+        queue.push(Text(Input::Select, first));
+        assert_eq!(queue.start(false), Some(Text(Input::Select, second)));
+        queue.finish();
+        assert_eq!(queue.start(false), Some(Text(Input::Cut, second)));
+        queue.finish();
+        assert_eq!(queue.start(false), Some(Text(Input::Select, first)));
+    }
 
     #[test]
     fn save_waits_for_edits_and_reload_respects_their_result() {

@@ -11,11 +11,13 @@ use std::time::Duration;
 
 use creso_extension_api::editors::{self, InputParams, OpenParams, RowsParams, SaveParams, method};
 pub use creso_extension_api::editors::{
-    Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Prompt, Row, Rows,
-    Selection, Shortcut, Style, Tone, Tool,
+    Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Prompt, Replacement,
+    Row, Rows, Selection, Shortcut, Style, TextUpdate, Tone, Tool, Transaction,
 };
+mod text;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+pub use text::{TextDelta, TextSync, validate_transaction};
 
 use crate::ExtensionError;
 use crate::session::{
@@ -45,6 +47,9 @@ pub struct EditorContribution {
     /// Also offered for files that look binary and that no other tab type shows.
     #[serde(default)]
     pub binary: bool,
+    /// Show another view of the host's UTF-8 buffer, sharing its undo and save path.
+    #[serde(default)]
+    pub text_buffer: bool,
     /// Opens matching files by default. Otherwise it is only offered in **Open With**.
     #[serde(default = "default_true")]
     pub default: bool,
@@ -60,6 +65,9 @@ impl EditorContribution {
     /// # Errors
     /// Names the broken rule.
     pub fn validate(&self) -> Result<(), String> {
+        if self.binary && self.text_buffer {
+            return Err("a text buffer editor cannot open binary files".into());
+        }
         if !creso_extension_api::session::valid_name(&self.id) {
             return Err(format!("invalid editor id “{}”", self.id));
         }
@@ -143,9 +151,9 @@ impl ExtensionEditors {
     /// Fails for an unknown editor, a session that cannot start, a refused file and an invalid
     /// layout.
     pub fn open(&self, editor: &str, path: &str) -> Result<(OpenDocument, Layout), ExtensionError> {
-        if !self.editors.iter().any(|known| known.id == editor) {
+        let Some(contribution) = self.editors.iter().find(|known| known.id == editor) else {
             return Err(ExtensionError::Provider(format!("Unknown editor {editor}")));
-        }
+        };
         let config = SessionConfig {
             required: vec![editors::CAPABILITY.to_owned()],
             ..SessionConfig::new(editors::PURPOSE)
@@ -155,6 +163,7 @@ impl ExtensionEditors {
             .acquire(&self.key, || Session::start(&self.program, &config))?;
         let handle = session.open_handle()?;
         let document = OpenDocument {
+            text_buffer: contribution.text_buffer,
             session,
             handle,
             busy: Mutex::new(()),
@@ -172,6 +181,7 @@ impl ExtensionEditors {
 /// One open file. Dropping it releases the handle; the last one ends the session.
 #[derive(Debug)]
 pub struct OpenDocument {
+    text_buffer: bool,
     session: Arc<Session>,
     handle: ResourceHandle,
     /// Input is applied one at a time, in order.
@@ -199,11 +209,32 @@ impl OpenDocument {
     /// # Errors
     /// Fails for a stopped session, a timeout and an invalid answer.
     pub fn rows(&self, start: u64, count: u32) -> Result<Rows, ExtensionError> {
+        // A text mirror is inconsistent between chunks of a snapshot.
+        let _turn = self
+            .text_buffer
+            .then(|| self.busy.lock().unwrap_or_else(PoisonError::into_inner));
         let count = count.min(u32::try_from(editors::MAX_ROWS).unwrap_or(u32::MAX));
-        let rows: Rows =
-            self.request(method::ROWS, &RowsParams { start, count }, QUICK_DEADLINE)?;
-        rows.validate(count).map_err(invalid)?;
-        Ok(rows)
+        let mut rows = Vec::new();
+        let mut remaining = count;
+        while remaining > 0 {
+            let params = RowsParams {
+                start: start.saturating_add(rows.len() as u64),
+                count: remaining,
+            };
+            let part: Rows = self.request(method::ROWS, &params, QUICK_DEADLINE)?;
+            part.validate(remaining).map_err(invalid)?;
+            if rows.is_empty() && (!self.text_buffer || part.rows.len() == count as usize) {
+                return Ok(part);
+            }
+            let received =
+                u32::try_from(part.rows.len()).map_err(|_| invalid("invalid row count"))?;
+            rows.extend(part.rows);
+            if received == 0 {
+                break;
+            }
+            remaining -= received;
+        }
+        Ok(Rows { rows })
     }
 
     /// Sends user input and returns what changed. Inputs are applied in the order they are
@@ -230,6 +261,9 @@ impl OpenDocument {
             visible_rows,
         };
         let effect: Effect = self.request(method::INPUT, &params, deadline)?;
+        if effect.transaction.is_some() && !self.text_buffer {
+            return Err(invalid("unexpected text transaction"));
+        }
         validate_effect(&effect)?;
         Ok(effect)
     }
@@ -239,6 +273,9 @@ impl OpenDocument {
     /// # Errors
     /// Fails for a stopped session, a timeout, a failed write and an invalid answer.
     pub fn save(&self, path: Option<&str>) -> Result<Effect, ExtensionError> {
+        if self.text_buffer {
+            return Err(invalid("the host saves text buffers"));
+        }
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         let params = SaveParams {
             path: path.map(str::to_owned),
@@ -253,6 +290,9 @@ impl OpenDocument {
     /// # Errors
     /// Fails for a stopped session, a timeout and an invalid layout.
     pub fn reload(&self) -> Result<Layout, ExtensionError> {
+        if self.text_buffer {
+            return Err(invalid("the host reloads text buffers"));
+        }
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         let layout: Layout =
             self.request(method::RELOAD, &serde_json::Value::Null, FILE_DEADLINE)?;
@@ -305,12 +345,18 @@ mod tests {
             title: "Grid".into(),
             extensions: extensions.iter().map(|ext| (*ext).to_owned()).collect(),
             binary,
+            text_buffer: false,
             default: true,
         }
     }
 
     #[test]
     fn validates_editor_entries() {
+        let mut text = editor(&["csv"], true);
+        text.text_buffer = true;
+        assert!(text.validate().is_err());
+        text.binary = false;
+        assert_eq!(text.validate(), Ok(()));
         assert_eq!(editor(&["csv"], false).validate(), Ok(()));
         assert_eq!(editor(&[], true).validate(), Ok(()));
         assert!(editor(&[], false).validate().is_err());

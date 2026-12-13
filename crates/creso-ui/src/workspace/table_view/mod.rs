@@ -32,8 +32,9 @@ use selection::{Selection, ShownRows};
 
 pub(crate) use tabs::TableTabs;
 pub(crate) use workspace::{
-    attach, grid_focus, render_document, render_text_mode_bar, show_table_for_active,
-    sync_extension, tab_holds_focus, tables_enabled, text_replaced, undo_in_grid,
+    attach, grid_focus, render_document, render_text_mode_bar, set_text_mode,
+    show_table_for_active, sync_extension, tab_holds_focus, tables_enabled, text_replaced,
+    undo_in_grid,
 };
 
 gpui_kit::actions!(
