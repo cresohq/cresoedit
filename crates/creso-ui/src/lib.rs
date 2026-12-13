@@ -39,6 +39,7 @@ mod fold_targets;
 mod formatter_install;
 mod git_blame;
 mod git_panel;
+mod github_actions;
 mod icon_pack_registry;
 mod inline_edit;
 mod language_addons;

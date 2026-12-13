@@ -179,6 +179,7 @@ pub(crate) fn follow_project_pilot(
     ws.agent_panel.update(cx, |panel, cx| {
         panel.follow_project_pilot(project, stage_on_screen, cx);
         panel.follow_project_routines(project, cx);
+        panel.follow_project_actions(project, stage_on_screen, cx);
     });
 }
 

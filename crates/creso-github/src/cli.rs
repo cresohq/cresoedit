@@ -3,9 +3,11 @@
 use std::env;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tracing::debug;
 use wait_timeout::ChildExt;
@@ -16,6 +18,30 @@ use crate::GhError;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Network calls (`pr list`, `pr merge`, `api`).
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
+/// How often a cancellable command checks its [`CancelToken`].
+const CANCEL_POLL: Duration = Duration::from_millis(100);
+
+/// Stops running `gh` commands from another thread: the process is killed at the next check
+/// and the call returns [`GhError::Cancelled`].
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken(Arc<AtomicBool>);
+
+impl CancelToken {
+    /// A token that is not cancelled yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Cancels every command that runs with this token (now and later).
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// `true` once [`CancelToken::cancel`] was called.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
 
 /// Install and sign-in state of the GitHub CLI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,17 +185,40 @@ pub(crate) fn parse_auth_account(output: &str) -> Option<String> {
 pub struct GhCli {
     binary: PathBuf,
     cwd: Option<PathBuf>,
+    cancel: Option<CancelToken>,
 }
 
 struct GhOutput {
     stdout: String,
     stderr: String,
+    /// Stdout was longer than the requested limit; only its end was kept.
+    truncated: bool,
+}
+
+/// Output of a command whose stdout was capped (see [`GhCli::run_tail`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TailOutput {
+    /// The end of stdout (starting at a line boundary when cut).
+    pub text: String,
+    /// `true` when the beginning of stdout was dropped.
+    pub truncated: bool,
 }
 
 impl GhCli {
     /// Creates a runner for `binary` in `cwd`.
     pub const fn new(binary: PathBuf, cwd: Option<PathBuf>) -> Self {
-        Self { binary, cwd }
+        Self {
+            binary,
+            cwd,
+            cancel: None,
+        }
+    }
+
+    /// Lets `token` stop this runner's commands.
+    #[must_use]
+    pub fn with_cancel(mut self, token: CancelToken) -> Self {
+        self.cancel = Some(token);
+        self
     }
 
     /// Resolves `gh` and binds it to the repository at `cwd`.
@@ -206,6 +255,19 @@ impl GhCli {
         self.run_with_timeout(args, Some(stdin), COMMAND_TIMEOUT)
     }
 
+    /// Runs `gh` and keeps at most the last `max_bytes` of stdout (for long logs).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GhError`] when the process fails, times out, is cancelled, or exits non-zero.
+    pub fn run_tail(&self, args: &[&str], max_bytes: usize) -> Result<TailOutput, GhError> {
+        self.run_limited(args, None, COMMAND_TIMEOUT, Some(max_bytes))
+            .map(|out| TailOutput {
+                text: out.stdout,
+                truncated: out.truncated,
+            })
+    }
+
     fn run_with_timeout(
         &self,
         args: &[&str],
@@ -222,6 +284,20 @@ impl GhCli {
         stdin: Option<&str>,
         timeout: Duration,
     ) -> Result<GhOutput, GhError> {
+        self.run_limited(args, stdin, timeout, None)
+    }
+
+    fn run_limited(
+        &self,
+        args: &[&str],
+        stdin: Option<&str>,
+        timeout: Duration,
+        max_stdout: Option<usize>,
+    ) -> Result<GhOutput, GhError> {
+        let label = || args.iter().take(2).copied().collect::<Vec<_>>().join(" ");
+        if self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+            return Err(GhError::Cancelled(label()));
+        }
         debug!(cwd = ?self.cwd, ?args, "Executing gh");
         let mut command = Command::new(&self.binary);
         creso_core::child_env::sanitize(&mut command);
@@ -248,34 +324,100 @@ impl GhCli {
         if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
             pipe.write_all(text.as_bytes())?;
         }
-        let stdout = child.stdout.take().map(read_pipe);
-        let stderr = child.stderr.take().map(read_pipe);
-        let Some(status) = child.wait_timeout(timeout)? else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(GhError::Timeout(
-                args.iter().take(2).copied().collect::<Vec<_>>().join(" "),
-            ));
+        let stdout = child.stdout.take().map(|pipe| read_pipe(pipe, max_stdout));
+        let stderr = child.stderr.take().map(|pipe| read_pipe(pipe, None));
+        let status = match wait_bounded(&mut child, timeout, self.cancel.as_ref())? {
+            Wait::Exited(status) => status,
+            Wait::TimedOut => return Err(GhError::Timeout(label())),
+            Wait::Cancelled => return Err(GhError::Cancelled(label())),
         };
-        let stdout = stdout
+        let (stdout, truncated) = stdout
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
-        let stderr = stderr
+        let (stderr, _) = stderr
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
         if status.success() {
-            Ok(GhOutput { stdout, stderr })
+            Ok(GhOutput {
+                stdout,
+                stderr,
+                truncated,
+            })
         } else {
             Err(GhError::command(args, &stdout, &stderr))
         }
     }
 }
 
-fn read_pipe(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> {
+enum Wait {
+    Exited(ExitStatus),
+    TimedOut,
+    Cancelled,
+}
+
+/// Waits for `child` up to `timeout`, checking `cancel` in short steps. A child that times out
+/// or is cancelled is killed and reaped.
+fn wait_bounded(
+    child: &mut Child,
+    timeout: Duration,
+    cancel: Option<&CancelToken>,
+) -> std::io::Result<Wait> {
+    let started = Instant::now();
+    let outcome = loop {
+        let left = timeout.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            break Wait::TimedOut;
+        }
+        let step = if cancel.is_some() {
+            left.min(CANCEL_POLL)
+        } else {
+            left
+        };
+        if let Some(status) = child.wait_timeout(step)? {
+            return Ok(Wait::Exited(status));
+        }
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            break Wait::Cancelled;
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(outcome)
+}
+
+/// Reads a pipe to its end on a helper thread. With `limit`, only the last `limit` bytes are
+/// kept (cut at a line start) and the flag reports the cut.
+fn read_pipe(
+    mut pipe: impl Read + Send + 'static,
+    limit: Option<usize>,
+) -> thread::JoinHandle<(String, bool)> {
     thread::spawn(move || {
         let mut buf = Vec::new();
-        let _ = pipe.read_to_end(&mut buf);
-        String::from_utf8_lossy(&buf).into_owned()
+        let Some(limit) = limit else {
+            let _ = pipe.read_to_end(&mut buf);
+            return (String::from_utf8_lossy(&buf).into_owned(), false);
+        };
+        let mut chunk = vec![0_u8; 64 * 1024];
+        let mut truncated = false;
+        loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => buf.extend(chunk.iter().take(read)),
+            }
+            // Trim in batches so a long log costs O(n), not O(n²).
+            if buf.len() > limit.saturating_mul(2) {
+                buf.drain(..buf.len() - limit);
+                truncated = true;
+            }
+        }
+        if buf.len() > limit {
+            buf.drain(..buf.len() - limit);
+            truncated = true;
+        }
+        if truncated && let Some(newline) = buf.iter().position(|&byte| byte == b'\n') {
+            buf.drain(..=newline);
+        }
+        (String::from_utf8_lossy(&buf).into_owned(), truncated)
     })
 }
 

@@ -40,6 +40,7 @@ gpui_kit::assets::icon_assets!(
         VolumeX,
         WandSparkles,
         WholeWord,
+        Workflow,
         X,
     ]
 );
