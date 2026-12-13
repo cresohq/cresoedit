@@ -184,7 +184,6 @@ impl CresoWorkspace {
         self.git.discover_epoch = self.git.discover_epoch.wrapping_add(1).max(1);
         let discover_epoch = self.git.discover_epoch;
         self.git.clear_repository();
-        super::github_stars::forget_repository(self);
 
         let project_root = root_path.to_path_buf();
         let probe_path = project_root.clone();
@@ -251,7 +250,6 @@ impl CresoWorkspace {
                     ws.refresh_all_editor_blames(window, cx);
                     ws.bump_chat_changed_files_stats(window, cx);
                 }
-                super::github_stars::sync(ws, cx);
                 cx.notify();
             });
         })

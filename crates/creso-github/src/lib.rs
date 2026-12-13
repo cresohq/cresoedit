@@ -13,7 +13,6 @@ pub mod labels;
 pub mod patch;
 pub mod pr;
 pub mod review;
-pub mod stars;
 
 pub use actions::{
     DispatchRequest, InputKind, JobStep, RunConclusion, RunDetail, RunJob, RunLog, RunOperation,

@@ -1,14 +1,14 @@
-//! Finding the GitHub repository of a project from its Git remotes, locally.
+//! Finding the GitHub repository of a project from its Git remotes.
 
 use std::fmt;
 
 /// A repository on github.com.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct GithubRepo {
+pub(crate) struct GithubRepo {
     /// Account or organization.
-    pub owner: String,
+    pub(crate) owner: String,
     /// Repository name without `.git`.
-    pub name: String,
+    pub(crate) name: String,
 }
 
 impl fmt::Display for GithubRepo {
@@ -24,7 +24,7 @@ const GITHUB_HOSTS: [&str; 3] = ["github.com", "www.github.com", "ssh.github.com
 ///
 /// Accepts every form Git does: HTTPS (`https://github.com/o/r`), scp-like SSH (`git@github.com:o/r.git`), and `ssh://` or `git://` URLs, with an optional user,
 /// port, `.git` suffix, and trailing slash.
-pub fn parse_remote_url(url: &str) -> Option<GithubRepo> {
+pub(crate) fn parse_remote_url(url: &str) -> Option<GithubRepo> {
     let url = url.trim();
     let (host, path) = if let Some((scheme, rest)) = url.split_once("://") {
         if !matches!(
@@ -106,7 +106,7 @@ struct RemoteEntry<'a> {
 /// `settings` is `git config --get-regexp` output (`remote.<name>.url` and
 /// `remote.<name>.gh-resolved` lines). The default chosen with `gh repo set-default` wins, then the remotes named `upstream`,
 /// `github`, and `origin`, then any other remote on github.com (alphabetically).
-pub fn select_repository(settings: &str) -> Option<GithubRepo> {
+pub(crate) fn select_repository(settings: &str) -> Option<GithubRepo> {
     let mut remotes: Vec<RemoteEntry<'_>> = Vec::new();
     for line in settings.lines() {
         let Some((key, value)) = line.split_once(' ') else {
@@ -159,3 +159,6 @@ pub fn select_repository(settings: &str) -> Option<GithubRepo> {
         })
         .map(|(_, repo)| repo)
 }
+
+#[cfg(test)]
+mod tests;

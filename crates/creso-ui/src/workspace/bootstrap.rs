@@ -222,6 +222,7 @@ impl CresoWorkspace {
     ) -> Vec<Subscription> {
         let mut window_subscriptions = Self::register_window_lifecycle_hooks(window, cx);
         window_subscriptions.push(cx.observe_global::<LanguageAddons>(Self::sync_language_addons));
+        window_subscriptions.push(super::extensions::watch_inventory(window, cx));
         window_subscriptions
             .push(cx.observe_global::<crate::speech_models::SpeechModels>(|_this, cx| cx.notify()));
         window_subscriptions

@@ -5,10 +5,11 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::{GithubRepo, StarsFailure};
+use crate::fetch::StarsFailure;
+use crate::remote::GithubRepo;
 
 /// How long a star count counts as fresh; the badge refreshes this often while it is shown.
-pub const REFRESH_INTERVAL: Duration = Duration::from_mins(10);
+pub(crate) const REFRESH_INTERVAL: Duration = Duration::from_mins(10);
 /// First retry after a failure that usually passes (offline); doubles up to the interval.
 const FIRST_RETRY: Duration = Duration::from_mins(1);
 /// Repositories whose last count is kept (for switching back and forth between projects).
@@ -16,7 +17,7 @@ const CACHE_LIMIT: usize = 16;
 
 /// What the badge shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StarsDisplay {
+pub(crate) enum StarsDisplay {
     /// The first count is still loading.
     Loading,
     /// A count, with the failure of the last refresh when it could not be updated.
@@ -32,11 +33,11 @@ pub enum StarsDisplay {
 
 /// A started request. Hand its `id` back to [`StarTracker::finish`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FetchTicket {
+pub(crate) struct FetchTicket {
     /// Identifies this request; replies of older requests are ignored.
-    pub id: u64,
+    pub(crate) id: u64,
     /// Repository to read.
-    pub repo: GithubRepo,
+    pub(crate) repo: GithubRepo,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -66,7 +67,7 @@ impl Failure {
 
 /// The star count of the current project's repository.
 #[derive(Debug, Default)]
-pub struct StarTracker {
+pub(crate) struct StarTracker {
     repo: Option<GithubRepo>,
     visible: bool,
     cache: HashMap<GithubRepo, Cached>,
@@ -77,30 +78,15 @@ pub struct StarTracker {
 }
 
 impl StarTracker {
-    /// A tracker without a repository, hidden.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// The current repository, `None` outside a GitHub project.
-    pub const fn repo(&self) -> Option<&GithubRepo> {
+    pub(crate) const fn repo(&self) -> Option<&GithubRepo> {
         self.repo.as_ref()
-    }
-
-    /// Whether the badge is shown.
-    pub const fn is_visible(&self) -> bool {
-        self.visible
-    }
-
-    /// Whether a request is running.
-    pub const fn is_fetching(&self) -> bool {
-        self.in_flight.is_some()
     }
 
     /// Sets the project's repository. A change drops the running request (its reply will be
     /// ignored) and the failures of the old repository; a cached count of the new one is reused.
     /// Returns `true` when the repository changed.
-    pub fn set_repo(&mut self, repo: Option<GithubRepo>) -> bool {
+    pub(crate) fn set_repo(&mut self, repo: Option<GithubRepo>) -> bool {
         if self.repo == repo {
             return false;
         }
@@ -112,7 +98,7 @@ impl StarTracker {
 
     /// Shows or hides the badge. Hiding drops the running request.
     /// Returns `true` when a running request was dropped (the caller cancels it).
-    pub const fn set_visible(&mut self, visible: bool) -> bool {
+    pub(crate) const fn set_visible(&mut self, visible: bool) -> bool {
         self.visible = visible;
         !visible && self.in_flight.take().is_some()
     }
@@ -133,13 +119,13 @@ impl StarTracker {
 
     /// How long until the next request is due (zero when it is due now). `None` while hidden,
     /// outside a GitHub project, or while a request runs: then no timer is needed.
-    pub fn next_due_in(&self, now: Instant) -> Option<Duration> {
+    pub(crate) fn next_due_in(&self, now: Instant) -> Option<Duration> {
         self.due_at(now)
             .map(|due| due.saturating_duration_since(now))
     }
 
     /// Starts a request when one is due.
-    pub fn start(&mut self, now: Instant) -> Option<FetchTicket> {
+    pub(crate) fn start(&mut self, now: Instant) -> Option<FetchTicket> {
         if self.due_at(now)? > now {
             return None;
         }
@@ -154,7 +140,12 @@ impl StarTracker {
 
     /// Takes the reply of request `id`. Replies of dropped or older requests are ignored.
     /// Returns `true` when the reply was taken.
-    pub fn finish(&mut self, id: u64, result: Result<u64, StarsFailure>, now: Instant) -> bool {
+    pub(crate) fn finish(
+        &mut self,
+        id: u64,
+        result: Result<u64, StarsFailure>,
+        now: Instant,
+    ) -> bool {
         if self.in_flight != Some(id) {
             return false;
         }
@@ -165,23 +156,7 @@ impl StarTracker {
         match result {
             Ok(stars) => {
                 self.failure = None;
-                if !self.cache.contains_key(&repo) && self.cache.len() >= CACHE_LIMIT {
-                    let oldest = self
-                        .cache
-                        .iter()
-                        .min_by_key(|(_, cached)| cached.fetched_at)
-                        .map(|(repo, _)| repo.clone());
-                    if let Some(oldest) = oldest {
-                        self.cache.remove(&oldest);
-                    }
-                }
-                self.cache.insert(
-                    repo,
-                    Cached {
-                        stars,
-                        fetched_at: now,
-                    },
-                );
+                self.remember(repo, stars, now);
             }
             Err(kind) => {
                 let attempts = self
@@ -197,8 +172,30 @@ impl StarTracker {
         true
     }
 
+    /// Keeps a count read at `fetched_at`, dropping the oldest one beyond the cache limit.
+    pub(crate) fn remember(&mut self, repo: GithubRepo, stars: u64, fetched_at: Instant) {
+        if !self.cache.contains_key(&repo) && self.cache.len() >= CACHE_LIMIT {
+            let oldest = self
+                .cache
+                .iter()
+                .min_by_key(|(_, cached)| cached.fetched_at)
+                .map(|(repo, _)| repo.clone());
+            if let Some(oldest) = oldest {
+                self.cache.remove(&oldest);
+            }
+        }
+        self.cache.insert(repo, Cached { stars, fetched_at });
+    }
+
+    /// Every cached count with the time it was read.
+    pub(crate) fn counts(&self) -> impl Iterator<Item = (&GithubRepo, u64, Instant)> {
+        self.cache
+            .iter()
+            .map(|(repo, cached)| (repo, cached.stars, cached.fetched_at))
+    }
+
     /// What the badge shows for the current repository; `None` outside a GitHub project.
-    pub fn display(&self) -> Option<StarsDisplay> {
+    pub(crate) fn display(&self) -> Option<StarsDisplay> {
         let repo = self.repo.as_ref()?;
         let failure = self.failure.map(|failure| failure.kind);
         Some(match (self.cache.get(repo), failure) {
@@ -211,3 +208,6 @@ impl StarTracker {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

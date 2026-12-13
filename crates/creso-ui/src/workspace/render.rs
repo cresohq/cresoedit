@@ -19,10 +19,10 @@ use crate::actions::{
     SidebarExtendPrev, SidebarNewFile, SidebarNewFolder, SidebarSelectNext, SidebarSelectPrev,
     TogglePreviewTabs, ToggleStatusBarAutosave, ToggleStatusBarCursor, ToggleStatusBarEncoding,
     ToggleStatusBarEnvironment, ToggleStatusBarFileDisplay, ToggleStatusBarFilePath,
-    ToggleStatusBarGit, ToggleStatusBarGitIdentity, ToggleStatusBarGithubStars,
-    ToggleStatusBarLanguage, ToggleStatusBarLineEnding, ToggleStatusBarNotice,
-    ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom,
-    ToggleTabCloseButton, ToggleTabIcons,
+    ToggleStatusBarGit, ToggleStatusBarGitIdentity, ToggleStatusBarLanguage,
+    ToggleStatusBarLineEnding, ToggleStatusBarNotice, ToggleStatusBarSettings,
+    ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom, ToggleTabCloseButton,
+    ToggleTabIcons,
 };
 use crate::git_panel::{GitPanelSection, SidebarTab};
 
@@ -242,10 +242,9 @@ impl CresoWorkspace {
                 items.environment,
                 Box::new(ToggleStatusBarEnvironment),
             );
-        // Only in a GitHub project with the extension on; stays while the badge is hidden.
-        if let Some(shown) = super::github_stars::menu_entry(self) {
-            menu =
-                menu.menu_with_check("GitHub Stars", shown, Box::new(ToggleStatusBarGithubStars));
+        // Extension status items that apply here; they stay listed while hidden.
+        for entry in super::extensions::views::status_menu::status_menu_entries(self) {
+            menu = menu.menu_with_check(entry.title, entry.shown, Box::new(entry.action));
         }
         menu.menu_with_check(
             "File Path",
@@ -382,8 +381,8 @@ impl CresoWorkspace {
             this.persist_config_async(cx);
             cx.notify();
         }))
-        .on_action(cx.listener(|this, _: &ToggleStatusBarGithubStars, _, cx| {
-            super::github_stars::toggle_for_project(this, cx);
+        .on_action(cx.listener(|this, action, _, cx| {
+            super::extensions::views::status_menu::toggle_extension_status_item(this, action, cx);
         }))
         .on_action(cx.listener(|this, _: &ToggleStatusBarFilePath, _, cx| {
             this.config.status_bar.file_path = !this.config.status_bar.file_path;

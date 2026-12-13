@@ -1,16 +1,15 @@
-//! What the GitHub Stars badge says: label, tooltip, and the per-project key. No GPUI.
+//! What the status item says: label and tooltip.
 
-use std::path::Path;
-
-use creso_github::stars::{GithubRepo, StarsDisplay};
+use crate::remote::GithubRepo;
+use crate::tracker::StarsDisplay;
 
 /// The badge as the status bar draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StarsBadge {
     /// `★ 1.2k`, `★ …` while loading, `★ —` without a count.
-    pub label: String,
+    pub(crate) label: String,
     /// Repository and exact count, or why it is missing.
-    pub tooltip: String,
+    pub(crate) tooltip: String,
 }
 
 impl StarsBadge {
@@ -23,7 +22,7 @@ impl StarsBadge {
             StarsDisplay::Count { stars, failure } => {
                 let mut tooltip = format!("{repo} on GitHub: {}", exact_stars(stars));
                 if let Some(failure) = failure {
-                    tooltip.push_str("\nCould not refresh: ");
+                    tooltip.push_str(". Could not refresh: ");
                     tooltip.push_str(failure.describe());
                 }
                 Self {
@@ -74,14 +73,11 @@ pub(crate) fn compact_count(stars: u64) -> String {
     }
 }
 
-/// Key of a project folder in `github_stars_hidden`.
-pub(crate) fn project_key(root: &Path) -> String {
-    root.to_string_lossy().into_owned()
-}
-
 #[cfg(test)]
 mod tests {
-    use creso_github::stars::{GithubRepo, StarsDisplay, StarsFailure};
+    use crate::fetch::StarsFailure;
+    use crate::remote::GithubRepo;
+    use crate::tracker::StarsDisplay;
 
     use super::{StarsBadge, compact_count, exact_stars};
 

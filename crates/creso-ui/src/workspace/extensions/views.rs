@@ -5,6 +5,7 @@
 //! open. Processes start only for visible views and stop when the last one is hidden.
 
 pub(crate) mod model;
+pub(crate) mod status_menu;
 pub(crate) mod tree;
 
 use std::collections::{HashMap, HashSet};
@@ -121,8 +122,29 @@ impl ExtensionViews {
         self.generation = self.generation.wrapping_add(1);
     }
 
+    /// Status views that apply in `context`, with their titles, hidden ones included.
+    fn status_specs(&self, context: &WindowContext) -> Vec<(ViewKey, String)> {
+        self.entries
+            .iter()
+            .flat_map(|entry| {
+                entry
+                    .live
+                    .views()
+                    .iter()
+                    .filter(|spec| spec.kind == ViewKind::Status && spec.applies(context))
+                    .map(|spec| {
+                        let key = ViewKey {
+                            extension: entry.live.extension_id().to_owned(),
+                            view: spec.id.clone(),
+                        };
+                        (key, spec.title.clone())
+                    })
+            })
+            .collect()
+    }
+
     /// Rebuilds the status items and tree buttons; returns whether they changed.
-    fn rebuild(&mut self, context: &WindowContext) -> bool {
+    fn rebuild(&mut self, context: &WindowContext, hidden: &Hidden) -> bool {
         let mut status = Vec::new();
         let mut trees = Vec::new();
         for entry in &self.entries {
@@ -135,6 +157,7 @@ impl ExtensionViews {
                     view: spec.id.clone(),
                 };
                 match spec.kind {
+                    ViewKind::Status if hidden.contains(&key) => {}
                     ViewKind::Status => status.extend(model::status_item(
                         &key,
                         &entry.name,
@@ -166,6 +189,29 @@ impl super::ExtensionSidebar {
     /// Whether the panel slot shows a document provider or a tree view.
     pub(in crate::workspace) fn has_active_panel(&self) -> bool {
         self.active_extension().is_some() || self.views.active_tree.is_some()
+    }
+}
+
+/// Status items the user hid in the open project (`extension/view`).
+struct Hidden(std::collections::BTreeSet<String>);
+
+impl Hidden {
+    fn of(ws: &CresoWorkspace) -> Self {
+        Self(
+            ws.explorer
+                .root_path()
+                .and_then(|root| {
+                    ws.config
+                        .extension_status_hidden
+                        .get(root.to_string_lossy().as_ref())
+                })
+                .cloned()
+                .unwrap_or_default(),
+        )
+    }
+
+    fn contains(&self, key: &ViewKey) -> bool {
+        !self.0.is_empty() && self.0.contains(&status_menu::item_key(key))
     }
 }
 
@@ -310,6 +356,7 @@ pub(in crate::workspace) fn sync_extension_views(
     let context = window_context(ws);
     drop_unavailable_tree(ws, &context, cx);
     let tree_open = tree_open(ws);
+    let hidden = Hidden::of(ws);
     let seen = Seen {
         tree_open,
         root: ws.explorer.root_path().map(std::path::Path::to_path_buf),
@@ -336,7 +383,7 @@ pub(in crate::workspace) fn sync_extension_views(
             };
             let visible = spec.applies(&context)
                 && match spec.kind {
-                    ViewKind::Status => true,
+                    ViewKind::Status => !hidden.contains(&key),
                     ViewKind::Tree => tree_open && views.active_tree.as_ref() == Some(&key),
                 };
             if live.set_visible(&spec.id, visible) && visible {
@@ -356,7 +403,7 @@ pub(in crate::workspace) fn sync_extension_views(
             jobs.push((Arc::clone(live), render));
         }
     }
-    if views.rebuild(&context) {
+    if views.rebuild(&context, &hidden) {
         cx.notify();
     }
     for (live, render) in jobs {
@@ -500,7 +547,8 @@ fn render_extension_views(
                 views.models.insert(key, state);
             }
             let context = window_context(ws);
-            ws.extensions.views.rebuild(&context);
+            let hidden = Hidden::of(ws);
+            ws.extensions.views.rebuild(&context, &hidden);
             cx.notify();
         });
     })

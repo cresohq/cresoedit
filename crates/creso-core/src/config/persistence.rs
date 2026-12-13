@@ -56,6 +56,7 @@ impl AppConfig {
         super::keybindings::merge_extra(&mut parsed.keybindings, extra);
         check_schema(parsed.schema_version)?;
         parsed.clamp_values();
+        parsed.migrate_legacy_values();
         if !ignored.is_empty() {
             warn!(path = %path.display(), ?ignored, "Ignored invalid values in config.toml");
         }

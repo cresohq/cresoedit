@@ -23,12 +23,13 @@ type Handshake = Result<ExtensionMessage, ExtensionError>;
 
 pub(super) fn launch(
     binary: &NativeBinary,
+    environment: &crate::environment::Environment,
     config: &SessionConfig,
 ) -> Result<Session, ExtensionError> {
     let requested = requested_capabilities(config)?;
     let mut command = binary.command()?;
+    environment.apply(&mut command);
     command
-        .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

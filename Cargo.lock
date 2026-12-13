@@ -1887,6 +1887,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-github-stars"
+version = "2.0.0"
+dependencies = [
+ "creso-extension-api",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "creso-history"
 version = "2.9.0"
 dependencies = [

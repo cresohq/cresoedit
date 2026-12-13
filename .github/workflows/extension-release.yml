@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$PACKAGE" in
-            color-picker|image-editor|joplin|pdf-viewer)
+            color-picker|image-editor|joplin|pdf-viewer|github-stars)
               case "$PLATFORMS" in
                 all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
@@ -128,6 +128,10 @@ jobs:
             joplin)
               rustup toolchain install --no-self-update
               bash scripts/package-joplin-extension.sh dist/extensions
+              ;;
+            github-stars)
+              rustup toolchain install --no-self-update
+              ./scripts/package-github-stars.sh dist/extensions
               ;;
             *)
               tools="$RUNNER_TEMP/extension-tools"

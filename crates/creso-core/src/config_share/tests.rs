@@ -314,19 +314,22 @@ fn local_formatter_choices_stay_in_the_dont_share_block() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn hidden_github_stars_projects_stay_local_and_survive_a_reload() -> Result<(), Box<dyn Error>> {
+fn hidden_extension_status_items_stay_local_and_survive_a_reload() -> Result<(), Box<dyn Error>> {
     let mut cfg = AppConfig::default();
-    assert!(!cfg.render_toml()?.contains("github_stars_hidden"));
-    cfg.github_stars_hidden.insert("/Users/ada/app".into());
+    assert!(!cfg.render_toml()?.contains("extension_status_hidden"));
+    cfg.set_extension_status_hidden("/Users/ada/app", "creso.github-stars/stars", true);
 
     let rendered = cfg.render_toml()?;
     let dont_at = rendered
         .find(DONT_SHARE_BANNER)
         .ok_or("missing don't-share banner")?;
     assert!(rendered[dont_at..].contains("/Users/ada/app"));
-    assert!(!cfg.render_shareable_toml()?.contains("github_stars_hidden"));
+    assert!(
+        !cfg.render_shareable_toml()?
+            .contains("extension_status_hidden")
+    );
 
     let loaded: AppConfig = toml::from_str(&rendered)?;
-    assert_eq!(loaded.github_stars_hidden, cfg.github_stars_hidden);
+    assert_eq!(loaded.extension_status_hidden, cfg.extension_status_hidden);
     Ok(())
 }

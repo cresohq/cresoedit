@@ -111,19 +111,22 @@ CresoEdit clients skip it.
 
 Install **GitHub Stars** under **Extensions** (search for `stars`). To try a build of your own, run
 `./scripts/package-github-stars.sh`, then choose the ZIP from `target/addons` under
-**Extensions → Install ZIP…**. In a project with a GitHub remote, the status bar then shows a star
-and the repository's current star count; the tooltip has the exact number. The repository comes
-from the local Git remotes, chosen like `gh` does: a default set with `gh repo set-default` first,
-then the remotes `upstream`, `github`, and `origin`. HTTPS and SSH remotes on github.com both work.
+**Extensions → Install Trusted Native ZIP…**. In a project with a GitHub remote, the status bar
+then shows a star and the repository's current star count; the tooltip has the exact number. The
+repository comes from the project's Git remotes, chosen like `gh` does: a default set with
+`gh repo set-default` first, then the remotes `upstream`, `github`, and `origin`. HTTPS and SSH
+remotes on github.com both work. In an SSH project the remotes are read with `ssh` in batch mode,
+so the badge appears only for hosts that accept your key without a prompt.
 
 The count is read with `gh api` (the GitHub CLI must be installed and signed in) when the badge
 first appears and about every ten minutes while it is visible. Right-click the status bar and
 untick **GitHub Stars** to hide it for the open project; other projects keep their own choice.
-A hidden badge, a project without a GitHub remote, or a disabled extension does no work at all.
 
-GitHub Stars is a `github-stars` extension: the package holds only `extension.toml`, and the badge is
-built into CresoEdit, so it runs no code of its own. The catalog lists it in its own signed
-`github_stars` field so older CresoEdit clients skip it.
+GitHub Stars is a regular Rust extension ([source](github-stars/src/main.rs)): one status view
+served over the session protocol. CresoEdit starts its program only while the badge is visible
+and stops it when the badge is hidden, the project has no GitHub remote, or the extension is
+disabled. Packages from before version 2.0.0 turned on a badge built into the editor; they are
+listed as no longer supported until you install the current version.
 
 ## Install Joplin
 

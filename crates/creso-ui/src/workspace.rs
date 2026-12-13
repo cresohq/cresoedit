@@ -38,7 +38,6 @@ mod git_remote;
 mod git_selection;
 mod git_submodules;
 mod git_worktree;
-mod github_stars;
 pub(crate) mod hex_view;
 mod image_tools;
 mod image_viewer;

@@ -82,8 +82,6 @@ pub enum AddonRuntime {
     HexEditor,
     /// The built-in table view for delimited files is turned on.
     Tables,
-    /// The built-in GitHub star count in the status bar is turned on.
-    GithubStars,
 }
 
 /// Installed packages and any individual package load errors.
@@ -125,6 +123,9 @@ pub enum AddonError {
     /// The executable targets another platform.
     #[error("This add-on was built for a different platform")]
     Platform,
+    /// An early package format this editor no longer runs.
+    #[error("This version is no longer supported. Install the current version from Extensions")]
+    Retired,
     /// Installing a native archive needs explicit trust.
     #[error("Install this executable through Install Trusted Native ZIP")]
     NativeTrustRequired,

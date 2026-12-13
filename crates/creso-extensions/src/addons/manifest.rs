@@ -16,8 +16,6 @@ use crate::{color_api, editor_api};
 pub(super) const HEX_EDITOR_API: u32 = 1;
 /// API of the `tables` kind (the host implements the table view).
 pub(super) const TABLES_API: u32 = 1;
-/// API of the `github-stars` kind (the host reads and shows the star count).
-pub(super) const GITHUB_STARS_API: u32 = 1;
 /// Default package limit.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Limit for extensions that can link a document engine statically.
@@ -45,8 +43,8 @@ pub enum AddonKind {
     HexEditor,
     /// Turns on the built-in table view for CSV and TSV; the package holds only its manifest.
     Tables,
-    /// Turns on the built-in GitHub star count in the status bar; the package holds only its
-    /// manifest.
+    /// Retired: early GitHub Stars packages that turned on a star count built into the editor.
+    /// GitHub Stars is now an [`Self::Extension`]; these packages load as [`Incompatibility::Retired`].
     GithubStars,
 }
 
@@ -79,6 +77,8 @@ pub enum Incompatibility {
     Api,
     /// The package was built for another OS or architecture.
     Platform,
+    /// The package uses a kind this editor no longer runs; a newer version replaces it.
+    Retired,
 }
 
 impl Incompatibility {
@@ -87,6 +87,7 @@ impl Incompatibility {
         match self {
             Self::Api => "Requires a different add-on API.",
             Self::Platform => "Not available on this platform.",
+            Self::Retired => "Replaced by a newer version.",
         }
     }
 }
@@ -170,6 +171,9 @@ pub struct AddonManifest {
     /// Event topics the views receive.
     #[serde(default)]
     pub events: Vec<creso_extension_api::ui::Topic>,
+    /// Environment variables the extension's processes receive (`kind = "extension"`).
+    #[serde(default)]
+    pub environment: Vec<String>,
 }
 
 impl AddonManifest {
@@ -198,7 +202,9 @@ impl AddonManifest {
 
     /// Why this package cannot be installed here, or `None` when it can.
     pub fn incompatibility(&self) -> Option<Incompatibility> {
-        if !self.supports_api() {
+        if self.kind == AddonKind::GithubStars {
+            Some(Incompatibility::Retired)
+        } else if !self.supports_api() {
             Some(Incompatibility::Api)
         } else if self
             .platform
@@ -215,6 +221,7 @@ impl AddonManifest {
         match self.incompatibility() {
             Some(Incompatibility::Api) => Err(AddonError::Incompatible(self.api_version)),
             Some(Incompatibility::Platform) => Err(AddonError::Platform),
+            Some(Incompatibility::Retired) => Err(AddonError::Retired),
             None => Ok(()),
         }
     }
@@ -241,12 +248,12 @@ impl AddonManifest {
             AddonKind::Extension => creso_extension_api::extension::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
             AddonKind::ImageTool => crate::image_api::VERSION,
-            AddonKind::Language => 1,
+            // GitHub Stars is never supported again; `incompatibility` reports it as retired.
+            AddonKind::Language | AddonKind::GithubStars => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
             AddonKind::HexEditor => HEX_EDITOR_API,
             AddonKind::Tables => TABLES_API,
-            AddonKind::GithubStars => GITHUB_STARS_API,
         }
     }
 
@@ -318,7 +325,8 @@ impl AddonManifest {
         if (self.kind == AddonKind::Tables) != (self.id == TABLES) {
             return Err(AddonError::Invalid("invalid tables ID"));
         }
-        if (self.kind == AddonKind::GithubStars) != (self.id == GITHUB_STARS) {
+        // The current GitHub Stars package is a regular extension with the same ID.
+        if self.kind == AddonKind::GithubStars && self.id != GITHUB_STARS {
             return Err(AddonError::Invalid("invalid GitHub Stars ID"));
         }
         Ok(())
@@ -351,6 +359,11 @@ impl AddonManifest {
                 return Err(AddonError::Invalid("invalid extension contributions"));
             }
             self.validate_views()?;
+            if !crate::environment::valid_list(&self.environment) {
+                return Err(AddonError::Invalid("invalid environment variable list"));
+            }
+        } else if !self.environment.is_empty() {
+            return Err(AddonError::Invalid("environment requires kind extension"));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()

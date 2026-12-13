@@ -115,7 +115,7 @@ impl Package {
             )),
             AddonKind::HexEditor => Ok(AddonRuntime::HexEditor),
             AddonKind::Tables => Ok(AddonRuntime::Tables),
-            AddonKind::GithubStars => Ok(AddonRuntime::GithubStars),
+            AddonKind::GithubStars => Err(AddonError::Retired),
         }
     }
 }

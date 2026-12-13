@@ -145,7 +145,7 @@ events = ["project", "saved"]
 [[views]]
 id = "count"
 kind = "status"          # or "tree" for a sidebar panel
-title = "Files"          # shown until the first render, and as the panel heading
+title = "Files"          # status bar menu entry, and the panel heading
 when = ["project", "!remote"]
 ```
 
@@ -166,7 +166,19 @@ Prefix an entry with `!` to negate it. All entries must hold. A status view is v
 | `ui.render` | `RenderParams { view }` | `ViewModel::Status`, `Hidden` or `Tree`, matching the view's kind |
 | `ui.activate` | `ActivateParams { view, item }` after a click on a status item or tree leaf | `Activation` with an optional message and `refresh` |
 
+Every status item that applies in the open project is listed in the status bar's context menu. Unticking it hides the item for that project only. A hidden item counts as invisible, so it costs the package nothing. [GitHub Stars](../extensions/github-stars/src/main.rs) is a complete status item that refreshes itself on a timer.
+
 A new session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
+
+## Environment
+
+Extension processes start with an empty environment. List the variables a command or view process needs, for example for a CLI that reads its sign-in from the home folder:
+
+```toml
+environment = ["HOME", "PATH", "SSH_AUTH_SOCK"]
+```
+
+Names are uppercase, at most 16 per package. Each variable is passed only when it is set for CresoEdit. `PATH` is CresoEdit's search path, which also covers Homebrew and `~/.local/bin` when the app was started from the desktop. This list is no sandbox: it only keeps the default small and shows the need in the manifest. Document sidebars keep an empty environment.
 
 ## Scope
 
