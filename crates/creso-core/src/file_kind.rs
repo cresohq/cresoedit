@@ -14,9 +14,6 @@ pub enum FileKind {
     Pdf,
     /// Video file played in a video tab.
     Video,
-    /// An Excel workbook shown in the Creso Tables grid. Never detected from the path alone:
-    /// without the extension, workbooks open as before.
-    Workbook,
     /// A file shown by an extension's custom editor, which reads and writes it itself. Never
     /// detected from the path alone: the editor chooses it from the installed extensions.
     Custom,
@@ -53,25 +50,9 @@ impl FileKind {
         matches!(self, Self::Video)
     }
 
-    /// Returns `true` for workbook documents.
-    pub const fn is_workbook(self) -> bool {
-        matches!(self, Self::Workbook)
-    }
-
     /// Returns `true` for files shown by an extension's custom editor.
     pub const fn is_custom(self) -> bool {
         matches!(self, Self::Custom)
-    }
-
-    /// Returns `true` when `path` names an Excel workbook (`.xlsx`, `.xlsm`, or `.xls`).
-    pub fn is_workbook_path(path: &Path) -> bool {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| {
-                ["xlsx", "xlsm", "xls"]
-                    .iter()
-                    .any(|known| ext.eq_ignore_ascii_case(known))
-            })
     }
 
     /// Returns `true` when `path` has an SVG extension.
@@ -158,10 +139,6 @@ mod tests {
         assert!(!FileKind::is_raster_image_path(Path::new("main.rs")));
         assert!(FileKind::from_path(Path::new("a.mp4")).is_video());
         assert!(!FileKind::from_path(Path::new("a.mp4")).is_image());
-        assert!(FileKind::is_workbook_path(Path::new("Budget.XLSX")));
-        assert!(FileKind::is_workbook_path(Path::new("macros.xlsm")));
-        assert!(FileKind::is_workbook_path(Path::new("old.xls")));
-        assert!(!FileKind::is_workbook_path(Path::new("data.csv")));
         assert_eq!(
             FileKind::from_path(Path::new("Budget.xlsx")),
             FileKind::Text

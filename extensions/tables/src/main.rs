@@ -1,6 +1,7 @@
-//! CSV and TSV editor backed by the host's text buffer.
+//! Shared text tables and file-backed Excel workbooks.
 mod edit;
 mod grid;
+mod workbook;
 
 use creso_extension_api::editors::{self, OpenParams, method};
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
@@ -8,9 +9,14 @@ use grid::Grid;
 use std::collections::HashMap;
 use std::path::Path;
 
+enum Document {
+    Table(Grid),
+    Workbook(Box<workbook::Book>),
+}
+
 #[derive(Default)]
 struct Tables {
-    documents: HashMap<Handle, Grid>,
+    documents: HashMap<Handle, Document>,
 }
 
 fn reply(value: &impl serde::Serialize) -> Result<Reply, String> {
@@ -36,12 +42,23 @@ impl Tables {
         let handle = request.handle.ok_or("Missing document handle")?;
         if request.method == method::OPEN {
             let open: OpenParams = decode(request.params)?;
-            let grid = Grid::new(Path::new(&open.path))?;
+            let path = Path::new(&open.path);
+            if open.editor == "workbook" {
+                let book = workbook::Book::open(path)?;
+                let layout = book.layout();
+                self.documents
+                    .insert(handle, Document::Workbook(Box::new(book)));
+                return reply(&layout);
+            }
+            let grid = Grid::new(path)?;
             let layout = grid.layout();
-            self.documents.insert(handle, grid);
+            self.documents.insert(handle, Document::Table(grid));
             return reply(&layout);
         }
-        let grid = self.documents.get_mut(&handle).ok_or("Unknown document")?;
+        let grid = match self.documents.get_mut(&handle).ok_or("Unknown document")? {
+            Document::Table(grid) => grid,
+            Document::Workbook(book) => return book.request(request),
+        };
         match request.method.as_str() {
             method::TEXT => reply(&grid.update(decode(request.params)?)?),
             method::ROWS => reply(&grid.rows(decode(request.params)?)),

@@ -54,24 +54,12 @@ impl CresoWorkspace {
                     );
                 }
 
-                if self
-                    .tabs
-                    .document(doc_id)
-                    .is_some_and(Document::is_workbook)
-                {
-                    return crate::workspace::table_view::workbook::render_document(self, doc_id);
-                }
-
                 if self.tabs.document(doc_id).is_some_and(Document::is_video) {
                     return self.render_video_document(doc_id);
                 }
 
                 if self.tabs.document(doc_id).is_some_and(Document::is_image) {
                     return self.render_image_document(pane_id, doc_id, cx);
-                }
-
-                if let Some(grid) = crate::workspace::table_view::render_document(self, doc_id) {
-                    return grid;
                 }
 
                 self.render_text_editor_body(pane_id, doc_id, cx)
@@ -136,12 +124,9 @@ impl CresoWorkspace {
                             this.open_file_find(doc_id, window, cx);
                         },
                     ))
-                    .children(
-                        crate::workspace::custom_editor::text_tabs::render_bar(self, doc_id, cx)
-                            .or_else(|| {
-                                crate::workspace::table_view::render_text_mode_bar(self, doc_id, cx)
-                            }),
-                    )
+                    .children(crate::workspace::custom_editor::text_tabs::render_bar(
+                        self, doc_id, cx,
+                    ))
                     .children(self.render_editor_breadcrumbs(doc_id, cx))
                     .children(self.render_file_find(doc_id, cx))
                     .flex_1()

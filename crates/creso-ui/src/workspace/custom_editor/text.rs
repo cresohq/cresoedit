@@ -21,7 +21,6 @@ pub(super) struct TextBinding {
     apply: Option<Apply>,
     show_text: bool,
     save: Option<bool>,
-    close: Option<PaneId>,
     _subscription: Subscription,
 }
 
@@ -62,7 +61,6 @@ impl CustomEditorView {
             apply: None,
             show_text: false,
             save: None,
-            close: None,
             _subscription: subscription,
         });
     }
@@ -107,7 +105,7 @@ impl CustomEditorView {
                             ),
                             cx,
                         );
-                        view.flush_text_actions(cx);
+                        view.flush_actions(cx);
                     }
                 }
             });
@@ -174,7 +172,7 @@ impl CustomEditorView {
         if let Some(text) = &mut self.text {
             text.show_text = true;
             if !self.queue.running {
-                self.flush_text_actions(cx);
+                self.flush_actions(cx);
             }
         }
     }
@@ -189,27 +187,25 @@ impl CustomEditorView {
         false
     }
 
-    pub(crate) const fn defer_text_close(&mut self, pane: PaneId) -> bool {
-        if self.queue.running
-            && let Some(text) = &mut self.text
-        {
-            text.close = Some(pane);
-            return true;
+    pub(crate) const fn defer_close(&mut self, pane: PaneId) -> bool {
+        if self.queue.running {
+            self.deferred_close = Some(pane);
         }
-        false
+        self.queue.running
     }
 
-    pub(super) fn flush_text_actions(&mut self, cx: &mut Context<'_, Self>) {
-        if let Some(text) = &mut self.text {
-            if let Some(close) = text.save.take() {
-                cx.emit(CustomEditorEvent::SaveText(close));
-            }
-            let show = std::mem::take(&mut text.show_text);
-            if let Some(pane) = text.close.take() {
-                cx.emit(CustomEditorEvent::CloseText(pane));
-            } else if show {
-                cx.emit(CustomEditorEvent::ShowText);
-            }
+    pub(super) fn flush_actions(&mut self, cx: &mut Context<'_, Self>) {
+        if let Some(close) = self.text.as_mut().and_then(|text| text.save.take()) {
+            cx.emit(CustomEditorEvent::SaveText(close));
+        }
+        if let Some(pane) = self.deferred_close.take() {
+            cx.emit(CustomEditorEvent::CloseTab(pane));
+        } else if self
+            .text
+            .as_mut()
+            .is_some_and(|text| std::mem::take(&mut text.show_text))
+        {
+            cx.emit(CustomEditorEvent::ShowText);
         }
     }
 }

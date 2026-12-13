@@ -110,6 +110,7 @@ impl EnvFile {
         let cells = match line {
             Line::Variable { key, value } => vec![
                 CellText {
+                    edit_text: None,
                     text: key.clone(),
                     style: Style {
                         bold: true,
@@ -119,6 +120,7 @@ impl EnvFile {
                 CellText::plain(value.clone()),
             ],
             Line::Other(raw) => vec![CellText {
+                edit_text: None,
                 text: raw.clone(),
                 style: Style {
                     color: Some(Tone::Muted),

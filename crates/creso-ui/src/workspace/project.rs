@@ -143,8 +143,6 @@ impl CresoWorkspace {
         self.image_viewers.clear();
         self.extensions.pdf.clear();
         self.extensions.videos.clear();
-        self.extensions.tables.clear();
-        self.extensions.workbooks.clear();
         self.extensions.custom_editors.clear();
         self.markdown_previews.clear();
         self.tabs.clear();

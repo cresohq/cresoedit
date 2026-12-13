@@ -113,8 +113,9 @@ impl Package {
             AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
                 crate::paged_api::PagedDocumentTool::new(binary()),
             )),
-            AddonKind::Tables => Ok(AddonRuntime::Tables),
-            AddonKind::HexEditor | AddonKind::GithubStars => Err(AddonError::Retired),
+            AddonKind::Tables | AddonKind::HexEditor | AddonKind::GithubStars => {
+                Err(AddonError::Retired)
+            }
         }
     }
 }

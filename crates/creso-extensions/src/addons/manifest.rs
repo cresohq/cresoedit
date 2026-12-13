@@ -12,8 +12,6 @@ use super::{
 };
 use crate::{color_api, editor_api};
 
-/// API of the `tables` kind (the host implements the table view).
-pub(super) const TABLES_API: u32 = 1;
 /// Default package limit.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Limit for extensions that can link a document engine statically.
@@ -41,7 +39,7 @@ pub enum AddonKind {
     /// The Hex Editor is now an [`Self::Extension`] with a custom editor; these packages load as
     /// [`Incompatibility::Retired`].
     HexEditor,
-    /// Turns on the built-in table view for CSV and TSV; the package holds only its manifest.
+    /// Retired manifest-only package. Modern versions use two custom editors.
     Tables,
     /// Retired: early GitHub Stars packages that turned on a star count built into the editor.
     /// GitHub Stars is now an [`Self::Extension`]; these packages load as [`Incompatibility::Retired`].
@@ -205,7 +203,10 @@ impl AddonManifest {
 
     /// Why this package cannot be installed here, or `None` when it can.
     pub fn incompatibility(&self) -> Option<Incompatibility> {
-        if matches!(self.kind, AddonKind::GithubStars | AddonKind::HexEditor) {
+        if matches!(
+            self.kind,
+            AddonKind::GithubStars | AddonKind::HexEditor | AddonKind::Tables
+        ) {
             Some(Incompatibility::Retired)
         } else if !self.supports_api() {
             Some(Incompatibility::Api)
@@ -252,10 +253,12 @@ impl AddonManifest {
             AddonKind::ColorPicker => color_api::VERSION,
             AddonKind::ImageTool => crate::image_api::VERSION,
             // Retired kinds are never supported again; `incompatibility` reports them.
-            AddonKind::Language | AddonKind::GithubStars | AddonKind::HexEditor => 1,
+            AddonKind::Language
+            | AddonKind::GithubStars
+            | AddonKind::HexEditor
+            | AddonKind::Tables => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
-            AddonKind::Tables => TABLES_API,
         }
     }
 
@@ -325,7 +328,7 @@ impl AddonManifest {
         if self.kind == AddonKind::HexEditor && self.id != HEX_EDITOR {
             return Err(AddonError::Invalid("invalid hex editor ID"));
         }
-        if (self.kind == AddonKind::Tables) != (self.id == TABLES) {
+        if self.kind == AddonKind::Tables && self.id != TABLES {
             return Err(AddonError::Invalid("invalid tables ID"));
         }
         // The current GitHub Stars package is a regular extension with the same ID.

@@ -139,7 +139,7 @@ pub(super) fn on_event(
         }
         CustomEditorEvent::ShowText => super::text_tabs::show_text(ws, doc_id, window, cx),
         CustomEditorEvent::SaveText(close) => ws.save_document_explicit(doc_id, close, window, cx),
-        CustomEditorEvent::CloseText(pane) => {
+        CustomEditorEvent::CloseTab(pane) => {
             ws.request_close_tab_in_pane(pane, doc_id, window, cx);
         }
         CustomEditorEvent::DirtyChanged(dirty) => {

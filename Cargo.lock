@@ -2083,8 +2083,11 @@ dependencies = [
  "creso-core",
  "creso-extension-api",
  "creso-extensions",
+ "creso-workbook",
  "serde",
  "serde_json",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]
@@ -2120,7 +2123,6 @@ dependencies = [
  "creso-ssh",
  "creso-terminal",
  "creso-update",
- "creso-workbook",
  "futures-util",
  "gpui-fast-linux",
  "gpui-kit",

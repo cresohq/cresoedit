@@ -1,0 +1,353 @@
+//! Workbook sessions live in this process. Only visible rows cross the editor protocol.
+mod edit;
+mod tools;
+
+use crate::{decode, grid::display, reply};
+use creso_extension_api::{
+    editors::{
+        self, Cell, CellText, Changed, Column, Effect, Layout, Row, Rows, RowsParams, SaveParams,
+        Selection, Style, Tone, method,
+    },
+    session::{Incoming, MAX_LINE, Reply},
+};
+use creso_workbook::{SaveTarget, Session, Sheet, Workbook, WorkbookError, cellref};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+const WIDTH: u32 = 256;
+
+#[derive(Default)]
+struct View {
+    selection: Selection,
+    first: u32,
+    min_rows: u32,
+    min_cols: u32,
+    query: String,
+    matches: Option<Vec<u32>>,
+}
+
+pub(crate) struct Book {
+    session: Session,
+    active: usize,
+    view: View,
+    others: HashMap<usize, View>,
+    overwrite: Option<DiskVersion>,
+}
+
+impl Book {
+    pub(crate) fn open(path: &Path) -> Result<Self, String> {
+        let book = Workbook::open(path).map_err(|e| e.to_string())?;
+        let first = book
+            .sheets()
+            .iter()
+            .position(|sheet| !sheet.hidden)
+            .unwrap_or_default();
+        let mut result = Self {
+            session: Session::new(book),
+            active: first,
+            view: View::default(),
+            others: HashMap::new(),
+            overwrite: None,
+        };
+        result.activate(first)?;
+        Ok(result)
+    }
+
+    fn activate(&mut self, index: usize) -> Result<(), String> {
+        if self.session.sheet(index).is_none() {
+            let sheet = self
+                .session
+                .book()
+                .load_sheet(index)
+                .map_err(|e| e.to_string())?;
+            self.session.insert_sheet(index, sheet);
+        }
+        if self.active != index {
+            let mut view = self.others.remove(&index).unwrap_or_default();
+            std::mem::swap(&mut self.view, &mut view);
+            self.others.insert(self.active, view);
+            self.active = index;
+        }
+        Ok(())
+    }
+
+    fn sheet(&self) -> Option<&Sheet> {
+        self.session.sheet(self.active)
+    }
+
+    fn used_rows(&self) -> u32 {
+        self.sheet().map_or(0, Sheet::row_count)
+    }
+
+    fn height(&self) -> u64 {
+        self.view.matches.as_ref().map_or_else(
+            || {
+                u64::from(
+                    (self.used_rows() + 1)
+                        .max(self.view.min_rows)
+                        .min(cellref::MAX_ROW + 1),
+                )
+            },
+            |rows| rows.len() as u64,
+        )
+    }
+
+    fn columns(&self) -> u32 {
+        (self.sheet().map_or(0, Sheet::column_count) + 1)
+            .max(self.view.min_cols)
+            .clamp(8, cellref::MAX_COLUMN + 1)
+    }
+
+    fn width(&self) -> u32 {
+        self.columns().saturating_sub(self.view.first).min(WIDTH)
+    }
+
+    fn source(&self, row: u64) -> Option<u32> {
+        match &self.view.matches {
+            Some(rows) => rows.get(usize::try_from(row).ok()?).copied(),
+            None => (row < self.height())
+                .then(|| u32::try_from(row).ok())
+                .flatten(),
+        }
+    }
+
+    fn address(&self, cell: Cell) -> Result<(u32, u32), String> {
+        let column = u32::from(cell.column);
+        if column >= self.width() {
+            return Err("Column outside the current sheet".into());
+        }
+        Ok((
+            self.source(cell.row).ok_or("No matching row")?,
+            self.view.first + column,
+        ))
+    }
+
+    fn status(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(reason) = self
+            .session
+            .read_only_reason()
+            .or_else(|| self.sheet()?.read_only_reason())
+        {
+            parts.push(format!("Read only · {reason}"));
+        }
+        if self.session.results_may_be_stale() {
+            parts.push("Formula results may be stale".into());
+        }
+        if let Some(rows) = &self.view.matches {
+            parts.push(format!("{} matching rows", rows.len()));
+        }
+        if let Ok((row, col)) = self.address(self.view.selection.cursor) {
+            let info = self.session.info(self.active, row, col);
+            parts.push(cellref::cell_name(row, col));
+            if let Some(note) = info.note {
+                parts.push(note.into());
+            }
+            parts.push(display(&info.input));
+        }
+        let hidden = self.session.book().kept_unshown(self.sheet());
+        if !hidden.is_empty() {
+            parts.push(format!("Kept but not shown · {}", hidden.join(", ")));
+        }
+        display(&parts.join("   ·   "))
+    }
+
+    pub(crate) fn layout(&self) -> Layout {
+        Layout {
+            columns: (self.view.first..self.view.first + self.width())
+                .map(|col| Column {
+                    title: cellref::column_name(col),
+                    width: 16,
+                    align: editors::Align::Start,
+                    gap: 2,
+                })
+                .collect(),
+            rows: self.height(),
+            row_header_width: 8,
+            dirty: self.session.is_dirty(),
+            read_only: self.session.read_only_reason().is_some(),
+            own_save_conflicts: true,
+            selection_events: true,
+            status: Some(self.status()),
+            toolbar: self.tools(),
+            cursor: self.view.selection,
+            ..Layout::default()
+        }
+    }
+
+    fn refresh(&mut self) -> Effect {
+        // Undo or clearing cells can remove the last page of columns.
+        self.view.first = self.view.first.min((self.columns() - 1) / WIDTH * WIDTH);
+        self.view.matches = if self.view.query.is_empty() {
+            None
+        } else {
+            self.session
+                .reader(self.active)
+                .map(|reader| reader.filter_rows(&self.view.query))
+        };
+        if self.address(self.view.selection.cursor).is_err() {
+            self.view.selection = Selection::default();
+        } else if self
+            .view
+            .selection
+            .anchor
+            .is_some_and(|cell| self.address(cell).is_err())
+        {
+            self.view.selection.anchor = None;
+        }
+        Effect {
+            layout: Some(self.layout()),
+            dirty: Some(self.session.is_dirty()),
+            selection: Some(self.view.selection),
+            changed: Changed::All,
+            ..Effect::default()
+        }
+    }
+
+    fn cell(&self, row: u32, col: u32) -> CellText {
+        let Some(value) = self.session.display(self.active, row, col) else {
+            return CellText::plain("");
+        };
+        let look = value.look;
+        let color = if look.error {
+            Some(Tone::Danger)
+        } else if look.stale {
+            Some(Tone::Warning)
+        } else if look.formula {
+            Some(Tone::Accent)
+        } else {
+            None
+        };
+        let text = display(&value.text);
+        let raw = self.session.info(self.active, row, col).input;
+        CellText {
+            edit_text: (raw != text).then(|| display(&raw)),
+            text,
+            style: Style {
+                bold: look.bold,
+                italic: look.italic,
+                underline: look.underline,
+                color,
+                background: None,
+            },
+        }
+    }
+
+    fn rows(&self, params: RowsParams) -> Rows {
+        let mut budget = MAX_LINE - 4096;
+        let end = params
+            .start
+            .saturating_add(u64::from(params.count))
+            .min(self.height());
+        let rows = (params.start..end)
+            .take(editors::MAX_ROWS)
+            .filter_map(|index| self.source(index))
+            .map(|r| Row {
+                header: Some((r + 1).to_string()),
+                cells: (self.view.first..self.view.first + self.width())
+                    .map(|c| self.cell(r, c))
+                    .collect(),
+            })
+            .take_while(|row| {
+                let bytes = row.cells.iter().fold(64, |sum, cell| {
+                    sum + 160
+                        + 6 * (cell.text.len() + cell.edit_text.as_ref().map_or(0, String::len))
+                });
+                if bytes > budget {
+                    return false;
+                }
+                budget -= bytes;
+                true
+            })
+            .collect();
+        Rows { rows }
+    }
+
+    fn save(&mut self, params: SaveParams) -> Result<Effect, String> {
+        let path = self.session.path();
+        let previous = self.overwrite.take();
+        let target = match params.path.map(PathBuf::from) {
+            Some(to) if to != *path && !same_file(&to, path) => {
+                let extension = self.session.book().format().extension();
+                if !to
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+                {
+                    return Err(format!(
+                        "Save this workbook with the .{extension} extension."
+                    ));
+                }
+                SaveTarget::SaveAs {
+                    path: to,
+                    overwrite: true,
+                }
+            }
+            _ if !self.session.is_dirty() => return Ok(Effect::default()),
+            _ if previous == Some(DiskVersion::Missing) && stamp(path) == previous => {
+                SaveTarget::SaveAs {
+                    path: path.clone(),
+                    overwrite: false,
+                }
+            }
+            _ => SaveTarget::InPlace {
+                overwrite: previous.is_some_and(|expected| stamp(path) == Some(expected)),
+            },
+        };
+        let job = self.session.save_job().map_err(|e| e.to_string())?;
+        match job.run(&target) {
+            Ok(saved) => self.session.finish_save(&saved),
+            Err(WorkbookError::Conflict) => {
+                self.overwrite = stamp(path);
+                return Err(match self.overwrite {
+                    Some(DiskVersion::Missing) => "Workbook deleted on disk. Save again to recreate it or use Save As.",
+                    Some(DiskVersion::Present(..)) => "Workbook changed on disk. Save again to replace that version or use Save As to keep both.",
+                    None => "Cannot verify the workbook on disk. Use Save As to keep your changes.",
+                }.into());
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+        // The user may have moved the cursor during the write.
+        Ok(Effect {
+            selection: None,
+            ..self.refresh()
+        })
+    }
+
+    pub(crate) fn request(&mut self, request: Incoming) -> Result<Reply, String> {
+        match request.method.as_str() {
+            method::ROWS => reply(&self.rows(decode(request.params)?)),
+            method::INPUT => reply(&self.input(decode(request.params)?)?),
+            method::SAVE => reply(&self.save(decode(request.params)?)?),
+            method::RELOAD => {
+                if self.session.is_dirty() {
+                    return Err("Save the workbook or discard edits before reloading.".into());
+                }
+                *self = Self::open(self.session.path())?;
+                reply(&self.layout())
+            }
+            _ => Err("Unsupported workbook method".into()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DiskVersion {
+    Missing,
+    Present(u64, SystemTime),
+}
+
+fn stamp(path: &Path) -> Option<DiskVersion> {
+    match path.metadata() {
+        Ok(meta) => Some(DiskVersion::Present(meta.len(), meta.modified().ok()?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(DiskVersion::Missing),
+        Err(_) => None,
+    }
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a.canonicalize()
+        .is_ok_and(|path| b.canonicalize().is_ok_and(|other| other == path))
+}

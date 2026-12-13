@@ -76,6 +76,15 @@ fn rows_stay_within_the_request() {
         }],
     };
     assert!(broken.validate(1).is_err());
+    let mut formula = CellText::plain("42");
+    formula.edit_text = Some("=A1\n+2".into());
+    let invalid_edit = Rows {
+        rows: vec![Row {
+            header: None,
+            cells: vec![formula],
+        }],
+    };
+    assert!(invalid_edit.validate(1).is_err());
 }
 
 #[test]
@@ -92,6 +101,7 @@ fn messages_keep_their_wire_format() -> Result<(), serde_json::Error> {
     let plain = serde_json::to_value(CellText::plain("ff"))?;
     assert_eq!(plain, json!({"text": "ff"}));
     let styled = CellText {
+        edit_text: None,
         text: "x".into(),
         style: Style {
             color: Some(Tone::Accent),

@@ -239,7 +239,6 @@ impl Document {
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Video => return Self::from_video_file(id, path),
-            FileKind::Workbook => return Self::from_workbook_file(id, path),
             FileKind::Custom => return Self::from_custom_file(id, path),
         }
 
@@ -442,35 +441,24 @@ impl Document {
         self.kind.is_video()
     }
 
-    /// Returns `true` for workbook documents, whose sheets live in the workbook tab instead
-    /// of a text buffer.
-    pub const fn is_workbook(&self) -> bool {
-        self.kind.is_workbook()
-    }
-
     /// Returns `true` for files shown by an extension's custom editor.
     pub const fn is_custom(&self) -> bool {
         self.kind.is_custom()
     }
 
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, videos, workbooks, and custom editors).
+    /// PDFs, videos, and custom editors).
     pub fn is_viewer_only(&self) -> bool {
-        self.is_custom()
-            || self.is_pdf()
-            || self.is_video()
-            || self.is_workbook()
-            || (self.is_image() && !self.is_svg())
+        self.is_custom() || self.is_pdf() || self.is_video() || (self.is_image() && !self.is_svg())
     }
 
-    /// Returns `true` for viewers that edit the file themselves and save it (PDF, workbook,
-    /// and extension editor tabs).
+    /// Returns `true` for viewers that edit the file themselves and save it (PDF and extension editor tabs).
     pub const fn has_viewer_edits(&self) -> bool {
-        self.kind.is_pdf() || self.kind.is_workbook() || self.kind.is_custom()
+        self.kind.is_pdf() || self.kind.is_custom()
     }
 
-    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF,
-    /// hex, and workbook tabs). Text documents keep their computed state.
+    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF
+    /// and extension editor tabs). Text documents keep their computed state.
     pub const fn set_viewer_dirty(&mut self, dirty: bool) {
         if self.has_viewer_edits() {
             self.dirty = dirty;
@@ -648,9 +636,8 @@ impl Document {
         if self.path.as_deref() == Some(new_path.as_path()) {
             return;
         }
-        // A workbook tab stays a workbook and an extension editor keeps the file; everything
-        // else follows the new extension.
-        if !self.kind.is_workbook() && !self.kind.is_custom() {
+        // An extension editor keeps the file. Other tabs follow the new extension.
+        if !self.kind.is_custom() {
             self.kind = FileKind::from_path(&new_path);
         }
         self.language = LanguageId::from_path(&new_path);

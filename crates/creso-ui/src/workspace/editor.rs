@@ -199,7 +199,6 @@ impl CresoWorkspace {
         self.refresh_editor_blame_async(doc_id, window, cx);
         self.refresh_color_previews(doc_id, window, cx);
         self.resolve_editorconfig(doc_id, window, cx);
-        super::table_view::attach(self, doc_id, focus_editor, window, cx);
         super::custom_editor::text_tabs::attach(self, doc_id, focus_editor, window, cx);
     }
 
@@ -647,24 +646,17 @@ impl CresoWorkspace {
         if self.focus_onboarding_if_open(window, cx) {
             return;
         }
-        let active = self.active_focused_doc_id();
-        let grid = active.and_then(|doc_id| super::table_view::grid_focus(self, doc_id, cx));
-        if let Some(doc_id) = active
-            && grid.is_none()
-            && let Some(slot) = self.editors.get(&doc_id)
-        {
-            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-        } else if let Some((doc_id, handle)) =
-            active.zip(grid.or_else(|| active.and_then(|doc_id| self.viewer_focus(doc_id, cx))))
-        {
-            // Keep focus in the tab's own fields (cell editor, page number, find).
-            if !super::table_view::tab_holds_focus(self, doc_id, &handle, window, cx) {
-                handle.focus(window, cx);
+        if let Some(id) = self.active_focused_doc_id() {
+            if self.focus_viewer(id, window, cx) {
+                return;
             }
-        } else {
-            // Keep global shortcuts active when all tabs are closed.
-            self.focus_handle.focus(window, cx);
+            if let Some(slot) = self.editors.get(&id) {
+                slot.state.update(cx, |editor, cx| editor.focus(window, cx));
+                return;
+            }
         }
+        // Keep global shortcuts active when all tabs are closed.
+        self.focus_handle.focus(window, cx);
     }
 }
 

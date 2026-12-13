@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$PACKAGE" in
-            color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor)
+            color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables)
               case "$PLATFORMS" in
                 all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
@@ -132,6 +132,10 @@ jobs:
             github-stars)
               rustup toolchain install --no-self-update
               ./scripts/package-github-stars.sh dist/extensions
+              ;;
+            tables)
+              rustup toolchain install --no-self-update
+              ./scripts/package-tables.sh dist/extensions
               ;;
             hex-editor)
               rustup toolchain install --no-self-update

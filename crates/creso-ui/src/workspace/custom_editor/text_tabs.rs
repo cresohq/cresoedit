@@ -17,6 +17,33 @@ pub(crate) fn shown(ws: &CresoWorkspace, id: DocumentId) -> bool {
     ws.extensions.custom_editors.view(id).is_some()
 }
 
+pub(crate) fn can_toggle(ws: &CresoWorkspace) -> bool {
+    let tabs = &ws.extensions.custom_editors;
+    ws.active_focused_doc_id().is_some_and(|id| {
+        tabs.text_mode.contains_key(&id)
+            || (tabs.view(id).is_some()
+                && ws
+                    .tabs
+                    .document(id)
+                    .is_some_and(creso_core::Document::can_edit_text))
+    })
+}
+
+pub(crate) fn toggle(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Some(id) = ws.active_focused_doc_id() else {
+        return;
+    };
+    if let Some(choice) = ws.extensions.custom_editors.text_mode.get(&id).cloned() {
+        show_grid(ws, id, choice, window, cx);
+    } else if can_toggle(ws) {
+        request_text(ws, id, window, cx);
+    }
+}
+
 pub(crate) fn attach(
     ws: &mut CresoWorkspace,
     id: DocumentId,
@@ -57,13 +84,9 @@ pub(crate) fn attach(
         Some(slot.state.clone()),
         window,
         cx,
-    ) {
-        if ws.extensions.tables.grid(id).is_some() {
-            crate::workspace::table_view::set_text_mode(ws, id, true, window, cx);
-        }
-        if focus {
-            view.read(cx).focus_handle(cx).focus(window, cx);
-        }
+    ) && focus
+    {
+        view.read(cx).focus_handle(cx).focus(window, cx);
     }
 }
 
@@ -165,9 +188,6 @@ pub(crate) fn undo(ws: &CresoWorkspace, redo: bool, cx: &mut Context<'_, CresoWo
     else {
         return false;
     };
-    if view.read(cx).text.is_none() {
-        return false;
-    }
     view.update(cx, |view, cx| {
         view.send(if redo { Input::Redo } else { Input::Undo }, cx);
     });

@@ -80,53 +80,40 @@ packages, which turned on a hex editor built into CresoEdit, are reported as ret
 
 ## Install Creso Tables
 
-Install **Creso Tables** under **Extensions** (search for `csv`). To try a build of your own, run
-`./scripts/package-tables.sh`, then choose the ZIP from `target/addons` under
-**Extensions → Install ZIP…**. CSV and TSV files (`.csv`, `.tsv`, `.tab`) then open as a table;
-**Edit as Text** in the toolbar and **Tables: Toggle Table View** in the command palette switch
-between the table and the text editor for that tab. Both show the same text, including unsaved
-changes.
+[Creso Tables](tables/extension.toml) is a native extension. Run `./scripts/package-tables.sh`
+and choose the ZIP from `target/addons` under **Extensions → Install Trusted Native ZIP…**.
+Only install code you trust. Version 2 replaces the original manifest-only package.
+Older packages are marked as retired and remain on disk until you remove or replace them.
 
-The delimiter (comma, semicolon, tab, or pipe) is detected and can be changed in the toolbar, as
-can whether the first row names the columns. Arrow keys, Page Up and Page Down, Home and End, Tab
-and Shift+Tab move between cells (Shift selects), Enter or F2 edits a cell, typing replaces it,
-and Backspace or Delete clears the selection. ⌘C copies the selected cells as tab-separated
-text, ⌘X cuts, ⌘V pastes a block (one value fills the selection), ⌘Z and ⌘⇧Z undo and redo, and
-⌘F finds a cell. The toolbar adds and deletes rows and columns, sorts by the active column (one
-undo step), and filters the rows; hidden rows stay in the file. Cell values are kept as written
-(leading zeros, long numbers, and formula-like text are never converted), quotes are added only
-where a value needs them, and the file keeps its encoding and line endings when saved.
+Local CSV and TSV files (`.csv`, `.tsv`, `.tab`) open in a grid. Use **Edit as Text** and
+**Show as Table** or the **Toggle Extension Editor / Text** command to switch views.
+Both views use the [same text buffer and undo history](../docs/extension-api.md#text-buffer-editors).
+Without the extension these files open as text.
 
-Excel workbooks (`.xlsx`, `.xlsm`) open in the same grid, one tab per sheet under it. The bar
-above the grid shows the active cell and its content (formulas as written). Typing sets numbers,
-`TRUE`/`FALSE`, dates (`2026-12-13`), or formulas (`=…`); a leading `'` keeps the text as written.
-The toolbar sets bold, italic, and underline, sorts, inserts and adds rows, and filters. Saving
-rewrites only the sheets you changed and keeps every other part of the file byte for byte.
-Formulas are never recalculated; Excel does that when it opens the saved file. Changes that could
-break references (for example sorting rows that formulas, tables, or merged cells point at) are
-refused with the reason, and protected or Strict Open XML workbooks open read-only. Legacy `.xls`
-files open read-only.
+- Press Enter or F2 to edit a cell, type to replace it, or use Delete to clear the selection.
+  Arrow keys move the cursor and Shift extends a selection. Copy, cut and paste work on blocks.
+- Change the detected delimiter or header in the toolbar. Add or remove rows and columns,
+  sort by the active column, filter rows or use Find to search visible cells.
+  Values such as `007` and `=A1` stay as written.
+- In wide files, switch between groups of 256 columns with the toolbar or Tab.
+  Find searches across groups. Use the text editor for edits larger than the 4 MiB
+  message limit. Paste or edit as text for multiline values or fields
+  longer than 1024 bytes. Switching back to the grid resets the filter and cursor.
 
-Creso Tables is a `tables` extension: the package holds only `extension.toml`, and the table view
-is built into CresoEdit, so it runs no code of its own. Without the extension, CSV and TSV files
-open in the text editor as before. The catalog lists it in its own signed `tables` field so older
-CresoEdit clients skip it.
+Local Excel workbooks (`.xlsx`, `.xlsm`) open in the workbook editor. Select a sheet
+in the toolbar. For more than five sheets, click the sheet name and enter a number or name.
+Use **Go to** for a cell address, including columns beyond the current 256-column page.
+The grid shows saved formula results. The status line and edit field show the formula.
 
-### Try the standalone CSV and TSV preview
+Enter numbers, `TRUE` or `FALSE`, dates (`2026-12-13`), or formulas (`=…`). Start with
+`'` to keep text as written. The toolbar sets bold, italic and underline, sorts rows,
+inserts a row and filters. Undo and redo follow changes across sheets.
 
-Build the [native preview](tables/preview.toml) locally to try the
-[shared text buffer API](../docs/extension-api.md#text-buffer-editors).
-
-```sh
-cargo build --locked -p creso-tables
-python3 scripts/package-addon.py extensions/tables/preview.toml target/addons --native target/debug/creso-tables
-```
-
-Install the ZIP with **Extensions → Install Trusted Native ZIP…** and choose
-**Open With → Table (Creso Tables Preview)** on a local CSV or TSV file.
-Use **Edit as Text** to switch back and undo a table edit. The preview has its
-own ID and leaves the default editor unchanged. Workbooks still use Creso Tables.
-For fields over 1024 bytes or with line breaks, use paste or edit the text directly.
+Save preserves untouched parts including macros. Excel recalculates formulas when
+it opens the saved workbook. Edits that could break references are refused with a reason.
+Protected sheets, Strict Open XML workbooks and legacy `.xls` files are read-only.
+If another program changes a workbook on disk, use **Save As** to keep both versions
+or save again to replace that version.
 
 ## Install GitHub Stars
 

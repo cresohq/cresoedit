@@ -305,7 +305,7 @@ fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
 }
 
 #[test]
-fn reads_the_tables_extension_from_its_own_list_only() -> Result<(), AddonError> {
+fn native_tables_and_the_retired_package_coexist_in_the_catalog() -> Result<(), AddonError> {
     let digest = "ce".repeat(32);
     let tables = json!({
         "manifest": {
@@ -318,12 +318,25 @@ fn reads_the_tables_extension_from_its_own_list_only() -> Result<(), AddonError>
         },
         "sha256": digest
     });
-    let payload = json!({"schema": 1, "releases": [], "tables": [&tables]});
-    let found = releases(&payload)?;
-    assert!(
-        found
-            .iter()
-            .any(|entry| entry.manifest.id == "creso.tables")
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/tables/extension.toml")
+            .replace("linux-x86_64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Tables manifest"))?;
+    let payload = json!({"schema": 1, "releases": [], "tables": [&tables],
+        "extensions": [{"manifest": native, "sha256": digest}]});
+    let verified = check(&payload, &platform)?;
+    let [current, retired] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected both Tables releases"));
+    };
+    assert_eq!(current.manifest.id, "creso.tables");
+    assert_eq!(current.manifest.editors.len(), 2);
+    assert!(current.manifest.compatible());
+    assert_eq!(retired.manifest.id, current.manifest.id);
+    assert_eq!(
+        retired.manifest.incompatibility(),
+        Some(super::super::Incompatibility::Retired)
     );
     let misplaced = check(&json!({"schema": 1, "releases": [tables]}), MAC)?;
     assert!(misplaced.releases.is_empty());
