@@ -16,6 +16,7 @@ new version heading.
 ### Agents
 
 - New: **Routines** run an agent prompt on a schedule, for example "Every weekday at 08:00" or every two weeks on Monday and Thursday. Turn them on under **Settings → Agents → Routines** (off by default), then open **Routines** in the AI workspace to create, edit, pause, resume, delete, or run them by hand. Each run starts a new chat in full-auto mode, in the project folder or in its own worktree, with its own agent, account, model, and thinking. It falls back to the Creso Pilot providers when a usage limit is hit. Runs missed while CresoEdit was closed run once when it opens again, unless you turn off **Catch up a missed run**. The Remote Companion shows the routines list with the next run and the last result.
+- Background commands of Grok Build now show in the chat's **Running in background** strip, like those of Claude Code, Codex, Copilot, and Qwen Code, and the agent stays open until they end. **Open in terminal** follows a command's output, and **Stop** ends it. A command that exits with an error shows as failed.
 - Quitting CresoEdit or closing a chat while its agent is still connecting or restoring the chat now stops the agent right away. Before, an agent such as Cursor could keep running after CresoEdit quit. Quitting also stops the helpers agents started for the project, such as a language server; shared services that run on their own keep running.
 
 ### Terminal

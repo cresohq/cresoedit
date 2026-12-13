@@ -1,0 +1,384 @@
+[
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0",
+        "title": "run_terminal_command",
+        "rawInput": {
+          "command": "sleep 6 && echo bg-done",
+          "description": "Sleep six seconds then print bg-done",
+          "block_until_ms": 0
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0",
+        "kind": "execute",
+        "title": "Execute `sleep 6 && echo bg-done`",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Sleep six seconds then print bg-done"
+            }
+          }
+        ],
+        "locations": [],
+        "rawInput": {
+          "variant": "Bash",
+          "command": "sleep 6 && echo bg-done",
+          "description": "Sleep six seconds then print bg-done",
+          "is_background": false,
+          "block_until_ms": 0
+        }
+      }
+    }
+  },
+  {
+    "method": "_x.ai/task_backgrounded",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "task_backgrounded",
+        "tool_call_id": "call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0",
+        "task_id": "9ba83bd1-4f36-4f93-a397-285333465e33",
+        "command": "sleep 6 && echo bg-done",
+        "cwd": "/tmp/grok156/proj",
+        "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0.log",
+        "description": "Sleep six seconds then print bg-done",
+        "background_reason": "requested"
+      }
+    }
+  },
+  {
+    "method": "_x.ai/session_notification",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "background_tasks",
+        "tasks": [
+          {
+            "task_id": "9ba83bd1-4f36-4f93-a397-285333465e33",
+            "command": "sleep 6 && echo bg-done",
+            "description": "Sleep six seconds then print bg-done",
+            "cwd": "/tmp/grok156/proj",
+            "kind": "bash",
+            "status": "running",
+            "started_at": "2026-12-13T01:29:58.906468+00:00",
+            "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0.log"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0",
+        "status": "completed",
+        "title": "[bg] sleep 6 && echo bg-done (9ba83bd1)",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Background task 9ba83bd1-4f36-4f93-a397-285333465e33 started"
+            }
+          }
+        ],
+        "rawOutput": {
+          "type": "BackgroundTaskStarted",
+          "task_id": "9ba83bd1-4f36-4f93-a397-285333465e33",
+          "task_type": "bash",
+          "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0.log",
+          "status": "running",
+          "command": "sleep 6 && echo bg-done",
+          "summary": "Background task 9ba83bd1-4f36-4f93-a397-285333465e33 started",
+          "retrieval_hint": "Use get_command_or_subagent_output with task_ids=[\"9ba83bd1-4f36-4f93-a397-285333465e33\"] when you need the output. To stop it, use kill_command_or_subagent with task_id=\"9ba83bd1-4f36-4f93-a397-285333465e33\".",
+          "pid": 54469
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1",
+        "title": "run_terminal_command",
+        "rawInput": {
+          "command": "echo fg-hello",
+          "description": "Print fg-hello in the foreground"
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1",
+        "kind": "execute",
+        "title": "Execute `echo fg-hello`",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Print fg-hello in the foreground"
+            }
+          }
+        ],
+        "locations": [],
+        "rawInput": {
+          "variant": "Bash",
+          "command": "echo fg-hello",
+          "description": "Print fg-hello in the foreground",
+          "is_background": false
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1",
+        "status": "in_progress",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": ""
+            }
+          }
+        ],
+        "rawOutput": {
+          "type": "Bash",
+          "output": [],
+          "output_for_prompt": "",
+          "exit_code": 0,
+          "command": "echo fg-hello",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": null,
+          "current_dir": "/tmp/grok156/proj",
+          "output_file": "",
+          "total_bytes": 0
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1",
+        "status": "in_progress",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "fg-hello\n"
+            }
+          }
+        ],
+        "rawOutput": {
+          "type": "Bash",
+          "output": [
+            102,
+            103,
+            45,
+            104,
+            101,
+            108,
+            108,
+            111,
+            10
+          ],
+          "output_for_prompt": "fg-hello\n",
+          "exit_code": 0,
+          "command": "echo fg-hello",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": null,
+          "current_dir": "/tmp/grok156/proj",
+          "output_file": "",
+          "total_bytes": 9
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "fg-hello\n"
+            }
+          }
+        ],
+        "rawOutput": {
+          "type": "Bash",
+          "output": [
+            102,
+            103,
+            45,
+            104,
+            101,
+            108,
+            108,
+            111,
+            10
+          ],
+          "output_for_prompt": "exit: 0\nfg-hello\n",
+          "exit_code": 0,
+          "command": "echo fg-hello",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": "Print fg-hello in the foreground",
+          "current_dir": "/tmp/grok156/proj",
+          "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-35586e81-9fb3-4052-a7ed-d1d1657b4493-1.log",
+          "total_bytes": 9,
+          "was_bare_echo": true
+        }
+      }
+    }
+  },
+  {
+    "method": "session/update",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "bg-done\n"
+            }
+          }
+        ],
+        "rawOutput": {
+          "type": "Bash",
+          "output": [
+            98,
+            103,
+            45,
+            100,
+            111,
+            110,
+            101,
+            10
+          ],
+          "output_for_prompt": "bg-done\n",
+          "exit_code": 0,
+          "command": "sleep 6 && echo bg-done",
+          "truncated": false,
+          "signal": null,
+          "timed_out": false,
+          "description": null,
+          "current_dir": "/tmp/grok156/proj",
+          "output_file": "",
+          "total_bytes": 8
+        }
+      }
+    }
+  },
+  {
+    "method": "_x.ai/task_completed",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "task_completed",
+        "task_snapshot": {
+          "task_id": "9ba83bd1-4f36-4f93-a397-285333465e33",
+          "command": "sleep 6 && echo bg-done",
+          "cwd": "/tmp/grok156/proj",
+          "start_time": {
+            "secs_since_epoch": 1797125398,
+            "nanos_since_epoch": 906468000
+          },
+          "end_time": {
+            "secs_since_epoch": 1797125404,
+            "nanos_since_epoch": 968055000
+          },
+          "output": "bg-done\n",
+          "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0.log",
+          "truncated": false,
+          "output_total_bytes": 8,
+          "exit_code": 0,
+          "signal": null,
+          "completed": true,
+          "kind": "bash",
+          "block_waited": true,
+          "explicitly_killed": false,
+          "kill_result_delivered": false,
+          "owner_session_id": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+          "description": "Sleep six seconds then print bg-done",
+          "is_backgrounded": true
+        },
+        "will_wake": false
+      }
+    }
+  },
+  {
+    "method": "_x.ai/session_notification",
+    "params": {
+      "sessionId": "01a26d05-2111-7e62-89c3-aef6fa68b7b8",
+      "update": {
+        "sessionUpdate": "background_tasks",
+        "tasks": [
+          {
+            "task_id": "9ba83bd1-4f36-4f93-a397-285333465e33",
+            "command": "sleep 6 && echo bg-done",
+            "description": "Sleep six seconds then print bg-done",
+            "cwd": "/tmp/grok156/proj",
+            "kind": "bash",
+            "status": "completed",
+            "started_at": "2026-12-13T01:29:58.906468+00:00",
+            "ended_at": "2026-12-13T01:30:04.968055+00:00",
+            "output_file": "/Users/me/.grok/sessions/%2Ftmp%2Fgrok156%2Fproj/01a26d05-2111-7e62-89c3-aef6fa68b7b8/terminal/call-46b53b36-677c-45f3-8404-fc07ed4e32c4-0.log",
+            "exit_code": 0
+          }
+        ]
+      }
+    }
+  }
+]
