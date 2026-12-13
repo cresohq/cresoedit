@@ -95,7 +95,8 @@ fn editors() -> std::io::Result<ExtensionEditors> {
             default: true,
         }],
         Arc::new(SessionRegistry::default()),
-    ))
+    )
+    .with_recovery(true))
 }
 
 fn command(id: &str) -> Input {
@@ -172,6 +173,68 @@ fn edits_and_undo_across_sheets_preserve_formulas_protection_and_macros() -> Tes
     assert!(read("xl/worksheets/sheet1.xml")?.contains("<f>A1*2</f>"));
     assert!(read("xl/worksheets/sheet2.xml")?.contains("Lyon"));
     assert_eq!(read("xl/vbaProject.bin")?, "untouched macro payload");
+    Ok(())
+}
+
+#[test]
+fn restore_keeps_filtered_edits_formatting_and_undo_across_saved_sheets() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("input.xlsm");
+    fixture(&path)?;
+    let editors = editors()?;
+    let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
+    let recovery = doc.recovery().ok_or("missing recovery")?;
+    let send = |input| doc.input(input, Selection::default(), 10);
+    send(submit("edit", "25"))?;
+    send(command("bold"))?;
+    let copy = dir.path().join("copy.xlsm");
+    doc.save(Some(&copy.to_string_lossy()))?;
+    let saved = std::fs::read(&copy)?;
+    send(command("sheet-1"))?;
+    send(Input::Paste {
+        text: "Paris\nBonn".into(),
+    })?;
+    send(submit("filter", "Bonn"))?;
+    send(submit("edit", "Berlin"))?;
+    drop(doc);
+    assert!(
+        editors
+            .reopen("wrong", &copy.to_string_lossy(), Some(&recovery))
+            .is_err()
+    );
+    let (doc, layout) = editors.reopen("workbook", &copy.to_string_lossy(), Some(&recovery))?;
+    assert!(layout.dirty);
+    assert_eq!(std::fs::read(&copy)?, saved);
+    let send = |input| doc.input(input, Selection::default(), 10);
+    send(command("clear"))?;
+    let page = doc.rows(0, 2)?;
+    let mut cells = page
+        .rows
+        .iter()
+        .filter_map(|row| row.cells.first())
+        .map(|cell| cell.text.as_str());
+    assert_eq!(cells.next(), Some("Paris"));
+    assert_eq!(cells.next(), Some("Berlin"));
+    send(Input::Undo)?;
+    assert_eq!(send(Input::Undo)?.dirty, Some(false));
+    assert_eq!(send(Input::Undo)?.dirty, Some(true));
+    assert_eq!(send(Input::Copy)?.clipboard.as_deref(), Some("25"));
+    send(Input::Redo)?;
+    assert!(
+        doc.rows(0, 1)?
+            .rows
+            .first()
+            .and_then(|row| row.cells.first())
+            .is_some_and(|cell| cell.style.bold)
+    );
+    send(Input::Redo)?;
+    send(Input::Redo)?;
+    doc.save(None)?;
+    let mut zip = ZipArchive::new(std::fs::File::open(copy)?)?;
+    let mut sheet = String::new();
+    zip.by_name("xl/worksheets/sheet2.xml")?
+        .read_to_string(&mut sheet)?;
+    assert!(sheet.contains("Berlin"));
     Ok(())
 }
 

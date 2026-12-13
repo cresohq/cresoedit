@@ -200,11 +200,12 @@ Files with a matching extension open in the first default editor; files that loo
 
 | Request | Parameters | Answer |
 |---|---|---|
-| `editor.open` | `OpenParams { editor, path }` | `Layout`: rows, columns, row header, toolbar, status, cursor, flags |
+| `editor.open` | `OpenParams { editor, path, recovery }` | `Layout`: rows, columns, row header, toolbar, status, cursor, flags |
 | `editor.rows` | `RowsParams { start, count }` | `Rows`: at most `count` rows of styled cell texts |
 | `editor.input` | `InputParams { input, selection, visible_rows }` | `Effect`: changed rows, new layout, selection, status, dirty, clipboard, message |
 | `editor.save` | `SaveParams { path }`: the tab's path, or the new one for Save As | `Effect` |
 | `editor.reload` | none; the file changed on disk and the tab has no edits | `Layout` |
+| `editor.restore` | `RestoreParams { steps }` on a fresh handle, only for editors supporting recovery | `Layout` |
 
 CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment.
 
@@ -215,6 +216,17 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 **Wide rows.** If the requested page would exceed the 4 MiB frame limit, return as many complete rows as fit, starting at the requested offset. The host asks for the remaining rows until the page is full or the extension returns an empty list.
 
 **Saving.** CresoEdit tracks the dirty flag the package reports. By default the host checks the size and modification time before an in-place save. Set `own_save_conflicts` only if the package checks for external changes itself and protects unsaved edits on conflict. Every save names the path to write. After Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
+
+### Recovering file edits
+
+**Settings → Editor → Extension editors → Recover unsaved edits** (`extension_editor_recovery`, off by default) applies to newly opened file tabs. If the process stops, the tab offers **Restore edits** once a compatible package is enabled. The user starts recovery explicitly. Closing the tab or quitting CresoEdit drops its in-memory journal. Unconfirmed input, including a cell still being typed, is outside the journal. Text buffer editors already keep their edits and undo in CresoEdit.
+
+1. When `OpenParams.recovery` is true, opt in by returning a stable `Layout.recovery_format` such as `grid.v1`. Omit it otherwise. Change the format name when replay semantics change. The same window, extension ID, editor ID and format must match to restore a tab.
+2. With each successful edit, undo or redo, return `Effect.recovery` as `{"type":"record","context":...}`. The host keeps the original `InputParams` and your context, up to 8 KiB of JSON. Capture the state needed to interpret the input, such as the active sheet and filter or the byte offset and insert mode. Skip navigation and failed edits. The host reserves 16 KiB of the 4 MiB request for recovery framing on large inputs.
+3. Use atomic saves. The host retains the original file handle and records successful save boundaries for undo. A successful `editor.reload` starts a new journal. Return `{"type":"reset"}` when an input explicitly discards all edits and reloads the file.
+4. On recovery, `editor.open` supplies the original file or a private temporary copy if it was replaced. Open it immediately and retain its contents or file descriptor. The host then sends ordered batches of up to 256 steps via `editor.restore`. Apply each `RestoreStep::Edit` in memory. Treat `Saved` as a history marker. If it contains a path, adopt that file for future conflict checks. **Never write files, change the clipboard or repeat external actions during restore.** Reject inconsistent edits. Return the resulting layout, including the same format, after each batch.
+
+The host discards failed handles and retains the journal for a retry. If another program replaced or removed the saved version, use **Save As** to keep both versions. If the original bytes were rewritten in place, the host refuses to apply edits to different content. See the [Hex Editor](../extensions/hex-editor/src/recovery.rs) and [Creso Tables](../extensions/tables/src/workbook/recovery.rs) examples.
 
 ### Text buffer editors
 

@@ -12,6 +12,7 @@
 mod doc;
 mod edit;
 mod find;
+mod recovery;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -105,7 +106,8 @@ fn same_file(a: &Path, b: &Path) -> bool {
 impl HexEditor {
     fn open(&mut self, handle: Handle, request: &Incoming) -> Result<Reply, Reply> {
         let open: OpenParams = params(request)?;
-        let file = HexDoc::open(Path::new(&open.path)).map_err(|error| failed(&error))?;
+        let mut file = HexDoc::open(Path::new(&open.path)).map_err(|error| failed(&error))?;
+        file.recovery = open.recovery;
         let layout = file.layout();
         self.files.insert(handle, file);
         Ok(reply(&layout))
@@ -131,6 +133,10 @@ impl HexEditor {
                 Ok(reply(&Rows { rows }))
             }
             method::INPUT => Ok(reply(&file.input(params(request)?))),
+            method::RESTORE if file.recovery => {
+                file.restore(params(request)?).map_err(Reply::Error)?;
+                Ok(reply(&file.layout()))
+            }
             method::SAVE => {
                 let target: SaveParams = params(request)?;
                 Ok(reply(&save(file, target.path.as_deref())?))

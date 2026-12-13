@@ -1,5 +1,6 @@
 //! Workbook sessions live in this process. Only visible rows cross the editor protocol.
 mod edit;
+mod recovery;
 mod tools;
 
 use crate::{decode, grid::display, reply};
@@ -30,6 +31,7 @@ struct View {
 }
 
 pub(crate) struct Book {
+    recovery: bool,
     session: Session,
     active: usize,
     view: View,
@@ -38,7 +40,7 @@ pub(crate) struct Book {
 }
 
 impl Book {
-    pub(crate) fn open(path: &Path) -> Result<Self, String> {
+    pub(crate) fn open(path: &Path, recovery: bool) -> Result<Self, String> {
         let book = Workbook::open(path).map_err(|e| e.to_string())?;
         let first = book
             .sheets()
@@ -46,6 +48,7 @@ impl Book {
             .position(|sheet| !sheet.hidden)
             .unwrap_or_default();
         let mut result = Self {
+            recovery,
             session: Session::new(book),
             active: first,
             view: View::default(),
@@ -157,6 +160,7 @@ impl Book {
 
     pub(crate) fn layout(&self) -> Layout {
         Layout {
+            recovery_format: self.recovery.then(|| "workbook.v1".into()),
             columns: (self.view.first..self.view.first + self.width())
                 .map(|col| Column {
                     title: cellref::column_name(col),
@@ -319,13 +323,18 @@ impl Book {
     pub(crate) fn request(&mut self, request: Incoming) -> Result<Reply, String> {
         match request.method.as_str() {
             method::ROWS => reply(&self.rows(decode(request.params)?)),
+            method::INPUT if self.recovery => reply(&self.record_input(decode(request.params)?)?),
             method::INPUT => reply(&self.input(decode(request.params)?)?),
+            method::RESTORE if self.recovery => {
+                self.restore(decode(request.params)?)?;
+                reply(&self.layout())
+            }
             method::SAVE => reply(&self.save(decode(request.params)?)?),
             method::RELOAD => {
                 if self.session.is_dirty() {
                     return Err("Save the workbook or discard edits before reloading.".into());
                 }
-                *self = Self::open(self.session.path())?;
+                *self = Self::open(self.session.path(), self.recovery)?;
                 reply(&self.layout())
             }
             _ => Err("Unsupported workbook method".into()),

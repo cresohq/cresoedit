@@ -194,6 +194,8 @@ struct State {
     ended: Option<SessionEnd>,
     last_handle: u64,
     handles: HashSet<Handle>,
+    /// Closing a sender wakes its tab without polling or keeping the session alive.
+    watchers: std::collections::HashMap<Handle, async_channel::Sender<()>>,
     /// Releases that did not fit into the outbox; sent before the next request.
     unsent: Vec<Handle>,
 }
@@ -224,6 +226,7 @@ impl Shared {
             state.outbox = None;
             state.pending.fail_all(|| reason.error());
             state.handles.clear();
+            state.watchers.clear();
             state.unsent.clear();
         }
         self.child().take()
@@ -544,6 +547,17 @@ pub struct ResourceHandle {
 }
 
 impl ResourceHandle {
+    pub(crate) fn watch_end(&self) -> async_channel::Receiver<()> {
+        let (sender, receiver) = async_channel::bounded(1);
+        if let Some(shared) = self.shared.upgrade() {
+            let mut state = shared.state();
+            if state.ended.is_none() {
+                state.watchers.insert(self.handle, sender);
+            }
+        }
+        receiver
+    }
+
     /// The handle to put into [`CallOptions::handle`].
     pub const fn handle(&self) -> Handle {
         self.handle
@@ -556,6 +570,7 @@ impl Drop for ResourceHandle {
             return;
         };
         let mut state = shared.state();
+        state.watchers.remove(&self.handle);
         if state.handles.remove(&self.handle)
             && state
                 .send(&HostMessage::Release {

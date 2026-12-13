@@ -172,6 +172,22 @@ impl Session {
         self.saved != Some(self.position)
     }
 
+    /// Number of applied undo steps. One input can push, undo or redo a step.
+    pub const fn history_position(&self) -> usize {
+        self.position
+    }
+
+    /// Reconstruct a confirmed save during recovery without writing the workbook.
+    /// Only the latest verified save supplies the file to check for future conflicts.
+    pub fn note_save_boundary(&mut self, path: Option<PathBuf>) {
+        self.saved = Some(self.position);
+        self.saved_recalc |= self.values_changed;
+        if let Some(path) = path {
+            self.stamp = crate::stamp(&path);
+            self.path = path;
+        }
+    }
+
     pub const fn can_undo(&self) -> bool {
         self.position > 0
     }

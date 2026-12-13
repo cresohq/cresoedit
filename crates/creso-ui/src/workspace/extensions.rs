@@ -1,7 +1,7 @@
 //! Workspace state and document lifecycle for native extension panels.
 
 mod broadcast;
-mod custom_editors;
+pub(super) mod custom_editors;
 pub(super) use broadcast::watch_inventory;
 mod paged;
 mod panel;

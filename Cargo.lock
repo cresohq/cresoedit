@@ -1839,6 +1839,7 @@ dependencies = [
 name = "creso-extensions"
 version = "2.9.0"
 dependencies = [
+ "async-channel",
  "creso-core",
  "creso-extension-api",
  "dirs 6.0.0",
@@ -1902,6 +1903,7 @@ version = "2.0.0"
 dependencies = [
  "creso-core",
  "creso-extension-api",
+ "creso-extensions",
  "serde",
  "serde_json",
  "tempfile",

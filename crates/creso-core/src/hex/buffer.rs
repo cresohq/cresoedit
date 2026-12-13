@@ -120,6 +120,12 @@ impl HexBuffer {
         self.saved != Some(self.state())
     }
 
+    /// Reconstruct a save boundary in an in-memory edit history. In particular,
+    /// the next hex digit must not merge into the saved edit.
+    pub fn note_save_boundary(&mut self) {
+        self.saved = Some(self.state());
+    }
+
     /// Whether there is an edit to undo.
     pub const fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -248,7 +254,7 @@ impl HexBuffer {
             self.undo.clear();
             self.redo.clear();
         }
-        self.saved = Some(self.state());
+        self.note_save_boundary();
         self.revision += 1;
         true
     }

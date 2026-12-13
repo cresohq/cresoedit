@@ -112,6 +112,9 @@ impl Service for Editors {
                 if params.editor == "broken" {
                     return reply(&Layout::default());
                 }
+                if params.path == "crash.grid" {
+                    std::process::abort();
+                }
                 self.documents.insert(
                     handle,
                     Document {

@@ -114,6 +114,33 @@ fn documents_share_one_process_that_ends_with_the_last_one() -> TestResult {
 }
 
 #[test]
+fn retry_after_crash_is_explicit_and_preserves_a_restarted_sibling() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let editors = editors(&registry)?;
+    let (a, _) = editors.open("grid", "a.grid")?;
+    let (b, _) = editors.open("grid", "b.grid")?;
+    let (first, second) = (a.watch_end(), b.watch_end());
+    assert!(!first.is_closed() && !second.is_closed());
+    assert!(editors.open("grid", "crash.grid").is_err());
+    assert!(!a.is_running() && !b.is_running());
+    assert!(first.is_closed() && second.is_closed());
+    assert!(matches!(
+        editors.open("grid", "new.grid"),
+        Err(ExtensionError::Stopped)
+    ));
+    let (a, _) = editors.reopen("grid", "a.grid", None)?;
+    let (b, _) = editors.reopen("grid", "b.grid", None)?;
+    assert!(a.is_running() && b.is_running());
+    assert_eq!(registry.running(), 1);
+    let (first, second) = (a.watch_end(), b.watch_end());
+    drop(a);
+    assert!(first.is_closed() && !second.is_closed());
+    registry.stop_extension("test.grid");
+    assert!(second.is_closed());
+    Ok(())
+}
+
+#[test]
 fn invalid_layouts_and_unknown_editors_are_refused() -> TestResult {
     let registry = Arc::new(SessionRegistry::default());
     let editors = editors(&registry)?;

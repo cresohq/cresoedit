@@ -194,6 +194,14 @@ fn the_second_hex_digit_joins_the_first_in_one_undo_step() -> TestResult {
     assert_eq!(contents(&buffer)?, [0xAB, 0x34]);
     buffer.undo();
     assert_eq!(contents(&buffer)?, [0x12, 0x34]);
+    // A replayed save between digits keeps them in separate undo steps.
+    buffer.overwrite(0, &[0xA2]);
+    buffer.note_save_boundary();
+    buffer.amend_byte(0, 0xAB);
+    buffer.undo();
+    assert_eq!(contents(&buffer)?, [0xA2, 0x34]);
+    assert!(!buffer.is_dirty());
+    buffer.undo();
     assert!(!buffer.can_undo());
     // An inserted byte is amended the same way.
     buffer.insert(1, &[0xC0]);

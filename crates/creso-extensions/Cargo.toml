@@ -34,6 +34,7 @@ doc = false
 bench = false
 
 [dependencies]
+async-channel.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
 dirs.workspace = true

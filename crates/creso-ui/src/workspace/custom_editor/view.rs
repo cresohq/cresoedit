@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use creso_extensions::editors::{Effect, ExtensionEditors, Input, Layout, OpenDocument, Selection};
+use creso_extensions::editors::{
+    Effect, ExtensionEditors, Input, Layout, OpenDocument, Recovery, Selection,
+};
 use gpui_kit::{ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, SharedString};
 
 use super::model::{PAGE, RowCache};
@@ -54,6 +56,10 @@ pub(crate) struct CustomEditorView {
     pub(super) editor: String,
     pub(super) phase: Phase,
     pub(super) document: Option<Arc<OpenDocument>>,
+    pub(super) recovery: Option<Recovery>,
+    pub(super) available: bool,
+    opening: u64,
+    stopping: Option<String>,
     pub(super) deferred_close: Option<creso_core::PaneId>,
     pub(super) text: Option<super::text::TextBinding>,
     pub(super) layout: Layout,
@@ -107,6 +113,10 @@ impl CustomEditorView {
             editor,
             phase: Phase::Idle,
             document: None,
+            recovery: None,
+            available: true,
+            opening: 0,
+            stopping: None,
             deferred_close: None,
             text: None,
             layout: Layout::default(),
@@ -132,6 +142,13 @@ impl CustomEditorView {
 
     /// Opens the file through the extension (called on first draw).
     pub(super) fn start_open(&mut self, cx: &Context<'_, Self>) {
+        let retry = matches!(self.phase, Phase::Failed(_));
+        if !self.available || (self.dirty && self.recovery.is_none()) {
+            return;
+        }
+        let recovery = self.recovery.clone().filter(|_| self.dirty);
+        self.opening = self.opening.wrapping_add(1);
+        let opening = self.opening;
         self.phase = Phase::Opening;
         let editors = Arc::clone(&self.editors);
         let editor = self.editor.clone();
@@ -142,21 +159,34 @@ impl CustomEditorView {
                 .background_executor()
                 .spawn(async move {
                     let stamp = if shared { None } else { stamp_of(&path) };
-                    editors
-                        .open(&editor, &path.to_string_lossy())
-                        .map(|(document, layout)| (document, layout, stamp))
+                    let path = path.to_string_lossy();
+                    let opened = if retry {
+                        editors.reopen(&editor, &path, recovery.as_ref())
+                    } else {
+                        editors.open(&editor, &path)
+                    };
+                    opened.map(|(document, layout)| (document, layout, stamp))
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                if view.phase != Phase::Opening {
+                if view.phase != Phase::Opening || view.opening != opening {
                     // Stopped while opening (the extension was turned off): drop the document.
                     return;
                 }
                 match opened {
                     Ok((document, layout, stamp)) => {
+                        view.watch_end(&document, cx);
+                        view.recovery = document.recovery();
                         view.document = Some(Arc::new(document));
                         view.stamp = stamp;
                         view.apply_layout(layout, cx);
+                        if retry {
+                            view.reveal_cursor();
+                        }
+                        if retry && shared {
+                            view.reset_text(cx);
+                            return;
+                        }
                         if !view.sync_text(cx) {
                             view.phase = Phase::Open;
                         }
@@ -187,11 +217,37 @@ impl CustomEditorView {
         }
     }
 
-    /// The extension stopped (disabled, removed or crashed): the tab says so and keeps
-    /// nothing open.
+    fn watch_end(&self, document: &OpenDocument, cx: &Context<'_, Self>) {
+        let end = document.watch_end();
+        let opening = self.opening;
+        cx.spawn(async move |this, cx| {
+            let _ = end.recv().await;
+            let _ = this.update(cx, |view, cx| {
+                if view.opening == opening && view.document.is_some() && view.stopping.is_none() {
+                    view.request_stop("The editor extension stopped unexpectedly.", cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Let the in-flight response set the final dirty flag before offering recovery.
+    pub(super) fn request_stop(&mut self, reason: &str, cx: &mut Context<'_, Self>) {
+        if self.queue.running {
+            self.stopping = Some(reason.into());
+        } else {
+            self.stop(reason, cx);
+        }
+    }
+
     pub(crate) fn stop(&mut self, reason: &str, cx: &mut Context<'_, Self>) {
+        self.stopping = None;
         self.document = None;
         self.queue = Queue::default();
+        self.prompt = None;
+        self.drag = None;
+        self.last_drag = None;
+        self.deferred_close = None;
         self.phase = Phase::Failed(reason.to_owned().into());
         cx.notify();
     }
@@ -314,6 +370,13 @@ impl CustomEditorView {
     }
 
     pub(super) fn next_input(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.queue.running
+            && let Some(reason) = self.stopping.take()
+        {
+            self.stop(&reason, cx);
+            self.flush_actions(cx);
+            return;
+        }
         if self.queue.running || self.sync_text(cx) {
             return;
         }

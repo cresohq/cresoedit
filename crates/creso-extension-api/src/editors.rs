@@ -40,6 +40,8 @@ pub const MAX_TOOLS: usize = 32;
 
 /// Request methods of the capability.
 pub mod method {
+    /// Apply a batch of confirmed edits in memory: [`super::RestoreParams`] → [`super::Layout`].
+    pub const RESTORE: &str = "editor.restore";
     /// Host text changes: [`super::TextUpdate`] → [`super::Effect`].
     pub const TEXT: &str = "editor.text";
     /// Open a file: [`super::OpenParams`] → [`super::Layout`].
@@ -57,6 +59,9 @@ pub mod method {
 /// Parameters of [`method::OPEN`]. The request's handle names the document from now on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenParams {
+    /// Whether the host requests an in-memory edit journal for this handle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recovery: bool,
     /// Manifest id of the editor.
     pub editor: String,
     /// Local path of the file.
@@ -70,6 +75,10 @@ pub struct OpenParams {
 )]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
+    /// Stable, versioned format for recovering file edits after process loss.
+    /// Leave unset for host-owned text buffers and editors without recovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_format: Option<String>,
     /// Number of rows.
     pub rows: u64,
     /// Columns from left to right. At most [`MAX_COLUMNS`].
@@ -311,6 +320,46 @@ pub struct InputParams {
     pub visible_rows: u32,
 }
 
+/// What to remember from a successful input. Omit for navigation and other transient UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RecoveryAction {
+    /// Keep the input with up to 8 KiB of editor-specific state from before the edit.
+    Record {
+        /// Enough state to interpret this edit independently of skipped navigation.
+        context: serde_json::Value,
+    },
+    /// The user discarded all edits and reloaded the file.
+    Reset,
+}
+
+/// One step in a new handle's [`method::RESTORE`] request. Never write files, change
+/// the clipboard or perform other external actions while applying these steps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RestoreStep {
+    /// Apply the in-memory edit described by this input and its recorded context.
+    Edit {
+        /// Original confirmed input.
+        params: InputParams,
+        /// The value supplied by [`RecoveryAction::Record`].
+        context: serde_json::Value,
+    },
+    /// Mark this position in undo history as saved, without performing a save.
+    Saved {
+        /// Only supplied at the most recent save if its file still matches on disk.
+        path: Option<String>,
+    },
+}
+
+/// Consecutive steps beginning at the original file. Answer with a layout per batch.
+/// Reject unknown edits or inconsistent state. A failed handle is discarded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreParams {
+    /// Steps in the order acknowledged by the previous process.
+    pub steps: Vec<RestoreStep>,
+}
+
 /// Keyboard modifiers.
 #[expect(
     clippy::struct_excessive_bools,
@@ -468,6 +517,9 @@ pub struct Transaction {
 /// Answer to [`method::INPUT`], [`method::TEXT`] and [`method::SAVE`]. Unset fields stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Effect {
+    /// Optional instruction for file-backed editors with [`Layout::recovery_format`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<RecoveryAction>,
     /// Proposed changes for a host-owned text buffer, only in answer to input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transaction: Option<Transaction>,
@@ -509,6 +561,13 @@ impl Layout {
     /// # Errors
     /// Names the first broken rule.
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .recovery_format
+            .as_deref()
+            .is_some_and(|id| !crate::session::valid_name(id))
+        {
+            return Err("invalid recovery format");
+        }
         if self.columns.is_empty() || self.columns.len() > MAX_COLUMNS {
             return Err("a layout needs between 1 and 256 columns");
         }

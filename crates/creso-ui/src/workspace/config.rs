@@ -18,6 +18,22 @@ use crate::modals::ActiveModal;
 use crate::theme::ThemeCatalog;
 
 impl CresoWorkspace {
+    pub(crate) fn toggle_extension_editor_recovery(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.extension_editor_recovery = !self.config.extension_editor_recovery;
+        super::extensions::custom_editors::rebuild(self, cx);
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
+    fn replace_config(&mut self, next: AppConfig, cx: &mut App) {
+        let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
+        self.config = next;
+        if changed {
+            // Existing tabs retain their original mode and any confirmed edits.
+            super::extensions::custom_editors::rebuild(self, cx);
+        }
+    }
+
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
         self.sync_agent_panel_config(cx);
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
@@ -117,7 +133,7 @@ impl CresoWorkspace {
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         next.preserve_window_layout(&self.config);
-        self.config = next;
+        self.replace_config(next, cx);
         self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
         self.release_minimaps_when_off(cx);
@@ -170,7 +186,7 @@ impl CresoWorkspace {
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
-        self.config = next;
+        self.replace_config(next, cx);
         self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
         if auto_check_changed {

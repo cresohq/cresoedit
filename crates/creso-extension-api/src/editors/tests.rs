@@ -20,6 +20,11 @@ fn layout() -> Layout {
 #[test]
 fn layouts_keep_their_limits() {
     assert_eq!(layout().validate(), Ok(()));
+    let mut recoverable = layout();
+    recoverable.recovery_format = Some("grid.v1".into());
+    assert_eq!(recoverable.validate(), Ok(()));
+    recoverable.recovery_format = Some("missing version!".into());
+    assert!(recoverable.validate().is_err());
     let mut no_columns = layout();
     no_columns.columns.clear();
     assert!(no_columns.validate().is_err());
@@ -97,6 +102,8 @@ fn messages_keep_their_wire_format() -> Result<(), serde_json::Error> {
     }))?;
     assert_eq!(effect.changed, Changed::Rows { start: 4, count: 1 });
     assert_eq!(effect.dirty, Some(true));
+    assert!(effect.recovery.is_none());
+    assert!(serde_json::to_value(&effect)?.get("recovery").is_none());
     assert_eq!(effect.selection, None::<Selection>);
     let plain = serde_json::to_value(CellText::plain("ff"))?;
     assert_eq!(plain, json!({"text": "ff"}));
