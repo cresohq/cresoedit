@@ -1,0 +1,227 @@
+//! Starting a session process, its I/O threads and the handshake.
+
+use std::collections::HashSet;
+use std::io::{BufReader, Write as _};
+use std::process::{ChildStdin, ChildStdout, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex};
+
+use creso_extension_api::session::{
+    ExtensionMessage, HostMessage, MAX_CAPABILITIES, MAX_LINE, MAX_MESSAGE, VERSION, valid_name,
+};
+
+use super::pending::{Delivery, Pending};
+use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
+use crate::ExtensionError;
+use crate::native_binary::NativeBinary;
+use crate::paged_api::lines::{self, Line};
+
+/// stderr bytes kept for the debug log.
+const STDERR_HEAD: usize = 4096;
+
+type Handshake = Result<ExtensionMessage, ExtensionError>;
+
+pub(super) fn launch(
+    binary: &NativeBinary,
+    config: &SessionConfig,
+) -> Result<Session, ExtensionError> {
+    let requested = requested_capabilities(config)?;
+    let mut command = binary.command()?;
+    command
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = binary.spawn(&mut command)?;
+    let process_id = child.id();
+    let stdin = child.stdin.take();
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let (outbox, lines) = mpsc::sync_channel(config.queue.max(1));
+    let shared = Arc::new(Shared {
+        state: Mutex::new(State {
+            pending: Pending::new(config.max_pending),
+            outbox: Some(outbox),
+            ended: None,
+            last_handle: 0,
+            handles: HashSet::new(),
+            unsent: Vec::new(),
+        }),
+        child: Mutex::new(Some(child)),
+        grace: config.close_grace,
+        outcome: Arc::default(),
+    });
+    let abort = |error: ExtensionError| {
+        if let Some(child) = shared.end(SessionEnd::Violation("start failed"), false) {
+            reap(child, config.close_grace, false);
+        }
+        error
+    };
+    let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
+        return Err(abort(ExtensionError::InvalidResponse));
+    };
+    if let Some(stderr) = stderr {
+        let label = config.purpose.clone();
+        std::thread::Builder::new()
+            .name("creso-session-stderr".into())
+            .spawn(move || {
+                let head = lines::drain_keeping_head(stderr, STDERR_HEAD);
+                if !head.is_empty() {
+                    tracing::debug!(
+                        target: "creso_extensions::session",
+                        purpose = %label,
+                        stderr = %String::from_utf8_lossy(&head),
+                        "session extension wrote to stderr"
+                    );
+                }
+            })
+            .map_err(|error| abort(error.into()))?;
+    }
+    std::thread::Builder::new()
+        .name("creso-session-stdin".into())
+        .spawn(move || write_loop(stdin, &lines))
+        .map_err(|error| abort(error.into()))?;
+    let (handshake, ready) = mpsc::sync_channel(1);
+    let reader = Arc::clone(&shared);
+    std::thread::Builder::new()
+        .name("creso-session-stdout".into())
+        .spawn(move || read_loop(stdout, &reader, handshake))
+        .map_err(|error| abort(error.into()))?;
+    let hello = HostMessage::Hello {
+        api_version: VERSION,
+        purpose: config.purpose.clone(),
+        capabilities: requested.clone(),
+    };
+    shared.state().send(&hello).map_err(&abort)?;
+    let answer = match ready.recv_timeout(config.handshake_timeout) {
+        Ok(answer) => answer,
+        Err(RecvTimeoutError::Timeout) => Err(ExtensionError::Timeout),
+        Err(RecvTimeoutError::Disconnected) => Err(ExtensionError::Stopped),
+    };
+    let capabilities = answer
+        .and_then(|message| accepted_capabilities(message, &requested, &config.required))
+        .map_err(&abort)?;
+    Ok(Session {
+        shared,
+        capabilities,
+        process_id,
+    })
+}
+
+/// Required capabilities followed by optional ones, validated and without duplicates.
+fn requested_capabilities(config: &SessionConfig) -> Result<Vec<String>, ExtensionError> {
+    let requested: Vec<String> = config
+        .required
+        .iter()
+        .chain(&config.optional)
+        .cloned()
+        .collect();
+    let unique: HashSet<&String> = requested.iter().collect();
+    let valid = valid_name(&config.purpose)
+        && requested.len() <= MAX_CAPABILITIES
+        && unique.len() == requested.len()
+        && requested.iter().all(|name| valid_name(name));
+    if !valid {
+        return Err(ExtensionError::Provider(
+            "Invalid extension session configuration".into(),
+        ));
+    }
+    Ok(requested)
+}
+
+/// Checks the handshake answer and returns the negotiated capabilities.
+pub(super) fn accepted_capabilities(
+    message: ExtensionMessage,
+    requested: &[String],
+    required: &[String],
+) -> Result<Vec<String>, ExtensionError> {
+    let ExtensionMessage::Ready {
+        api_version,
+        capabilities,
+    } = message
+    else {
+        return Err(ExtensionError::InvalidResponse);
+    };
+    if api_version != VERSION {
+        return Err(ExtensionError::Incompatible(format!(
+            "The extension uses session API {api_version}, but this editor needs version {VERSION}. Update the extension or CresoEdit"
+        )));
+    }
+    let unique: HashSet<&String> = capabilities.iter().collect();
+    if unique.len() != capabilities.len()
+        || !capabilities.iter().all(|name| requested.contains(name))
+    {
+        return Err(ExtensionError::InvalidResponse);
+    }
+    if let Some(missing) = required.iter().find(|name| !capabilities.contains(name)) {
+        return Err(ExtensionError::Incompatible(format!(
+            "The extension does not support “{missing}”. Update the extension"
+        )));
+    }
+    Ok(capabilities)
+}
+
+fn write_loop(mut stdin: ChildStdin, lines: &Receiver<Vec<u8>>) {
+    // Ends when the session drops its sender (stdin closes) or the process stops reading.
+    for line in lines {
+        if stdin.write_all(&line).and_then(|()| stdin.flush()).is_err() {
+            return;
+        }
+    }
+}
+
+fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handshake>) {
+    let mut reader = BufReader::new(stdout);
+    let mut handshake = Some(handshake);
+    let end = loop {
+        let line = match lines::read_line(&mut reader, MAX_LINE) {
+            Ok(Some(Line::Complete(line))) => line,
+            Ok(Some(Line::TooLong)) => break SessionEnd::Violation("message too large"),
+            Ok(None) | Err(_) => break SessionEnd::Exited(shared.exit_status()),
+        };
+        let Ok(message) = serde_json::from_slice::<ExtensionMessage>(&line) else {
+            break SessionEnd::Violation("invalid message");
+        };
+        if let Some(handshake) = handshake.take() {
+            let ready = matches!(message, ExtensionMessage::Ready { .. });
+            let _ = handshake.send(Ok(message));
+            if ready {
+                continue;
+            }
+            break SessionEnd::Violation("expected ready");
+        }
+        if let Err(reason) = deliver(shared, message) {
+            break SessionEnd::Violation(reason);
+        }
+    };
+    if let Some(handshake) = handshake {
+        let _ = handshake.send(Err(end.error()));
+    }
+    if let Some(child) = shared.end(end, false) {
+        reap(child, shared.grace, false);
+    }
+}
+
+fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static str> {
+    let (id, outcome) = match message {
+        ExtensionMessage::Ready { .. } => return Err("unexpected ready"),
+        ExtensionMessage::Result { id, value } => (id, Ok(value)),
+        ExtensionMessage::Error { id, message } => {
+            if message.len() > MAX_MESSAGE {
+                return Err("invalid error message");
+            }
+            let message = if message.trim().is_empty() {
+                "The extension reported an error".to_owned()
+            } else {
+                message
+            };
+            (id, Err(ExtensionError::Provider(message)))
+        }
+        ExtensionMessage::Cancelled { id } => (id, Err(ExtensionError::Cancelled)),
+    };
+    let delivery = shared.state().pending.complete(id, outcome);
+    match delivery {
+        Delivery::Delivered | Delivery::Late => Ok(()),
+        Delivery::Unknown => Err("answer for an unknown request"),
+    }
+}

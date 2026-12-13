@@ -17,6 +17,14 @@ test = false
 doc = false
 bench = false
 
+# Deliberately faulty session extension for the lifecycle tests (`tests/session_runtime.rs`).
+[[bin]]
+name = "creso-fake-session-extension"
+path = "tests/support/fake_session.rs"
+test = false
+doc = false
+bench = false
+
 [dependencies]
 creso-core.workspace = true
 creso-extension-api.workspace = true
