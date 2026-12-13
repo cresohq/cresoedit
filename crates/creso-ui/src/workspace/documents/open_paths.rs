@@ -92,13 +92,23 @@ fn restored_message(restored: usize, changed_on_disk: usize) -> Option<String> {
     })
 }
 
+/// What [`open_paths`] opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::workspace) enum OpenKind {
+    /// Tabs the user or a launch asked for.
+    Tabs,
+    /// The saved tabs of a window or project. When there are any, the agent prompt keeps the
+    /// focus if it shows; afterwards, the launch files that waited for them open.
+    Session,
+}
+
 /// Opens the `restore` files as tabs of the focused pane; its active file comes to the front. A
 /// saved split layout puts them back into their panes, and saved positions move each editor's
 /// caret and scroll. A file that a launch asked for but that does not exist yet opens as an
 /// empty tab (see [`new_files`]). With `unsaved`, the backed-up unsaved tabs open too.
 pub(in crate::workspace) fn open_paths(
     restore: RestoredTabs,
-    restore_agent_focus: bool,
+    kind: OpenKind,
     unsaved: Option<async_channel::Receiver<Adopted>>,
     window: &Window,
     cx: &Context<'_, CresoWorkspace>,
@@ -109,6 +119,7 @@ pub(in crate::workspace) fn open_paths(
         editor,
     } = restore;
     let backups_only = paths.is_empty() && unsaved.is_some();
+    let restore_agent_focus = kind == OpenKind::Session && !paths.is_empty();
     let releaser = unsaved.as_ref().and_then(|_| UnsavedBackups::releaser(cx));
     let new = new_files::among(&paths, cx);
     cx.spawn_in(window, async move |this, cx| {
@@ -122,6 +133,9 @@ pub(in crate::workspace) fn open_paths(
             .spawn(async move { (load_items(paths, &new, buffers), new) })
             .await;
         if backups_only && items.is_empty() && slots.is_empty() {
+            if kind == OpenKind::Session {
+                let _ = this.update_in(cx, |ws, window, cx| ws.finish_session_restore(window, cx));
+            }
             return;
         }
 
@@ -174,7 +188,7 @@ pub(in crate::workspace) fn open_paths(
             {
                 ws.activate_open_tab(doc_id, window, cx);
             }
-            ws.pending_restore.clear();
+            ws.pending_restore.tabs.clear();
             ws.modal.pending_close = None;
             if !editor.is_empty() {
                 // The tabs above were saved one by one before their panes and positions came back.
@@ -184,6 +198,9 @@ pub(in crate::workspace) fn open_paths(
                 ws.focus_agent_prompt_if_visible(window, cx);
             }
             ws.update_window_title(window, cx);
+            if kind == OpenKind::Session {
+                ws.finish_session_restore(window, cx);
+            }
             cx.notify();
         });
         if opened.is_err()

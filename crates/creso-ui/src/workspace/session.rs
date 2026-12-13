@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::CresoWorkspace;
+use super::launch_files::launch_tabs;
 
 pub(crate) mod editor_state;
 pub(crate) use editor_state::RestoredTabs;
@@ -43,11 +44,11 @@ impl CresoWorkspace {
             .as_ref()
             .map(|idx| idx.root_path.clone())
             .or_else(|| self.pending_project_path.clone());
-        let restoring = self.tabs.documents().is_empty() && !self.pending_restore.is_empty();
+        let restoring = self.tabs.documents().is_empty() && !self.pending_restore.tabs.is_empty();
         let (open_files, editor) = if restoring {
             (
-                self.pending_restore.files.clone(),
-                self.pending_restore.editor.clone(),
+                self.pending_restore.tabs.files.clone(),
+                self.pending_restore.tabs.editor.clone(),
             )
         } else {
             (self.open_file_paths(), editor_state::capture_layout(self))
@@ -58,7 +59,7 @@ impl CresoWorkspace {
             .map(Path::to_path_buf)
             .or_else(|| {
                 if self.tabs.documents().is_empty() {
-                    self.pending_restore.active.clone()
+                    self.pending_restore.tabs.active.clone()
                 } else {
                     None
                 }
@@ -123,9 +124,10 @@ impl CresoWorkspace {
             .or_else(|| self.explorer.root_path().map(Path::to_path_buf))
     }
 
-    /// Whether this window has tabs. A launch must not open a project over them.
+    /// Whether this window has tabs, also while those of its last session are still opening. A
+    /// launch must not open a project over them.
     pub(crate) fn has_open_tabs(&self) -> bool {
-        !self.tabs.documents().is_empty()
+        !self.tabs.documents().is_empty() || self.pending_restore.is_restoring()
     }
 
     /// Opens `dir` as the project of this window. With `files`, these are its tabs and the last
@@ -143,5 +145,27 @@ impl CresoWorkspace {
         }
         let active = files.last().cloned();
         self.open_project_with_restore_async(dir, RestoredTabs::plain(files, active), window, cx);
+    }
+
+    /// Opens the `files` of a launch as tabs; the last one comes to the front. While the window
+    /// still restores its last session, they open right after its saved tabs.
+    pub(crate) fn open_launch_files(
+        &mut self,
+        files: Vec<PathBuf>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        if let Some(files) = self.pending_restore.launch_files.offer(files) {
+            self.open_paths_with_active_async(launch_tabs(files), window, cx);
+        }
+    }
+
+    /// Ends the restore of the last session (its tabs are open, or there are none) and opens
+    /// the launch files that waited for it. Does nothing once the window has restored.
+    pub(super) fn finish_session_restore(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        let files = self.pending_restore.launch_files.finish();
+        if !files.is_empty() {
+            self.open_paths_with_active_async(launch_tabs(files), window, cx);
+        }
     }
 }

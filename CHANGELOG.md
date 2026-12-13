@@ -11,6 +11,8 @@ new version heading.
 
 - Restoring a file from **Local History** and undoing an agent turn now write the file like a normal save: the file keeps its Finder tags and other extended attributes, its owner and group (where allowed), and its other hard links, which before were cut off and kept the old content.
 
+- `cresoedit <files>` opens the files when CresoEdit starts and brings back your last session: the session's tabs come back and the files open on top of them, with the last one in front. Before, the restored tabs replaced them. A folder passed this way no longer opens in a window whose saved tabs are still loading.
+
 ### Extensions
 
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.

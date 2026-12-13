@@ -197,6 +197,7 @@ impl CresoWorkspace {
             Ok(entry) => entry,
             Err(err) => {
                 self.set_error(format!("Could not open project: {err}"));
+                self.finish_session_restore(window, cx);
                 cx.notify();
                 return;
             }
@@ -267,9 +268,10 @@ impl CresoWorkspace {
                     ),
                     Err(err) => {
                         ws.pending_project_path = None;
-                        ws.pending_restore.clear();
+                        ws.pending_restore.tabs.clear();
                         error!(path = %root_path.display(), ?err, "Failed to list project folder");
                         ws.set_error(format!("Could not list project folder: {err}"));
+                        ws.finish_session_restore(window, cx);
                         cx.notify();
                     }
                 }
@@ -327,7 +329,7 @@ impl CresoWorkspace {
         if replace_editor_tabs {
             self.restore_workspace_editor_tabs(root_path, existing_tabs, window, cx);
         } else {
-            self.pending_restore.clear();
+            self.pending_restore.tabs.clear();
             self.reveal_active_document_in_sidebar(cx);
         }
         self.update_window_title(window, cx);

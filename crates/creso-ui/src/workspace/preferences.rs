@@ -382,7 +382,7 @@ impl CresoWorkspace {
                     // Creso Pilot) and focuses the editor; a failed load keeps the view and
                     // reports the error in the status bar.
                     let restore = RestoredTabs::plain(vec![path.clone()], Some(path));
-                    ws.open_paths_with_active_async(restore, false, window, cx);
+                    ws.open_paths_with_active_async(restore, window, cx);
                     ws.set_info("Opened config.toml (save to apply changes)");
                     cx.notify();
                 }
