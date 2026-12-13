@@ -391,10 +391,6 @@ impl PilotProject {
             return;
         };
         let chat_id = run.chat_id.take();
-        // The failed provider may still be busy: stop it before the next one takes over.
-        if let Some(chat_id) = chat_id.as_deref() {
-            AgentRegistry::cancel_chat_turn(&self.project, chat_id, cx);
-        }
         let creso_pilot::PilotState::Working {
             provider: index, ..
         } = self.state
@@ -564,8 +560,7 @@ impl PilotProject {
             return;
         };
         if let Some(chat_id) = run.chat_id.as_deref() {
-            AgentRegistry::unwatch_turn_end(chat_id, cx);
-            AgentRegistry::cancel_chat_turn(&self.project, chat_id, cx);
+            AgentRegistry::stop_automation(&self.project, chat_id, cx);
         }
         let gh = self.gh(cx);
         let project = self.project.clone();

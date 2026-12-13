@@ -51,9 +51,13 @@ new version heading.
 
 ### Extensions
 
+- When a file changes in place, Hex Editor explains why it cannot recover the original bytes. **Reload…** asks before discarding your edits.
+
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.
 
 ### Agents
+
+- Chats return to the workspace approval mode when a routine or Creso Pilot run ends or is stopped. The next automatic run uses Full Auto again.
 
 - Fixed: Antigravity routines now start with the selected model even when the saved choice includes a thinking level. Previously the chat could run with the default model instead.
 
@@ -85,6 +89,8 @@ new version heading.
 - Each GitHub release also ships the macOS ZIP and Linux packages under fixed names (for example `CresoEdit-x86_64.AppImage` and `CresoEdit-macOS-arm64.zip`), so download links that use `/releases/latest/download/…` keep working across versions. The in-app updater still uses the versioned file names.
 
 ### Appearance
+
+- Workspace profile names stay visible in narrow windows. **More** gives access to Update, Rename and Remove.
 
 - On macOS, the Dock now shows the app icon you pick in the settings, including Impasto Sand. Before, after an update the Dock could keep showing the previous `</>` icon while the default icon was selected.
 - The Impasto app icons are now centered: the painted C sat too far to the left and a little high on its tile, and the tile itself was slightly off-center. This applies to every theme's icon, the Linux launcher icon, and the macOS app icon.

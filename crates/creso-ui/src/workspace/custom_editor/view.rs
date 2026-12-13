@@ -337,12 +337,13 @@ impl CustomEditorView {
     }
 
     pub(super) fn apply_effect(&mut self, effect: Effect, cx: &mut Context<'_, Self>) {
+        let changed = super::model::changed_rows(&self.layout, &effect);
         if let Some(layout) = effect.layout {
-            let selection = self.selection;
-            self.apply_layout(layout, cx);
-            self.selection = selection;
+            self.set_dirty(layout.dirty, cx);
+            self.layout = layout;
+            self.clamp_top();
         }
-        let refetch = self.cache.invalidate(effect.changed);
+        let refetch = self.cache.invalidate(changed);
         self.refetch_rows(refetch, cx);
         if let Some(selection) = effect.selection {
             self.selection = selection;

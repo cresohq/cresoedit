@@ -27,6 +27,9 @@ pub(crate) mod tool {
     pub(crate) const MATCH_CASE: &str = "match_case";
     pub(crate) const GOTO: &str = "goto";
     pub(crate) const INSERT: &str = "insert";
+    pub(crate) const RELOAD: &str = "reload";
+    pub(crate) const DISCARD: &str = "discard";
+    pub(crate) const CANCEL: &str = "cancel";
 }
 
 /// How Find reads its query.
@@ -49,6 +52,8 @@ pub(crate) struct HexDoc {
     pub(crate) found: Option<(Range<u64>, u64)>,
     /// The last save in place failed because the file changed on disk: the next one replaces it.
     pub(crate) overwrite_next: Option<creso_core::hex::Stamp>,
+    /// Only a separate confirmation can discard unsaved edits.
+    pub(crate) confirm_reload: bool,
 }
 
 impl HexDoc {
@@ -65,6 +70,7 @@ impl HexDoc {
             search: SearchOptions::default(),
             found: None,
             overwrite_next: None,
+            confirm_reload: false,
         }
     }
 
@@ -79,6 +85,7 @@ impl HexDoc {
         self.cursor.clamp(self.buffer.len());
         self.found = None;
         self.overwrite_next = None;
+        self.confirm_reload = false;
     }
 
     /// The whole layout: size, columns, tools, status and cursor.
@@ -100,12 +107,24 @@ impl HexDoc {
     }
 
     fn toolbar(&self) -> Vec<Tool> {
+        if self.confirm_reload {
+            return vec![
+                toggle(tool::CANCEL, "Cancel", "Keep your edits", false, false),
+                toggle(
+                    tool::DISCARD,
+                    "Discard Edits and Reload",
+                    "Replace your edits with the file on disk",
+                    false,
+                    false,
+                ),
+            ];
+        }
         let find_placeholder = if self.search.text_mode {
             "Find text"
         } else {
             "Find bytes, for example DE AD BE EF"
         };
-        vec![
+        let mut tools = vec![
             Tool {
                 id: tool::FIND.into(),
                 label: "Find".into(),
@@ -151,7 +170,17 @@ impl HexDoc {
                 self.insert,
                 false,
             ),
-        ]
+        ];
+        if self.buffer.is_dirty() {
+            tools.push(toggle(
+                tool::RELOAD,
+                "Reload…",
+                "Reload from disk after confirmation",
+                false,
+                false,
+            ));
+        }
+        tools
     }
 
     /// `Offset 0x1F (31) · 2.0 KB`, or the selected range instead of the offset.

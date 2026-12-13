@@ -247,6 +247,63 @@ fn saving_writes_in_place_and_save_as_moves_the_document() -> Result {
 }
 
 #[test]
+fn append_blocks_even_a_second_save_and_reload_requires_confirmation() -> Result {
+    use creso_extension_api::session::Reply;
+    use std::io::Write as _;
+    let dir = tempfile::tempdir()?;
+    let (path, mut doc) = file(dir.path(), b"abc")?;
+    let edited = send(&mut doc, text("f"));
+    assert!(
+        edited
+            .layout
+            .is_some_and(|layout| layout.toolbar.iter().any(|t| t.id == tool::RELOAD))
+    );
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)?
+        .write_all(b"d")?;
+    for _ in 0..2 {
+        assert!(
+            matches!(save(&mut doc, path.to_str()), Err(Reply::Error(message))
+            if message.contains("original bytes") && message.contains("Reload") && !message.contains("Save again"))
+        );
+        assert!(doc.overwrite_next.is_none());
+        assert_eq!(std::fs::read(&path)?, b"abcd");
+    }
+    let command = |id: &str| Input::Command { id: id.into() };
+    send(&mut doc, command(tool::RELOAD));
+    send(&mut doc, command(tool::CANCEL));
+    send(&mut doc, command(tool::DISCARD));
+    assert!(doc.buffer.is_dirty());
+    send(&mut doc, command(tool::RELOAD));
+    assert!(doc.buffer.is_dirty());
+    let reloaded = send(&mut doc, command(tool::DISCARD));
+    assert_eq!(reloaded.dirty, Some(false));
+    assert_eq!(reloaded.changed, Changed::All);
+    assert_eq!(contents(&doc)?, b"abcd");
+    Ok(())
+}
+
+#[test]
+fn edits_cancel_reload_confirmation_and_failed_reload_preserves_edits() -> Result {
+    let dir = tempfile::tempdir()?;
+    let (path, mut doc) = file(dir.path(), b"abc")?;
+    let command = |id: &str| Input::Command { id: id.into() };
+    send(&mut doc, text("f"));
+    send(&mut doc, command(tool::RELOAD));
+    send(&mut doc, text("e"));
+    send(&mut doc, command(tool::DISCARD));
+    assert_eq!(contents(&doc)?, b"\xfebc");
+    std::fs::remove_file(path)?;
+    send(&mut doc, command(tool::RELOAD));
+    let failed = send(&mut doc, command(tool::DISCARD));
+    assert!(failed.message.is_some());
+    assert!(doc.buffer.is_dirty());
+    assert_eq!(contents(&doc)?, b"\xfebc");
+    Ok(())
+}
+
+#[test]
 fn a_file_changed_on_disk_is_replaced_only_on_the_second_save() -> Result {
     let dir = tempfile::tempdir()?;
     let (path, mut doc) = file(dir.path(), b"abc")?;

@@ -152,7 +152,8 @@ impl AgentRegistry {
             state.title_locked = true;
             state.full_auto = chat.full_auto;
             state.run_env = chat.env;
-            state.prompt_queue.enqueue(chat.prompt, Vec::new());
+            let id = state.prompt_queue.enqueue(chat.prompt, Vec::new());
+            state.automatic_prompt = chat.full_auto.then_some(id);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
             Ok(CreatedChat { local_id, chat_id })
@@ -182,8 +183,8 @@ impl AgentRegistry {
             })
     }
 
-    /// Sends `prompt` to an existing `provider` chat of `project` and runs it unattended from
-    /// now on (full-auto, `env`). A chat whose CLI runs with approvals is restarted for that
+    /// Sends `prompt` to an existing `provider` chat of `project` and runs this turn unattended
+    /// (full-auto, `env`). A chat whose CLI runs with approvals is restarted for that
     /// (the CLI resumes the conversation). Fails when the chat is not active (gone or archived),
     /// runs another provider, its provider is disabled, it is busy with approvals, or the prompt
     /// could not be sent.
@@ -196,6 +197,9 @@ impl AgentRegistry {
         cx: &mut App,
     ) -> Result<(), String> {
         let canonical_cwd = normalize_workspace_path(project);
+        if prompt.trim().is_empty() {
+            return Err(String::from("The automatic prompt is empty."));
+        }
         let session_of = |cx: &App| {
             cx.try_global::<Self>()
                 .and_then(|reg| reg.workspaces.get(&canonical_cwd))
@@ -205,10 +209,11 @@ impl AgentRegistry {
                         s.provider,
                         s.run_state.is_busy(),
                         s.hub_connected && !s.full_auto,
-                        matches!(
-                            s.run_state,
-                            AgentRunState::Working | AgentRunState::WaitingForApproval
-                        ),
+                        !s.prompt_queue.is_empty()
+                            || matches!(
+                                s.run_state,
+                                AgentRunState::Working | AgentRunState::WaitingForApproval
+                            ),
                         s.last_error.clone(),
                     )
                 })
@@ -231,7 +236,7 @@ impl AgentRegistry {
             ));
         }
         // Restarting is fine while it only connects; a running turn would be lost.
-        if in_turn && needs_restart {
+        if in_turn {
             return Err(String::from("The earlier chat is busy with approvals."));
         }
         cx.update_global::<Self, _>(|reg, _| {
@@ -258,6 +263,7 @@ impl AgentRegistry {
                 Ok(())
             }
             Some((.., error)) => {
+                Self::end_automation(&canonical_cwd, chat_id, cx);
                 Err(error.unwrap_or_else(|| String::from("The prompt could not be sent.")))
             }
             None => Err(String::from("The chat of the earlier run is not active.")),
@@ -407,6 +413,9 @@ impl AgentRegistry {
         let watcher =
             cx.update_global::<TurnWatchers, _>(|watchers, _| watchers.by_chat.remove(&chat_id));
         if let Some(watcher) = watcher {
+            if watcher.handles_usage_limit {
+                Self::end_automation(canonical_cwd, &chat_id, cx);
+            }
             (watcher.callback)(end, cx);
         }
     }
@@ -428,19 +437,51 @@ impl AgentRegistry {
         }
     }
 
-    /// Cancels the running turn of the chat `chat_id` in `project`, if any.
-    pub(crate) fn cancel_chat_turn(project: &Path, chat_id: &str, cx: &mut App) {
-        let canonical_cwd = normalize_workspace_path(project);
+    /// Stop or disable an automation before its normal turn callback fires.
+    pub(crate) fn stop_automation(project: &Path, chat_id: &str, cx: &mut App) {
+        Self::unwatch_turn_end(chat_id, cx);
+        Self::end_automation(&normalize_workspace_path(project), chat_id, cx);
+    }
+
+    /// Approval and network access are process launch options. Retire the privileged CLI
+    /// before the chat can accept another prompt, even if it is idle or still connecting.
+    fn end_automation(cwd: &Path, chat_id: &str, cx: &mut App) {
         let local_id = cx
             .try_global::<Self>()
-            .and_then(|reg| reg.workspaces.get(&canonical_cwd))
+            .and_then(|reg| reg.workspaces.get(cwd))
             .and_then(|rt| rt.session_by_chat_id(chat_id))
-            .filter(|session| session.run_state.is_busy())
+            .filter(|session| session.full_auto)
             .map(|session| session.local_id);
-        if let Some(local_id) = local_id {
-            let _ = Self::cancel_turn(&canonical_cwd, local_id, cx);
-        }
+        let Some(local_id) = local_id else { return };
+        cx.update_global::<Self, _>(|reg, cx| {
+            let Some(session) = reg
+                .workspaces
+                .get_mut(cwd)
+                .and_then(|rt| rt.session_mut(local_id))
+            else {
+                return;
+            };
+            if session.run_state.is_busy() {
+                let _ = reg.hub.cancel_turn(local_id);
+            }
+            restore_manual_session(session);
+            reg.close_hub_session(local_id);
+            // Ignore late events, especially Connected, from the retired process.
+            reg.session_index.remove(&local_id);
+            reg.persist_live_session_inner(cwd, local_id, cx);
+        });
+        Self::notify_workspace_windows(cwd, cx);
     }
+}
+
+fn restore_manual_session(session: &mut AgentSessionState) {
+    if let Some(id) = session.automatic_prompt.take() {
+        session.remove_queued_prompt(id);
+    }
+    session.full_auto = false;
+    session.run_env.clear();
+    session.mark_parked();
+    crate::agent_panel::mark_exited(session);
 }
 
 /// Builds the turn result; `None` while the session is still working (follow-up prompt queued,

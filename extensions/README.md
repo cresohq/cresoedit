@@ -68,6 +68,9 @@ and ⌘F searches for hex bytes or text (**Text** and **Aa** in the toolbar swit
 text and match case). Typing overwrites bytes; the Insert key or the toolbar button switches to
 inserting, and Backspace and Delete remove bytes. ⌘Z and ⌘⇧Z undo and redo, ⌘S saves, and
 **Save As…** writes a copy. Bytes you did not change are written back exactly.
+If another program rewrites the file in place or appends to it, Hex Editor can no longer
+verify the original bytes and blocks overwriting. Choose **Reload…** and confirm **Discard
+Edits and Reload** to read the current file, or **Cancel** to keep your edits in memory.
 
 Hex Editor is a regular `extension` with one custom editor (`ui.editors`, `binary = true`): a
 native process reads only the rows on screen and keeps edits in a piece list

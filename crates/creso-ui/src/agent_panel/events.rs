@@ -472,7 +472,7 @@ fn note_user_stop(session: &mut AgentSessionState) {
     );
 }
 
-fn mark_exited(session: &mut AgentSessionState) {
+pub(crate) fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
     session.send_now = None;
     // Background work and wake-ups end with the CLI process.

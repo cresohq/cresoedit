@@ -2,6 +2,28 @@ use creso_extensions::editors::{Cell, CellText, Changed, Row, Selection};
 
 use super::{Move, PAGE, RowCache, navigate, selected};
 
+#[test]
+fn layout_updates_preserve_unchanged_rows_but_reloads_and_resizes_invalidate_them() {
+    use creso_extensions::editors::{Effect, Layout};
+    let current = Layout {
+        rows: 4,
+        ..Layout::default()
+    };
+    let mut effect = Effect {
+        layout: Some(Layout {
+            status: Some("Confirm reload".into()),
+            ..current.clone()
+        }),
+        ..Effect::default()
+    };
+    assert_eq!(super::changed_rows(&current, &effect), Changed::Nothing);
+    effect.changed = Changed::All;
+    assert_eq!(super::changed_rows(&current, &effect), Changed::All);
+    effect.changed = Changed::Nothing;
+    effect.layout = Some(Layout::default());
+    assert_eq!(super::changed_rows(&current, &effect), Changed::All);
+}
+
 fn rows(count: u64, tag: &str) -> Vec<Row> {
     (0..count)
         .map(|index| Row {
