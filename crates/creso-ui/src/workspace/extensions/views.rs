@@ -6,6 +6,8 @@
 
 pub(crate) mod model;
 pub(crate) mod status_menu;
+#[cfg(test)]
+mod tests;
 pub(crate) mod tree;
 
 use std::collections::{HashMap, HashSet};
@@ -114,6 +116,10 @@ impl ExtensionViews {
             self.registry.stop_extension(entry.live.extension_id());
         }
         self.models.clear();
+        // A disabled or removed extension leaves nothing behind; the next sync fills these
+        // again from the extensions that are still enabled.
+        self.status = Arc::default();
+        self.trees = Arc::default();
         self.latest.clear();
         self.gate.reset();
         self.refresh_loop = None;

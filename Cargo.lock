@@ -2083,6 +2083,7 @@ name = "creso-ui"
 version = "2.9.0"
 dependencies = [
  "async-channel",
+ "async-signal",
  "creso-agents",
  "creso-core",
  "creso-extensions",
@@ -2098,6 +2099,7 @@ dependencies = [
  "creso-terminal",
  "creso-update",
  "creso-workbook",
+ "futures-util",
  "gpui-fast-linux",
  "gpui-kit",
  "image",

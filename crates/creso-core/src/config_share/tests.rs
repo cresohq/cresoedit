@@ -333,3 +333,48 @@ fn hidden_extension_status_items_stay_local_and_survive_a_reload() -> Result<(),
     assert_eq!(loaded.extension_status_hidden, cfg.extension_status_hidden);
     Ok(())
 }
+
+#[test]
+fn declined_watch_helpers_stay_local_and_survive_a_reload() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.render_toml()?.contains("remote_helper_declined"));
+    cfg.decline_remote_helper("devbox");
+
+    let rendered = cfg.render_toml()?;
+    let dont_at = rendered
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(rendered[dont_at..].contains("remote_helper_declined"));
+    assert!(
+        !cfg.render_shareable_toml()?
+            .contains("remote_helper_declined")
+    );
+
+    let loaded = save_and_reload(&cfg)?;
+    assert!(loaded.remote_helper_declined("devbox"));
+    assert!(!loaded.remote_helper_declined("other"));
+    Ok(())
+}
+
+#[test]
+fn no_default_config_key_is_dropped_on_save() -> Result<(), Box<dyn Error>> {
+    let cfg = AppConfig::default();
+    let plain: toml::Table = toml::from_str(&toml::to_string(&cfg)?)?;
+    let rendered: toml::Table = toml::from_str(&cfg.render_toml()?)?;
+    // Empty lists and maps may be left out; reloading fills them back in by default.
+    let missing: Vec<&String> = plain
+        .iter()
+        .filter(|(key, value)| !rendered.contains_key(*key) && !is_empty_collection(value))
+        .map(|(key, _)| key)
+        .collect();
+    assert!(missing.is_empty(), "keys dropped on save: {missing:?}");
+    Ok(())
+}
+
+fn is_empty_collection(value: &toml::Value) -> bool {
+    match value {
+        toml::Value::Array(items) => items.is_empty(),
+        toml::Value::Table(table) => table.is_empty(),
+        _ => false,
+    }
+}

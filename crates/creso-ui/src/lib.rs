@@ -135,6 +135,8 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
         ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
         app_state::bootstrap(metadata, config, cx);
+        #[cfg(unix)]
+        app_state::quit_on_termination_signals(cx);
         if cfg!(target_os = "macos") {
             shell_command::register(cx);
         }
