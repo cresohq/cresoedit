@@ -167,6 +167,7 @@ impl CresoWorkspace {
                 recent_save_stamps: HashMap::new(),
                 editorconfig: super::editorconfig::EditorConfigState::default(),
                 snippets: crate::snippets::SnippetLibraryHandle::default(),
+                remote: super::remote_project::RemoteProjectState::default(),
             },
             modal: ModalWorkspaceState {
                 agent_option_picker: None,

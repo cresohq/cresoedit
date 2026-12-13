@@ -164,6 +164,8 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
     let backups_flushed = crate::unsaved_backups::UnsavedBackups::flushed(cx);
 
     background.spawn(async move {
+        // Ends the SSH masters of remote projects; nothing to do without one.
+        creso_ssh::registry::close_all();
         if !session_snapshot.windows.is_empty()
             && let Err(err) = session_snapshot.save_default()
         {

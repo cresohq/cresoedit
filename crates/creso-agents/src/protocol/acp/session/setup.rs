@@ -319,7 +319,7 @@ fn open_or_resume_acp_session(
     spec: &SessionLaunchSpec,
     ctx: &LoadContext<'_>,
 ) -> Result<OpenedSession, SetupFailure> {
-    let cwd = spec.cwd.display().to_string();
+    let cwd = crate::remote::protocol_cwd(&spec.cwd);
     let new_session = || {
         ctx.rpc.call(
             "session/new",

@@ -26,6 +26,11 @@ pub fn import_entry_into_dir(
     target_dir: &Path,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return Err(super::remote_ops::unsupported(
+            "Copying files into the project",
+        ));
+    }
     let root = project_root.canonicalize()?;
     let target_dir = import_directory(target_dir, &root)?;
     let source = resolve_import_source(source)?;
@@ -69,6 +74,11 @@ pub fn import_bytes_into_dir(
     target_dir: &Path,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return Err(super::remote_ops::unsupported(
+            "Pasting files into the project",
+        ));
+    }
     let name = validate_entry_name(name)?;
     let target_dir = import_directory(target_dir, &project_root.canonicalize()?)?;
     let mut temp = import_temp_file(&target_dir)?;

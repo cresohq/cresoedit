@@ -145,6 +145,9 @@ impl DocumentTextSnapshot {
         encoding: TextEncoding,
         read_only: ReadOnlyPolicy,
     ) -> Result<(), CoreError> {
+        if creso_ssh::is_remote(path) {
+            return self.save_remote(path, line_ending, encoding);
+        }
         atomic_write_with_policy(path, read_only, |file| {
             self.write_encoded(line_ending, encoding, file)
         })
@@ -154,6 +157,28 @@ impl DocumentTextSnapshot {
             }
             _ => err,
         })
+    }
+}
+
+impl DocumentTextSnapshot {
+    /// Encodes the snapshot in memory and saves it on the SSH host of the remote `path`.
+    ///
+    /// The host only replaces the file once every byte arrived, so a dropped connection leaves
+    /// the previous version in place and the tab keeps its unsaved changes.
+    fn save_remote(
+        &self,
+        path: &Path,
+        line_ending: LineEnding,
+        encoding: TextEncoding,
+    ) -> Result<(), CoreError> {
+        let mut bytes = Vec::with_capacity(self.len());
+        self.write_encoded(line_ending, encoding, &mut bytes)
+            .map_err(|io| {
+                UnrepresentableChar::from_io(&io)
+                    .map_or(CoreError::Io(io), CoreError::Unrepresentable)
+            })?;
+        creso_ssh::ops::write(path, &bytes)?;
+        Ok(())
     }
 }
 

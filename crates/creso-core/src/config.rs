@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 mod keybindings;
 mod persistence;
+mod prompts;
 mod recovery;
 mod todo_markers;
 mod types;
@@ -196,6 +197,9 @@ pub struct AppConfig {
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
     /// ("Don't show again"). Saves skip formatting silently for them.
     pub formatter_prompts_dismissed: Vec<String>,
+    /// SSH hosts whose user declined installing the remote watcher helper.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remote_helper_declined: Vec<String>,
     /// Which side of the workspace the sidebar is docked to.
     pub sidebar_position: SidebarPosition,
     /// Sidebar panel width in logical pixels.
@@ -354,6 +358,7 @@ impl Default for AppConfig {
             autosave_delay_ms: DEFAULT_AUTOSAVE_DELAY_MS,
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
+            remote_helper_declined: Vec::new(),
             sidebar_position: SidebarPosition::Right,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             sidebar_visible: false,
@@ -458,30 +463,6 @@ impl AppConfig {
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
         self.remote.sanitize();
         self.local_history.clamp_values();
-    }
-
-    /// Whether Format on save stays quiet about `tool` missing ("Don't show again").
-    pub fn formatter_prompt_dismissed(&self, tool: &str) -> bool {
-        self.formatter_prompts_dismissed
-            .iter()
-            .any(|dismissed| dismissed == tool)
-    }
-
-    /// Stops Format on save from asking to install `tool`. Returns whether the list changed.
-    pub fn dismiss_formatter_prompt(&mut self, tool: &str) -> bool {
-        if self.formatter_prompt_dismissed(tool) {
-            return false;
-        }
-        self.formatter_prompts_dismissed.push(tool.to_owned());
-        self.formatter_prompts_dismissed.sort();
-        true
-    }
-
-    /// Asks again about every missing formatter. Returns whether the list changed.
-    pub fn reset_formatter_prompts(&mut self) -> bool {
-        let changed = !self.formatter_prompts_dismissed.is_empty();
-        self.formatter_prompts_dismissed.clear();
-        changed
     }
 
     /// Returns whether soft wrap should be enabled for a document with the given `path` and

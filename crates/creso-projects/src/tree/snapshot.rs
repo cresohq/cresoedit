@@ -67,6 +67,10 @@ pub fn snapshot_entry(
     target: &Path,
     project_root: &Path,
 ) -> Result<Option<FsSnapshot>, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        // Deleting on a host cannot be undone from a local snapshot.
+        return Ok(None);
+    }
     if !entry_exists(target) {
         return Ok(None);
     }
@@ -133,6 +137,9 @@ fn snapshot_recursive(
 /// is a dangling symlink, [`ProjectError::AlreadyExists`] if the root path already exists, or
 /// [`ProjectError::Io`].
 pub fn restore_snapshot(snapshot: &FsSnapshot, project_root: &Path) -> Result<(), ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return Err(super::remote_ops::unsupported("Restoring deleted files"));
+    }
     let canonical_root = canonicalize_root(project_root);
     let resolved = resolve_snapshot_paths(snapshot, &canonical_root)?;
     if entry_exists(resolved.path()) {

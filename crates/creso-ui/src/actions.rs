@@ -52,6 +52,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         OpenFolderInNewWindow,
         #[derive(Eq)]
+        ConnectSshHost,
+        #[derive(Eq)]
         SaveFile,
         #[derive(Eq)]
         SaveFileAs,

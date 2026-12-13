@@ -13,6 +13,10 @@ use creso_projects::{
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
 
+mod reload_filter;
+
+use reload_filter::filter_open_documents_for_reload;
+
 use super::session::RestoredTabs;
 use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState};
 use crate::app_state;
@@ -58,30 +62,6 @@ fn should_replace_editor_tabs_on_project_open(
     next_root: &Path,
 ) -> bool {
     previous_root.is_none_or(|prev| prev != next_root)
-}
-
-/// Selects only those open documents whose on-disk file may actually have changed since the
-/// previous watcher poll, avoiding re-reading every open tab on every unrelated workspace edit.
-fn filter_open_documents_for_reload(
-    open_files: Vec<(DocumentId, PathBuf)>,
-    project_root: Option<&Path>,
-    changed_paths: &ChangedPaths,
-    project_dirty: bool,
-    external_dirty: bool,
-) -> Vec<(DocumentId, PathBuf)> {
-    let full_project_reload =
-        changed_paths.needs_rescan() || (project_dirty && changed_paths.is_empty());
-    open_files
-        .into_iter()
-        .filter(|(_, path)| {
-            let inside_project = project_root.is_some_and(|root| path.starts_with(root));
-            if inside_project {
-                full_project_reload || changed_paths.affects_path(path)
-            } else {
-                external_dirty || changed_paths.affects_path(path)
-            }
-        })
-        .collect()
 }
 
 /// Whether opening a project should reveal the file explorer.
@@ -190,6 +170,11 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some(restore) =
+            super::remote_project::connect_before_open(self, dir, restore, window, cx)
+        else {
+            return;
+        };
         let previous_root = self.explorer.root_path().map(Path::to_path_buf);
         let previous_open = self.open_file_paths();
         self.save_active_project_session(cx);
@@ -324,6 +309,7 @@ impl CresoWorkspace {
         self.restore_project_search_session(restored_search, window, cx);
         self.run_project_search_async(window, cx);
         self.install_project_watcher(watcher, root_path, window, cx);
+        super::remote_project::sync_remote_project(self, root_path, cx);
         self.discover_and_refresh_git(root_path, window, cx);
         self.sync_workspace_chat_store(window, cx);
         if replace_editor_tabs {
@@ -594,6 +580,10 @@ impl CresoWorkspace {
 
         let watcher = match watcher {
             Ok(watcher) => watcher,
+            Err(ProjectError::RemoteWatchUnavailable(reason)) => {
+                self.set_info(format!("Outside changes are not watched: {reason}"));
+                return;
+            }
             Err(err) => {
                 warn!(path = %root_path.display(), ?err, "Failed to start filesystem watcher");
                 self.set_error(crate::user_error::user_message(

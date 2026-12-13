@@ -104,6 +104,11 @@ pub(crate) enum ActiveModal {
         prompt: Entity<crate::formatter_install::FormatterInstall>,
         _subscription: Subscription,
     },
+    /// Connect to SSH Host: log in and pick the remote folder to open as a project.
+    SshConnect {
+        dialog: Entity<crate::ssh_remote::SshConnectDialog>,
+        _subscription: Subscription,
+    },
     /// Ask whether a project's own formatter (`node_modules/.bin/prettier`) may run.
     LocalFormatter(Box<crate::workspace::formatting::LocalFormatterPrompt>),
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
@@ -202,6 +207,7 @@ impl CresoWorkspace {
             }
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
             ActiveModal::FormatterInstall { prompt, .. } => prompt.clone().into_any_element(),
+            ActiveModal::SshConnect { dialog, .. } => dialog.clone().into_any_element(),
             ActiveModal::LocalFormatter(prompt) => {
                 crate::workspace::formatting::render_local_formatter_card(prompt, cx)
                     .into_any_element()

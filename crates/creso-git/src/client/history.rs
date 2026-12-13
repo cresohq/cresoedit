@@ -23,10 +23,9 @@ impl GitRepo {
     ///
     /// Returns [`GitError::Io`] if `git` cannot be started.
     pub fn head_oid(&self) -> Result<Option<String>, GitError> {
-        let output = self
-            .git_command()
-            .args(["rev-parse", "-q", "--verify", "HEAD^{commit}"])
-            .output()?;
+        let mut command = self.git_command();
+        command.args(["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+        let output = super::git_output(command)?;
         if !output.status.success() {
             return Ok(None);
         }
@@ -141,8 +140,9 @@ impl GitRepo {
             input.extend_from_slice(path.as_bytes());
             input.push(0);
         }
-        let mut child = self
-            .base_command(&args)
+        // Bound to a name: a remote command holds its connection slot until Git ends.
+        let mut command = self.base_command(&args)?;
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -186,8 +186,7 @@ impl GitRepo {
             .arg("-C")
             .arg(&self.root)
             .env("LC_ALL", "C")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null());
+            .env("GIT_TERMINAL_PROMPT", "0");
         command
     }
 }

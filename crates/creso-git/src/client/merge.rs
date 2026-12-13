@@ -1,5 +1,4 @@
 use super::{GitRepo, literal_pathspec};
-use std::fs;
 
 use crate::GitError;
 
@@ -39,10 +38,7 @@ impl GitRepo {
         content: impl AsRef<[u8]>,
     ) -> Result<(), GitError> {
         let full = self.resolve_inside_repo(rel_path)?;
-        if let Some(parent) = full.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&full, content)?;
+        super::remote::write_file(&full, content.as_ref())?;
         self.stage_file(rel_path)?;
         Ok(())
     }

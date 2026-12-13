@@ -226,6 +226,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(OpenFolder),
     },
     ShortcutSpec {
+        id: "connect_ssh_host",
+        category: "Files & Tabs",
+        label: "Connect to SSH Host",
+        default_keys: &[],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(super::ConnectSshHost),
+    },
+    ShortcutSpec {
         id: "save_file",
         category: "Files & Tabs",
         label: "Save File",

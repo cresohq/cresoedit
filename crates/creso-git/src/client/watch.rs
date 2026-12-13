@@ -205,6 +205,10 @@ impl GitRepo {
     /// Returns `true` when any of the `names` hooks exists in the repository's hooks directory
     /// (respecting `core.hooksPath` and linked worktrees).
     fn has_hook(&self, names: &[&str]) -> bool {
+        if creso_ssh::is_remote(&self.root) {
+            // Assume hooks on a host: they then get the longer silent-step allowance.
+            return true;
+        }
         self.git_path("hooks")
             .is_some_and(|dir| names.iter().any(|name| dir.join(name).is_file()))
     }
@@ -212,6 +216,9 @@ impl GitRepo {
     /// Returns `true` when the repository uses Git LFS (it has a `.git/lfs` store), whose
     /// downloads during checkout print no progress without a terminal.
     fn uses_lfs(&self) -> bool {
+        if creso_ssh::is_remote(&self.root) {
+            return true;
+        }
         self.git_path("lfs").is_some_and(|dir| dir.is_dir())
     }
 
@@ -244,14 +251,14 @@ impl GitRepo {
             return Err(Stop::Cancelled.into_error(args, &watch));
         }
         debug!(repo = %self.root.display(), ?args, ?watch, "Executing git (watched)");
-        let mut command = self.base_command(args);
+        let mut command = self.base_command(args)?;
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         // Own process group, so stopping it also reaches `ssh` and other helpers Git started.
         #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        std::os::unix::process::CommandExt::process_group(&mut *command, 0);
         let mut child = command.spawn()?;
 
         let start = Instant::now();

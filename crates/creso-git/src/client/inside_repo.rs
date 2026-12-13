@@ -45,6 +45,10 @@ fn normalize_relative(path: &Path) -> Option<PathBuf> {
 /// Checks that the deepest existing ancestor of `full` (or `full` itself) canonicalizes to a
 /// path under `root`. A dangling symlink on the way is treated as escaping.
 fn resolves_inside(root: &Path, full: &Path) -> bool {
+    if creso_ssh::is_remote(root) {
+        // Symlinks on the host are resolved there; not connected counts as escaping.
+        return full.starts_with(root) && super::remote::resolves_inside(root, full);
+    }
     for ancestor in full.ancestors() {
         if ancestor.symlink_metadata().is_err() {
             continue;

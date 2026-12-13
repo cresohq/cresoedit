@@ -1,6 +1,5 @@
 use super::GitRepo;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use crate::parser::parse_porcelain_v2_z;
 use crate::{GitError, RepoSummary};
@@ -22,13 +21,12 @@ impl GitRepo {
 
     /// Returns `true` when `git rev-parse -q --verify <rev>` succeeds.
     fn rev_exists(&self, rev: &str) -> bool {
-        super::new_git_command()
+        let mut command = super::new_git_command();
+        command
             .arg("-C")
             .arg(&self.root)
-            .stdin(Stdio::null())
-            .args(["rev-parse", "-q", "--verify", rev])
-            .output()
-            .is_ok_and(|out| out.status.success())
+            .args(["rev-parse", "-q", "--verify", rev]);
+        super::git_output(command).is_ok_and(|out| out.status.success())
     }
 
     /// Returns `true` when a path under `.git` (via `rev-parse --git-path`) exists.
@@ -40,11 +38,11 @@ impl GitRepo {
         if rel.is_empty() {
             return false;
         }
-        let path = if Path::new(&rel).is_absolute() {
-            PathBuf::from(rel)
-        } else {
-            self.root.join(rel)
+        let path = match creso_ssh::host_of(&self.root) {
+            Some(host) if rel.starts_with('/') => creso_ssh::encode(host, &rel),
+            _ if Path::new(&rel).is_absolute() => PathBuf::from(rel),
+            _ => self.root.join(rel),
         };
-        path.exists()
+        super::remote::exists(&path)
     }
 }

@@ -123,8 +123,15 @@ pub struct ProjectEntry {
 
 impl ProjectEntry {
     /// Returns `true` if the project root directory still exists on disk.
+    ///
+    /// Remote projects count as existing: their host is only asked once connected.
     pub fn exists_on_disk(&self) -> bool {
-        self.root_path.is_dir()
+        self.is_remote() || self.root_path.is_dir()
+    }
+
+    /// Whether the project lives on an SSH host.
+    pub fn is_remote(&self) -> bool {
+        creso_ssh::is_remote(&self.root_path)
     }
 }
 
@@ -404,7 +411,7 @@ impl ProjectStore {
     ///
     /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
     pub fn add_or_open(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
-        if !dir.is_dir() {
+        if !creso_ssh::is_remote(dir) && !dir.is_dir() {
             return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
         }
 
@@ -422,10 +429,7 @@ impl ProjectStore {
             return Ok(cloned);
         }
 
-        let default_name = canonical
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map_or_else(|| canonical.display().to_string(), ToOwned::to_owned);
+        let default_name = default_project_name(&canonical);
 
         let entry = ProjectEntry {
             name: default_name,
@@ -555,7 +559,23 @@ fn is_utf8(path: &Path) -> bool {
 }
 
 fn canonicalize_or_owned(path: &Path) -> PathBuf {
+    if creso_ssh::is_remote(path) {
+        // Remote roots are resolved on the host when the project is added.
+        return path.to_path_buf();
+    }
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The name a new project gets: the folder name, plus the host for remote projects.
+fn default_project_name(root: &Path) -> String {
+    let folder = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map_or_else(|| creso_ssh::display(root), ToOwned::to_owned);
+    match creso_ssh::host_of(root) {
+        Some(host) => format!("{folder} ({host})"),
+        None => folder,
+    }
 }
 
 /// Reads `projects.toml`, or `None` when it does not exist yet.

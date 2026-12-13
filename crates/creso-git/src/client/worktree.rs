@@ -64,7 +64,7 @@ impl GitRepo {
     ) -> Result<String, GitError> {
         if untracked {
             let full = self.root.join(rel_path);
-            let content = decode(&fs::read(&full)?);
+            let content = decode(&super::remote::read_file(&full)?);
             return Ok(build_untracked_unified_patch(rel_path, &content));
         }
 
@@ -183,11 +183,9 @@ impl GitRepo {
     ///
     /// Returns [`GitError::Io`] if invoking `git` fails at the OS level.
     pub fn show_blob_bytes(&self, spec: &str) -> Result<Option<Vec<u8>>, GitError> {
-        let output = super::new_git_command()
-            .arg("-C")
-            .arg(&self.root)
-            .args(["show", spec])
-            .output()?;
+        let mut command = super::new_git_command();
+        command.arg("-C").arg(&self.root).args(["show", spec]);
+        let output = super::git_output(command)?;
 
         if !output.status.success() {
             return Ok(None);
@@ -213,7 +211,7 @@ impl GitRepo {
     ) -> Result<ImageDiffBytes, GitError> {
         if untracked {
             let full = self.root.join(rel_path);
-            let new = fs::read(&full).ok();
+            let new = super::remote::read_file(&full).ok();
             return Ok(ImageDiffBytes { old: None, new });
         }
 
@@ -228,7 +226,9 @@ impl GitRepo {
             None => self.show_blob_bytes(&format!("HEAD:{rel_path}"))?,
         };
         let full = self.root.join(rel_path);
-        let new = if full.is_file() {
+        let new = if creso_ssh::is_remote(&full) {
+            super::remote::read_file(&full).ok()
+        } else if full.is_file() {
             Some(fs::read(&full)?)
         } else {
             None

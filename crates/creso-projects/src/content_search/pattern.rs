@@ -134,6 +134,16 @@ impl SearchPattern {
         }
     }
 
+    /// A query for a remote `grep`/`rg` that finds at least every line this pattern matches
+    /// (case-insensitive, whole-word matching left to [`Self::find_in_line`]), and whether it
+    /// is a regular expression.
+    pub(crate) fn remote_prefilter(&self) -> (String, bool) {
+        match &self.matcher {
+            Matcher::Literal { query, .. } => (query.clone(), false),
+            Matcher::Regex(regex) => (regex.as_str().to_owned(), true),
+        }
+    }
+
     /// Whether the query is empty: an empty pattern never matches.
     #[must_use]
     pub fn is_empty(&self) -> bool {

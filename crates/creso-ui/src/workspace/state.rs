@@ -178,6 +178,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) editorconfig: super::editorconfig::EditorConfigState,
     /// User and project snippets, loaded on the first completion request.
     pub(crate) snippets: crate::snippets::SnippetLibraryHandle,
+    /// SSH connection of a remote project; empty for local projects.
+    pub(crate) remote: super::remote_project::RemoteProjectState,
 }
 
 impl ExplorerWorkspaceState {

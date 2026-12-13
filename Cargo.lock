@@ -1716,6 +1716,7 @@ dependencies = [
  "async-channel",
  "base64 0.22.1",
  "creso-core",
+ "creso-ssh",
  "dirs 6.0.0",
  "hex",
  "image",
@@ -1740,6 +1741,7 @@ version = "2.9.0"
 dependencies = [
  "anyhow",
  "creso-core",
+ "creso-ssh",
  "creso-ui",
  "tempfile",
  "tracing",
@@ -1760,6 +1762,7 @@ dependencies = [
 name = "creso-core"
 version = "2.9.0"
 dependencies = [
+ "creso-ssh",
  "dirs 6.0.0",
  "image",
  "proptest",
@@ -1812,6 +1815,7 @@ name = "creso-git"
 version = "2.9.0"
 dependencies = [
  "creso-core",
+ "creso-ssh",
  "rustix 1.1.6",
  "similar",
  "tempfile",
@@ -1928,6 +1932,7 @@ name = "creso-projects"
 version = "2.9.0"
 dependencies = [
  "creso-core",
+ "creso-ssh",
  "dirs 6.0.0",
  "globset",
  "ignore",
@@ -1992,10 +1997,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-ssh"
+version = "2.9.0"
+dependencies = [
+ "dirs 6.0.0",
+ "proptest",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "creso-terminal"
 version = "2.9.0"
 dependencies = [
  "creso-core",
+ "creso-ssh",
  "portable-pty",
  "proptest",
  "thiserror 2.0.21",
@@ -2019,6 +2036,7 @@ dependencies = [
  "creso-projects",
  "creso-remote",
  "creso-speech",
+ "creso-ssh",
  "creso-terminal",
  "creso-update",
  "gpui-fast-linux",

@@ -5,7 +5,7 @@ use std::path::Path;
 use creso_core::{EditorSession, FileView, LayoutNode, SavedAxis};
 use tempfile::tempdir;
 
-use super::{MAX_COMMIT_HISTORY, ProjectSession, ProjectStore};
+use super::{MAX_COMMIT_HISTORY, ProjectEntry, ProjectSession, ProjectStore};
 
 #[test]
 fn commit_messages_survive_reload_and_are_separate_for_each_repo() -> Result<(), Box<dyn Error>> {
@@ -419,5 +419,29 @@ fn non_utf8_paths_are_left_out_and_everything_else_is_saved() -> Result<(), Box<
     // The in-memory store keeps the paths it could not write.
     assert_eq!(store.sorted_projects().len(), 2);
     assert_eq!(store.commit_messages(&bad_root), ["lost"]);
+    Ok(())
+}
+
+#[test]
+fn remote_projects_are_stored_by_host_and_path_without_credentials() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store_path = dir.path().join("projects.toml");
+    let mut store = ProjectStore::load_or_empty(store_path.clone());
+    let root = creso_ssh::encode("devbox", "/srv/app");
+    let entry = store.add_or_open(&root)?;
+    assert_eq!(entry.name, "app (devbox)");
+    assert!(entry.is_remote());
+    assert!(entry.exists_on_disk());
+    // A local folder with the same name stays a separate project.
+    let local = dir.path().join("app");
+    std::fs::create_dir(&local)?;
+    store.add_or_open(&local)?;
+    assert_eq!(store.sorted_projects().len(), 2);
+    store.save()?;
+    let saved = std::fs::read_to_string(&store_path)?;
+    assert!(saved.contains("ssh://devbox/srv/app"));
+    assert!(!saved.to_lowercase().contains("password"));
+    let reloaded = ProjectStore::load_or_empty(store_path);
+    assert!(reloaded.get(&root).is_some_and(ProjectEntry::is_remote));
     Ok(())
 }

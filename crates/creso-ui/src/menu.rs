@@ -79,6 +79,7 @@ fn app_menus() -> Vec<Menu> {
             MenuItem::action("Open File…", OpenFile),
             MenuItem::action("Open Project Folder…", OpenFolder),
             MenuItem::action("Open Project Folder in New Window…", OpenFolderInNewWindow),
+            MenuItem::action("Connect to SSH Host…", crate::actions::ConnectSshHost),
             MenuItem::action("Find File in Repository…", QuickOpen),
             MenuItem::action("Project Manager…", ToggleProjectManager),
             MenuItem::separator(),

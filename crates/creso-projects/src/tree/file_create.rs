@@ -20,6 +20,9 @@ pub fn create_file(
     name: &str,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return super::remote_ops::create_file(parent_dir, name, project_root);
+    }
     let mut components = name.trim().split('/');
     let file_name = components.next_back().unwrap_or_default();
     if !valid_component(file_name) || !components.clone().all(valid_component) {

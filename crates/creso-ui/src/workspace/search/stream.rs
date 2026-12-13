@@ -71,6 +71,10 @@ pub(super) fn run_search_worker(
         },
     );
     let done = match result {
+        // Shown in place of the results, like an invalid filter.
+        Ok(TextSearchResult {
+            error: Some(err), ..
+        }) => Err(SearchFailure::Filter(err)),
         Ok(_) => Ok(()),
         Err(err) => Err(SearchFailure::Filter(err.to_string())),
     };
@@ -94,6 +98,7 @@ pub(super) fn append_search_batch(ws: &mut CresoWorkspace, batch: Vec<TextSearch
             ws.search.results = Some(Ok(TextSearchResult {
                 hits: batch,
                 truncated: false,
+                error: None,
             }));
         }
     }

@@ -15,6 +15,7 @@ use crate::skip::is_always_skipped_entry_name;
 
 mod filters;
 mod pattern;
+mod remote;
 mod replace;
 
 use filters::compile_patterns;
@@ -55,6 +56,8 @@ pub struct TextSearchResult {
     pub hits: Vec<TextSearchHit>,
     /// `true` if more matches existed beyond `max_results`.
     pub truncated: bool,
+    /// Why the search could not run, for example an SSH host that is not connected.
+    pub error: Option<String>,
 }
 
 struct SearchRun<'a> {
@@ -119,6 +122,9 @@ fn search_text(
     run: SearchRun<'_>,
     on_batch: impl Fn(&[TextSearchHit]) -> bool + Send + Sync + 'static,
 ) -> TextSearchResult {
+    if creso_ssh::is_remote(run.root) {
+        return remote::search_text(&run, on_batch);
+    }
     if run.pattern.is_empty() || !run.root.is_dir() || run.max_results == 0 {
         return TextSearchResult::default();
     }
@@ -273,6 +279,7 @@ fn finish_search_result(shared: &SearchShared) -> TextSearchResult {
     TextSearchResult {
         hits,
         truncated: shared.truncated.load(Ordering::Relaxed),
+        error: None,
     }
 }
 

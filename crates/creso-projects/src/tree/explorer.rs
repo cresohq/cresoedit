@@ -28,6 +28,9 @@ pub struct ExplorerEntry {
 ///
 /// Returns an error if the directory cannot be read.
 pub fn read_explorer_directory(dir: &Path, respect_gitignore: bool) -> ExplorerListing {
+    if creso_ssh::is_remote(dir) {
+        return read_remote_directory(dir);
+    }
     if !std::fs::symlink_metadata(dir)?.is_dir() {
         return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
     }
@@ -68,6 +71,12 @@ pub fn read_explorer_directory(dir: &Path, respect_gitignore: bool) -> ExplorerL
             path: entry.into_path(),
         });
     }
+    sort_entries(&mut entries);
+    Ok(entries)
+}
+
+/// Folders first, then case-insensitive by name.
+fn sort_entries(entries: &mut [ExplorerEntry]) {
     entries.sort_by_cached_key(|entry| {
         (
             !entry.is_dir,
@@ -75,6 +84,20 @@ pub fn read_explorer_directory(dir: &Path, respect_gitignore: bool) -> ExplorerL
             entry.name.clone(),
         )
     });
+}
+
+/// Lists a folder on an SSH host (all entries; `.gitignore` is not applied remotely).
+fn read_remote_directory(dir: &Path) -> ExplorerListing {
+    let mut entries: Vec<ExplorerEntry> = creso_ssh::ops::list_dir(dir)?
+        .into_iter()
+        .filter(|entry| !entry.name.contains(creso_core::ATOMIC_SAVE_TEMP_MARKER))
+        .map(|entry| ExplorerEntry {
+            path: dir.join(&entry.name),
+            is_dir: entry.kind == creso_ssh::fs::EntryKind::Dir,
+            name: entry.name,
+        })
+        .collect();
+    sort_entries(&mut entries);
     Ok(entries)
 }
 

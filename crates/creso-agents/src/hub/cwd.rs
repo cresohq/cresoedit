@@ -32,7 +32,8 @@ impl fmt::Debug for CwdRestore {
 ///
 /// Returns the message to show in the chat when the folder is missing and cannot be restored.
 pub(super) fn ensure_cwd(cwd: &Path, restore: Option<&CwdRestore>) -> Result<(), String> {
-    if cwd.is_dir() {
+    // A folder on an SSH host is checked there when the agent starts in it.
+    if creso_ssh::is_remote(cwd) || cwd.is_dir() {
         return Ok(());
     }
     let Some(restore) = restore else {

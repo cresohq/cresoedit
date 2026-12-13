@@ -6,6 +6,7 @@ mod render_counts;
 
 use std::io::{self, IsTerminal, Write};
 use std::panic;
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -95,14 +96,18 @@ fn install_panic_hook() {
     }));
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
+    // Started by `ssh` as its askpass program: forward the prompt to the window and exit.
+    if let Some(code) = creso_ssh::askpass::run_client_from_env() {
+        return Ok(ExitCode::from(code));
+    }
     // Install the panic hook first so a failure during setup still leaves a crash report.
     install_panic_hook();
     // Read once: the log level comes from it, and the UI starts with it.
     let loaded = AppConfig::load_default_or_default();
     let _log_guard = init_logging(loaded.config.log_level);
     creso_ui::run(loaded)?;
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

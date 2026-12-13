@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+creso-ssh.workspace = true
 creso-core.workspace = true
 dirs.workspace = true
 globset.workspace = true

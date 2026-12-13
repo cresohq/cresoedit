@@ -125,7 +125,19 @@ impl JsonRpcProcess {
         cwd: &Path,
         env_overrides: &[(String, String)],
     ) -> Result<(Self, Receiver<IncomingRpc>), AgentError> {
-        let mut cmd = build_command(binary, args, cwd, env_overrides);
+        let mut cmd = match crate::remote::agent_command(binary, args, cwd, env_overrides) {
+            Some(remote) => {
+                let mut cmd = remote?;
+                cmd.stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                // Stopping the group also stops the `ssh` process and with it the remote agent.
+                #[cfg(unix)]
+                std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+                cmd
+            }
+            None => build_command(binary, args, cwd, env_overrides),
+        };
         let mut child = cmd.spawn()?;
         let stdin = child.stdin.take();
         let stdout = child
