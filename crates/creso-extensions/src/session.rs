@@ -36,6 +36,7 @@ pub const MAX_DEADLINE: Duration = Duration::from_secs(600);
 #[derive(Debug, Clone)]
 pub struct SessionProgram {
     binary: Arc<NativeBinary>,
+    environment: crate::environment::Environment,
 }
 
 impl SessionProgram {
@@ -44,8 +45,18 @@ impl SessionProgram {
         Self::new(Arc::new(NativeBinary::new(Source::Bytes(bytes.into()))))
     }
 
-    pub(crate) const fn new(binary: Arc<NativeBinary>) -> Self {
-        Self { binary }
+    pub(crate) fn new(binary: Arc<NativeBinary>) -> Self {
+        Self {
+            binary,
+            environment: crate::environment::Environment::default(),
+        }
+    }
+
+    /// Passes `environment` to the process instead of an empty environment.
+    #[must_use]
+    pub fn with_environment(mut self, environment: crate::environment::Environment) -> Self {
+        self.environment = environment;
+        self
     }
 }
 
@@ -300,7 +311,7 @@ impl Session {
     /// Fails when the process cannot start, times out, answers with another protocol version,
     /// lacks a required capability or breaks the protocol. The process is reaped in every case.
     pub fn start(program: &SessionProgram, config: &SessionConfig) -> Result<Self, ExtensionError> {
-        launch::launch(&program.binary, config)
+        launch::launch(&program.binary, &program.environment, config)
     }
 
     /// Capabilities both sides agreed on.

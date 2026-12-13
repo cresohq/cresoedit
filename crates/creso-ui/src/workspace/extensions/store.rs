@@ -25,6 +25,16 @@ use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
 use filter::{matches_query, matches_type};
 
+/// Whether the add-on store is being changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Idle,
+    /// A change or load runs; `reload_after` when another reload was asked for meanwhile.
+    Running {
+        reload_after: bool,
+    },
+}
+
 pub(super) struct Addons {
     buttons: Arc<[StatusCommand]>,
     inventory: Option<Inventory>,
@@ -33,7 +43,9 @@ pub(super) struct Addons {
     catalog: Option<Arc<StoreCatalog>>,
     checked_catalog: bool,
     checking_catalog: bool,
-    changing: bool,
+    change: Change,
+    /// Inventory revision of all windows this window has read (see `broadcast`).
+    seen_revision: u64,
     local_error: Option<String>,
     catalog_error: Option<String>,
     search: Entity<InputState>,
@@ -41,6 +53,14 @@ pub(super) struct Addons {
 }
 
 impl Addons {
+    pub(super) const fn seen_revision(&self) -> u64 {
+        self.seen_revision
+    }
+
+    pub(super) const fn set_seen_revision(&mut self, revision: u64) {
+        self.seen_revision = revision;
+    }
+
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search extensions…"));
         let search_sub = cx.subscribe(&search, |_, _, event, cx| {
@@ -56,7 +76,8 @@ impl Addons {
             catalog: None,
             checked_catalog: false,
             checking_catalog: false,
-            changing: false,
+            change: Change::Idle,
+            seen_revision: 0,
             local_error: None,
             catalog_error: None,
             search,
@@ -106,20 +127,36 @@ impl Addons {
 
 impl CresoWorkspace {
     pub(super) fn load_addons(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.change_addons(window, cx, |_| Ok(()));
+        self.update_addons(window, cx, false, |_| Ok(()));
     }
 
+    /// Runs `operation` on the store, then tells the other windows to reload.
     fn change_addons(
         &mut self,
         window: &Window,
         cx: &mut Context<'_, Self>,
         operation: impl FnOnce(&AddonStore) -> Result<(), AddonError> + Send + 'static,
     ) {
+        self.update_addons(window, cx, true, operation);
+    }
+
+    fn update_addons(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+        announce: bool,
+        operation: impl FnOnce(&AddonStore) -> Result<(), AddonError> + Send + 'static,
+    ) {
         let state = &mut self.extensions.addons;
-        if state.changing {
+        if let Change::Running { reload_after } = &mut state.change {
+            // A reload asked for meanwhile runs once the current change is done, so a change
+            // another window made is never missed.
+            *reload_after |= !announce;
             return;
         }
-        state.changing = true;
+        state.change = Change::Running {
+            reload_after: false,
+        };
         state.local_error = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -134,9 +171,13 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 let color_picker_was_enabled = ws.color_picker_enabled();
                 let state = &mut ws.extensions.addons;
-                state.changing = false;
+                let reload_after = matches!(state.change, Change::Running { reload_after: true });
+                state.change = Change::Idle;
                 match result {
                     Ok(inventory) => {
+                        if announce {
+                            state.seen_revision = super::broadcast::announce(cx);
+                        }
                         state.buttons = commands::status_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
@@ -147,7 +188,7 @@ impl CresoWorkspace {
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
                 // Without an inventory, PDF tabs show the install prompt instead of waiting.
-                super::github_stars::sync_built_in_features(ws, window, cx);
+                super::built_in::sync_built_in_features(ws, window, cx);
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }
@@ -164,6 +205,9 @@ impl CresoWorkspace {
                     )
                 {
                     ws.dismiss_modal(window, cx);
+                }
+                if reload_after {
+                    ws.load_addons(window, cx);
                 }
                 cx.notify();
             });
@@ -432,7 +476,7 @@ impl CresoWorkspace {
             )
             .map(String::as_str)
             .collect();
-        if state.changing {
+        if state.change != Change::Idle {
             messages.push("Checking extensions…");
         }
         if state.checking_catalog {
@@ -469,7 +513,7 @@ impl CresoWorkspace {
         release: Option<&Release>,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let busy = self.extensions.addons.changing;
+        let busy = self.extensions.addons.change != Change::Idle;
         let extension =
             if manifest.kind == AddonKind::DocumentProvider || manifest.document_search.is_some() {
                 self.extensions.find_extension(&manifest.id).cloned()

@@ -2,9 +2,18 @@ use tempfile::tempdir;
 
 use super::package::{Package, parse_manifest};
 use super::tests::archive;
-use super::{AddonError, AddonKind, AddonRuntime, AddonStore, GITHUB_STARS};
+use super::{AddonError, AddonKind, AddonRuntime, AddonStore, GITHUB_STARS, Incompatibility};
 
+/// The current package: a session extension with a status view.
 const MANIFEST: &str = include_str!("../../../../extensions/github-stars/extension.toml");
+/// Early packages turned on a star count built into the editor.
+const RETIRED: &str = r#"id = "creso.github-stars"
+name = "GitHub Stars"
+description = "Shows the star count."
+version = "1.0.0"
+api_version = 1
+kind = "github-stars"
+"#;
 
 fn store(dir: &std::path::Path) -> AddonStore {
     AddonStore {
@@ -14,51 +23,68 @@ fn store(dir: &std::path::Path) -> AddonStore {
 }
 
 #[test]
-fn the_github_stars_package_holds_only_its_manifest() -> Result<(), AddonError> {
-    let manifest = parse_manifest(MANIFEST)?;
+fn github_stars_is_a_regular_extension_with_a_status_view() -> Result<(), AddonError> {
+    let text = MANIFEST.replace("linux-x86_64", &super::host_platform());
+    let manifest = parse_manifest(&text)?;
     assert_eq!(manifest.id, GITHUB_STARS);
-    assert_eq!(manifest.kind, AddonKind::GithubStars);
-    assert!(!manifest.kind.is_native() && manifest.compatible());
-    let package = Package::read(&archive(MANIFEST, None)?)?;
-    assert!(matches!(package.activate(None)?, AddonRuntime::GithubStars));
+    assert_eq!(manifest.kind, AddonKind::Extension);
+    assert!(manifest.compatible());
+    assert!(manifest.environment.iter().any(|name| name == "HOME"));
+    let [view] = manifest.views.as_slice() else {
+        return Err(AddonError::Invalid("expected one view"));
+    };
+    assert_eq!(view.id, "stars");
+    let package = Package::read(&archive(&text, Some(("plugin", b"\x7fELF")))?)?;
+    let AddonRuntime::Extension(runtime) = package.activate(None)? else {
+        return Err(AddonError::Invalid("expected an extension runtime"));
+    };
+    assert_eq!(runtime.views().len(), 1);
+    // Without its executable, the package is rejected.
+    assert!(Package::read(&archive(&text, None)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn early_github_stars_packages_are_retired() -> Result<(), AddonError> {
+    let manifest = parse_manifest(RETIRED)?;
+    assert_eq!(manifest.incompatibility(), Some(Incompatibility::Retired));
+    let package = Package::read(&archive(RETIRED, None)?)?;
     assert!(matches!(
-        Package::read(&archive(MANIFEST, Some(("plugin", b"#!/bin/sh\n")))?),
-        Err(AddonError::Invalid(_))
+        package.check_compatibility(),
+        Err(AddonError::Retired)
+    ));
+    assert!(matches!(package.activate(None), Err(AddonError::Retired)));
+    // Only the GitHub Stars ID may use the old kind.
+    assert!(parse_manifest(&RETIRED.replace(GITHUB_STARS, "example.stars")).is_err());
+
+    let dir = tempdir()?;
+    let store = store(dir.path());
+    assert!(matches!(
+        store.install_archive(&archive(RETIRED, None)?, None, false),
+        Err(AddonError::Retired)
     ));
     Ok(())
 }
 
 #[test]
-fn github_stars_manifests_are_strict() {
-    for invalid in [
-        MANIFEST.replace(GITHUB_STARS, "example.github-stars"),
-        MANIFEST.replace("kind = \"github-stars\"", "kind = \"editor\""),
-        format!("{MANIFEST}platform = \"macos-aarch64\"\n"),
-        format!("{MANIFEST}\n[[commands]]\nid = \"x\"\nlabel = \"X\"\n"),
-    ] {
-        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
-    }
-    let newer = MANIFEST.replace("api_version = 1", "api_version = 2");
-    assert!(parse_manifest(&newer).is_ok_and(|manifest| !manifest.compatible()));
-}
-
-#[test]
-fn installing_without_native_trust_turns_the_badge_on_until_disabled() -> Result<(), AddonError> {
+fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), AddonError> {
     let dir = tempdir()?;
+    std::fs::write(
+        dir.path().join(format!("{GITHUB_STARS}.zip")),
+        archive(RETIRED, None)?,
+    )?;
     let store = store(dir.path());
-    store.install_archive(&archive(MANIFEST, None)?, None, false)?;
-    let enabled = |store: &AddonStore| -> Result<bool, AddonError> {
-        Ok(store.inventory()?.installed.iter().any(|addon| {
-            addon.manifest.id == GITHUB_STARS
-                && matches!(addon.runtime, Some(AddonRuntime::GithubStars))
-        }))
-    };
-    assert!(enabled(&store)?);
-    store.set_enabled(GITHUB_STARS, false)?;
-    assert!(!enabled(&store)?);
-    store.set_enabled(GITHUB_STARS, true)?;
-    assert!(enabled(&store)?);
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.is_empty());
+    assert!(
+        inventory
+            .errors
+            .iter()
+            .any(|error| error.starts_with(GITHUB_STARS) && error.contains("no longer supported"))
+    );
+    // Nothing is deleted without asking; removing it is the user's choice.
+    assert!(dir.path().join(format!("{GITHUB_STARS}.zip")).exists());
     store.remove(GITHUB_STARS)?;
-    assert!(!enabled(&store)?);
+    assert_eq!(store.inventory()?.errors, Vec::<String>::new());
     Ok(())
 }

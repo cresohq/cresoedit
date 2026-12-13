@@ -145,8 +145,8 @@ struct LocalConfig<'a> {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     local_formatters: &'a LocalFormatterChoices,
     /// Project folders are machine paths.
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    github_stars_hidden: &'a BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    extension_status_hidden: &'a BTreeMap<String, BTreeSet<String>>,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -244,7 +244,7 @@ impl<'a> LocalConfig<'a> {
             shortcut_style: config.shortcut_style,
             capture_desktop_shortcuts: config.capture_desktop_shortcuts,
             local_formatters: &config.local_formatters,
-            github_stars_hidden: &config.github_stars_hidden,
+            extension_status_hidden: &config.extension_status_hidden,
         }
     }
 }

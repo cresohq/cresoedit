@@ -1,6 +1,17 @@
 id = "creso.github-stars"
 name = "GitHub Stars"
 description = "Shows the star count of the project's GitHub repository in the status bar, refreshed every ten minutes while it is shown."
-version = "1.0.0"
+version = "2.0.0"
 api_version = 1
-kind = "github-stars"
+kind = "extension"
+platform = "linux-x86_64"
+events = ["project"]
+# `gh` reads its sign-in from the home folder or the system keyring (D-Bus on Linux); `ssh` uses
+# the agent for remote projects; the last counts are cached in the cache folder.
+environment = ["HOME", "PATH", "XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_CONFIG_DIR", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME"]
+
+[[views]]
+id = "stars"
+kind = "status"
+title = "GitHub Stars"
+when = ["project"]

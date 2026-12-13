@@ -14,6 +14,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+mod extension_status;
 mod keybindings;
 mod persistence;
 mod prompts;
@@ -316,8 +317,12 @@ pub struct AppConfig {
     /// Per project folder: whether its own formatter (`node_modules/.bin/prettier`) may run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub local_formatters: crate::formatter::LocalFormatterChoices,
-    /// Project folders whose GitHub Stars badge the user hid from the status bar.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    /// Per project folder: extension status items (`extension/view`) the user hid.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extension_status_hidden: BTreeMap<String, BTreeSet<String>>,
+    /// Older key for hidden GitHub Stars badges; read once and moved into
+    /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
+    #[serde(default, skip_serializing)]
     pub github_stars_hidden: BTreeSet<String>,
 }
 
@@ -408,6 +413,7 @@ impl Default for AppConfig {
             shortcut_style: ShortcutStyle::default(),
             capture_desktop_shortcuts: false,
             local_formatters: BTreeMap::new(),
+            extension_status_hidden: BTreeMap::new(),
             github_stars_hidden: BTreeSet::new(),
         }
     }

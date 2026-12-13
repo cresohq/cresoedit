@@ -20,6 +20,7 @@ pub struct NativeExtension {
     sidebar: Option<Extension>,
     views: Vec<crate::views::ViewContribution>,
     topics: Vec<creso_extension_api::ui::Topic>,
+    environment: crate::environment::Environment,
 }
 
 /// Validated result of a command invocation.
@@ -48,6 +49,7 @@ impl NativeExtension {
             sidebar,
             views: manifest.views.clone(),
             topics: manifest.events.clone(),
+            environment: crate::environment::Environment::new(&manifest.environment),
         }))
     }
 
@@ -69,6 +71,7 @@ impl NativeExtension {
     /// The executable as a session program, for long-lived views.
     pub fn session_program(&self) -> crate::session::SessionProgram {
         crate::session::SessionProgram::new(Arc::clone(&self.binary))
+            .with_environment(self.environment.clone())
     }
 
     /// Run one declared command on a background executor.
@@ -105,7 +108,7 @@ impl NativeExtension {
         let _running = self.running.try_lock().map_err(|_| {
             ExtensionError::Provider("An extension command is already running".into())
         })?;
-        let result = invoke(&self.binary, event)?;
+        let result = invoke(&self.binary, &self.environment, event)?;
         let effect = match result {
             Effect::None => CommandEffect::None,
             Effect::Message { text } if text.len() <= 4096 => CommandEffect::Message { text },
@@ -136,7 +139,9 @@ impl NativeExtension {
             Action::Open { .. } => |result: &Response| matches!(result, Response::Document { .. }),
             Action::Save { .. } => |result: &Response| matches!(result, Response::Saved { .. }),
         };
-        match invoke(binary, Event::Documents { action })? {
+        // Document sidebars keep an empty environment.
+        let environment = crate::environment::Environment::default();
+        match invoke(binary, &environment, Event::Documents { action })? {
             Effect::Documents { response }
                 if expected(&response) && valid_document_response(&response) =>
             {
@@ -170,9 +175,13 @@ fn valid_document_response(response: &Response) -> bool {
     }
 }
 
-fn invoke(binary: &NativeBinary, event: Event) -> Result<Effect, ExtensionError> {
+fn invoke(
+    binary: &NativeBinary,
+    environment: &crate::environment::Environment,
+    event: Event,
+) -> Result<Effect, ExtensionError> {
     let mut command = binary.command()?;
-    command.env_clear();
+    environment.apply(&mut command);
     let reply: Envelope<Effect> = crate::host::run_bounded_json(
         command,
         Some(binary),

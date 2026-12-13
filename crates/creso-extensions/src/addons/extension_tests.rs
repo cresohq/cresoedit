@@ -204,3 +204,21 @@ fn view_contributions_are_validated_with_the_manifest() -> Result<(), AddonError
     }
     Ok(())
 }
+
+#[test]
+fn extensions_name_the_environment_they_receive() -> Result<(), AddonError> {
+    let text = STATS.replace("linux-x86_64", &host_platform());
+    let with = |list: &str| text.replace("events =", &format!("environment = {list}\nevents ="));
+    let manifest = parse_manifest(&with("[\"HOME\", \"PATH\"]"))?;
+    assert_eq!(manifest.environment, ["HOME", "PATH"]);
+    assert_eq!(parse_manifest(&text)?.environment, Vec::<String>::new());
+    for invalid in [
+        with("[\"home\"]"),
+        with("[\"HOME\", \"HOME\"]"),
+        with("[\"A=B\"]"),
+        with("[\"HOME\"]").replace("kind = \"extension\"", "kind = \"editor\""),
+    ] {
+        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
+    }
+    Ok(())
+}

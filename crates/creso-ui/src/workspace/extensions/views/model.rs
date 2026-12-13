@@ -45,7 +45,8 @@ pub(crate) struct ViewStatusItem {
     pub(crate) tooltip: String,
 }
 
-/// The status item for a visible status view, or `None` when the extension hid it.
+/// The status item for a visible status view, or `None` when the extension hid it or has not
+/// rendered it yet. A re-render keeps the previous model, so a shown item does not flicker.
 pub(crate) fn status_item(
     key: &ViewKey,
     extension_name: &str,
@@ -53,14 +54,17 @@ pub(crate) fn status_item(
     state: Option<&ViewState>,
 ) -> Option<ViewStatusItem> {
     let (label, tooltip) = match state {
-        None | Some(ViewState::Loading) => (title.to_owned(), format!("{extension_name}: {title}")),
         Some(ViewState::Ready(ViewModel::Status { label, tooltip })) => (
             label.clone(),
             tooltip
                 .clone()
                 .unwrap_or_else(|| format!("{extension_name}: {title}")),
         ),
-        Some(ViewState::Ready(ViewModel::Hidden | ViewModel::Tree { .. })) => return None,
+        None
+        | Some(ViewState::Loading | ViewState::Ready(ViewModel::Hidden | ViewModel::Tree { .. })) =>
+        {
+            return None;
+        }
         Some(ViewState::Failed(error)) => {
             (format!("{title} ⚠"), format!("{extension_name}: {error}"))
         }
@@ -144,13 +148,13 @@ mod tests {
     }
 
     #[test]
-    fn status_items_show_title_until_rendered_and_hide_on_request() {
+    fn status_items_appear_once_rendered_and_hide_on_request() {
         let key = ViewKey {
             extension: "creso.stats".into(),
             view: "files".into(),
         };
-        let loading = status_item(&key, "Stats", "Files", None);
-        assert_eq!(loading.map(|item| item.label), Some("Files".into()));
+        assert!(status_item(&key, "Stats", "Files", None).is_none());
+        assert!(status_item(&key, "Stats", "Files", Some(&ViewState::Loading)).is_none());
         let ready = ViewState::Ready(ViewModel::Status {
             label: "12 files".into(),
             tooltip: None,

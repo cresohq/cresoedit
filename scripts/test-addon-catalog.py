@@ -290,14 +290,18 @@ class PackageTests(unittest.TestCase):
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(package_file.namelist(), ["extension.toml"])
 
-    def test_github_stars_packages_hold_only_the_manifest(self):
+    def test_github_stars_packages_need_their_executable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = SCRIPTS.parent / "extensions/github-stars/extension.toml"
-            archive = packager["package"](manifest, None, None, root / "out")
-            self.assertEqual(archive.name, "creso.github-stars-1.0.0.zip")
+            with self.assertRaises(ValueError):
+                packager["package"](manifest, None, None, root / "out")
+            native = root / "plugin"
+            native.write_bytes(b"\x7fELF")
+            archive = packager["package"](manifest, None, native, root / "out")
+            self.assertTrue(archive.name.startswith("creso.github-stars-2.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(package_file.namelist(), ["extension.toml"])
+                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 
 
 if __name__ == "__main__":
