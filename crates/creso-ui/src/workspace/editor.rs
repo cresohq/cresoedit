@@ -200,6 +200,7 @@ impl CresoWorkspace {
         self.refresh_color_previews(doc_id, window, cx);
         self.resolve_editorconfig(doc_id, window, cx);
         super::table_view::attach(self, doc_id, focus_editor, window, cx);
+        super::custom_editor::text_tabs::attach(self, doc_id, focus_editor, window, cx);
     }
 
     fn subscribe_editor_changes(
@@ -643,7 +644,6 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn focus_active_editor(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        // Keep keyboard focus on the first-run wizard so ↑/↓ theme selection keeps working.
         if self.focus_onboarding_if_open(window, cx) {
             return;
         }
@@ -662,8 +662,7 @@ impl CresoWorkspace {
                 handle.focus(window, cx);
             }
         } else {
-            // Keep workspace focus active when all tabs are closed so global shortcuts (`Cmd+T`,
-            // `Cmd+N`, `Cmd+Y`, `Cmd+B`) continue working without clicking in the window.
+            // Keep global shortcuts active when all tabs are closed.
             self.focus_handle.focus(window, cx);
         }
     }

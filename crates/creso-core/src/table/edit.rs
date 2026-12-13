@@ -268,16 +268,21 @@ pub fn sort_rows(
         }
     }
     let start = table.record(first_row)?.start();
-    let end = table.records().last()?.content_end();
+    let end = table.records().last()?.end();
     let mut text = String::with_capacity(end - start);
-    for (index, &row) in order.iter().enumerate() {
-        if index > 0 {
+    for (position, &row) in table.records().iter().skip(first_row).zip(order) {
+        let raw = table.record_text(rope, row);
+        text.push_str(&raw);
+        // Keep each position's line ending, including the final one. A literal CR at
+        // the end of a field needs a separate CRLF or the parser consumes it as syntax.
+        if position.has_terminator() {
+            if position.end() - position.content_end() == 2 || raw.ends_with('\r') {
+                text.push('\r');
+            }
             text.push('\n');
         }
-        text.push_str(&table.record_text(rope, row));
     }
-    // A row with an unclosed quote (or a stray carriage return at the end of the text) would
-    // read differently in its new place: refuse instead of merging rows.
+    // Validate the complete replacement. An unclosed quote can swallow a line break.
     let reread = parse_chunks(std::iter::once(text.as_str()), 0, table.delimiter()).ok()?;
     let same = reread.records.len() == count
         && reread.records.iter().zip(order).all(|(record, &row)| {

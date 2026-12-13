@@ -101,6 +101,58 @@ fn span(column: &Column) -> f32 {
     f32::from(column.width) + f32::from(column.gap)
 }
 
+/// Keep the row header fixed and shift by whole columns, so the first cell remains
+/// readable and hit testing can use the same slice as the renderer.
+pub(super) fn column_window(
+    columns: &[Column],
+    first: usize,
+    cursor: usize,
+    width: f32,
+    header: u16,
+    char_width: f32,
+) -> std::ops::Range<usize> {
+    let available = (width - PADDING_X - SCROLLBAR_WIDTH) / char_width
+        - f32::from(header)
+        - f32::from(u8::from(header != 0));
+    let cursor = cursor.min(columns.len().saturating_sub(1));
+    let mut start = first.min(cursor);
+    let mut used = columns.get(cursor).map_or(0.0, |col| f32::from(col.width));
+    for (index, col) in columns.iter().enumerate().take(cursor).rev() {
+        used += span(col);
+        if used > available {
+            start = start.max(index + 1);
+            break;
+        }
+    }
+    let mut remaining = available;
+    let mut end = start;
+    for col in columns.iter().skip(start) {
+        remaining -= span(col);
+        end += 1;
+        if remaining <= 0.0 {
+            break;
+        }
+    }
+    start..end
+}
+
+pub(super) fn clamp_selection(
+    selection: &mut creso_extensions::editors::Selection,
+    rows: u64,
+    columns: usize,
+) {
+    let clamp = |cell: &mut Cell| {
+        cell.row = cell.row.min(rows.saturating_sub(1));
+        cell.column = cell
+            .column
+            .min(u16::try_from(columns.saturating_sub(1)).unwrap_or(u16::MAX));
+    };
+    clamp(&mut selection.cursor);
+    if let Some(anchor) = &mut selection.anchor {
+        clamp(anchor);
+    }
+}
+
 /// The cell under the point `(x, y)` relative to the grid's top-left corner (below the
 /// header row). `None` left of the first column, on the row header, or below the last row.
 pub(super) fn cell_at(
@@ -190,6 +242,23 @@ mod tests {
         assert_eq!(top_for_track(100.0, 200.0, 100, 10), 45);
         assert_eq!(visible_rows(ROW_HEIGHT * 3.5), 3);
         assert_eq!(visible_rows(f32::NAN), 1);
+    }
+
+    #[test]
+    fn wide_grid_tracks_cursor_and_shrinking_selection() {
+        let columns = [column(4, 1), column(3, 1), column(2, 1), column(5, 0)];
+        let visible = |first, cursor| column_window(&columns, first, cursor, 112.0, 2, 10.0);
+        assert_eq!(visible(0, 0), 0..2);
+        assert_eq!(visible(0, 2), 1..3);
+        assert_eq!(visible(1, 3), 3..4);
+        assert_eq!(visible(3, 0), 0..2);
+        let mut selection = creso_extensions::editors::Selection {
+            cursor: Cell { row: 4, column: 3 },
+            anchor: Some(Cell { row: 2, column: 1 }),
+        };
+        clamp_selection(&mut selection, 2, 1);
+        assert_eq!(selection.cursor, Cell { row: 1, column: 0 });
+        assert_eq!(selection.anchor, Some(selection.cursor));
     }
 
     #[test]

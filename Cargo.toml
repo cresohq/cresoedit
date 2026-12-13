@@ -25,6 +25,7 @@ members = [
     "extensions/pdf-viewer",
     "extensions/github-stars",
     "extensions/hex-editor",
+    "extensions/tables",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
 exclude = [

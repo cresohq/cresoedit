@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc f4819728a8787e6ee165ab82b3e3cedcb75b63a7f0e720381f7ac5bd5b44683f # shrinks to before = "\"\"\"", row = 1, column = 0, new_value = ""
 cc 05b684b75a2c6fe4c34f572a478d60a3d2cfdcb590fab02d7d65b53562ccf747 # shrinks to before = "\n\"", row = 1, column = 1, new_value = "x"
+cc 46e8cb0f009a0552615b066959467ebd3200a5858bf432ff464afc2bc612fcca # shrinks to before = "\na\r\r\na,,a\n", column = 2

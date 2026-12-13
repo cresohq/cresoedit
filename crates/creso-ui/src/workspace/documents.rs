@@ -535,6 +535,11 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if let Some(view) = self.extensions.custom_editors.view(doc_id)
+            && view.update(cx, |view, _| view.defer_text_close(pane_id))
+        {
+            return;
+        }
         self.sync_editor_to_document(doc_id, cx);
         let other_pane_holds_doc =
             self.layout.all_pane_ids().into_iter().any(|pid| {

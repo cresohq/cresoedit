@@ -128,6 +128,20 @@ fn sorting_moves_whole_rows_and_keeps_the_header_and_final_line_break() {
 }
 
 #[test]
+fn sorting_preserves_literal_cr_and_empty_records_at_line_boundaries() {
+    for (before, expected) in [
+        ("\na\r\r\na,,a\n", "\na,,a\r\na\r\r\n"),
+        ("h\nb\na\r", "h\na\r\r\nb"),
+        ("h\n\nx\n", "h\nx\n\n"),
+        ("h\r\nb\r\na\r\n", "h\r\na\r\nb\r\n"),
+    ] {
+        let (table, rope) = parse(before, Delimiter::Comma);
+        let edit = sort_rows(&table, &rope, &[2, 1], 1).unwrap();
+        assert_eq!(apply(before, &[edit]), expected);
+    }
+}
+
+#[test]
 fn many_edits_become_one_that_gives_the_same_text() {
     let text: String = (0..100)
         .flat_map(|row| [row.to_string(), ",x\n".into()])

@@ -17,6 +17,7 @@ use super::view::CustomEditorView;
 pub(super) struct OpenPrompt {
     /// The tool that opened it.
     pub(super) tool: String,
+    target: Option<(creso_extensions::editors::Cell, Option<u64>, u64)>,
     keep_open: bool,
     placeholder: SharedString,
     input: Entity<InputState>,
@@ -26,6 +27,32 @@ pub(super) struct OpenPrompt {
 }
 
 impl CustomEditorView {
+    pub(super) fn edit_cell(
+        &mut self,
+        typed: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.layout.read_only || !self.open_prompt_for(Shortcut::Edit, window, cx) {
+            return false;
+        }
+        if let (Some(text), Some(open)) = (typed, &self.prompt)
+            && open.target == Some(self.edit_target())
+        {
+            open.input
+                .update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
+        }
+        true
+    }
+
+    fn edit_target(&self) -> (creso_extensions::editors::Cell, Option<u64>, u64) {
+        (
+            self.selection.cursor,
+            self.text.as_ref().map(|text| text.revision),
+            self.cache.revision(),
+        )
+    }
+
     /// Opens the prompt of the tool that claims `shortcut`. `false` when none does.
     pub(super) fn open_prompt_for(
         &mut self,
@@ -65,9 +92,32 @@ impl CustomEditorView {
         else {
             return;
         };
-        if self.prompt.as_ref().is_none_or(|open| open.tool != id) {
+        let target = (spec.shortcut == Some(Shortcut::Edit)).then(|| self.edit_target());
+        if let Some((cell, ..)) = target
+            && !self.cache.current(cell.row)
+        {
+            cx.emit(super::CustomEditorEvent::Message(
+                "The cell is still loading. Please try again.".into(),
+            ));
+            return;
+        }
+        if self
+            .prompt
+            .as_ref()
+            .is_none_or(|open| open.tool != id || open.target != target)
+        {
             let placeholder = SharedString::from(spec.placeholder);
             let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder.clone()));
+            if let Some((cell, ..)) = target
+                && let Some(value) = self
+                    .cache
+                    .row(cell.row)
+                    .and_then(|row| row.cells.get(usize::from(cell.column)))
+            {
+                input.update(cx, |state, cx| {
+                    state.set_value(value.text.clone(), window, cx);
+                });
+            }
             let subscription = cx.subscribe_in(
                 &input,
                 window,
@@ -79,6 +129,7 @@ impl CustomEditorView {
                 },
             );
             self.prompt = Some(OpenPrompt {
+                target,
                 tool: id.to_owned(),
                 keep_open: spec.keep_open,
                 placeholder,
@@ -106,6 +157,16 @@ impl CustomEditorView {
         let Some(open) = &self.prompt else {
             return;
         };
+        if open
+            .target
+            .is_some_and(|target| target != self.edit_target())
+        {
+            cx.emit(super::CustomEditorEvent::Message(
+                "The cell changed. Reopen it before editing.".into(),
+            ));
+            self.close_prompt(window, cx);
+            return;
+        }
         let id = open.tool.clone();
         if !open.keep_open {
             self.close_prompt(window, cx);

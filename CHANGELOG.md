@@ -13,6 +13,8 @@ new version heading.
 
 ### Editor
 
+- Fixed: Sorting CSV and TSV files preserves a carriage return at the end of a field, even when the row moves to the end of the file.
+
 - New: **GitHub Stars** extension. Install it under **Extensions** (search for `stars`) to see the star count of the project's GitHub repository in the status bar, for example `★ 1.2k`; hover it for the exact number. The repository is found from the project's Git remotes (HTTPS or SSH, picked the way `gh` does, including a default set with `gh repo set-default`), and the count is read through the GitHub CLI when the badge first shows and then every ten minutes while it is shown. Right-click the status bar and untick **GitHub Stars** to hide it for the current project only; the choice is remembered across restarts. The extension is a standalone Rust package that CresoEdit runs only while the badge is shown, so hidden badges, projects without a GitHub remote, and a disabled or removed extension make no requests at all. In SSH projects the badge appears for hosts that accept your SSH key without a prompt. When GitHub cannot be reached, `gh` is missing or signed out, or the rate limit is used up, the badge keeps the last count (or shows `★ —`) and explains why in its tooltip, without popups or rapid retries.
 
 - New: **Creso Tables** extension. Install it under **Extensions** (search for `csv`) to open CSV and TSV files in a table. The delimiter (comma, semicolon, tab, or pipe) and the header row are detected and can be changed in the toolbar. Edit a cell with Enter, F2, or by typing; move with the arrow keys, Tab, Page Up/Down, and Home/End (Shift selects); copy, cut, and paste blocks of cells with ⌘C/⌘X/⌘V; and add or delete rows and columns, sort by a column, filter rows, and find cells with ⌘F. Every change is a normal edit of the file's text: undo and redo work across the table and the text editor, **Edit as Text** (or **Tables: Toggle Table View** in the command palette) shows the same unsaved text, and values such as leading zeros, long IDs, and formula-like text stay exactly as written. Filtered-out rows are never dropped, and the file keeps its encoding, delimiter, and line endings when saved. Quoted fields with delimiters, quotes, or line breaks, empty cells, and rows of different lengths are shown as they are; malformed quotes never lose text. Large files are read in the background and only the visible cells are drawn. Without the extension, CSV files open in the text editor as before.
@@ -50,6 +52,8 @@ new version heading.
 - New: **TODO Explorer** in Quick Open. Type `!` to list the `TODO`, `FIXME`, and `HACK` markers of the project with their message, file, and line, and press Enter or click to jump there. `!todo`, `!fixme`, and `!hack` show one kind, and more words narrow the list by text (`!todo login`). Markers count in code comments (a `"TODO"` string in code does not) and anywhere in Markdown and `.txt` files. Ignored files (when the Explorer hides them) and binary files are skipped. The project is searched only when you type `!`, and results stream in while you refine the query; the list says when the search is still running. Choose your own markers under **Settings → Files → TODO Explorer**.
 
 ### Extensions
+
+- Extension editors can share a file's unsaved text, undo history and save handling with the text editor. Wide grids now follow the cursor horizontally.
 
 - When a file changes in place, Hex Editor explains why it cannot recover the original bytes. **Reload…** asks before discarding your edits.
 

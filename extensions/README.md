@@ -112,6 +112,22 @@ is built into CresoEdit, so it runs no code of its own. Without the extension, C
 open in the text editor as before. The catalog lists it in its own signed `tables` field so older
 CresoEdit clients skip it.
 
+### Try the standalone CSV and TSV preview
+
+Build the [native preview](tables/preview.toml) locally to try the
+[shared text buffer API](../docs/extension-api.md#text-buffer-editors).
+
+```sh
+cargo build --locked -p creso-tables
+python3 scripts/package-addon.py extensions/tables/preview.toml target/addons --native target/debug/creso-tables
+```
+
+Install the ZIP with **Extensions → Install Trusted Native ZIP…** and choose
+**Open With → Table (Creso Tables Preview)** on a local CSV or TSV file.
+Use **Edit as Text** to switch back and undo a table edit. The preview has its
+own ID and leaves the default editor unchanged. Workbooks still use Creso Tables.
+For fields over 1024 bytes or with line breaks, use paste or edit the text directly.
+
 ## Install GitHub Stars
 
 Install **GitHub Stars** under **Extensions** (search for `stars`). To try a build of your own, run

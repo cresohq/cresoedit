@@ -15,7 +15,10 @@
 //!   and answer with a [`Layout`].
 //! - Closing the tab releases the handle ([`crate::session::Service::release`]).
 //!
-//! The package owns the content, its undo history and the file. The host draws the grid,
+//! By default the package owns the content, its undo history and the file. With
+//! `text_buffer = true` the host owns all three. Return a provisional layout on open,
+//! consume [`method::TEXT`] updates, and propose edits through [`Effect::transaction`].
+//! The grid sees the same unsaved text as the text editor. The host draws the grid,
 //! scrolls, shows the cursor and selection, and manages focus, theme, clipboard, dialogs and
 //! the tab's unsaved marker. Every request carries the document's revision, so the host drops
 //! rows that belong to an older one.
@@ -37,6 +40,8 @@ pub const MAX_TOOLS: usize = 32;
 
 /// Request methods of the capability.
 pub mod method {
+    /// Host text changes: [`super::TextUpdate`] → [`super::Effect`].
+    pub const TEXT: &str = "editor.text";
     /// Open a file: [`super::OpenParams`] → [`super::Layout`].
     pub const OPEN: &str = "editor.open";
     /// Rows to draw: [`super::RowsParams`] → [`super::Rows`].
@@ -176,6 +181,8 @@ pub enum Shortcut {
     Find,
     /// ⌘G / Ctrl+G.
     GoTo,
+    /// Typing replaces the cell. Enter, F2 and double-click start with its displayed text.
+    Edit,
 }
 
 /// A cell position.
@@ -418,9 +425,48 @@ pub enum Changed {
     All,
 }
 
-/// Answer to [`method::INPUT`] and [`method::SAVE`]. Unset fields stay as they are.
+/// One replacement in UTF-8 bytes. Both ends must be character boundaries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Replacement {
+    /// Half-open range in the text before this replacement.
+    pub range: std::ops::Range<usize>,
+    /// New content (empty to delete).
+    pub text: String,
+}
+
+/// A batch of changes to a host-owned text buffer. Apply in order, each relative
+/// to the preceding result. A snapshot starts with a reset and inserts at byte 0.
+///
+/// Reply with an empty effect until `last`, then update the grid. A response to
+/// this notification may never include a transaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextUpdate {
+    /// Version after the complete batch. Identical on all its chunks.
+    pub revision: u64,
+    /// Clear the mirror before applying these replacements.
+    pub reset: bool,
+    /// Final chunk, including for an empty document.
+    pub last: bool,
+    /// Sequential changes in this chunk.
+    pub edits: Vec<Replacement>,
+}
+
+/// One undo step proposed by an editor on [`method::INPUT`]. Wait for the next
+/// [`TextUpdate`] before changing the mirror. The host may reject stale requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transaction {
+    /// Version of the last complete [`TextUpdate`].
+    pub revision: u64,
+    /// Disjoint ranges with strictly increasing starts, all relative to that version.
+    pub edits: Vec<Replacement>,
+}
+
+/// Answer to [`method::INPUT`], [`method::TEXT`] and [`method::SAVE`]. Unset fields stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Effect {
+    /// Proposed changes for a host-owned text buffer, only in answer to input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transaction: Option<Transaction>,
     /// Rows to fetch again.
     #[serde(default)]
     pub changed: Changed,

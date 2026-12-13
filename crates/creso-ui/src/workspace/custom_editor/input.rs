@@ -55,7 +55,7 @@ impl CustomEditorView {
     pub(super) fn on_key_down(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let keystroke = &event.keystroke;
@@ -71,6 +71,10 @@ impl CustomEditorView {
         cx.stop_propagation();
         match action {
             KeyAction::Move { movement, extend } => self.move_cursor(movement, extend, cx),
+            KeyAction::Send(Input::Text { ref text }) if self.edit_cell(Some(text), window, cx) => {
+            }
+            KeyAction::Send(Input::Key { ref key, .. })
+                if matches!(key.as_str(), "f2" | "enter") && self.edit_cell(None, window, cx) => {}
             KeyAction::Send(input) => self.send(input, cx),
         }
     }
@@ -152,6 +156,9 @@ impl CustomEditorView {
             cx.notify();
         }
         let count = u8::try_from(event.click_count.min(2)).unwrap_or(1);
+        if count == 2 && !self.layout.own_navigation && self.edit_cell(None, window, cx) {
+            return;
+        }
         self.send(
             Input::Click {
                 cell,
@@ -195,15 +202,19 @@ impl CustomEditorView {
 
     fn cell_at(&self, x: f32, y: f32) -> Option<creso_extensions::editors::Cell> {
         let (_, char_width) = self.char_width.clone()?;
-        geometry::cell_at(
+        let mut cell = geometry::cell_at(
             x,
             y,
             char_width,
             self.layout.row_header_width,
-            &self.layout.columns,
+            self.layout.columns.get(self.columns.clone())?,
             self.top,
             self.layout.rows,
-        )
+        )?;
+        cell.column = cell
+            .column
+            .checked_add(u16::try_from(self.columns.start).ok()?)?;
+        Some(cell)
     }
 
     fn scroll_to_track(&mut self, y: f32, cx: &mut Context<'_, Self>) {

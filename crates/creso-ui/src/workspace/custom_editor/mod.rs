@@ -1,5 +1,5 @@
 //! Tabs whose content an extension draws through `ui.editors`: the host shows a virtual grid,
-//! the extension owns the file, the edits and undo.
+//! edits and undo belong to the extension or to the tab's normal text buffer.
 //!
 //! Free when unused: without an enabled extension that declares editors, nothing here runs and
 //! files open as before. A session starts with the first open tab of an extension and ends with
@@ -15,6 +15,8 @@ mod model;
 mod prompt;
 mod queue;
 mod render;
+mod text;
+pub(crate) mod text_tabs;
 mod view;
 pub(crate) mod workspace;
 
@@ -43,6 +45,7 @@ pub(crate) struct EditorChoice {
     pub(crate) editor: String,
     /// Menu label, for example “Hex Editor (Hex Editor)”.
     pub(crate) title: String,
+    pub(crate) text_buffer: bool,
 }
 
 /// An extension's editors with its display name and installed version.
@@ -67,6 +70,8 @@ pub(crate) struct CustomEditorTabs {
     views: HashMap<DocumentId, (Entity<CustomEditorView>, Subscription)>,
     /// Editor picked for a file that is opening, by path; taken when its tab is created.
     pending: HashMap<PathBuf, EditorChoice>,
+    /// A text view keeps only its way back to the grid. No session or edit listener.
+    text_mode: HashMap<DocumentId, EditorChoice>,
 }
 
 impl CustomEditorTabs {
@@ -171,6 +176,7 @@ impl CustomEditorTabs {
                     .map(|editor| EditorChoice {
                         extension: provider.editors.extension_id().to_owned(),
                         editor: editor.id.clone(),
+                        text_buffer: editor.text_buffer,
                         title: if editor.title == provider.name {
                             editor.title.clone()
                         } else {
@@ -202,12 +208,33 @@ impl CustomEditorTabs {
             .pending
             .remove(&path)
             .or_else(|| self.default_for(&path))?;
+        self.create(doc_id, path, choice, None, window, cx)
+    }
+
+    fn create(
+        &mut self,
+        doc_id: DocumentId,
+        path: PathBuf,
+        choice: EditorChoice,
+        buffer: Option<Entity<gpui_kit::component::input::EditorState>>,
+        window: &Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Option<Entity<CustomEditorView>> {
+        if choice.text_buffer != buffer.is_some() {
+            return None;
+        }
         let editors = self
             .providers
             .iter()
             .find(|provider| provider.editors.extension_id() == choice.extension)
             .map(|provider| Arc::clone(&provider.editors))?;
-        let view = cx.new(|cx| CustomEditorView::new(doc_id, path, editors, choice.editor, cx));
+        let view = cx.new(|cx| {
+            let mut view = CustomEditorView::new(doc_id, path, editors, choice.editor.clone(), cx);
+            if let Some(editor) = buffer {
+                view.bind_text(editor, choice, cx);
+            }
+            view
+        });
         let subscription = cx.subscribe_in(
             &view,
             window,
@@ -222,10 +249,12 @@ impl CustomEditorTabs {
     /// Forgets a tab; its handle is released and the session ends with the last tab.
     pub(crate) fn remove(&mut self, doc_id: DocumentId) {
         self.views.remove(&doc_id);
+        self.text_mode.remove(&doc_id);
     }
 
     pub(crate) fn clear(&mut self) {
         self.views.clear();
+        self.text_mode.clear();
         self.pending.clear();
     }
 }

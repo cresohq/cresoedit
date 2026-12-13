@@ -17,7 +17,10 @@ pub(crate) fn default_for(ws: &CresoWorkspace, path: &Path) -> Option<EditorChoi
     if creso_ssh::is_remote(path) {
         return None;
     }
-    ws.extensions.custom_editors.default_for(path)
+    ws.extensions
+        .custom_editors
+        .default_for(path)
+        .filter(|choice| !choice.text_buffer)
 }
 
 /// Creates the tab's view (the file opens when it is first drawn). `false` when no editor
@@ -129,6 +132,16 @@ pub(super) fn on_event(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     match event {
+        CustomEditorEvent::ApplyText => {
+            if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+                view.update(cx, |view, cx| view.apply_text(window, cx));
+            }
+        }
+        CustomEditorEvent::ShowText => super::text_tabs::show_text(ws, doc_id, window, cx),
+        CustomEditorEvent::SaveText(close) => ws.save_document_explicit(doc_id, close, window, cx),
+        CustomEditorEvent::CloseText(pane) => {
+            ws.request_close_tab_in_pane(pane, doc_id, window, cx);
+        }
         CustomEditorEvent::DirtyChanged(dirty) => {
             if let Some(doc) = ws.tabs.document_mut(doc_id) {
                 doc.set_viewer_dirty(dirty);
@@ -170,6 +183,20 @@ pub(crate) fn open_with(
         return;
     }
     if let Some(open) = ws.tabs.document_id_for_path(&path) {
+        if ws
+            .extensions
+            .custom_editors
+            .view(open)
+            .is_some_and(|view| view.read(cx).queue.running)
+        {
+            ws.set_info("Wait for the current edit to finish before changing editors.");
+            cx.notify();
+            return;
+        }
+        if choice.text_buffer && ws.tabs.document(open).is_some_and(Document::can_edit_text) {
+            super::text_tabs::show_grid(ws, open, choice, window, cx);
+            return;
+        }
         ws.sync_editor_to_document(open, cx);
         let Some(doc) = ws.tabs.document(open) else {
             return;
@@ -219,7 +246,13 @@ pub(crate) fn load_tab(
     cx.spawn_in(window, async move |this, cx| {
         let loaded = cx
             .background_executor()
-            .spawn(async move { Document::from_custom_file(DocumentId::new(0), path) })
+            .spawn(async move {
+                if choice.text_buffer {
+                    Document::from_file(DocumentId::new(0), path)
+                } else {
+                    Document::from_custom_file(DocumentId::new(0), path)
+                }
+            })
             .await;
         let _ = this.update_in(cx, |ws, window, cx| {
             if load
