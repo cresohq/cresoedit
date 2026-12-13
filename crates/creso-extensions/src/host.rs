@@ -77,9 +77,11 @@ struct Manifest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtensionIcon {
-    #[default]
-    Puzzle,
     Notebook,
+    /// Also used for icon names this version does not know yet.
+    #[default]
+    #[serde(other)]
+    Puzzle,
 }
 
 /// A validated extension installed in the user's extensions folder.
@@ -98,25 +100,23 @@ pub struct Extension {
 enum Program {
     /// Inside a package in the user's extensions folder.
     Installed(PathBuf),
-    /// Extracted from a managed add-on on first use.
-    Managed(Arc<NativeBinary>),
     /// Multi-purpose package, dispatched through the versioned extension API.
     Contributions(Arc<NativeBinary>),
 }
 
 impl Extension {
-    pub(crate) const fn sidebar(
-        id: String,
-        name: String,
+    /// The document sidebar of a `kind = "extension"` package.
+    pub(crate) fn sidebar(
+        manifest: &crate::addons::AddonManifest,
         placeholder: String,
         binary: Arc<NativeBinary>,
     ) -> Self {
         Self {
-            id,
-            name,
-            icon: ExtensionIcon::Puzzle,
+            id: manifest.id.clone(),
+            name: manifest.name.clone(),
+            icon: manifest.document_icon.unwrap_or_default(),
             search_placeholder: Some(placeholder),
-            credential_help: None,
+            credential_help: manifest.credential_help.clone(),
             program: Program::Contributions(binary),
         }
     }
@@ -212,7 +212,7 @@ impl ExtensionStore {
         let _save_guard = matches!(action, Action::Save { .. })
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
         if let Program::Contributions(binary) = &extension.program {
-            return crate::addons::NativeExtension::documents(binary, action);
+            return crate::addons::NativeExtension::documents(binary, action, secret);
         }
         run(extension, &Request { action, secret })
     }
@@ -221,26 +221,30 @@ impl ExtensionStore {
     ///
     /// # Errors
     /// Returns an error if the provider rejects the credential or it cannot be stored.
-    pub fn connect(
-        &self,
-        extension: &Extension,
-        secret: String,
-    ) -> Result<Response, ExtensionError> {
-        let request = Request {
-            action: Action::List {
-                parent: None,
-                query: String::new(),
-                page: 1,
-            },
-            secret: Some(secret),
+    pub fn connect(&self, extension: &Extension, secret: &str) -> Result<Response, ExtensionError> {
+        let action = Action::List {
+            parent: None,
+            query: String::new(),
+            page: 1,
         };
-        let response = run(extension, &request)?;
+        let response = match &extension.program {
+            Program::Contributions(binary) => {
+                crate::addons::NativeExtension::documents(binary, action, Some(secret.to_owned()))?
+            }
+            Program::Installed(_) => run(
+                extension,
+                &Request {
+                    action,
+                    secret: Some(secret.to_owned()),
+                },
+            )?,
+        };
         if !matches!(response, Response::List { .. }) {
             return Err(ExtensionError::Provider("Expected a list of items".into()));
         }
         fs::create_dir_all(&self.credentials)?;
         let mut file = tempfile::NamedTempFile::new_in(&self.credentials)?;
-        file.write_all(request.secret.as_deref().unwrap_or_default().as_bytes())?;
+        file.write_all(secret.as_bytes())?;
         file.as_file().sync_all()?;
         file.persist(self.credentials.join(&extension.id))
             .map_err(|error| error.error)?;
@@ -308,23 +312,9 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
     })
 }
 
-pub(crate) fn managed_joplin(binary: Arc<NativeBinary>) -> Result<Extension, ExtensionError> {
-    let spec: Manifest = toml::from_str(include_str!("../../../extensions/joplin/extension.toml"))
-        .map_err(|error| ExtensionError::Manifest(error.to_string()))?;
-    Ok(Extension {
-        id: spec.id,
-        name: spec.name,
-        icon: spec.icon,
-        search_placeholder: spec.search_placeholder,
-        credential_help: spec.credential_help,
-        program: Program::Managed(binary),
-    })
-}
-
 fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionError> {
     let (executable, binary) = match &extension.program {
         Program::Installed(executable) => (executable.clone(), None),
-        Program::Managed(binary) => (binary.path()?, Some(binary.as_ref())),
         Program::Contributions(_) => return Err(ExtensionError::InvalidResponse),
     };
     let mut command = Command::new(&executable);
@@ -404,81 +394,4 @@ pub(crate) fn run_bounded_json<T: serde::de::DeserializeOwned>(
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use std::os::unix::fs::{PermissionsExt, symlink};
-
-    use super::*;
-
-    #[test]
-    fn managed_joplin_uses_existing_credentials() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let store = ExtensionStore::new(dir.path());
-        fs::create_dir(&store.credentials)?;
-        fs::write(
-            store.credentials.join(crate::addons::JOPLIN),
-            "existing-token",
-        )?;
-        let extension = managed_joplin(Arc::new(NativeBinary::new(
-            crate::native_binary::Source::Bytes(Arc::from(
-                &br#"#!/bin/sh
-case "$(cat)" in
-  *existing-token*) printf '%s' '{"type":"list","items":[]}' ;;
-  *) exit 1 ;;
-esac
-"#[..],
-            )),
-        )))?;
-        let request = Action::List {
-            parent: None,
-            query: String::new(),
-            page: 1,
-        };
-        assert_eq!(extension.id, crate::addons::JOPLIN);
-        assert!(matches!(
-            store.call(&extension, request)?,
-            Response::List { .. }
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn discovers_and_runs_a_package_while_reporting_invalid_packages()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let store = ExtensionStore::new(dir.path());
-        let package = store.ensure_folder()?.join("example.notes");
-        fs::create_dir(&package)?;
-        fs::write(
-            package.join(MANIFEST),
-            "id = 'example.notes'\nname = 'Notes'\napi_version = 1\nexecutable = 'run'",
-        )?;
-        let executable = package.join("run");
-        fs::write(
-            &executable,
-            "#!/bin/sh\ncat >/dev/null\nprintf '%s' '{\"type\":\"list\",\"items\":[]}'\n",
-        )?;
-        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))?;
-        let invalid = store.ensure_folder()?.join("example.invalid");
-        fs::create_dir(&invalid)?;
-        fs::write(
-            invalid.join(MANIFEST),
-            "id = 'example.invalid'\nname = 'Invalid'\napi_version = 1\nexecutable = 'run'",
-        )?;
-        symlink(&executable, invalid.join("run"))?;
-        let catalog = store.discover()?;
-        assert_eq!(catalog.errors.len(), 1);
-        let [extension] = catalog.extensions.as_slice() else {
-            return Err("Expected one valid extension".into());
-        };
-        let response = store.call(
-            extension,
-            Action::List {
-                parent: None,
-                query: String::new(),
-                page: 1,
-            },
-        )?;
-        assert!(matches!(response, Response::List { items, has_more: false } if items.is_empty()));
-        Ok(())
-    }
-}
+mod tests;

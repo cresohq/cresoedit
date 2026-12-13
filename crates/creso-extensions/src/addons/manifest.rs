@@ -12,6 +12,9 @@ use super::{
 };
 use crate::{color_api, editor_api};
 
+/// Longest `credential_help` text in UTF-8 bytes.
+const MAX_CREDENTIAL_HELP: usize = 512;
+
 /// Default package limit.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Limit for extensions that can link a document engine statically.
@@ -137,6 +140,13 @@ impl AddonCommand {
 pub struct AddonManifest {
     /// Opt in to the document sidebar, with a placeholder for its search box.
     pub document_search: Option<String>,
+    /// Icon of the document sidebar (`kind = "extension"` with `document_search`).
+    #[serde(default)]
+    pub document_icon: Option<crate::ExtensionIcon>,
+    /// How to get the credential the document sidebar needs. When set, CresoEdit asks for it,
+    /// stores it, and sends it with every document request (`kind = "extension"`).
+    #[serde(default)]
+    pub credential_help: Option<String>,
     /// Publisher-qualified identifier, for example `creso.color-picker`.
     pub id: String,
     /// Display name.
@@ -205,7 +215,10 @@ impl AddonManifest {
     pub fn incompatibility(&self) -> Option<Incompatibility> {
         if matches!(
             self.kind,
-            AddonKind::GithubStars | AddonKind::HexEditor | AddonKind::Tables
+            AddonKind::GithubStars
+                | AddonKind::HexEditor
+                | AddonKind::Tables
+                | AddonKind::DocumentProvider
         ) {
             Some(Incompatibility::Retired)
         } else if !self.supports_api() {
@@ -321,7 +334,8 @@ impl AddonManifest {
         if (self.kind == AddonKind::Language) != self.id.starts_with(LANGUAGE_PREFIX) {
             return Err(AddonError::Invalid("invalid language extension ID"));
         }
-        if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
+        // Joplin is now a regular extension with the same ID.
+        if self.kind == AddonKind::DocumentProvider && self.id != JOPLIN {
             return Err(AddonError::Invalid("invalid document provider ID"));
         }
         // The current Hex Editor package is a regular extension with the same ID.
@@ -357,6 +371,12 @@ impl AddonManifest {
                     .document_search
                     .as_deref()
                     .is_some_and(|text| invalid_text(text, 100))
+                || (self.document_search.is_none()
+                    && (self.credential_help.is_some() || self.document_icon.is_some()))
+                || self
+                    .credential_help
+                    .as_deref()
+                    .is_some_and(|text| invalid_text(text, MAX_CREDENTIAL_HELP))
                 || self.commands.iter().any(|command| {
                     command.status_label.as_deref().is_some_and(|text| {
                         invalid_text(text, creso_extension_api::extension::MAX_LABEL)
@@ -377,6 +397,8 @@ impl AddonManifest {
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()
+            || self.credential_help.is_some()
+            || self.document_icon.is_some()
             || self
                 .commands
                 .iter()

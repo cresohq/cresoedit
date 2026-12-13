@@ -11,6 +11,12 @@ use crate::editor_api::{CommandEffect, CommandRequest};
 use crate::native_binary::NativeBinary;
 use crate::{Extension, ExtensionError};
 
+/// Time a command or status button may take.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+/// Time a document action may take: sidebars often talk to another program (Joplin's Web
+/// Clipper) or a server, and a save that is cut off may already have been written.
+const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(25);
+
 /// One shared executable and its manifest-derived activation points.
 #[derive(Debug)]
 pub struct NativeExtension {
@@ -36,12 +42,7 @@ pub enum CommandOutcome {
 impl NativeExtension {
     pub(super) fn runtime(manifest: &AddonManifest, binary: Arc<NativeBinary>) -> AddonRuntime {
         let sidebar = manifest.document_search.as_ref().map(|placeholder| {
-            Extension::sidebar(
-                manifest.id.clone(),
-                manifest.name.clone(),
-                placeholder.clone(),
-                Arc::clone(&binary),
-            )
+            Extension::sidebar(manifest, placeholder.clone(), Arc::clone(&binary))
         });
         AddonRuntime::Extension(Arc::new(Self {
             binary,
@@ -115,7 +116,7 @@ impl NativeExtension {
         let _running = self.running.try_lock().map_err(|_| {
             ExtensionError::Provider("An extension command is already running".into())
         })?;
-        let result = invoke(&self.binary, &self.environment, event)?;
+        let result = invoke(&self.binary, &self.environment, event, COMMAND_TIMEOUT)?;
         let effect = match result {
             Effect::None => CommandEffect::None,
             Effect::Message { text } if text.len() <= 4096 => CommandEffect::Message { text },
@@ -137,9 +138,12 @@ impl NativeExtension {
         Ok(CommandOutcome::Editor(effect))
     }
 
+    /// Runs one document action. `secret` is the stored credential of a package that declares
+    /// `credential_help`; no other package receives one.
     pub(crate) fn documents(
         binary: &NativeBinary,
         action: Action,
+        secret: Option<String>,
     ) -> Result<Response, ExtensionError> {
         let expected: fn(&Response) -> bool = match &action {
             Action::List { .. } => |result: &Response| matches!(result, Response::List { .. }),
@@ -148,7 +152,13 @@ impl NativeExtension {
         };
         // Document sidebars keep an empty environment.
         let environment = crate::environment::Environment::default();
-        match invoke(binary, &environment, Event::Documents { action })? {
+        let secret = secret.map(creso_extension_api::extension::Secret::new);
+        match invoke(
+            binary,
+            &environment,
+            Event::Documents { action, secret },
+            DOCUMENT_TIMEOUT,
+        )? {
             Effect::Documents { response }
                 if expected(&response) && valid_document_response(&response) =>
             {
@@ -186,6 +196,7 @@ fn invoke(
     binary: &NativeBinary,
     environment: &crate::environment::Environment,
     event: Event,
+    timeout: Duration,
 ) -> Result<Effect, ExtensionError> {
     let mut command = binary.command()?;
     environment.apply(&mut command);
@@ -193,23 +204,30 @@ fn invoke(
         command,
         Some(binary),
         &Envelope::new(event),
-        Duration::from_secs(10),
+        timeout,
         creso_extension_api::extension::MAX_BYTES,
     )?;
     if reply.api_version != VERSION {
         return Err(ExtensionError::InvalidResponse);
     }
-    match reply.payload {
-        Effect::Error { message }
-        | Effect::Documents {
-            response: Response::Error { message, .. },
-        } => {
-            if message.len() > 4096 {
-                return Err(ExtensionError::InvalidResponse);
-            }
-            Err(ExtensionError::Provider(message))
-        }
-        effect => Ok(effect),
+    let (message, needs_credentials) = match reply.payload {
+        Effect::Error { message } => (message, false),
+        Effect::Documents {
+            response:
+                Response::Error {
+                    message,
+                    needs_credentials,
+                },
+        } => (message, needs_credentials),
+        effect => return Ok(effect),
+    };
+    if message.len() > 4096 {
+        Err(ExtensionError::InvalidResponse)
+    } else if needs_credentials {
+        // The sidebar asks for the credential again.
+        Err(ExtensionError::Credentials(message))
+    } else {
+        Err(ExtensionError::Provider(message))
     }
 }
 

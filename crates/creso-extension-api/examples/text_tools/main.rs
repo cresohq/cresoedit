@@ -26,7 +26,7 @@ fn handle(event: Event) -> Effect {
                 message: "Unsupported command or missing selection".into(),
             },
         },
-        Event::Documents { action } => reference(action),
+        Event::Documents { action, .. } => reference(action),
     }
 }
 

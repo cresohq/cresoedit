@@ -48,7 +48,34 @@ pub enum Event {
     Documents {
         /// Includes only the data for this action.
         action: protocol::Action,
+        /// The credential the user entered, for packages that declare `credential_help`.
+        /// Answer `Response::Error { needs_credentials: true, .. }` to ask for it again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<Secret>,
     },
+}
+
+/// A stored credential. `Debug` never shows the value, so logging an [`Event`] cannot leak it.
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    /// Wraps a credential.
+    pub const fn new(value: String) -> Self {
+        Self(value)
+    }
+
+    /// The credential itself.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Secret(…)")
+    }
 }
 
 /// Immutable text snapshot at invocation. An empty string represents the caret.
@@ -159,6 +186,34 @@ mod tests {
             .is_err()
         );
         assert!(!called);
+        Ok(())
+    }
+
+    #[test]
+    fn secrets_are_optional_on_the_wire_and_hidden_in_debug() -> serde_json::Result<()> {
+        let list = || protocol::Action::List {
+            parent: None,
+            query: String::new(),
+            page: 1,
+        };
+        let plain = serde_json::to_string(&Event::Documents {
+            action: list(),
+            secret: None,
+        })?;
+        assert!(!plain.contains("secret"));
+        let event = Event::Documents {
+            action: list(),
+            secret: Some(Secret::new("token-123".into())),
+        };
+        assert!(!format!("{event:?}").contains("token-123"));
+        let decoded: Event = serde_json::from_str(&serde_json::to_string(&event)?)?;
+        assert!(matches!(
+            decoded,
+            Event::Documents { secret: Some(secret), .. } if secret.expose() == "token-123"
+        ));
+        // Events from hosts without the field still decode.
+        let old: Event = serde_json::from_str(&plain)?;
+        assert!(matches!(old, Event::Documents { secret: None, .. }));
         Ok(())
     }
 }

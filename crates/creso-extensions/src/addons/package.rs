@@ -102,9 +102,6 @@ impl Package {
         match self.manifest.kind {
             AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
-            AddonKind::DocumentProvider => Ok(AddonRuntime::DocumentProvider(
-                crate::host::managed_joplin(binary())?,
-            )),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
             AddonKind::ImageTool => Ok(AddonRuntime::ImageTool(crate::image_api::ImageTool::new(
                 binary(),
@@ -113,9 +110,10 @@ impl Package {
             AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
                 crate::paged_api::PagedDocumentTool::new(binary()),
             )),
-            AddonKind::Tables | AddonKind::HexEditor | AddonKind::GithubStars => {
-                Err(AddonError::Retired)
-            }
+            AddonKind::Tables
+            | AddonKind::HexEditor
+            | AddonKind::GithubStars
+            | AddonKind::DocumentProvider => Err(AddonError::Retired),
         }
     }
 }

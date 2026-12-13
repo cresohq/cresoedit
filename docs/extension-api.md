@@ -80,7 +80,7 @@ Use a publisher-qualified package ID and short local command IDs. Each segment u
 
 ## Protocol v1
 
-The host reads the manifest during discovery and extracts the executable on first use. A user action starts a process on a background executor with a cleared environment. Each invocation receives one versioned JSON envelope on stdin, replies on stdout and exits. The [SDK](../crates/creso-extension-api/src/extension.rs) handles this exchange. Keep logs off stdout. Each action has a 10-second timeout. Encoded requests and responses are limited to 16 MiB each. Store durable state explicitly if needed. No process state carries over between requests.
+The host reads the manifest during discovery and extracts the executable on first use. A user action starts a process on a background executor with a cleared environment. Each invocation receives one versioned JSON envelope on stdin, replies on stdout and exits. The [SDK](../crates/creso-extension-api/src/extension.rs) handles this exchange. Keep logs off stdout. Each command has a 10-second timeout, each document action (list, open, save) 25 seconds. Encoded requests and responses are limited to 16 MiB each. Store durable state explicitly if needed. No process state carries over between requests.
 
 ### Commands and status buttons
 
@@ -107,7 +107,11 @@ Set `document_search = "Search notes…"` above the first command in the manifes
 | `Action::Open` | `Response::Document` with a title, language extension such as `md`, text and an opaque revision. |
 | `Action::Save` | Check the revision, persist the text, then return `Response::Saved` with the new revision. Return `Effect::Error` on a conflict. |
 
-IDs, item labels, titles, language keys and revisions must be nonempty single lines of at most 1024 UTF-8 bytes. A package receives no stored credentials through this API.
+IDs, item labels, titles, language keys and revisions must be nonempty single lines of at most 1024 UTF-8 bytes.
+
+Set `document_icon = "notebook"` to replace the default puzzle icon of the sidebar.
+
+A sidebar that needs a token or password sets `credential_help = "Where to find the token…"` (one line, at most 512 bytes). CresoEdit then shows a field for it in the sidebar, checks it with an `Action::List` request, stores it in its configuration folder, and passes it as `secret` with every `Event::Documents`. Answer `Response::Error { needs_credentials: true, .. }` to ask the user for it again. Commands, views and editors never receive it, and packages without `credential_help` receive no credentials. The [Joplin extension](../extensions/joplin/src/main.rs) is a complete example.
 
 ## Session protocol v1 (foundation)
 

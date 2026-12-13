@@ -168,8 +168,9 @@ mod tests {
         );
         fs::write(&script, body)?;
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))?;
-        let child = spawn_retrying_busy(&mut Command::new(&script))?;
-        for _ in 0..200 {
+        let mut child = spawn_retrying_busy(&mut Command::new(&script))?;
+        // macOS starts `/bin/sh` slowly while many tests run at once; allow 15 s.
+        for _ in 0..1500 {
             if let Some(pid) = fs::read_to_string(&pid_file)
                 .ok()
                 .and_then(|text| text.trim().parse().ok())
@@ -178,13 +179,17 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        Err("the script never wrote the helper's pid".into())
+        Err(format!(
+            "the script never wrote the helper's pid: {:?}",
+            child.try_wait()
+        )
+        .into())
     }
 
-    /// Whether `pid` disappears (is killed and reaped by its new parent) within two seconds.
+    /// Whether `pid` disappears (is killed and reaped by its new parent) within ten seconds.
     fn disappears(pid: i32) -> bool {
         let pid = rustix::process::Pid::from_raw(pid);
-        (0..200).any(|_| {
+        (0..1000).any(|_| {
             std::thread::sleep(Duration::from_millis(10));
             pid.is_none_or(|pid| rustix::process::test_kill_process(pid).is_err())
         })
