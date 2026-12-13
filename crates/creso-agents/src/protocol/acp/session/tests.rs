@@ -9,6 +9,41 @@ use crate::{ApprovalMode, ProviderId};
 mod grok_tasks;
 mod restore;
 
+#[cfg(unix)]
+#[test]
+fn routine_applies_saved_model_variant_before_connecting() -> Result<(), Box<dyn std::error::Error>>
+{
+    // Antigravity accepts the combined ID from availableModels and returns two chat controls.
+    let script = r#"IFS= read -r init || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r new || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"neon-high"},{"modelId":"hydrogen-medium"}]},"configOptions":[{"id":"model","currentValue":"neon","options":[{"value":"neon"},{"value":"hydrogen"}]},{"id":"thought_level","currentValue":"high"}]}}'
+IFS= read -r set || exit 1
+case "$set" in *'"value":"hydrogen-medium"'*) ;; *) exit 1 ;; esac
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","currentValue":"hydrogen"},{"id":"thought_level","currentValue":"medium"}]}}'
+IFS= read -r rest"#;
+    let dir = tempfile::tempdir()?;
+    let (rpc, _incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = SessionLaunchSpec {
+        provider: ProviderId::Antigravity,
+        initial_model: Some(String::from("hydrogen-medium")),
+        unattended: true,
+        ..fake_agent_spec(dir.path())
+    };
+    let (_tx, inputs) = std::sync::mpsc::channel();
+    let (events, received) = async_channel::unbounded();
+    let result = initialize_acp_session(7, &spec, &rpc, &inputs, &events);
+    rpc.shutdown();
+    assert!(result.is_ok());
+    let AgentEvent::Connected { config_options, .. } = received.try_recv()? else {
+        return Err("missing connection event".into());
+    };
+    assert!(matches!(config_options.as_slice(), [model, level]
+        if model.current_value == "hydrogen" && level.current_value == "medium"));
+    Ok(())
+}
+
 #[test]
 fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> {
     let params = json!({

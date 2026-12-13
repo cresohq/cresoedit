@@ -53,9 +53,11 @@ pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<ProbedModel
         PROBE_TIMEOUT,
     )?;
     let options = parse_acp_config_options(&session);
-    let mut models = parse_acp_models(&session);
+    // Match the chat's selector. Antigravity's availableModels also encodes thinking
+    // levels in the IDs, but the pickers already offer thinking separately.
+    let mut models = extract_models_from_config_options(&options);
     if models.is_empty() {
-        models = extract_models_from_config_options(&options);
+        models = parse_acp_models(&session);
     }
     let thought_options = options
         .into_iter()
@@ -73,6 +75,28 @@ mod tests {
 
     use super::probe_with;
     use crate::protocol::jsonrpc::JsonRpcProcess;
+
+    #[test]
+    fn picker_uses_chat_model_ids_when_thinking_is_separate()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let script = r#"IFS= read -r init || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r new || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"hydrogen-medium"}]},"configOptions":[{"id":"model","currentValue":"hydrogen","options":[{"value":"hydrogen","name":"Hydrogen"}]},{"id":"thought_level","currentValue":"medium","options":[{"value":"medium"}]}]}}'
+IFS= read -r rest"#;
+        let dir = tempfile::tempdir()?;
+        let (rpc, _incoming) =
+            JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+        let result = probe_with(&rpc, dir.path());
+        rpc.shutdown();
+        let probed = result?;
+        assert!(matches!(probed.models.as_slice(), [model]
+            if model.id == "hydrogen" && model.display_name == "Hydrogen" && model.is_default));
+        assert!(
+            matches!(probed.thought_options.as_slice(), [level] if level.id == "thought_level")
+        );
+        Ok(())
+    }
 
     #[test]
     fn reads_models_from_session_new() -> Result<(), Box<dyn std::error::Error>> {
