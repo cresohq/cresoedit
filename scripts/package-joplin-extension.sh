@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+output_dir="${1:-"$repo_dir/target/addons"}"
+manifest="$repo_dir/extensions/joplin/extension.toml"
 target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$repo_dir/Cargo.toml" | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
-package_dir="$target_dir/extensions/creso.joplin"
 
-cd -- "$repo_dir"
-cargo build --locked --release --package creso-joplin --target-dir "$target_dir"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+cargo build --locked --release --manifest-path "$repo_dir/Cargo.toml" --package creso-joplin
 
 native_bin="$target_dir/release/creso-joplin"
 signed_tmp=""
@@ -27,13 +28,4 @@ if [[ -n "${CRESO_CODESIGN_IDENTITY:-}" && "${CRESO_CODESIGN_IDENTITY}" != "-" ]
     native_bin="$signed_tmp"
 fi
 
-if [[ $# -gt 0 ]]; then
-    python3 "$repo_dir/scripts/package-addon.py" "$repo_dir/extensions/joplin/store.toml" "$1" \
-        --native "$native_bin"
-    exit
-fi
-
-mkdir -p -- "$package_dir"
-install -m 644 "$repo_dir/extensions/joplin/extension.toml" "$package_dir/extension.toml"
-install -m 755 "$native_bin" "$package_dir/creso-joplin"
-printf 'Joplin extension package: %s\n' "$package_dir"
+python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin"

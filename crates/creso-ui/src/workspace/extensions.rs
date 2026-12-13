@@ -401,7 +401,7 @@ impl CresoWorkspace {
                     let store = ExtensionStore::for_user()?;
                     secret.map_or_else(
                         || store.call(&target, action),
-                        |secret| store.connect(&target, secret),
+                        |secret| store.connect(&target, &secret),
                     )
                 })
                 .await;

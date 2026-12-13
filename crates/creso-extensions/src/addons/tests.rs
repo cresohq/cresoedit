@@ -225,14 +225,15 @@ fn install_published_joplin() -> Result<(), Box<dyn std::error::Error>> {
         .installed
         .iter()
         .find_map(|addon| {
-            if let Some(AddonRuntime::DocumentProvider(extension)) = &addon.runtime {
-                Some(extension)
+            if let Some(AddonRuntime::Extension(runtime)) = &addon.runtime {
+                runtime.sidebar()
             } else {
                 None
             }
         })
         .ok_or("missing Joplin provider")?;
     assert_eq!(provider.id, super::JOPLIN);
+    assert!(provider.credential_help.is_some());
     Ok(())
 }
 

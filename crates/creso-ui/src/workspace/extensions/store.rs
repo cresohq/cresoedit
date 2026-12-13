@@ -105,7 +105,6 @@ impl Addons {
         self.installed()
             .iter()
             .filter_map(|addon| match addon.runtime.as_ref()? {
-                AddonRuntime::DocumentProvider(extension) => Some(extension),
                 AddonRuntime::Extension(runtime) => runtime.sidebar(),
                 _ => None,
             })
@@ -521,12 +520,11 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let busy = self.extensions.addons.change != Change::Idle;
-        let extension =
-            if manifest.kind == AddonKind::DocumentProvider || manifest.document_search.is_some() {
-                self.extensions.find_extension(&manifest.id).cloned()
-            } else {
-                None
-            };
+        let extension = if manifest.document_search.is_some() {
+            self.extensions.find_extension(&manifest.id).cloned()
+        } else {
+            None
+        };
         let is_installed = installed.is_some() || extension.is_some();
         let uses_unmanaged_package = installed.is_none() && extension.is_some();
         let id = manifest.id.clone();

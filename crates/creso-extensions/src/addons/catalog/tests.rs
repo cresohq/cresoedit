@@ -546,3 +546,39 @@ fn skips_entries_that_cannot_be_parsed() -> Result<(), AddonError> {
     );
     Ok(())
 }
+
+#[test]
+fn joplin_two_comes_from_the_credential_section_next_to_the_retired_one() -> Result<(), AddonError>
+{
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/joplin/extension.toml")
+            .replace("macos-aarch64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Joplin manifest"))?;
+    let retired = json!({
+        "manifest": {
+            "id": "creso.joplin",
+            "name": "Joplin",
+            "description": "",
+            "version": "1.0.0",
+            "api_version": 1,
+            "kind": "document-provider",
+            "platform": platform
+        },
+        "sha256": "ab".repeat(32)
+    });
+    let current = json!({"manifest": native, "sha256": "cd".repeat(32)});
+    let verified = check(
+        &json!({"schema": 1, "releases": [&retired], "credential_extensions": [&current]}),
+        &platform,
+    )?;
+    let [newest, old] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected both Joplin releases"));
+    };
+    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert!(newest.manifest.compatible());
+    assert!(newest.manifest.credential_help.is_some());
+    assert!(!old.manifest.compatible(), "1.0.0 is retired");
+    Ok(())
+}

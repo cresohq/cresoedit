@@ -1,23 +1,39 @@
+//! Joplin: browse, search, open, and save Joplin Desktop notes from the document sidebar.
+//!
+//! A regular `kind = "extension"` package. CresoEdit sends the Web Clipper token the user
+//! entered (`credential_help` in the manifest) with every document request.
+
 mod client;
 
-use std::io::{self, BufReader};
-
 use client::{Joplin, JoplinError};
-use creso_extension_api::protocol::{Action, Request, Response};
+use creso_extension_api::extension::{self, Effect, Event, Secret};
+use creso_extension_api::protocol::{Action, Response};
 
-fn main() -> Result<(), serde_json::Error> {
-    let request: Request = serde_json::from_reader(BufReader::new(io::stdin().lock()))?;
-    let response = handle(request).unwrap_or_else(|error| Response::Error {
-        message: error.to_string(),
-        needs_credentials: matches!(error, JoplinError::MissingToken | JoplinError::Unauthorized),
-    });
-    serde_json::to_writer(io::stdout().lock(), &response)
+fn main() -> std::io::Result<()> {
+    extension::run(handle)
 }
 
-fn handle(request: Request) -> Result<Response, JoplinError> {
-    let token = request.secret.ok_or(JoplinError::MissingToken)?;
-    let joplin = Joplin::connect(token)?;
-    match request.action {
+fn handle(event: Event) -> Effect {
+    match event {
+        Event::Documents { action, secret } => Effect::Documents {
+            response: documents(action, secret).unwrap_or_else(|error| Response::Error {
+                message: error.to_string(),
+                needs_credentials: matches!(
+                    error,
+                    JoplinError::MissingToken | JoplinError::Unauthorized
+                ),
+            }),
+        },
+        Event::Command { .. } => Effect::Error {
+            message: "Joplin has no commands".into(),
+        },
+    }
+}
+
+fn documents(action: Action, secret: Option<Secret>) -> Result<Response, JoplinError> {
+    let token = secret.ok_or(JoplinError::MissingToken)?;
+    let joplin = Joplin::connect(token.expose().to_owned())?;
+    match action {
         Action::List {
             parent,
             query,
@@ -25,5 +41,46 @@ fn handle(request: Request) -> Result<Response, JoplinError> {
         } => joplin.list(parent.as_deref(), &query, page),
         Action::Open { id } => joplin.open(&id),
         Action::Save { id, revision, text } => joplin.save(&id, &revision, &text),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list() -> Action {
+        Action::List {
+            parent: None,
+            query: String::new(),
+            page: 1,
+        }
+    }
+
+    #[test]
+    fn a_missing_or_empty_token_asks_for_credentials() {
+        for secret in [None, Some(Secret::new("  ".into()))] {
+            let effect = handle(Event::Documents {
+                action: list(),
+                secret,
+            });
+            assert!(matches!(
+                effect,
+                Effect::Documents {
+                    response: Response::Error {
+                        needs_credentials: true,
+                        ..
+                    }
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn commands_are_rejected() {
+        let effect = handle(Event::Command {
+            id: "anything".into(),
+            selection: None,
+        });
+        assert!(matches!(effect, Effect::Error { .. }));
     }
 }

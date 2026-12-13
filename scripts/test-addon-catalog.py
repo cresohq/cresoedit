@@ -88,6 +88,21 @@ def github_stars(version="1.0.0"):
     }
 
 
+def joplin(version, kind, credentials):
+    manifest = {
+        "id": "creso.joplin",
+        "name": "Joplin",
+        "description": "",
+        "version": version,
+        "api_version": 1,
+        "kind": kind,
+        "platform": "macos-aarch64",
+    }
+    if credentials:
+        manifest.update(document_search="Search", credential_help="Copy the token.")
+    return {"manifest": manifest, "sha256": "a" * 64}
+
+
 def empty():
     return {"schema": 1, "releases": []}
 
@@ -240,6 +255,17 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(
             signer["asset_name"](again, github_stars("1.0.1")), "creso.github-stars-1.0.1.zip"
         )
+
+    def test_extensions_that_ask_for_credentials_are_hidden_from_older_clients(self):
+        old = joplin("1.0.0", "document-provider", False)
+        new = joplin("2.0.0", "extension", True)
+        catalog = signer["merge"](empty(), [old, new, language()])
+        self.assertEqual(catalog["credential_extensions"], [new])
+        self.assertNotIn(new, catalog.get("extensions", []))
+        self.assertIn(old, catalog["releases"])
+        again = signer["merge"](copy.deepcopy(catalog), [])
+        self.assertEqual(again, catalog)
+        self.assertEqual(signer["asset_name"](again, new), "creso.joplin-2.0.0.zip")
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [

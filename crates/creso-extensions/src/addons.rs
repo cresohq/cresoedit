@@ -9,6 +9,8 @@ pub use extension::{CommandOutcome, NativeExtension};
 mod github_stars_tests;
 #[cfg(all(test, unix))]
 mod hex_tests;
+#[cfg(all(test, unix))]
+mod joplin_tests;
 mod manifest;
 mod package;
 #[cfg(all(test, unix))]
@@ -74,8 +76,6 @@ pub enum AddonRuntime {
     ColorPicker(ColorProvider),
     /// Standalone image preview and transform provider.
     ImageTool(crate::image_api::ImageTool),
-    /// Native document provider sharing the same credentials as its local counterpart.
-    DocumentProvider(crate::Extension),
     /// Native paged-document viewer; its executable is extracted on the first open.
     PagedDocument(crate::paged_api::PagedDocumentTool),
 }

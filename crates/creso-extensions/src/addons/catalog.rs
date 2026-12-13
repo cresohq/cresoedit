@@ -169,6 +169,10 @@ struct Catalog {
     github_stars: Vec<Value>,
     #[serde(default)]
     extensions: Vec<Value>,
+    // Extensions with `credential_help`; CresoEdit 3.0 ignores the field and keeps the older
+    // version, which it can still ask for the credential.
+    #[serde(default)]
+    credential_extensions: Vec<Value>,
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -295,6 +299,7 @@ fn verify(
         (catalog.tables, Some(AddonKind::Tables)),
         (catalog.github_stars, Some(AddonKind::GithubStars)),
         (catalog.extensions, Some(AddonKind::Extension)),
+        (catalog.credential_extensions, Some(AddonKind::Extension)),
     ];
     for (list, kind) in lists {
         for value in list {

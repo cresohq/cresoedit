@@ -73,6 +73,7 @@ def merge(catalog, entries):
         + catalog.get("tables", [])
         + catalog.get("github_stars", [])
         + catalog.get("extensions", [])
+        + catalog.get("credential_extensions", [])
     }
     # A new version's own package is the macOS one when it is part of this run, so older
     # macOS clients keep finding it.
@@ -92,10 +93,23 @@ def merge(catalog, entries):
         entry for entry in ordered if entry["manifest"]["kind"] not in separate
     ]
     for kind, field in separate.items():
-        entries_of_kind = [entry for entry in ordered if entry["manifest"]["kind"] == kind]
+        entries_of_kind = [
+            entry for entry in ordered
+            if entry["manifest"]["kind"] == kind and not needs_credentials(entry)
+        ]
         if entries_of_kind:
             catalog[field] = entries_of_kind
+    # CresoEdit 3.0 would install these and then never ask for the credential.
+    credential = [entry for entry in ordered if needs_credentials(entry)]
+    if credential:
+        catalog["credential_extensions"] = credential
     return catalog
+
+
+def needs_credentials(entry):
+    """Whether the package needs a host that asks for its credential (`credential_help`)."""
+    manifest = entry["manifest"]
+    return manifest["kind"] == "extension" and "credential_help" in manifest
 
 
 def asset_name(catalog, entry):
@@ -106,6 +120,7 @@ def asset_name(catalog, entry):
     published = next(
         item for field in (
             "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
+            "credential_extensions",
         )
         for item in catalog.get(field, [])
         if (item["manifest"]["id"], item["manifest"]["version"]) == (manifest["id"], manifest["version"])
