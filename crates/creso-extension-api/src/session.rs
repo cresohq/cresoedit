@@ -1,0 +1,156 @@
+//! Long-lived extension sessions: one process exchanges JSON lines with the host until the last
+//! owner releases it.
+//!
+//! The host writes [`HostMessage`] lines to the process's stdin and reads [`ExtensionMessage`]
+//! lines from its stdout. Every line holds one message of at most [`MAX_LINE`] bytes.
+//!
+//! 1. The host sends [`HostMessage::Hello`] with the protocol version, a purpose and the
+//!    capabilities it wants. The process answers [`ExtensionMessage::Ready`] with the same
+//!    version and the capabilities it supports from that list. Anything else ends the session.
+//! 2. Requests carry a unique id, a method, a deadline and optionally a resource [`Handle`] and
+//!    revision. Every request gets exactly one answer: a result, an error or a cancellation.
+//!    The host may cancel a request at any time. A late answer to a cancelled request is ignored.
+//! 3. [`HostMessage::Release`] says that the host no longer uses a handle.
+//! 4. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
+//!    after a short grace period and never restarts it on its own.
+//!
+//! Use [`serve()`] from the extension's `main` to handle this exchange.
+
+mod serve;
+#[cfg(test)]
+mod tests;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub use serve::{Context, Incoming, Reply, Service, serve, serve_io};
+
+/// Session protocol version. The host and the extension must agree exactly.
+pub const VERSION: u32 = 1;
+/// Largest encoded message in bytes, without the line terminator.
+pub const MAX_LINE: usize = 4 * 1024 * 1024;
+/// Most capabilities one side may name in the handshake.
+pub const MAX_CAPABILITIES: usize = 32;
+/// Longest purpose, capability or method name in bytes.
+pub const MAX_NAME: usize = 64;
+/// Longest error message in bytes.
+pub const MAX_MESSAGE: usize = 4096;
+
+/// Opaque reference to a host resource, such as an open document. Only the host issues handles.
+/// They carry no meaning beyond identity and are never reused within one session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Handle(pub u64);
+
+/// A message from the host to the extension process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HostMessage {
+    /// First message of every session.
+    Hello {
+        /// Protocol version of the host.
+        api_version: u32,
+        /// Why the host started the session, for example `documents`.
+        purpose: String,
+        /// Capabilities the host wants, required ones first.
+        capabilities: Vec<String>,
+    },
+    /// A request that expects exactly one answer with the same id.
+    Request {
+        /// Unique and increasing within the session.
+        id: u64,
+        /// Operation name from one of the negotiated capabilities.
+        method: String,
+        /// Milliseconds until the host gives up and cancels the request.
+        deadline_ms: u64,
+        /// Resource the request refers to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handle: Option<Handle>,
+        /// Version of that resource the request was built from.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u64>,
+        /// Method-specific arguments.
+        #[serde(default)]
+        params: Value,
+    },
+    /// Stop working on a request. Answer with [`ExtensionMessage::Cancelled`] unless already done.
+    Cancel {
+        /// Id of the request.
+        id: u64,
+    },
+    /// The host dropped a handle. Free everything that belongs to it.
+    Release {
+        /// The released handle.
+        handle: Handle,
+    },
+    /// Exit soon. The host kills the process after a grace period.
+    Shutdown,
+}
+
+/// A message from the extension process to the host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ExtensionMessage {
+    /// Answer to [`HostMessage::Hello`].
+    Ready {
+        /// Must equal the host's version.
+        api_version: u32,
+        /// Supported capabilities, a subset of the requested ones.
+        capabilities: Vec<String>,
+    },
+    /// Successful answer.
+    Result {
+        /// Id of the request.
+        id: u64,
+        /// Method-specific result.
+        #[serde(default)]
+        value: Value,
+    },
+    /// Failed answer, shown to the user.
+    Error {
+        /// Id of the request.
+        id: u64,
+        /// Short explanation of at most [`MAX_MESSAGE`] bytes.
+        message: String,
+    },
+    /// The request was cancelled before it finished.
+    Cancelled {
+        /// Id of the request.
+        id: u64,
+    },
+}
+
+impl ExtensionMessage {
+    /// Request id this message answers, or `None` for the handshake.
+    pub const fn id(&self) -> Option<u64> {
+        match self {
+            Self::Ready { .. } => None,
+            Self::Result { id, .. } | Self::Error { id, .. } | Self::Cancelled { id } => Some(*id),
+        }
+    }
+}
+
+/// Whether `name` is a valid purpose, capability or method: lowercase ASCII letters, digits,
+/// `-` and `.`, at most [`MAX_NAME`] bytes, starting with a letter.
+pub fn valid_name(name: &str) -> bool {
+    name.len() <= MAX_NAME
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_lowercase())
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'.'
+        })
+}
+
+/// Capabilities the extension may report for `requested`: the supported ones that the host asked
+/// for, in the host's order and without duplicates.
+pub fn negotiate(requested: &[String], supported: &[&str]) -> Vec<String> {
+    let mut accepted: Vec<String> = Vec::new();
+    for name in requested {
+        if supported.contains(&name.as_str()) && !accepted.contains(name) {
+            accepted.push(name.clone());
+        }
+    }
+    accepted
+}

@@ -41,6 +41,18 @@ pub enum ExtensionError {
     Request(serde_json::Error),
     #[error("The extension returned invalid data")]
     InvalidResponse,
+    /// The extension does not support the session API or capabilities this editor needs.
+    #[error("{0}")]
+    Incompatible(String),
+    /// Too many requests are waiting for this extension.
+    #[error("The extension is busy. Try again in a moment")]
+    Busy,
+    /// The request was cancelled before it finished.
+    #[error("The request was cancelled")]
+    Cancelled,
+    /// The session ended. It starts again only after the extension is re-enabled or updated.
+    #[error("The extension stopped. Disable and enable it to start it again")]
+    Stopped,
     #[error("The file changed on disk after it was opened. Use Save As… to keep your changes")]
     Conflict,
     #[error("{0}")]

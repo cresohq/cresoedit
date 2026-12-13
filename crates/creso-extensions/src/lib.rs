@@ -7,6 +7,7 @@ mod host;
 pub mod image_api;
 mod native_binary;
 pub mod paged_api;
+pub mod session;
 mod spawn;
 mod staging;
 pub use creso_extension_api::protocol;

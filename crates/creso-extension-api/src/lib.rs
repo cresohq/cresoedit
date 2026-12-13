@@ -9,6 +9,8 @@
 //! - Paged document protocol: [`paged::VERSION`] (`1`). One long-lived process per open document
 //!   exchanges JSON lines with ids. New request types need a version bump; new optional fields
 //!   follow the rule below.
+//! - Session protocol: [`session::VERSION`] (`1`). One long-lived process per owner exchanges
+//!   JSON lines with a capability handshake, request ids, deadlines and cancellation.
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
 //! - After CresoEdit 1.0, treat this crate's public types as SemVer-stable for curated add-ons:
@@ -22,3 +24,4 @@ pub mod extension;
 pub mod image;
 pub mod paged;
 pub mod protocol;
+pub mod session;

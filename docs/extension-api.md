@@ -109,6 +109,21 @@ Set `document_search = "Search notes…"` above the first command in the manifes
 
 IDs, item labels, titles, language keys and revisions must be nonempty single lines of at most 1024 UTF-8 bytes. A package receives no stored credentials through this API.
 
+## Session protocol v1 (foundation)
+
+Later interfaces such as documents, events and agent targets need one process that answers many requests. The SDK and the host already implement this session protocol. **Packages cannot start sessions yet.** A manifest has no session entry, and the editor starts no session for an installed package. This section describes the contract those interfaces will use.
+
+A session runs one process per window, extension and purpose. It stays alive until its last owner releases it. Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
+
+1. **Handshake.** The host sends `hello` with the protocol version, a purpose and the capabilities it wants. The process answers `ready` with the same version and the subset it supports. A different version, an unrequested capability or a missing required one stops the process before any request.
+2. **Requests.** Each request has a unique id, a method, a deadline in milliseconds and optionally an opaque resource handle and revision. Every request gets exactly one `result`, `error` or `cancelled` answer. The SDK runs requests in order. Long work should check `Context::is_cancelled`.
+3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
+4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
+5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
+6. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
+
+[Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
+
 ## Scope
 
-Version 1 handles discrete requests and whole virtual text documents. It has no persistent subscriptions, custom binary or grid editors, or agent transports. These require additional host interfaces. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Version 1 of the extension API handles discrete requests and whole virtual text documents. Packages have no persistent subscriptions, custom binary or grid editors or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

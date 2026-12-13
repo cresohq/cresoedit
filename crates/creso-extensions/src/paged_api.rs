@@ -4,7 +4,7 @@
 //! returns a [`PagedSession`] that sends one request at a time. All calls block, so run them on a
 //! background thread.
 
-mod lines;
+pub(crate) mod lines;
 mod process;
 mod save;
 mod session;
