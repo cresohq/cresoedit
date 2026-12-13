@@ -184,6 +184,8 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
+    let routines = cx.global::<AppState>().config.routines_enabled;
+    crate::routines::RoutinesHub::apply_setting(routines, cx);
     crate::updater::register(cx);
     crate::bug_report::register(cx);
     install_app_menus(cx);

@@ -13,7 +13,7 @@ use gpui_kit::{App, ElementId, IntoElement};
 use super::models::ModelCatalog;
 
 /// Called with the picked level (`None` = "Default").
-pub(super) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
+pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
 
 /// Button label: `Default thinking` or `Thinking: High`.
 pub(super) fn button_label(thinking: Option<&PilotThinking>) -> String {
@@ -49,7 +49,7 @@ pub(super) fn menu_choices(
 
 /// Thinking picker for runs of `provider` with `model` (`None` = default model): an outlined
 /// button with `outline`, else a ghost button.
-pub(super) fn thinking_button(
+pub(crate) fn thinking_button(
     id: impl Into<ElementId>,
     provider: Option<ProviderId>,
     model: Option<String>,

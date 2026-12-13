@@ -48,7 +48,7 @@ impl SettingsForm {
 }
 
 /// Why `provider` cannot be added, if it cannot.
-pub(super) fn block_reason(provider: ProviderId, cx: &App) -> Option<&'static str> {
+pub(crate) fn block_reason(provider: ProviderId, cx: &App) -> Option<&'static str> {
     let enabled = cx
         .try_global::<SharedAgentProfiles>()
         .is_some_and(|p| p.config.is_provider_enabled(provider));

@@ -2,7 +2,7 @@
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
 //! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, continuing a chat after
-//! a usage limit, the run state machine, the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! a usage limit, the run state machine, routines (prompts run on a schedule), the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the machine and runs agents, `gh`, and Git.
 
 pub mod archive;
@@ -18,6 +18,7 @@ pub mod prompt;
 pub mod queue;
 pub mod restore;
 pub mod retry;
+pub mod routine;
 pub mod settings;
 pub mod stop_reason;
 pub mod store;

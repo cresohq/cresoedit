@@ -183,6 +183,13 @@ const OUTLINE_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     execute: CresoWorkspace::open_outline_panel,
 }];
 
+/// Commands offered only while Routines is on.
+const ROUTINES_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: "Routines: Open",
+    keywords: "schedule recurring repeat daily weekly agent prompt",
+    execute: crate::workspace::pull_requests::open_routines_view,
+}];
+
 /// Commands that only exist on macOS.
 const MACOS_COMMANDS: &[PaletteCommand] = &[
     PaletteCommand {
@@ -209,7 +216,16 @@ fn all_commands(config: &AppConfig) -> impl Iterator<Item = &'static PaletteComm
     } else {
         &[]
     };
-    COMMANDS.iter().chain(outline).chain(platform)
+    let routines: &[PaletteCommand] = if config.routines_enabled {
+        ROUTINES_COMMANDS
+    } else {
+        &[]
+    };
+    COMMANDS
+        .iter()
+        .chain(outline)
+        .chain(routines)
+        .chain(platform)
 }
 
 impl PaletteCommand {

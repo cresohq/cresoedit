@@ -64,6 +64,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
         config.planned_messages_enabled,
         cx,
     );
+    crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
 
     if siblings.is_empty() {
         return;

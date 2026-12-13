@@ -1,5 +1,6 @@
 //! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
-//! view, or Creso Pilot. The two feature views are their own entities, created on first open.
+//! view, Creso Pilot, or Routines (only while that setting is on). The feature views are their
+//! own entities, created on first open.
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ use gpui_kit::{
 use super::AgentPanelView;
 use crate::pilot::{Follow, PilotHub, PilotView};
 use crate::pull_requests::PullRequestsView;
+use crate::routines::{RoutinesHub, RoutinesView};
 
 /// Content of the fullscreen stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -24,6 +26,8 @@ pub(crate) enum AiStage {
     PullRequests,
     /// Creso Pilot.
     Pilot,
+    /// Routines (prompts run on a schedule).
+    Routines,
 }
 
 /// Lazily created feature views of the fullscreen stage.
@@ -32,6 +36,7 @@ pub(crate) struct StageViews {
     pub(crate) stage: AiStage,
     pull_requests: Option<Entity<PullRequestsView>>,
     pilot: Option<Entity<PilotView>>,
+    routines: Option<Entity<RoutinesView>>,
 }
 
 impl AgentPanelView {
@@ -96,6 +101,48 @@ impl AgentPanelView {
         cx.notify();
     }
 
+    /// Shows Routines for the attached project (only while the setting is on).
+    pub(crate) fn open_routines(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(project) = self.state.attached_cwd.clone() else {
+            return;
+        };
+        let Some(runner) = RoutinesHub::project(&project, cx) else {
+            return;
+        };
+        let reuse = self
+            .stage_views
+            .routines
+            .as_ref()
+            .filter(|view| view.read(cx).project() == &runner)
+            .cloned();
+        let view = reuse.unwrap_or_else(|| {
+            let workspace = self.workspace.clone();
+            let view = cx.new(|cx| RoutinesView::new(runner, workspace, cx));
+            self.stage_views.routines = Some(view.clone());
+            view
+        });
+        view.update(cx, RoutinesView::opened);
+        self.stage_views.stage = AiStage::Routines;
+        cx.notify();
+    }
+
+    /// Drops a Routines view of another project after the window switched to `project`; a
+    /// shown Routines stage then shows the new project's routines.
+    pub(crate) fn follow_project_routines(&mut self, project: &Path, cx: &mut Context<'_, Self>) {
+        let Some(view) = &self.stage_views.routines else {
+            return;
+        };
+        let current = view.read(cx).project().read(cx).project.clone();
+        if current == crate::agent_registry::runtime::normalize_workspace_path(project) {
+            return;
+        }
+        self.stage_views.routines = None;
+        if self.stage_views.stage == AiStage::Routines {
+            self.stage_views.stage = AiStage::Chat;
+            self.open_routines(cx);
+        }
+    }
+
     /// Drops a Pilot view of another project after the window switched to `project`. While the
     /// fullscreen stage shows Pilot, it shows the new project's Pilot; a hidden Pilot stage falls
     /// back to the chat so it never opens on another project's runner.
@@ -146,12 +193,33 @@ impl AgentPanelView {
                     .child(view)
                     .into_any_element()
             }),
+            // Turned off in Settings while shown: back to the chat.
+            AiStage::Routines if !self.state.config.routines.is_shown() => None,
+            AiStage::Routines => self.stage_views.routines.clone().map(|view| {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .child(view)
+                    .into_any_element()
+            }),
         }
     }
 
-    /// Rail entries above the chat list: two tiles side by side.
+    /// Rail entries above the chat list: tiles side by side (Routines only while it is on).
     pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Div {
         let stage = self.stage_views.stage;
+        let routines = self.state.config.routines.is_shown().then(|| {
+            stage_tile(
+                "ai-stage-routines",
+                LucideIcon::CalendarClock,
+                "Routines",
+                stage == AiStage::Routines,
+                cx,
+            )
+            .on_click(cx.listener(|panel, _, _, cx| panel.open_routines(cx)))
+        });
         div()
             .flex()
             .flex_row()
@@ -179,6 +247,7 @@ impl AgentPanelView {
                 )
                 .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx))),
             )
+            .children(routines)
     }
 }
 
@@ -212,6 +281,8 @@ fn stage_tile(
         .bg(bg)
         .text_color(theme.foreground)
         .text_xs()
+        .text_center()
+        .px_1()
         .cursor_pointer()
         .hover(|style| style.bg(theme.secondary_hover))
         .child(Icon::new(icon).small())

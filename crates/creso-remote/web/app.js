@@ -22,6 +22,7 @@ import {
 import { renderMarkdown } from "/markdown.js";
 import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
+import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
 import { attachPlanToolbar } from "/schedule.js";
@@ -46,11 +47,12 @@ const state = {
   connStatus: "offline",
   workspaces: [],
   selectedWorkspaceId: null,
-  activeTab: "chats", // "chats" | "archive" | "git" | "pilot"
+  activeTab: "chats", // "chats" | "archive" | "git" | "pilot" | "routines"
   chatsByWs: new Map(), // wsId -> { active, archived, providers }
   gitByWs: new Map(), // wsId -> GitOverviewDto
   pilotByWs: new Map(), // wsId -> PilotStatusDto
   pilotOpenedFor: null, // wsId whose Pilot screen already asked for a fresh queue
+  routinesByWs: new Map(), // wsId -> RoutineDto[] (absent while Routines are off)
   gitRefreshing: false,
   openChat: null, // { workspaceId, chatId, detail }
   draftByChat: new Map(),
@@ -153,9 +155,11 @@ function ensureValidWorkspaceSelection() {
 async function loadWorkspaceData(wsId) {
   if (!wsId) return;
   try {
-    const [chatsRes, gitRes] = await Promise.all([
+    const [chatsRes, gitRes, routinesRes] = await Promise.all([
       api.workspaceChats(wsId),
       api.workspaceGit(wsId).catch(() => null),
+      // 404 means Routines are off on the desktop (no tab); other errors keep what is shown.
+      api.workspaceRoutines(wsId).catch((err) => (err.status === 404 ? { routines: null } : null)),
     ]);
     state.chatsByWs.set(wsId, {
       active: chatsRes.active || [],
@@ -168,6 +172,7 @@ async function loadWorkspaceData(wsId) {
     if (chatsRes.pilot) {
       state.pilotByWs.set(wsId, chatsRes.pilot);
     }
+    if (routinesRes) setRoutines(wsId, routinesRes.routines);
   } catch (err) {
     if (err.status === 401) {
       handleUnauthorized();
@@ -314,6 +319,16 @@ function handleServerEvent(ev) {
       if (
         (isDesktopLayout() || !state.openChat) &&
         state.activeTab === "git" &&
+        state.selectedWorkspaceId === ev.workspace_id
+      ) {
+        renderHomePreservingScroll();
+      }
+      break;
+    }
+    case "routines_updated": {
+      setRoutines(ev.workspace_id, ev.routines);
+      if (
+        (isDesktopLayout() || !state.openChat) &&
         state.selectedWorkspaceId === ev.workspace_id
       ) {
         renderHomePreservingScroll();
@@ -509,6 +524,9 @@ function fillDesktopSidebar(sidebar) {
     { id: "git", label: "Git", count: selectedWs?.git_dirty_count || 0 },
     { id: "pilot", label: "Pilot", count: pilotBadge(state.selectedWorkspaceId) },
   ];
+  if (state.routinesByWs.has(state.selectedWorkspaceId)) {
+    tabs.push({ id: "routines", label: "Routines", count: 0 });
+  }
   for (const t of tabs) {
     const btn = el(
       "button",
@@ -551,6 +569,8 @@ function fillDesktopSidebar(sidebar) {
     renderGitTab(list, state.selectedWorkspaceId);
   } else if (state.activeTab === "pilot") {
     renderPilotInto(list, state.selectedWorkspaceId);
+  } else if (state.activeTab === "routines") {
+    renderRoutinesInto(list, state.selectedWorkspaceId);
   }
   sidebar.append(list);
 }
@@ -773,6 +793,8 @@ function renderHomeScreen() {
     renderGitTab(main, state.selectedWorkspaceId);
   } else if (state.activeTab === "pilot") {
     renderPilotInto(main, state.selectedWorkspaceId);
+  } else if (state.activeTab === "routines") {
+    renderRoutinesInto(main, state.selectedWorkspaceId);
   }
   appRoot.append(main);
 
@@ -785,6 +807,9 @@ function renderHomeScreen() {
     { id: "git", label: "Git", icon: "git", count: selectedWs?.git_dirty_count || 0 },
     { id: "pilot", label: "Pilot", icon: "pilot", count: pilotBadge(state.selectedWorkspaceId) },
   ];
+  if (state.routinesByWs.has(state.selectedWorkspaceId)) {
+    tabs.push({ id: "routines", label: "Routines", icon: "routines", count: 0 });
+  }
   for (const t of tabs) {
     const btn = el(
       "button",
@@ -1031,6 +1056,24 @@ function renderPilotInto(container, workspaceId) {
   renderPilotTab(container, state.pilotByWs.get(workspaceId), {
     openChat: (chatId) => openChatView(workspaceId, chatId),
     control: (action) => socket.send({ type: "pilot_control", workspace_id: workspaceId, action }),
+  });
+}
+
+/** Stores a workspace's routines; `null` means Routines are off, which hides the tab. */
+function setRoutines(workspaceId, routines) {
+  if (routines) {
+    state.routinesByWs.set(workspaceId, routines);
+    return;
+  }
+  state.routinesByWs.delete(workspaceId);
+  if (state.activeTab === "routines" && state.selectedWorkspaceId === workspaceId) {
+    state.activeTab = "chats";
+  }
+}
+
+function renderRoutinesInto(container, workspaceId) {
+  renderRoutinesTab(container, state.routinesByWs.get(workspaceId), {
+    openChat: (chatId) => openChatView(workspaceId, chatId),
   });
 }
 
@@ -2971,6 +3014,10 @@ function svgIcon(name, className = "ui-icon") {
     add("line", { x1: "17", y1: "16", x2: "23", y2: "16" });
   } else if (name === "pilot") {
     add("polygon", { points: "6 4 20 12 6 20 6 4" });
+  } else if (name === "routines") {
+    add("rect", { x: "3", y: "4", width: "18", height: "17", rx: "2" });
+    add("path", { d: "M16 2v4M8 2v4M3 10h18" });
+    add("path", { d: "M12 14v3l2 1" });
   } else if (name === "plus") {
     add("line", { x1: "12", y1: "5", x2: "12", y2: "19" });
     add("line", { x1: "5", y1: "12", x2: "19", y2: "12" });

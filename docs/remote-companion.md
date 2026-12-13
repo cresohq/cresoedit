@@ -14,6 +14,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **Model & runtime options:** Switch models, reasoning effort, or mode per chat.
 - **New chats & archive:** Start new agent chats (choosing provider, profile, and model), inspect archived chats, and restore them to active sessions.
 - **Lightweight Git overview:** View current branch, ahead/behind counts, and uncommitted files (conflicted, staged, unstaged, untracked) per project.
+- **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. Routines are created, edited, and run on the desktop.
 
 ![CresoEdit Remote Companion desktop two-pane view.](media/remote-desktop.webp)
 
@@ -107,8 +108,8 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 
 The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.
 
-- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, and the Git overview. Approvals are checked here, against **Allow approvals from remote devices**.
-- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, and setting updates, notification hints). The browser sends only three commands over it:
+- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and the routines list (`GET /api/v1/workspaces/{workspace_id}/routines`, read-only; `404` while Routines are off). Approvals are checked here, against **Allow approvals from remote devices**.
+- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only three commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
   - `pilot_control`, to control Creso Pilot. `action` is `play`, `pause`, `stop`, `refresh` (reload the queue from GitHub while the Pilot is idle or paused), or `refresh_if_stale` (the same, but only when the queue is older than 60 seconds; sent when the Pilot screen opens). The Pilot overview in `pilot_updated` reports `queue_loading`, `queue_loaded_at` (Unix seconds), and `error` (what the desktop's Pilot view shows, for example why the queue could not be loaded). A desktop that does not know an action answers with `command_error`.

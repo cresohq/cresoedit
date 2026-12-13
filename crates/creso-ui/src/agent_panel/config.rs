@@ -5,6 +5,8 @@ use creso_core::{AppConfig, SidebarPosition, SpeechEngine, prompt_skills::Prompt
 pub(super) struct AgentPanelConfig {
     pub(super) prompt_skills: PromptSkills,
     pub(super) planned_messages_enabled: bool,
+    /// Whether the Routines entry shows in the fullscreen rail.
+    pub(super) routines: RoutinesEntry,
     pub(super) file_mentions: FileMentions,
     pub(super) speech_model: String,
     /// The dictation engine in use on this platform, not the stored choice.
@@ -27,6 +29,19 @@ pub(super) enum UndoChanges {
     Available,
     /// Local History is turned off, so nothing is recorded to undo.
     HistoryOff,
+}
+
+/// Whether the fullscreen rail lists Routines (the Routines setting).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RoutinesEntry {
+    Shown,
+    Hidden,
+}
+
+impl RoutinesEntry {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
 }
 
 /// What typing `@` in the composer does.
@@ -64,6 +79,11 @@ impl From<&AppConfig> for AgentPanelConfig {
         Self {
             prompt_skills: config.prompt_skills.clone(),
             planned_messages_enabled: config.planned_messages_enabled,
+            routines: if config.routines_enabled {
+                RoutinesEntry::Shown
+            } else {
+                RoutinesEntry::Hidden
+            },
             file_mentions: if config.agent_file_mentions {
                 FileMentions::Menu
             } else {
@@ -111,6 +131,9 @@ mod tests {
             AgentPanelConfig::from(&config).chat_tabs,
             ChatTabsLayout::Compact
         );
+        assert!(!AgentPanelConfig::from(&config).routines.is_shown());
+        config.routines_enabled = true;
+        assert!(AgentPanelConfig::from(&config).routines.is_shown());
         config.agent_file_mentions = false;
         assert!(!AgentPanelConfig::from(&config).file_mentions.opens_menu());
         config.local_history.enabled = false;

@@ -6,7 +6,7 @@
 /// While a save is already running, additional calls replace `pending` instead of starting
 /// concurrent writes; once the active write completes, the queued value runs next.
 #[derive(Debug)]
-pub(super) struct CoalescedSave<T> {
+pub(crate) struct CoalescedSave<T> {
     in_flight: bool,
     pending: Option<T>,
 }
@@ -19,7 +19,7 @@ impl<T> Default for CoalescedSave<T> {
 
 impl<T> CoalescedSave<T> {
     /// Creates an idle save slot with no active or pending write.
-    pub(super) const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             in_flight: false,
             pending: None,
@@ -30,7 +30,7 @@ impl<T> CoalescedSave<T> {
     ///
     /// Returns `Some(value)` when idle so the caller starts saving right away, or `None` when a
     /// save is already running (replacing any older queued value).
-    pub(super) fn enqueue(&mut self, value: T) -> Option<T> {
+    pub(crate) fn enqueue(&mut self, value: T) -> Option<T> {
         if self.in_flight {
             self.pending = Some(value);
             None
@@ -41,7 +41,7 @@ impl<T> CoalescedSave<T> {
     }
 
     /// Marks the active save finished and returns the newest queued value to save next, if any.
-    pub(super) const fn finish(&mut self) -> Option<T> {
+    pub(crate) const fn finish(&mut self) -> Option<T> {
         let next = self.pending.take();
         self.in_flight = next.is_some();
         next

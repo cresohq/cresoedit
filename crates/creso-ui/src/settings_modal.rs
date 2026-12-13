@@ -13,6 +13,7 @@ mod keybindings;
 mod languages;
 mod remote;
 mod remote_projects;
+mod routines;
 pub(crate) mod section;
 mod sidebar;
 mod skills;

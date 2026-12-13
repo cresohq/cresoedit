@@ -47,6 +47,8 @@ pub(crate) struct RemoteService {
     last_sync_fingerprint: Option<u64>,
     /// What the Creso Pilot overview last sent per project was built from.
     pilot_sent: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
+    /// What the routines last sent per project were built from.
+    routines_sent: crate::routines::remote::RoutinesSent,
     sync_writer: async_channel::Sender<BTreeMap<String, WorkspaceSnapshot>>,
     lifecycle_tx: Option<async_channel::Sender<ServerLifecycleCmd>>,
     lifecycle_event_task: Option<Task<()>>,
@@ -88,6 +90,7 @@ impl RemoteService {
             active_config: RemoteAccessConfig::default(),
             last_sync_fingerprint: None,
             pilot_sent: HashMap::new(),
+            routines_sent: HashMap::new(),
             sync_writer,
             lifecycle_tx: None,
             lifecycle_event_task: None,
@@ -569,6 +572,7 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
             svc.bridge.clear_workspaces();
             svc.last_sync_fingerprint = None;
             svc.pilot_sent.clear();
+            svc.routines_sent.clear();
         });
         return;
     }
@@ -580,6 +584,12 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
         cx.update_global::<RemoteService, _>(|svc, cx| {
             let bridge = svc.bridge.clone();
             crate::pilot::remote::sync_pilots(&bridge, &mut svc.pilot_sent, cx);
+        });
+    }
+    if crate::routines::remote::needs_sync(&cx.global::<RemoteService>().routines_sent, cx) {
+        cx.update_global::<RemoteService, _>(|svc, cx| {
+            let bridge = svc.bridge.clone();
+            crate::routines::remote::sync(&bridge, &mut svc.routines_sent, cx);
         });
     }
 

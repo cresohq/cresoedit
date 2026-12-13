@@ -32,6 +32,8 @@ struct RemoteBridgeInner {
     workspaces: RwLock<BTreeMap<String, WorkspaceSnapshot>>,
     /// Creso Pilot overviews by workspace ID (only workspaces whose Pilot was used).
     pilots: RwLock<BTreeMap<String, PilotStatusDto>>,
+    /// Routines by workspace ID (only while Routines is on).
+    routines: RwLock<BTreeMap<String, Vec<crate::routines::RoutineDto>>>,
     auth: RwLock<AuthManager>,
     status: RwLock<RemoteServerStatus>,
     allow_approvals: AtomicBool,
@@ -62,6 +64,7 @@ impl RemoteBridge {
             inner: Arc::new(RemoteBridgeInner {
                 workspaces: RwLock::new(BTreeMap::new()),
                 pilots: RwLock::new(BTreeMap::new()),
+                routines: RwLock::new(BTreeMap::new()),
                 auth: RwLock::new(AuthManager::load_or_empty(devices_store_path)),
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
@@ -246,6 +249,7 @@ impl RemoteBridge {
         {
             guard.clear();
         }
+        self.clear_routines();
     }
 
     /// Returns overviews for all currently open and pinned workspaces (open windows first).
@@ -685,5 +689,6 @@ fn build_notification_hint(
 }
 
 mod host_theme;
+mod routines;
 #[cfg(test)]
 mod tests;
