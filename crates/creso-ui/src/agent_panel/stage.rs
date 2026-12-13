@@ -1,6 +1,6 @@
 //! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
-//! view, Creso Pilot, or Routines (only while that setting is on). The feature views are their
-//! own entities, created on first open.
+//! view, GitHub Actions, Creso Pilot, or Routines (only while that setting is on). The feature
+//! views are their own entities, created on first open.
 
 use std::path::Path;
 
@@ -12,6 +12,7 @@ use gpui_kit::{
 };
 
 use super::AgentPanelView;
+use crate::github_actions::ActionsView;
 use crate::pilot::{Follow, PilotHub, PilotView};
 use crate::pull_requests::PullRequestsView;
 use crate::routines::{RoutinesHub, RoutinesView};
@@ -24,6 +25,8 @@ pub(crate) enum AiStage {
     Chat,
     /// GitHub pull requests.
     PullRequests,
+    /// GitHub Actions workflow runs.
+    Actions,
     /// Creso Pilot.
     Pilot,
     /// Routines (prompts run on a schedule).
@@ -35,6 +38,7 @@ pub(crate) enum AiStage {
 pub(crate) struct StageViews {
     pub(crate) stage: AiStage,
     pull_requests: Option<Entity<PullRequestsView>>,
+    actions: Option<Entity<ActionsView>>,
     pilot: Option<Entity<PilotView>>,
     routines: Option<Entity<RoutinesView>>,
 }
@@ -64,6 +68,59 @@ impl AgentPanelView {
         view.update(cx, PullRequestsView::refresh);
         self.stage_views.stage = AiStage::PullRequests;
         cx.notify();
+    }
+
+    fn open_actions(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(project) = self.state.attached_cwd.clone() else {
+            return;
+        };
+        let view = if let Some(view) = &self.stage_views.actions {
+            view.update(cx, |view, cx| view.set_project(&project, cx));
+            view.clone()
+        } else {
+            let workspace = self.workspace.clone();
+            let view = cx.new(|cx| ActionsView::new(project, workspace, cx));
+            self.stage_views.actions = Some(view.clone());
+            view
+        };
+        self.stage_views.stage = AiStage::Actions;
+        view.update(cx, ActionsView::opened);
+        cx.notify();
+    }
+
+    /// The fullscreen AI workspace opened again: a shown Actions view reloads and refreshes
+    /// live again (its loop stopped while it was hidden).
+    pub(crate) fn resume_actions_stage(&mut self, cx: &mut Context<'_, Self>) {
+        if self.shows_actions()
+            && let Some(view) = &self.stage_views.actions
+        {
+            view.update(cx, ActionsView::opened);
+        }
+    }
+
+    /// Whether the stage shows GitHub Actions (its live refresh stops otherwise).
+    pub(crate) fn shows_actions(&self) -> bool {
+        self.stage_views.stage == AiStage::Actions
+    }
+
+    /// Points a GitHub Actions view at `project` after the window switched projects, so it never
+    /// shows or acts on the previous repository. A shown view reloads right away.
+    pub(crate) fn follow_project_actions(
+        &self,
+        project: &Path,
+        stage_on_screen: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(view) = self.stage_views.actions.clone() else {
+            return;
+        };
+        if view.read(cx).project() == project {
+            return;
+        }
+        view.update(cx, |view, cx| view.set_project(project, cx));
+        if stage_on_screen && self.shows_actions() {
+            view.update(cx, ActionsView::opened);
+        }
     }
 
     /// Whether the stage shows Creso Pilot (in the fullscreen AI workspace).
@@ -184,6 +241,15 @@ impl AgentPanelView {
                     .child(view)
                     .into_any_element()
             }),
+            AiStage::Actions => self.stage_views.actions.clone().map(|view| {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .child(view)
+                    .into_any_element()
+            }),
             AiStage::Pilot => self.stage_views.pilot.clone().map(|view| {
                 div()
                     .flex()
@@ -236,6 +302,16 @@ impl AgentPanelView {
                 .on_click(cx.listener(|panel, _, window, cx| {
                     panel.open_pull_requests(window, cx);
                 })),
+            )
+            .child(
+                stage_tile(
+                    "ai-stage-actions",
+                    LucideIcon::Workflow,
+                    "Actions",
+                    stage == AiStage::Actions,
+                    cx,
+                )
+                .on_click(cx.listener(|panel, _, _, cx| panel.open_actions(cx))),
             )
             .child(
                 stage_tile(

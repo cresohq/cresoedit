@@ -22,6 +22,9 @@ pub enum GhError {
     /// `gh` did not finish in time and was killed.
     #[error("gh {0} timed out")]
     Timeout(String),
+    /// The caller cancelled the command (e.g. the view was closed) and `gh` was stopped.
+    #[error("gh {0} was cancelled")]
+    Cancelled(String),
     /// Process spawn or pipe failure.
     #[error("could not run gh: {0}")]
     Io(#[from] std::io::Error),
