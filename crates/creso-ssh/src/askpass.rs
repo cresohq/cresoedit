@@ -11,8 +11,8 @@ use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use tracing::{debug, warn};
@@ -60,10 +60,13 @@ impl AskpassRequest {
 /// Answers prompts: `Some(answer)` to reply, `None` to cancel the login.
 pub type AskpassHandler = Arc<dyn Fn(AskpassRequest) -> Option<String> + Send + Sync>;
 
+/// Shared flag and condvar used to signal cancellation or shutdown across threads.
+pub(crate) type Signal = Arc<(Mutex<bool>, Condvar)>;
+
 /// A socket that forwards the prompts of one connection attempt to a handler.
 pub struct AskpassServer {
     socket: PathBuf,
-    stop: Arc<AtomicBool>,
+    stop: Signal,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -82,6 +85,27 @@ impl AskpassServer {
     ///
     /// Returns an I/O error when the socket cannot be created.
     pub fn start(dir: &Path, host: &str, handler: AskpassHandler) -> io::Result<Self> {
+        Self::start_inner(dir, host, handler, None)
+    }
+
+    /// Starts a prompt server wired to `Connection::connect`: cancelling a secret prompt signals
+    /// `abort` and holds the reply until the server drops (after `ssh` is killed), so OpenSSH
+    /// cannot send extra failed password attempts before exiting.
+    pub(crate) fn start_for_connect(
+        dir: &Path,
+        host: &str,
+        handler: AskpassHandler,
+        abort: Signal,
+    ) -> io::Result<Self> {
+        Self::start_inner(dir, host, handler, Some(abort))
+    }
+
+    fn start_inner(
+        dir: &Path,
+        host: &str,
+        handler: AskpassHandler,
+        abort: Option<Signal>,
+    ) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let socket = dir.join(format!(
             "askpass-{}-{}.sock",
@@ -90,18 +114,20 @@ impl AskpassServer {
         ));
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket)?;
-        let stop = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let thread_stop = Arc::clone(&stop);
         let host = host.to_owned();
         let thread = thread::Builder::new()
             .name("creso-ssh-askpass".into())
             .spawn(move || {
                 for stream in listener.incoming() {
-                    if thread_stop.load(Ordering::Acquire) {
+                    if *thread_stop.0.lock().unwrap_or_else(PoisonError::into_inner) {
                         break;
                     }
                     match stream {
-                        Ok(stream) => serve(stream, &host, &handler),
+                        Ok(stream) => {
+                            serve(stream, &host, &handler, abort.as_deref(), &thread_stop);
+                        }
                         Err(err) => warn!(%err, "SSH prompt socket failed"),
                     }
                 }
@@ -137,7 +163,8 @@ impl AskpassServer {
 
 impl Drop for AskpassServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
+        *self.stop.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.stop.1.notify_all();
         // Wakes the accept loop so it sees the stop flag.
         let _ = UnixStream::connect(&self.socket);
         if let Some(thread) = self.thread.take() {
@@ -148,14 +175,34 @@ impl Drop for AskpassServer {
 }
 
 /// Answers one prompt: reads it, asks the handler, writes `1\n<answer>` or `0\n`.
-fn serve(mut stream: UnixStream, host: &str, handler: &AskpassHandler) {
+fn serve(
+    mut stream: UnixStream,
+    host: &str,
+    handler: &AskpassHandler,
+    abort: Option<&(Mutex<bool>, Condvar)>,
+    stop: &(Mutex<bool>, Condvar),
+) {
     let mut prompt = String::new();
     if stream.read_to_string(&mut prompt).is_err() || prompt.is_empty() {
         return;
     }
     debug!(host, "SSH asks for input");
-    let reply = handler(AskpassRequest::new(host, &prompt))
-        .map_or_else(|| "0\n".to_owned(), |answer| format!("1\n{answer}"));
+    let request = AskpassRequest::new(host, &prompt);
+    let kind = request.kind;
+    let reply = handler(request).map_or_else(
+        || {
+            if kind == PromptKind::Secret
+                && let Some((abort_lock, abort_cvar)) = abort
+            {
+                *abort_lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                abort_cvar.notify_all();
+                let guard = stop.0.lock().unwrap_or_else(PoisonError::into_inner);
+                drop(stop.1.wait_while(guard, |stopped| !*stopped));
+            }
+            "0\n".to_owned()
+        },
+        |answer| format!("1\n{answer}"),
+    );
     let _ = stream.write_all(reply.as_bytes());
 }
 
@@ -234,6 +281,42 @@ mod tests {
         drop(server);
         assert!(!socket.exists(), "socket removed");
         assert_eq!(seen.lock().map_or(0, |s| s.len()), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn cancelled_secret_signals_abort_and_waits_for_shutdown() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let abort = Arc::new((Mutex::new(false), Condvar::new()));
+        let handler: AskpassHandler = Arc::new(|_| None);
+        let server =
+            AskpassServer::start_for_connect(dir.path(), "devbox", handler, Arc::clone(&abort))?;
+        let socket = server
+            .env()
+            .into_iter()
+            .find(|(key, _)| key == ASKPASS_SOCKET_ENV)
+            .map(|(_, value)| PathBuf::from(value))
+            .ok_or_else(|| io::Error::other("socket env missing"))?;
+        // Refusing a host key confirmation returns immediately without aborting.
+        assert_eq!(ask(&socket, "continue connecting (yes/no)? ")?, None);
+        assert!(!*abort.0.lock().unwrap_or_else(PoisonError::into_inner));
+        // Cancelling a secret prompt signals abort and releases once the server drops.
+        let client = thread::spawn(move || ask(&socket, "Password: "));
+        let guard = abort.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (guard, timeout) = abort
+            .1
+            .wait_timeout_while(guard, std::time::Duration::from_secs(5), |flag| !*flag)
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!timeout.timed_out());
+        assert!(*guard);
+        drop(guard);
+        drop(server);
+        assert_eq!(
+            client
+                .join()
+                .map_err(|_| io::Error::other("client panicked"))??,
+            None
+        );
         Ok(())
     }
 }

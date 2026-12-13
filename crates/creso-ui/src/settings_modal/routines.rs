@@ -24,7 +24,7 @@ pub(super) fn render_routines_setting_row(
         }));
     workspace.render_setting_row(
         label,
-        "Run saved prompts on a schedule, each run in a new chat (off by default)",
+        "Run saved prompts on a schedule, each run in a new chat (on by default)",
         switch,
         cx,
     )

@@ -37,6 +37,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     let share = &rendered[..dont_at];
     let local = &rendered[dont_at..];
     assert!(share.contains("creso-abyssal"));
+    assert!(share.contains("routines_enabled = true"));
     assert!(share.contains("git = {") || share.contains("git={"));
     assert!(share.contains("status_bar = {") || share.contains("status_bar={"));
     assert!(share.contains("jira"));
@@ -63,6 +64,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert_eq!(loaded.prompt_skills, cfg.prompt_skills);
     assert_eq!(loaded.git, cfg.git);
     assert_eq!(loaded.status_bar, cfg.status_bar);
+    assert!(loaded.routines_enabled);
     assert!(loaded.onboarding_completed);
     Ok(())
 }

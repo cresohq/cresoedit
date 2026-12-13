@@ -131,9 +131,9 @@ mod tests {
             AgentPanelConfig::from(&config).chat_tabs,
             ChatTabsLayout::Compact
         );
-        assert!(!AgentPanelConfig::from(&config).routines.is_shown());
-        config.routines_enabled = true;
         assert!(AgentPanelConfig::from(&config).routines.is_shown());
+        config.routines_enabled = false;
+        assert!(!AgentPanelConfig::from(&config).routines.is_shown());
         config.agent_file_mentions = false;
         assert!(!AgentPanelConfig::from(&config).file_mentions.opens_menu());
         config.local_history.enabled = false;
