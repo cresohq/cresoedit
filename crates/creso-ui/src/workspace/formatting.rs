@@ -310,7 +310,7 @@ impl CresoWorkspace {
         }
         match outcome.message {
             FormatMessage::None => {}
-            FormatMessage::Info(message) => self.set_info(message),
+            FormatMessage::Info(message) => self.set_format_info(message),
             // The install modal says that the tool is missing; the trust modal asks about it.
             FormatMessage::Error if prompt_tool.is_some() || trust_request.is_some() => {}
             FormatMessage::Error => {

@@ -3,11 +3,15 @@ use std::collections::BTreeMap;
 use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
 use super::{
-    binding_contexts, bindings_behind, is_emacs_shell_key, is_shell_key, keys_to_bind,
-    overridden_default_keys, prebound_changes, shell_keys,
+    binding_contexts, bindings_behind, customizable_bindings, is_emacs_shell_key, is_shell_key,
+    keys_to_bind, overridden_default_keys, prebound_changes, shell_keys,
 };
 use crate::actions::style::KeyStyle;
-use crate::actions::{EDITOR_CONTEXT, NewTab, NextTab, PrevTab, SHORTCUT_SPECS, TERMINAL_CONTEXT};
+use crate::actions::{
+    EDITOR_CONTEXT, FindInTerminal, NewTab, NextTab, PrevTab, QuickOpen, SHORTCUT_SPECS,
+    TERMINAL_CONTEXT, ToggleTerminal,
+};
+use gpui_kit::component::input::Search;
 
 #[test]
 fn startup_disables_only_overridden_defaults() {
@@ -297,4 +301,69 @@ fn a_removed_component_key_is_switched_off_and_back_on() {
     let (off, on) = prebound_changes(&BTreeMap::new(), KeyStyle::Mac);
     assert!(on.contains(&String::from("left")));
     assert!(off.is_empty(), "the defaults switch nothing off: {off:?}");
+}
+
+/// What `keys` runs in the contexts `stack` (outermost first) of `keymap`.
+fn bound_in(
+    keymap: &Keymap,
+    keys: &'static str,
+    stack: &[&str],
+) -> Result<Vec<KeyBinding>, Box<dyn std::error::Error>> {
+    let input = keys
+        .split(' ')
+        .map(Keystroke::parse)
+        .collect::<Result<Vec<_>, _>>()?;
+    let contexts = stack
+        .iter()
+        .map(|context| KeyContext::parse(context))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(keymap.bindings_for_input(&input, &contexts).0.into_vec())
+}
+
+#[test]
+fn global_ctrl_letters_reach_the_shell_in_a_focused_terminal()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cx = gpui_kit::TestAppContext::single();
+    let (bindings, _) =
+        cx.update(|cx| customizable_bindings(&BTreeMap::new(), &[], KeyStyle::LinuxCtrl, cx));
+    let keymap = Keymap::new(bindings);
+    let terminal = ["Workspace", TERMINAL_CONTEXT];
+    let editor = ["Workspace", EDITOR_CONTEXT];
+    for key in ["ctrl-f", "ctrl-p", "ctrl-t"] {
+        assert!(bound_in(&keymap, key, &terminal)?.is_empty(), "{key}");
+    }
+    let runs = |keys: &'static str, stack: &[&str], action: &dyn gpui_kit::Action| {
+        bound_in(&keymap, keys, stack).map(|bound| {
+            bound
+                .first()
+                .is_some_and(|binding| binding.action().partial_eq(action))
+        })
+    };
+    assert!(runs("ctrl-f", &editor, &Search)?);
+    assert!(runs("ctrl-p", &editor, &QuickOpen)?);
+    // The terminal's own shortcuts still work there.
+    assert!(runs("ctrl-shift-f", &terminal, &FindInTerminal)?);
+    assert!(runs("ctrl-j", &terminal, &ToggleTerminal)?);
+    Ok(())
+}
+
+#[test]
+fn a_ctrl_letter_bound_in_the_terminal_stays_there() -> Result<(), Box<dyn std::error::Error>> {
+    let mut overrides = BTreeMap::new();
+    overrides.insert(
+        String::from("find_in_terminal"),
+        vec![String::from("cmd-f")],
+    );
+    assert!(!shell_keys(&overrides, KeyStyle::LinuxCtrl).contains(&String::from("ctrl-f")));
+    let cx = gpui_kit::TestAppContext::single();
+    let (bindings, _) =
+        cx.update(|cx| customizable_bindings(&overrides, &[], KeyStyle::LinuxCtrl, cx));
+    let keymap = Keymap::new(bindings);
+    let bound = bound_in(&keymap, "ctrl-f", &["Workspace", TERMINAL_CONTEXT])?;
+    assert!(
+        bound
+            .first()
+            .is_some_and(|binding| binding.action().partial_eq(&FindInTerminal))
+    );
+    Ok(())
 }

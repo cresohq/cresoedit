@@ -150,7 +150,7 @@ fn answer(
         .insert(local_formatter_key(&request.scope), choice);
     ws.persist_config_async(cx);
     ws.dismiss_modal(window, cx);
-    ws.set_info(answer_message(request.tool, request.kind, choice));
+    ws.set_held_info(answer_message(request.tool, request.kind, choice));
     // A save already went through unformatted: format and save again. A tab closed by Save &
     // Close is gone, and nothing is formatted.
     let retry = match trigger {

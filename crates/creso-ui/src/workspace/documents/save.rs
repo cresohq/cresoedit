@@ -436,7 +436,7 @@ impl CresoWorkspace {
 
         info!(path = %target_path.display(), "Saved document");
         let note = self.take_save_format_note(doc_id);
-        self.set_info(crate::workspace::formatting::saved_message(
+        self.set_format_info(crate::workspace::formatting::saved_message(
             &display_name,
             note.as_ref(),
         ));

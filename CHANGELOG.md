@@ -25,6 +25,8 @@ new version heading.
 
 - Formatting with Prettier no longer runs code from a project's Prettier config without asking, also when only the Prettier installed on your computer is available. A JavaScript or TypeScript config (such as `prettier.config.js` or `.prettierrc.mjs`), a config that lists plugins, or a shared config package now needs the same per-project permission as the project's own Prettier: **Allow** keeps using the project's config, **Don't Allow** formats without the project's Prettier settings. Plain JSON, YAML, and TOML configs work as before without a question.
 
+- After **Don't Allow** on the Prettier config question, the status bar now keeps showing "This project formats without its prettier config". Before, "Formatted with prettier" or "Saved: …" replaced it at once.
+
 - Restoring a file from **Local History** and undoing an agent turn now write the file like a normal save: the file keeps its Finder tags and other extended attributes, its owner and group (where allowed), and its other hard links, which before were cut off and kept the old content.
 
 - `cresoedit <files>` opens the files when CresoEdit starts and brings back your last session: the session's tabs come back and the files open on top of them, with the last one in front. Before, the restored tabs replaced them. A folder passed this way no longer opens in a window whose saved tabs are still loading.
@@ -57,6 +59,7 @@ new version heading.
 - New: **Environments** switch named sets of environment variables per project, such as Staging or Production, without editing each task. Create, duplicate, and edit them under **Settings → Environments** (name, color, variables, secret values that stay masked until you reveal them) or import a `.env` file; the file itself is never changed and nothing in it is run or expanded. Once a project has environments, the status bar shows the active one next to the Git branch: click it to switch, return to **None**, or create, import, and manage environments. Quick Open has the same choices under `>Environment`. Switching to an environment named Production asks first, and the status bar shows it in red. Only new terminals and tasks of that project use the active environment (a task's own variables still win); running processes keep theirs, and Git and formatters never see it. AI agents use it only when you turn on **AI agents** for that environment. Definitions are stored per project on your computer, not in the project; secret values are kept in a separate file only you can read. Right-click the status bar to hide the indicator without changing the selection.
 - Right-clicking in the terminal opens a menu with Copy, Paste, and Clear. Copy is available while text is selected, and Paste is greyed out in read-only output and in ended sessions. In programs that use the mouse themselves, such as `htop` or `vim` with mouse support, a right-click still goes to the program; Shift+right-click opens the menu there.
 - Clear (from the menu or `Cmd+K`) removes the output and scrollback of that tab without sending anything to the shell: the line you are typing stays at the top, and a running command keeps running and printing below it. Before, `Cmd+K` also sent `Ctrl+L` to whatever was running.
+- On Linux, Ctrl+F, Ctrl+P, Ctrl+T, and the other Ctrl+letter shortcuts now reach the shell in a focused terminal, as intended. Before, Ctrl+F opened the editor's Find bar and Ctrl+P opened Quick Open. This includes Ctrl+Q, which no longer quits CresoEdit while the terminal has focus. Find in Terminal stays on Ctrl+Shift+F.
 
 ### Remote Companion
 
@@ -72,6 +75,8 @@ new version heading.
 - On macOS, the Dock now shows the app icon you pick in the settings, including Impasto Sand. Before, after an update the Dock could keep showing the previous `</>` icon while the default icon was selected.
 - The Impasto app icons are now centered: the painted C sat too far to the left and a little high on its tile, and the tile itself was slightly off-center. This applies to every theme's icon, the Linux launcher icon, and the macOS app icon.
 - The new-chat buttons for Claude, Cursor, Codex, and the other agents in the Agent sidebar are now all the same size, and their icons are no longer cut off at the top and bottom. The Claude icon now sits on a dark tile like the others, and the Cursor mark is a little larger, so Cursor no longer looks smaller than Claude.
+- On Linux, greyed-out items in right-click menus (such as Copy with nothing selected) now look dimmed. Before, in themes such as Creso One Dark they looked exactly like the items you can click.
+- On Linux, long text in confirmation dialogs (Undo this message's changes, Reopen with Encoding) and the Actions panel's error line now wraps instead of being cut off at the right edge.
 
 ## 2.9.0
 

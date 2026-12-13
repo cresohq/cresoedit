@@ -156,8 +156,9 @@ fn styled_bindings(style: KeyStyle, keymap_preset: KeymapPreset, cx: &App) -> Ve
         }
         bindings.extend(load_binding(&key, binding.action, binding.context, cx));
     }
-    passthrough.extend(bindings);
-    passthrough
+    // After the bindings, so they win in the terminal (see [`customizable_bindings`]).
+    bindings.extend(passthrough);
+    bindings
 }
 
 /// Whether a resolved binding is a plain Ctrl+letter (or Ctrl+`\`) under
@@ -182,12 +183,19 @@ fn is_shell_key(resolved: &str, style: KeyStyle) -> bool {
 /// Global customizable shortcuts that the terminal passes to the shell instead (see
 /// [`is_shell_key`]), as resolved keys.
 fn shell_keys(overrides: &KeyOverrides, style: KeyStyle) -> Vec<String> {
+    // A key that a shortcut binds in the terminal itself stays with that shortcut.
+    let terminal_keys: Vec<String> = SHORTCUT_SPECS
+        .iter()
+        .filter(|spec| binding_contexts(spec, style).contains(&Some(TERMINAL_CONTEXT)))
+        .flat_map(|spec| effective_keys_in(spec, overrides, style))
+        .map(|key| resolve_binding(&key, style))
+        .collect();
     let mut keys: Vec<String> = SHORTCUT_SPECS
         .iter()
         .filter(|spec| spec.contexts.contains(&None) && !KEPT_IN_TERMINAL.contains(&spec.id))
         .flat_map(|spec| effective_keys_in(spec, overrides, style))
         .map(|key| resolve_binding(&key, style))
-        .filter(|key| is_shell_key(key, style))
+        .filter(|key| is_shell_key(key, style) && !terminal_keys.contains(key))
         .collect();
     keys.sort_unstable();
     keys.dedup();
@@ -329,21 +337,35 @@ fn apply_customizable_keybindings(
     previously_bound: &[BoundShortcutKey],
     cx: &mut App,
 ) -> Vec<BoundShortcutKey> {
-    let style = KeyStyle::current();
+    let (bindings, newly_bound) =
+        customizable_bindings(overrides, previously_bound, KeyStyle::current(), cx);
+    cx.bind_keys(bindings);
+    // Views read the labels without depending on them, so a change redraws every window.
+    if labels::set_overrides(overrides) {
+        cx.refresh_windows();
+    }
+    newly_bound
+}
+
+/// The bindings [`apply_customizable_keybindings`] adds under `style`, in keymap order, and the
+/// customizable keys they bind.
+///
+/// Order matters: of two bindings that match the same key in equally deep contexts, the later
+/// one wins, and a global binding matches as deep as the terminal's own context. So the terminal
+/// pass-through comes after the shortcuts, or `Ctrl+F` (Find in File) and `Ctrl+P` (Quick Open)
+/// would still fire in a focused terminal instead of reaching the shell.
+fn customizable_bindings(
+    overrides: &KeyOverrides,
+    previously_bound: &[BoundShortcutKey],
+    style: KeyStyle,
+    cx: &App,
+) -> (Vec<KeyBinding>, Vec<BoundShortcutKey>) {
     let mut bindings = Vec::new();
 
     for (old_key, ctx) in previously_bound {
         if let Some(binding) = load_binding(old_key, Box::new(NoAction), *ctx, cx) {
             bindings.push(binding);
         }
-    }
-    for key in shell_keys(overrides, style) {
-        bindings.extend(load_binding(
-            &key,
-            Box::new(NoAction),
-            Some(TERMINAL_CONTEXT),
-            cx,
-        ));
     }
     bindings.extend(prebound_bindings(overrides, style, cx));
 
@@ -358,6 +380,14 @@ fn apply_customizable_keybindings(
                 }
             }
         }
+    }
+    for key in shell_keys(overrides, style) {
+        bindings.extend(load_binding(
+            &key,
+            Box::new(NoAction),
+            Some(TERMINAL_CONTEXT),
+            cx,
+        ));
     }
     if preset::current() == KeymapPreset::Emacs {
         for key in emacs_shell_keys(overrides, style) {
@@ -374,13 +404,7 @@ fn apply_customizable_keybindings(
         let key = resolve_binding(binding.key, style);
         bindings.extend(load_binding(&key, binding.action, binding.context, cx));
     }
-
-    cx.bind_keys(bindings);
-    // Views read the labels without depending on them, so a change redraws every window.
-    if labels::set_overrides(overrides) {
-        cx.refresh_windows();
-    }
-    newly_bound
+    (bindings, newly_bound)
 }
 
 fn load_binding(

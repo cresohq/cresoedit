@@ -1,5 +1,6 @@
 //! Cached status bar. Workspace actions are forwarded only from input handlers.
 
+pub(super) mod hold;
 mod model;
 mod remote_badge;
 mod render;
@@ -19,6 +20,8 @@ pub(crate) struct WorkspaceStatus {
     pub(super) view: Entity<StatusBarView>,
     pub(super) title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
     pub(super) notice: Option<StatusNotice>,
+    /// Until when `notice` stays over format and save messages ([`hold`]).
+    pub(super) notice_held_until: Option<std::time::Instant>,
     pub(crate) badge: AgentStatusBadge,
 }
 
@@ -39,6 +42,7 @@ impl WorkspaceStatus {
             view,
             title_bar,
             notice,
+            notice_held_until: None,
             badge: AgentStatusBadge::Idle(0),
         }
     }

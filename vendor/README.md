@@ -136,6 +136,7 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 |---|---|
 | `src/elements/div.rs` (`paint_mouse_listeners`) | A press and its release no longer call `window.refresh()`. The pending press of an element with click or drag listeners is not painted, so it redraws nothing; a hover listener is told on release whether the pointer is still over it (what the refreshed frame's paint used to tell it). The pressed state (`clicked_state`) redraws only the element's own view and the retained subtrees around it (`ActiveRedraw`, the same invalidation a hover style uses), and only when the element has an `active` or `group_active` style. |
 | `Cargo.toml` (`gpui_macros`, `scheduler`) | `gpui-fast-macros` and `gpui-fast-scheduler` are required as `=0.1.20` instead of `^0.1.20`. The family is released in lockstep, and these two do not depend on `gpui-fast`, so a plain `cargo update` moved them to a newer release than the vendored core (#261). |
+| `src/window/prompts.rs` (`FallbackPromptRenderer`) | The title and detail of the drawn prompt (Linux confirm dialogs) wrap inside the card instead of running past its right edge (`min_w_0` on both text boxes; #286, #312). *Not proposed upstream.* |
 | `src/fast/splice.rs` (`forget_states_read_only_in_gaps`) | A view drawn from the last frame around nested views that are built again no longer keeps a scroll or list state as it was before, when only those nested views read it. It takes the state as they read it in this frame. A state the view read itself, or that a nested view that is copied read, is kept as before. |
 
 **Why:** a frame drawn after `window.refresh()` bypasses every retained view, so each press and
@@ -193,6 +194,7 @@ Files that differ from the published crate:
 | File | Change |
 |---|---|
 | `src/root.rs` (`press_tooltip_trigger`, `tooltip_press_listener`) | A press on an element with a managed tooltip (every `Button` with `.tooltip(…)`) records the pressed trigger without notifying `WindowState`. The listener that ends the press when the pointer leaves the trigger is always mounted and reads the pressed trigger itself, so neither the press nor its end re-renders anything. |
+| `src/menu/popup_menu.rs` (`render_item`, `DISABLED_ITEM_OPACITY`) | A disabled item (with its icon and key binding) is drawn at half opacity. Before, only its text took `muted_foreground`, which equals `foreground` in many themes (Creso One Dark), so disabled items in the drawn menus (the Linux context menus) looked enabled (#299, #300). *Not proposed upstream.* |
 
 **Why:** the notify re-rendered every view that reads the window state (views with an editor or
 an input, the Agent Dock, the editor panes) on every press of such a button (#155).

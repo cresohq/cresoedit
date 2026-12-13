@@ -1465,6 +1465,7 @@ impl PopupMenu {
                     }))
                 })
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .child(
                     h_flex()
                         .flex_row_dir(cx)
@@ -1506,6 +1507,7 @@ impl PopupMenu {
                     }))
                 })
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .danger(*danger)
                 .h(item_height)
                 .gap_x_1()
@@ -1577,6 +1579,7 @@ impl PopupMenu {
                 })
                 .selected(selected)
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .items_start()
                 .child(
                     h_flex()
@@ -1652,6 +1655,11 @@ struct RenderOptions {
     check_side: Side,
     radius: Pixels,
 }
+
+/// CresoEdit patch: how strongly a disabled item (and its icon and key binding) is drawn.
+/// `muted_foreground` alone equals `foreground` in many themes (e.g. Creso One Dark), so a
+/// disabled item looked exactly like an enabled one.
+const DISABLED_ITEM_OPACITY: f32 = 0.5;
 
 fn danger_text_color(danger: bool, disabled: bool, theme: &crate::Theme) -> Option<gpui::Hsla> {
     danger.then(|| {

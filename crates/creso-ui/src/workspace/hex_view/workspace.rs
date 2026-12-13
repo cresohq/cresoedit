@@ -153,6 +153,7 @@ pub(crate) fn show_binary_hint(ws: &mut CresoWorkspace, path: &Path) {
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
+    ws.status.notice_held_until = None;
     ws.status.notice = Some(StatusNotice {
         level: StatusLevel::HexHint,
         message: format!("“{name}” looks binary and cannot open as text."),
@@ -161,6 +162,7 @@ pub(crate) fn show_binary_hint(ws: &mut CresoWorkspace, path: &Path) {
 
 /// Hides the status bar notice (the binary file hint's Dismiss).
 pub(crate) fn dismiss_notice(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
+    ws.status.notice_held_until = None;
     if ws.status.notice.take().is_some() {
         cx.notify();
     }
@@ -172,6 +174,7 @@ pub(crate) fn show_extension(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    ws.status.notice_held_until = None;
     ws.status.notice = None;
     ws.open_filtered_extensions(EXTENSION_FILTER, window, cx);
 }
