@@ -4736,6 +4736,31 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.silent_replace_text = false;
     }
 
+    /// CresoEdit patch: applies `edits` (`(byte range in the current text,
+    /// replacement)`, disjoint) as one undo step, for a host view that edits
+    /// the text while the editor itself is not on screen (the CSV table).
+    pub fn apply_edits(
+        &mut self,
+        edits: &[(Range<usize>, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Never merged with typing before or after it.
+        self.undo_manager.set_pending_intent(EditIntent::Atomic);
+        self.replace_text_in_ranges(edits, window, cx);
+    }
+
+    /// CresoEdit patch: undoes the last change without the `Undo` action
+    /// reaching the editor (its host view has the focus).
+    pub fn undo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replay_history(true, window, cx);
+    }
+
+    /// CresoEdit patch: redoes the last undone change, like [`Self::undo_edit`].
+    pub fn redo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replay_history(false, window, cx);
+    }
+
     /// Apply a batch of edits as one atomic history transaction.
     ///
     /// `edits` are `(byte range in the current pre-edit document, replacement)`
@@ -9764,6 +9789,38 @@ mod tests {
                 // Redo reapplies the replacement.
                 state.redo(&Redo, window, cx);
                 assert_eq!(state.value(), "second");
+            });
+        });
+    }
+
+    /// CresoEdit patch: `apply_edits` records several edits as one undo step,
+    /// and `undo_edit` / `redo_edit` replay it without the actions.
+    #[gpui::test]
+    fn apply_edits_is_one_undo_step_and_replays_without_focus(cx: &mut TestAppContext) {
+        let input_view = InputView::build(cx, |state| state);
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.set_value("a,b,c", window, cx);
+                state.apply_edits(
+                    &[(0..1, "x".to_string()), (4..5, "\"z\"".to_string())],
+                    window,
+                    cx,
+                );
+                assert_eq!(state.value(), "x,b,\"z\"");
+                // A single insertion is its own step too, not merged like typing.
+                state.apply_edits(&[(1..1, "y".to_string())], window, cx);
+                state.apply_edits(&[(2..2, "y".to_string())], window, cx);
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "xy,b,\"z\"");
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "x,b,\"z\"");
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "a,b,c");
+                state.redo_edit(window, cx);
+                assert_eq!(state.value(), "x,b,\"z\"");
             });
         });
     }

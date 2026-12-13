@@ -8,6 +8,8 @@ mod package;
 #[cfg(all(test, unix))]
 mod paged_tests;
 #[cfg(all(test, unix))]
+mod tables_tests;
+#[cfg(all(test, unix))]
 mod tests;
 
 use std::fs::{self, File};
@@ -32,6 +34,8 @@ const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picke
 pub const COLOR_PICKER: &str = "creso.color-picker";
 /// Stable ID of the Hex Editor extension.
 pub const HEX_EDITOR: &str = "creso.hex-editor";
+/// Stable ID of the Creso Tables extension (CSV and TSV grid).
+pub const TABLES: &str = "creso.tables";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
@@ -65,6 +69,8 @@ pub enum AddonRuntime {
     PagedDocument(crate::paged_api::PagedDocumentTool),
     /// The built-in hex editor is turned on.
     HexEditor,
+    /// The built-in table view for delimited files is turned on.
+    Tables,
 }
 
 /// Installed packages and any individual package load errors.

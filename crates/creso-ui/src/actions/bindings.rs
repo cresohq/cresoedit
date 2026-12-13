@@ -51,7 +51,11 @@ pub(super) struct StyledBinding {
     pub(super) action: Box<dyn Action>,
 }
 
-fn styled(key: &'static str, action: impl Action, context: Option<&'static str>) -> StyledBinding {
+pub(super) fn styled(
+    key: &'static str,
+    action: impl Action,
+    context: Option<&'static str>,
+) -> StyledBinding {
     StyledBinding {
         key,
         context,
@@ -106,6 +110,7 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("m", VideoToggleMute, video),
     ];
     bindings.extend(hex_plain_bindings());
+    bindings.extend(super::table_bindings::plain_bindings());
     bindings
 }
 
@@ -180,6 +185,7 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
         styled("secondary-down", PdfLastPage, pdf),
     ];
     bindings.extend(hex_styled_bindings());
+    bindings.extend(super::table_bindings::styled_bindings(style, preset));
     match style {
         KeyStyle::Mac => bindings.extend(mac_layout_bindings()),
         KeyStyle::LinuxSuper => {

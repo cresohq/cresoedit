@@ -48,7 +48,7 @@ impl Package {
         if bytes.len() > manifest.kind.max_package() {
             return Err(AddonError::Size);
         }
-        if manifest.kind == AddonKind::HexEditor {
+        if matches!(manifest.kind, AddonKind::HexEditor | AddonKind::Tables) {
             // The editor is built in: the package only turns it on.
             return match payload {
                 None => Ok(Self {
@@ -56,7 +56,7 @@ impl Package {
                     payload: Vec::new(),
                 }),
                 Some(_) => Err(AddonError::Invalid(
-                    "a hex editor package holds only its manifest",
+                    "a built-in editor package holds only its manifest",
                 )),
             };
         }
@@ -107,6 +107,7 @@ impl Package {
                 crate::paged_api::PagedDocumentTool::new(binary()),
             )),
             AddonKind::HexEditor => Ok(AddonRuntime::HexEditor),
+            AddonKind::Tables => Ok(AddonRuntime::Tables),
         }
     }
 }

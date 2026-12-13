@@ -60,6 +60,7 @@ mod select_all_occurrences;
 mod selection_occurrences;
 pub(crate) mod sidebar;
 mod tab_selection;
+pub(crate) mod table_view;
 mod toasts;
 mod unsaved;
 pub(crate) mod video_view;
