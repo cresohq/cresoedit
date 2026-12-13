@@ -14,6 +14,7 @@ mod host_name;
 mod pilot;
 mod protocol;
 mod qr;
+mod routines;
 mod server;
 mod state;
 mod ws;
@@ -46,5 +47,6 @@ pub use protocol::{
     workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
+pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
 pub use state::RemoteBridge;

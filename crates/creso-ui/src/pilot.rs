@@ -16,9 +16,9 @@ pub(crate) mod project;
 pub(crate) mod remote;
 mod restore;
 mod retry;
-mod save_queue;
+pub(crate) mod save_queue;
 mod settings_render;
-mod thinking_menu;
+pub(crate) mod thinking_menu;
 mod view;
 mod view_archive;
 mod view_manual_tests;
@@ -35,8 +35,9 @@ pub(crate) use indicator::PilotIndicator;
 pub(crate) use models::ModelCatalog;
 pub(crate) use project::PilotProject;
 pub(crate) use restore::chat_cwd_restore;
-pub(crate) use settings_render::docs_button;
+pub(crate) use settings_render::{account_label, docs_button};
 pub(crate) use view::PilotView;
+pub(crate) use view_settings::block_reason;
 
 /// Pilot runners by project. Only contains projects whose Pilot view was opened.
 #[derive(Default)]

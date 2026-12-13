@@ -5,6 +5,7 @@ mod chat_detail;
 mod new_chat;
 mod origin;
 mod queue;
+mod routines;
 mod schedule;
 mod session;
 mod themes;
@@ -390,6 +391,10 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/git",
             get(handle_workspace_git),
         )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/routines",
+            get(routines::handle_routines),
+        )
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
@@ -654,6 +659,9 @@ mod origin_rest_tests;
 
 #[cfg(test)]
 mod queue_tests;
+
+#[cfg(test)]
+mod routines_tests;
 
 #[cfg(test)]
 mod schedule_tests;

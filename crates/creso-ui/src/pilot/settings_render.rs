@@ -623,7 +623,7 @@ impl PilotView {
 }
 
 /// `Work (me@example.com)` or just `Work`.
-fn account_label(label: &str, hint: Option<&str>) -> String {
+pub(crate) fn account_label(label: &str, hint: Option<&str>) -> String {
     hint.filter(|hint| !hint.trim().is_empty() && *hint != label)
         .map_or_else(|| label.to_owned(), |hint| format!("{label} ({hint})"))
 }

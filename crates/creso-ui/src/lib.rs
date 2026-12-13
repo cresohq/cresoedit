@@ -56,6 +56,7 @@ mod pull_requests;
 mod quick_open_query;
 mod remote_bridge;
 mod resize_handle;
+mod routines;
 mod search_panel;
 mod selectable_markdown;
 mod settings_modal;

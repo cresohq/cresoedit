@@ -170,6 +170,9 @@ export const api = {
   workspaceGit(workspaceId) {
     return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/git`);
   },
+  workspaceRoutines(workspaceId) {
+    return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/routines`);
+  },
 };
 
 /** How long a liveness probe may wait for any message before the socket counts as dead. */

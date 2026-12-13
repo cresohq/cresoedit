@@ -130,6 +130,18 @@ pub(crate) fn open_pilot_view(
     ws.agent_panel.update(cx, AgentPanelView::open_pilot);
 }
 
+/// Opens the fullscreen AI workspace on Routines (command palette, only while Routines is on).
+pub(crate) fn open_routines_view(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if !ws.agent_fullscreen_open {
+        ws.toggle_agent_fullscreen(window, cx);
+    }
+    ws.agent_panel.update(cx, AgentPanelView::open_routines);
+}
+
 /// The Open Creso Pilot shortcut: opens Creso Pilot like [`open_pilot_view`], or closes the
 /// fullscreen AI workspace when it already shows Pilot (like ⌘I).
 pub(crate) fn toggle_pilot_view(
@@ -166,6 +178,7 @@ pub(crate) fn follow_project_pilot(
     let stage_on_screen = ws.agent_fullscreen_open;
     ws.agent_panel.update(cx, |panel, cx| {
         panel.follow_project_pilot(project, stage_on_screen, cx);
+        panel.follow_project_routines(project, cx);
     });
 }
 

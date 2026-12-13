@@ -421,6 +421,13 @@ pub enum ServerEvent {
         /// Current Pilot overview.
         pilot: Box<crate::pilot::PilotStatusDto>,
     },
+    /// Routines of a workspace changed (`None` = Routines was turned off).
+    RoutinesUpdated {
+        /// Owning workspace ID.
+        workspace_id: String,
+        /// Current routines.
+        routines: Option<Vec<crate::routines::RoutineDto>>,
+    },
     /// Host setting change (e.g. `allow_approvals` toggled).
     HostSettingsUpdated {
         /// Whether remote approvals are permitted.

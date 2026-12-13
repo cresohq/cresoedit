@@ -1,5 +1,5 @@
-use super::agent_picker;
 use super::section::SettingsSection;
+use super::{agent_picker, routines};
 use crate::actions::shortcut_text;
 use crate::pilot::PilotHub;
 use crate::pull_requests::gh_status::SharedGhStatus;
@@ -67,6 +67,18 @@ impl CresoWorkspace {
                 "retry",
             ],
             |label| self.render_continue_after_usage_limit_setting_row(label, cx),
+        );
+        section.row(
+            "Routines",
+            &[
+                "routines",
+                "schedule",
+                "recurring",
+                "repeat",
+                "cron",
+                "daily",
+            ],
+            |label| routines::render_routines_setting_row(self, label, cx),
         );
         section.row(
             "Commit message agent",

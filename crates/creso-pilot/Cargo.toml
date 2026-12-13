@@ -13,6 +13,7 @@ workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
 creso-github.workspace = true
+jiff.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true
 sha2.workspace = true

@@ -2,7 +2,8 @@
 //!
 //! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `workflow.md` (an edited
 //! workflow prompt), `manual-tests.md`, `results.json`, `results-archive.json` (archived
-//! results), `github.json` (PR view preferences), and `worktrees/`.
+//! results), `github.json` (PR view preferences), `routines.json` and `routine-worktrees/` (see
+//! [`crate::routine`]), and `worktrees/`.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -344,7 +345,7 @@ impl PilotStore {
     }
 }
 
-fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -352,7 +353,7 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> 
     }
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
     write_atomic(path, &serde_json::to_vec_pretty(value)?)
 }
 

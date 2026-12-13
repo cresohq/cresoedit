@@ -13,6 +13,7 @@ pub(crate) struct PackAssets;
 gpui_kit::assets::icon_assets!(
     MinimalAssets,
     [
+        CalendarClock,
         ClipboardPaste,
         Clock,
         File,
@@ -22,8 +23,10 @@ gpui_kit::assets::icon_assets!(
         FolderOpen,
         FolderPlus,
         KeyRound,
+        ListClock,
         ListCollapse,
         ListTodo,
+        MessageSquare,
         NotebookPen,
         Package,
         Pencil,
