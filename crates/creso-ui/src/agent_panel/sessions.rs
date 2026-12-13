@@ -11,6 +11,7 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat};
+use crate::agent_registry::archive_restore::RESTORE_CANCELLED;
 use crate::agent_registry::{AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path};
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
@@ -484,6 +485,13 @@ impl CresoWorkspace {
         });
     }
 
+    /// Stops restoring an archived chat; it stays archived and its agent is closed.
+    pub(crate) fn cancel_archive_restore(&self, chat_id: &str, cx: &mut Context<'_, Self>) {
+        let cwd = self.bound_agent_cwd(cx);
+        AgentRegistry::cancel_archive_restore(&cwd, chat_id, cx);
+        cx.notify();
+    }
+
     fn finish_restoring_archived_chat(
         &mut self,
         result: Result<String, String>,
@@ -507,6 +515,7 @@ impl CresoWorkspace {
                 }
                 self.focus_agent_prompt_input(window, cx);
             }
+            Err(err) if err == RESTORE_CANCELLED => {}
             Err(err) => {
                 self.set_error(err.clone());
                 if err.contains("CLI is not installed") {

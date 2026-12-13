@@ -10,11 +10,14 @@ use creso_agents::{AgentError, ArchivedChat, LocalSessionId, StoredChat};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, Window, div, px};
+use gpui_kit::{
+    Context, Div, FontWeight, ParentElement, Styled, Window, div, prelude::FluentBuilder as _, px,
+};
 
 use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
 use super::{AgentPanelView, AgentSessionState};
+use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
 
 /// Session id of the preview, outside the ids the hub and dormant chats use, so actions that
@@ -56,7 +59,6 @@ impl AgentPanelView {
         let restoring = self
             .runtime(cx)
             .is_some_and(|runtime| runtime.restoring_chats.contains(&entry.id));
-        let chat_id = entry.id.clone();
         let header = div()
             .flex()
             .flex_row()
@@ -94,35 +96,7 @@ impl AgentPanelView {
                             )),
                     ),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_shrink_0()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        Button::new("archive-preview-restore")
-                            .xsmall()
-                            .primary()
-                            .label(if restoring { "Restoring…" } else { "Restore" })
-                            .tooltip("Restore this chat and continue it")
-                            .disabled(restoring)
-                            .on_click(self.workspace_listener(move |ws, _, window, cx| {
-                                ws.restore_archived_chat(&chat_id, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("archive-preview-close")
-                            .xsmall()
-                            .ghost()
-                            .icon(Icon::new(LucideIcon::X).xsmall())
-                            .tooltip("Close")
-                            .on_click(cx.listener(|panel, _, _, cx| {
-                                panel.close_archive_preview(cx);
-                            })),
-                    ),
-            );
+            .child(self.render_archive_preview_actions(entry, restoring, cx));
         div()
             .flex()
             .flex_col()
@@ -133,6 +107,66 @@ impl AgentPanelView {
             .child(header)
             // The timeline view renders the preview while one is open.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()))
+            .children(
+                restoring
+                    .then(|| self.render_restore_prompt(&entry.id, cx))
+                    .flatten(),
+            )
+    }
+
+    /// Restore, Stop (once the restore's agent runs), and Close for the preview's header.
+    fn render_archive_preview_actions(
+        &self,
+        entry: &ArchivedChat,
+        restoring: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let chat_id = entry.id.clone();
+        let stoppable = restoring
+            && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
+                cx.try_global::<AgentRegistry>()
+                    .is_some_and(|reg| reg.is_archive_connecting(cwd, &entry.id))
+            });
+        div()
+            .flex()
+            .flex_row()
+            .flex_shrink_0()
+            .items_center()
+            .gap_1()
+            .child(
+                Button::new("archive-preview-restore")
+                    .xsmall()
+                    .primary()
+                    .label(if restoring { "Restoring…" } else { "Restore" })
+                    .tooltip("Restore this chat and continue it")
+                    .disabled(restoring)
+                    .on_click(self.workspace_listener(move |ws, _, window, cx| {
+                        ws.restore_archived_chat(&chat_id, window, cx);
+                    })),
+            )
+            .when(stoppable, |buttons| {
+                let chat_id = entry.id.clone();
+                buttons.child(
+                    Button::new("archive-preview-stop-restore")
+                        .xsmall()
+                        .ghost()
+                        .label("Stop")
+                        .tooltip("Stop restoring; the chat stays archived")
+                        .on_click(self.workspace_listener(move |ws, _, _, cx| {
+                            ws.cancel_archive_restore(&chat_id, cx);
+                        })),
+                )
+            })
+            .child(
+                Button::new("archive-preview-close")
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::X).xsmall())
+                    .tooltip("Close")
+                    .on_click(cx.listener(|panel, _, _, cx| {
+                        panel.close_archive_preview(cx);
+                    })),
+            )
     }
 }
 
