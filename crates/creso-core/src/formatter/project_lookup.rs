@@ -14,7 +14,7 @@ pub(super) enum JsFormatter {
 
 const BIOME_CONFIGS: [&str; 2] = ["biome.json", "biome.jsonc"];
 
-const PRETTIER_CONFIGS: [&str; 18] = [
+pub(super) const PRETTIER_CONFIGS: [&str; 18] = [
     ".prettierrc",
     ".prettierrc.json",
     ".prettierrc.json5",
@@ -149,11 +149,11 @@ pub(super) fn find_local_prettier(
     })
 }
 
-fn any_file(dir: &Path, names: &[&str]) -> bool {
+pub(super) fn any_file(dir: &Path, names: &[&str]) -> bool {
     names.iter().any(|name| dir.join(name).is_file())
 }
 
-fn package_json_has_prettier(dir: &Path) -> bool {
+pub(super) fn package_json_has_prettier(dir: &Path) -> bool {
     fs::read_to_string(dir.join("package.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())

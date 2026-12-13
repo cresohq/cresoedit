@@ -13,11 +13,13 @@ use command::{default_tool, formatter_command};
 
 mod command;
 pub mod install;
+mod prettier_config;
 mod project_lookup;
 mod trust;
 
 pub use trust::{
-    LocalFormatterChoice, LocalFormatterChoices, local_formatter_choice, local_formatter_key,
+    LocalFormatterChoice, LocalFormatterChoices, ProjectCode, local_formatter_choice,
+    local_formatter_key,
 };
 
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -33,18 +35,21 @@ pub enum FormatError {
     /// The formatter executable could not be found.
     #[error("{0} not found. Install it to format this file.")]
     MissingTool(&'static str),
-    /// The project has its own copy of the formatter, and the user has not decided yet whether
-    /// it may run (see [`LocalFormatterChoice`]).
+    /// The project has its own copy of the formatter or a formatter config that runs code, and
+    /// the user has not decided yet whether it may run (see [`LocalFormatterChoice`]).
     #[error(
-        "This project's own {tool} ({}) needs your permission: run Format Document in its file to \
-         allow or deny it",
-        binary.display()
+        "This project's {} ({}) needs your permission: run Format Document in its file to allow \
+         or deny it",
+        kind.label(tool),
+        path.display()
     )]
     LocalToolNotAllowed {
         /// Name of the formatter executable.
         tool: &'static str,
-        /// The project's executable.
-        binary: PathBuf,
+        /// Whether the project's executable or its config needs the permission.
+        kind: ProjectCode,
+        /// The project's executable or config file.
+        path: PathBuf,
         /// The folder the choice is stored for (see [`local_formatter_key`]).
         scope: PathBuf,
     },
@@ -87,7 +92,9 @@ pub struct FormattedText {
 ///
 /// A formatter that belongs to the project (`node_modules/.bin/prettier`) runs only when
 /// `local_tools` allows it for that project; denied projects use the installed formatter, and
-/// projects without a choice fail with [`FormatError::LocalToolNotAllowed`].
+/// projects without a choice fail with [`FormatError::LocalToolNotAllowed`]. The same choice
+/// covers a Prettier config that runs code (see [`ProjectCode::Config`]): denied projects format
+/// with `--no-config`.
 ///
 /// Run this on a background thread because it waits for an external process.
 ///

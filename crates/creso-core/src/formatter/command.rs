@@ -5,8 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::prettier_config::{ExecutableConfig, find_executable_prettier_config};
 use super::project_lookup::{JsFormatter, LocalTool, find_local_prettier, js_formatter};
-use super::{FormatError, LocalFormatterChoice, LocalFormatterChoices, local_formatter_choice};
+use super::{
+    FormatError, LocalFormatterChoice, LocalFormatterChoices, ProjectCode, local_formatter_choice,
+};
 use crate::LanguageId;
 
 /// The formatter used for `language` when the project does not pick another one.
@@ -36,7 +39,8 @@ pub(super) const fn default_tool(language: LanguageId) -> Option<&'static str> {
 ///
 /// `directory` is the folder the formatter runs in (the file's folder, else the project root).
 /// Project lookups (Rust edition, Biome/Prettier config, local Prettier) walk up from there.
-/// A local Prettier runs only when `local_tools` allows it (see [`program`]).
+/// A local Prettier runs only when `local_tools` allows it (see [`program`]), and Prettier loads
+/// a project config that runs code only then, too (see [`skips_config`]).
 pub(super) fn formatter_command(
     language: LanguageId,
     path: Option<&Path>,
@@ -93,6 +97,10 @@ pub(super) fn formatter_command(
             command.args(["format", "--stdin-file-path"]).arg(&filename);
         }
         "prettier" => {
+            let config = find_executable_prettier_config(directory, project_root);
+            if skips_config(tool, config, local_tools)? {
+                command.arg("--no-config");
+            }
             command.arg("--stdin-filepath").arg(&filename);
         }
         "clang-format" => {
@@ -119,12 +127,42 @@ fn program(
     let Some(LocalTool { binary, scope }) = local else {
         return Ok(PathBuf::from(tool));
     };
+    let allowed = is_allowed(tool, ProjectCode::Binary, &binary, scope, local_tools)?;
+    Ok(if allowed { binary } else { PathBuf::from(tool) })
+}
+
+/// Whether Prettier must ignore project configs (`--no-config`): the project has a config that
+/// runs code, and the user denied it. Any Prettier, also the installed one, would run it.
+///
+/// # Errors
+///
+/// [`FormatError::LocalToolNotAllowed`] when the user has not decided about the project.
+fn skips_config(
+    tool: &'static str,
+    config: Option<ExecutableConfig>,
+    local_tools: &LocalFormatterChoices,
+) -> Result<bool, FormatError> {
+    let Some(ExecutableConfig { file, scope }) = config else {
+        return Ok(false);
+    };
+    is_allowed(tool, ProjectCode::Config, &file, scope, local_tools).map(|allowed| !allowed)
+}
+
+/// The stored choice about the project code at `path` for the project folder `scope`.
+fn is_allowed(
+    tool: &'static str,
+    kind: ProjectCode,
+    path: &Path,
+    scope: PathBuf,
+    local_tools: &LocalFormatterChoices,
+) -> Result<bool, FormatError> {
     match local_formatter_choice(local_tools, &scope) {
-        Some(LocalFormatterChoice::Allow) => Ok(binary),
-        Some(LocalFormatterChoice::Deny) => Ok(PathBuf::from(tool)),
+        Some(LocalFormatterChoice::Allow) => Ok(true),
+        Some(LocalFormatterChoice::Deny) => Ok(false),
         None => Err(FormatError::LocalToolNotAllowed {
             tool,
-            binary,
+            kind,
+            path: path.to_path_buf(),
             scope,
         }),
     }

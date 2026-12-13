@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+### Editor
+
+- Formatting with Prettier no longer runs code from a project's Prettier config without asking, also when only the Prettier installed on your computer is available. A JavaScript or TypeScript config (such as `prettier.config.js` or `.prettierrc.mjs`), a config that lists plugins, or a shared config package now needs the same per-project permission as the project's own Prettier: **Allow** keeps using the project's config, **Don't Allow** formats without the project's Prettier settings. Plain JSON, YAML, and TOML configs work as before without a question.
+
 ### Extensions
 
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.

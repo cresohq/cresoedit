@@ -1,7 +1,7 @@
 use std::io;
 
 use creso_core::LanguageId;
-use creso_core::formatter::FormatError;
+use creso_core::formatter::{FormatError, ProjectCode};
 
 use super::{
     FormatMessage, FormatProblem, FormatResult, FormatTrigger, InstallPrompt, SaveFormatNotes,
@@ -286,7 +286,8 @@ fn dont_show_again_silences_only_format_on_save_for_that_tool() {
 fn an_undecided_project_formatter_asks_and_saves_without_formatting() {
     let error = FormatError::LocalToolNotAllowed {
         tool: "prettier",
-        binary: "/clone/node_modules/.bin/prettier".into(),
+        kind: ProjectCode::Binary,
+        path: "/clone/node_modules/.bin/prettier".into(),
         scope: "/clone".into(),
     };
     let problem = FormatProblem::from_error(&error, "biome");
