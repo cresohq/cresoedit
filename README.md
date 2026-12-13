@@ -181,6 +181,16 @@ The online catalog is signed. Native extensions run with your user permissions. 
 
 CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GPU. Project indexing, text search, and Git operations run in the background so you can keep editing. Fixes we make to the UI stack go back upstream to [gpui-kit](https://github.com/longbridge/gpui-kit) and [gpui-fast](https://github.com/longbridge/gpui-fast).
 
+Compared with Zed and VS Code on the same Linux desktop and project (Intel Core Ultra 9 285K, warm start, median of three launches):
+
+| Editor | Code on screen | Memory after 14 s |
+| --- | ---: | ---: |
+| CresoEdit 2.9.0 | 0.29 s | 128 MiB |
+| Zed (stable, Dec 2026) | 0.27 s | 246 MiB |
+| VS Code 1.150 | 0.99 s | 1,228 MiB |
+
+Memory is the proportional set size of every process the editor started. Zed ran without language servers and VS Code without extensions. Video, method, and what is still slow: [Half the RAM of Zed](https://edit.creso.dev/blog/editor-race-linux/).
+
 Release builds are checked against fixed budgets with `./scripts/bench.sh --check-budgets`:
 
 | Release budget | Limit |
