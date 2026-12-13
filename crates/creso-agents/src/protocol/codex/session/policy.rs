@@ -20,7 +20,7 @@ pub(super) fn codex_thread_start_params(cwd: &Path, oneshot_text: bool, unattend
         return codex_oneshot_thread_start_params(cwd);
     }
     json!({
-        "cwd": cwd.display().to_string(),
+        "cwd": crate::remote::protocol_cwd(cwd),
         "approvalPolicy": codex_approval_policy(false, unattended),
         "sandbox": if unattended { "danger-full-access" } else { "workspace-write" },
     })
@@ -29,14 +29,14 @@ pub(super) fn codex_thread_start_params(cwd: &Path, oneshot_text: bool, unattend
 /// `config/read` parameters for `cwd`. The path goes out as a (lossy) string: serializing a
 /// non-UTF-8 `Path` inside `json!` would panic.
 pub(super) fn codex_config_read_params(cwd: &Path) -> Value {
-    json!({ "cwd": cwd.display().to_string(), "includeLayers": false })
+    json!({ "cwd": crate::remote::protocol_cwd(cwd), "includeLayers": false })
 }
 
 /// Read-only, tool-disabled thread for oneshot turns (commit messages, inline edits); mirrors
 /// title generation. The prompt names the task, so the instructions stay generic.
 pub(super) fn codex_oneshot_thread_start_params(cwd: &Path) -> Value {
     json!({
-        "cwd": cwd.display().to_string(),
+        "cwd": crate::remote::protocol_cwd(cwd),
         "ephemeral": true,
         "approvalPolicy": codex_approval_policy(true, false),
         "sandbox": "read-only",
@@ -82,7 +82,7 @@ pub(super) fn codex_sandbox_policy(
     }
     json!({
         "type": "workspaceWrite",
-        "writableRoots": [cwd.display().to_string()],
+        "writableRoots": [crate::remote::protocol_cwd(cwd)],
         "networkAccess": network_access,
     })
 }

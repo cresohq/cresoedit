@@ -225,14 +225,20 @@ impl Document {
         path: PathBuf,
         encoding: OpenEncoding,
     ) -> Result<Self, CoreError> {
+        let remote = creso_ssh::is_remote(&path);
         match FileKind::from_path(&path) {
+            FileKind::Text => {}
+            _ if remote => return Err(CoreError::Io(remote_preview_unsupported())),
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Video => return Self::from_video_file(id, path),
-            FileKind::Text => {}
         }
 
-        let bytes = fs::read(&path)?;
+        let bytes = if remote {
+            creso_ssh::ops::read(&path)?
+        } else {
+            fs::read(&path)?
+        };
         let byte_size = u64::try_from(bytes.len()).unwrap_or(0);
         let decoded = encoding.decode(bytes)?;
         let language = LanguageId::from_path(&path);
@@ -385,6 +391,7 @@ impl Document {
         let canonical = self
             .path
             .as_deref()
+            .filter(|path| !creso_ssh::is_remote(path))
             .and_then(|path| path.canonicalize().ok());
         self.set_canonical_path(canonical);
     }
@@ -617,5 +624,15 @@ impl Document {
     }
 }
 
+/// Images, PDFs, and videos on SSH hosts open as files only once they can be streamed.
+fn remote_preview_unsupported() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "images, PDFs, and videos cannot be previewed over SSH yet",
+    )
+}
+
+#[cfg(test)]
+mod remote_tests;
 #[cfg(test)]
 mod tests;

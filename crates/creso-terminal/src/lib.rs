@@ -9,6 +9,7 @@ pub mod error;
 pub mod mouse;
 pub mod paste;
 mod reflow;
+mod remote;
 pub mod search;
 pub mod session;
 pub mod snapshot;

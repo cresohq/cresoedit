@@ -120,6 +120,7 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("edit_with_agent", "secondary-shift-i"),
     ("command_search", ""),
     ("focus_other_pane", ""),
+    ("connect_ssh_host", ""),
     ("move_left", "left"),
     ("move_right", "right"),
     ("move_up", "up"),

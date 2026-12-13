@@ -53,10 +53,11 @@ pub(crate) fn forget(opened: &HashSet<PathBuf>, cx: &mut App) {
         .retain(|path| !opened.contains(path));
 }
 
-/// Whether `path` can open as a tab: a file, or one of the `new` files.
+/// Whether `path` can open as a tab: a file, one of the `new` files, or a file on an SSH host
+/// (checked when it opens, once the host is connected).
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub(crate) fn is_openable(path: &Path, new: &HashSet<PathBuf>) -> bool {
-    new.contains(path) || path.is_file()
+    new.contains(path) || creso_ssh::is_remote(path) || path.is_file()
 }
 
 /// Loads the tab for `path`: the file, or an empty document when it is one of the `new` files
@@ -96,6 +97,9 @@ mod tests {
         assert!(!is_openable(&missing, &HashSet::new()));
         assert!(is_openable(&missing, &new));
         assert!(!is_openable(temp.path(), &new));
+        // Remote tabs are checked by the host once it is connected.
+        let remote = creso_ssh::encode("devbox", "/srv/app/main.rs");
+        assert!(is_openable(&remote, &HashSet::new()));
 
         assert_eq!(load(existing, &new)?.text(), "text");
         let created = load(missing.clone(), &new)?;

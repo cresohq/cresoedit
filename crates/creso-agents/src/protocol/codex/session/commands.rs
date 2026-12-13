@@ -70,7 +70,8 @@ impl CodexCommands {
         force_reload: bool,
         event_tx: &Sender<AgentEvent>,
     ) {
-        let params = json!({ "cwds": [cwd.display().to_string()], "forceReload": force_reload });
+        let params =
+            json!({ "cwds": [crate::remote::protocol_cwd(cwd)], "forceReload": force_reload });
         let skills = match rpc.call("skills/list", &params, SKILLS_TIMEOUT) {
             Ok(value) => parse_skills(&value),
             Err(err) => {

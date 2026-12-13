@@ -35,6 +35,9 @@ pub fn scan_project_files(
     max_entries: usize,
     respect_gitignore: bool,
 ) -> Vec<ProjectFile> {
+    if creso_ssh::is_remote(root) {
+        return scan_remote_project_files(root, max_entries, respect_gitignore);
+    }
     let mut files = Vec::new();
     let mut seen_relative = HashSet::new();
 
@@ -94,6 +97,37 @@ pub fn scan_project_files(
         });
     }
 
+    sorted(files)
+}
+
+/// Lists the files of a project on an SSH host (`git ls-files` there, or `find`).
+fn scan_remote_project_files(
+    root: &Path,
+    max_entries: usize,
+    respect_gitignore: bool,
+) -> Vec<ProjectFile> {
+    let listed = match creso_ssh::ops::list_files(root, max_entries, respect_gitignore) {
+        Ok(listed) => listed,
+        Err(err) => {
+            debug!(path = %root.display(), %err, "Remote Quick Open listing failed");
+            return Vec::new();
+        }
+    };
+    let files = listed
+        .into_iter()
+        .filter_map(|full_path| {
+            let relative_path = full_path
+                .strip_prefix(root)
+                .ok()?
+                .to_string_lossy()
+                .into_owned();
+            (!path_has_always_skipped_component(Path::new(&relative_path))).then(|| ProjectFile {
+                language: LanguageId::from_path(&full_path),
+                full_path,
+                relative_path,
+            })
+        })
+        .collect();
     sorted(files)
 }
 

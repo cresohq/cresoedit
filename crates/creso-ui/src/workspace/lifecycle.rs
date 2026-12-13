@@ -162,7 +162,9 @@ impl CresoWorkspace {
                             reason = "runs on the background executor"
                         )]
                         async move {
-                            let project_ok = project_root.is_dir();
+                            // A remote project comes back through the connect dialog.
+                            let project_ok =
+                                creso_ssh::is_remote(&project_root) || project_root.is_dir();
                             keep_openable(&mut restore, &new);
                             (project_ok.then_some(project_root), restore)
                         },

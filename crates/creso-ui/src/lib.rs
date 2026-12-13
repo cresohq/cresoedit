@@ -66,6 +66,7 @@ mod sidebar;
 mod snippets;
 mod speech_models;
 mod split_view;
+mod ssh_remote;
 mod sticky_scroll;
 mod symbol_navigation;
 mod tasks;

@@ -49,7 +49,7 @@ pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<ProbedModel
     initialize(rpc, &json!({}), PROBE_TIMEOUT)?;
     let session = rpc.call(
         "session/new",
-        &json!({ "cwd": cwd.display().to_string(), "mcpServers": [] }),
+        &json!({ "cwd": crate::remote::protocol_cwd(cwd), "mcpServers": [] }),
         PROBE_TIMEOUT,
     )?;
     let options = parse_acp_config_options(&session);

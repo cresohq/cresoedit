@@ -52,6 +52,9 @@ impl ProjectTask {
         else {
             return project_root.to_path_buf();
         };
+        if let Some(remote) = creso_ssh::RemotePath::parse(project_root) {
+            return remote_cwd(remote, raw);
+        }
         if let Some(rest) = raw.strip_prefix("~/")
             && let Some(home) = dirs::home_dir()
         {
@@ -63,6 +66,25 @@ impl ProjectTask {
         } else {
             project_root.join(path)
         }
+    }
+}
+
+/// A task folder on the host of a remote project: `~/` is the remote home folder (known once
+/// connected) and absolute paths are paths on the host.
+fn remote_cwd(root: creso_ssh::RemotePath<'_>, raw: &str) -> PathBuf {
+    let project = creso_ssh::encode(root.host(), root.path());
+    if let Some(rest) = raw.strip_prefix("~/") {
+        let home = creso_ssh::registry::get(root.host()).map(|c| c.info().home);
+        return home
+            .filter(|home| home.starts_with('/'))
+            .map_or(project, |home| {
+                creso_ssh::encode(root.host(), &home).join(rest)
+            });
+    }
+    if raw.starts_with('/') {
+        creso_ssh::encode(root.host(), raw)
+    } else {
+        project.join(raw)
     }
 }
 
@@ -142,6 +164,13 @@ pub fn empty_tasks_file() -> String {
 ///
 /// Returns [`TaskError`] if the file exists but cannot be read or parsed.
 pub fn load_tasks(project_root: &Path) -> Result<Vec<ProjectTask>, TaskError> {
+    if creso_ssh::is_remote(project_root) {
+        return match creso_ssh::ops::read(&tasks_file_path(project_root)) {
+            Ok(bytes) => parse_tasks(&String::from_utf8_lossy(&bytes)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(err) => Err(err.into()),
+        };
+    }
     match fs::read_to_string(tasks_file_path(project_root)) {
         Ok(text) => parse_tasks(&text),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -157,6 +186,11 @@ pub fn load_tasks(project_root: &Path) -> Result<Vec<ProjectTask>, TaskError> {
 pub fn save_tasks(project_root: &Path, tasks: &[ProjectTask]) -> Result<(), TaskError> {
     validate_tasks(tasks)?;
     let path = tasks_file_path(project_root);
+    if creso_ssh::is_remote(&path) {
+        create_remote_parent(&path)?;
+        creso_ssh::ops::write(&path, serialize_tasks(tasks)?.as_bytes())?;
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -172,6 +206,13 @@ pub fn save_tasks(project_root: &Path, tasks: &[ProjectTask]) -> Result<(), Task
 /// Returns [`TaskError::Io`] if the directory or file cannot be created.
 pub fn ensure_tasks_file(project_root: &Path) -> Result<PathBuf, TaskError> {
     let path = tasks_file_path(project_root);
+    if creso_ssh::is_remote(&path) {
+        if !creso_ssh::ops::exists(&path)? {
+            create_remote_parent(&path)?;
+            creso_ssh::ops::write(&path, empty_tasks_file().as_bytes())?;
+        }
+        return Ok(path);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -187,6 +228,14 @@ pub fn ensure_tasks_file(project_root: &Path) -> Result<PathBuf, TaskError> {
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(path),
         Err(err) => Err(err.into()),
     }
+}
+
+/// Creates the `.cresoedit` folder of a remote tasks file on its host.
+fn create_remote_parent(path: &Path) -> Result<(), TaskError> {
+    if let Some(parent) = path.parent() {
+        creso_ssh::ops::apply_entry_op(creso_ssh::ops::RemoteEntryOp::CreateDirAll(parent))?;
+    }
+    Ok(())
 }
 
 /// Validates a whole task list (each task and name uniqueness).

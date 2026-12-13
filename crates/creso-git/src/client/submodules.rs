@@ -47,6 +47,10 @@ impl GitRepo {
                 candidates.insert(normalized);
             }
         }
+        if creso_ssh::is_remote(&current.root) {
+            // Submodules of remote repositories are not discovered yet.
+            return;
+        }
         if current.root.join(".gitmodules").is_file()
             && let Ok(stdout) = current.run_git(&[
                 "config",

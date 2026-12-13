@@ -7,6 +7,7 @@ mod history;
 mod inside_repo;
 mod merge;
 mod numstat;
+mod remote;
 mod stash;
 mod status;
 mod submodules;
@@ -50,6 +51,12 @@ fn new_git_command() -> Command {
     command
 }
 
+/// Runs a fully built `git` command without input, on the SSH host for remote repositories,
+/// and collects its output.
+fn git_output(command: Command) -> Result<std::process::Output, GitError> {
+    Ok(remote::prepare(command)?.stdin(Stdio::null()).output()?)
+}
+
 /// Handle to a discovered Git repository working tree.
 #[derive(Debug, Clone)]
 pub struct GitRepo {
@@ -67,12 +74,12 @@ impl GitRepo {
     ///
     /// Returns [`GitError::NotARepository`] if `path` is not inside a Git working tree.
     pub fn discover(path: &Path) -> Result<Self, GitError> {
-        let output = new_git_command()
+        let mut command = new_git_command();
+        command
             .arg("-C")
             .arg(path)
-            .stdin(Stdio::null())
-            .args(["rev-parse", "--show-toplevel"])
-            .output()?;
+            .args(["rev-parse", "--show-toplevel"]);
+        let output = git_output(command)?;
 
         if !output.status.success() {
             return Err(GitError::NotARepository(path.to_path_buf()));
@@ -82,8 +89,13 @@ impl GitRepo {
         if raw.is_empty() {
             return Err(GitError::NotARepository(path.to_path_buf()));
         }
-        let root_path = PathBuf::from(raw);
-        let canonical = root_path.canonicalize().unwrap_or(root_path);
+        // The host prints its own absolute path; keep the remote form.
+        let canonical = if let Some(host) = creso_ssh::host_of(path) {
+            creso_ssh::encode(host, &raw)
+        } else {
+            let root_path = PathBuf::from(raw);
+            root_path.canonicalize().unwrap_or(root_path)
+        };
         Ok(Self {
             root: canonical,
             cancel: None,
@@ -117,9 +129,13 @@ impl GitRepo {
 
     /// Converts an absolute file path inside this repo into a Git-relative path.
     pub fn relative_path(&self, absolute: &Path) -> Option<String> {
-        let canonical = absolute
-            .canonicalize()
-            .unwrap_or_else(|_| absolute.to_path_buf());
+        let canonical = if creso_ssh::is_remote(absolute) {
+            absolute.to_path_buf()
+        } else {
+            absolute
+                .canonicalize()
+                .unwrap_or_else(|_| absolute.to_path_buf())
+        };
         canonical
             .strip_prefix(&self.root)
             .ok()
@@ -161,7 +177,9 @@ impl GitRepo {
     }
 
     /// Builds a `git` command for `self.root` that never waits on a terminal or an editor.
-    fn base_command(&self, args: &[&str]) -> Command {
+    ///
+    /// For a repository on an SSH host, the command runs `git` there.
+    fn base_command(&self, args: &[&str]) -> Result<remote::GitCommand, GitError> {
         let mut command = new_git_command();
         // Keep machine-readable tracking messages stable and never block waiting on a terminal.
         command
@@ -176,13 +194,13 @@ impl GitRepo {
             .env_remove("GIT_NOGLOB_PATHSPECS")
             .env_remove("GIT_ICASE_PATHSPECS")
             .args(args);
-        command
+        remote::prepare(command)
     }
 
     /// Runs a single Git invocation inside `self.root` without retries.
     fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git");
-        let output = self.base_command(args).stdin(Stdio::null()).output()?;
+        let output = self.base_command(args)?.stdin(Stdio::null()).output()?;
 
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -196,8 +214,9 @@ impl GitRepo {
     /// Runs a Git command with `stdin` piped as the process standard input.
     fn run_git_stdin(&self, args: &[&str], stdin: &[u8]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git (stdin)");
-        let mut child = self
-            .base_command(args)
+        // Bound to a name: a remote command holds its connection slot until Git ends.
+        let mut command = self.base_command(args)?;
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -218,12 +237,12 @@ impl GitRepo {
 
     /// Reads a single Git config value, returning an empty string when the key is unset.
     fn config_value(&self, key: &str) -> Result<String, GitError> {
-        let output = new_git_command()
+        let mut command = new_git_command();
+        command
             .arg("-C")
             .arg(&self.root)
-            .stdin(Stdio::null())
-            .args(["config", "--get", key])
-            .output()?;
+            .args(["config", "--get", key]);
+        let output = git_output(command)?;
         if !output.status.success() {
             return Ok(String::new());
         }

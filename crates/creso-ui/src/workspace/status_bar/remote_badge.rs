@@ -1,0 +1,55 @@
+//! The SSH host badge of a remote project.
+
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::{
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, div,
+};
+
+use super::StatusBarView;
+use crate::workspace::remote_project::RemoteStatus;
+
+impl StatusBarView {
+    /// `SSH: user@host`; on a danger background with "disconnected" when the connection is
+    /// down, where a click reconnects.
+    pub(super) fn render_remote_badge(
+        &self,
+        remote: &RemoteStatus,
+        cx: &gpui_kit::Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let hover_surface = theme.secondary_hover;
+        let badge = div()
+            .id("status-ssh-host")
+            .flex_shrink_0()
+            .whitespace_nowrap()
+            .px_1p5()
+            .rounded_sm();
+        if remote.connected {
+            let tip = SharedString::from(format!(
+                "Remote project over SSH as {}. Terminals, tasks, Git, search, and agents run \
+                 on this host.",
+                remote.identity
+            ));
+            badge
+                .text_color(theme.foreground)
+                .hover(move |s| s.bg(hover_surface))
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .child(format!("SSH: {}", remote.identity))
+        } else {
+            badge
+                .cursor_pointer()
+                .bg(theme.danger)
+                .text_color(theme.danger_foreground)
+                .tooltip(|window, cx| {
+                    Tooltip::new("The SSH connection is down. Click to reconnect.")
+                        .build(window, cx)
+                })
+                .on_click(self.listener(|ws, _, window, cx| {
+                    crate::workspace::remote_project::reconnect_remote_project(ws, window, cx);
+                }))
+                .child(format!("SSH: {} (disconnected)", remote.host))
+        }
+    }
+}

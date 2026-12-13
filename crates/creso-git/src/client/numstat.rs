@@ -107,7 +107,12 @@ impl GitRepo {
         }
 
         for entry in summary.untracked {
-            let (additions, is_binary) = count_untracked_file(&self.root.join(&entry.path));
+            let (additions, is_binary) = if creso_ssh::is_remote(&self.root) {
+                // Counting lines would read every untracked file over the network.
+                (0, false)
+            } else {
+                count_untracked_file(&self.root.join(&entry.path))
+            };
             stats.insert(
                 entry.path,
                 FileDiffStat {

@@ -5,6 +5,7 @@ mod explorer;
 mod file_create;
 mod import;
 mod index;
+mod remote_ops;
 mod snapshot;
 
 use std::fs;
@@ -64,8 +65,14 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
     }
 }
 
-/// Returns `true` if a directory entry exists at `path`, including dangling symlinks.
-fn entry_exists(path: &Path) -> bool {
+/// Whether an Explorer entry still exists (a dangling symlink counts).
+///
+/// Blocking: for a path on an SSH host it asks the host; when that fails it answers `true`, so
+/// the operation itself reports the error instead of silently skipping the entry.
+pub fn entry_exists(path: &Path) -> bool {
+    if creso_ssh::is_remote(path) {
+        return creso_ssh::ops::exists(path).unwrap_or(true);
+    }
     fs::symlink_metadata(path).is_ok()
 }
 
@@ -191,6 +198,9 @@ fn copy_symlink(source: &Path, target: &Path) -> Result<(), ProjectError> {
 ///
 /// Returns [`ProjectError`] if `name` is invalid, the directory already exists, or I/O fails.
 pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(parent_dir) {
+        return remote_ops::create_directory(parent_dir, name);
+    }
     let clean = validate_entry_name(name)?;
     let target = parent_dir.join(clean);
     match fs::create_dir(&target) {
@@ -211,6 +221,9 @@ pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, Projec
 ///
 /// Returns [`ProjectError`] if `new_name` is invalid, target exists, or rename fails.
 pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(from) {
+        return remote_ops::rename_entry(from, new_name);
+    }
     let clean = validate_entry_name(new_name)?;
     let parent = from
         .parent()
@@ -233,6 +246,9 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
 ///
 /// Returns [`ProjectError::OutsideProjectRoot`] if the safety check fails, or [`ProjectError::Io`].
 pub fn delete_entry(target: &Path, project_root: &Path) -> Result<(), ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return remote_ops::delete_entry(target, project_root);
+    }
     let canonical_root = canonicalize_root(project_root);
     let resolved_target = resolve_entry(target, &canonical_root)?;
     let meta = fs::symlink_metadata(&resolved_target)?;
@@ -280,6 +296,9 @@ const MAX_DUPLICATE_ATTEMPTS: usize = 10_000;
 /// it, [`ProjectError::AlreadyExists`] if no free sibling name can be allocated, or
 /// [`ProjectError::Io`] on filesystem failure.
 pub fn duplicate_entry(source: &Path, project_root: &Path) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return remote_ops::duplicate_entry(source, project_root);
+    }
     let canonical_root = canonicalize_root(project_root);
     let resolved_source = resolve_entry(source, &canonical_root)?;
     let meta = fs::symlink_metadata(&resolved_source)?;
@@ -321,6 +340,9 @@ pub fn move_entry_into_dir(
     target_dir: &Path,
     project_root: &Path,
 ) -> Result<PathBuf, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return remote_ops::move_entry_into_dir(source, target_dir, project_root);
+    }
     let canonical_root = canonicalize_root(project_root);
     let resolved_source = resolve_entry(source, &canonical_root)?;
     let meta = fs::symlink_metadata(&resolved_source)?;
@@ -397,6 +419,9 @@ fn duplicate_path(parent: &Path, source_name: &str, is_dir: bool, attempt: usize
 /// Returns [`ProjectError::OutsideProjectRoot`], [`ProjectError::InvalidDirectory`],
 /// [`ProjectError::AlreadyExists`], or [`ProjectError::Io`].
 pub fn move_entry_exact(from: &Path, to: &Path, project_root: &Path) -> Result<(), ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        return remote_ops::move_entry_exact(from, to, project_root);
+    }
     let canonical_root = canonicalize_root(project_root);
     let resolved_from = resolve_entry(from, &canonical_root)?;
     let meta = fs::symlink_metadata(&resolved_from)?;

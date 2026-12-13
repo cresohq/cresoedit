@@ -10,6 +10,7 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::debug;
 
 mod change_feed;
+mod remote;
 
 pub use change_feed::{ChangeFeed, FeedBatch};
 
@@ -25,6 +26,13 @@ struct WatchRoots {
 
 impl WatchRoots {
     fn new(root: &Path) -> Self {
+        if creso_ssh::is_remote(root) {
+            // Remote watchers report paths in the same remote form as the root.
+            return Self {
+                given: root.to_path_buf(),
+                canonical: None,
+            };
+        }
         // Watchers report absolute paths, and some backends resolve symlinks in the root.
         let given = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
         let canonical = root.canonicalize().ok().filter(|path| *path != given);
@@ -249,12 +257,23 @@ impl ChangedPaths {
 /// Using an atomic flag coalesces bursts of events (e.g. `cargo build` or `npm install`)
 /// so the UI refreshes cleanly without queueing thousands of redundant rescans.
 pub struct ProjectWatcher {
-    _watcher: RecommendedWatcher,
+    _backend: Backend,
     dirty: Arc<AtomicBool>,
     explorer_changes: Arc<Mutex<ExplorerChanges>>,
     changed_paths: Arc<Mutex<ChangedPaths>>,
     change_feed: Arc<ChangeFeed>,
 }
+
+/// What produces the events: the OS for local projects, the helper for remote ones.
+///
+/// Held only so dropping the watcher stops the backend.
+enum Backend {
+    Local { _watcher: RecommendedWatcher },
+    Remote { _watch: remote::RemoteWatch },
+}
+
+/// Receives every watcher event of one project.
+type EventSink = Arc<dyn Fn(Result<Event, notify::Error>) + Send + Sync>;
 
 impl std::fmt::Debug for ProjectWatcher {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -268,9 +287,13 @@ impl std::fmt::Debug for ProjectWatcher {
 impl ProjectWatcher {
     /// Starts recursively watching `root` for file creation, removal, or rename events.
     ///
+    /// A remote `root` is watched by the helper on its SSH host.
+    ///
     /// # Errors
     ///
-    /// Returns [`ProjectError::Watcher`] if the OS watcher cannot be initialized.
+    /// Returns [`ProjectError::Watcher`] if the OS watcher cannot be initialized, and
+    /// [`ProjectError::RemoteWatchUnavailable`] for a remote root whose host is not connected or
+    /// has no helper installed.
     pub fn start(root: &Path) -> Result<Self, ProjectError> {
         let dirty = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&dirty);
@@ -282,33 +305,40 @@ impl ProjectWatcher {
         let change_feed = Arc::new(ChangeFeed::default());
         let feed = Arc::clone(&change_feed);
         let roots = WatchRoots::new(root);
-        let mut watcher =
-            notify::recommended_watcher(move |event: Result<Event, notify::Error>| {
-                let mut changes = pending
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let mut file_changes = pending_paths
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if let Ok(event) = event {
-                    changes.record(&roots, &event);
-                    file_changes.record(&roots, &event);
-                    feed.record(&roots, &event, std::time::SystemTime::now());
-                    if is_relevant_tree_event(&roots, &event) {
-                        debug!(kind = ?event.kind, "Project filesystem change detected");
-                        flag.store(true, Ordering::Release);
-                    }
-                } else {
-                    changes.require_rescan();
-                    file_changes.require_rescan();
-                    feed.overflow();
+        let sink: EventSink = Arc::new(move |event: Result<Event, notify::Error>| {
+            let mut changes = pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut file_changes = pending_paths
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Ok(event) = event {
+                changes.record(&roots, &event);
+                file_changes.record(&roots, &event);
+                feed.record(&roots, &event, std::time::SystemTime::now());
+                if is_relevant_tree_event(&roots, &event) {
+                    debug!(kind = ?event.kind, "Project filesystem change detected");
+                    flag.store(true, Ordering::Release);
                 }
-            })?;
+            } else {
+                changes.require_rescan();
+                file_changes.require_rescan();
+                feed.overflow();
+            }
+        });
 
-        watcher.watch(root, RecursiveMode::Recursive)?;
+        let backend = if creso_ssh::is_remote(root) {
+            Backend::Remote {
+                _watch: remote::RemoteWatch::start(root, sink)?,
+            }
+        } else {
+            let mut watcher = notify::recommended_watcher(move |event| sink(event))?;
+            watcher.watch(root, RecursiveMode::Recursive)?;
+            Backend::Local { _watcher: watcher }
+        };
 
         Ok(Self {
-            _watcher: watcher,
+            _backend: backend,
             dirty,
             explorer_changes,
             changed_paths,

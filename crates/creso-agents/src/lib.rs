@@ -17,6 +17,7 @@ pub mod profiles;
 mod prompt_format;
 mod protocol;
 mod quota;
+mod remote;
 mod rewind;
 #[cfg(all(test, unix))]
 mod test_support;

@@ -51,6 +51,7 @@ mod path_clipboard;
 pub(crate) mod pdf_view;
 mod project;
 pub(crate) mod pull_requests;
+pub(crate) mod remote_project;
 mod render;
 mod search;
 pub(crate) mod search_history;

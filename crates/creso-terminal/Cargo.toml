@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 creso-core.workspace = true
+creso-ssh.workspace = true
 portable-pty.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

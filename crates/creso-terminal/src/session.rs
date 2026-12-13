@@ -16,6 +16,7 @@ use crate::command::{CommandSpec, TerminalExit, is_login_shell, shell_command_ar
 use crate::emulator::{MIN_COLS, MIN_ROWS, TerminalEmulator};
 use crate::error::TerminalError;
 use crate::paste::encode_paste;
+use crate::remote::{self, RemoteRun};
 use crate::search::TerminalText;
 use crate::snapshot::TerminalSnapshot;
 
@@ -87,6 +88,9 @@ impl TerminalSession {
         cols: u16,
         env: &[(String, String)],
     ) -> Result<Self, TerminalError> {
+        if let Some(cmd) = remote::command_for(cwd, RemoteRun::Shell, env)? {
+            return Self::spawn_remote(cmd, cwd, rows, cols, false);
+        }
         let shell = resolve_shell();
         let mut cmd = CommandBuilder::new(&shell);
         if cfg!(unix) && is_login_shell(&shell) {
@@ -112,6 +116,9 @@ impl TerminalSession {
         cols: u16,
         spec: &CommandSpec,
     ) -> Result<Self, TerminalError> {
+        if let Some(cmd) = remote::command_for(cwd, RemoteRun::Command(&spec.command), &spec.env)? {
+            return Self::spawn_remote(cmd, cwd, rows, cols, true);
+        }
         let shell = resolve_shell();
         let mut cmd = CommandBuilder::new(&shell);
         cmd.args(shell_command_args(&shell, &spec.command));
@@ -139,6 +146,19 @@ impl TerminalSession {
         let mut cmd = CommandBuilder::new(program);
         cmd.args(args);
         Self::spawn_with(cmd, None, rows, cols, false)
+    }
+
+    /// Starts an `ssh` terminal for a remote folder and remembers that folder as its cwd.
+    fn spawn_remote(
+        cmd: CommandBuilder,
+        cwd: Option<&Path>,
+        rows: u16,
+        cols: u16,
+        report_exit: bool,
+    ) -> Result<Self, TerminalError> {
+        let mut session = Self::spawn_with(cmd, None, rows, cols, report_exit)?;
+        session.cwd = cwd.map(Path::to_path_buf);
+        Ok(session)
     }
 
     fn spawn_with(

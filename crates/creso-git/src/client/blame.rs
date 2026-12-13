@@ -17,13 +17,14 @@ impl GitRepo {
         let _ = self.resolve_inside_repo(rel_path)?;
         debug!(repo = %self.root.display(), path = rel_path, "Executing git blame");
 
-        let output = super::new_git_command()
+        let mut command = super::new_git_command();
+        command
             .arg("-C")
             .arg(&self.root)
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .args(["blame", "--porcelain", "HEAD", "--", rel_path])
-            .output()?;
+            .args(["blame", "--porcelain", "HEAD", "--", rel_path]);
+        let output = super::git_output(command)?;
 
         if !output.status.success() {
             return Ok(None);

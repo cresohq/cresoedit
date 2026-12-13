@@ -304,3 +304,35 @@ proptest! {
         prop_assert_eq!(parsed, env);
     }
 }
+
+#[test]
+fn remote_task_folders_stay_on_the_host() {
+    let root = creso_ssh::encode("never-connected.invalid", "/srv/app");
+    let mut build = task("build", "make");
+    assert_eq!(build.resolved_cwd(&root), root);
+    build.cwd = Some("web".into());
+    assert_eq!(build.resolved_cwd(&root), root.join("web"));
+    build.cwd = Some("/opt/tools".into());
+    assert_eq!(
+        build.resolved_cwd(&root),
+        creso_ssh::encode("never-connected.invalid", "/opt/tools")
+    );
+    // Without a connection the remote home is unknown: never the local home folder.
+    build.cwd = Some("~/bin".into());
+    assert_eq!(build.resolved_cwd(&root), root);
+}
+
+#[test]
+fn remote_task_files_are_never_written_locally() {
+    let root = creso_ssh::encode("never-connected.invalid", "/srv/app");
+    let saved = save_tasks(&root, &[task("build", "make")]);
+    assert!(
+        matches!(saved, Err(TaskError::Io(ref io)) if io.kind() == std::io::ErrorKind::NotConnected)
+    );
+    assert!(ensure_tasks_file(&root).is_err());
+    assert!(load_tasks(&root).is_err());
+    assert!(
+        !Path::new("ssh:").exists(),
+        "no local folder named after the remote path"
+    );
+}

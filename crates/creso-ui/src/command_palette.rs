@@ -36,6 +36,26 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: crate::snippets::configure_snippets,
     },
     PaletteCommand {
+        label: "Remote: Connect to SSH Host…",
+        keywords: "ssh remote server open folder",
+        execute: crate::workspace::remote_project::open_ssh_connect,
+    },
+    PaletteCommand {
+        label: "Remote: Reconnect",
+        keywords: "ssh remote server connection",
+        execute: crate::workspace::remote_project::reconnect_remote_project,
+    },
+    PaletteCommand {
+        label: "Remote: Disconnect",
+        keywords: "ssh remote server close connection",
+        execute: crate::workspace::remote_project::disconnect_remote_project,
+    },
+    PaletteCommand {
+        label: "Remote: Install Watch Helper",
+        keywords: "ssh remote file watcher changes",
+        execute: crate::workspace::remote_project::offer_remote_helper,
+    },
+    PaletteCommand {
         label: "Projects: Show Sidebar",
         keywords: "project manager",
         execute: CresoWorkspace::open_project_manager,

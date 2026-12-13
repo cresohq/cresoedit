@@ -236,7 +236,7 @@ impl CresoWorkspace {
                         }
                         let mut outcome = SidebarMoveOutcome::default();
                         for (src, resolved_src) in sources.into_iter().zip(resolved_sources) {
-                            if std::fs::symlink_metadata(&src).is_err() {
+                            if !creso_projects::entry_exists(&src) {
                                 continue;
                             }
                             match move_entry_into_dir(&src, &target_dir, &root) {
@@ -563,29 +563,23 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        let mut snapshots = Vec::new();
-                        let mut deleted_paths = Vec::new();
-                        for target in targets {
-                            if std::fs::symlink_metadata(&target).is_ok() {
-                                if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
-                                    snapshots.push(snap);
-                                }
-                                delete_entry(&target, &root)?;
-                                deleted_paths.push(target);
+                .spawn(async move {
+                    let mut snapshots = Vec::new();
+                    let mut deleted_paths = Vec::new();
+                    for target in targets {
+                        if creso_projects::entry_exists(&target) {
+                            if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
+                                snapshots.push(snap);
                             }
+                            delete_entry(&target, &root)?;
+                            deleted_paths.push(target);
                         }
-                        Ok::<(Vec<FsSnapshot>, Vec<PathBuf>), creso_projects::ProjectError>((
-                            snapshots,
-                            deleted_paths,
-                        ))
-                    },
-                )
+                    }
+                    Ok::<(Vec<FsSnapshot>, Vec<PathBuf>), creso_projects::ProjectError>((
+                        snapshots,
+                        deleted_paths,
+                    ))
+                })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {
@@ -638,21 +632,15 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        let mut created = Vec::new();
-                        for src in sources {
-                            if std::fs::symlink_metadata(&src).is_ok() {
-                                created.push(duplicate_entry(&src, &root)?);
-                            }
+                .spawn(async move {
+                    let mut created = Vec::new();
+                    for src in sources {
+                        if creso_projects::entry_exists(&src) {
+                            created.push(duplicate_entry(&src, &root)?);
                         }
-                        Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                    },
-                )
+                    }
+                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
+                })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| match result {

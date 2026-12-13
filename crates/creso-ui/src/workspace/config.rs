@@ -221,6 +221,10 @@ impl CresoWorkspace {
         else {
             return;
         };
+        // Local History keeps copies of local files only.
+        if creso_ssh::is_remote(root) {
+            return;
+        }
         let task = crate::local_history::start_recording(root, watcher.change_feed(), resume, cx);
         self.explorer.history_recording = Some(task);
     }

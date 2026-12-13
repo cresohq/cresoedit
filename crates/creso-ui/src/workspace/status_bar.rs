@@ -1,6 +1,7 @@
 //! Cached status bar. Workspace actions are forwarded only from input handlers.
 
 mod model;
+mod remote_badge;
 mod render;
 
 use creso_core::DocumentId;

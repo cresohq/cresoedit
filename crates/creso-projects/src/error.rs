@@ -35,6 +35,9 @@ pub enum ProjectError {
     /// Failed to deserialize `projects.toml`.
     #[error("failed to parse project store: {0}")]
     Deserialize(#[from] toml::de::Error),
+    /// A remote project cannot be watched: its host is not connected or the helper is missing.
+    #[error("watching for outside changes is unavailable: {0}")]
+    RemoteWatchUnavailable(String),
     /// Failed to start or configure the filesystem watcher.
     #[error("filesystem watcher error: {0}")]
     Watcher(#[from] notify::Error),

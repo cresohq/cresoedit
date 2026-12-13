@@ -1,0 +1,508 @@
+//! A live, multiplexed SSH connection to one host.
+//!
+//! CresoEdit starts one OpenSSH master process per host (`ssh -M`), which logs in once with
+//! the user's own configuration: aliases, keys, `ssh-agent`, `ProxyJump`, and host key checks
+//! from `known_hosts` all apply as on the command line. Every later command (file reads, Git,
+//! terminals, agents) reuses that login through its control socket. When the master ends, the
+//! commands fail; nothing ever falls back to running locally.
+
+use std::ffi::OsString;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use tracing::{debug, info, warn};
+
+use crate::askpass::{AskpassHandler, AskpassServer};
+use crate::error::SshError;
+use crate::host_info::{self, HostInfo};
+use crate::quote::{LoginShell, sh_quote};
+use crate::runner::{RunOutput, Runner, run_command};
+use crate::{control, helper, registry};
+
+/// How long a login may take, including the time the user needs to type a password.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(180);
+/// Pause between two readiness checks while the master logs in.
+const READY_POLL: Duration = Duration::from_millis(150);
+/// Short commands that may run at the same time over one connection.
+///
+/// OpenSSH servers allow 10 sessions per connection by default (`MaxSessions`); the rest stays
+/// free for terminals, agents, and the watcher.
+const MAX_CONCURRENT_COMMANDS: usize = 4;
+
+/// Options every `ssh` process of CresoEdit gets.
+fn common_options(control_path: &Path) -> Vec<OsString> {
+    let mut control = OsString::from("ControlPath=");
+    control.push(control_path);
+    [
+        OsString::from("-o"),
+        control,
+        OsString::from("-o"),
+        OsString::from("ServerAliveInterval=15"),
+        OsString::from("-o"),
+        OsString::from("ServerAliveCountMax=3"),
+    ]
+    .into()
+}
+
+/// Counts running short commands so a burst of reads cannot exhaust the server's sessions.
+#[derive(Debug, Default)]
+struct Permits {
+    used: Mutex<usize>,
+    freed: Condvar,
+}
+
+impl Permits {
+    /// Waits for a free slot and takes it.
+    fn take(&self) {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        while *used >= MAX_CONCURRENT_COMMANDS {
+            used = self
+                .freed
+                .wait(used)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        *used += 1;
+    }
+
+    fn release(&self) {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        *used = used.saturating_sub(1);
+        self.freed.notify_one();
+    }
+
+    fn acquire(&self) -> PermitGuard<'_> {
+        self.take();
+        PermitGuard { permits: self }
+    }
+}
+
+struct PermitGuard<'a> {
+    permits: &'a Permits,
+}
+
+impl Drop for PermitGuard<'_> {
+    fn drop(&mut self) {
+        self.permits.release();
+    }
+}
+
+/// One of a connection's slots for short commands, held until dropped.
+///
+/// Code that runs its own command over the connection (Git, file listings) holds one while
+/// the command runs, so bursts stay below the server's session limit (`MaxSessions`, 10 by
+/// default) next to terminals, agents, and the watcher.
+pub struct SessionPermit {
+    connection: Arc<Connection>,
+}
+
+impl std::fmt::Debug for SessionPermit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionPermit")
+            .field("host", &self.connection.host)
+            .finish()
+    }
+}
+
+impl Drop for SessionPermit {
+    fn drop(&mut self) {
+        self.connection.permits.release();
+    }
+}
+
+/// Numbers the connections of this process, for distinct control sockets.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// A logged-in SSH connection to one host.
+pub struct Connection {
+    host: String,
+    control_path: PathBuf,
+    shell: LoginShell,
+    info: Mutex<HostInfo>,
+    master: Mutex<Option<Child>>,
+    closed: AtomicBool,
+    permits: Permits,
+}
+
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Connection")
+            .field("host", &self.host)
+            .field("control_path", &self.control_path)
+            .field("shell", &self.shell)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Collects the error output of the master process while it logs in.
+fn spawn_stderr_reader(child: &mut Child) -> Option<JoinHandle<String>> {
+    let mut pipe = child.stderr.take()?;
+    thread::Builder::new()
+        .name("creso-ssh-master-stderr".into())
+        .spawn(move || {
+            let mut text = String::new();
+            let _ = pipe.read_to_string(&mut text);
+            text
+        })
+        .ok()
+}
+
+/// The meaningful last line of `ssh`'s error output.
+fn ssh_error_summary(stderr: &str) -> String {
+    stderr
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty() && !line.starts_with("Warning: Permanently added"))
+        .unwrap_or("ssh exited without a message")
+        .to_owned()
+}
+
+impl Connection {
+    /// Logs in to `host` and returns the shared connection, reusing a live one.
+    ///
+    /// Prompts for passwords, passphrases, and unknown host keys go to `askpass`; without it,
+    /// only non-interactive logins (keys, `ssh-agent`) succeed. `cancel` aborts the login.
+    /// Blocking: call it off the UI thread.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SshError::ConnectFailed`] when the login fails or times out,
+    /// [`SshError::UnsupportedShell`] for `csh` login shells, [`SshError::Cancelled`] when
+    /// `cancel` was set, or an I/O error when `ssh` cannot be started.
+    pub fn connect(
+        host: &str,
+        askpass: Option<AskpassHandler>,
+        cancel: &AtomicBool,
+    ) -> Result<Arc<Self>, SshError> {
+        if !crate::path::is_valid_host(host) {
+            return Err(SshError::ConnectFailed {
+                host: host.to_owned(),
+                detail: "invalid host name".to_owned(),
+            });
+        }
+        if let Some(existing) = registry::get(host) {
+            return Ok(existing);
+        }
+        let dir = control::control_dir()?;
+        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+        let control_path = control::control_path(&dir, host, generation);
+        let _ = std::fs::remove_file(&control_path);
+        let server = askpass
+            .map(|handler| AskpassServer::start(&dir, host, handler))
+            .transpose()?;
+
+        let mut command = control::ssh_command();
+        command
+            .args(common_options(&control_path))
+            .args([
+                "-M",
+                "-N",
+                "-o",
+                "ControlPersist=no",
+                "-o",
+                "ConnectTimeout=20",
+            ])
+            .arg("--")
+            .arg(host)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        if let Some(server) = &server {
+            command.envs(server.env());
+        } else {
+            command.args(["-o", "BatchMode=yes"]);
+        }
+        info!(host, "Connecting over SSH");
+        let mut master = command.spawn()?;
+        let stderr = spawn_stderr_reader(&mut master);
+        let started = Instant::now();
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                let _ = master.kill();
+                let _ = master.wait();
+                return Err(SshError::Cancelled);
+            }
+            if let Some(status) = master.try_wait()? {
+                let text = stderr.and_then(|t| t.join().ok()).unwrap_or_default();
+                debug!(host, ?status, "SSH master exited during login");
+                return Err(SshError::ConnectFailed {
+                    host: host.to_owned(),
+                    detail: ssh_error_summary(&text),
+                });
+            }
+            if control::check(&control_path, host) {
+                break;
+            }
+            if started.elapsed() > CONNECT_TIMEOUT {
+                let _ = master.kill();
+                let _ = master.wait();
+                return Err(SshError::ConnectFailed {
+                    host: host.to_owned(),
+                    detail: "timed out while logging in".to_owned(),
+                });
+            }
+            thread::sleep(READY_POLL);
+        }
+        drop(server);
+        // The reader ends with the master; it only matters during the login.
+        drop(stderr);
+
+        Self::finish_login(host, control_path, master)
+    }
+
+    /// Detects the login shell, gathers host facts, and registers the logged-in connection.
+    fn finish_login(
+        host: &str,
+        control_path: PathBuf,
+        master: Child,
+    ) -> Result<Arc<Self>, SshError> {
+        let mut connection = Self {
+            host: host.to_owned(),
+            control_path,
+            shell: LoginShell::Posix,
+            info: Mutex::new(HostInfo::default()),
+            master: Mutex::new(Some(master)),
+            closed: AtomicBool::new(false),
+            permits: Permits::default(),
+        };
+        let login_shell = connection.login_shell()?;
+        connection.shell = LoginShell::from_shell_path(&login_shell);
+        if connection.shell == LoginShell::Csh {
+            connection.close();
+            return Err(SshError::UnsupportedShell {
+                host: host.to_owned(),
+                shell: login_shell,
+            });
+        }
+        let mut info = HostInfo {
+            login_shell,
+            ..HostInfo::default()
+        };
+        if let Ok(output) = control::ssh_command().args(["-G", "--", host]).output() {
+            host_info::apply_ssh_g(&mut info, &String::from_utf8_lossy(&output.stdout));
+        }
+        let probe = connection.run(
+            &host_info::probe_script(helper::HELPER_PATH, helper::HELPER_VERSION_LINE),
+            None,
+        )?;
+        host_info::apply_probe(&mut info, &String::from_utf8_lossy(&probe.stdout));
+        info!(host, identity = %info.identity(), os = %info.os, "Connected over SSH");
+        *connection
+            .info
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = info;
+        let connection = Arc::new(connection);
+        registry::insert(Arc::clone(&connection));
+        Ok(connection)
+    }
+
+    /// Asks the login shell for its own path; the one command sent without `sh -c`.
+    fn login_shell(&self) -> Result<String, SshError> {
+        let mut command = self.ssh_base(false);
+        command.arg("echo $SHELL");
+        let output = run_command(&mut command, None)?;
+        if let Some(err) = self.transport_error(&output) {
+            return Err(err);
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    /// `ssh` with the control socket and the host, ready for the remote command line.
+    fn ssh_base(&self, tty: bool) -> Command {
+        let mut command = control::ssh_command();
+        command
+            .args(common_options(&self.control_path))
+            .args(["-o", "ControlMaster=no", "-o", "BatchMode=yes"])
+            .arg(if tty { "-tt" } else { "-T" })
+            .arg("--")
+            .arg(&self.host);
+        command
+    }
+
+    /// The remote command line that runs `script` with `sh`.
+    fn remote_line(&self, script: &str) -> String {
+        format!("sh -c {}", self.shell.quote(script))
+    }
+
+    /// The SSH destination.
+    pub fn host_name(&self) -> &str {
+        &self.host
+    }
+
+    /// Facts about the host gathered at login.
+    pub fn info(&self) -> HostInfo {
+        self.info
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Records that the watcher helper is now installed.
+    pub fn mark_helper_installed(&self) {
+        self.info
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .helper_installed = true;
+    }
+
+    /// Program and arguments that run `script` on the host inside a terminal (`ssh -tt`).
+    pub fn pty_command(&self, script: &str) -> (String, Vec<OsString>) {
+        let command = self.ssh_base(true);
+        let mut args: Vec<OsString> = command.get_args().map(ToOwned::to_owned).collect();
+        args.push(OsString::from(self.remote_line(script)));
+        ("ssh".to_owned(), args)
+    }
+
+    /// Script that changes to the absolute remote folder `dir` and runs `then`.
+    pub fn in_dir(dir: &str, then: &str) -> String {
+        format!("cd -- {} || exit 1\n{then}", sh_quote(dir))
+    }
+
+    /// Waits for a free short-command slot and holds it until the permit is dropped.
+    pub fn session_permit(self: &Arc<Self>) -> SessionPermit {
+        self.permits.take();
+        SessionPermit {
+            connection: Arc::clone(self),
+        }
+    }
+
+    /// Whether the master process still runs.
+    pub fn is_alive(&self) -> bool {
+        if self.closed.load(Ordering::Acquire) {
+            return false;
+        }
+        let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
+        match master.as_mut().map(Child::try_wait) {
+            Some(Ok(None)) => true,
+            Some(Ok(Some(_)) | Err(_)) | None => false,
+        }
+    }
+
+    /// Ends the connection: stops the master, which ends every command still running over it.
+    pub fn close(&self) {
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let _ = control::ssh_command()
+            .args(common_options(&self.control_path))
+            .args(["-O", "exit", "--", &self.host])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let master = self
+            .master
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(mut master) = master {
+            let _ = master.kill();
+            let _ = master.wait();
+        }
+        let _ = std::fs::remove_file(&self.control_path);
+        registry::remove_if_same(&self.host, self);
+        info!(host = %self.host, "Disconnected SSH host");
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if !self.closed.load(Ordering::Acquire) {
+            warn!(host = %self.host, "SSH connection dropped without closing it");
+            self.close();
+        }
+    }
+}
+
+impl Runner for Connection {
+    fn host(&self) -> &str {
+        &self.host
+    }
+
+    fn command(&self, script: &str) -> Result<Command, SshError> {
+        if !self.is_alive() {
+            return Err(SshError::NotConnected {
+                host: self.host.clone(),
+            });
+        }
+        let mut command = self.ssh_base(false);
+        command.arg(self.remote_line(script));
+        Ok(command)
+    }
+
+    fn transport_error(&self, output: &RunOutput) -> Option<SshError> {
+        (output.status == Some(255)).then(|| {
+            let detail = ssh_error_summary(&String::from_utf8_lossy(&output.stderr));
+            if self.is_alive() {
+                SshError::Disconnected {
+                    host: self.host.clone(),
+                    detail,
+                }
+            } else {
+                SshError::NotConnected {
+                    host: self.host.clone(),
+                }
+            }
+        })
+    }
+
+    fn run(&self, script: &str, stdin: Option<&[u8]>) -> Result<RunOutput, SshError> {
+        let _permit = self.permits.acquire();
+        let mut command = self.command(script)?;
+        let output = run_command(&mut command, stdin)?;
+        self.transport_error(&output).map_or(Ok(output), Err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summarizes_ssh_errors() {
+        assert_eq!(
+            ssh_error_summary(
+                "Warning: Permanently added 'x'.\nme@x: Permission denied (publickey).\n"
+            ),
+            "me@x: Permission denied (publickey)."
+        );
+        assert_eq!(ssh_error_summary(""), "ssh exited without a message");
+    }
+
+    #[test]
+    fn rejects_invalid_hosts_without_starting_ssh() {
+        let cancel = AtomicBool::new(false);
+        let err = Connection::connect("-oProxyCommand=evil", None, &cancel);
+        assert!(matches!(err, Err(SshError::ConnectFailed { .. })));
+    }
+
+    #[test]
+    fn permits_limit_concurrency() {
+        let permits = Arc::new(Permits::default());
+        let guards: Vec<_> = (0..MAX_CONCURRENT_COMMANDS)
+            .map(|_| permits.acquire())
+            .collect();
+        let waiting = Arc::clone(&permits);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let thread = thread::spawn(move || {
+            let _guard = waiting.acquire();
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(guards);
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+        let _ = thread.join();
+    }
+
+    #[test]
+    fn in_dir_quotes_the_folder() {
+        assert_eq!(
+            Connection::in_dir("/srv/my app", "git status"),
+            "cd -- '/srv/my app' || exit 1\ngit status"
+        );
+    }
+}

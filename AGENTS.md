@@ -23,6 +23,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
 - `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
 - `creso-media`: Local video playback through the system `ffmpeg`/`ffprobe` (probing, frame and PCM decoding, playback clock, `rodio` output); no codecs in the binary.
+- `creso-ssh`: Remote SSH projects (OpenSSH connection multiplexing, remote paths `ssh://host/path`, file reads and atomic saves, listing, search, the optional watch helper, askpass prompts). Other crates route remote paths through its connection registry and never fall back to local execution.
 - `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
@@ -31,7 +32,7 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives only in `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
