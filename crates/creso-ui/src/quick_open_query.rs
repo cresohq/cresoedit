@@ -1,4 +1,5 @@
-//! Quick Open query parsing (`:line`, `file:line`, `@symbol`, `#project-symbol`) and helpers.
+//! Quick Open query parsing (`:line`, `file:line`, `@symbol`, `#project-symbol`, `!marker`) and
+//! helpers.
 
 use std::path::Path;
 
@@ -25,6 +26,8 @@ pub(crate) enum QuickOpenMode<'a> {
     FileSymbols(&'a str),
     /// `#query` — search symbols across the active project index.
     ProjectSymbols(&'a str),
+    /// `!`, `!todo`, `!todo login` — TODO Explorer: markers in the project's comments.
+    Markers(&'a str),
     /// Regular file/tab search, optionally suffixed with `:line` or `:line:col`.
     File {
         query: &'a str,
@@ -45,6 +48,9 @@ pub(crate) fn parse_quick_open_mode(raw: &str) -> QuickOpenMode<'_> {
     }
     if let Some(rest) = trimmed.strip_prefix('#') {
         return QuickOpenMode::ProjectSymbols(rest.trim());
+    }
+    if let Some(rest) = trimmed.strip_prefix('!') {
+        return QuickOpenMode::Markers(rest.trim());
     }
 
     let (query, line, column) = split_file_and_line_suffix(trimmed);
@@ -333,6 +339,11 @@ mod tests {
             parse_quick_open_mode("#OrderService"),
             QuickOpenMode::ProjectSymbols("OrderService")
         );
+        assert_eq!(
+            parse_quick_open_mode("!todo login"),
+            QuickOpenMode::Markers("todo login")
+        );
+        assert_eq!(parse_quick_open_mode(" ! "), QuickOpenMode::Markers(""));
         assert_eq!(
             parse_quick_open_mode("OrderController.php:128"),
             QuickOpenMode::File {

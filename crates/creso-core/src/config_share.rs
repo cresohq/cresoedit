@@ -67,6 +67,7 @@ struct ShareableConfig<'a> {
     confirm_delete: bool,
     explorer_respect_gitignore: bool,
     explorer_animate_drags: bool,
+    todo_markers: &'a [String],
     #[serde(skip_serializing_if = "KeymapPreset::is_default")]
     keymap_preset: KeymapPreset,
     /// First key per action; older versions read only this (see `config::keybindings`).
@@ -178,6 +179,7 @@ impl<'a> ShareableConfig<'a> {
             confirm_delete: config.confirm_delete,
             explorer_respect_gitignore: config.explorer_respect_gitignore,
             explorer_animate_drags: config.explorer_animate_drags,
+            todo_markers: &config.todo_markers,
             keymap_preset: config.keymap_preset,
             keybindings,
             extra_keybindings,

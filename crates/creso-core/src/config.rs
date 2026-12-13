@@ -17,11 +17,13 @@ use serde::{Deserialize, Serialize};
 mod keybindings;
 mod persistence;
 mod recovery;
+mod todo_markers;
 mod types;
 
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
+pub use todo_markers::DEFAULT_TODO_MARKERS;
 
 pub use types::{
     ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, KeymapPreset, LogLevel,
@@ -173,6 +175,8 @@ pub struct AppConfig {
     /// Whether entries dragged in the Explorer slide from their rows into the card stack under
     /// the cursor (`false` shows the stack at once).
     pub explorer_animate_drags: bool,
+    /// Words the TODO Explorer (`!` in Quick Open) finds in comments, matched case-sensitively.
+    pub todo_markers: Vec<String>,
     /// User-customized keyboard shortcuts (`action_id -> keys`, e.g. `quick_open = ["cmd-p"]`).
     /// An empty list unbinds the action; omitted entries use the defaults. Stored as a string
     /// per action plus `extra_keybindings` (see [`KeyOverrides`]).
@@ -341,6 +345,7 @@ impl Default for AppConfig {
             snippets: true,
             confirm_delete: true,
             explorer_respect_gitignore: true,
+            todo_markers: todo_markers::defaults(),
             explorer_animate_drags: true,
             keybindings: BTreeMap::new(),
             keymap_preset: KeymapPreset::default(),
@@ -450,6 +455,7 @@ impl AppConfig {
         };
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
+        self.todo_markers = todo_markers::normalize(&self.todo_markers);
         self.remote.sanitize();
         self.local_history.clamp_values();
     }

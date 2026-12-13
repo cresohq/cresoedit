@@ -169,6 +169,8 @@ impl CresoWorkspace {
         let (remote_port_input, remote_public_url_input, mut subs) =
             self.build_remote_settings_inputs(window, cx);
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
+        let (todo_markers_input, todo_sub) =
+            crate::todo_explorer::settings::markers_input(self, window, cx);
 
         let wrap_sub = cx.subscribe_in(
             &wrap_extensions_input,
@@ -220,7 +222,13 @@ impl CresoWorkspace {
             },
         );
         let shortcut_search_sub = Self::intercept_settings_search(cx);
-        subs.extend([wrap_sub, color_ext_sub, search_sub, shortcut_search_sub]);
+        subs.extend([
+            wrap_sub,
+            color_ext_sub,
+            todo_sub,
+            search_sub,
+            shortcut_search_sub,
+        ]);
 
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -231,6 +239,7 @@ impl CresoWorkspace {
             search_input,
             wrap_extensions_input,
             color_picker_extensions_input,
+            todo_markers_input,
             remote_port_input,
             remote_public_url_input,
             account_code_form: None,

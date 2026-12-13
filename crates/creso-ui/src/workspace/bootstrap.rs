@@ -178,6 +178,7 @@ impl CresoWorkspace {
                 explorer_prompt: None,
                 pending_delete: Vec::new(),
                 tasks: cx.new(|_| crate::tasks::ProjectTasks::default()),
+                todo_explorer: crate::todo_explorer::TodoExplorerState::default(),
             },
             tab_bar: TabBarUiState::default(),
             pending_project_path,

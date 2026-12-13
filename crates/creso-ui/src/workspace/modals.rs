@@ -29,7 +29,7 @@ impl CresoWorkspace {
         let prefix = initial_prefix.to_owned();
         let input = cx.new(|cx| {
             let state = InputState::new(window, cx)
-                .placeholder("Files, :line, @symbol, #project symbol, or >command…");
+                .placeholder("Files, :line, @symbol, #project symbol, !todo, or >command…");
             if prefix.is_empty() {
                 state
             } else {
@@ -43,6 +43,9 @@ impl CresoWorkspace {
             window,
             |this, state, event: &InputEvent, window, cx| match event {
                 InputEvent::Change => {
+                    if crate::todo_explorer::is_marker_query(&state.read(cx).value()) {
+                        crate::todo_explorer::ensure_scan(this, window, cx);
+                    }
                     if let Some(ActiveModal::QuickOpen {
                         selected_index,
                         scroll,
@@ -69,6 +72,11 @@ impl CresoWorkspace {
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         });
+        // Every Quick Open session scans afresh, so markers edited since the last one are current.
+        self.modal.todo_explorer.reset();
+        if crate::todo_explorer::is_marker_query(initial_prefix) {
+            crate::todo_explorer::ensure_scan(self, window, cx);
+        }
         cx.notify();
     }
 
@@ -127,6 +135,10 @@ impl CresoWorkspace {
                 } else {
                     self.open_file_at_location(symbol.path, symbol.line, symbol.column, window, cx);
                 }
+            }
+            QuickOpenItem::Marker(hit) => {
+                self.dismiss_modal(window, cx);
+                crate::todo_explorer::open_marker(self, hit, window, cx);
             }
             QuickOpenItem::Command(command) => command.run(self, window, cx),
             QuickOpenItem::AddonCommand {
@@ -281,6 +293,7 @@ impl CresoWorkspace {
             Some(ActiveModal::Settings(settings)) if settings.skills.return_to_chat
         );
         self.modal.active = None;
+        self.modal.todo_explorer.reset();
         self.modal.explorer_prompt = None;
         self.modal.pending_delete.clear();
         self.git.pending_discard = None;

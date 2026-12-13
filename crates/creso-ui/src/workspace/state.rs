@@ -198,4 +198,6 @@ pub(crate) struct ModalWorkspaceState {
     pub(crate) pending_delete: Vec<PathBuf>,
     /// Saved tasks of the active project for the Run Task picker and Settings → Tasks.
     pub(crate) tasks: Entity<crate::tasks::ProjectTasks>,
+    /// TODO Explorer scan, only while a `!` query is open in Quick Open.
+    pub(crate) todo_explorer: crate::todo_explorer::TodoExplorerState,
 }

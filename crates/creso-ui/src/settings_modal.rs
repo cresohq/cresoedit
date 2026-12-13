@@ -61,6 +61,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) search_input: Entity<InputState>,
     pub(crate) wrap_extensions_input: Entity<InputState>,
     pub(crate) color_picker_extensions_input: Entity<InputState>,
+    pub(crate) todo_markers_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
@@ -329,7 +330,7 @@ impl CresoWorkspace {
         match category {
             SettingsCategory::Editor => self.render_settings_editor_section(settings, query, cx),
             SettingsCategory::Appearance => self.render_settings_appearance_page(query, cx),
-            SettingsCategory::Files => self.render_settings_files(query, cx),
+            SettingsCategory::Files => self.render_settings_files(settings, query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
             SettingsCategory::Tasks => tasks::render_settings_tasks(self, query, cx),
             SettingsCategory::Agents => self.render_settings_agents(query, cx),

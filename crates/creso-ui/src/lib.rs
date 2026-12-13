@@ -72,6 +72,7 @@ mod terminal_panel;
 mod theme;
 mod theme_picker;
 mod title_bar;
+mod todo_explorer;
 mod tts_models;
 mod tts_player;
 mod ui_scale;

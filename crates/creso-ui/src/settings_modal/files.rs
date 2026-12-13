@@ -7,11 +7,17 @@ use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use creso_core::FileDisplay;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
 use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
 
 impl CresoWorkspace {
-    pub(super) fn render_settings_files(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+    pub(super) fn render_settings_files(
+        &self,
+        settings: &SettingsModalState,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut actions = SettingsSection::new("File handling", query, &[]);
         actions.row("Autosave", &["save", "instant autosave"], |label| {
@@ -62,8 +68,25 @@ impl CresoWorkspace {
             |label| self.render_file_display_row(label, cx),
         );
 
+        let mut todo = SettingsSection::new("TODO Explorer", query, &["quick open", "comments"]);
+        todo.row("Markers", &["todo", "fixme", "hack", "marker"], |label| {
+            self.render_setting_row(
+                label,
+                "Words that ! in Quick Open finds in comments, Markdown, and text files (comma-separated, case-sensitive)",
+                div()
+                    .w(rems(11.0))
+                    .child(Input::new(&settings.todo_markers_input)),
+                cx,
+            )
+        });
+
         let history = self.render_local_history_section(query, cx);
-        settings_page([actions.finish(muted), labels.finish(muted), history])
+        settings_page([
+            actions.finish(muted),
+            labels.finish(muted),
+            todo.finish(muted),
+            history,
+        ])
     }
 
     fn render_file_display_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
