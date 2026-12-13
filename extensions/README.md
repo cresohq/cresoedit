@@ -57,7 +57,7 @@ build comes from and how it is verified.
 
 Install **Hex Editor** under **Extensions** (search for `hex`). To try a build of your own, run
 `./scripts/package-hex-editor.sh`, then choose the ZIP from `target/addons` under
-**Extensions → Install ZIP…**. Files that look binary and that no other tab type recognizes
+**Extensions → Install Trusted Native ZIP…**. Files that look binary and that no other tab type recognizes
 (images, PDFs, and videos keep their own tabs) then open as hex, and **Open With → Hex Editor**
 in the Explorer and tab context menus opens any local file that way.
 
@@ -75,15 +75,17 @@ Edits and Reload** to read the current file, or **Cancel** to keep your edits in
 Hex Editor is a regular `extension` with one custom editor (`ui.editors`, `binary = true`): a
 native process reads only the rows on screen and keeps edits in a piece list
 (`creso_core::hex`), so large files open at once. Without it, opening a binary file shows a
-hint in the status bar with a link to it; nothing is installed for you. Early `hex-editor`
-packages, which turned on a hex editor built into CresoEdit, are reported as retired.
+hint in the status bar with a link to it; nothing is installed for you. Local manifest-only test
+packages that turned on a hex editor built into CresoEdit are reported as retired until you remove
+or replace them.
 
 ## Install Creso Tables
 
-[Creso Tables](tables/extension.toml) is a native extension. Run `./scripts/package-tables.sh`
-and choose the ZIP from `target/addons` under **Extensions → Install Trusted Native ZIP…**.
-Only install code you trust. Version 2 replaces the original manifest-only package.
-Older packages are marked as retired and remain on disk until you remove or replace them.
+Install **Creso Tables** under **Extensions** (search for `tables`). To try a build of your own,
+run `./scripts/package-tables.sh` and choose the ZIP from `target/addons` under
+**Extensions → Install Trusted Native ZIP…** ([manifest](tables/extension.toml)).
+Only install code you trust. CresoEdit marks local manifest-only test packages as
+retired and keeps them on disk until you remove or replace them.
 
 Local CSV and TSV files (`.csv`, `.tsv`, `.tab`) open in a grid. Use **Edit as Text** and
 **Show as Table** or the **Toggle Extension Editor / Text** command to switch views.
@@ -133,8 +135,8 @@ untick **GitHub Stars** to hide it for the open project; other projects keep the
 GitHub Stars is a regular Rust extension ([source](github-stars/src/main.rs)): one status view
 served over the session protocol. CresoEdit starts its program only while the badge is visible
 and stops it when the badge is hidden, the project has no GitHub remote, or the extension is
-disabled. Packages from before version 2.0.0 turned on a badge built into the editor; they are
-listed as no longer supported until you install the current version.
+disabled. Local test packages that enabled the built-in badge are listed as retired
+until you install the standalone extension.
 
 ## Install Joplin
 
@@ -250,13 +252,13 @@ CresoEdit verifies the signature with the embedded public key and each ZIP again
 
 `scripts/sign-addon-catalog.py` raises `serial` by one every time it signs. CresoEdit remembers the highest serial it accepted (`catalog-serial` in the add-on folder) and refuses a catalog with a lower one, so an old, validly signed copy served by a stale mirror or an intercepting proxy cannot hide updates. A catalog without `serial` counts as `0`. Always sign on top of the published catalog (`--previous`, which `scripts/publish-extensions.py` passes): a catalog started from scratch would restart at `1` and be refused by every client that saw a later one. An entry that CresoEdit cannot read or that fails validation is skipped on its own; the rest of the catalog stays available.
 
-In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `joplin`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
+In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `image-editor`, `pdf-viewer`, `joplin`, `github-stars`, `hex-editor`, `tables`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
-Image tools appear under the optional signed `image_tools` field so older CresoEdit clients can continue reading `releases`.
+Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`.
 
 ### Platform packages
 
-A native extension (Color Picker, Image Editor, PDF Viewer, Joplin) ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` (later `windows-x86_64` the same way). The workflow builds them on `macos-15`, `ubuntu-latest`, and `ubuntu-24.04-arm` and publishes them together. One catalog entry describes the whole version:
+A native extension (Color Picker, Image Editor, PDF Viewer, Joplin, GitHub Stars, Hex Editor, Creso Tables) ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` (later `windows-x86_64` the same way). The workflow builds them on `macos-15`, `ubuntu-24.04`, and `ubuntu-24.04-arm` and publishes them together. One catalog entry describes the whole version:
 
 ```json
 {

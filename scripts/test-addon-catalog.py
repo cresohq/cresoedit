@@ -181,6 +181,54 @@ class MergeTests(unittest.TestCase):
             self.assertEqual(signer["asset_name"](merged, entry), "example.text-tools-1.0.0.zip")
             self.assertEqual(signer["merge"](copy.deepcopy(merged), []), merged)
 
+    def test_first_party_native_extensions_merge_all_platforms_at_1_0_0(self):
+        for folder, expected_id in (
+            ("github-stars", "creso.github-stars"),
+            ("hex-editor", "creso.hex-editor"),
+            ("tables", "creso.tables"),
+        ):
+            with self.subTest(extension=expected_id), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                manifest = SCRIPTS.parent / "extensions" / folder / "extension.toml"
+                native = root / "plugin"
+                native.write_bytes(b"\x7fELF")
+                archive = packager["package"](manifest, None, native, root / "out")
+                base = json.loads(archive.with_suffix(".json").read_text(encoding="utf-8"))
+                self.assertEqual(base["manifest"]["id"], expected_id)
+                self.assertEqual(base["manifest"]["version"], "1.0.0")
+                self.assertEqual(base["manifest"]["kind"], "extension")
+
+                entries = []
+                for platform_name, digest in (
+                    ("linux-x86_64", "b"),
+                    ("macos-aarch64", "a"),
+                    ("linux-aarch64", "c"),
+                ):
+                    item = copy.deepcopy(base)
+                    item["manifest"]["platform"] = platform_name
+                    item["sha256"] = digest * 64
+                    entries.append(item)
+
+                catalog = signer["merge"](empty(), entries)
+                self.assertEqual(catalog["releases"], [])
+                [published] = catalog["extensions"]
+                self.assertEqual(published["manifest"]["platform"], "macos-aarch64")
+                self.assertEqual(published["sha256"], "a" * 64)
+                self.assertEqual(
+                    published["packages"],
+                    {
+                        "linux-x86_64": {"sha256": "b" * 64},
+                        "linux-aarch64": {"sha256": "c" * 64},
+                    },
+                )
+                self.assertEqual(signer["asset_name"](catalog, entries[1]), f"{expected_id}-1.0.0.zip")
+                self.assertEqual(
+                    signer["asset_name"](catalog, entries[0]), f"{expected_id}-1.0.0-linux-x86_64.zip"
+                )
+                self.assertEqual(
+                    signer["asset_name"](catalog, entries[2]), f"{expected_id}-1.0.0-linux-aarch64.zip"
+                )
+
     def test_github_stars_live_in_their_own_list(self):
         catalog = signer["merge"](empty(), [github_stars(), tables(), language()])
         [entry] = catalog["github_stars"]
@@ -279,7 +327,7 @@ class PackageTests(unittest.TestCase):
             native = root / "plugin"
             native.write_bytes(b"\x7fELF")
             archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith("creso.tables-2.0.0-"))
+            self.assertTrue(archive.name.startswith("creso.tables-1.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 
@@ -292,7 +340,7 @@ class PackageTests(unittest.TestCase):
             native = root / "plugin"
             native.write_bytes(b"\x7fELF")
             archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith("creso.github-stars-2.0.0-"))
+            self.assertTrue(archive.name.startswith("creso.github-stars-1.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 
@@ -305,7 +353,7 @@ class PackageTests(unittest.TestCase):
             native = root / "plugin"
             native.write_bytes(b"\x7fELF")
             archive = packager["package"](manifest, None, native, root / "out")
-            self.assertTrue(archive.name.startswith("creso.hex-editor-2.0.0-"))
+            self.assertTrue(archive.name.startswith("creso.hex-editor-1.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 

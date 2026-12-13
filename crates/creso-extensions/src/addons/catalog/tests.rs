@@ -279,7 +279,8 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
 }
 
 #[test]
-fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
+fn native_hex_editor_is_the_first_public_release_and_rejects_duplicate_versions()
+-> Result<(), AddonError> {
     let digest = "cd".repeat(32);
     let hex = json!({
         "manifest": {
@@ -292,12 +293,45 @@ fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
         },
         "sha256": digest
     });
-    let payload = json!({"schema": 1, "releases": [], "hex_editors": [&hex]});
-    let found = releases(&payload)?;
-    assert!(
-        found
-            .iter()
-            .any(|entry| entry.manifest.id == "creso.hex-editor")
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/hex-editor/extension.toml")
+            .replace("linux-x86_64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Hex Editor manifest"))?;
+    let entry = json!({"manifest": native, "sha256": digest});
+    let verified = check(
+        &json!({"schema": 1, "releases": [], "extensions": [&entry]}),
+        &platform,
+    )?;
+    let [current] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid(
+            "expected the native Hex Editor release",
+        ));
+    };
+    assert_eq!(current.manifest.id, "creso.hex-editor");
+    assert_eq!(current.manifest.version.to_string(), "1.0.0");
+    assert_eq!(current.manifest.editors.len(), 1);
+    assert!(current.manifest.compatible());
+    let duplicate = check(
+        &json!({"schema": 1, "releases": [], "hex_editors": [&hex], "extensions": [entry]}),
+        &platform,
+    )?;
+    assert!(duplicate.releases.is_empty());
+    assert_eq!(duplicate.rejected.len(), 2);
+    let legacy = check(
+        &json!({"schema": 1, "releases": [], "hex_editors": [&hex]}),
+        MAC,
+    )?;
+    let [retired] = legacy.releases.as_slice() else {
+        return Err(AddonError::Invalid(
+            "expected the retired Hex Editor package",
+        ));
+    };
+    assert_eq!(retired.manifest.id, current.manifest.id);
+    assert_eq!(
+        retired.manifest.incompatibility(),
+        Some(super::super::Incompatibility::Retired)
     );
     let misplaced = check(&json!({"schema": 1, "releases": [hex]}), MAC)?;
     assert!(misplaced.releases.is_empty());
@@ -305,7 +339,8 @@ fn reads_the_hex_editor_from_its_own_list_only() -> Result<(), AddonError> {
 }
 
 #[test]
-fn native_tables_and_the_retired_package_coexist_in_the_catalog() -> Result<(), AddonError> {
+fn native_tables_is_the_first_public_release_and_rejects_duplicate_versions()
+-> Result<(), AddonError> {
     let digest = "ce".repeat(32);
     let tables = json!({
         "manifest": {
@@ -324,15 +359,30 @@ fn native_tables_and_the_retired_package_coexist_in_the_catalog() -> Result<(), 
             .replace("linux-x86_64", &platform),
     )
     .map_err(|_| AddonError::Invalid("invalid Tables manifest"))?;
-    let payload = json!({"schema": 1, "releases": [], "tables": [&tables],
-        "extensions": [{"manifest": native, "sha256": digest}]});
+    let entry = json!({"manifest": native, "sha256": digest});
+    let payload = json!({"schema": 1, "releases": [], "extensions": [&entry]});
     let verified = check(&payload, &platform)?;
-    let [current, retired] = verified.releases.as_slice() else {
-        return Err(AddonError::Invalid("expected both Tables releases"));
+    let [current] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected the native Tables release"));
     };
     assert_eq!(current.manifest.id, "creso.tables");
+    assert_eq!(current.manifest.version.to_string(), "1.0.0");
     assert_eq!(current.manifest.editors.len(), 2);
     assert!(current.manifest.compatible());
+    // The local prototype used the same version. Never publish both under one asset name.
+    let duplicate = check(
+        &json!({"schema": 1, "releases": [], "tables": [&tables], "extensions": [entry]}),
+        &platform,
+    )?;
+    assert!(duplicate.releases.is_empty());
+    assert_eq!(duplicate.rejected.len(), 2);
+    let legacy = check(
+        &json!({"schema": 1, "releases": [], "tables": [&tables]}),
+        MAC,
+    )?;
+    let [retired] = legacy.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected the retired Tables package"));
+    };
     assert_eq!(retired.manifest.id, current.manifest.id);
     assert_eq!(
         retired.manifest.incompatibility(),
@@ -344,7 +394,9 @@ fn native_tables_and_the_retired_package_coexist_in_the_catalog() -> Result<(), 
 }
 
 #[test]
-fn reads_the_github_stars_extension_from_its_own_list_only() -> Result<(), AddonError> {
+fn native_github_stars_is_the_first_public_release_and_rejects_duplicate_versions()
+-> Result<(), AddonError> {
+    let digest = "cf".repeat(32);
     let stars = json!({
         "manifest": {
             "id": "creso.github-stars",
@@ -354,14 +406,47 @@ fn reads_the_github_stars_extension_from_its_own_list_only() -> Result<(), Addon
             "api_version": 1,
             "kind": "github-stars"
         },
-        "sha256": "cf".repeat(32)
+        "sha256": digest
     });
-    let payload = json!({"schema": 1, "releases": [], "github_stars": [&stars]});
-    let found = releases(&payload)?;
-    assert!(
-        found
-            .iter()
-            .any(|entry| entry.manifest.id == "creso.github-stars")
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/github-stars/extension.toml")
+            .replace("linux-x86_64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid GitHub Stars manifest"))?;
+    let entry = json!({"manifest": native, "sha256": digest});
+    let verified = check(
+        &json!({"schema": 1, "releases": [], "extensions": [&entry]}),
+        &platform,
+    )?;
+    let [current] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid(
+            "expected the native GitHub Stars release",
+        ));
+    };
+    assert_eq!(current.manifest.id, "creso.github-stars");
+    assert_eq!(current.manifest.version.to_string(), "1.0.0");
+    assert_eq!(current.manifest.views.len(), 1);
+    assert!(current.manifest.compatible());
+    let duplicate = check(
+        &json!({"schema": 1, "releases": [], "github_stars": [&stars], "extensions": [entry]}),
+        &platform,
+    )?;
+    assert!(duplicate.releases.is_empty());
+    assert_eq!(duplicate.rejected.len(), 2);
+    let legacy = check(
+        &json!({"schema": 1, "releases": [], "github_stars": [&stars]}),
+        MAC,
+    )?;
+    let [retired] = legacy.releases.as_slice() else {
+        return Err(AddonError::Invalid(
+            "expected the retired GitHub Stars package",
+        ));
+    };
+    assert_eq!(retired.manifest.id, current.manifest.id);
+    assert_eq!(
+        retired.manifest.incompatibility(),
+        Some(super::super::Incompatibility::Retired)
     );
     let misplaced = check(&json!({"schema": 1, "releases": [stars]}), MAC)?;
     assert!(misplaced.releases.is_empty());

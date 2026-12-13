@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github-stars"
-version = "2.0.0"
+version = "1.0.0"
 dependencies = [
  "creso-extension-api",
  "serde",
@@ -1899,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "creso-hex-editor"
-version = "2.0.0"
+version = "1.0.0"
 dependencies = [
  "creso-core",
  "creso-extension-api",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "creso-tables"
-version = "2.0.0"
+version = "1.0.0"
 dependencies = [
  "creso-core",
  "creso-extension-api",
