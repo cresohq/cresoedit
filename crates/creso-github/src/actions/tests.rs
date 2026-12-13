@@ -83,11 +83,25 @@ fn parses_run_detail_with_jobs_and_failed_steps() -> Result<(), Box<dyn Error>> 
 fn parses_workflow_list() -> Result<(), Box<dyn Error>> {
     let workflows = parse_workflow_list(
         r#"[{"id":7,"name":"CI","path":".github/workflows/ci.yml","state":"active"},
-            {"id":8,"name":"Old","path":"old.yml","state":"disabled_manually"}]"#,
+            {"id":8,"name":"Old","path":"old.yml","state":"disabled_manually"},
+            {"id":9,"name":"Dependabot Updates","path":"dynamic/dependabot/dependabot-updates","state":"active"}]"#,
     )?;
-    assert_eq!(workflows.len(), 2);
+    assert_eq!(workflows.len(), 3);
     assert!(workflows.first().is_some_and(super::Workflow::is_active));
+    assert!(
+        workflows
+            .first()
+            .is_some_and(super::Workflow::is_dispatchable)
+    );
     assert!(!workflows.get(1).is_some_and(super::Workflow::is_active));
+    assert!(
+        !workflows
+            .get(1)
+            .is_some_and(super::Workflow::is_dispatchable)
+    );
+    let dynamic = workflows.get(2).ok_or("missing workflow")?;
+    assert!(dynamic.is_active() && dynamic.is_dynamic());
+    assert!(!dynamic.is_dispatchable());
     Ok(())
 }
 

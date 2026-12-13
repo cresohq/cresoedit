@@ -273,57 +273,55 @@ impl AgentPanelView {
         }
     }
 
-    /// Rail entries above the chat list: tiles side by side (Routines only while it is on).
+    /// Rail entries above the chat list: three tiles side by side; with Routines on, the four
+    /// tiles form two rows so their labels fit the rail's width.
     pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Div {
         let stage = self.stage_views.stage;
-        let routines = self.state.config.routines.is_shown().then(|| {
-            stage_tile(
-                "ai-stage-routines",
-                LucideIcon::CalendarClock,
-                "Routines",
-                stage == AiStage::Routines,
-                cx,
-            )
-            .on_click(cx.listener(|panel, _, _, cx| panel.open_routines(cx)))
-        });
+        let prs = stage_tile(
+            "ai-stage-prs",
+            LucideIcon::Inbox,
+            "Pull requests",
+            stage == AiStage::PullRequests,
+            cx,
+        )
+        .on_click(cx.listener(|panel, _, window, cx| {
+            panel.open_pull_requests(window, cx);
+        }));
+        let actions = stage_tile(
+            "ai-stage-actions",
+            LucideIcon::Workflow,
+            "Actions",
+            stage == AiStage::Actions,
+            cx,
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.open_actions(cx)));
+        let pilot = stage_tile(
+            "ai-stage-pilot",
+            LucideIcon::Play,
+            "Creso Pilot",
+            stage == AiStage::Pilot,
+            cx,
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx)));
+        let row = || div().flex().flex_row().gap_1p5();
+        if !self.state.config.routines.is_shown() {
+            return row().pt_1().child(prs).child(actions).child(pilot);
+        }
+        let routines = stage_tile(
+            "ai-stage-routines",
+            LucideIcon::CalendarClock,
+            "Routines",
+            stage == AiStage::Routines,
+            cx,
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.open_routines(cx)));
         div()
             .flex()
-            .flex_row()
+            .flex_col()
             .gap_1p5()
             .pt_1()
-            .child(
-                stage_tile(
-                    "ai-stage-prs",
-                    LucideIcon::Inbox,
-                    "Pull requests",
-                    stage == AiStage::PullRequests,
-                    cx,
-                )
-                .on_click(cx.listener(|panel, _, window, cx| {
-                    panel.open_pull_requests(window, cx);
-                })),
-            )
-            .child(
-                stage_tile(
-                    "ai-stage-actions",
-                    LucideIcon::Workflow,
-                    "Actions",
-                    stage == AiStage::Actions,
-                    cx,
-                )
-                .on_click(cx.listener(|panel, _, _, cx| panel.open_actions(cx))),
-            )
-            .child(
-                stage_tile(
-                    "ai-stage-pilot",
-                    LucideIcon::Play,
-                    "Creso Pilot",
-                    stage == AiStage::Pilot,
-                    cx,
-                )
-                .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx))),
-            )
-            .children(routines)
+            .child(row().child(prs).child(actions))
+            .child(row().child(pilot).child(routines))
     }
 }
 

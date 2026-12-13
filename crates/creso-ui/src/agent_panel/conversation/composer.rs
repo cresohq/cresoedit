@@ -24,6 +24,16 @@ use gpui_kit::{
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
 const SEARCHABLE_PICKER_THRESHOLD: usize = 6;
 
+/// Fixed approval chip of an unattended chat (Creso Pilot, routines): it approves every action
+/// whatever the workspace's approval mode is, so it offers no menu.
+fn full_auto_chip(local_id: u64) -> Button {
+    Button::new(("agent-approval-mode", local_id))
+        .xsmall()
+        .ghost()
+        .label(ApprovalMode::AutoApprove.display_name())
+        .tooltip("This chat was started by Creso Pilot or a routine and approves every action.")
+}
+
 impl AgentPanelView {
     pub(super) fn render_session_composer(
         &self,
@@ -45,7 +55,11 @@ impl AgentPanelView {
         }
 
         if session.state.provider.supports_tool_approval() {
-            controls_left = controls_left.child(self.render_approval_mode_dropdown(local_id));
+            controls_left = if session.state.full_auto {
+                controls_left.child(full_auto_chip(local_id))
+            } else {
+                controls_left.child(self.render_approval_mode_dropdown(local_id))
+            };
         }
 
         let planned_enabled = self.state.config.planned_messages_enabled;

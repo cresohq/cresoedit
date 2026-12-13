@@ -13,7 +13,7 @@ use creso_github::{CancelToken, DispatchRequest, GhCli, GhStatus, RunJob, RunOpe
 use gpui_kit::component::input::InputState;
 use gpui_kit::{AppContext as _, Context, Entity, WeakEntity, Window};
 
-use super::model::{ActionsModel, Confirm, LiveRefresh, LiveTick, RunList};
+use super::model::{ActionsModel, Confirm, LIVE_STEP, LiveRefresh, LiveTick, RunList};
 use crate::pull_requests::gh_status::SharedGhStatus;
 use crate::workspace::CresoWorkspace;
 
@@ -138,6 +138,7 @@ impl ActionsView {
         };
         let known_repo = self.model.repo();
         let (token, changed) = self.model.begin_list();
+        self.live.reloaded();
         let task = cx.background_executor().spawn(async move {
             let repo = match known_repo {
                 Some(repo) => repo,
@@ -496,13 +497,14 @@ impl ActionsView {
         };
         cx.spawn(async move |this, cx| {
             loop {
-                let Ok(interval) = this.read_with(cx, |view, _| view.model.live_interval()) else {
-                    break;
-                };
-                cx.background_executor().timer(interval).await;
+                cx.background_executor().timer(LIVE_STEP).await;
                 let keep = this.update(cx, |view, cx| {
                     let visible = view.is_visible(cx);
-                    match view.live.tick(id, visible, view.model.list_in_flight()) {
+                    let interval = view.model.live_interval();
+                    match view
+                        .live
+                        .tick(id, visible, view.model.list_in_flight(), interval)
+                    {
                         LiveTick::Stop => {
                             if !visible {
                                 view.cancel_reads();

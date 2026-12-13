@@ -263,11 +263,23 @@ impl RoutineProject {
     /// The chat stays as an ordinary chat.
     pub(crate) fn stop_run(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         // `None` while the run is still preparing (worktree): nothing to cancel yet.
-        if let Some(chat_id) = self.runs.get(id).and_then(|run| run.chat_id.clone()) {
-            AgentRegistry::unwatch_turn_end(&chat_id, cx);
-            AgentRegistry::cancel_chat_turn(&self.project, &chat_id, cx);
+        if let Some(chat_id) = self.runs.get(id).and_then(|run| run.chat_id.as_deref()) {
+            self.cancel_chat(chat_id, cx);
         }
         self.finish_run(id, RunResult::Stopped, String::from("Stopped by you"), cx);
+    }
+
+    /// Cancels the agent's turn in the chat of every run in progress (Routines turned off).
+    pub(super) fn cancel_run_chats(&self, cx: &mut Context<'_, Self>) {
+        for chat_id in self.runs.values().filter_map(|run| run.chat_id.as_deref()) {
+            self.cancel_chat(chat_id, cx);
+        }
+    }
+
+    /// Stops following `chat_id` and cancels its turn if the agent works.
+    fn cancel_chat(&self, chat_id: &str, cx: &mut Context<'_, Self>) {
+        AgentRegistry::unwatch_turn_end(chat_id, cx);
+        AgentRegistry::cancel_chat_turn(&self.project, chat_id, cx);
     }
 }
 

@@ -25,10 +25,16 @@ function sameDay(a, b) {
   );
 }
 
+/** "08:00" / "15:05": 24-hour time, like the schedule text the desktop sends. */
+function clockTime(date) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** "Today 08:00", "Tomorrow 08:00", "Yesterday 08:00", or "Mon, Dec 21 08:00". */
 export function formatWhen(secs, now = new Date()) {
   const when = new Date(secs * 1000);
-  const time = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = clockTime(when);
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (sameDay(when, now)) return `Today ${time}`;

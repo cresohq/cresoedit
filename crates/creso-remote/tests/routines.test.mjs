@@ -13,6 +13,12 @@ test("dates near today use words", () => {
   assert.doesNotMatch(formatWhen(secs(new Date(2026, 11, 20, 8, 0)), now), /Today|Tomorrow/);
 });
 
+test("times use the 24-hour clock like the schedule", () => {
+  assert.equal(formatWhen(secs(new Date(2026, 11, 14, 15, 5)), now), "Today 15:05");
+  assert.equal(formatWhen(secs(new Date(2026, 11, 15, 8, 0)), now), "Tomorrow 08:00");
+  assert.match(formatWhen(secs(new Date(2026, 11, 20, 0, 30)), now), / 00:30$/);
+});
+
 test("other years show the year", () => {
   assert.match(formatWhen(secs(new Date(2027, 0, 4, 8, 0)), now), /2027/);
   assert.doesNotMatch(formatWhen(secs(new Date(2026, 11, 20, 8, 0)), now), /2026/);

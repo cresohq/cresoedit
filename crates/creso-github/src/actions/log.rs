@@ -107,28 +107,70 @@ fn clean_message(message: &str) -> Option<String> {
     Some(message.to_owned())
 }
 
-/// Removes ANSI escape sequences (`ESC [ … letter`) and other control characters but tabs.
+/// Removes ANSI escape sequences (`ESC [ … letter`, `ESC ] … ESC \` hyperlinks) and other
+/// control characters but tabs.
+///
+/// `gh run view --log` prints the escape byte as the two characters `^[`, so caret sequences
+/// (`^[[1;32m`, `^[]8;;url^[\`) are removed too, but only colors, erase and cursor-position
+/// codes and whole hyperlinks: text such as the regex `^[[A-Z]` stays.
 fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let mut rest = line;
+    while let Some(ch) = rest.chars().next() {
         if ch == '\u{1b}' {
-            if chars.peek() == Some(&'[') {
-                chars.next();
-                for next in chars.by_ref() {
-                    if ('@'..='~').contains(&next) {
-                        break;
-                    }
-                }
-            }
+            rest = skip_escape(rest.get(1..).unwrap_or_default());
             continue;
         }
+        if let Some(after) = rest.strip_prefix("^[")
+            && let Some(skipped) = caret_csi_end(after).or_else(|| osc_end(after, "^[\\"))
+        {
+            rest = skipped;
+            continue;
+        }
+        rest = rest.get(ch.len_utf8()..).unwrap_or_default();
         if ch.is_control() && ch != '\t' {
             continue;
         }
         out.push(ch);
     }
     out
+}
+
+/// Skips the sequence after a real escape byte (`[ … final` or `] … ESC \`); a lone escape
+/// byte is dropped.
+fn skip_escape(after_esc: &str) -> &str {
+    if after_esc.starts_with(']') {
+        return osc_end(after_esc, "\u{1b}\\").unwrap_or_default();
+    }
+    let Some(body) = after_esc.strip_prefix('[') else {
+        return after_esc;
+    };
+    body.find(|c: char| ('@'..='~').contains(&c))
+        .map_or("", |index| body.get(index + 1..).unwrap_or_default())
+}
+
+/// The text after a caret CSI sequence, if `after` starts with one: `[`, digits/`;`/`?`, then a
+/// color (`m`), erase (`K`, `J`), or cursor-position (`H`, `G`) letter.
+fn caret_csi_end(after: &str) -> Option<&str> {
+    let body = after.strip_prefix('[')?;
+    let params = body
+        .find(|c: char| !(c.is_ascii_digit() || c == ';' || c == '?'))
+        .unwrap_or(body.len());
+    let tail = body.get(params..)?;
+    let final_char = tail.chars().next().filter(|c| "mKJHG".contains(*c))?;
+    tail.get(final_char.len_utf8()..)
+}
+
+/// The text after an OSC sequence (`] … ST` or `] … BEL`), if `after` starts with a whole one.
+fn osc_end<'a>(after: &'a str, terminator: &str) -> Option<&'a str> {
+    let body = after.strip_prefix(']')?;
+    let st = body.find(terminator).map(|index| (index, terminator.len()));
+    let bel = body.find('\u{7}').map(|index| (index, 1));
+    let (index, len) = match (st, bel) {
+        (Some(st), Some(bel)) => Some(st.min(bel)),
+        (st, bel) => st.or(bel),
+    }?;
+    body.get(index + len..)
 }
 
 #[cfg(test)]
@@ -169,5 +211,32 @@ mod tests {
     fn strips_escape_sequences_and_control_characters() {
         assert_eq!(strip_ansi("\u{1b}[1;32mok\u{1b}[0m\r"), "ok");
         assert_eq!(strip_ansi("a\tb"), "a\tb");
+    }
+
+    #[test]
+    fn strips_caret_escape_sequences_printed_by_gh() {
+        assert_eq!(
+            strip_ansi("^[[1m^[[92m   Compiling^[[0m serde"),
+            "   Compiling serde"
+        );
+        assert_eq!(
+            strip_ansi("^[[36;1m./scripts/check.sh test^[[0m"),
+            "./scripts/check.sh test"
+        );
+        assert_eq!(strip_ansi("^[[K"), "");
+        // Text that only looks similar stays.
+        assert_eq!(strip_ansi("a ^[ b ^[[ c ^[[1 d"), "a ^[ b ^[[ c ^[[1 d");
+        assert_eq!(strip_ansi("x^y [1m"), "x^y [1m");
+        assert_eq!(strip_ansi("grep -E '^[[A-Z]'"), "grep -E '^[[A-Z]'");
+        assert_eq!(
+            strip_ansi("see ^[]8;;https://e.x/a^[\\docs^[]8;;^[\\ now"),
+            "see docs now"
+        );
+        assert_eq!(
+            strip_ansi("\u{1b}]8;;https://e.x\u{1b}\\link\u{1b}]8;;\u{7}!"),
+            "link!"
+        );
+        assert_eq!(strip_ansi("a ^[]unterminated"), "a ^[]unterminated");
+        assert_eq!(strip_ansi("é\u{1b}[0mü"), "éü");
     }
 }
