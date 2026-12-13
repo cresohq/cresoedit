@@ -35,6 +35,7 @@ mod session_restore;
 mod settings_file;
 mod shortcuts;
 mod terminal_find;
+mod todo_explorer;
 
 use std::time::Duration;
 

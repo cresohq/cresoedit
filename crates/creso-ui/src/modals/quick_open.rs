@@ -36,6 +36,8 @@ pub(crate) enum QuickOpenItem {
         symbol: creso_projects::SymbolDef,
         in_current_file: bool,
     },
+    /// TODO Explorer marker (`!`, `!todo login`).
+    Marker(creso_projects::MarkerHit),
     /// Workspace command matched in `>` mode.
     Command(&'static PaletteCommand),
     /// Command contributed by an enabled add-on.
@@ -114,6 +116,12 @@ impl CresoWorkspace {
                         })
                         .collect()
                 })
+            }
+            crate::quick_open_query::QuickOpenMode::Markers(filter) => {
+                crate::todo_explorer::quick_open_hits(self, filter)
+                    .into_iter()
+                    .map(QuickOpenItem::Marker)
+                    .collect()
             }
             crate::quick_open_query::QuickOpenMode::File {
                 query: file_query,
@@ -217,7 +225,7 @@ impl CresoWorkspace {
     fn render_quick_open_list(
         &self,
         items: &[QuickOpenItem],
-        command_mode: bool,
+        query: &str,
         selected_index: usize,
         scroll: &ScrollHandle,
         cx: &Context<'_, Self>,
@@ -238,16 +246,26 @@ impl CresoWorkspace {
             .overflow_y_scroll()
             .gap_0p5();
 
+        let command_mode = query.trim_start().starts_with('>');
+        let marker_filter = crate::todo_explorer::is_marker_query(query)
+            .then(|| query.trim_start().trim_start_matches('!'));
+        let marker_note =
+            marker_filter.and_then(|raw| crate::todo_explorer::list_note(self, raw, items.len()));
         if items.is_empty() {
-            let empty_msg = if command_mode {
-                SharedString::from("No matching commands.")
-            } else if self.explorer.tree.is_none() {
-                crate::actions::shortcut_text(
-                    "Drag a folder into the window or press {open_folder} to open a project.",
-                )
-            } else {
-                SharedString::from("No matching files in the repository.")
-            };
+            let empty_msg = marker_note.map_or_else(
+                || {
+                    if command_mode {
+                        SharedString::from("No matching commands.")
+                    } else if self.explorer.tree.is_none() {
+                        crate::actions::shortcut_text(
+                            "Drag a folder into the window or press {open_folder} to open a project.",
+                        )
+                    } else {
+                        SharedString::from("No matching files in the repository.")
+                    }
+                },
+                SharedString::from,
+            );
             list = list.child(
                 div()
                     .px_3()
@@ -264,6 +282,9 @@ impl CresoWorkspace {
                     idx == clamped_selected,
                     cx,
                 ));
+            }
+            if let Some(note) = marker_note {
+                list = list.child(crate::todo_explorer::note_row(note, cx));
             }
         }
         list
@@ -283,7 +304,6 @@ impl CresoWorkspace {
 
         let query = input.read(cx).value().to_string();
         let items = self.quick_open_items(&query);
-        let command_mode = query.trim_start().starts_with('>');
 
         div()
             .id("quick-open-card")
@@ -314,7 +334,7 @@ impl CresoWorkspace {
                     .child(Icon::new(IconName::Search).small())
                     .child(div().flex_1().child(Input::new(input))),
             )
-            .child(self.render_quick_open_list(&items, command_mode, selected_index, scroll, cx))
+            .child(self.render_quick_open_list(&items, &query, selected_index, scroll, cx))
     }
 
     fn render_quick_open_item_row(
@@ -354,6 +374,9 @@ impl CresoWorkspace {
             } => {
                 Self::render_quick_open_symbol_row(index, symbol, *in_current_file, is_selected, cx)
                     .into_any_element()
+            }
+            QuickOpenItem::Marker(hit) => {
+                crate::todo_explorer::marker_row(index, hit, is_selected, cx).into_any_element()
             }
             QuickOpenItem::Command(command) => {
                 let command = *command;

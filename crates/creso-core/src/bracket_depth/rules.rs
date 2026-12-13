@@ -262,3 +262,41 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         | LanguageId::Shell => return None,
     })
 }
+
+const SHELL: Rules = Rules {
+    line_comments: HASH,
+    comment_needs_space: true,
+    double: Some(MULTI),
+    single: SingleQuote::Str(MULTI_RAW),
+    ..NONE
+};
+
+/// HTML and XML: only `<!-- -->` comments. Quotes in text content are not strings.
+const MARKUP: Rules = Rules {
+    block: Some((b"<!--", b"-->")),
+    ..NONE
+};
+
+/// Files of an unknown language: the most common comment styles (`//`, `#`, `/* */`).
+const GENERIC: Rules = Rules {
+    line_comments: &[b"//", b"#"],
+    comment_needs_space: true,
+    block: C_BLOCK,
+    double: Some(LINE),
+    ..NONE
+};
+
+/// Rules that find the comments of `language`, or `None` for prose (Markdown, plain text)
+/// where every line is text.
+pub(crate) const fn comment_rules_for(language: LanguageId) -> Option<&'static Rules> {
+    match language {
+        LanguageId::Shell => Some(&SHELL),
+        LanguageId::Html | LanguageId::Xml | LanguageId::Xliff => Some(&MARKUP),
+        _ => rules_for(language),
+    }
+}
+
+/// Rules for files whose language is not known.
+pub(crate) const fn generic_comment_rules() -> &'static Rules {
+    &GENERIC
+}

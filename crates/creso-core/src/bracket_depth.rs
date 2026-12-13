@@ -7,8 +7,8 @@
 //!
 //! Brackets inside strings and comments are skipped using small per-language lexical rules.
 
-mod rules;
-mod scan;
+pub(crate) mod rules;
+pub(crate) mod scan;
 
 use std::ops::Range;
 
@@ -16,7 +16,7 @@ use ropey::{LineType, Rope};
 
 use crate::LanguageId;
 use rules::{Rules, rules_for};
-use scan::{LineState, scan_line};
+use scan::{LineEvent, LineState, scan_line};
 
 /// A bracket in code with its nesting level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +82,10 @@ impl BracketDepthCache {
         for line in first..=last {
             let line_start = text.line_to_byte_idx(line, LineType::LF);
             self.load_line(text, line);
-            scan_line(self.rules, &self.line, &mut state, |bracket| {
+            scan_line(self.rules, &self.line, &mut state, |event| {
+                let LineEvent::Bracket(bracket) = event else {
+                    return;
+                };
                 let offset = line_start + bracket.column;
                 if range.contains(&offset) {
                     out.push(BracketToken {

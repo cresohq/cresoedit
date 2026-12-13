@@ -25,7 +25,7 @@ pub use replace::{
 };
 
 /// Skip files larger than 2 MiB to keep global project search instantaneous.
-const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// Number of leading bytes inspected to detect binary files.
 const BINARY_PROBE_BYTES: usize = 4096;
 /// Maximum preview characters returned per matching line.
@@ -333,7 +333,7 @@ fn utf8_len(bytes: &[u8]) -> usize {
     String::from_utf8_lossy(bytes).chars().count()
 }
 
-fn is_likely_binary(bytes: &[u8]) -> bool {
+pub(crate) fn is_likely_binary(bytes: &[u8]) -> bool {
     let probe_len = bytes.len().min(BINARY_PROBE_BYTES);
     bytes
         .get(..probe_len)

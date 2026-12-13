@@ -1,5 +1,7 @@
 //! Scans one line for brackets outside strings and comments, carrying state across lines.
 
+use std::ops::Range;
+
 use super::rules::{QuoteRule, Rules, SingleQuote};
 
 /// Where the scanner is at a line boundary: inside code, a block comment, or a string.
@@ -37,6 +39,15 @@ pub(crate) struct LineBracket {
     pub(crate) unmatched: bool,
 }
 
+/// Something [`scan_line`] found in a line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LineEvent {
+    /// A bracket in code.
+    Bracket(LineBracket),
+    /// The byte range of a comment in the line, with its delimiters.
+    Comment(Range<usize>),
+}
+
 fn starts_with(line: &[u8], at: usize, marker: &[u8]) -> bool {
     !marker.is_empty() && line.get(at..).is_some_and(|rest| rest.starts_with(marker))
 }
@@ -46,20 +57,25 @@ fn byte_is(line: &[u8], at: usize, byte: u8) -> bool {
 }
 
 /// Scans `line` (with or without its line break) from `state`, calls `emit` for every bracket
-/// in code, and leaves `state` at the start of the next line.
+/// in code and every comment, and leaves `state` at the start of the next line.
 pub(crate) fn scan_line(
     rules: &Rules,
     line: &[u8],
     state: &mut LineState,
-    mut emit: impl FnMut(LineBracket),
+    mut emit: impl FnMut(LineEvent),
 ) {
     let mut i = 0;
+    let mut block_start = matches!(state.lex, Lex::Block { .. }).then_some(0);
     while let Some(&byte) = line.get(i) {
-        i = match state.lex {
-            Lex::Code => match code_step(rules, line, i, byte, state, &mut emit) {
-                Some(next) => next,
-                None => break,
-            },
+        let next = match state.lex {
+            Lex::Code => {
+                if let Some(next) = code_step(rules, line, i, byte, state, &mut emit) {
+                    next
+                } else {
+                    emit(LineEvent::Comment(i..line.len()));
+                    break;
+                }
+            }
             Lex::Block { nest } => block_step(rules, line, i, nest, state),
             Lex::Str {
                 quote,
@@ -91,6 +107,20 @@ pub(crate) fn scan_line(
                 }
             }
         };
+        match (block_start, matches!(state.lex, Lex::Block { .. })) {
+            (None, true) => block_start = Some(i),
+            (Some(start), false) => {
+                emit(LineEvent::Comment(start..next.min(line.len())));
+                block_start = None;
+            }
+            _ => {}
+        }
+        i = next;
+    }
+    if let Some(start) = block_start
+        && matches!(state.lex, Lex::Block { .. })
+    {
+        emit(LineEvent::Comment(start..line.len()));
     }
     if let Lex::Str {
         multiline: false, ..
@@ -129,7 +159,7 @@ fn code_step(
     i: usize,
     byte: u8,
     state: &mut LineState,
-    emit: &mut impl FnMut(LineBracket),
+    emit: &mut impl FnMut(LineEvent),
 ) -> Option<usize> {
     if let Some((open, _)) = rules.block
         && starts_with(line, i, open)
@@ -162,27 +192,27 @@ fn code_step(
     }
     match byte {
         b'(' | b'[' | b'{' => {
-            emit(LineBracket {
+            emit(LineEvent::Bracket(LineBracket {
                 column: i,
                 level: state.depth,
                 unmatched: false,
-            });
+            }));
             state.depth = state.depth.saturating_add(1);
         }
         b')' | b']' | b'}' => {
             if state.depth == 0 {
-                emit(LineBracket {
+                emit(LineEvent::Bracket(LineBracket {
                     column: i,
                     level: 0,
                     unmatched: true,
-                });
+                }));
             } else {
                 state.depth -= 1;
-                emit(LineBracket {
+                emit(LineEvent::Bracket(LineBracket {
                     column: i,
                     level: state.depth,
                     unmatched: false,
-                });
+                }));
             }
         }
         b'"' => {

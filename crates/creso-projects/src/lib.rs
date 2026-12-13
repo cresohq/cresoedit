@@ -7,6 +7,7 @@ pub mod content_search;
 pub mod disk_probe;
 pub mod editorconfig;
 pub mod error;
+pub mod markers;
 pub mod mention;
 #[cfg(target_os = "linux")]
 mod sandbox_placeholders;
@@ -26,6 +27,10 @@ pub use content_search::{
 pub use creso_core::ATOMIC_SAVE_TEMP_MARKER;
 pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
 pub use error::ProjectError;
+pub use markers::{
+    MarkerHit, MarkerQuery, MarkerSearchSummary, MarkerSet, filter_marker_hits, relocate_marker,
+    search_project_markers,
+};
 pub use mention::{MentionKind, MentionMatch, MentionSources, project_folders, rank_mentions};
 pub use search::{QuickOpenMatch, fuzzy_search_files};
 pub use skip::{

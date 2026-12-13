@@ -17,6 +17,8 @@ new version heading.
 
 - Right-clicking a line number offers **Copy Path with Line** and **Copy Relative Path with Line**, which copy a location such as `src/main.rs:42` for a chat or a bug report. They copy the line you clicked, in the pane you clicked, wherever the caret is, and leave your selection as it was. A right-click in the gutter no longer moves the caret. For a new file that was never saved, both are greyed out.
 
+- New: **TODO Explorer** in Quick Open. Type `!` to list the `TODO`, `FIXME`, and `HACK` markers of the project with their message, file, and line, and press Enter or click to jump there. `!todo`, `!fixme`, and `!hack` show one kind, and more words narrow the list by text (`!todo login`). Markers count in code comments (a `"TODO"` string in code does not) and anywhere in Markdown and `.txt` files. Ignored files (when the Explorer hides them) and binary files are skipped. The project is searched only when you type `!`, and results stream in while you refine the query; the list says when the search is still running. Choose your own markers under **Settings → Files → TODO Explorer**.
+
 ### Extensions
 
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.
