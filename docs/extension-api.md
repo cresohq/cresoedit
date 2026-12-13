@@ -111,7 +111,7 @@ IDs, item labels, titles, language keys and revisions must be nonempty single li
 
 ## Session protocol v1 (foundation)
 
-Some interfaces need one process that answers many requests. [Views](#views) use this session protocol today. Document editors and agent targets will use it later.
+Some interfaces need one process that answers many requests. [Views](#views) and [custom editors](#custom-editors) use this session protocol. Agent targets will use it later.
 
 A session runs one process per window, extension and purpose. It stays alive until its last owner releases it. Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
 
@@ -170,6 +170,48 @@ Every status item that applies in the open project is listed in the status bar's
 
 A new session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
 
+## Custom editors
+
+A package can open files in its own editor tab. CresoEdit draws a grid of rows and columns from data the package returns, and the package owns the file, the edits and undo. Try [Env Editor](../crates/creso-extension-api/examples/env_editor/main.rs), with its [manifest](../crates/creso-extension-api/examples/env_editor/extension.toml):
+
+```sh
+cargo build --locked -p creso-extension-api --example env_editor
+python3 scripts/package-addon.py \
+  crates/creso-extension-api/examples/env_editor/extension.toml \
+  target/addons --native target/debug/examples/env_editor
+```
+
+Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, press Enter for a new row, undo, and save.
+
+Declare up to 16 `[[editors]]`:
+
+```toml
+[[editors]]
+id = "env"
+title = "Env Editor"     # shown in Open With
+extensions = ["env"]     # file extensions without case; also matches the dotfile `.env`
+binary = false           # also offer it for files that look binary
+default = true           # open matching files here; false offers it only in Open With
+```
+
+Files with a matching extension open in the first default editor; files that look binary open in the first `binary` editor when no other tab type shows them. **Open With** in the Explorer and tab context menus lists every editor for the file and the text editor. Files on SSH hosts open as before.
+
+**Lifecycle.** Installing a package starts nothing. The first open tab of the package starts a session with purpose `editors` and capability `ui.editors`; each tab gets its own handle, and the session ends with the last tab. Serve it with `session::serve(&[editors::CAPABILITY], service)` and the [editor types](../crates/creso-extension-api/src/editors.rs):
+
+| Request | Parameters | Answer |
+|---|---|---|
+| `editor.open` | `OpenParams { editor, path }` | `Layout`: rows, columns, row header, toolbar, status, cursor, flags |
+| `editor.rows` | `RowsParams { start, count }` | `Rows`: at most `count` rows of styled cell texts |
+| `editor.input` | `InputParams { input, selection }` | `Effect`: changed rows, new layout, selection, status, dirty, clipboard, message |
+| `editor.save` | `SaveParams { path }`: the tab's path, or the new one for Save As | `Effect` |
+| `editor.reload` | none; the file changed on disk and the tab has no edits | `Layout` |
+
+CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment.
+
+**Input.** Without `own_navigation`, CresoEdit moves the cursor and selection itself (arrows, Page Up/Down, Home/End, Shift to select, clicks and drags) and sends `select` only when the layout sets `selection_events`. With it, those keys go to the package. Typed text arrives as `text`, other keys as `key` with modifiers, toolbar buttons as `command`, and Copy, Cut, Paste, Undo and Redo as their own inputs. Every other shortcut, such as Save, stays with CresoEdit. `read_only` documents get no editing input.
+
+**Saving.** CresoEdit tracks the dirty flag the package reports. Save writes in place after checking that no other program changed the file since it was opened. Every save names the path to write; after Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
+
 ## Environment
 
 Extension processes start with an empty environment. List the variables a command or view process needs, for example for a CLI that reads its sign-in from the home folder:
@@ -182,4 +224,4 @@ Names are uppercase, at most 16 per package. Each variable is passed only when i
 
 ## Scope
 
-Packages can handle discrete commands, whole virtual text documents and live views. They have no custom binary or grid editors, settings or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents, live views and custom grid editors. They have no settings or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

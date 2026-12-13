@@ -520,7 +520,8 @@ impl CresoWorkspace {
                 continue;
             };
             let previous_language = doc.language();
-            doc.rebind_path(rebound);
+            doc.rebind_path(rebound.clone());
+            crate::workspace::custom_editor::workspace::rebind(self, doc_id, rebound, cx);
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
         }
     }

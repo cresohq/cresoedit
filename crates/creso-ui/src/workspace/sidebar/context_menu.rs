@@ -79,6 +79,7 @@ impl CresoWorkspace {
                 if super::super::hex_view::editor_enabled(self) {
                     menu = menu.menu("Open as Hex", Box::new(OpenAsHex));
                 }
+                menu = super::super::custom_editor::menu::add_open_with(self, path, menu);
             }
         }
         menu = menu

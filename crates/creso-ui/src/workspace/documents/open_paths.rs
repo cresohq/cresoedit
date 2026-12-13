@@ -11,6 +11,7 @@ use tracing::error;
 use crate::launch::new_files;
 use crate::unsaved_backups::{Adopted, UnsavedBackups};
 use crate::workspace::CresoWorkspace;
+use crate::workspace::custom_editor::workspace as custom_editor;
 use crate::workspace::session::{RestoredTabs, editor_state};
 
 /// A tab to open: a file from disk, or an unsaved buffer from a backup.
@@ -162,9 +163,7 @@ pub(in crate::workspace) fn open_paths(
                                     ws.tabs.document_id_for_path(path)
                                 })
                             }
-                            None => {
-                                Some(ws.register_doc_in_focused_pane(doc, true, false, window, cx))
-                            }
+                            None => place_launch_file(ws, doc, window, cx),
                         };
                         if is_target_active {
                             active_doc_id = id;
@@ -215,6 +214,24 @@ pub(in crate::workspace) fn open_paths(
         }
     })
     .detach();
+}
+
+/// Opens a launch file as a tab of the focused pane and returns it. A file with a default
+/// extension editor opens in that editor's tab instead, which loads on its own (`None`).
+fn place_launch_file(
+    ws: &mut CresoWorkspace,
+    doc: Document,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> Option<DocumentId> {
+    let custom = doc.path().and_then(|path| {
+        custom_editor::default_for(ws, path).map(|choice| (path.to_path_buf(), choice))
+    });
+    if let Some((path, choice)) = custom {
+        custom_editor::load_tab(ws, path, choice, custom_editor::Load::OPEN, window, cx);
+        return None;
+    }
+    Some(ws.register_doc_in_focused_pane(doc, true, false, window, cx))
 }
 
 /// Opens a buffer from a backup as a tab and returns it. A backup of a file that is already

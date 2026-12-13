@@ -1,0 +1,247 @@
+//! The workspace side of custom editor tabs: which extension opens a file, creating, drawing,
+//! saving and reloading the tabs, and their events.
+
+use std::path::{Path, PathBuf};
+
+use creso_core::{Document, DocumentId};
+use gpui_kit::{
+    AnyElement, App, Context, Focusable as _, IntoElement as _, ParentElement as _,
+    StyleRefinement, Styled as _, Window,
+};
+
+use super::{CustomEditorEvent, EditorChoice, SaveTarget};
+use crate::workspace::CresoWorkspace;
+
+/// The editor that opens `path` by default, for local files only.
+pub(crate) fn default_for(ws: &CresoWorkspace, path: &Path) -> Option<EditorChoice> {
+    if creso_ssh::is_remote(path) {
+        return None;
+    }
+    ws.extensions.custom_editors.default_for(path)
+}
+
+/// Creates the tab's view (the file opens when it is first drawn). `false` when no editor
+/// is available for it; the tab then shows nothing.
+pub(crate) fn attach_view(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    focus: bool,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> bool {
+    let Some(path) = ws
+        .tabs
+        .document(doc_id)
+        .and_then(|doc| doc.path().map(PathBuf::from))
+    else {
+        return false;
+    };
+    let Some(view) = ws
+        .extensions
+        .custom_editors
+        .ensure(doc_id, path, window, cx)
+    else {
+        return false;
+    };
+    if focus {
+        let handle = view.read(cx).focus_handle(cx);
+        handle.focus(window, cx);
+    }
+    true
+}
+
+/// The tab's own view, reused between frames unless it changed.
+pub(crate) fn render_document(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App) -> AnyElement {
+    ws.extensions.custom_editors.view(doc_id).map_or_else(
+        || {
+            gpui_kit::div()
+                .p_4()
+                .text_sm()
+                .text_color(gpui_kit::component::ActiveTheme::theme(cx).muted_foreground)
+                .child("No installed extension opens this file.")
+                .into_any_element()
+        },
+        |view| {
+            view.clone()
+                .cached(StyleRefinement::default().size_full())
+                .into_any_element()
+        },
+    )
+}
+
+/// Saves a custom editor tab in place, unless another program changed the file.
+pub(crate) fn save_in_place(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    close_after: bool,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let target = SaveTarget::InPlace { overwrite: false };
+    save(ws, doc_id, target, close_after, cx);
+}
+
+/// Saves a custom editor tab under `path` (Save As).
+pub(crate) fn save_as(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    path: PathBuf,
+    close_after: bool,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    save(ws, doc_id, SaveTarget::SaveAs(path), close_after, cx);
+}
+
+/// Saves a custom editor tab in place or under a new path.
+fn save(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    target: SaveTarget,
+    close_after: bool,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+        view.update(cx, |view, cx| view.save(target, close_after, cx));
+    } else {
+        ws.set_error("No installed extension can save this file.");
+        cx.notify();
+    }
+}
+
+/// The tab's file was renamed or moved in the Explorer: later saves write to `path`.
+pub(crate) fn rebind(ws: &CresoWorkspace, doc_id: DocumentId, path: PathBuf, cx: &mut App) {
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+        view.update(cx, |view, _| view.path = path);
+    }
+}
+
+/// The file changed on disk: a clean tab reads it again, a tab with edits keeps them.
+pub(crate) fn reload_from_disk(ws: &CresoWorkspace, doc_id: DocumentId, cx: &mut App) {
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
+        view.update(cx, super::CustomEditorView::reload_from_disk);
+    }
+}
+
+pub(super) fn on_event(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    event: CustomEditorEvent,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    match event {
+        CustomEditorEvent::DirtyChanged(dirty) => {
+            if let Some(doc) = ws.tabs.document_mut(doc_id) {
+                doc.set_viewer_dirty(dirty);
+            }
+            if dirty {
+                ws.pin_edited_preview(doc_id, cx);
+            }
+            ws.update_window_title(window, cx);
+            cx.notify();
+        }
+        CustomEditorEvent::Saved {
+            path,
+            stamp,
+            close_after,
+        } => ws.finish_viewer_save(doc_id, &path, stamp, close_after, window, cx),
+        CustomEditorEvent::SaveFailed(message) => {
+            ws.set_error(format!("Save failed: {message}"));
+            cx.notify();
+        }
+        CustomEditorEvent::Message(message) => {
+            ws.set_info(message);
+            cx.notify();
+        }
+    }
+}
+
+/// Opens `path` with `choice` as a new tab of the focused pane. A clean tab of the file is
+/// replaced; one with unsaved edits stays and nothing opens.
+pub(crate) fn open_with(
+    ws: &mut CresoWorkspace,
+    path: PathBuf,
+    choice: EditorChoice,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if creso_ssh::is_remote(&path) {
+        ws.set_error("Files on SSH hosts cannot open in extension editors yet.");
+        cx.notify();
+        return;
+    }
+    if let Some(open) = ws.tabs.document_id_for_path(&path) {
+        ws.sync_editor_to_document(open, cx);
+        let Some(doc) = ws.tabs.document(open) else {
+            return;
+        };
+        if doc.is_dirty() {
+            let name = doc.display_name();
+            ws.set_error(format!(
+                "Save or revert the changes in “{name}” before opening it with another editor."
+            ));
+            cx.notify();
+            return;
+        }
+        ws.force_close_tab(open, window, cx);
+    }
+    load_tab(ws, path, choice, Load::OPEN, window, cx);
+}
+
+/// How [`load_tab`] places the tab.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Load {
+    /// May open as a preview tab (when preview tabs are on).
+    pub(crate) as_preview: bool,
+    /// Moves the keyboard focus into the tab.
+    pub(crate) focus: bool,
+    /// The preview this load belongs to; a newer preview drops it.
+    pub(crate) preview_request: Option<u64>,
+}
+
+impl Load {
+    /// A tab the user asked for directly: permanent and focused.
+    pub(crate) const OPEN: Self = Self {
+        as_preview: false,
+        focus: true,
+        preview_request: None,
+    };
+}
+
+/// Loads `path` as a custom editor tab of the focused pane (only its size is read here).
+pub(crate) fn load_tab(
+    ws: &mut CresoWorkspace,
+    path: PathBuf,
+    choice: EditorChoice,
+    load: Load,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    ws.extensions
+        .custom_editors
+        .set_pending(path.clone(), choice);
+    cx.spawn_in(window, async move |this, cx| {
+        let loaded = cx
+            .background_executor()
+            .spawn(async move { Document::from_custom_file(DocumentId::new(0), path) })
+            .await;
+        let _ = this.update_in(cx, |ws, window, cx| {
+            if load
+                .preview_request
+                .is_some_and(|request| request != ws.preview_request)
+            {
+                // A newer preview replaced this one while it loaded.
+                return;
+            }
+            match loaded {
+                Ok(doc) => {
+                    let preview = load.as_preview && ws.config.preview_tabs;
+                    ws.register_doc_in_focused_pane(doc, load.focus, preview, window, cx);
+                    ws.update_window_title(window, cx);
+                }
+                Err(error) => ws.set_error(format!("Could not open: {error}")),
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+}

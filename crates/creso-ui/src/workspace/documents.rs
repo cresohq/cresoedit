@@ -1,5 +1,6 @@
 //! Document, pane, preview-tab, and save/open flows.
 
+mod focus_existing;
 pub(in crate::workspace) mod open_paths;
 pub(in crate::workspace) mod read_only;
 mod save;
@@ -87,11 +88,27 @@ impl CresoWorkspace {
         // Already open: focus immediately and drop the inactive preview without a disk round-trip.
         // Otherwise the sidebar briefly shows both the clicked file and the still-active preview.
         if let Some(existing_id) = self.tabs.document_id_for_path(&path) {
-            self.focus_existing_document(existing_id, focus_editor, caret, window, cx);
+            focus_existing::focus_existing_document(
+                self,
+                existing_id,
+                focus_editor,
+                caret,
+                window,
+                cx,
+            );
             return;
         }
 
         let request = self.preview_request;
+        if let Some(choice) = super::custom_editor::workspace::default_for(self, &path) {
+            let load = super::custom_editor::workspace::Load {
+                as_preview: true,
+                focus: focus_editor,
+                preview_request: Some(request),
+            };
+            super::custom_editor::workspace::load_tab(self, path, choice, load, window, cx);
+            return;
+        }
         let hex = super::hex_view::tabs_allowed_for(self, &path);
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
@@ -125,57 +142,6 @@ impl CresoWorkspace {
                         }
                     }
                 }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn focus_existing_document(
-        &mut self,
-        doc_id: DocumentId,
-        focus_editor: bool,
-        caret: Option<PreviewCaret>,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        self.modal.pending_close = None;
-        if let Some(existing_pane) = self
-            .layout
-            .all_pane_ids()
-            .into_iter()
-            .find(|&pid| self.layout.pane(pid).is_some_and(|p| p.contains(doc_id)))
-        {
-            self.layout.set_focused_pane(existing_pane);
-            // show_preview on a permanent tab dismisses any inactive browse tab.
-            if let Some(old) = self
-                .layout
-                .pane_mut(existing_pane)
-                .and_then(|pane| pane.show_preview(doc_id))
-                && !self.layout.is_doc_open_anywhere(old)
-            {
-                self.tabs.close_by_id(old);
-                self.editors.remove(&old);
-                self.forget_viewers(old);
-            }
-            self.sync_sidebar_selection_to_active_document();
-        } else {
-            self.layout.open_in_focused(doc_id);
-        }
-        self.tabs.select_by_id(doc_id);
-        // Opening from Explorer/quick-open must reset tab multi-select so the
-        // newly focused tab is the shift-click anchor (not a stale previous tab).
-        self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
-        self.scroll_active_tab_into_view(self.layout.focused_pane());
-        self.reveal_active_document_in_sidebar(cx);
-
-        let should_focus = focus_editor || caret.is_some();
-        cx.spawn_in(window, async move |this, cx| {
-            let _ = this.update_in(cx, |ws, window, cx| {
-                if should_focus {
-                    ws.apply_preview_cursor(doc_id, caret, focus_editor, window, cx);
-                }
-                ws.update_window_title(window, cx);
                 cx.notify();
             });
         })

@@ -1,0 +1,87 @@
+use serde_json::json;
+
+use super::{
+    CellText, Changed, Column, Effect, Input, Layout, Row, Rows, Selection, Style, Tone, Tool,
+};
+
+fn layout() -> Layout {
+    Layout {
+        rows: 10,
+        columns: vec![Column {
+            title: "A".into(),
+            width: 8,
+            align: super::Align::Start,
+            gap: 0,
+        }],
+        ..Layout::default()
+    }
+}
+
+#[test]
+fn layouts_keep_their_limits() {
+    assert_eq!(layout().validate(), Ok(()));
+    let mut no_columns = layout();
+    no_columns.columns.clear();
+    assert!(no_columns.validate().is_err());
+    let mut zero_width = layout();
+    if let Some(column) = zero_width.columns.first_mut() {
+        column.width = 0;
+    }
+    assert!(zero_width.validate().is_err());
+    let mut duplicate = layout();
+    let tool = Tool {
+        id: "x".into(),
+        label: "X".into(),
+        tooltip: None,
+        toggled: false,
+        disabled: false,
+    };
+    duplicate.toolbar = vec![tool.clone(), tool];
+    assert!(duplicate.validate().is_err());
+    let mut multiline = layout();
+    multiline.status = Some("a\nb".into());
+    assert!(multiline.validate().is_err());
+}
+
+#[test]
+fn rows_stay_within_the_request() {
+    let rows = Rows {
+        rows: vec![Row::default(); 3],
+    };
+    assert_eq!(rows.validate(3), Ok(()));
+    assert!(rows.validate(2).is_err());
+    let broken = Rows {
+        rows: vec![Row {
+            header: None,
+            cells: vec![CellText::plain("a\nb")],
+        }],
+    };
+    assert!(broken.validate(1).is_err());
+}
+
+#[test]
+fn messages_keep_their_wire_format() -> Result<(), serde_json::Error> {
+    let input: Input = serde_json::from_value(json!({"type": "key", "key": "left"}))?;
+    assert!(matches!(input, Input::Key { key, .. } if key == "left"));
+    let effect: Effect = serde_json::from_value(json!({
+        "changed": {"type": "rows", "start": 4, "count": 1},
+        "dirty": true
+    }))?;
+    assert_eq!(effect.changed, Changed::Rows { start: 4, count: 1 });
+    assert_eq!(effect.dirty, Some(true));
+    assert_eq!(effect.selection, None::<Selection>);
+    let plain = serde_json::to_value(CellText::plain("ff"))?;
+    assert_eq!(plain, json!({"text": "ff"}));
+    let styled = CellText {
+        text: "x".into(),
+        style: Style {
+            color: Some(Tone::Accent),
+            ..Style::default()
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(styled)?.pointer("/style/color"),
+        Some(&serde_json::json!("accent"))
+    );
+    Ok(())
+}

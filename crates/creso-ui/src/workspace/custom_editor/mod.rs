@@ -1,0 +1,222 @@
+//! Tabs whose content an extension draws through `ui.editors`: the host shows a virtual grid,
+//! the extension owns the file, the edits and undo.
+//!
+//! Free when unused: without an enabled extension that declares editors, nothing here runs and
+//! files open as before. A session starts with the first open tab of an extension and ends with
+//! its last one.
+
+mod geometry;
+mod input;
+mod keys;
+pub(crate) mod menu;
+mod model;
+mod render;
+mod view;
+pub(crate) mod workspace;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use creso_core::DocumentId;
+use creso_extensions::editors::ExtensionEditors;
+use creso_extensions::session::SessionRegistry;
+use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
+
+pub(crate) use view::{CustomEditorEvent, CustomEditorView, SaveTarget};
+
+use crate::workspace::CresoWorkspace;
+
+/// One editor of one extension, as offered for a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EditorChoice {
+    pub(crate) extension: String,
+    pub(crate) editor: String,
+    /// Menu label, for example “Hex Editor (Hex Editor)”.
+    pub(crate) title: String,
+}
+
+/// An extension's editors with its display name and installed version.
+struct Provider {
+    name: String,
+    version: String,
+    editors: Arc<ExtensionEditors>,
+}
+
+/// An extension that offers editors, as the inventory lists it.
+pub(crate) struct OfferedEditors {
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) editors: Arc<ExtensionEditors>,
+}
+
+/// Every custom editor tab of a workspace window and the editors installed extensions offer.
+#[derive(Default)]
+pub(crate) struct CustomEditorTabs {
+    registry: Arc<SessionRegistry>,
+    providers: Vec<Provider>,
+    views: HashMap<DocumentId, (Entity<CustomEditorView>, Subscription)>,
+    /// Editor picked for a file that is opening, by path; taken when its tab is created.
+    pending: HashMap<PathBuf, EditorChoice>,
+}
+
+impl CustomEditorTabs {
+    pub(crate) fn view(&self, doc_id: DocumentId) -> Option<&Entity<CustomEditorView>> {
+        self.views.get(&doc_id).map(|(view, _)| view)
+    }
+
+    /// Whether any extension offers an editor.
+    pub(crate) const fn any(&self) -> bool {
+        !self.providers.is_empty()
+    }
+
+    /// Replaces the offered editors. Sessions of extensions that are gone or were updated stop,
+    /// and so do their tabs; extensions without open tabs forget earlier failures.
+    pub(crate) fn set_providers(&mut self, offered: Vec<OfferedEditors>, cx: &mut App) {
+        let previous = std::mem::take(&mut self.providers);
+        self.providers = offered
+            .into_iter()
+            .map(|offer| Provider {
+                name: offer.name,
+                version: offer.version,
+                editors: offer.editors,
+            })
+            .collect();
+        let open: std::collections::HashSet<String> = self
+            .views
+            .values()
+            .map(|(view, _)| view.read(cx).extension_id().to_owned())
+            .collect();
+        for old in &previous {
+            let id = old.editors.extension_id();
+            let current = self
+                .providers
+                .iter()
+                .find(|provider| provider.editors.extension_id() == id);
+            let reason = match current {
+                None => "The extension for this tab was turned off or removed.",
+                Some(provider) if provider.version != old.version => {
+                    "The extension for this tab was updated. Close and reopen the tab."
+                }
+                Some(_) => {
+                    if !open.contains(id) {
+                        // Nothing open: clears a failed start or crash so the next tab retries.
+                        self.registry.stop_extension(id);
+                    }
+                    continue;
+                }
+            };
+            self.registry.stop_extension(id);
+            for (view, _) in self.views.values() {
+                if view.read(cx).extension_id() == id {
+                    view.update(cx, |view, cx| view.stop(reason, cx));
+                }
+            }
+        }
+    }
+
+    /// The window's shared session registry for editor sessions.
+    pub(crate) fn registry(&self) -> Arc<SessionRegistry> {
+        Arc::clone(&self.registry)
+    }
+
+    /// Editors that open `path` by default, first match first.
+    pub(crate) fn default_for(&self, path: &Path) -> Option<EditorChoice> {
+        let name = path.file_name()?.to_string_lossy();
+        self.choices(|editor| editor.default && editor.matches(&name))
+            .into_iter()
+            .next()
+    }
+
+    /// The first editor that shows files that look binary.
+    pub(crate) fn binary_fallback(&self) -> Option<EditorChoice> {
+        self.choices(|editor| editor.binary).into_iter().next()
+    }
+
+    /// Every editor for `path` (Open With): matching ones first, then binary viewers.
+    pub(crate) fn offered_for(&self, path: &Path) -> Vec<EditorChoice> {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let mut choices = self.choices(|editor| editor.matches(&name));
+        for choice in self.choices(|editor| editor.binary) {
+            if !choices.contains(&choice) {
+                choices.push(choice);
+            }
+        }
+        choices
+    }
+
+    fn choices(
+        &self,
+        wanted: impl Fn(&creso_extensions::editors::EditorContribution) -> bool,
+    ) -> Vec<EditorChoice> {
+        self.providers
+            .iter()
+            .flat_map(|provider| {
+                provider
+                    .editors
+                    .editors()
+                    .iter()
+                    .filter(|editor| wanted(editor))
+                    .map(|editor| EditorChoice {
+                        extension: provider.editors.extension_id().to_owned(),
+                        editor: editor.id.clone(),
+                        title: if editor.title == provider.name {
+                            editor.title.clone()
+                        } else {
+                            format!("{} ({})", editor.title, provider.name)
+                        },
+                    })
+            })
+            .collect()
+    }
+
+    /// Remembers which editor opens `path` once its tab exists.
+    pub(crate) fn set_pending(&mut self, path: PathBuf, choice: EditorChoice) {
+        self.pending.insert(path, choice);
+    }
+
+    /// The tab's view, created on first use. Creating it starts nothing; the file opens when
+    /// the tab is first drawn.
+    pub(crate) fn ensure(
+        &mut self,
+        doc_id: DocumentId,
+        path: PathBuf,
+        window: &Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Option<Entity<CustomEditorView>> {
+        if let Some((view, _)) = self.views.get(&doc_id) {
+            return Some(view.clone());
+        }
+        let choice = self
+            .pending
+            .remove(&path)
+            .or_else(|| self.default_for(&path))?;
+        let editors = self
+            .providers
+            .iter()
+            .find(|provider| provider.editors.extension_id() == choice.extension)
+            .map(|provider| Arc::clone(&provider.editors))?;
+        let view = cx.new(|cx| CustomEditorView::new(doc_id, path, editors, choice.editor, cx));
+        let subscription = cx.subscribe_in(
+            &view,
+            window,
+            move |workspace, _, event: &CustomEditorEvent, window, cx| {
+                workspace::on_event(workspace, doc_id, event.clone(), window, cx);
+            },
+        );
+        self.views.insert(doc_id, (view.clone(), subscription));
+        Some(view)
+    }
+
+    /// Forgets a tab; its handle is released and the session ends with the last tab.
+    pub(crate) fn remove(&mut self, doc_id: DocumentId) {
+        self.views.remove(&doc_id);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.views.clear();
+        self.pending.clear();
+    }
+}

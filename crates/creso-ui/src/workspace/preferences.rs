@@ -486,6 +486,9 @@ impl CresoWorkspace {
             if super::hex_view::editor_enabled(self) {
                 menu = menu.menu("Open as Hex", Box::new(OpenAsHex));
             }
+            if let Some(path) = path {
+                menu = super::custom_editor::menu::add_open_with(self, path, menu);
+            }
             menu = menu.separator();
         }
         menu.menu_with_check(

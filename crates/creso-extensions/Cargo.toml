@@ -25,6 +25,14 @@ test = false
 doc = false
 bench = false
 
+# Custom editor with an in-memory grid for the editor tests (`tests/editors_runtime.rs`).
+[[bin]]
+name = "creso-fake-editor-extension"
+path = "tests/support/fake_editor.rs"
+test = false
+doc = false
+bench = false
+
 [dependencies]
 creso-core.workspace = true
 creso-extension-api.workspace = true

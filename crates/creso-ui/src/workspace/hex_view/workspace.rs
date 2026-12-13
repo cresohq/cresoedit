@@ -65,6 +65,10 @@ pub(crate) fn attach_viewer_tab(
         ws.attach_video_view(doc_id, focus, window, cx);
     } else if doc.is_hex() {
         attach_view(ws, doc_id, focus, window, cx);
+    } else if doc.is_custom() {
+        return crate::workspace::custom_editor::workspace::attach_view(
+            ws, doc_id, focus, window, cx,
+        );
     } else {
         return crate::workspace::table_view::workbook::attach_view(ws, doc_id, focus, window, cx);
     }
@@ -247,6 +251,23 @@ pub(crate) fn open_binary_file(
         return false;
     }
     if crate::workspace::table_view::workbook::open_workbook_file(ws, path, window, cx) {
+        return true;
+    }
+    let custom = crate::workspace::custom_editor::workspace::default_for(ws, path)
+        .or_else(|| ws.extensions.custom_editors.binary_fallback());
+    if let Some(choice) = custom {
+        let load = crate::workspace::custom_editor::workspace::Load {
+            as_preview: true,
+            ..crate::workspace::custom_editor::workspace::Load::OPEN
+        };
+        crate::workspace::custom_editor::workspace::load_tab(
+            ws,
+            path.to_path_buf(),
+            choice,
+            load,
+            window,
+            cx,
+        );
         return true;
     }
     if tabs_allowed(ws) {

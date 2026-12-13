@@ -3,13 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_core::hex::HexSaveTarget;
 use creso_core::{
     AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
     ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
-use creso_workbook::SaveTarget as WorkbookSaveTarget;
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, PromptLevel,
     StyleRefinement, Styled as _, Window,
@@ -17,13 +15,13 @@ use gpui_kit::{
 use tracing::{error, info, warn};
 
 mod targets;
+mod viewers;
 
-use targets::{expected_disk_stamp, pdf_save_as_target};
+use targets::expected_disk_stamp;
 
 use crate::workspace::git_worktree::CHANGED_ON_DISK_MESSAGE;
 use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
 use crate::workspace::render_cx::RenderCx;
-use crate::workspace::table_view::workbook;
 use crate::workspace::{CresoWorkspace, hex_view};
 
 impl CresoWorkspace {
@@ -37,23 +35,12 @@ impl CresoWorkspace {
         if self.markdown_previews.contains_key(&doc_id) {
             return;
         }
+        if viewers::save_viewer(self, doc_id, None, close_after, cx) {
+            return;
+        }
         let Some(doc) = self.tabs.document(doc_id) else {
             return;
         };
-        if doc.is_pdf() {
-            self.save_pdf(doc_id, SaveTarget::InPlace, close_after, cx);
-            return;
-        }
-        if doc.is_hex() {
-            let target = HexSaveTarget::InPlace { overwrite: false };
-            hex_view::save(self, doc_id, target, close_after, cx);
-            return;
-        }
-        if doc.is_workbook() {
-            let target = WorkbookSaveTarget::InPlace { overwrite: false };
-            workbook::save(self, doc_id, target, close_after, cx);
-            return;
-        }
         // Raster images and videos have no text to write: saving would empty the file.
         if doc.is_viewer_only() {
             return;
@@ -189,24 +176,7 @@ impl CresoWorkspace {
             };
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.tabs.document(doc_id).is_some_and(Document::is_pdf) {
-                    let target = pdf_save_as_target(target_path);
-                    ws.save_pdf(doc_id, target, close_after, cx);
-                    return;
-                }
-                if ws.tabs.document(doc_id).is_some_and(Document::is_hex) {
-                    let target = HexSaveTarget::SaveAs(target_path);
-                    hex_view::save(ws, doc_id, target, close_after, cx);
-                    return;
-                }
-                if let Some(path) = ws
-                    .tabs
-                    .document(doc_id)
-                    .filter(|doc| doc.is_workbook())
-                    .and_then(|doc| doc.path().map(PathBuf::from))
-                {
-                    let target = workbook::save_as_target(target_path, &path);
-                    workbook::save(ws, doc_id, target, close_after, cx);
+                if viewers::save_viewer(ws, doc_id, Some(target_path.clone()), close_after, cx) {
                     return;
                 }
                 if ws.extensions.has_document(doc_id) && ws.saves.running.contains(&doc_id) {

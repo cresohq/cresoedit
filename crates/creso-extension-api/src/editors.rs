@@ -1,0 +1,465 @@
+//! Custom editors: file tabs drawn by the host from rows a session extension returns
+//! (`ui.editors` capability).
+//!
+//! A package declares its editors in `[[editors]]` of its manifest, with the file extensions
+//! they open. When such a file opens, the host keeps one session with purpose [`PURPOSE`] for
+//! the package and opens each file as a [`crate::session::Handle`]:
+//!
+//! - [`method::OPEN`] with [`OpenParams`]: read the file and answer with a [`Layout`].
+//! - [`method::ROWS`] with [`RowsParams`]: answer with [`Rows`]. The host asks only for the
+//!   visible rows and a few around them, and never waits for the answer while drawing.
+//! - [`method::INPUT`] with [`InputParams`]: a key, text, click, toolbar command, clipboard or
+//!   undo request. Answer with an [`Effect`] that says what changed.
+//! - [`method::SAVE`] with [`SaveParams`]: write the content. Answer with an [`Effect`].
+//! - [`method::RELOAD`]: the file changed on disk and has no unsaved changes; read it again
+//!   and answer with a [`Layout`].
+//! - Closing the tab releases the handle ([`crate::session::Service::release`]).
+//!
+//! The package owns the content, its undo history and the file. The host draws the grid,
+//! scrolls, shows the cursor and selection, and manages focus, theme, clipboard, dialogs and
+//! the tab's unsaved marker. Every request carries the document's revision, so the host drops
+//! rows that belong to an older one.
+
+use serde::{Deserialize, Serialize};
+
+/// Capability name in the session handshake.
+pub const CAPABILITY: &str = "ui.editors";
+/// Session purpose for custom editors.
+pub const PURPOSE: &str = "editors";
+/// Most rows in one [`Rows`] answer.
+pub const MAX_ROWS: usize = 512;
+/// Most columns of a layout.
+pub const MAX_COLUMNS: usize = 256;
+/// Longest cell, header or status text in bytes.
+pub const MAX_TEXT: usize = 1024;
+/// Most toolbar items.
+pub const MAX_TOOLS: usize = 32;
+
+/// Request methods of the capability.
+pub mod method {
+    /// Open a file: [`super::OpenParams`] → [`super::Layout`].
+    pub const OPEN: &str = "editor.open";
+    /// Rows to draw: [`super::RowsParams`] → [`super::Rows`].
+    pub const ROWS: &str = "editor.rows";
+    /// User input: [`super::InputParams`] → [`super::Effect`].
+    pub const INPUT: &str = "editor.input";
+    /// Write the file: [`super::SaveParams`] → [`super::Effect`].
+    pub const SAVE: &str = "editor.save";
+    /// Read the file again: no parameters → [`super::Layout`].
+    pub const RELOAD: &str = "editor.reload";
+}
+
+/// Parameters of [`method::OPEN`]. The request's handle names the document from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenParams {
+    /// Manifest id of the editor.
+    pub editor: String,
+    /// Local path of the file.
+    pub path: String,
+}
+
+/// How a document looks: its size, columns and tools. Sent on open and when it changes.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "wire format: independent flags of a JSON object"
+)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layout {
+    /// Number of rows.
+    pub rows: u64,
+    /// Columns from left to right. At most [`MAX_COLUMNS`].
+    pub columns: Vec<Column>,
+    /// Width of the row header column in characters; `0` hides it.
+    #[serde(default)]
+    pub row_header_width: u16,
+    /// Buttons above the grid.
+    #[serde(default)]
+    pub toolbar: Vec<Tool>,
+    /// Text in the tab's status line, for example a size or the cursor offset.
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Where the cursor starts.
+    #[serde(default)]
+    pub cursor: Selection,
+    /// Whether the document has unsaved changes.
+    #[serde(default)]
+    pub dirty: bool,
+    /// Whether the extension moves the cursor itself. Without it, the host handles arrow
+    /// keys, Page Up/Down and Home/End and only sends the other keys.
+    #[serde(default)]
+    pub own_navigation: bool,
+    /// Whether the document can be changed. Read-only documents get no edit input.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Whether the extension wants [`Input::Select`] when the host moves the cursor, for
+    /// example to show the cursor offset in the status line. Off by default: no message
+    /// per arrow key.
+    #[serde(default)]
+    pub selection_events: bool,
+}
+
+/// One column.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Column {
+    /// Header text; empty hides the header row when every column has none.
+    #[serde(default)]
+    pub title: String,
+    /// Width in characters of the editor font.
+    pub width: u16,
+    /// Alignment of the cells.
+    #[serde(default)]
+    pub align: Align,
+    /// Gap in characters after this column, for grouping (for example every 8 bytes).
+    #[serde(default)]
+    pub gap: u8,
+}
+
+/// Cell alignment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Align {
+    /// Left.
+    #[default]
+    Start,
+    /// Centered.
+    Center,
+    /// Right, for numbers.
+    End,
+}
+
+/// A toolbar button or toggle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tool {
+    /// Sent back in [`Input::Command`].
+    pub id: String,
+    /// Button text.
+    pub label: String,
+    /// Hover text.
+    #[serde(default)]
+    pub tooltip: Option<String>,
+    /// Shown pressed.
+    #[serde(default)]
+    pub toggled: bool,
+    /// Shown but not clickable.
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+/// A cell position.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Cell {
+    /// Row index.
+    pub row: u64,
+    /// Column index.
+    pub column: u16,
+}
+
+/// The cursor and the selected range, which spans from `anchor` to `cursor`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selection {
+    /// Where the cursor is.
+    pub cursor: Cell,
+    /// Other end of the selection; `None` for no selection.
+    #[serde(default)]
+    pub anchor: Option<Cell>,
+}
+
+/// Parameters of [`method::ROWS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowsParams {
+    /// First row.
+    pub start: u64,
+    /// Number of rows, at most [`MAX_ROWS`].
+    pub count: u32,
+}
+
+/// Answer to [`method::ROWS`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rows {
+    /// Rows from the requested start. Fewer than requested at the end of the document.
+    pub rows: Vec<Row>,
+}
+
+/// One row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Row {
+    /// Row header text, for example an offset or a line number.
+    #[serde(default)]
+    pub header: Option<String>,
+    /// Cells from the left. Missing cells are empty.
+    pub cells: Vec<CellText>,
+}
+
+/// What one cell shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellText {
+    /// Single-line text.
+    pub text: String,
+    /// How it looks.
+    #[serde(default, skip_serializing_if = "Style::is_plain")]
+    pub style: Style,
+}
+
+impl CellText {
+    /// A plain cell.
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            style: Style::default(),
+        }
+    }
+}
+
+/// Text style from theme colors, so every theme keeps working.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Style {
+    /// Bold text.
+    #[serde(default)]
+    pub bold: bool,
+    /// Italic text.
+    #[serde(default)]
+    pub italic: bool,
+    /// Underlined text.
+    #[serde(default)]
+    pub underline: bool,
+    /// Text color.
+    #[serde(default)]
+    pub color: Option<Tone>,
+    /// Background color.
+    #[serde(default)]
+    pub background: Option<Tone>,
+}
+
+impl Style {
+    /// Whether nothing is set.
+    pub fn is_plain(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A color of the current theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    /// Dimmed text.
+    Muted,
+    /// The theme's accent.
+    Accent,
+    /// Errors and removed content.
+    Danger,
+    /// Warnings and changed content.
+    Warning,
+    /// Success and added content.
+    Success,
+    /// Search matches.
+    Highlight,
+}
+
+/// Parameters of [`method::INPUT`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InputParams {
+    /// What the user did.
+    pub input: Input,
+    /// Cursor and selection when it happened.
+    pub selection: Selection,
+}
+
+/// Keyboard modifiers.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "wire format: independent flags of a JSON object"
+)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Modifiers {
+    /// Shift.
+    #[serde(default)]
+    pub shift: bool,
+    /// Control (Command on macOS is reported as `platform`).
+    #[serde(default)]
+    pub control: bool,
+    /// Alt or Option.
+    #[serde(default)]
+    pub alt: bool,
+    /// Command on macOS, Super elsewhere.
+    #[serde(default)]
+    pub platform: bool,
+}
+
+/// User input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Input {
+    /// A key without text, for example `left`, `pageup`, `backspace`, `delete`, `enter`,
+    /// `tab`, `escape` or `insert`.
+    Key {
+        /// Key name.
+        key: String,
+        /// Modifiers held.
+        #[serde(default)]
+        modifiers: Modifiers,
+    },
+    /// Typed text.
+    Text {
+        /// The text.
+        text: String,
+    },
+    /// A click on a cell.
+    Click {
+        /// The cell.
+        cell: Cell,
+        /// 1 for a click, 2 for a double click.
+        count: u8,
+        /// Modifiers held.
+        #[serde(default)]
+        modifiers: Modifiers,
+    },
+    /// A toolbar button or a command.
+    Command {
+        /// The tool's id.
+        id: String,
+    },
+    /// Copy the selection: answer with [`Effect::clipboard`].
+    Copy,
+    /// Cut the selection: answer with [`Effect::clipboard`] and the change.
+    Cut,
+    /// Paste text.
+    Paste {
+        /// Clipboard text.
+        text: String,
+    },
+    /// Undo the last change.
+    Undo,
+    /// Redo the last undone change.
+    Redo,
+    /// Find the next match after the cursor.
+    Find {
+        /// Search text.
+        query: String,
+        /// Search backwards.
+        #[serde(default)]
+        backwards: bool,
+    },
+    /// The host moved the cursor or selection (sent only with [`Layout::selection_events`]
+    /// and without [`Layout::own_navigation`]); the new selection is in [`InputParams`].
+    Select,
+}
+
+/// Parameters of [`method::SAVE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveParams {
+    /// Where to write. CresoEdit sends the tab's path, or the new path for Save As; after a
+    /// Save As the document belongs to that path, and later saves and reloads use it.
+    /// `None` (older hosts) means the file the document was opened or last saved to.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// Rows that changed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Changed {
+    /// Nothing to draw again.
+    #[default]
+    Nothing,
+    /// Rows from `start`, `count` of them.
+    Rows {
+        /// First changed row.
+        start: u64,
+        /// Number of rows.
+        count: u64,
+    },
+    /// Everything, for example after rows were inserted.
+    All,
+}
+
+/// Answer to [`method::INPUT`] and [`method::SAVE`]. Unset fields stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Effect {
+    /// Rows to fetch again.
+    #[serde(default)]
+    pub changed: Changed,
+    /// New layout, when the size, columns or tools changed.
+    #[serde(default)]
+    pub layout: Option<Layout>,
+    /// New cursor and selection; the host scrolls the cursor into view.
+    #[serde(default)]
+    pub selection: Option<Selection>,
+    /// New status line.
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Whether the document has unsaved changes now.
+    #[serde(default)]
+    pub dirty: Option<bool>,
+    /// Text for the clipboard (copy and cut).
+    #[serde(default)]
+    pub clipboard: Option<String>,
+    /// Short message in the status bar.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Whether `text` is a single line of at most [`MAX_TEXT`] bytes.
+pub fn valid_text(text: &str) -> bool {
+    text.len() <= MAX_TEXT && !text.contains(['\n', '\r'])
+}
+
+impl Layout {
+    /// Checks the limits of this layout.
+    ///
+    /// # Errors
+    /// Names the first broken rule.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.columns.is_empty() || self.columns.len() > MAX_COLUMNS {
+            return Err("a layout needs between 1 and 256 columns");
+        }
+        if self.toolbar.len() > MAX_TOOLS {
+            return Err("too many toolbar items");
+        }
+        if self
+            .columns
+            .iter()
+            .any(|column| column.width == 0 || !valid_text(&column.title))
+        {
+            return Err("invalid column");
+        }
+        let mut ids = std::collections::HashSet::new();
+        if self.toolbar.iter().any(|tool| {
+            tool.id.is_empty()
+                || tool.label.trim().is_empty()
+                || !valid_text(&tool.label)
+                || !valid_text(&tool.id)
+                || !ids.insert(tool.id.as_str())
+        }) {
+            return Err("invalid or duplicate toolbar item");
+        }
+        if self.status.as_deref().is_some_and(|text| !valid_text(text)) {
+            return Err("invalid status text");
+        }
+        Ok(())
+    }
+}
+
+impl Rows {
+    /// Checks the limits of this answer to a request for `requested` rows.
+    ///
+    /// # Errors
+    /// Names the first broken rule.
+    pub fn validate(&self, requested: u32) -> Result<(), &'static str> {
+        if self.rows.len() > requested as usize || self.rows.len() > MAX_ROWS {
+            return Err("more rows than requested");
+        }
+        let valid = self.rows.iter().all(|row| {
+            row.cells.len() <= MAX_COLUMNS
+                && row.header.as_deref().is_none_or(valid_text)
+                && row.cells.iter().all(|cell| valid_text(&cell.text))
+        });
+        if valid {
+            Ok(())
+        } else {
+            Err("invalid row text")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

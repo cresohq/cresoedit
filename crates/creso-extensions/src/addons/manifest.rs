@@ -171,6 +171,9 @@ pub struct AddonManifest {
     /// Event topics the views receive.
     #[serde(default)]
     pub events: Vec<creso_extension_api::ui::Topic>,
+    /// File tabs the extension draws (`kind = "extension"`).
+    #[serde(default)]
+    pub editors: Vec<crate::editors::EditorContribution>,
     /// Environment variables the extension's processes receive (`kind = "extension"`).
     #[serde(default)]
     pub environment: Vec<String>,
@@ -345,7 +348,8 @@ impl AddonManifest {
                 || self.editor_access != EditorAccess::None
                 || (self.commands.is_empty()
                     && self.document_search.is_none()
-                    && self.views.is_empty())
+                    && self.views.is_empty()
+                    && self.editors.is_empty())
                 || self
                     .document_search
                     .as_deref()
@@ -359,11 +363,14 @@ impl AddonManifest {
                 return Err(AddonError::Invalid("invalid extension contributions"));
             }
             self.validate_views()?;
+            self.validate_editors()?;
             if !crate::environment::valid_list(&self.environment) {
                 return Err(AddonError::Invalid("invalid environment variable list"));
             }
-        } else if !self.environment.is_empty() {
-            return Err(AddonError::Invalid("environment requires kind extension"));
+        } else if !self.environment.is_empty() || !self.editors.is_empty() {
+            return Err(AddonError::Invalid(
+                "environment and editors require kind extension",
+            ));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()
@@ -390,6 +397,24 @@ impl AddonManifest {
         if let Some(error) = self.views.iter().find_map(|view| view.validate().err()) {
             tracing::debug!(%error, "rejected view contribution");
             return Err(AddonError::Invalid("invalid view id, title or condition"));
+        }
+        Ok(())
+    }
+
+    fn validate_editors(&self) -> Result<(), AddonError> {
+        let mut ids = HashSet::new();
+        if self.editors.len() > 16 || !self.editors.iter().all(|editor| ids.insert(&editor.id)) {
+            return Err(AddonError::Invalid("invalid editors"));
+        }
+        if let Some(error) = self
+            .editors
+            .iter()
+            .find_map(|editor| editor.validate().err())
+        {
+            tracing::debug!(%error, "rejected editor contribution");
+            return Err(AddonError::Invalid(
+                "invalid editor id, title or file extensions",
+            ));
         }
         Ok(())
     }

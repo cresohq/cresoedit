@@ -19,6 +19,9 @@ pub enum FileKind {
     /// An Excel workbook shown in the Creso Tables grid. Never detected from the path alone:
     /// without the extension, workbooks open as before.
     Workbook,
+    /// A file shown by an extension's custom editor, which reads and writes it itself. Never
+    /// detected from the path alone: the editor chooses it from the installed extensions.
+    Custom,
 }
 
 impl FileKind {
@@ -60,6 +63,11 @@ impl FileKind {
     /// Returns `true` for workbook documents.
     pub const fn is_workbook(self) -> bool {
         matches!(self, Self::Workbook)
+    }
+
+    /// Returns `true` for files shown by an extension's custom editor.
+    pub const fn is_custom(self) -> bool {
+        matches!(self, Self::Custom)
     }
 
     /// Returns `true` when `path` names an Excel workbook (`.xlsx`, `.xlsm`, or `.xls`).

@@ -1,0 +1,45 @@
+//! Which installed extensions offer custom editors (`ui.editors`).
+
+use std::sync::Arc;
+
+use creso_extensions::addons::AddonRuntime;
+use creso_extensions::editors::ExtensionEditors;
+use gpui_kit::App;
+
+use crate::workspace::CresoWorkspace;
+use crate::workspace::custom_editor::OfferedEditors;
+
+/// Replaces the offered editors after the add-on inventory changed. Starts no process, and
+/// does nothing while no extension offers editors.
+pub(super) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
+    let tabs = &ws.extensions.custom_editors;
+    let registry = tabs.registry();
+    let window = ws.window_id.as_u64();
+    let providers: Vec<OfferedEditors> = ws
+        .extensions
+        .addons
+        .installed()
+        .iter()
+        .filter(|addon| addon.enabled)
+        .filter_map(|addon| match &addon.runtime {
+            Some(AddonRuntime::Extension(runtime)) if !runtime.editors().is_empty() => {
+                Some(OfferedEditors {
+                    name: addon.manifest.name.clone(),
+                    version: addon.manifest.version.to_string(),
+                    editors: Arc::new(ExtensionEditors::new(
+                        window,
+                        &addon.manifest.id,
+                        runtime.session_program(),
+                        runtime.editors(),
+                        Arc::clone(&registry),
+                    )),
+                })
+            }
+            _ => None,
+        })
+        .collect();
+    if providers.is_empty() && !tabs.any() {
+        return;
+    }
+    ws.extensions.custom_editors.set_providers(providers, cx);
+}

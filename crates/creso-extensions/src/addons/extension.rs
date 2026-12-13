@@ -20,6 +20,7 @@ pub struct NativeExtension {
     sidebar: Option<Extension>,
     views: Vec<crate::views::ViewContribution>,
     topics: Vec<creso_extension_api::ui::Topic>,
+    editors: Vec<crate::editors::EditorContribution>,
     environment: crate::environment::Environment,
 }
 
@@ -49,6 +50,7 @@ impl NativeExtension {
             sidebar,
             views: manifest.views.clone(),
             topics: manifest.events.clone(),
+            editors: manifest.editors.clone(),
             environment: crate::environment::Environment::new(&manifest.environment),
         }))
     }
@@ -66,6 +68,11 @@ impl NativeExtension {
     /// Event topics the views receive.
     pub fn topics(&self) -> &[creso_extension_api::ui::Topic] {
         &self.topics
+    }
+
+    /// File tabs declared by the package.
+    pub fn editors(&self) -> &[crate::editors::EditorContribution] {
+        &self.editors
     }
 
     /// The executable as a session program, for long-lived views.
