@@ -337,9 +337,13 @@ impl AgentPanelView {
             .is_some_and(|cli| cli.is_installed(provider))
     }
 
-    pub(super) fn any_enabled_cli_installed(&self, cx: &App) -> bool {
-        cx.try_global::<SharedCliState>()
-            .is_some_and(|cli| cli.any_enabled_installed(&self.state.profiles))
+    /// Whether the panel offers to install CLIs: no enabled CLI is installed, and the enabled
+    /// providers were detected (it never claims an installed CLI is missing).
+    pub(super) fn shows_cli_onboarding(&self, cx: &App) -> bool {
+        cx.try_global::<SharedCliState>().is_some_and(|cli| {
+            !cli.any_enabled_installed(&self.state.profiles)
+                && cli.enabled_known(&self.state.profiles)
+        })
     }
 }
 
@@ -418,6 +422,10 @@ impl CresoWorkspace {
             self.agent_layout = layout;
             let panel = self.agent_panel.clone();
             cx.defer(move |cx| {
+                if layout.is_some() {
+                    // The panel lists providers and their install state.
+                    SharedCliState::ensure_detected(cx);
+                }
                 panel.update(cx, |panel, cx| {
                     panel.layout = layout;
                     cx.notify();

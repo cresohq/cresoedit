@@ -15,6 +15,7 @@ use super::RoutinesHub;
 use super::runner::ActiveRun;
 use crate::agent_registry::runtime::StoreLoadState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::app_state::SharedAgentProfiles;
 use crate::pilot::save_queue::CoalescedSave;
 
 /// Wait before looking again when a project's chats are still loading.
@@ -224,6 +225,8 @@ impl RoutineProject {
             self.refresh_wake(cx);
             return;
         }
+        // A due run needs its agent's install state.
+        SharedCliState::ensure_detected(cx);
         match self.readiness(cx) {
             Readiness::Ready => {}
             Readiness::Loading => {
@@ -287,11 +290,14 @@ impl RoutineProject {
         let runtime = cx
             .try_global::<AgentRegistry>()
             .and_then(|registry| registry.workspace(&self.project));
-        // Empty until the first check after launch finishes; a run before it would find no
-        // agent installed.
-        let clis_checked = cx
-            .try_global::<SharedCliState>()
-            .is_some_and(|cli| !cli.cli_statuses.is_empty());
+        // Unknown until the first check finishes; a run before it would find no agent installed.
+        let clis_checked = match (
+            cx.try_global::<SharedCliState>(),
+            cx.try_global::<SharedAgentProfiles>(),
+        ) {
+            (Some(cli), Some(profiles)) => cli.enabled_known(&profiles.config),
+            _ => false,
+        };
         match runtime {
             None => Readiness::Closed,
             Some(rt) if rt.load_state == StoreLoadState::Loaded && clis_checked => Readiness::Ready,

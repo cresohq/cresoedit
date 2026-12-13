@@ -1,20 +1,25 @@
 //! Process-wide CLI detection, installation, update, and account login state.
 //!
 //! Sharing CLI statuses across the entire process ensures headless Remote Companion workspaces
-//! immediately know which providers are available and avoids redundant CLI probes across windows.
+//! know which providers are available and avoids redundant CLI probes across windows.
+//!
+//! App start probes nothing ([`CliDetection`]): the first agent feature that needs statuses calls
+//! [`SharedCliState::ensure_detected`] (agent panel, chats, Pilot, routines, Remote Companion), and
+//! Settings → Agents calls [`SharedCliState::ensure_all_detected`] to include disabled providers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_agents::{
-    AccountLogin, AgentProfilesConfig, CliStatus, CliTaskEvent, ProviderId, detect_all_clis,
-    find_standalone_claude_cli, probe_account_hint, spawn_account_login, spawn_install_cli,
-    spawn_update_cli,
+    ALL_PROVIDERS, AccountLogin, AccountProfile, AgentProfilesConfig, CliStatus, CliTaskEvent,
+    ProviderId, detect_clis, find_standalone_claude_cli, probe_account_hint, spawn_account_login,
+    spawn_install_cli, spawn_update_cli,
 };
 use gpui_kit::{App, BorrowAppContext, Global, Task};
 
 use super::AgentRegistry;
+use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
 use super::snapshot::resolve_provider_binary_from_cache;
 use crate::agent_panel::CliTaskProgress;
 use crate::app_state::{AppState, SharedAgentProfiles};
@@ -22,22 +27,34 @@ use crate::app_state::{AppState, SharedAgentProfiles};
 /// Periodic background CLI re-probe interval so long-running sessions notice updates.
 const CLI_REFRESH_INTERVAL: Duration = Duration::from_hours(4);
 
+/// Statuses, the standalone Claude CLI (`None` when Claude was not probed), and account hints.
+type RunResult = (
+    Vec<CliStatus>,
+    Option<Option<PathBuf>>,
+    Vec<(AccountProfile, Option<String>)>,
+);
+
 /// Process-wide cache of installed agent CLIs and in-progress install/update/login tasks.
 pub(crate) struct SharedCliState {
     pub(crate) cli_statuses: BTreeMap<ProviderId, CliStatus>,
     pub(crate) cli_tasks: BTreeMap<ProviderId, CliTaskProgress>,
     /// Standalone `claude` CLI found on `PATH`, used for auth status/login before the ACP adapter is installed.
     pub(crate) claude_cli_path: Option<PathBuf>,
-    pub(crate) detecting: bool,
+    detection: CliDetection,
+    /// Working directory for account-hint probes of the next run (the active project).
+    probe_cwd: Option<PathBuf>,
+    /// Callers waiting until no detection run is in progress; dropped (closing them) then.
+    waiters: Vec<async_channel::Sender<()>>,
     cli_task_tx: async_channel::Sender<CliTaskEvent>,
     _pump_task: Task<()>,
-    _refresh_task: Task<()>,
+    /// Periodic re-probe, started by the first detection run.
+    refresh_task: Option<Task<()>>,
 }
 
 impl Global for SharedCliState {}
 
 impl SharedCliState {
-    /// Initializes the global CLI state during app bootstrap and kicks off initial detection.
+    /// Initializes the global CLI state during app bootstrap without probing any CLI.
     pub(crate) fn init(cx: &mut App) {
         let (cli_task_tx, cli_task_rx) = async_channel::unbounded();
 
@@ -49,26 +66,79 @@ impl SharedCliState {
             }
         });
 
-        let refresh_task = cx.spawn(async move |cx| {
-            loop {
-                cx.background_executor().timer(CLI_REFRESH_INTERVAL).await;
-                cx.update(|cx| {
-                    Self::refresh_async(None, cx);
-                });
-            }
-        });
-
         cx.set_global(Self {
             cli_statuses: BTreeMap::new(),
             cli_tasks: BTreeMap::new(),
             claude_cli_path: None,
-            detecting: true,
+            detection: CliDetection::default(),
+            probe_cwd: None,
+            waiters: Vec::new(),
             cli_task_tx,
             _pump_task: pump_task,
-            _refresh_task: refresh_task,
+            refresh_task: None,
         });
+    }
 
-        Self::refresh_async(None, cx);
+    /// Whether the UI shows the "detecting" state: a probe runs or none has finished yet.
+    #[must_use]
+    pub(crate) fn detecting(&self) -> bool {
+        self.detection.is_detecting()
+    }
+
+    /// Whether `provider`'s status is not known yet, so the UI must not call it "not installed".
+    #[must_use]
+    pub(crate) fn is_pending(&self, provider: ProviderId) -> bool {
+        !self.cli_statuses.contains_key(&provider) && self.detection.is_pending(provider)
+    }
+
+    /// Whether every enabled provider has a known status.
+    #[must_use]
+    pub(crate) fn enabled_known(&self, profiles: &AgentProfilesConfig) -> bool {
+        profiles
+            .enabled_providers()
+            .all(|provider| !self.is_pending(provider))
+    }
+
+    /// Starts detection of the enabled providers unless it already ran or runs.
+    ///
+    /// Call this wherever an agent feature is used; repeated calls are cheap and share one run.
+    pub(crate) fn ensure_detected(cx: &mut App) {
+        Self::ensure_scope(DetectionScope::Enabled, cx);
+    }
+
+    /// Like [`Self::ensure_detected`], including disabled providers (Settings → Agents).
+    pub(crate) fn ensure_all_detected(cx: &mut App) {
+        Self::ensure_scope(DetectionScope::All, cx);
+    }
+
+    /// Starts detection of the enabled providers and returns a receiver that closes once no run
+    /// is in progress, or `None` when every enabled provider is already known.
+    pub(crate) fn wait_for_detection(cx: &mut App) -> Option<async_channel::Receiver<()>> {
+        Self::ensure_detected(cx);
+        let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
+        let state = cx.try_global::<Self>()?;
+        if state.enabled_known(profiles) || !state.detection.is_running() {
+            return None;
+        }
+        let (tx, rx) = async_channel::bounded(1);
+        cx.update_global::<Self, _>(|state, _| state.waiters.push(tx));
+        Some(rx)
+    }
+
+    fn ensure_scope(scope: DetectionScope, cx: &mut App) {
+        let (Some(state), Some(profiles)) = (
+            cx.try_global::<Self>(),
+            cx.try_global::<SharedAgentProfiles>(),
+        ) else {
+            return;
+        };
+        let wanted = wanted_providers(scope, &profiles.config);
+        // Compare first: updating the global counts as a change for retained views.
+        if !state.detection.needs(&wanted) {
+            return;
+        }
+        let run = cx.update_global::<Self, _>(|state, _| state.detection.ensure(wanted));
+        Self::start_run(run, cx);
     }
 
     /// Returns whether `provider` is currently detected as installed.
@@ -131,39 +201,95 @@ impl SharedCliState {
         )
     }
 
-    /// Probes all agent CLI binaries and cached account hints off the UI thread.
-    pub(crate) fn refresh_async(probe_cwd: Option<PathBuf>, cx: &mut App) {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
+    /// Probes every provider CLI and its account hints again (Settings → Agents "Re-check").
+    pub(crate) fn recheck_all(probe_cwd: Option<PathBuf>, cx: &mut App) {
+        Self::refresh(ALL_PROVIDERS, probe_cwd, cx);
+    }
+
+    /// Probes `providers` again off the UI thread, after the run in progress if there is one.
+    fn refresh(
+        providers: impl IntoIterator<Item = ProviderId>,
+        probe_cwd: Option<PathBuf>,
+        cx: &mut App,
+    ) {
+        if !cx.has_global::<Self>() {
             return;
         }
-        cx.update_global::<Self, _>(|state, _| {
-            state.detecting = true;
+        let run = cx.update_global::<Self, _>(|state, _| {
+            if probe_cwd.is_some() {
+                state.probe_cwd = probe_cwd;
+            }
+            state.detection.refresh(providers)
         });
+        Self::start_run(run, cx);
+    }
+
+    /// Starts the periodic re-probe once the first run has started.
+    fn arm_refresh_timer(cx: &mut App) {
+        if !cx.update_global::<Self, _>(|state, _| state.detection.arm_refresh_timer()) {
+            return;
+        }
+        let task = cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(CLI_REFRESH_INTERVAL).await;
+                cx.update(|cx| {
+                    let (Some(state), Some(profiles)) = (
+                        cx.try_global::<Self>(),
+                        cx.try_global::<SharedAgentProfiles>(),
+                    ) else {
+                        return;
+                    };
+                    let wanted = wanted_providers(DetectionScope::Enabled, &profiles.config);
+                    if let Some(targets) = state.detection.refresh_targets(&wanted) {
+                        Self::refresh(targets, None, cx);
+                    }
+                });
+            }
+        });
+        cx.update_global::<Self, _>(|state, _| state.refresh_task = Some(task));
+    }
+
+    /// Probes `providers` (statuses and account hints) on the background executor.
+    fn start_run(providers: Option<BTreeSet<ProviderId>>, cx: &mut App) {
+        let Some(providers) = providers else {
+            return;
+        };
+        if !cx.has_global::<SharedAgentProfiles>() {
+            return;
+        }
+        Self::arm_refresh_timer(cx);
         let profiles_cfg = cx.global::<SharedAgentProfiles>().config.clone();
         let custom_binaries = profiles_cfg.custom_binaries;
-        let profiles = profiles_cfg.profiles;
-        let cwd = probe_cwd
+        let profiles: Vec<_> = profiles_cfg
+            .profiles
+            .into_iter()
+            .filter(|profile| {
+                providers.contains(&profile.provider)
+                    && profile.provider.supports_isolated_profiles()
+            })
+            .collect();
+        let probe_claude = providers.contains(&ProviderId::Claude);
+        let cwd = cx
+            .update_global::<Self, _>(|state, _| state.probe_cwd.take())
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
+        let providers: Vec<ProviderId> = providers.into_iter().collect();
 
         cx.spawn(async move |cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let statuses = detect_all_clis(&custom_binaries);
-                    let claude_cli_path = find_standalone_claude_cli();
+                    let statuses = detect_clis(&providers, &custom_binaries);
+                    let claude_cli_path = probe_claude.then(find_standalone_claude_cli);
                     let mut hints = Vec::new();
                     for profile in profiles {
-                        if !profile.provider.supports_isolated_profiles() {
-                            continue;
-                        }
                         let binary = statuses
                             .iter()
                             .find(|status| status.provider == profile.provider)
                             .and_then(|status| status.binary_path.as_deref())
                             .or_else(|| {
                                 (profile.provider == ProviderId::Claude)
-                                    .then_some(claude_cli_path.as_deref())
+                                    .then(|| claude_cli_path.as_ref().and_then(Option::as_deref))
                                     .flatten()
                             });
                         if let Some(bin) = binary
@@ -177,40 +303,47 @@ impl SharedCliState {
                 })
                 .await;
 
-            cx.update(|cx| {
-                let (statuses, claude_cli_path, hints) = result;
-                if cx.has_global::<Self>() {
-                    cx.update_global::<Self, _>(|state, _| {
-                        state.detecting = false;
-                        state.claude_cli_path = claude_cli_path;
-                        for status in statuses {
-                            state.cli_statuses.insert(status.provider, status);
-                        }
-                    });
-                }
-                if !hints.is_empty() && cx.has_global::<SharedAgentProfiles>() {
-                    let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
-                    let mut changed = false;
-                    for (profile, hint) in hints {
-                        if updated_cfg.profile_by_id(&profile.id) == Some(&profile) {
-                            updated_cfg.update_account_hint(
-                                profile.provider,
-                                Some(&profile.id),
-                                hint,
-                            );
-                            changed = true;
-                        }
-                    }
-                    if changed {
-                        cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-                            shared.persist(updated_cfg);
-                        });
-                    }
-                }
-                notify_all_windows(cx);
-            });
+            cx.update(|cx| Self::finish_run(result, cx));
         })
         .detach();
+    }
+
+    /// Stores a finished run's results, starts the queued run, and refreshes all windows.
+    fn finish_run(result: RunResult, cx: &mut App) {
+        let (statuses, claude_cli_path, hints) = result;
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let next = cx.update_global::<Self, _>(|state, _| {
+            if let Some(path) = claude_cli_path {
+                state.claude_cli_path = path;
+            }
+            for status in statuses {
+                state.cli_statuses.insert(status.provider, status);
+            }
+            let next = state.detection.finish();
+            if next.is_none() {
+                state.waiters.clear();
+            }
+            next
+        });
+        if !hints.is_empty() && cx.has_global::<SharedAgentProfiles>() {
+            let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
+            let mut changed = false;
+            for (profile, hint) in hints {
+                if updated_cfg.profile_by_id(&profile.id) == Some(&profile) {
+                    updated_cfg.update_account_hint(profile.provider, Some(&profile.id), hint);
+                    changed = true;
+                }
+            }
+            if changed {
+                cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
+                    shared.persist(updated_cfg);
+                });
+            }
+        }
+        Self::start_run(next, cx);
+        notify_all_windows(cx);
     }
 
     /// Starts the official standalone CLI installer for `provider`.
@@ -354,7 +487,8 @@ impl SharedCliState {
                     AgentRegistry::refresh_usage_for_profile(provider, &profile_id, cx);
                 }
                 Self::broadcast_status_notice(success, &message, cx);
-                Self::refresh_async(None, cx);
+                // Account hints and the standalone Claude CLI may have changed with the task.
+                Self::refresh([provider], None, cx);
             }
         }
         notify_all_windows(cx);

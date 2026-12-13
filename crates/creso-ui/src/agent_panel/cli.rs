@@ -24,7 +24,7 @@ impl CresoWorkspace {
 
     /// Probes all agent CLI binaries and cached account hints off the UI thread.
     pub(crate) fn refresh_cli_statuses_async(&self, cx: &mut Context<'_, Self>) {
-        SharedCliState::refresh_async(Some(self.active_agent_cwd()), cx);
+        SharedCliState::recheck_all(Some(self.active_agent_cwd()), cx);
     }
 
     /// Runs the official standalone CLI installer for `provider` asynchronously.

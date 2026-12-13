@@ -217,6 +217,9 @@ impl CresoWorkspace {
                     {
                         crate::settings_modal::refresh_remote_firewall(this, false, cx);
                     }
+                    if crate::agent_panel::agent_provider_cards_visible(&query) {
+                        crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+                    }
                     cx.notify();
                 }
             },

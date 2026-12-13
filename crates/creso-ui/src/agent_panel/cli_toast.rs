@@ -40,7 +40,7 @@ impl CresoWorkspace {
         if self.modal.cli_update_toast_dismissed
             || cx
                 .try_global::<SharedCliState>()
-                .is_some_and(|cli| cli.detecting)
+                .is_some_and(SharedCliState::detecting)
         {
             return None;
         }

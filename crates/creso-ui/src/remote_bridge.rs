@@ -160,6 +160,8 @@ impl RemoteService {
             return;
         }
 
+        // Paired clients list the installed providers.
+        crate::agent_registry::SharedCliState::ensure_detected(cx);
         let generation = Self::begin_transition(cx);
         let server_cfg = RemoteServerConfig {
             bind_addr: normalized.bind_mode.bind_addr().to_owned(),

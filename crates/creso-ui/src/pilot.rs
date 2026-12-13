@@ -3,6 +3,7 @@
 
 mod actions;
 mod archive;
+mod availability;
 mod chat_start;
 mod choices;
 mod follow;

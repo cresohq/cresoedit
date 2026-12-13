@@ -10,11 +10,13 @@ pub(crate) mod archive_restore;
 mod background;
 mod chat_start;
 pub(crate) mod cli_cache;
+mod cli_detection;
 pub(crate) mod commands;
 mod desktop;
 mod ephemeral;
 pub(crate) mod events;
 pub(crate) mod open_order;
+mod parking;
 pub(crate) mod persistence;
 mod provider_switch;
 mod quota;
@@ -412,6 +414,10 @@ impl AgentRegistry {
                     );
                     (resume, newly_added_ids)
                 });
+                if !newly_added_ids.is_empty() {
+                    // Restored chats show their provider's install state.
+                    SharedCliState::ensure_detected(cx);
+                }
                 Self::seed_cached_quota_for_sessions(&canonical_cwd, &newly_added_ids, cx);
                 for local_id in resume_queues {
                     Self::start_prompt_queue(&canonical_cwd, local_id, cx);

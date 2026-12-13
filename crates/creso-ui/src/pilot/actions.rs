@@ -17,7 +17,6 @@ use super::ops;
 use super::project::{CurrentRun, PilotProject, now_secs};
 use super::retry::RetryRequest;
 use crate::agent_registry::{AgentRegistry, SharedCliState, TurnEnd, UnattendedChat};
-use crate::app_state::SharedAgentProfiles;
 
 impl PilotProject {
     pub(super) fn run_action(&mut self, action: PilotAction, cx: &mut Context<'_, Self>) {
@@ -56,6 +55,10 @@ impl PilotProject {
 
     /// Loads the queue. With `pick`, the next ready issue is handed to the state machine.
     pub(super) fn load_queue(&mut self, pick: bool, cx: &mut Context<'_, Self>) {
+        if pick {
+            // The run needs its providers' install state: probe while the issue is prepared.
+            SharedCliState::ensure_detected(cx);
+        }
         let Some(gh) = self.gh(cx) else {
             if pick {
                 self.stop_notice = Some(StopReason::Failed(QueueLoadFailure::GhNotReady));
@@ -233,6 +236,9 @@ impl PilotProject {
 
     /// Starts the first usable provider at or after `from`.
     pub(super) fn start_agent(&mut self, from: usize, cx: &mut Context<'_, Self>) {
+        if self.wait_for_clis(from, cx) {
+            return;
+        }
         let now = now_secs();
         self.refresh_availability(cx);
         let Some(run) = self.current.as_ref() else {
@@ -315,29 +321,6 @@ impl PilotProject {
         );
         let preferred = AgentRegistry::preferred_config(&self.project, entry.provider, cx);
         Some(config_with_thinking(preferred, Some(&thinking), &known))
-    }
-
-    /// Marks providers that are disabled or not installed as unavailable for this round.
-    fn refresh_availability(&mut self, cx: &App) {
-        let profiles = cx.try_global::<SharedAgentProfiles>().map(|p| &p.config);
-        let cli = cx.try_global::<SharedCliState>();
-        let Some(run) = self.current.as_mut() else {
-            return;
-        };
-        let slots = run.availability.iter_mut().zip(run.blocks.iter_mut());
-        for (entry, (slot, block)) in run.providers.iter().zip(slots) {
-            let reason = if !profiles.is_some_and(|p| p.is_provider_enabled(entry.provider)) {
-                Some(ProviderBlock::Disabled)
-            } else if !cli.is_some_and(|cli| cli.is_installed(entry.provider)) {
-                Some(ProviderBlock::NotInstalled)
-            } else {
-                None
-            };
-            if reason.is_some() {
-                *slot = ProviderAvailability::Unavailable;
-                *block = reason;
-            }
-        }
     }
 
     /// Calls `f` with the prompt placeholders of the current run.
