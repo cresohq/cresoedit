@@ -191,8 +191,11 @@ impl Connection {
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let control_path = control::control_path(&dir, host, generation);
         let _ = std::fs::remove_file(&control_path);
+        let abort = Arc::new((Mutex::new(false), Condvar::new()));
         let server = askpass
-            .map(|handler| AskpassServer::start(&dir, host, handler))
+            .map(|handler| {
+                AskpassServer::start_for_connect(&dir, host, handler, Arc::clone(&abort))
+            })
             .transpose()?;
 
         let mut command = control::ssh_command();
@@ -221,7 +224,8 @@ impl Connection {
         let stderr = spawn_stderr_reader(&mut master);
         let started = Instant::now();
         loop {
-            if cancel.load(Ordering::Acquire) {
+            let aborted = *abort.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if cancel.load(Ordering::Acquire) || aborted {
                 let _ = master.kill();
                 let _ = master.wait();
                 return Err(SshError::Cancelled);
@@ -245,7 +249,8 @@ impl Connection {
                     detail: "timed out while logging in".to_owned(),
                 });
             }
-            thread::sleep(READY_POLL);
+            let guard = abort.0.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(abort.1.wait_timeout_while(guard, READY_POLL, |flag| !*flag));
         }
         drop(server);
         // The reader ends with the master; it only matters during the login.

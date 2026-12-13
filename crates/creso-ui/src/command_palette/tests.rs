@@ -81,17 +81,18 @@ fn outline_commands_follow_the_outline_setting() {
 
 #[test]
 fn routines_command_follows_the_routines_setting() {
-    assert_eq!(matching(">routines"), Some(vec![]));
-    let on = AppConfig {
-        routines_enabled: true,
+    assert_eq!(matching(">routines"), Some(vec!["Routines: Open"]));
+    let off = AppConfig {
+        routines_enabled: false,
         ..AppConfig::default()
     };
-    let labels: Option<Vec<_>> =
-        matching_commands(">routines", &on).map(|found| found.map(|c| c.label).collect());
-    assert_eq!(labels, Some(vec!["Routines: Open"]));
     assert_eq!(
-        all_commands(&on).count(),
-        all_commands(&AppConfig::default()).count() + 1
+        matching_commands(">routines", &off).map(Iterator::count),
+        Some(0)
+    );
+    assert_eq!(
+        all_commands(&off).count() + 1,
+        all_commands(&AppConfig::default()).count()
     );
 }
 

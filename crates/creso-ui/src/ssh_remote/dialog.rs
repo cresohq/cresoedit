@@ -219,7 +219,11 @@ impl SshConnectDialog {
             host: target.host.clone(),
         };
         let (requests, incoming) = async_channel::unbounded::<(AskpassRequest, PromptReply)>();
+        let handler_cancel = Arc::clone(&self.cancel);
         let handler: AskpassHandler = Arc::new(move |request| {
+            if handler_cancel.load(Ordering::Acquire) {
+                return None;
+            }
             let (reply, answer) = async_channel::bounded(1);
             requests.send_blocking((request, reply)).ok()?;
             answer.recv_blocking().ok().flatten()
@@ -274,23 +278,29 @@ impl SshConnectDialog {
         cx.notify();
     }
 
-    /// Answers the open prompt: the typed secret or "yes" when `accept`, otherwise cancels.
+    /// Answers the open prompt: forwards the reply to `ssh`, or cancels the login when the user
+    /// cancels a secret prompt.
     pub(super) fn answer(&mut self, accept: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Phase::Prompt { request, reply } = &self.phase else {
             return;
         };
-        let answer = match (accept, request.kind) {
-            (false, _) => None,
-            (true, PromptKind::Confirm) => Some("yes".to_owned()),
-            (true, PromptKind::Secret) => Some(self.secret_input.read(cx).value().to_string()),
-        };
-        let _ = reply.try_send(answer);
-        // Clears the secret from the field right away; `ssh` already has it.
-        self.secret_input
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        let host = request.host.clone();
-        self.phase = Phase::Connecting { host };
-        cx.notify();
+        let action = prompt_action(request.kind, accept, || {
+            self.secret_input.read(cx).value().to_string()
+        });
+        match action {
+            PromptAction::CancelLogin => {
+                self.cancel(window, cx);
+            }
+            PromptAction::Reply(answer) => {
+                let _ = reply.try_send(answer);
+                // Clears the secret from the field right away; `ssh` already has it.
+                self.secret_input
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                let host = request.host.clone();
+                self.phase = Phase::Connecting { host };
+                cx.notify();
+            }
+        }
     }
 
     fn logged_in(
@@ -370,7 +380,7 @@ impl SshConnectDialog {
     }
 
     /// Stops the login in flight and returns to the form, or closes the dialog from the form.
-    pub(super) fn cancel(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn cancel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         match &self.phase {
             Phase::Form { .. } | Phase::HelperOffer { .. } | Phase::InstallingHelper { .. } => {
                 cx.emit(SshConnectEvent::Cancel);
@@ -380,13 +390,35 @@ impl SshConnectDialog {
                 if let Phase::Prompt { reply, .. } = &self.phase {
                     let _ = reply.try_send(None);
                 }
+                self.secret_input
+                    .update(cx, |input, cx| input.set_value("", window, cx));
                 // A late result of the cancelled login must not replace a new attempt.
                 self.task = None;
                 self.prompt_task = None;
                 self.phase = Phase::Form { error: None };
+                self.host_input
+                    .update(cx, |input, cx| input.focus(window, cx));
                 cx.notify();
             }
         }
+    }
+}
+
+/// What clicking a button on an SSH askpass prompt does.
+#[derive(Debug, PartialEq, Eq)]
+enum PromptAction {
+    /// Abort the login in flight so OpenSSH does not re-prompt for more passwords.
+    CancelLogin,
+    /// Send the answer (or `None` to refuse a confirmation) to `ssh`.
+    Reply(Option<String>),
+}
+
+fn prompt_action(kind: PromptKind, accept: bool, secret: impl FnOnce() -> String) -> PromptAction {
+    match (kind, accept) {
+        (PromptKind::Secret, false) => PromptAction::CancelLogin,
+        (PromptKind::Secret, true) => PromptAction::Reply(Some(secret())),
+        (PromptKind::Confirm, false) => PromptAction::Reply(None),
+        (PromptKind::Confirm, true) => PromptAction::Reply(Some("yes".to_owned())),
     }
 }
 
@@ -429,5 +461,25 @@ mod tests {
         };
         assert!(login_error(&csh).contains("/bin/tcsh"));
         assert!(unwatched_notice("devbox").contains("devbox"));
+    }
+
+    #[test]
+    fn cancelling_secret_prompt_aborts_login() {
+        assert_eq!(
+            prompt_action(PromptKind::Secret, false, || "unused".to_owned()),
+            PromptAction::CancelLogin
+        );
+        assert_eq!(
+            prompt_action(PromptKind::Secret, true, || "s3cret".to_owned()),
+            PromptAction::Reply(Some("s3cret".to_owned()))
+        );
+        assert_eq!(
+            prompt_action(PromptKind::Confirm, false, || "unused".to_owned()),
+            PromptAction::Reply(None)
+        );
+        assert_eq!(
+            prompt_action(PromptKind::Confirm, true, || "unused".to_owned()),
+            PromptAction::Reply(Some("yes".to_owned()))
+        );
     }
 }

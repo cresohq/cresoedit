@@ -375,7 +375,7 @@ impl Default for AppConfig {
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
             continue_after_usage_limit: true,
-            routines_enabled: false,
+            routines_enabled: true,
             agent_file_mentions: true,
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,

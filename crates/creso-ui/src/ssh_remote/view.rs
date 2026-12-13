@@ -142,7 +142,7 @@ impl SshConnectDialog {
             .small()
             .ghost()
             .label("Cancel")
-            .on_click(cx.listener(|dialog, _, _, cx| dialog.cancel(cx)));
+            .on_click(cx.listener(|dialog, _, window, cx| dialog.cancel(window, cx)));
         let mut buttons = div().flex().gap_2();
         buttons = match &self.phase {
             Phase::Form { .. } => buttons.child(cancel).child(
