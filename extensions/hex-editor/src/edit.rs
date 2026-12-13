@@ -1,7 +1,7 @@
 //! What the user's input does to an open file: cursor moves, typing, deleting, undo, the
 //! clipboard, and the toolbar toggles.
 
-use creso_core::hex::{BYTES_PER_ROW, Change, HexBuffer, HexPane, Motion, moved, parse_hex_bytes};
+use crate::hex::{BYTES_PER_ROW, Change, HexBuffer, HexPane, Motion, moved, parse_hex_bytes};
 use creso_extension_api::editors::{Changed, Effect, Input, InputParams, Modifiers};
 
 use crate::doc::{HexDoc, changed_rows, offset_of, tool};
@@ -442,7 +442,7 @@ impl HexDoc {
 
 #[cfg(test)]
 mod tests {
-    use creso_core::hex::HexPane;
+    use crate::hex::HexPane;
 
     use super::{NibbleEdit, Typed, plan_nibble, typed};
 

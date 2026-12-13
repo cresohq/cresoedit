@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::{Delimiter, Table};
 
 /// Whether `value` must be quoted to stay one field.
-pub fn needs_quotes(value: &str, delimiter: Delimiter) -> bool {
+pub(crate) fn needs_quotes(value: &str, delimiter: Delimiter) -> bool {
     value
         .bytes()
         .any(|byte| matches!(byte, b'"' | b'\n' | b'\r') || byte == delimiter.byte())
@@ -16,7 +16,7 @@ pub fn needs_quotes(value: &str, delimiter: Delimiter) -> bool {
 /// It is quoted (with `"` doubled) when it must be or when `keep_quotes` asks to keep the
 /// cell's existing style; otherwise it is written as it is, so leading zeros and
 /// formula-like text stay literal.
-pub fn encode_field(value: &str, delimiter: Delimiter, keep_quotes: bool) -> Cow<'_, str> {
+pub(crate) fn encode_field(value: &str, delimiter: Delimiter, keep_quotes: bool) -> Cow<'_, str> {
     if !keep_quotes && !needs_quotes(value, delimiter) {
         return Cow::Borrowed(value);
     }
@@ -34,7 +34,7 @@ pub fn encode_field(value: &str, delimiter: Delimiter, keep_quotes: bool) -> Cow
 
 /// A block of values as tab-separated text, one line per row (the clipboard format that
 /// spreadsheets read).
-pub fn block_to_tsv(rows: &[Vec<String>]) -> String {
+pub(crate) fn block_to_tsv(rows: &[Vec<String>]) -> String {
     let mut text = String::new();
     for (index, row) in rows.iter().enumerate() {
         if index > 0 {
@@ -55,8 +55,8 @@ pub fn block_to_tsv(rows: &[Vec<String>]) -> String {
 /// Without tabs that is one value per line. Quoted values are unquoted, so a block copied
 /// with [`block_to_tsv`] pastes back unchanged, also from a single column. A final line break
 /// does not add an empty row.
-pub fn parse_clipboard(text: &str) -> Vec<Vec<String>> {
-    let rope = crate::Rope::from_str(text);
+pub(crate) fn parse_clipboard(text: &str) -> Vec<Vec<String>> {
+    let rope = creso_core::Rope::from_str(text);
     if let Ok(table) = Table::parse(&rope, Delimiter::Tab) {
         return (0..table.row_count())
             .map(|row| {

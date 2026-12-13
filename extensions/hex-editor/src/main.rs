@@ -2,7 +2,7 @@
 //! and as characters.
 //!
 //! - Only the rows CresoEdit asks for are read; edits live in a piece list
-//!   (`creso_core::hex`), so files of any size open at once and saving copies untouched bytes.
+//!   (`crate::hex`), so files of any size open at once and saving copies untouched bytes.
 //! - Type hex digits in the hex pane or text in the character pane (Tab switches). Insert
 //!   toggles between inserting and overwriting; Backspace and Delete remove bytes.
 //! - Find searches hex bytes or text, Go to Offset jumps to a decimal or `0x` offset.
@@ -12,12 +12,13 @@
 mod doc;
 mod edit;
 mod find;
+mod hex;
 mod recovery;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use creso_core::hex::{HexBuffer, HexError, HexSaveTarget};
+use crate::hex::{HexBuffer, HexError, HexSaveTarget};
 use creso_extension_api::editors::{
     self, Effect, OpenParams, Rows, RowsParams, SaveParams, method,
 };
@@ -62,16 +63,16 @@ fn save(file: &mut HexDoc, path: Option<&str>) -> Result<Effect, Reply> {
         }
         _ => HexSaveTarget::InPlace {
             overwrite: file.overwrite_next.take().is_some_and(|stamp| {
-                creso_core::hex::FileSource::open(origin.path())
+                crate::hex::FileSource::open(origin.path())
                     .is_ok_and(|current| current.stamp() == stamp)
             }),
         },
     };
-    let saved = match creso_core::hex::save(&file.buffer.snapshot(), &origin, &target) {
+    let saved = match crate::hex::save(&file.buffer.snapshot(), &origin, &target) {
         Ok(saved) => saved,
         Err(HexError::Conflict) => {
             file.overwrite_next = Some(
-                creso_core::hex::FileSource::open(origin.path())
+                crate::hex::FileSource::open(origin.path())
                     .map_err(|error| failed(&error))?
                     .stamp(),
             );

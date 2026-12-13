@@ -2,7 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use creso_core::hex::{MAX_NEEDLE, SearchQuery, find, parse_hex_bytes, parse_offset};
+use crate::hex::{MAX_NEEDLE, SearchQuery, find, parse_hex_bytes, parse_offset};
 
 use crate::doc::{HexDoc, tool};
 

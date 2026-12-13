@@ -4,11 +4,11 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use super::{Delimiter, rope_slice, rope_text};
-use crate::Rope;
+use creso_core::Rope;
 
 /// Why delimited text could not be read as a table.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum TableError {
+pub(crate) enum TableError {
     /// One record is longer than 4 GiB (cell offsets are stored in 32 bits).
     #[error("A row of this file is too long to show as a table")]
     RecordTooLong,
@@ -17,7 +17,7 @@ pub enum TableError {
 /// Where one cell sits in its record: the raw bytes, including any quotes, relative to the
 /// record's start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CellSpan {
+pub(crate) struct CellSpan {
     start: u32,
     end: u32,
     quoted: bool,
@@ -25,19 +25,19 @@ pub struct CellSpan {
 
 impl CellSpan {
     /// The raw bytes relative to the record start.
-    pub const fn range(self) -> Range<usize> {
+    pub(crate) const fn range(self) -> Range<usize> {
         self.start as usize..self.end as usize
     }
 
     /// Whether the raw text starts with a quote.
-    pub const fn quoted(self) -> bool {
+    pub(crate) const fn quoted(self) -> bool {
         self.quoted
     }
 }
 
 /// One record (row): its position in the text and its cells.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Record {
+pub(crate) struct Record {
     start: usize,
     /// Length without the line terminator.
     len: usize,
@@ -48,32 +48,32 @@ pub struct Record {
 
 impl Record {
     /// Offset of the first byte.
-    pub const fn start(&self) -> usize {
+    pub(crate) const fn start(&self) -> usize {
         self.start
     }
 
     /// Offset just past the last cell (before the line terminator).
-    pub const fn content_end(&self) -> usize {
+    pub(crate) const fn content_end(&self) -> usize {
         self.start + self.len
     }
 
     /// Offset just past the line terminator.
-    pub const fn end(&self) -> usize {
+    pub(crate) const fn end(&self) -> usize {
         self.start + self.len + self.terminator as usize
     }
 
     /// Whether a line terminator follows the record.
-    pub const fn has_terminator(&self) -> bool {
+    pub(crate) const fn has_terminator(&self) -> bool {
         self.terminator > 0
     }
 
     /// The record's cells (at least one).
-    pub fn cells(&self) -> &[CellSpan] {
+    pub(crate) fn cells(&self) -> &[CellSpan] {
         &self.cells
     }
 
     /// Absolute raw range of cell `column`.
-    pub fn cell_range(&self, column: usize) -> Option<Range<usize>> {
+    pub(crate) fn cell_range(&self, column: usize) -> Option<Range<usize>> {
         let span = self.cells.get(column)?;
         let range = span.range();
         Some(self.start + range.start..self.start + range.end)
@@ -87,7 +87,7 @@ impl Record {
 /// The records of delimited text and where their cells are. The text itself stays outside
 /// (in the editor's rope); values are read from it on demand.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Table {
+pub(crate) struct Table {
     pub(super) records: Vec<Record>,
     delimiter: Delimiter,
     columns: usize,
@@ -100,7 +100,7 @@ impl Table {
     ///
     /// # Errors
     /// [`TableError::RecordTooLong`] when a record is longer than 4 GiB.
-    pub fn parse(rope: &Rope, delimiter: Delimiter) -> Result<Self, TableError> {
+    pub(crate) fn parse(rope: &Rope, delimiter: Delimiter) -> Result<Self, TableError> {
         let parsed = parse_chunks(rope.chunks(), 0, delimiter)?;
         let mut table = Self {
             records: parsed.records,
@@ -116,40 +116,40 @@ impl Table {
     ///
     /// # Errors
     /// [`TableError::RecordTooLong`] when a record is longer than 4 GiB.
-    pub fn parse_str(text: &str, delimiter: Delimiter) -> Result<Self, TableError> {
+    pub(crate) fn parse_str(text: &str, delimiter: Delimiter) -> Result<Self, TableError> {
         Self::parse(&Rope::from_str(text), delimiter)
     }
 
-    pub const fn delimiter(&self) -> Delimiter {
+    pub(crate) const fn delimiter(&self) -> Delimiter {
         self.delimiter
     }
 
     /// Number of records (rows).
-    pub const fn row_count(&self) -> usize {
+    pub(crate) const fn row_count(&self) -> usize {
         self.records.len()
     }
 
     /// The largest number of cells in a record.
-    pub const fn column_count(&self) -> usize {
+    pub(crate) const fn column_count(&self) -> usize {
         self.columns
     }
 
     /// Whether the text ends inside a quoted field that was never closed.
-    pub const fn ends_in_open_quote(&self) -> bool {
+    pub(crate) const fn ends_in_open_quote(&self) -> bool {
         self.open_quote
     }
 
-    pub fn records(&self) -> &[Record] {
+    pub(crate) fn records(&self) -> &[Record] {
         &self.records
     }
 
-    pub fn record(&self, row: usize) -> Option<&Record> {
+    pub(crate) fn record(&self, row: usize) -> Option<&Record> {
         self.records.get(row)
     }
 
     /// The value of a cell: quotes removed and `""` unescaped. Missing cells of short rows
     /// are empty.
-    pub fn value(&self, rope: &Rope, row: usize, column: usize) -> String {
+    pub(crate) fn value(&self, rope: &Rope, row: usize, column: usize) -> String {
         let Some(record) = self.records.get(row) else {
             return String::new();
         };
@@ -169,7 +169,7 @@ impl Table {
     }
 
     /// The raw text of a record without its line terminator.
-    pub fn record_text(&self, rope: &Rope, row: usize) -> String {
+    pub(crate) fn record_text(&self, rope: &Rope, row: usize) -> String {
         self.records.get(row).map_or_else(String::new, |record| {
             rope_text(rope, record.start..record.content_end())
         })

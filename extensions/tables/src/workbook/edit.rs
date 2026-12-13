@@ -1,5 +1,5 @@
 use super::{Book, WIDTH};
-use creso_core::table;
+use crate::table;
 use creso_extension_api::{
     editors::{self, Cell, Effect, Input, InputParams, Selection},
     session::MAX_LINE,

@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use thiserror::Error;
-use wait_timeout::ChildExt;
 
 use crate::native_binary::NativeBinary;
 use crate::protocol::{Action, Request, Response, VERSION};
@@ -380,10 +379,10 @@ pub(crate) fn run_bounded_json<T: serde::de::DeserializeOwned>(
         Some(binary) => binary.spawn(&mut command)?,
         None => crate::spawn::spawn_retrying_busy(&mut command)?,
     };
-    let status = match child.wait_timeout(timeout) {
+    let status = match crate::spawn::wait_exit(&mut child, timeout) {
         Ok(Some(status)) => status,
         result => {
-            let _ = child.kill();
+            crate::spawn::kill_group(&mut child);
             let _ = child.wait();
             return Err(result
                 .err()

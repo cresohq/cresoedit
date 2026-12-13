@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use super::parse::parse_chunks;
 use super::query::parse_number;
 use super::{Delimiter, Table, rope_slice};
-use crate::Rope;
+use creso_core::Rope;
 
 /// How much of the text the delimiter guess reads.
 const SAMPLE_BYTES: usize = 64 * 1024;
@@ -17,7 +17,7 @@ const SAMPLE_RECORDS: usize = 100;
 /// The guess is the delimiter that splits the most records into the same number (at least
 /// two) of cells; quoted fields count as one cell. `hint` (the file extension's delimiter)
 /// wins whenever it splits records at all, and is the fallback when no delimiter does.
-pub fn detect_delimiter(rope: &Rope, hint: Option<Delimiter>) -> Delimiter {
+pub(crate) fn detect_delimiter(rope: &Rope, hint: Option<Delimiter>) -> Delimiter {
     let Some(sample) = sample(rope) else {
         return hint.unwrap_or_default();
     };
@@ -78,7 +78,7 @@ fn score(sample: &str, truncated: bool, delimiter: Delimiter) -> Option<(usize, 
 
 /// Guesses whether the first row names the columns: it has at least one data row after it,
 /// and its cells are non-empty, unique, and not numbers.
-pub fn detect_header(table: &Table, rope: &Rope) -> bool {
+pub(crate) fn detect_header(table: &Table, rope: &Rope) -> bool {
     if table.row_count() < 2 {
         return false;
     }

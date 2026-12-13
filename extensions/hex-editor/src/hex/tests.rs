@@ -4,15 +4,15 @@ mod search;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use super::{
-    Change, FileSource, HexBuffer, HexError, HexSaveTarget, PAGE_SIZE, PageCache, PageKey, save,
-};
+use super::{Change, FileSource, HexBuffer, HexError, HexSaveTarget, save};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// Deterministic bytes covering every value, including NULs and invalid UTF-8.
+/// Bytes per page in the tests that cross page seams.
+pub(super) const PAGE_SIZE: u64 = 64 * 1024;
+
 /// [`PAGE_SIZE`] as a length of test data.
 pub(super) const PAGE: usize = 64 * 1024;
 
@@ -41,25 +41,11 @@ pub(super) fn contents(buffer: &HexBuffer) -> Result<Vec<u8>, HexError> {
     Ok(out)
 }
 
-/// Loads every page `read_cached` asks for, then returns the bytes.
-fn read_through_cache(
-    buffer: &HexBuffer,
-    cache: &mut PageCache,
-    offset: u64,
-    len: u64,
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    for _ in 0..8 {
-        match buffer.read_cached(offset, len, cache) {
-            Ok(bytes) => return Ok(bytes),
-            Err(missing) => {
-                for page in missing {
-                    let data = page.source.read_page(page.page)?;
-                    cache.insert(page.key(), data);
-                }
-            }
-        }
-    }
-    Err("pages never became available".into())
+/// The `len` bytes of `buffer` at `offset`, read through a snapshot.
+fn read_range(buffer: &HexBuffer, offset: u64, len: u64) -> Result<Vec<u8>, HexError> {
+    let mut out = vec![0; usize::try_from(len).unwrap_or(0)];
+    buffer.snapshot().read(offset, &mut out)?;
+    Ok(out)
 }
 
 #[test]
@@ -70,9 +56,8 @@ fn an_empty_file_opens_edits_and_saves() -> TestResult {
     assert_eq!(buffer.len(), 0);
     assert!(!buffer.is_dirty());
     assert!(
-        buffer
-            .read_cached(0, 16, &PageCache::default())
-            .is_ok_and(|bytes| bytes.is_empty())
+        contents(&buffer)?.is_empty(),
+        "an empty file reads as no bytes"
     );
     assert_eq!(buffer.delete(0, 1), None);
     assert_eq!(
@@ -133,10 +118,9 @@ fn inserts_and_deletes_across_pages_keep_offsets_undo_and_save() -> TestResult {
     model.splice(3 * page - 2..3 * page + 2, [1, 2, 3, 4]);
     assert_eq!(buffer.len(), model.len() as u64);
 
-    let mut cache = PageCache::default();
-    let around = read_through_cache(&buffer, &mut cache, PAGE_SIZE - 8, 32)?;
+    let around = read_range(&buffer, PAGE_SIZE - 8, 32)?;
     assert_eq!(around, model.get(page - 8..page + 24).unwrap_or_default());
-    let seam = read_through_cache(&buffer, &mut cache, 2 * PAGE_SIZE - 20, 64)?;
+    let seam = read_range(&buffer, 2 * PAGE_SIZE - 20, 64)?;
     assert_eq!(
         seam,
         model.get(2 * page - 20..2 * page + 44).unwrap_or_default()
@@ -284,7 +268,7 @@ fn save_as_writes_a_copy_and_the_buffer_follows_it() -> TestResult {
         buffer.source(),
         &HexSaveTarget::SaveAs(copy.clone()),
     )?;
-    assert_eq!(saved.path, copy);
+    assert_eq!(saved.source.path(), copy);
     assert!(buffer.mark_saved(saved.source));
     assert_eq!(buffer.source().path(), copy);
     assert_eq!(fs::read(&copy)?, [0, 2]);
@@ -301,29 +285,5 @@ fn mark_saved_refuses_a_file_of_another_length() -> TestResult {
     let other = FileSource::open(&write_file(dir.path(), "b.bin", b"ab")?)?;
     assert!(!buffer.mark_saved(other));
     assert!(buffer.is_dirty());
-    Ok(())
-}
-
-#[test]
-fn the_page_cache_reports_missing_pages_once_and_drops_the_oldest() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    let path = write_file(dir.path(), "a.bin", &pattern(2 * PAGE))?;
-    let buffer = HexBuffer::open(&path)?;
-    let cache = PageCache::default();
-    let missing = buffer
-        .read_cached(PAGE_SIZE - 4, 8, &cache)
-        .err()
-        .unwrap_or_default();
-    let pages: Vec<u64> = missing.iter().map(|page| page.page).collect();
-    assert_eq!(pages, [0, 1]);
-
-    let mut small = PageCache::with_capacity(2);
-    let data: Arc<[u8]> = Arc::from(&[1_u8][..]);
-    for page in 0..3 {
-        small.insert(PageKey { source: 9, page }, data.clone());
-    }
-    assert_eq!(small.len(), 2);
-    assert!(!small.contains(PageKey { source: 9, page: 0 }));
-    assert!(small.contains(PageKey { source: 9, page: 2 }));
     Ok(())
 }

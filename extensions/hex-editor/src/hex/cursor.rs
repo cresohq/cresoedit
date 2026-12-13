@@ -6,7 +6,7 @@ use super::format::{BYTES_PER_ROW, HexPane};
 
 /// A keyboard motion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Motion {
+pub(crate) enum Motion {
     /// One byte back.
     Left,
     /// One byte forward.
@@ -31,7 +31,7 @@ pub enum Motion {
 
 /// Where `offset` goes for `motion` in a buffer of `len` bytes. The cursor may stand on the
 /// append position `len`, so bytes can be added at the end.
-pub const fn moved(offset: u64, motion: Motion, len: u64) -> u64 {
+pub(crate) const fn moved(offset: u64, motion: Motion, len: u64) -> u64 {
     let offset = if offset > len { len } else { offset };
     let target = match motion {
         Motion::Left => offset.saturating_sub(1),
@@ -60,20 +60,20 @@ pub const fn moved(offset: u64, motion: Motion, len: u64) -> u64 {
 /// The cursor of a hex tab: a byte offset, the pane it types into, the half of the byte the
 /// next hex digit writes, and the anchor of a selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct HexCursor {
+pub(crate) struct HexCursor {
     /// The byte under the cursor (`len` is the append position).
-    pub offset: u64,
+    pub(crate) offset: u64,
     /// The pane that receives typing.
-    pub pane: HexPane,
+    pub(crate) pane: HexPane,
     /// The next hex digit writes the low half of the byte.
-    pub low_nibble: bool,
+    pub(crate) low_nibble: bool,
     /// The other end of the selection, if one is being made.
-    pub anchor: Option<u64>,
+    pub(crate) anchor: Option<u64>,
 }
 
 impl HexCursor {
     /// Moves to `offset`; with `extend`, the selection grows from where the cursor was.
-    pub const fn move_to(&mut self, offset: u64, extend: bool) {
+    pub(crate) const fn move_to(&mut self, offset: u64, extend: bool) {
         if extend {
             if self.anchor.is_none() {
                 self.anchor = Some(self.offset);
@@ -87,7 +87,7 @@ impl HexCursor {
 
     /// The selected bytes in a buffer of `len` bytes: both ends included, so a selection always
     /// covers at least the byte where it started. `None` without a selection.
-    pub fn selection(&self, len: u64) -> Option<Range<u64>> {
+    pub(crate) fn selection(&self, len: u64) -> Option<Range<u64>> {
         let anchor = self.anchor?;
         let start = anchor.min(self.offset).min(len);
         let end = anchor.max(self.offset).saturating_add(1).min(len);
@@ -95,7 +95,7 @@ impl HexCursor {
     }
 
     /// Keeps the cursor and anchor inside a buffer of `len` bytes.
-    pub fn clamp(&mut self, len: u64) {
+    pub(crate) fn clamp(&mut self, len: u64) {
         self.offset = self.offset.min(len);
         if let Some(anchor) = self.anchor.as_mut() {
             *anchor = (*anchor).min(len);

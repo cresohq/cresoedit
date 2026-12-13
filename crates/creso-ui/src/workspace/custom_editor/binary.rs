@@ -1,6 +1,6 @@
 //! Routing binary files and attaching viewers.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, DecodeError, DocumentId};
 use gpui_kit::{Context, Window};
@@ -50,13 +50,48 @@ pub(crate) fn open_binary_file(
     if !matches!(error, CoreError::Decode(DecodeError::Binary)) || creso_ssh::is_remote(path) {
         return false;
     }
-    let choice = default_for(ws, path).or_else(|| ws.extensions.custom_editors.binary_fallback());
-    if let Some(choice) = choice {
-        load_tab(path.to_path_buf(), choice, load, window, cx);
-    } else {
-        show_binary_hint(ws, path);
+    if crate::workspace::extensions::custom_editors::inventory_pending(ws) {
+        // Restored before the extensions loaded: which editor opens it is decided once they have.
+        ws.extensions
+            .custom_editors
+            .awaiting_inventory
+            .push((path.to_path_buf(), load));
+        return true;
     }
+    route_binary(ws, path.to_path_buf(), load, window, cx);
     true
+}
+
+/// Opens the binary files that waited for the extension inventory. Runs after every inventory
+/// load; does nothing when none waits.
+pub(crate) fn open_awaiting_inventory(
+    ws: &mut CresoWorkspace,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    if crate::workspace::extensions::custom_editors::inventory_pending(ws) {
+        return;
+    }
+    for (path, load) in std::mem::take(&mut ws.extensions.custom_editors.awaiting_inventory) {
+        route_binary(ws, path, load, window, cx);
+    }
+}
+
+/// Opens `path` in the default editor for its type, else one that takes any binary file, else
+/// shows the hint.
+fn route_binary(
+    ws: &mut CresoWorkspace,
+    path: PathBuf,
+    load: Load,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    let choice = default_for(ws, &path).or_else(|| ws.extensions.custom_editors.binary_fallback());
+    if let Some(choice) = choice {
+        load_tab(path, choice, load, window, cx);
+    } else {
+        show_binary_hint(ws, &path);
+    }
 }
 
 /// A file that looks binary could not open as text and no extension's editor takes it: says so

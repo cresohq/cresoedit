@@ -1,9 +1,10 @@
 use proptest::prelude::*;
 
+use super::super::encode::encode_field;
 use super::super::*;
 use super::edits::apply;
 use super::{parse, rows};
-use crate::Rope;
+use creso_core::Rope;
 
 /// Text built from the characters that matter to the parser, plus a multi-byte one.
 fn text() -> impl Strategy<Value = String> {

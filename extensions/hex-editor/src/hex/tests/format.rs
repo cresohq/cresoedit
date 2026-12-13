@@ -1,46 +1,13 @@
 use crate::hex::{
-    BYTES_PER_ROW, HexCursor, HexPane, Motion, RowLayout, moved, parse_hex_bytes, parse_offset,
+    BYTES_PER_ROW, HexCursor, Motion, moved, offset_digits, parse_hex_bytes, parse_offset,
     printable, row_count,
 };
 
 #[test]
-fn rows_show_offset_hex_and_text_and_pad_a_partial_last_row() {
-    let layout = RowLayout::for_len(20);
-    let mut row = String::new();
-    layout.format_row(16, &[0x41, 0x00, 0xFF, 0x7E], &mut row);
-    assert_eq!(row.len(), layout.width());
-    assert!(row.starts_with("00000010  41 00 FF 7E "), "{row}");
-    assert!(row.ends_with("A..~            "), "{row:?}");
-    layout.format_row(0, &[0x30; 16], &mut row);
-    assert_eq!(
-        row,
-        "00000000  30 30 30 30 30 30 30 30  30 30 30 30 30 30 30 30  0000000000000000"
-    );
-}
-
-#[test]
 fn offsets_widen_for_large_files() {
-    assert_eq!(RowLayout::for_len(0).digits(), 8);
-    assert_eq!(RowLayout::for_len(0xFFFF_FFFF).digits(), 8);
-    assert_eq!(RowLayout::for_len(0x1_0000_0000).digits(), 9);
-}
-
-#[test]
-fn every_column_maps_to_its_byte() {
-    let layout = RowLayout::for_len(16);
-    for index in 0..16 {
-        let col = layout.hex_col(index);
-        assert_eq!(layout.hit(col), (HexPane::Hex, index, false));
-        assert_eq!(layout.hit(col + 1), (HexPane::Hex, index, true));
-        assert_eq!(
-            layout.hit(layout.text_col(index)),
-            (HexPane::Text, index, false)
-        );
-    }
-    assert_eq!(layout.hit(0), (HexPane::Hex, 0, false));
-    assert_eq!(layout.hit(layout.width() + 10), (HexPane::Text, 15, false));
-    // The extra gap after the eighth byte belongs to it.
-    assert_eq!(layout.hit(layout.hex_col(8) - 1).1, 7);
+    assert_eq!(offset_digits(0), 8);
+    assert_eq!(offset_digits(0xFFFF_FFFF), 8);
+    assert_eq!(offset_digits(0x1_0000_0000), 9);
 }
 
 #[test]

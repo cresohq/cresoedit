@@ -6,18 +6,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::{HexError, HexSnapshot};
 
 /// Longest search query in bytes.
-pub const MAX_NEEDLE: usize = 1024;
+pub(crate) const MAX_NEEDLE: usize = 1024;
 
 /// Bytes read per search step (plus the overlap).
 const CHUNK: u64 = 1024 * 1024;
 
 /// What to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchQuery {
+pub(crate) struct SearchQuery {
     /// The bytes (1 to [`MAX_NEEDLE`]).
-    pub needle: Vec<u8>,
+    pub(crate) needle: Vec<u8>,
     /// Compare ASCII letters without case (text queries with Match case off).
-    pub ignore_ascii_case: bool,
+    pub(crate) ignore_ascii_case: bool,
 }
 
 impl SearchQuery {
@@ -41,7 +41,7 @@ impl SearchQuery {
 ///
 /// # Errors
 /// Fails when the file cannot be read.
-pub fn find(
+pub(crate) fn find(
     snapshot: &HexSnapshot,
     query: &SearchQuery,
     from: u64,

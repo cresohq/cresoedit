@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- Fixed: Closing an extension or its tab now also ends the helper programs it started, such as `gh` or `ssh` for GitHub Stars. Before, they could keep running until they finished on their own.
+
 ## 3.0.0
 
 ### Note from the maintainer

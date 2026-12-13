@@ -1,6 +1,6 @@
 //! Generate one host transaction per operation, using source rows even under a filter.
 use crate::grid::{Grid, display};
-use creso_core::table::{self, CellChanges, Delimiter, SortOrder, TextEdit};
+use crate::table::{self, CellChanges, Delimiter, SortOrder, TextEdit};
 use creso_extension_api::editors::{
     Cell, Changed, Effect, Input, InputParams, MAX_COLUMNS, Replacement, Selection, Transaction,
 };

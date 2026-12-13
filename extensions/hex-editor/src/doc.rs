@@ -8,10 +8,10 @@
 use std::ops::Range;
 use std::path::Path;
 
-use creso_core::FileKind;
-use creso_core::hex::{
-    BYTES_PER_ROW, HexBuffer, HexCursor, HexError, HexPane, RowLayout, printable, row_count,
+use crate::hex::{
+    BYTES_PER_ROW, HexBuffer, HexCursor, HexError, HexPane, offset_digits, printable, row_count,
 };
+use creso_core::FileKind;
 use creso_extension_api::editors::{
     Align, Cell, CellText, Changed, Column, Layout, Prompt, Row, Selection, Shortcut, Style, Tone,
     Tool,
@@ -52,7 +52,7 @@ pub(crate) struct HexDoc {
     /// The last match and the buffer revision it was found in.
     pub(crate) found: Option<(Range<u64>, u64)>,
     /// The last save in place failed because the file changed on disk: the next one replaces it.
-    pub(crate) overwrite_next: Option<creso_core::hex::Stamp>,
+    pub(crate) overwrite_next: Option<crate::hex::Stamp>,
     /// Only a separate confirmation can discard unsaved edits.
     pub(crate) confirm_reload: bool,
 }
@@ -92,7 +92,7 @@ impl HexDoc {
 
     /// The whole layout: size, columns, tools, status and cursor.
     pub(crate) fn layout(&self) -> Layout {
-        let digits = RowLayout::for_len(self.len()).digits();
+        let digits = offset_digits(self.len());
         Layout {
             recovery_format: self.recovery.then(|| "hex.v1".into()),
             rows: row_count(self.len()),
@@ -253,7 +253,7 @@ impl HexDoc {
         if !bytes.is_empty() {
             self.buffer.snapshot().read(first, &mut bytes)?;
         }
-        let digits = RowLayout::for_len(len).digits();
+        let digits = offset_digits(len);
         let marks = Marks {
             selection: self.cursor.selection(len),
             found: self.current_match(),

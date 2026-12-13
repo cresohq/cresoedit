@@ -74,7 +74,7 @@ Edits and Reload** to read the current file, or **Cancel** to keep your edits in
 
 Hex Editor is a regular `extension` with one custom editor (`ui.editors`, `binary = true`): a
 native process reads only the rows on screen and keeps edits in a piece list
-(`creso_core::hex`), so large files open at once. Without it, opening a binary file shows a
+(`extensions/hex-editor/src/hex`), so large files open at once. Without it, opening a binary file shows a
 hint in the status bar with a link to it; nothing is installed for you. Local manifest-only test
 packages that turned on a hex editor built into CresoEdit are reported as retired until you remove
 or replace them.

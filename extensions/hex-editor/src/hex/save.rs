@@ -3,15 +3,14 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use super::source::FileSource;
 use super::{HexError, HexSnapshot};
-use crate::document::{ReadOnlyPolicy, atomic_write_with_policy};
+use creso_core::document::{ReadOnlyPolicy, atomic_write_with_policy};
 
 /// Where a save goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HexSaveTarget {
+pub(crate) enum HexSaveTarget {
     /// Replace the opened file. Without `overwrite`, fails with [`HexError::Conflict`] when
     /// another program changed it since it was opened.
     InPlace {
@@ -24,13 +23,9 @@ pub enum HexSaveTarget {
 
 /// A finished save.
 #[derive(Debug, Clone)]
-pub struct HexSaved {
-    /// The path that was written.
-    pub path: PathBuf,
+pub(crate) struct HexSaved {
     /// The written file, opened for reading; the buffer continues with it.
-    pub source: Arc<FileSource>,
-    /// Size and modification time of the written file (to ignore the file watcher's echo).
-    pub stamp: Option<(u64, SystemTime)>,
+    pub(crate) source: Arc<FileSource>,
 }
 
 /// Writes `snapshot` for the buffer opened from `origin`. Blocking: call off the UI thread.
@@ -39,7 +34,7 @@ pub struct HexSaved {
 /// Returns [`HexError::Conflict`] for a changed original, [`HexError::SourceChanged`] when an
 /// original was rewritten in place, [`HexError::Save`] when the target cannot be written (read
 /// only, locked), or an I/O error. Nothing is changed on disk when it fails.
-pub fn save(
+pub(crate) fn save(
     snapshot: &HexSnapshot,
     origin: &FileSource,
     target: &HexSaveTarget,
@@ -58,12 +53,7 @@ pub fn save(
     }
     write(snapshot, &path)?;
     let source = FileSource::open(&path)?;
-    let stamp = source.stamp();
-    Ok(HexSaved {
-        stamp: stamp.modified.map(|modified| (stamp.len, modified)),
-        path,
-        source,
-    })
+    Ok(HexSaved { source })
 }
 
 fn write(snapshot: &HexSnapshot, path: &Path) -> Result<(), HexError> {
@@ -78,7 +68,7 @@ fn write(snapshot: &HexSnapshot, path: &Path) -> Result<(), HexError> {
     match (result, failure) {
         (Ok(()), _) => Ok(()),
         (Err(_), Some(error)) => Err(error),
-        (Err(crate::CoreError::Io(error)), None) => Err(HexError::Io(error)),
+        (Err(creso_core::CoreError::Io(error)), None) => Err(HexError::Io(error)),
         (Err(error), None) => Err(HexError::Save(error)),
     }
 }

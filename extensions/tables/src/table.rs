@@ -1,7 +1,7 @@
 //! Delimited text (CSV, TSV) as a table of rows and cells, for the Creso Tables grid.
 //!
 //! The text stays the single source of truth: a [`Table`] only records where each record and
-//! cell sits in the text ([`Record`], [`CellSpan`]), and every grid edit becomes a [`TextEdit`]
+//! cell sits in the text ([`Record`], [`parse::CellSpan`]), and every grid edit becomes a [`TextEdit`]
 //! that is applied to the text buffer. Cells that were not edited keep their exact bytes, so
 //! quoting style, leading zeros, long IDs, and formula-like text survive a save untouched.
 //!
@@ -21,24 +21,24 @@ mod tests;
 use std::ops::Range;
 use std::path::Path;
 
-pub use detect::{detect_delimiter, detect_header};
-pub use edit::{
+pub(crate) use detect::{detect_delimiter, detect_header};
+pub(crate) use edit::{
     CellChanges, TextEdit, delete_columns, delete_rows, insert_column, insert_rows, set_cells,
     sort_rows,
 };
-pub use encode::{block_to_tsv, encode_field, needs_quotes, parse_clipboard};
-pub use parse::{CellSpan, Record, Table, TableError};
-pub use query::{SortOrder, compare_values, filter_rows, find_cell, sort_permutation};
+pub(crate) use encode::{block_to_tsv, parse_clipboard};
+pub(crate) use parse::{Record, Table};
+pub(crate) use query::{SortOrder, filter_rows, find_cell, sort_permutation};
 
-use crate::Rope;
+use creso_core::Rope;
 
 /// Largest text (in bytes) that one [`Table::patch`] step parses again on the caller's
 /// thread. Larger changes ask for a full parse, which callers run off the UI thread.
-pub const MAX_PATCH_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_PATCH_BYTES: usize = 256 * 1024;
 
 /// The character that separates cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Delimiter {
+pub(crate) enum Delimiter {
     #[default]
     Comma,
     Semicolon,
@@ -48,10 +48,10 @@ pub enum Delimiter {
 
 impl Delimiter {
     /// Every delimiter the table view offers, in menu order.
-    pub const ALL: [Self; 4] = [Self::Comma, Self::Semicolon, Self::Tab, Self::Pipe];
+    pub(crate) const ALL: [Self; 4] = [Self::Comma, Self::Semicolon, Self::Tab, Self::Pipe];
 
     /// The delimiter as a byte (always ASCII).
-    pub const fn byte(self) -> u8 {
+    pub(crate) const fn byte(self) -> u8 {
         match self {
             Self::Comma => b',',
             Self::Semicolon => b';',
@@ -61,12 +61,12 @@ impl Delimiter {
     }
 
     /// The delimiter as a character.
-    pub const fn as_char(self) -> char {
+    pub(crate) const fn as_char(self) -> char {
         self.byte() as char
     }
 
     /// The name shown in the delimiter menu.
-    pub const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Comma => "Comma",
             Self::Semicolon => "Semicolon",
@@ -77,12 +77,13 @@ impl Delimiter {
 }
 
 /// Whether `path` names a delimited text file the table view opens (`.csv`, `.tsv`, `.tab`).
-pub fn is_delimited_path(path: &Path) -> bool {
+#[cfg(test)]
+pub(crate) fn is_delimited_path(path: &Path) -> bool {
     extension(path).is_some_and(|ext| matches!(ext.as_str(), "csv" | "tsv" | "tab"))
 }
 
 /// The delimiter the file name implies: tabs for `.tsv` and `.tab`.
-pub fn path_delimiter(path: &Path) -> Option<Delimiter> {
+pub(crate) fn path_delimiter(path: &Path) -> Option<Delimiter> {
     extension(path)
         .is_some_and(|ext| matches!(ext.as_str(), "tsv" | "tab"))
         .then_some(Delimiter::Tab)

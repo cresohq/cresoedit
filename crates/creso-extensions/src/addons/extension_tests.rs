@@ -139,8 +139,9 @@ esac"#,
 #[test]
 fn only_declared_commands_can_edit_or_set_their_own_label() -> Result<(), Box<dyn Error>> {
     let run = |command: &str, version: u32, payload: &str| -> Result<_, Box<dyn Error>> {
-        let script =
-            format!("#!/bin/sh\necho '{{\"api_version\":{version},\"payload\":{payload}}}'");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' '{{\"api_version\":{version},\"payload\":{payload}}}'"
+        );
         let package = Package::read(&archive(&manifest(), Some(("plugin", script.as_bytes())))?)?;
         let AddonRuntime::Extension(plugin) = package.activate(None)? else {
             return Err("missing runtime".into());

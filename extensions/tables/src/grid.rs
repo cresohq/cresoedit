@@ -1,8 +1,6 @@
 //! A mirror of the authoritative buffer, with an incremental record index.
-use creso_core::{
-    Rope,
-    table::{self, Delimiter, Table},
-};
+use crate::table::{self, Delimiter, Table};
+use creso_core::Rope;
 use creso_extension_api::editors::{
     self, Align, CellText, Changed, Column, Effect, Layout, Prompt, Row, Rows, RowsParams,
     Shortcut, TextUpdate, Tool,
