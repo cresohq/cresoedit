@@ -66,6 +66,32 @@ fn early_hex_editor_packages_are_retired() -> Result<(), AddonError> {
 }
 
 #[test]
+fn native_release_can_replace_a_local_prototype_with_the_same_version() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = store(dir.path());
+    std::fs::write(
+        dir.path().join(format!("{HEX_EDITOR}.zip")),
+        archive(RETIRED, None)?,
+    )?;
+    let text = MANIFEST.replace("linux-x86_64", &super::host_platform());
+    let manifest = parse_manifest(&text)?;
+    assert_eq!(parse_manifest(RETIRED)?.version, manifest.version);
+    let bytes = archive(&text, Some(("plugin", b"\x7fELF")))?;
+    store.install_archive(&bytes, Some(&manifest), true)?;
+    let inventory = store.inventory()?;
+    assert_eq!(inventory.errors, Vec::<String>::new());
+    let [installed] = inventory.installed.as_slice() else {
+        return Err(AddonError::Invalid("expected one installed extension"));
+    };
+    assert_eq!(installed.manifest, manifest);
+    assert!(matches!(
+        installed.runtime,
+        Some(AddonRuntime::Extension(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), AddonError> {
     let dir = tempdir()?;
     std::fs::write(
