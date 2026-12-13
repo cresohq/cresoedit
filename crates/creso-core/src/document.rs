@@ -15,12 +15,14 @@ use crate::image_size::{PixelSize, read_pixel_size};
 use crate::{CoreError, FileKind, LanguageId};
 
 mod atomic;
+mod disk_stamp;
 mod persist;
 
 pub use atomic::{
     ATOMIC_SAVE_TEMP_MARKER, ReadOnlyPolicy, atomic_create_with, atomic_write, atomic_write_with,
     atomic_write_with_policy,
 };
+pub use disk_stamp::{DiskStamp, ensure_unchanged_on_disk};
 pub use hex_open::ReloadSpec;
 pub use persist::DocumentTextSnapshot;
 
@@ -119,6 +121,9 @@ pub struct Document {
     dirty: bool,
     byte_size: u64,
     pixel_size: Option<PixelSize>,
+    /// The file's stamp when this text was last read from or written to `path`; `None` when
+    /// unknown (untitled, remote, renamed). A save refuses to overwrite a file whose stamp differs.
+    disk_stamp: Option<DiskStamp>,
 }
 
 impl Document {
@@ -149,6 +154,7 @@ impl Document {
             dirty: false,
             byte_size,
             pixel_size: None,
+            disk_stamp: None,
         }
     }
 
@@ -256,6 +262,8 @@ impl Document {
         );
         doc.encoding = decoded.encoding;
         doc.saved_encoding = decoded.encoding;
+        // Read after the bytes: a write in between is missed here, never refused falsely.
+        doc.record_disk_stamp();
         doc.resolve_canonical_path();
         Ok(doc)
     }
@@ -291,6 +299,7 @@ impl Document {
                 &raw,
                 byte_size,
             );
+            doc.record_disk_stamp();
             doc.resolve_canonical_path();
             return Ok(doc);
         }
@@ -647,6 +656,7 @@ impl Document {
         }
         self.language = LanguageId::from_path(&new_path);
         self.path = Some(new_path);
+        self.disk_stamp = None;
         // Resolving the new path would touch the disk on the UI thread; callers that know it
         // store it with `set_canonical_path`.
         self.canonical_path = None;

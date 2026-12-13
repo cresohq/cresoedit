@@ -166,6 +166,9 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) redo_stack: Vec<SidebarUndoOp>,
     pub(super) watcher: Option<ProjectWatcher>,
     pub(super) watcher_task: Option<Task<()>>,
+    /// Polls the open tabs for outside changes in a window without a project; `None` while no
+    /// tab has a path (`projectless_probe`).
+    pub(super) projectless_probe_task: Option<Task<()>>,
     /// Records watcher changes into Local History while the setting is on.
     pub(super) history_recording: Option<Task<()>>,
     /// Memoized `canonicalize` for Explorer reveal and Git repository lookup.

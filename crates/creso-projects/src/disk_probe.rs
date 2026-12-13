@@ -54,12 +54,18 @@ impl PathStampProbe {
     /// Updates stored stamps to the latest metadata so a subsequent poll stays quiet until the
     /// next real change.
     pub fn poll_changed(&mut self) -> bool {
-        let mut changed = false;
+        !self.poll_changed_paths().is_empty()
+    }
+
+    /// Like [`Self::poll_changed`], but returns the paths that changed (empty, without
+    /// allocating, while nothing did).
+    pub fn poll_changed_paths(&mut self) -> Vec<PathBuf> {
+        let mut changed = Vec::new();
         for (path, stamp) in &mut self.stamps {
             let current = read_stamp(path);
             if current != *stamp {
                 *stamp = current;
-                changed = true;
+                changed.push(path.clone());
             }
         }
         changed
@@ -67,13 +73,15 @@ impl PathStampProbe {
 }
 
 /// Returns open file paths that are not under `project_root` (component-wise prefix).
+///
+/// Without a project root (a window with no project open) every path is outside.
 pub fn open_paths_outside_root<'a>(
-    project_root: &Path,
+    project_root: Option<&Path>,
     open_paths: impl IntoIterator<Item = &'a Path>,
 ) -> Vec<PathBuf> {
     open_paths
         .into_iter()
-        .filter(|path| !path.starts_with(project_root))
+        .filter(|path| is_outside(project_root, path))
         .map(Path::to_path_buf)
         .collect()
 }
@@ -83,14 +91,18 @@ pub fn open_paths_outside_root<'a>(
 /// Allocation-free, so periodic watcher ticks can skip rebuilding the tracked list when no tab
 /// was opened or closed.
 pub fn outside_root_paths_match<'a>(
-    project_root: &Path,
+    project_root: Option<&Path>,
     open_paths: impl IntoIterator<Item = &'a Path>,
     tracked: &[PathBuf],
 ) -> bool {
     open_paths
         .into_iter()
-        .filter(|path| !path.starts_with(project_root))
+        .filter(|path| is_outside(project_root, path))
         .eq(tracked.iter().map(PathBuf::as_path))
+}
+
+fn is_outside(project_root: Option<&Path>, path: &Path) -> bool {
+    project_root.is_none_or(|root| !path.starts_with(root))
 }
 
 fn read_stamp(path: &Path) -> Option<FileStamp> {

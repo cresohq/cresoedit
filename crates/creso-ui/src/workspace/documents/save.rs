@@ -1,11 +1,11 @@
 //! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync,
 //! plus the workspace side of PDF tabs (their view, saving, and events).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_core::hex::HexSaveTarget;
 use creso_core::{
-    AppConfig, ConfigNotice, CoreError, Document, DocumentId, DocumentTextSnapshot,
+    AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
     ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
@@ -18,8 +18,9 @@ use tracing::{error, info, warn};
 
 mod targets;
 
-use targets::pdf_save_as_target;
+use targets::{expected_disk_stamp, pdf_save_as_target};
 
+use crate::workspace::git_worktree::CHANGED_ON_DISK_MESSAGE;
 use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
 use crate::workspace::render_cx::RenderCx;
 use crate::workspace::table_view::workbook;
@@ -273,6 +274,7 @@ impl CresoWorkspace {
         let read_only = self.saves.read_only.policy(doc_id, &target_path);
         let path_for_io = target_path.clone();
         let config_path = AppConfig::default_config_path();
+        let expected_stamp = expected_disk_stamp(doc, &target_path, &config_path);
         self.saves.running.insert(doc_id);
 
         cx.spawn_in(window, async move |this, cx| {
@@ -284,10 +286,9 @@ impl CresoWorkspace {
                         reason = "runs on the background executor"
                     )]
                     async move {
+                        creso_core::ensure_unchanged_on_disk(&path_for_io, expected_stamp)?;
                         snapshot.save_to(&path_for_io, line_ending, encoding, read_only)?;
-                        let saved_stamp = std::fs::metadata(&path_for_io)
-                            .ok()
-                            .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
+                        let saved_stamp = DiskStamp::read(&path_for_io);
                         let reloaded_cfg =
                             (path_for_io == config_path).then(|| AppConfig::reload(&path_for_io));
                         // Resolved here so tab lookups compare stored paths on the UI thread.
@@ -328,21 +329,40 @@ impl CresoWorkspace {
                             cx,
                         );
                     }
-                    Err(err) => {
-                        if read_only == ReadOnlyPolicy::Overwrite {
-                            ws.saves.read_only.overwrite_failed(doc_id);
-                        }
-                        ws.saves.resave_needed.remove(&doc_id);
-                        ws.take_save_format_note(doc_id);
-                        error!(path = %target_path.display(), ?err, "Atomic save failed");
-                        ws.set_error(format!("Save failed: {err}"));
-                        ws.note_unsaved_change(doc_id, cx);
-                        cx.notify();
-                    }
+                    Err(err) => ws.document_save_failed(doc_id, &target_path, &err, read_only, cx),
                 }
             });
         })
         .detach();
+    }
+
+    /// Reports a failed save of `doc_id` to `target_path` (read-only files ask first instead).
+    ///
+    /// When another program wrote the file since the tab loaded or last saved it, the tab is
+    /// marked as changed on disk: later saves are blocked up front, and the next disk reload
+    /// clears the mark for a clean tab.
+    fn document_save_failed(
+        &mut self,
+        doc_id: DocumentId,
+        target_path: &Path,
+        err: &CoreError,
+        read_only: ReadOnlyPolicy,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if read_only == ReadOnlyPolicy::Overwrite {
+            self.saves.read_only.overwrite_failed(doc_id);
+        }
+        self.saves.resave_needed.remove(&doc_id);
+        self.take_save_format_note(doc_id);
+        if matches!(err, CoreError::ChangedOnDisk { .. }) {
+            self.git.worktree.stale_docs.insert(doc_id);
+            self.set_error(CHANGED_ON_DISK_MESSAGE);
+        } else {
+            error!(path = %target_path.display(), ?err, "Atomic save failed");
+            self.set_error(format!("Save failed: {err}"));
+        }
+        self.note_unsaved_change(doc_id, cx);
+        cx.notify();
     }
 
     #[expect(
@@ -355,7 +375,7 @@ impl CresoWorkspace {
         target_path: &std::path::Path,
         snapshot: DocumentTextSnapshot,
         (line_ending, encoding): (creso_core::LineEnding, TextEncoding),
-        saved_stamp: Option<(u64, std::time::SystemTime)>,
+        saved_stamp: Option<DiskStamp>,
         reloaded_cfg: Option<Result<LoadedConfig, ConfigNotice>>,
         close_after: bool,
         window: &mut Window,
@@ -369,7 +389,7 @@ impl CresoWorkspace {
             }
             self.explorer
                 .recent_save_stamps
-                .insert(target_path.to_path_buf(), stamp);
+                .insert(target_path.to_path_buf(), stamp.into());
         }
         self.sync_editor_to_document(doc_id, cx);
         self.explorer
@@ -394,6 +414,7 @@ impl CresoWorkspace {
                 doc.rebind_path(target_path.to_path_buf());
             }
             doc.mark_saved_snapshot(snapshot, line_ending, encoding);
+            doc.set_disk_stamp(saved_stamp);
             path_changed.then_some(previous_language)
         });
         let path_changed = previous_language.is_some();
@@ -401,6 +422,8 @@ impl CresoWorkspace {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
             self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
+            // Save As gave an untitled tab a file to watch.
+            crate::workspace::projectless_probe::ensure_started(self, window, cx);
         }
         let (config_reloaded, config_notice) = match reloaded_cfg {
             Some(Ok(loaded)) => {

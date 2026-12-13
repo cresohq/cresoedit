@@ -20,6 +20,10 @@ pub(super) fn protected_buffer(doc: &Document, saving_docs: &HashSet<DocumentId>
     doc.is_dirty() || saving_docs.contains(&doc.id())
 }
 
+/// Shown when a save would overwrite a change another program made to the file.
+pub(crate) const CHANGED_ON_DISK_MESSAGE: &str =
+    "This file changed on disk. Save As to keep your edits in a separate file.";
+
 pub(super) fn save_block(
     path: Option<&Path>,
     target: &Path,
@@ -29,7 +33,7 @@ pub(super) fn save_block(
     if active_root.is_some_and(|root| target.starts_with(root)) {
         Some("Wait for the Git operation to finish before saving.")
     } else if stale && path == Some(target) {
-        Some("This file changed on disk. Save As to keep your edits in a separate file.")
+        Some(CHANGED_ON_DISK_MESSAGE)
     } else {
         None
     }

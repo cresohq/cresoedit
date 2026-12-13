@@ -23,7 +23,7 @@ use crate::app_state;
 use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
 
-const WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(800);
+pub(super) const WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(800);
 
 /// Maximum number of changed paths applied incrementally to [`creso_projects::SymbolIndex`]
 /// before falling back to a full background project walk.
@@ -480,7 +480,7 @@ impl CresoWorkspace {
         }));
     }
 
-    fn reload_open_documents_from_disk(
+    pub(super) fn reload_open_documents_from_disk(
         &self,
         changed_paths: &ChangedPaths,
         project_dirty: bool,
@@ -574,6 +574,8 @@ impl CresoWorkspace {
     ) {
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
+        // The project loop below probes tabs outside the project from now on.
+        drop(self.explorer.projectless_probe_task.take());
         self.explorer.history_recording = None;
         self.explorer.external_open_probe.reset();
         self.explorer.canonical_paths.clear();
@@ -607,7 +609,8 @@ impl CresoWorkspace {
                     break;
                 };
                 if let Some(job) = job {
-                    pending_external |= cx.background_executor().spawn(async { job.run() }).await;
+                    let changed = cx.background_executor().spawn(async { job.run() }).await;
+                    pending_external |= !changed.is_empty();
                 }
                 let external_dirty = pending_external;
                 let consumed = this.update_in(cx, |ws, window, cx| {
@@ -675,7 +678,9 @@ impl CresoWorkspace {
     }
 
     /// Syncs tracked out-of-project tab paths; returns a background `stat` job if any exist.
-    fn prepare_external_open_probe(&mut self) -> Option<super::external_probe::ProbeJob> {
+    pub(super) fn prepare_external_open_probe(
+        &mut self,
+    ) -> Option<super::external_probe::ProbeJob> {
         let root = self
             .explorer
             .tree
