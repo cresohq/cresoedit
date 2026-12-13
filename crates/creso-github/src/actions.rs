@@ -222,6 +222,18 @@ impl Workflow {
     pub fn is_active(&self) -> bool {
         self.state.eq_ignore_ascii_case("active")
     }
+
+    /// `true` for a workflow GitHub manages itself (Copilot, Dependabot, …): its path is
+    /// `dynamic/…`, not a file in the repository, so it cannot be started by hand.
+    pub fn is_dynamic(&self) -> bool {
+        self.path.starts_with("dynamic/")
+    }
+
+    /// `true` when the workflow can be offered in Run workflow: active and a file in the
+    /// repository.
+    pub fn is_dispatchable(&self) -> bool {
+        self.is_active() && !self.is_dynamic()
+    }
 }
 
 /// A change to a run the user starts explicitly.

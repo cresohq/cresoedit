@@ -305,9 +305,11 @@ impl RoutineProject {
         }
     }
 
-    /// Routines were turned off: runs in progress are recorded as stopped (their chats go on as
-    /// ordinary chats) and the routines are saved one last time.
+    /// Routines were turned off: runs in progress are stopped like with Stop (the agent's turn
+    /// is cancelled and the chat stays as an ordinary chat), recorded as stopped, and the
+    /// routines are saved one last time.
     pub(crate) fn shut_down(&mut self, cx: &mut Context<'_, Self>) {
+        self.cancel_run_chats(cx);
         self.runs.clear();
         let Some(routines) = self.routines.as_mut() else {
             return;

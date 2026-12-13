@@ -71,7 +71,10 @@ impl ActionsView {
             Loadable::Ready(_) => {
                 let workflows = dispatch.active_workflows();
                 if workflows.is_empty() {
-                    return section.child(muted("This repository has no active workflows.", cx));
+                    return section.child(muted(
+                        "This repository has no workflows that can be started by hand.",
+                        cx,
+                    ));
                 }
                 let mut pills = div().flex().flex_row().flex_wrap().gap_1();
                 for workflow in workflows {

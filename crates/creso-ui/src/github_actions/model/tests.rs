@@ -6,8 +6,8 @@ use creso_github::{
 };
 
 use super::{
-    ACTIVE_INTERVAL, ActionsModel, Confirm, IDLE_INTERVAL, LiveRefresh, LiveTick, RunList,
-    dispatch_question,
+    ACTIVE_INTERVAL, ActionsModel, Confirm, IDLE_INTERVAL, LIVE_STEP, LiveRefresh, LiveTick,
+    RunList, dispatch_question,
 };
 use crate::pull_requests::model::Loadable;
 
@@ -338,15 +338,44 @@ fn live_refresh_stops_when_hidden_and_never_runs_twice() {
     let first = live.start();
     assert_eq!(first, Some(1));
     assert_eq!(live.start(), None);
-    assert_eq!(live.tick(1, true, false), LiveTick::Refresh);
-    assert_eq!(live.tick(1, true, true), LiveTick::Skip);
-    assert_eq!(live.tick(1, false, false), LiveTick::Stop);
+    assert_eq!(
+        live.tick(1, true, false, ACTIVE_INTERVAL),
+        LiveTick::Refresh
+    );
+    assert_eq!(live.tick(1, true, true, ACTIVE_INTERVAL), LiveTick::Skip);
+    assert_eq!(live.tick(1, false, false, ACTIVE_INTERVAL), LiveTick::Stop);
     assert!(!live.is_running());
     // Reopened: a new loop starts, and a late tick of the old loop stops it.
     assert_eq!(live.start(), Some(2));
-    assert_eq!(live.tick(1, true, false), LiveTick::Stop);
+    assert_eq!(live.tick(1, true, false, ACTIVE_INTERVAL), LiveTick::Stop);
     assert!(live.is_running());
-    assert_eq!(live.tick(2, true, false), LiveTick::Refresh);
+    assert_eq!(
+        live.tick(2, true, false, ACTIVE_INTERVAL),
+        LiveTick::Refresh
+    );
+}
+
+#[test]
+fn live_refresh_reads_the_interval_at_every_tick() {
+    let mut live = LiveRefresh::default();
+    assert_eq!(live.start(), Some(1));
+    // Idle list: refresh only once a whole idle interval has passed.
+    let steps = IDLE_INTERVAL.as_secs() / LIVE_STEP.as_secs();
+    for _ in 1..steps {
+        assert_eq!(live.tick(1, true, false, IDLE_INTERVAL), LiveTick::Skip);
+    }
+    assert_eq!(live.tick(1, true, false, IDLE_INTERVAL), LiveTick::Refresh);
+    // The list turned active (e.g. the first load finished with a running run): the next
+    // step refreshes instead of waiting out the idle interval.
+    assert_eq!(live.tick(1, true, false, IDLE_INTERVAL), LiveTick::Skip);
+    assert_eq!(
+        live.tick(1, true, false, ACTIVE_INTERVAL),
+        LiveTick::Refresh
+    );
+    assert_eq!(
+        live.tick(1, true, false, ACTIVE_INTERVAL),
+        LiveTick::Refresh
+    );
 }
 
 #[test]

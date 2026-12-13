@@ -140,10 +140,14 @@ impl DispatchModel {
             .find(|workflow| workflow.id == id)
     }
 
-    /// Workflows that can be dispatched at all (active ones).
+    /// Workflows that can be dispatched at all (active ones in the repository, without
+    /// GitHub's own dynamic workflows).
     pub(crate) fn active_workflows(&self) -> Vec<Workflow> {
         self.workflows.ready().map_or_else(Vec::new, |all| {
-            all.iter().filter(|w| w.is_active()).cloned().collect()
+            all.iter()
+                .filter(|w| w.is_dispatchable())
+                .cloned()
+                .collect()
         })
     }
 }
@@ -598,12 +602,18 @@ pub(crate) enum LiveTick {
     Refresh,
 }
 
+/// Time between two ticks of the live loop: the shortest refresh interval, so a list that
+/// turns active (or finishes loading with active runs) is refreshed soon after.
+pub(crate) const LIVE_STEP: Duration = ACTIVE_INTERVAL;
+
 /// Live refresh while the view is visible: at most one loop, ended by the first hidden tick.
 #[derive(Debug, Default)]
 pub(crate) struct LiveRefresh {
     /// Id of the newest loop; older loops stop at their next tick.
     current: u64,
     running: bool,
+    /// Time since the last refresh of the running loop, counted in [`LIVE_STEP`]s.
+    waited: Duration,
 }
 
 impl LiveRefresh {
@@ -613,12 +623,21 @@ impl LiveRefresh {
             return None;
         }
         self.running = true;
+        self.waited = Duration::ZERO;
         self.current += 1;
         Some(self.current)
     }
 
-    /// Decides one tick of loop `id`; a hidden view ends the loop.
-    pub(crate) const fn tick(&mut self, id: u64, visible: bool, refreshing: bool) -> LiveTick {
+    /// Decides one tick of loop `id`, one [`LIVE_STEP`] after the last; a hidden view ends
+    /// the loop. `interval` is the current refresh interval, read at the tick, so it reflects
+    /// a list that loaded after the loop started.
+    pub(crate) fn tick(
+        &mut self,
+        id: u64,
+        visible: bool,
+        refreshing: bool,
+        interval: Duration,
+    ) -> LiveTick {
         if id != self.current {
             return LiveTick::Stop;
         }
@@ -626,11 +645,19 @@ impl LiveRefresh {
             self.running = false;
             return LiveTick::Stop;
         }
-        if refreshing {
+        self.waited = self.waited.saturating_add(LIVE_STEP);
+        if refreshing || self.waited < interval {
             LiveTick::Skip
         } else {
+            self.waited = Duration::ZERO;
             LiveTick::Refresh
         }
+    }
+
+    /// The list was reloaded another way (refresh, first load, after an operation): the next
+    /// live refresh waits a whole interval from now.
+    pub(crate) const fn reloaded(&mut self) {
+        self.waited = Duration::ZERO;
     }
 
     /// `true` while a loop runs.
