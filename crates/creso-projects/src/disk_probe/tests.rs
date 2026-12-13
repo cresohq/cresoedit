@@ -15,7 +15,7 @@ fn temp_dir(label: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
 
 #[test]
 fn outside_root_filters_project_paths() {
-    let root = Path::new("/Users/me/project");
+    let root = Some(Path::new("/Users/me/project"));
     let open = [
         Path::new("/Users/me/project/src/main.rs"),
         Path::new("/Users/me/other/notes.txt"),
@@ -35,7 +35,7 @@ fn outside_root_filters_project_paths() {
 
 #[test]
 fn outside_root_match_detects_opened_and_closed_tabs() {
-    let root = Path::new("/p");
+    let root = Some(Path::new("/p"));
     let tracked = vec![PathBuf::from("/x/a.rs")];
     let same = [Path::new("/p/in.rs"), Path::new("/x/a.rs")];
     let opened = [Path::new("/x/a.rs"), Path::new("/y/b.rs")];
@@ -47,6 +47,22 @@ fn outside_root_match_detects_opened_and_closed_tabs() {
         &tracked
     ));
     assert!(outside_root_paths_match(root, [Path::new("/p/in.rs")], &[]));
+}
+
+#[test]
+fn without_a_root_every_open_path_is_outside() {
+    let open = [Path::new("/p/in.rs"), Path::new("/x/a.rs")];
+    let outside = open_paths_outside_root(None, open);
+    assert_eq!(
+        outside,
+        vec![PathBuf::from("/p/in.rs"), PathBuf::from("/x/a.rs")]
+    );
+    assert!(outside_root_paths_match(None, open, &outside));
+    assert!(!outside_root_paths_match(
+        None,
+        [Path::new("/x/a.rs")],
+        &outside
+    ));
 }
 
 #[test]
@@ -139,6 +155,27 @@ fn dropped_paths_stop_being_polled() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(&file, "two")?;
     // No tracked paths → quiet even if the file changed on disk.
     assert!(!probe.poll_changed());
+
+    fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
+#[test]
+fn changed_paths_name_only_the_edited_file() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("changed-paths")?;
+    let edited = dir.join("a.txt");
+    let untouched = dir.join("b.txt");
+    fs::write(&edited, "one")?;
+    fs::write(&untouched, "one")?;
+
+    let mut probe = PathStampProbe::new();
+    probe.set_paths(&[edited.clone(), untouched]);
+    assert_eq!(probe.poll_changed_paths(), Vec::<PathBuf>::new());
+
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(&edited, "one, appended")?;
+    assert_eq!(probe.poll_changed_paths(), vec![edited]);
+    assert_eq!(probe.poll_changed_paths(), Vec::<PathBuf>::new());
 
     fs::remove_dir_all(dir)?;
     Ok(())

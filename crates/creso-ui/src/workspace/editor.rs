@@ -100,6 +100,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        super::projectless_probe::ensure_started(self, window, cx);
         if super::hex_view::attach_viewer_tab(self, doc_id, focus_editor, window, cx) {
             return;
         }

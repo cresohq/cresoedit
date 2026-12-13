@@ -2,7 +2,7 @@
 
 mod buffers;
 
-pub(crate) use buffers::accept_open_doc_reload;
+pub(crate) use buffers::{CHANGED_ON_DISK_MESSAGE, accept_open_doc_reload};
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};

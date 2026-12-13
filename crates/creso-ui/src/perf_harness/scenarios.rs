@@ -32,6 +32,7 @@ mod focus;
 mod line_commands;
 mod navigation;
 mod outline_setting;
+mod outside_change;
 mod pilot_manual_tests;
 mod session_restore;
 mod settings_file;

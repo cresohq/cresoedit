@@ -66,9 +66,9 @@ pub use config::{
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 pub use document::{
-    ATOMIC_SAVE_TEMP_MARKER, Document, DocumentId, DocumentTextSnapshot, LineEnding,
+    ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, LineEnding,
     ReadOnlyPolicy, ReloadSpec, atomic_create_with, atomic_write, atomic_write_with,
-    atomic_write_with_policy, rope_contains_cr,
+    atomic_write_with_policy, ensure_unchanged_on_disk, rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{
@@ -197,6 +197,12 @@ pub enum CoreError {
         link: std::path::PathBuf,
         /// Why the link could not be resolved.
         source: std::io::Error,
+    },
+    /// The file changed on disk since the editor last read or wrote it; nothing was written.
+    #[error("{} changed on disk", path.display())]
+    ChangedOnDisk {
+        /// The file the save was aimed at.
+        path: std::path::PathBuf,
     },
     /// Failed to serialize configuration TOML.
     #[error("config serialization error: {0}")]

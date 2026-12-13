@@ -47,6 +47,8 @@ pub(super) enum OpenFile {
     MainAndLong,
     /// A PDF (shown by a fake document; no extension is installed in the sandbox).
     Pdf,
+    /// The short Rust file in a window without a project (`cresoedit file.rs`).
+    MainWithoutProject,
 }
 
 impl Harness {
@@ -124,9 +126,11 @@ impl Harness {
             }
             OpenFile::MainAndLong => vec![main, long],
             OpenFile::Pdf => vec![project.join("paper.pdf")],
+            OpenFile::MainWithoutProject => vec![main],
         };
         let editor = editor(&project);
-        write_user_files(&project, &files, editor, configure);
+        let project_path = (!matches!(open, OpenFile::MainWithoutProject)).then_some(&*project);
+        write_user_files(project_path, &files, editor, configure);
         if !extra.is_empty() {
             prepend_to_config(extra);
         }
@@ -389,7 +393,7 @@ fn write_project(project: &Path) -> PathBuf {
 /// Writes config and session files so the app restores `files` in `project` on boot, with the
 /// first one active.
 fn write_user_files(
-    project: &Path,
+    project: Option<&Path>,
     files: &[PathBuf],
     editor: EditorSession,
     configure: impl FnOnce(&mut AppConfig),
@@ -408,7 +412,7 @@ fn write_user_files(
         .unwrap_or_else(|err| panic!("config: {err}"));
     let session = AppSession {
         windows: vec![WindowSession {
-            project_path: Some(project.to_path_buf()),
+            project_path: project.map(Path::to_path_buf),
             open_files: files.to_vec(),
             active_file: files.first().cloned(),
             editor,
