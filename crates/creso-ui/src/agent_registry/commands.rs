@@ -206,7 +206,8 @@ impl AgentRegistry {
         let approval_mode = if full_auto {
             ApprovalMode::AutoApprove
         } else {
-            profiles.approval_mode_for_workspace(&session_cwd)
+            // Pilot and routines can run in a worktree of the chat's owning workspace.
+            profiles.approval_mode_for_workspace(&canonical_cwd)
         };
         let spec = SessionLaunchSpec {
             provider,

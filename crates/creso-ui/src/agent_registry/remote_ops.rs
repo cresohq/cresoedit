@@ -310,7 +310,10 @@ impl AgentRegistry {
                 if let Some(rt) = reg.workspaces.get_mut(cwd)
                     && let Some(s) = rt.session_mut(live_id)
                 {
-                    s.prompt_queue.enqueue(trimmed.to_owned(), Vec::new());
+                    let id = s.prompt_queue.enqueue(trimmed.to_owned(), Vec::new());
+                    if s.full_auto && s.automatic_prompt.is_none() {
+                        s.automatic_prompt = Some(id);
+                    }
                 }
             });
             Self::notify_workspace_windows(cwd, cx);

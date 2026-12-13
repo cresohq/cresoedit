@@ -5,7 +5,21 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use creso_extensions::editors::{Cell, Changed, Row, Selection};
+use creso_extensions::editors::{Cell, Changed, Effect, Layout, Row, Selection};
+
+/// A toolbar or status change alone must preserve cached rows. After an external
+/// rewrite, a confirmation may be the last chance to inspect those bytes.
+pub(super) fn changed_rows(current: &Layout, effect: &Effect) -> Changed {
+    if effect.layout.as_ref().is_some_and(|next| {
+        next.rows != current.rows
+            || next.columns != current.columns
+            || next.row_header_width != current.row_header_width
+    }) {
+        Changed::All
+    } else {
+        effect.changed
+    }
+}
 
 /// Rows fetched in one request.
 pub(super) const PAGE: u64 = 64;

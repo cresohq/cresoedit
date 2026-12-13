@@ -62,7 +62,7 @@ pub(crate) use archive_preview::open_chat_search_hit;
 pub(crate) use chat_search::ChatSearchTarget;
 pub(crate) use conversation::{linkify_markdown_urls, open_agent_markdown_link};
 pub(crate) use events::{
-    Effect, TurnOutcome, event_session_id, is_cancel_reason, reduce_agent_event,
+    Effect, TurnOutcome, event_session_id, is_cancel_reason, mark_exited, reduce_agent_event,
 };
 use input::CapturedEditorCopy;
 pub(crate) use input::{QueueAction, queue_action};

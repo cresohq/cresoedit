@@ -3,6 +3,7 @@
 use creso_core::workspace_profiles::WorkspaceProfile;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::{
     Context, Div, IntoElement, ParentElement, Render, Styled, Window, div,
@@ -13,7 +14,9 @@ use super::editor::ProfileEditor;
 use super::registry::{self, ProfilesLoad};
 
 impl Render for ProfileEditor {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        // The settings sidebar and padding take about 14 rem of the 52 rem card.
+        let compact = window.viewport_size().width * 0.94 < window.rem_size() * 50.0;
         let theme = cx.theme();
         let (muted, danger) = (theme.muted_foreground, theme.danger);
         let Some(registry) = registry::registry(cx) else {
@@ -49,18 +52,18 @@ impl Render for ProfileEditor {
             .flex_col()
             .gap_3()
             .child(div().text_sm().child(current))
-            .child(self.render_create(cx))
+            .child(self.render_create(compact, cx))
             .children(
                 self.error
                     .clone()
                     .map(|err| div().text_xs().text_color(danger).child(err)),
             )
-            .child(self.render_list(&profiles, active.as_deref(), cx))
+            .child(self.render_list(&profiles, active.as_deref(), compact, cx))
     }
 }
 
 impl ProfileEditor {
-    fn render_create(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_create(&self, compact: bool, cx: &Context<'_, Self>) -> Div {
         div()
             .flex()
             .flex_row()
@@ -71,7 +74,12 @@ impl ProfileEditor {
                 Button::new("profile-create")
                     .small()
                     .primary()
-                    .label("Save Current Setup as Profile")
+                    .label(if compact {
+                        "Save Profile"
+                    } else {
+                        "Save Current Setup as Profile"
+                    })
+                    .tooltip("Save the current setup as a profile")
                     .on_click(cx.listener(|editor, _, window, cx| editor.create(window, cx))),
             )
     }
@@ -80,6 +88,7 @@ impl ProfileEditor {
         &self,
         profiles: &[WorkspaceProfile],
         active: Option<&str>,
+        compact: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
@@ -122,7 +131,7 @@ impl ProfileEditor {
                             .label("Cancel")
                             .on_click(cx.listener(|editor, _, _, cx| editor.cancel_rename(cx))),
                     ),
-                _ => self.render_row(row, index, profile, is_active, cx),
+                _ => self.render_row(row, index, profile, is_active, compact, cx),
             };
             list = list.child(row);
         }
@@ -147,25 +156,48 @@ impl ProfileEditor {
         index: usize,
         profile: &WorkspaceProfile,
         is_active: bool,
+        compact: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
         let confirming = self.confirm_remove.as_deref() == Some(profile.id.as_str());
-        let (switch_id, update_id, remove_id) =
-            (profile.id.clone(), profile.id.clone(), profile.id.clone());
-        let renamed = profile.clone();
-        row.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_xs()
-                .child(profile.name.clone()),
-        )
-        .when(is_active, |row| {
-            row.child(div().text_xs().text_color(theme.primary).child("Active"))
-        })
-        .child(
+        let switch_id = profile.id.clone();
+        let remove_id = profile.id.clone();
+        let row = row
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_xs()
+                    .child(profile.name.clone()),
+            )
+            .when(is_active && !(compact && confirming), |row| {
+                row.child(div().text_xs().text_color(theme.primary).child("Active"))
+            });
+        if compact && confirming {
+            return row
+                .child(
+                    Button::new(("profile-confirm", index))
+                        .small()
+                        .danger()
+                        .label("Remove")
+                        .on_click(
+                            cx.listener(move |editor, _, _, cx| editor.remove(&remove_id, cx)),
+                        ),
+                )
+                .child(
+                    Button::new(("profile-cancel", index))
+                        .small()
+                        .ghost()
+                        .label("Cancel")
+                        .on_click(cx.listener(|editor, _, _, cx| {
+                            editor.confirm_remove = None;
+                            cx.notify();
+                        })),
+                );
+        }
+        let row = row.child(
             Button::new(("profile-switch", index))
                 .small()
                 .ghost()
@@ -173,8 +205,13 @@ impl ProfileEditor {
                 .on_click(cx.listener(move |editor, _, window, cx| {
                     editor.switch(Some(&switch_id), window, cx);
                 })),
-        )
-        .child(
+        );
+        if compact {
+            return row.child(Self::more_actions(index, profile.clone(), cx));
+        }
+        let update_id = profile.id.clone();
+        let renamed = profile.clone();
+        row.child(
             Button::new(("profile-update", index))
                 .small()
                 .ghost()
@@ -203,5 +240,39 @@ impl ProfileEditor {
                 })
                 .on_click(cx.listener(move |editor, _, _, cx| editor.remove(&remove_id, cx))),
         )
+    }
+
+    fn more_actions(
+        index: usize,
+        profile: WorkspaceProfile,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let editor = cx.weak_entity();
+        Button::new(("profile-more", index))
+            .small()
+            .ghost()
+            .label("More ▾")
+            .dropdown_menu(move |menu, _, _| {
+                let update = editor.clone();
+                let rename = editor.clone();
+                let remove = editor.clone();
+                let update_id = profile.id.clone();
+                let renamed = profile.clone();
+                let remove_id = profile.id.clone();
+                menu.item(
+                    PopupMenuItem::new("Update from Current").on_click(move |_, _, cx| {
+                        let _ = update.update(cx, |editor, cx| {
+                            editor.update_from_current(&update_id, cx);
+                        });
+                    }),
+                )
+                .item(PopupMenuItem::new("Rename").on_click(move |_, window, cx| {
+                    let _ =
+                        rename.update(cx, |editor, cx| editor.start_rename(&renamed, window, cx));
+                }))
+                .item(PopupMenuItem::new("Remove…").on_click(move |_, _, cx| {
+                    let _ = remove.update(cx, |editor, cx| editor.remove(&remove_id, cx));
+                }))
+            })
     }
 }

@@ -6,7 +6,7 @@ use creso_agents::{
     ProviderId, ResetTimeSource, ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
 };
 
-use super::{turn_end_of, wakeup_only_deadline};
+use super::{restore_manual_session, turn_end_of, wakeup_only_deadline};
 use crate::agent_panel::AgentSessionState;
 
 fn idle_session() -> AgentSessionState {
@@ -38,6 +38,36 @@ fn running_task() -> BackgroundTask {
         can_stop: true,
         state: BackgroundTaskState::Running,
         output_file: None,
+    }
+}
+
+#[test]
+fn ending_automation_retires_the_cli_and_keeps_the_chat_resumable() {
+    for state in [
+        AgentRunState::Working,
+        AgentRunState::Idle,
+        AgentRunState::Connecting,
+    ] {
+        let mut session = idle_session();
+        session.full_auto = true;
+        session.run_env.push(("PILOT".into(), "1".into()));
+        session.remote_session_id = Some("thread".into());
+        session.run_state = state;
+        session.background.apply_task(running_task());
+        let id = session.prompt_queue.enqueue("automatic".into(), Vec::new());
+        session.automatic_prompt = Some(id);
+        if state != AgentRunState::Connecting {
+            session.remove_queued_prompt(id);
+        }
+        let manual = session.prompt_queue.enqueue("follow-up".into(), Vec::new());
+        restore_manual_session(&mut session);
+        assert!(!session.full_auto && !session.hub_connected && session.run_env.is_empty());
+        assert_eq!(session.background.tasks(), []);
+        assert_eq!(session.run_state, AgentRunState::Idle);
+        assert_eq!(session.remote_session_id.as_deref(), Some("thread"));
+        assert_eq!(session.prompt_queue.len(), 1);
+        assert_eq!(session.next_queued_prompt().map(|p| p.id), Some(manual));
+        assert!(!session.to_stored_chat(false).queue.resume);
     }
 }
 

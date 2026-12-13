@@ -1,7 +1,7 @@
 //! What the user's input does to an open file: cursor moves, typing, deleting, undo, the
 //! clipboard, and the toolbar toggles.
 
-use creso_core::hex::{BYTES_PER_ROW, Change, HexPane, Motion, moved, parse_hex_bytes};
+use creso_core::hex::{BYTES_PER_ROW, Change, HexBuffer, HexPane, Motion, moved, parse_hex_bytes};
 use creso_extension_api::editors::{Changed, Effect, Input, InputParams, Modifiers};
 
 use crate::doc::{HexDoc, changed_rows, offset_of, tool};
@@ -97,6 +97,7 @@ impl HexDoc {
             rows => u64::from(rows).saturating_sub(1).max(1),
         };
         let before_len = self.len();
+        let was_dirty = self.buffer.is_dirty();
         let before_rows = self.marked_rows();
         let mut effect = Effect::default();
         let mut layout = false;
@@ -145,7 +146,7 @@ impl HexDoc {
                 let redone = self.buffer.redo();
                 change = self.after_history(redone);
             }
-            Input::Command { id } => layout = self.command(&id),
+            Input::Command { id } => return self.command(&id),
             Input::Submit {
                 id,
                 text,
@@ -165,6 +166,8 @@ impl HexDoc {
         if change.is_some() {
             self.found = None;
             self.overwrite_next = None;
+            layout |= self.confirm_reload || was_dirty != self.buffer.is_dirty();
+            self.confirm_reload = false;
             effect.dirty = Some(self.buffer.is_dirty());
         }
         if len == before_len {
@@ -215,15 +218,44 @@ impl HexDoc {
         }
     }
 
-    /// The command of a toolbar toggle; `true` when the layout changed.
-    fn command(&mut self, id: &str) -> bool {
+    /// Keep the edited buffer until the replacement has opened successfully.
+    fn discard_and_reload(&mut self) -> Effect {
+        match HexBuffer::open(self.buffer.source().path()) {
+            Ok(buffer) => {
+                self.replace_buffer(buffer);
+                Effect {
+                    layout: Some(self.layout()),
+                    selection: Some(self.selection()),
+                    changed: Changed::All,
+                    dirty: Some(false),
+                    message: Some("Reloaded from disk".into()),
+                    ..Effect::default()
+                }
+            }
+            Err(error) => Effect {
+                message: Some(format!(
+                    "Could not reload the file. Your edits are kept. {error}"
+                )),
+                ..Effect::default()
+            },
+        }
+    }
+
+    /// Toolbar changes alone leave the displayed bytes intact.
+    fn command(&mut self, id: &str) -> Effect {
         match id {
+            tool::DISCARD if self.confirm_reload => return self.discard_and_reload(),
+            tool::RELOAD if self.buffer.is_dirty() => self.confirm_reload = true,
+            tool::CANCEL => self.confirm_reload = false,
             tool::TEXT_MODE => self.search.text_mode = !self.search.text_mode,
             tool::MATCH_CASE => self.search.match_case = !self.search.match_case,
             tool::INSERT => self.insert = !self.insert,
-            _ => return false,
+            _ => return Effect::default(),
         }
-        true
+        Effect {
+            layout: Some(self.layout()),
+            ..Effect::default()
+        }
     }
 
     /// The byte at `offset`, or `0` past the end or when it cannot be read.

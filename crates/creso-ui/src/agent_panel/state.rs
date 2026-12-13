@@ -93,6 +93,8 @@ pub(crate) struct AgentSessionState {
     pub(crate) needs_history_handoff: bool,
     /// Unattended chat (Creso Pilot): approvals are granted and plans accepted automatically.
     pub(crate) full_auto: bool,
+    /// The run's opening prompt, removable by id if stopped before connection.
+    pub(crate) automatic_prompt: Option<u64>,
     /// Extra environment for the CLI of an unattended chat (kept for reconnects).
     pub(crate) run_env: Vec<(String, String)>,
     /// Background tasks and a scheduled wake-up that need the CLI process to stay alive.
@@ -202,6 +204,7 @@ impl AgentSessionState {
             rewinding: false,
             needs_history_handoff: false,
             full_auto: false,
+            automatic_prompt: None,
             run_env: Vec::new(),
             background: BackgroundWork::default(),
             autonomous_notice: None,
@@ -271,6 +274,7 @@ impl AgentSessionState {
             rewinding: false,
             needs_history_handoff: stored.needs_history_handoff,
             full_auto: false,
+            automatic_prompt: None,
             run_env: Vec::new(),
             background: BackgroundWork::default(),
             autonomous_notice: None,

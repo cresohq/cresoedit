@@ -7,7 +7,7 @@
 //!   toggles between inserting and overwriting; Backspace and Delete remove bytes.
 //! - Find searches hex bytes or text, Go to Offset jumps to a decimal or `0x` offset.
 //! - Saving writes a temporary file and puts it in place. When another program changed the file
-//!   since it was opened, the save stops; saving again replaces it.
+//!   since it was opened, a second save can replace it only if the original is still readable.
 
 mod doc;
 mod edit;
@@ -53,6 +53,12 @@ fn save(file: &mut HexDoc, path: Option<&str>) -> Result<Effect, Reply> {
                 ..Effect::default()
             });
         }
+        _ if !origin.is_intact().map_err(|error| failed(&error))? => {
+            file.overwrite_next = None;
+            return Err(Reply::Error(
+                "Reload required. The file changed in place and the original bytes are unavailable.".into(),
+            ));
+        }
         _ => HexSaveTarget::InPlace {
             overwrite: file.overwrite_next.take().is_some_and(|stamp| {
                 creso_core::hex::FileSource::open(origin.path())
@@ -75,6 +81,7 @@ fn save(file: &mut HexDoc, path: Option<&str>) -> Result<Effect, Reply> {
         Err(error) => return Err(failed(&error)),
     };
     file.overwrite_next = None;
+    file.confirm_reload = false;
     if !file.buffer.mark_saved(saved.source.clone()) {
         // Another program changed the file right after it was written: show it as it is now.
         file.replace_buffer(HexBuffer::from_source(saved.source));
